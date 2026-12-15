@@ -175,9 +175,8 @@ result was checked:
 - Six sites assembled from real WordPress, plugin and theme releases, and one
   generated site with 3,000 plugins and 500 themes, were scanned with it. An
   independent matcher written in PHP, using PHP's own `version_compare()`,
-  agreed on all 11,044 findings.
-- The scan of the generated site took about 0.65 s and 95 MiB of memory on an Apple M-series
-  laptop.
+  agreed on all 11,044 findings. Time and memory with this dataset are in
+  [PERFORMANCE.md](PERFORMANCE.md).
 - It showed three mistakes that are fixed now: a limit of 64 fixed versions
   per record cut three Jetpack records (they have up to 102 affected
   ranges), so an old Jetpack could be told a later fix than its own
@@ -475,9 +474,9 @@ the clock of both machines, or recreate the dataset. Up to 24 hours is
 treated as a clock difference: the report says "after this scan's time:
 check the clocks" and the dataset is not stale.
 
-The bundled sample dataset has a fixed `fetched_at` of 2026-12-15 00:00 UTC,
-so it is stale from late December 2026 on; `--max-advisory-age=3650d` accepts
-it.
+The bundled sample dataset has fixed dates (`feed_updated_at` 2026-12-14
+06:00 UTC), so it is stale from 21 December 2026 on;
+`--max-advisory-age=3650d` accepts it.
 
 New advisories reach saved inventories only by re-scanning with a fresh
 dataset: `fleet findings` reads the findings stored at scan time.

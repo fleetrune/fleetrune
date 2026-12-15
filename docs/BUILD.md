@@ -1,7 +1,7 @@
 # Building, testing and verifying
 
-Everything here was run on macOS 27 (Apple silicon) with Go 1.27.5 on
-15 December 2026, and the Linux parts in a `golang:1.27` container.
+Everything here was run for 0.1.0 on macOS 27 (Apple silicon) with Go
+1.27.5, and the Linux parts in a `golang:1.27` container.
 
 - [Requirements](#requirements)
 - [Build](#build)
@@ -12,6 +12,7 @@ Everything here was run on macOS 27 (Apple silicon) with Go 1.27.5 on
 - [Toolchain pinning](#toolchain-pinning)
 - [Container images](#container-images)
 - [Schema validation, system-call trace and release rehearsal](#schema-validation-system-call-trace-and-release-rehearsal)
+- [Checking the documentation](#checking-the-documentation)
 - [Verifying a release (planned)](#verifying-a-release-planned)
 
 ## Requirements
@@ -22,6 +23,7 @@ Everything here was run on macOS 27 (Apple silicon) with Go 1.27.5 on
 - `make` and `bash` for the Makefile targets (optional; every target is a
   plain `go` command underneath).
 - No C compiler: all builds use `CGO_ENABLED=0`.
+- `make docs-check` also needs `git`, Python 3 and `jq`.
 - Network only for the first `go mod download` (one dependency,
   `golang.org/x/sys v0.47.0`), `make lint` and `make vuln`.
 
@@ -67,6 +69,7 @@ FleetRune make targets (VERSION=0.1.0-dev):
   docker-test       Run the isolated container scan and assert its results
   strace            Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
   schema-check      Validate real output against schemas/ with an independent validator (needs Python 3.11+; not part of `check`)
+  docs-check        Run every command in the Markdown files in a sandbox; check links and anchors (needs python3, jq; not part of `check`)
   release-check     Rehearse a release without publishing (needs goreleaser and syft; not part of `check`)
   repro             Build twice (different source path, empty cache) and compare SHA-256
   check             Everything a pull request must pass
@@ -86,9 +89,10 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 | `make docker-test` | the isolated container run of [ISOLATION.md](ISOLATION.md) |
 | `make strace` | syscall trace of 20 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see ISOLATION.md) |
 | `make schema-check` | real output against `schemas/` with an independent validator (needs Python 3.11 or newer, and network the first time) |
-| `make check` | the main gates; CI also runs `make strace` and `make schema-check` |
+| `make docs-check` | the commands in every Markdown file, and their links ([below](#checking-the-documentation)) |
+| `make check` | the main gates; CI also runs `make strace`, `make schema-check` and `make docs-check` |
 
-Results on 15 December 2026:
+Results for 0.1.0:
 
 - `go test -race ./...` on macOS: all packages pass, including the
   adversarial suite in `tests/security` (Unix only), in which no test is
@@ -99,8 +103,8 @@ Results on 15 December 2026:
 - `TestA18FetcherSeparation` runs `go tool nm`; if the Go build cache is
   cleaned while it runs it fails with `go tool nm: exit status 1`. Rerun it.
 - `TestPerformance` in tests/integration times a scan of a generated large
-  site; its timings have not been measured on a reference
-  machine and are not claims.
+  site as a guard against regressions. Measured times are in
+  [PERFORMANCE.md](PERFORMANCE.md).
 
 Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each
 described in `testdata/sites/README.md`), `testdata/advisories/` (sample
@@ -173,7 +177,7 @@ embeds no timestamps.
 
 `make repro` builds both binaries twice: once from the working tree with
 the normal cache, once from a copy in another directory with an empty
-`GOCACHE`. Output on 15 December 2026 (macOS host, version string `repro`):
+`GOCACHE`. Output for 0.1.0 (macOS host, version string `repro`):
 
 ```text
 repro: identical  35f1f1ba7431d6f19e930f67af482ea3e7fcd8815c3639dfc19adac289920b82  darwin_arm64/fleetrune
@@ -191,8 +195,8 @@ Separately, by hand, with
 | darwin/arm64 | `bbc48fc33062aa77b5e38c4674ddd9a4f2f557787e31cf3d72114ab15d52301a` | identical |
 | linux/amd64 | `b743789957d845803096aea9058a976700150e80eb6615c111988edf6c13561b` | identical |
 
-These hashes are for this source tree at this date and will not match
-yours unless your tree is byte-identical. What you can check is that **two
+These hashes are for one source tree during 0.1.0 development and will not
+match yours unless your tree is byte-identical. What you can check is that **two
 builds of your tree agree**. Two caveats:
 
 - Inside a Git checkout Go embeds the VCS revision and a "modified" flag
@@ -227,12 +231,13 @@ make docker-test   # the isolated run from ISOLATION.md, with assertions
 
 The scanner image has no shell and no CA certificates (5.3 MB on
 linux/arm64); the fetcher image adds a CA bundle. Both were built and
-`make docker-test` passed on 15 December 2026.
+`make docker-test` passed for 0.1.0.
 
 ## Schema validation, system-call trace and release rehearsal
 
-Three targets are not part of `make check` because they need more than Go.
-CI runs the first two on every pull request.
+These targets are not part of `make check` because they need more than Go.
+CI runs the first two on every pull request, and also `make docs-check`
+([below](#checking-the-documentation)).
 
 <!-- docs-check: skip (downloads packages, needs Docker) -->
 ```sh
@@ -256,6 +261,45 @@ make release-check   # goreleaser, syft; Docker for the images
 - `make release-check` runs `scripts/release-rehearsal.sh`: two GoReleaser
   snapshot releases, compared byte for byte, with nothing signed or
   published. See [RELEASING.md](RELEASING.md).
+
+## Checking the documentation
+
+```text
+$ make docs-check
+docs-check: building fleetrune and fleetrune-advisories
+
+docs-check: 30 Markdown files
+[...]
+docs-check: clean
+```
+
+`scripts/docs-check.sh` builds both binaries, then runs the commands of every
+Markdown file in the repository in a throwaway copy, one document after the
+other, and checks every relative link and anchor. It finds the files with
+`git ls-files`, including new ones you have not added yet, and skips only
+fixtures under `testdata/`. Give it file names to check only those:
+`scripts/docs-check.sh docs/FAQ.md`.
+
+- Blocks marked `sh`, `bash` or `console` run; `text`, `json` and other
+  blocks do not. In a `console` block only the lines after `$ ` run; the
+  output shown is not compared.
+- `fleetrune` and `fleetrune-advisories` may exit 0 or 1; anything else must
+  exit 0. A block that should exit otherwise is preceded by
+  `<!-- docs-check: exit N -->`.
+- A block that cannot run in a sandbox (needs root, the network, Docker, a
+  real site or a key, or takes long) is preceded by
+  `<!-- docs-check: skip (reason) -->`. The reason is required. Statements
+  with `sudo`, `ssh`, `scp`, `curl`, `wget`, `git clone` or `docker` are
+  never run, and fail without that marker.
+- Links must point to a file inside the repository with the exact letter
+  case, and anchors to an existing heading. Every file in `docs/` must be
+  linked from `README.md`.
+
+The header of the script has the complete rules. It needs `git`, Go,
+Python 3 and `jq`, writes only below a temporary directory that it removes,
+and runs on Linux and macOS. CI runs it on both. In a container, mark the
+mounted repository as safe for Git first
+(`git config --global --add safe.directory /src`).
 
 ## Verifying a release (planned)
 

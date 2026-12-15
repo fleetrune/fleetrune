@@ -10,6 +10,7 @@ Go code.
 
 ## Run it
 
+<!-- docs-check: skip (downloads about 350 MB from wordpress.org and github.com) -->
 ```sh
 python3 tests/realworld/run.py --work /path/outside/the/repo
 ```

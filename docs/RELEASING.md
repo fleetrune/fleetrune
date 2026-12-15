@@ -82,7 +82,7 @@ or attach any output: it contains real site data.
 <!-- docs-check: skip (needs a real Wordfence API key, network and real sites) -->
 ```sh
 make build
-mkdir -p "$HOME/fleetrune"
+mkdir -p -m 700 "$HOME/fleetrune"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
 bin/fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json" --timeout=15m
 unset WORDFENCE_API_KEY

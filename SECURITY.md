@@ -1,5 +1,9 @@
 # Security policy
 
+To judge whether FleetRune may run on your servers, read the one-page
+[security overview](docs/SECURITY-OVERVIEW.md). This page is about reporting
+problems.
+
 ## Reporting a vulnerability
 
 Email **security@fleetrune.com**. Do not open a public issue, pull request

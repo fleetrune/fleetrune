@@ -85,7 +85,7 @@ current dataset.
 <!-- docs-check: skip (real site path and dataset) -->
 ```sh
 site=/var/www/example.com
-reports="$HOME/fleetrune/reports/example.com"; mkdir -p "$reports"
+reports="$HOME/fleetrune/reports/example.com"; mkdir -p -m 700 "$HOME/fleetrune" "$reports"
 ds="$HOME/fleetrune/advisories.json"
 
 fleetrune scan "$site" --label=example.com --advisories="$ds" --format=json > "$reports/$(date +%F)-before.json"
@@ -168,10 +168,12 @@ the directory; or only the directory, and the label is its base name. `#`
 starts a comment. [examples/sites-fixtures.txt](../examples/sites-fixtures.txt)
 lists the fixtures. Add `--dry-run` to see each site's paths and file name
 without scanning or writing. `--out` is created if missing, but its parent must
-exist:
+exist and not be writable by group or others. `-m 700` sees to that, also on
+systems where new directories are group-writable (umask 002, common on Debian
+and Ubuntu); for a directory you already have, use `chmod go-w`:
 
 ```sh
-mkdir -p "$HOME/fleetrune-demo"
+mkdir -p -m 700 "$HOME/fleetrune-demo"
 ```
 
 <!-- docs-check: exit 4 (one site in the list is deliberately ambiguous) -->
@@ -286,8 +288,8 @@ fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com \
 **Tested:** the script was run on local copies of every fixture and the
 scan JSON of the snapshot compared with the scan JSON of the original, with
 `collected_at` removed (script:
-`jq -S 'del(.collected_at)'`, then `cmp`). Results on 15 December 2026,
-with the must-use subfolder rules (the standard fixture has one,
+`jq -S 'del(.collected_at)'`, then `cmp`). Results for 0.1.0, with the
+must-use subfolder rules (the standard fixture has one,
 `mu-plugins/agency-loader/`):
 
 ```text
@@ -406,7 +408,7 @@ line):
 ```text
 # /etc/cron.d/fleetrune
 0 3 * * *  fleetrune  sh -c '. /etc/fleetrune/wordfence.env && export WORDFENCE_API_KEY && exec /usr/local/bin/fleetrune-advisories fetch --source=wordfence --out=/var/lib/fleetrune/advisories.json --timeout=15m'
-30 3 * * * fleetrune  mkdir -p /var/lib/fleetrune/inventories && /usr/local/bin/fleetrune scan-all --out=/var/lib/fleetrune/inventories/$(date +\%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt
+30 3 * * * fleetrune  mkdir -p -m 700 /var/lib/fleetrune/inventories && /usr/local/bin/fleetrune scan-all --out=/var/lib/fleetrune/inventories/$(date +\%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt
 ```
 
 For cron, the key file must be readable by the `fleetrune` user

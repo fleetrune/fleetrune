@@ -138,6 +138,14 @@ yet.
   about symlinks; the systemd unit uses `scan-all`.
 - `tests/security` is Unix-only (build constraint), so `GOOS=windows go
   vet ./...` passes.
+- `make docs-check` runs the commands in every Markdown file in a sandbox
+  and checks links and anchors; CI runs it on Linux and macOS.
+- The documented `mkdir` commands use `-m 700`. With umask 002 the old ones
+  made group-writable directories, which `scan-all --out` refuses.
+- Documentation: a [security overview](docs/SECURITY-OVERVIEW.md) for
+  reviewers, [how to read a report](docs/READING-A-REPORT.md),
+  [upgrading and uninstalling](docs/UPGRADE.md), and
+  [measured performance and tested platforms](docs/PERFORMANCE.md).
 
 ### Fixed after the first run against the live feed (15 December 2026)
 

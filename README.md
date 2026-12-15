@@ -22,6 +22,11 @@ and seven low-severity issues; all are fixed, and its test suite is in
 Residual risks are listed in [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md);
 read that before running it on production servers.
 
+**Deciding whether it may run on client servers?** Start with the one-page
+[security overview](docs/SECURITY-OVERVIEW.md): what it reads and writes, how
+that is tested, residual risks and a 15-minute trial.
+**Received a report?** See [how to read it](docs/READING-A-REPORT.md).
+
 ## Quick start (60 seconds, from a clone)
 
 You need Go 1.25 or newer (development uses Go 1.27.5). All files used below
@@ -55,7 +60,7 @@ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-a
 Save an inventory as JSON for later comparison:
 
 ```sh
-mkdir -p "$HOME/fleetrune-demo"
+mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan testdata/sites/bedrock --label=bedrock-demo --format=json > "$HOME/fleetrune-demo/bedrock-demo.json"
 fleetrune validate "$HOME/fleetrune-demo/bedrock-demo.json"
 ```
@@ -65,7 +70,7 @@ fleetrune validate "$HOME/fleetrune-demo/bedrock-demo.json"
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # free key (docs/ADVISORIES.md); paste it, press Enter
-mkdir -p ~/fleetrune
+mkdir -p -m 700 ~/fleetrune
 fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
 unset WORDFENCE_API_KEY
 fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/advisories.json"
@@ -152,11 +157,12 @@ second WordPress core finding is an advisory fixed on several release
 branches; the report gives the lowest fixed version above the installed one
 (6.7.2 for 6.7.1), not the oldest branch's fix. `agency-loader` is a
 must-use plugin in a subfolder of `mu-plugins/`, as Bedrock's autoloader
-loads them. The
-"check the clocks" note appears because the sample dataset is dated
-09:00 UTC on 15 December 2026, which was later than this run; from
-22 December 2026 the sample dataset is older than the default 7-day limit
-and reports say so.
+loads them. The sample dataset has fixed dates (feed updated 06:00 UTC on
+14 December 2026), so from 21 December 2026 it is older than the default
+7-day limit and reports made with it say so.
+
+What each part of a report means, for someone who did not run the scan:
+[docs/READING-A-REPORT.md](docs/READING-A-REPORT.md).
 
 The same scan is available as `--format=json` (one schema-validated document
 on stdout, for automation) and `--format=markdown` (for tickets and client
@@ -203,7 +209,8 @@ Each command produces one static binary; copy it anywhere on your `PATH`.
 With `make`, `make build` does the same with version stamping. A container
 image can be built locally with `docker build -t fleetrune:dev .`
 ([docs/ISOLATION.md](docs/ISOLATION.md)). Cross-compiling and
-reproducibility checks are in [docs/BUILD.md](docs/BUILD.md).
+reproducibility checks are in [docs/BUILD.md](docs/BUILD.md); replacing an
+older version and removing FleetRune are in [docs/UPGRADE.md](docs/UPGRADE.md).
 
 Planned for the first release and **not available yet**: prebuilt binaries
 with checksums, signatures and provenance on GitHub Releases, container
@@ -237,7 +244,7 @@ build from source. Why, and the plan to replace it:
 ## Fleet workflow in six lines
 
 ```sh
-mkdir -p "$HOME/fleetrune-demo"
+mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/inventories" \
   --advisories=testdata/advisories/sample-advisories.json \
   testdata/sites/standard testdata/sites/bedrock testdata/sites/hostile
@@ -274,8 +281,13 @@ one winning (5, then 4, then 1, then 0). `fleetrune fleet`, `validate` and
 | Platform | Status |
 | --- | --- |
 | Linux amd64, arm64 | Supported. Confinement uses `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)`, with an `O_NOFOLLOW` walk on kernels before 5.6. |
-| macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64. |
+| macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64; the amd64 build has not been run. |
 | Windows | Builds, and `fleet`, `validate` and `schema` work, but `scan` refuses to run (exit code 4) because equivalent confinement is not implemented. Use WSL or a Linux container. |
+
+Which versions were tested, and where: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#tested-platforms).
+With the full Wordfence dataset a scan takes about 0.3 seconds and 15 MiB of
+memory on an Apple M4 Pro, for a site with 10 plugins or 1,000
+([measurements](docs/PERFORMANCE.md#measurements)).
 
 ## Limits
 
@@ -325,7 +337,10 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 | Document | For |
 | --- | --- |
+| [docs/SECURITY-OVERVIEW.md](docs/SECURITY-OVERVIEW.md) | One page for a security reviewer: what it reads and writes, how that is enforced and tested, residual risks, a 15-minute trial |
+| [docs/READING-A-REPORT.md](docs/READING-A-REPORT.md) | How to read a report, for account managers and clients |
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Tutorial: first inventory, Wordfence key, vulnerability report, second site, fleet summary |
+| [docs/UPGRADE.md](docs/UPGRADE.md) | Upgrading, what happens to saved files, uninstalling |
 | [docs/USAGE.md](docs/USAGE.md) | Every command, flag, format, environment variable, exit code and reason code |
 | [docs/RECIPES.md](docs/RECIPES.md) | Task recipes: zero-day lookup, client reports, snapshots, cron, CI, jq, CSV, Bedrock, symlinked deploys |
 | [docs/DATA-COLLECTION.md](docs/DATA-COLLECTION.md) | Exactly what is read and output, field by field |
@@ -334,6 +349,7 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Assets, trust boundaries, threats, tests, residual risks |
 | [docs/ADVISORIES.md](docs/ADVISORIES.md) | Dataset format, fetcher, Wordfence terms, matching rules, false positives and negatives |
 | [docs/SCHEMA.md](docs/SCHEMA.md) | Inventory schema v1 for integrators |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured time and memory; tested operating systems, Go and WordPress versions |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Package map, data flow, import rules, adding a check |
 | [docs/BUILD.md](docs/BUILD.md) | Building, testing, fuzzing, cross-compiling, reproducibility |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions |
@@ -352,5 +368,5 @@ The binary documents itself too: `fleetrune help`, `fleetrune help
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The only
 third-party dependency is `golang.org/x/sys` (BSD-3-Clause), used by the
-confined file reader. This licence covers the code only: vulnerability data
-you download is licensed by its provider; see [docs/ADVISORIES.md](docs/ADVISORIES.md#licence-and-attribution).
+confined file reader and the writer of `scan-all`'s output directory. This
+licence covers the code only: vulnerability data you download is licensed by its provider; see [docs/ADVISORIES.md](docs/ADVISORIES.md#licence-and-attribution).

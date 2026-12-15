@@ -158,7 +158,7 @@ reported and the run continues; an invalid advisory dataset stops the run
 (exit 2), because it would fail every site.
 
 ```sh
-mkdir -p "$HOME/fleetrune-demo"
+mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/advisories/sample-advisories.json testdata/sites/standard testdata/sites/bedrock
 ```
 

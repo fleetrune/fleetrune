@@ -2,12 +2,13 @@
 
 What FleetRune protects, against whom, how, which tests show it, and what
 is left over. FleetRune 0.1.0 is pre-release and has had **no external
-security audit**. An internal adversarial test pass was done on 15 December
-2026: no critical or high findings, one medium, seven low, six
-informational, all since fixed or accepted as described below. Its test
+security audit**. An internal adversarial test pass before 0.1.0 found no
+critical or high problems, one medium, seven low and six informational, all
+since fixed or accepted as described below. Its test
 suite is in [tests/security](../tests/security/README.md) and runs in CI.
 Everything here is the project's own analysis; treat it as a starting point
-for your own.
+for your own. A one-page summary for reviewers is in
+[SECURITY-OVERVIEW.md](SECURITY-OVERVIEW.md).
 
 Test names refer to Go tests (`go test ./... -run NAME`); paths are given
 where the name alone is ambiguous.

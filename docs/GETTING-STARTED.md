@@ -12,8 +12,9 @@ fixtures in this repository (so you can run it right now, without a key or a
 server), then the command you will use on real sites. Allow 15 minutes,
 most of it for getting the Wordfence key.
 
-Output blocks below are copied from real runs on 15 December 2026. Your
-timestamps will differ.
+Output blocks below are copied from real runs of 0.1.0. Your timestamps
+will differ, and from 21 December 2026 reports made with the sample dataset
+also carry a stale-data warning, because its dates are fixed.
 
 ## 0. Build the two programs
 
@@ -45,10 +46,12 @@ the same one); [BUILD.md](BUILD.md) shows how to stamp a version. Make a working
 repository and outside any site:
 
 ```sh
-mkdir -p "$HOME/fleetrune-tutorial/inventories"
+mkdir -p -m 700 "$HOME/fleetrune-tutorial" "$HOME/fleetrune-tutorial/inventories"
 ```
 
-On real machines use something like `~/fleetrune`. The one rule is: **never
+`-m 700` keeps it to yourself; `scan-all` (step 7) refuses to write below a
+directory that others can change. On real machines use something like
+`~/fleetrune`. The one rule is: **never
 put datasets or reports inside a site directory.**
 
 ## 1. Look before you scan
@@ -174,7 +177,7 @@ and it is never printed or written to the dataset.
 
 <!-- docs-check: skip (needs a real Wordfence API key and network access) -->
 ```sh
-mkdir -p ~/fleetrune
+mkdir -p -m 700 ~/fleetrune
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
 fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
 unset WORDFENCE_API_KEY
@@ -437,5 +440,7 @@ fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
   and [ISOLATION.md](ISOLATION.md)
 - Every flag: [USAGE.md](USAGE.md)
 - What a finding does and does not mean: [ADVISORIES.md](ADVISORIES.md)
+- Explaining a report to a client or colleague: [READING-A-REPORT.md](READING-A-REPORT.md)
+- Replacing an older version, or removing FleetRune: [UPGRADE.md](UPGRADE.md)
 
 Clean up the tutorial files with `rm -r "$HOME/fleetrune-tutorial"`.

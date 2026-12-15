@@ -6,8 +6,8 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-Everything here was run on 15 December 2026 on macOS (Apple silicon) with
-Docker 29.10.1 and, for the Linux checks, in a `golang:1.27` container
+Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
+29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
 - [The recommended setup](#the-recommended-setup)

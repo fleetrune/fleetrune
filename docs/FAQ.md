@@ -10,6 +10,7 @@ Short answers, with links to the details.
 - [Does it need WordPress, PHP, WP-CLI or database access?](#does-it-need-wordpress-php-wp-cli-or-database-access)
 - [Can it break my site?](#can-it-break-my-site)
 - [What does it cost? Do I need a Wordfence subscription?](#what-does-it-cost-do-i-need-a-wordfence-subscription)
+- [Can I put the API key on a client's server?](#can-i-put-the-api-key-on-a-clients-server)
 
 **Results**
 
@@ -169,6 +170,9 @@ Custom code, premium plugins outside the feed, misconfiguration, weak
 passwords, compromised accounts and malware are all invisible to it. The
 reports say so.
 
+The whole report explained for people who did not run the scan:
+[READING-A-REPORT.md](READING-A-REPORT.md).
+
 ## What does "undetermined" mean?
 
 A component that has advisories, but whose installed version is unknown
@@ -269,13 +273,14 @@ resolved once at the start.
 
 ## How fast is it? How many sites can it handle?
 
-On the fixtures a scan takes milliseconds; most of a real scan is reading
-a few hundred small files. A generated site with 3,000 plugins and 500
-themes, checked against the real dataset of 49,954 records, took about 0.65 s
-and 95 MiB of memory on an Apple M-series laptop. A shared host with slow
-disks takes longer; it has not been measured. Fleet views load up to 5,000
-inventories per call. Agencies with 50 to 300 sites are the intended
-scale.
+With the real dataset of 49,954 records a scan takes about 0.3 seconds and
+15 MiB of memory, for a site with 9 plugins or 1,000, measured on an Apple
+M4 Pro and in a Linux container on it. Most of that is reading the 24 MB
+dataset; without one a normal site takes less than 0.01 seconds. `scan-all`
+scans one site after the other: 100 sites took 30 seconds. `fleet summary`
+of 1,000 saved inventories took 0.7 seconds; fleet views load up to 5,000. Agencies with 50 to 300 sites are the intended scale. Slow or network
+disks and shared hosts add the time to read the site's files and were not
+measured. All numbers and how they were taken: [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Where are the binaries, the Homebrew tap, the Docker image?
 
@@ -306,7 +311,9 @@ issues, one medium (terminal escape injection through `fleet diff` with
 hostile inventory file names) and seven low ones. All are fixed, and the
 test suite is in [tests/security](../tests/security/README.md). The threat
 model and the checks you can run yourself are in
-[THREAT-MODEL.md](THREAT-MODEL.md) and [ISOLATION.md](ISOLATION.md).
+[THREAT-MODEL.md](THREAT-MODEL.md) and [ISOLATION.md](ISOLATION.md); a
+one-page summary for a security reviewer is in
+[SECURITY-OVERVIEW.md](SECURITY-OVERVIEW.md).
 Reports of security problems: [SECURITY.md](../SECURITY.md).
 
 ## Is there a hosted version or dashboard?

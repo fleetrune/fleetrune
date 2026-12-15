@@ -35,7 +35,7 @@ Limits are checked through what the program reports (`limit_reached`,
 
 ## Commands and run times
 
-Measured on 15 December 2026, Apple M-series macOS 27, Go 1.27, and in a
+Measured for 0.1.0 on an Apple M4 Pro with macOS 27 and Go 1.27, and in a
 `golang:1.27` linux/arm64 container under Docker Desktop.
 
 | Command | What | macOS | Linux container |

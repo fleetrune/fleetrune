@@ -8,7 +8,8 @@ for building and testing see [BUILD.md](BUILD.md).
 ## Two programs, one module
 
 Module `github.com/fleetrune/fleetrune`, Go standard library plus one
-dependency (`golang.org/x/sys`, used only by `internal/fsread`).
+dependency (`golang.org/x/sys`, used only by `internal/fsread` and
+`internal/outdir`).
 
 | Binary | Package | Role | Network |
 | --- | --- | --- | --- |

@@ -16,7 +16,8 @@ projects. Please read them before writing code.
 ## Development setup
 
 You need Go 1.27.5 (CI pins it; see [docs/BUILD.md](docs/BUILD.md#toolchain-pinning)),
-`make` and `bash`. Docker is needed only for `make docker` and
+`make` and `bash`. Python 3 and `jq` are needed for `make docs-check`.
+Docker is needed only for `make docker` and
 `make docker-test`; Linux with `strace` only for
 `tests/security/strace-test.sh`.
 
@@ -42,6 +43,7 @@ Architecture, package responsibilities and how to add a check:
 | `make guard` | whenever imports change |
 | `make fuzz` | when parsing code changes (5 s per target; run the affected target longer by hand) |
 | `make lint`, `make vuln` | before a pull request (need network to fetch the pinned tools and the vulnerability database) |
+| `make docs-check` | when any Markdown file, command, flag or message changes: runs the documented commands and checks links and anchors (about 15 s) |
 | `make docker-test` | when the Dockerfiles, `fsread` or isolation docs change |
 | `make check` | everything; what CI runs |
 
@@ -78,7 +80,8 @@ be merged, however useful the feature.
    (what it does that the standard library cannot, its maintenance state,
    its own dependencies), must be pinned in `go.sum`, and must not be
    imported by the scanner unless that is the point of the change.
-   `golang.org/x/sys` is allowed only in `internal/fsread`.
+   `golang.org/x/sys` is allowed only in `internal/fsread` and
+   `internal/outdir`.
 6. **Synthetic fixtures only.** Never commit real customer data, real
    inventories, real site archives, real domain names, credentials or API
    keys, not even in tests or issue comments. Build fixtures by hand under
@@ -91,8 +94,12 @@ be merged, however useful the feature.
    inputs; a fixture for new site structures; a fuzz target for new
    parsers.
 9. **Plain documentation.** Update `docs/` in the same pull request.
-   Every command in the docs must have been run; output blocks are copied
-   from real runs. No marketing tone; state limits as plainly as features.
+   Every command in the docs must run under `make docs-check`, or carry a
+   `<!-- docs-check: skip (reason) -->` marker with a real reason
+   ([rules](docs/BUILD.md#checking-the-documentation)); output blocks are
+   copied from real runs. Describe results as "for 0.1.0" rather than by
+   date, unless the date is the fact. No marketing tone; state limits as
+   plainly as features.
 
 ## Schema and output changes
 

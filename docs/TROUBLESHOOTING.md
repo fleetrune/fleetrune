@@ -1,8 +1,8 @@
 # Troubleshooting
 
 Every error message FleetRune prints, what causes it, and what to do. The
-messages below were produced by running each case on 15 December 2026;
-paths are shortened. Search this page for the text you see.
+messages below were produced by running each case with 0.1.0; paths are
+shortened. Search this page for the text you see.
 
 Every error has the same shape: `fleetrune: error: <message>` (or
 `fleetrune-advisories: error: ...`) followed by indented hints. Messages do

@@ -4,7 +4,7 @@
 # pinned staticcheck/govulncheck versions (and govulncheck the Go vulnerability
 # database), `docker` and `strace`, which need the pinned base image locally or
 # network (`strace` also Debian packages), and `schema-check`, which downloads
-# hash-pinned Python wheels on first run.
+# hash-pinned Python wheels on first run. `docs-check` needs python3 and jq.
 
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -37,7 +37,7 @@ IMAGE ?= fleetrune:dev
 ADVISORIES_IMAGE ?= fleetrune-advisories:dev
 
 .PHONY: help build test test-race test-integration fuzz vet fmt-check lint vuln \
-	guard cross docker docker-test strace schema-check repro release-check check clean
+	guard cross docker docker-test strace schema-check docs-check repro release-check check clean
 
 help: ## Show this list of targets
 	@echo "FleetRune make targets (VERSION=$(VERSION)):"
@@ -118,6 +118,9 @@ strace: ## Trace every syscall of the scanner on Linux, in Docker (needs ptrace;
 
 schema-check: ## Validate real output against schemas/ with an independent validator (needs Python 3.11+; not part of `check`)
 	GO=$(GO) scripts/schema-check.sh
+
+docs-check: ## Run every command in the Markdown files in a sandbox; check links and anchors (needs python3, jq; not part of `check`)
+	GO=$(GO) scripts/docs-check.sh
 
 release-check: ## Rehearse a release without publishing (needs goreleaser and syft; not part of `check`)
 	GO=$(GO) scripts/release-rehearsal.sh
