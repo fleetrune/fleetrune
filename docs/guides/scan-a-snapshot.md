@@ -78,7 +78,9 @@ snapshot-rsync.sh: warning: the snapshot has symbolic links near the top;
 ## How it was tested
 
 The script was run on local copies of every fixture, with macOS's bundled
-`openrsync` (protocol 29). It has **not** been tested against a remote server.
+`openrsync` (protocol 29). It was also run once over SSH against a live
+WordPress 7.2 site on Linux: the versions in the report matched the files on
+the server.
 The scan JSON of each snapshot was compared with the scan JSON of the original,
 without `collected_at` (`jq -S 'del(.collected_at)'`, then `cmp`). Results for
 0.1.0:
