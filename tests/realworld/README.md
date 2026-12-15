@@ -82,7 +82,7 @@ set has a BOM or CRLF `style.css`; three real plugins have CRLF main files
   `c-bedrock` and `e-custom`; no field mismatches (version, requires_php,
   requires_wordpress, parent, origin_hint, slug, core version, Composer).
 - `d-messy`: 4 plugins missing by design (names outside `[A-Za-z0-9._-]` and a
-  symlink, see `docs/DATA-COLLECTION.md`), status partial, exit code 1.
+  symlink, see `docs/security/data-collection.md`), status partial, exit code 1.
 - Must-use plugins in `mu-plugins/<dir>/` (Bedrock's autoloader) are
   eligible components and listed by FleetRune (`a-modern`, `b-legacy58` and
   `c-bedrock` have one each).

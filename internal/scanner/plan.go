@@ -124,7 +124,7 @@ func layoutPlan(layout, core, content string) LayoutPlan {
 // NeverRead lists what no check opens, in plain words.
 func NeverRead() []string {
 	return []string{
-		"wp-config.php, .env, auth.json and any other configuration or credentials file",
+		"the site's wp-config.php, .env, auth.json and other credentials files",
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"PHP files other than the plugin entry candidates above, and anything deeper than shown",

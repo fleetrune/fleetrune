@@ -1,0 +1,94 @@
+# Documentation site: the generated reference is current, the site builds
+# without warnings, with its search index, and the built pages pass scripts/site-check.sh. Nothing is
+# published from here. To preview a pull request, download the docs-site
+# artifact and serve it locally, or run `make docs-serve`.
+#
+# Third-party actions are pinned to full commit SHAs (version in the trailing
+# comment); dependabot proposes updates. It does not see the Hugo and
+# Pagefind versions.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Pinned toolchain (keep in sync with ci.yml). GOTOOLCHAIN=local forbids
+  # silent downloads.
+  GO_VERSION: "1.27.5"
+  GOTOOLCHAIN: local
+  # SHA-256 of hugo_0.172.3_linux-amd64.tar.gz, from the release's own list:
+  # https://github.com/gohugoio/hugo/releases/download/v0.172.3/hugo_0.172.3_checksums.txt
+  # Change both lines together.
+  HUGO_VERSION: "0.172.3"
+  HUGO_SHA256: b05a8b1bb32e36b4e87e83b9f3ea26ccb1376c52385b9e9b919ddcf4832ad57f
+  # SHA-256 of pagefind-v1.6.0-x86_64-unknown-linux-musl.tar.gz, the digest
+  # GitHub shows for the file at
+  # https://github.com/Pagefind/pagefind/releases/tag/v1.6.0
+  # Change both lines together, and docs/contributing/build.md.
+  PAGEFIND_VERSION: "1.6.0"
+  PAGEFIND_SHA256: 004d40c9a644c995dadc42b8031196c6f17e7a6dacf9a6c15c63286dd6ead5f2
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+
+      - name: Generated help and schema blocks are current and complete
+        run: make docs-gen-check
+
+      - name: Install Hugo (pinned by SHA-256)
+        run: |
+          archive="hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/hugo/bin"
+          cd "$RUNNER_TEMP/hugo"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 --output "$archive" \
+            "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/${archive}"
+          echo "${HUGO_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" -C bin hugo
+          bin/hugo version
+          echo "$RUNNER_TEMP/hugo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Pagefind (pinned by SHA-256)
+        run: |
+          archive="pagefind-v${PAGEFIND_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          mkdir -p "$RUNNER_TEMP/pagefind/bin"
+          cd "$RUNNER_TEMP/pagefind"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 --output "$archive" \
+            "https://github.com/Pagefind/pagefind/releases/download/v${PAGEFIND_VERSION}/${archive}"
+          echo "${PAGEFIND_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" -C bin pagefind
+          bin/pagefind --version
+          echo "$RUNNER_TEMP/pagefind/bin" >> "$GITHUB_PATH"
+
+      - name: Build the site with search (warnings and broken links are errors)
+        run: make docs-build DOCS_SEARCH=1
+
+      - name: Check the built site
+        run: make site-check
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: site/public
+          # .well-known/ would be left out otherwise.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

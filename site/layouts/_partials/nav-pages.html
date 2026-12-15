@@ -1,0 +1,9 @@
+{{- /* Every page except the home page, in reading order. */ -}}
+{{- $pages := slice -}}
+{{- range site.Params.sections -}}
+  {{- with site.GetPage (printf "/%s" .) -}}
+    {{- $pages = $pages | append (partial "nav-section.html" .) -}}
+  {{- end -}}
+{{- end -}}
+{{- $pages = $pages | append site.Home.RegularPages -}}
+{{- return $pages -}}

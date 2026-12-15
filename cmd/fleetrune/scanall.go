@@ -108,7 +108,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 
 // readSitesFile reads "label<TAB>dir", "label dir" or "dir" lines. With a
 // tab, the label may contain spaces; without one, the first space ends the
-// label, so a directory with spaces needs a label and a tab. Blank lines
+// label, so a directory with spaces needs a label before it. Blank lines
 // and lines starting with '#' are ignored. Bounded by policy.MaxSitesFileBytes
 // and policy.MaxSitesFileLines; errors name a line number, never content.
 func readSitesFile(path string) ([]siteArg, error) {

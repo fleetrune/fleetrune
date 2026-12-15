@@ -15,7 +15,7 @@ projects. Please read them before writing code.
 
 ## Development setup
 
-You need Go 1.27.5 (CI pins it; see [docs/BUILD.md](docs/BUILD.md#toolchain-pinning)),
+You need Go 1.27.5 (CI pins it; see [toolchain pinning](docs/contributing/build.md#toolchain-pinning)),
 `make` and `bash`. Python 3 and `jq` are needed for `make docs-check`.
 Docker is needed only for `make docker` and
 `make docker-test`; Linux with `strace` only for
@@ -31,7 +31,7 @@ bin/fleetrune scan testdata/sites/standard
 ```
 
 Architecture, package responsibilities and how to add a check:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[architecture](docs/contributing/architecture.md).
 
 ## Running the tests
 
@@ -47,7 +47,7 @@ Architecture, package responsibilities and how to add a check:
 | `make docker-test` | when the Dockerfiles, `fsread` or isolation docs change |
 | `make check` | everything; what CI runs |
 
-See [docs/BUILD.md](docs/BUILD.md#tests) for what each suite covers.
+See [tests](docs/contributing/build.md#tests) for what each suite covers.
 
 ## Hard rules
 
@@ -89,14 +89,17 @@ be merged, however useful the feature.
    fixture contains a file the scanner must never read, put the secret
    canary in it so the tests prove it.
 7. **Deterministic output.** Sort everything as documented in
-   [docs/SCHEMA.md](docs/SCHEMA.md#sorting).
+   [the inventory schema](docs/reference/inventory-schema.md#sorting).
 8. **Tests with the change.** Table-driven unit tests including hostile
    inputs; a fixture for new site structures; a fuzz target for new
    parsers.
-9. **Plain documentation.** Update `docs/` in the same pull request.
+9. **Plain documentation.** Update `docs/` in the same pull request; its index
+   is [docs/README.md](docs/README.md). Text between `BEGIN GENERATED` and
+   `END GENERATED` comes from the programs: change the help text or schema and
+   run `make docs-gen`.
    Every command in the docs must run under `make docs-check`, or carry a
    `<!-- docs-check: skip (reason) -->` marker with a real reason
-   ([rules](docs/BUILD.md#checking-the-documentation)); output blocks are
+   ([rules](docs/contributing/build.md#checking-the-documentation)); output blocks are
    copied from real runs. Describe results as "for 0.1.0" rather than by
    date, unless the date is the fact. No marketing tone; state limits as
    plainly as features.
@@ -108,12 +111,12 @@ The inventory format is an interface other people's scripts depend on.
 - Any change to the types in `internal/model`, to
   `schemas/inventory-v1.json` or `schemas/advisories-v1.json`, or to the
   meaning of a field needs a **version decision** in the pull request:
-  no change, minor (additions only) or major, following the policy in
-  [docs/SCHEMA.md](docs/SCHEMA.md#compatibility-policy).
+  no change, minor (additions only) or major, following the
+  [compatibility policy](docs/reference/inventory-schema.md#compatibility-policy).
 - Update the schema file, `report.Validate`, `internal/model/fields.go`,
   the golden files in `internal/report/testdata/golden`, and
-  [docs/SCHEMA.md](docs/SCHEMA.md) and
-  [docs/DATA-COLLECTION.md](docs/DATA-COLLECTION.md).
+  the [inventory schema](docs/reference/inventory-schema.md) and
+  [data collection](docs/security/data-collection.md).
 - A new file read by the scanner is a data-collection change: explain in
   the pull request why it is needed and what it could expose.
 - Text and Markdown report wording can change freely between releases;

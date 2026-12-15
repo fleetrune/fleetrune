@@ -1,0 +1,13 @@
+{{ define "layout" }}home{{ end }}
+{{ define "main" }}
+{{ partial "menu.html" . }}
+<main id="content" tabindex="-1">
+<div class="hero">
+<div class="wrap">
+<h1>Page not found</h1>
+<p class="lead">There is no page at this address. It may have moved, or the link may be wrong. These two paths cover most of the documentation; the rest is in the <a href="{{ "reference/" | relURL }}">reference</a>.</p>
+{{ partial "paths.html" . }}
+</div>
+</div>
+</main>
+{{ end }}

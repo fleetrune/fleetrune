@@ -103,7 +103,7 @@ func asciiLower(s string) string {
 //     stay nil (fail closed) and the error is nil: the dataset was fine.
 //
 // partial wins over stale: incompleteness must make the inventory partial
-// (the status rule in docs/SCHEMA.md ignores stale checks). When more than one condition
+// (the status rule in docs/reference/inventory-schema.md ignores stale checks). When more than one condition
 // applies the reason is "multiple"; staleness stays visible in
 // inv.Advisories.Stale.
 func Match(datasetPath string, inv *model.Inventory, opts Options) (model.Check, error) {
@@ -522,7 +522,7 @@ func (m *matcher) result() ([]model.Finding, bool) {
 var typeRank = map[string]int{model.ComponentCore: 0, model.ComponentPlugin: 1, model.ComponentTheme: 2}
 
 // findingLess orders findings by component type (core, plugin, theme), slug,
-// entry ID (absent first) and advisory ID, as docs/SCHEMA.md says.
+// entry ID (absent first) and advisory ID, as docs/reference/inventory-schema.md says.
 func findingLess(a, b *model.Finding) bool {
 	if ra, rb := typeRank[a.ComponentType], typeRank[b.ComponentType]; ra != rb {
 		return ra < rb

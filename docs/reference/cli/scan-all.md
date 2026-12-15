@@ -1,0 +1,166 @@
+---
+title: "fleetrune scan-all"
+description: "Scan a list of sites and save one inventory each. The sites file, file names, and the rules for the output directory."
+weight: 20
+---
+
+# fleetrune scan-all
+
+Scans each site directory in turn, exactly like `fleetrune scan`, saves each
+inventory as `DIR/LABEL.json` and prints a fleet summary. A walk-through is in
+[scan many sites](../../guides/scan-many-sites.md).
+
+<!-- BEGIN GENERATED: help scan-all -->
+
+```text
+Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
+       fleetrune scan-all --out=DIR --sites-file=FILE [flags]
+       fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+
+Scans each site directory in turn, exactly like 'fleetrune scan', and saves
+each inventory as DIR/LABEL.json. It never searches for sites: every site is
+named on the command line or in --sites-file. One status line per site and a
+fleet summary go to stdout; warnings and errors go to stderr, each naming the
+site.
+
+  --out=DIR                     where the inventories are written. Must be outside
+                                every site directory (checked by file identity, so
+                                another spelling, case or symlink of a site does not
+                                pass). Created with mode 0700 when missing (its parent
+                                must exist). Files are written with mode 0600, each
+                                to a temporary file first and then renamed, so a
+                                half-written inventory never appears. This is the
+                                only place FleetRune's scanner writes.
+                                DIR must be yours and not writable by group or
+                                others, and no other user may be able to rename it
+                                or a directory above it (sticky directories such as
+                                /tmp are accepted above DIR); otherwise exit code 2.
+                                Use a directory under your home.
+  --sites-file=FILE             one site per line: "LABEL<TAB>DIR", "LABEL DIR" or
+                                "DIR"; # starts a comment. With a tab the label may
+                                contain spaces; a directory with spaces needs a
+                                label before it. At most 1 MiB and 5,000 lines.
+  --advisories=FILE             as for scan; checked again for every site
+  --include-composer            as for scan
+  --fail-on=low|medium|high|critical
+                                exit with code 5 when any site has a finding at or
+                                above this severity
+  --max-advisory-age=AGE        as for scan (default 7d)
+  --no-color                    accepted for symmetry with scan; the status lines
+                                and the summary are never coloured
+  --dry-run                     print, per site, the layouts looked for, the paths
+                                that would be read and the output file name; opens
+                                no site and writes nothing, not even DIR
+
+Labels and file names: the label is the one given in --sites-file, else the
+directory's base name. The file name is the label reduced to letters, digits,
+'.', '_' and '-'. Two sites that end up with the same name get -2, -3, ...
+
+Each site has its own 30-second deadline. A site that cannot be scanned (a
+missing directory, no WordPress) is reported and the others still run. An
+invalid advisory dataset stops the run, as it would fail every site.
+
+Examples:
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
+    --advisories="$HOME/fleetrune/advisories.json" \
+    /srv/www/acme /srv/www/bakery
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt --dry-run
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt
+  fleetrune fleet summary "$HOME/fleetrune/$(date +%F)"
+
+Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
+scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
+usage, an --out that is refused, or an invalid advisory dataset.
+```
+
+<!-- END GENERATED -->
+
+```sh
+mkdir -p -m 700 "$HOME/fleetrune-demo"
+fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/advisories/sample-advisories.json testdata/sites/standard testdata/sites/bedrock
+```
+
+## The sites
+
+- Directories on the command line and `--sites-file` can be combined; the
+  arguments come first, then the sites from the file.
+- In the sites file blank lines are ignored. With a tab between label and
+  directory the label may contain spaces; otherwise the label is the first
+  word and the rest of the line is the directory, so a directory containing
+  spaces needs a label in front of it. Relative directories are relative to the
+  current directory. The file must be a regular file (FIFOs and devices are
+  refused).
+- Per-site layout flags (`--core-dir`, `--content-dir`) are not available;
+  scan such a site with `fleetrune scan` into the same directory
+  ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
+- With `--include-composer`, a site without `composer.lock` gets
+  `composer: skipped not_found`, not a partial scan.
+
+## File names
+
+The file name is the label reduced to `[A-Za-z0-9._-]`: other characters become
+`-`, at most 100 characters, and an empty name becomes `site`. Two sites with
+the same file name (compared without case) get `-2`, `-3`, and a site without
+its own label takes that suffixed name as its label too. An existing file of
+the same name in `--out` is replaced.
+
+## The output directory
+
+This is the only place the scanner ever writes, so it is checked before
+anything is scanned (exit code 2 if it is refused):
+
+- **Yours alone.** An existing directory that belongs to another user, or that
+  group or others can write to, is refused; so is a place where another user
+  could rename the directory or one above it. Directories with the sticky bit,
+  such as `/tmp`, are accepted above it, but not a directory someone else
+  created there.
+- **Outside every site.** The check compares device and inode, so
+  `../site/./inventories`, a different letter case on a case-insensitive disk
+  or a symlink to the site are all refused.
+- **Created if missing**, with mode 0700; its parent must exist. Each inventory
+  is written with mode 0600 to a temporary file in the same directory and
+  renamed into place, so a reader never sees half a file.
+- **Nothing else is written, anywhere.** Writing is confined to one package
+  (`internal/outdir`), and a link-graph test fails the build if any other code
+  in the scanner can create, rename or remove a file.
+
+<!-- docs-check: exit 2 -->
+```console
+$ fleetrune scan-all --out=testdata/sites/standard/inventories testdata/sites/standard
+fleetrune: error: --out is inside a site directory that would be scanned
+  scan-all never writes into a site. Pick a directory outside every site, e.g. --out="$HOME/fleetrune/$(date +%F)"
+```
+
+## Check the list first
+
+Check the list and the file names first with `--dry-run`:
+
+```console
+$ fleetrune scan-all --dry-run --out="$HOME/fleetrune-demo/new" testdata/sites/standard testdata/sites/bedrock
+Dry run for: fleetrune scan-all (2 sites)
+Nothing was opened, read or written. This explains what a run would do; it is not a guarantee that
+WordPress will be found in each directory.
+Output directory: new (would be created with mode 0700)
+
+Site 1 of 2: standard -> standard.json
+Directory: testdata/sites/standard
+[...]
+```
+
+The layout is listed as candidates, not as a result: finding out which one a
+site uses means looking into the site, and a dry run does not.
+
+## Output and failures
+
+Output: one status line per site on stdout as soon as it is done
+(`LABEL: STATUS, WordPress X, N plugins, N themes, N possible known
+vulnerabilities -> FILE`), then `Wrote N inventories ...` and the fleet
+summary (`fleetrune fleet summary` of the sites just scanned). Warnings and
+errors go to stderr, each prefixed with the site's label.
+
+Each site has its own 30-second deadline. A site that cannot be scanned is
+reported and the run continues; an invalid advisory dataset stops the run
+(exit 2), because it would fail every site.
+
+The exit code is the most serious outcome over all sites
+([exit codes](../exit-codes.md#fleetrune-scan-all)).

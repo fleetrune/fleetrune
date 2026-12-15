@@ -121,7 +121,7 @@ func checkEndpoint(raw string) (*url.URL, error) {
 
 // FetchWordfence downloads the feed and converts it. The request carries
 // only the API key (Authorization header), a User-Agent and Accept; nothing
-// about any website (S-13 in docs/THREAT-MODEL.md).
+// about any website (S-13 in docs/security/threat-model.md).
 func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.AdvisoryDataset, Stats, error) {
 	if err := ValidateKey(apiKey); err != nil {
 		return nil, Stats{}, err

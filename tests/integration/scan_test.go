@@ -745,7 +745,7 @@ func TestA17DatasetStates(t *testing.T) {
 	if st, rs := check(inv, "advisories"); r.code != 0 || st != "stale" || rs != "stale_dataset" || inv["status"] != "complete" {
 		t.Errorf("stale: exit %d, %s/%s %v", r.code, st, rs, inv["status"])
 	}
-	if !strings.Contains(r.stderr, "warning: the advisory dataset was fetched") {
+	if !strings.Contains(r.stderr, "warning: the advisory dataset is older than the allowed age (fetched ") {
 		t.Errorf("stale JSON scan: no stderr warning: %q", r.stderr)
 	}
 	r = scan(t, site("bedrock"), "--advisories="+stale)

@@ -1,0 +1,242 @@
+---
+title: "How to read a report"
+description: "What a FleetRune report says, what it does not say, and what to ask, for people who did not run the scan."
+weight: 30
+---
+
+# How to read a report
+
+For someone who received a FleetRune report and did not run the scan: an
+account manager, a project lead, a client. No technical setup needed.
+
+FleetRune lists what is installed in a WordPress site and compares the
+versions with a list of known vulnerabilities. It reads files; it does not
+log in to the site, test it from the outside or change it. A report is a
+to-do list of updates plus the gaps it could not check. It is not a verdict
+that a site is safe or hacked.
+
+This is the report of a made-up site in this repository, checked against a
+small made-up vulnerability list. The plugin names and the CVE numbers are
+invented; the layout is what you get for a real site. Parts are cut
+(`[...]`). Reports also come as Markdown for tickets and email, with the
+same parts as tables.
+
+<!-- docs-check: exit 1 (the scan is partial, which is part of the example) -->
+```console
+$ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json
+FleetRune report: Example client
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.1.0-dev
+
+! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
+  complete.
+  - Vulnerability check (partial): Some installed versions could not be compared with the advisory
+    data.
+
+VULNERABILITIES
+  6 possible known vulnerabilities in 4 components: 1 critical, 2 high, 2 medium, 1 low.
+
+  COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
+  acme-premium (plugin)                           3.1.0         1     0    0    0       0  3.2.0
+  agency-tools (plugin,                           2.0.0         0     1    0    0       0  2.0.1
+  agency-tools/agency-tools-cli.php)
+  agency-tools (plugin,                           2.0.0         0     1    0    0       0  2.0.1
+  agency-tools/agency-tools.php)
+  WordPress core                                  6.7.1         0     0    2    0       0  6.7.2
+  agency-base (theme)                             4.2.0         0     0    0    1       0  4.2.1
+
+  Next step: update each component to the version under "Update to", or later, and scan again. That
+  clears every finding here that has a fix.
+
+  critical*     acme-premium (plugin) 3.1.0 · fixed in 3.2.0
+                Unauthenticated Remote Code Execution
+                https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod
+
+  high          agency-tools (plugin, agency-tools/agency-tools-cli.php) 2.0.0 · fixed in 2.0.1
+                Missing Authorization to Unauthenticated Settings Update
+                CVE-2026-90010
+                https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod
+  [...]
+
+  * Low confidence: the plugin declares its own update source (Update URI), so it may be a premium
+    or forked plugin that only shares its slug with the one the advisory covers.
+
+  Could not be checked: plugin cache-control. Its installed version is unknown or could not be
+  compared, so it was not found safe; check it by hand.
+
+  Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC (10 hours before this scan),
+  feed updated 2026-12-14 06:00 UTC.
+
+PLUGINS (9)
+  PLUGIN                             VERSION  REQUIRES              NOTES
+  acme-premium                       3.1.0                          1 advisory (critical); custom
+                                                                    update source
+  [...]
+  cache-control                      unknown                        must-use
+[...]
+```
+
+## The top lines
+
+- **Name.** "Example client" is whatever the person who ran the scan typed.
+  Check that it is the site you think it is.
+- **Scan time** (UTC). Updates done after it are not in the report.
+- **WordPress 6.7.1** is the installed WordPress version. "Standard layout"
+  or "bedrock layout" says how the site's folders are arranged; you can
+  ignore it.
+
+## Complete or partial
+
+The second block says either `Status: complete` or `PARTIAL SCAN`.
+
+- **Complete**: every check finished. The lists are whole, as far as the
+  files can tell.
+- **Partial**: something could not be read or compared. What is listed is
+  correct, but something may be missing from the list, so "not listed" does
+  not mean "not there". The lines below it say which check and why. Ask the
+  person who ran the scan whether it matters; the causes are often harmless
+  (a plugin folder that is a shortcut to another folder, a small custom
+  plugin without a version number).
+
+In the example the vulnerability check is partial because one plugin,
+`cache-control`, does not say which version it is.
+
+## The action table
+
+One row per plugin, theme or WordPress itself that has findings, the worst
+first. This is the part to act on.
+
+| Column | Meaning |
+| --- | --- |
+| COMPONENT | the plugin, the theme, or WordPress core |
+| INSTALLED | the version on the site |
+| CRIT, HIGH, MED, LOW | number of findings by severity |
+| NO FIX | how many of them have no version that fixes them |
+| UPDATE TO | the version to update to, or later, which clears every finding in the row that has a fix |
+
+Severity is the rating the vulnerability source gave it. Deal with critical
+and high first.
+
+"Possible" is meant literally. FleetRune compares version numbers; it has
+not tested that the site can be attacked. Two things make a finding less
+certain:
+
+- An asterisk (`critical*`, "Low confidence"): the plugin updates from
+  somewhere other than WordPress.org, so it may be a paid or custom plugin
+  that only shares its name with the vulnerable one. Ask whoever maintains
+  the plugin.
+- A plugin folder with two plugin files in it counts once per file.
+  `agency-tools` is one plugin and one problem, shown twice.
+
+## "At least", "no fix" and informational notices
+
+The example does not show these, so here is the same part of a report from
+the project's test data
+([complete-findings.txt](../../internal/report/testdata/golden/complete-findings.txt)):
+
+```text
+  4 possible known vulnerabilities in 3 components: 1 critical, 1 high, 1 medium, 1 low (1 without a
+  fix), plus 1 informational notice (no severity rating).
+
+  COMPONENT                INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
+  contact-form-7 (plugin)  5.3.1         1     0    0    0       0  5.3.2
+  woocommerce (plugin)     8.2.0         0     1    0    1       1  8.2.1
+  gravityforms (plugin)    2.7.3         0     0    1    0       0  at least 2.7.4
+[...]
+  low           woocommerce (plugin) 8.2.0 · no fix listed
+                Information Exposure
+[...]
+  informational storefront (theme) 4.1.0 · fixed in 4.1.1
+                Reflected Cross-Site Scripting
+```
+
+- **At least 2.7.4**: one of the findings may still cover 2.7.4, so a later
+  version can be needed. Update to the newest version offered, not just to
+  that one, and scan again. With real data this is common for WordPress
+  core: security fixes are published separately for each series (6.6, 6.7,
+  6.8), so update to the newest release.
+- **No fix listed**: the source knows no version that fixes it. Updating
+  will not clear it. The choices are to accept it (often right for a low or
+  medium finding), to replace the plugin or theme, or to remove it. With the
+  Wordfence data **every** WordPress site has at least one: CVE-2017-14990,
+  medium, in WordPress itself, with no fix. A report with that one finding is
+  as good as it gets.
+- **Informational notice**: the source lists it but gives it no severity.
+  It is not counted as a vulnerability. Worth reading, not urgent.
+
+## The details of each finding
+
+Below the table, each finding has the severity, the component with its
+installed version, "fixed in" (the first later version without this
+problem), a title and a link to the source's page about it. "CVE-..." is the
+vulnerability's public number, useful for searching. The text report shows
+at most three per component and then a count; the Markdown report shows all.
+
+## Could not be checked
+
+> Could not be checked: plugin cache-control. Its installed version is
+> unknown or could not be compared, so it was not found safe; check it by
+> hand.
+
+There are known vulnerabilities for something with this name, and the
+report cannot tell whether the installed copy is affected. Treat it as an
+open question: someone has to open the plugin, find its version and compare
+it. The word the tool uses elsewhere is "undetermined".
+
+## How fresh the vulnerability data is
+
+The "Advisory data" line says when the list of vulnerabilities was
+downloaded. A vulnerability published after that moment is not in the
+report. When the list is older than 7 days, the report says so:
+
+```text
+  ! The advisory data was older than the allowed age when this scan ran. Advisories published since
+    it was fetched are missing. Refresh it with: fleetrune-advisories fetch
+```
+
+Ask for a new scan with fresh data before you rely on it. (The example uses
+a fixed made-up list dated December 2026, so running it later shows this
+warning.)
+
+A report that says "Vulnerability check not run" is only a list of what is
+installed. It says nothing about vulnerabilities.
+
+## What the report does not cover
+
+Every report ends with its limits. In plain words:
+
+- **Whether a plugin is switched on.** Deactivated plugins are listed and
+  checked too, because their files are still on the server and can sometimes
+  still be attacked. The fix for an unused plugin is to delete it.
+- **Custom code and most paid plugins.** The vulnerability list covers
+  published plugins; nobody publishes findings for code only you have.
+- **Plugins in a renamed folder**, such as `woocommerce-old`.
+- **Attacks that already happened.** It does not look for malware, changed
+  files or unknown administrators.
+- **Passwords, server settings, backups**: not looked at.
+
+"0 possible known vulnerabilities" therefore means "nothing on the known
+list matched the installed versions on this date", not "secure".
+
+## Passing it on
+
+- Keep the attribution paragraph at the end of the report, and the links,
+  when you forward findings: the licence of the vulnerability data requires
+  it ([licence and attribution](../guides/vulnerability-data.md#licence-and-attribution)).
+- A report lists exactly where a site is weak. Send it only to people
+  responsible for the site, not to a public ticket system or a mailing list.
+- Before and after a maintenance round, ask for
+  `fleetrune fleet diff` as Markdown: it lists what was updated and which
+  findings went away ([Client maintenance report](../guides/client-report.md)).
+
+## Questions to ask
+
+Before acting on a report, or forwarding it:
+
+1. Is the scan newer than the last round of updates?
+2. How old is the vulnerability data? More than a week: scan again.
+3. Is it partial? If so, what is missing, and does it matter?
+4. Which rows have critical or high findings? When can they be updated?
+5. Which have no fix? Accept, replace or remove, and who decides?
+
+More detail, for developers: [how matching works](../reference/matching.md) and where it can be
+wrong, and [every reason](../reference/output.md#partial-results-and-reason-codes) a check can be partial.

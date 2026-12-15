@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{- $title := cond .IsHome "FleetRune docs" (printf "%s · FleetRune docs" .Title) }}
+<title>{{ $title }}</title>
+{{- if eq .Kind "404" }}
+<meta name="description" content="There is no page at this address.">
+<meta name="robots" content="noindex">
+{{- else }}
+<meta name="description" content="{{ .Description }}">
+<link rel="canonical" href="{{ .Permalink }}">
+<meta property="og:title" content="{{ $title }}">
+<meta property="og:description" content="{{ .Description }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ .Permalink }}">
+<meta property="og:site_name" content="FleetRune docs">
+<meta property="og:image" content="{{ "social-card.png" | absURL }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="FleetRune docs">
+<meta name="twitter:card" content="summary_large_image">
+{{- end }}
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#101d22">
+<link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+{{- with resources.Get "css/docs.css" | minify | fingerprint }}
+<link rel="stylesheet" href="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}">
+{{- end }}
+{{- if site.Params.search }}
+{{- with resources.Get "js/search.js" | minify | fingerprint }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" defer></script>
+{{- end }}
+{{- end }}
+{{- with resources.Get "js/docs.js" | minify | fingerprint }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" defer></script>
+{{- end }}
+</head>
+<body class="{{ block "layout" . }}docs{{ end }}">
+<a class="skip" href="#content">Skip to content</a>
+{{ partialCached "icons.html" . }}
+{{ partial "header.html" . }}
+{{ block "main" . }}{{ end }}
+{{ partialCached "footer.html" . }}
+{{- if site.Params.search }}
+{{ partialCached "search.html" . }}
+{{- end }}
+</body>
+</html>

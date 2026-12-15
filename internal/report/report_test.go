@@ -738,7 +738,7 @@ func TestDatasetTimeAhead(t *testing.T) {
 }
 
 // TestNaturalDisplayOrder: text and Markdown list plugin-2 before
-// plugin-10; JSON keeps the byte order of the inventory (docs/SCHEMA.md).
+// plugin-10; JSON keeps the byte order of the inventory (docs/reference/inventory-schema.md).
 func TestNaturalDisplayOrder(t *testing.T) {
 	inv := completeNoDataset()
 	inv.Plugins = []model.Plugin{plugin("plugin-10", "1.0"), plugin("plugin-2", "1.0")}

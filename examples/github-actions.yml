@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 env:
-  FLEETRUNE_REF: v0.1.0   # placeholder: pin a reviewed tag or commit SHA
+  FLEETRUNE_REF: REPLACE_WITH_COMMIT_SHA   # a commit of github.com/fleetrune/fleetrune you have reviewed
   FAIL_ON: high
 
 jobs:

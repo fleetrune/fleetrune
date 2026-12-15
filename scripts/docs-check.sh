@@ -38,13 +38,19 @@
 # is a failure. A statement that uses sudo, ssh, scp, curl, wget, git clone
 # or docker is never run: without a skip marker it is a failure.
 #
+# Front matter (a "---" block at the very top of a file) is not checked.
+# Generated blocks, <!-- BEGIN GENERATED: NAME --> to <!-- END GENERATED -->,
+# may be empty or filled; tools/docsgen owns what is between the markers. A
+# marker without its pair is a failure here.
+#
 # Links. Every relative link and image in every checked file must point to an
 # existing file or directory inside the repository, with the same letter case
 # (macOS disks hide case mistakes that break on GitHub), and an anchor
 # (#section) must match a heading of the target Markdown file, using GitHub's
 # rules (lower case, punctuation removed, spaces to "-", "-1", "-2" for
-# repeated headings). Every Markdown file in docs/ must be linked from
-# README.md.
+# repeated headings). When all files are checked, every Markdown file under
+# docs/, at any depth, must be reachable by following links from
+# docs/README.md or README.md.
 #
 # Needs: bash (3.2 or newer), git, go, python3, jq, tar. No network after the
 # Go module cache has golang.org/x/sys. Writes only below a temporary
@@ -146,6 +152,9 @@ import re, subprocess, sys
 
 path = sys.argv[1]
 lines = open(path, encoding="utf-8").read().split("\n")
+if lines[0] == "---" and "---" in lines[1:]:  # front matter; keep the line numbers
+    end = lines.index("---", 1)
+    lines[: end + 1] = [""] * (end + 1)
 fence = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([\w+-]*)[^`]*$")
 anymarker = re.compile(r"<!--\s*docs-check\b(.*?)-->")
 skip_re = re.compile(r"^:\s*skip\s+\((.*\S.*)\)\s*$")
@@ -363,13 +372,40 @@ def strip_code(text, inline=True):
     return out
 
 
+def read(p):
+    # The text of a file, with its front matter blanked.
+    lines = open(p, encoding="utf-8").read().split("\n")
+    if lines[0] == "---" and "---" in lines[1:]:
+        end = lines.index("---", 1)
+        lines[: end + 1] = [""] * (end + 1)
+    return "\n".join(lines)
+
+
+def unpaired_markers(lines):
+    # Generated-block markers without their pair: (line number, message).
+    found, begin = [], None
+    for n, l in enumerate(lines, 1):
+        l = l.strip()
+        if l.startswith("<!-- BEGIN GENERATED"):
+            if begin:
+                found.append((begin, "generated block has no END marker"))
+            begin = n
+        elif l.startswith("<!-- END GENERATED"):
+            if not begin:
+                found.append((n, "END GENERATED without a BEGIN marker"))
+            begin = None
+    if begin:
+        found.append((begin, "generated block has no END marker"))
+    return found
+
+
 cache = {}
 
 
 def anchors(p):
     if p not in cache:
         seen, ids = {}, set()
-        for l in strip_code(open(p, encoding="utf-8").read(), inline=False):
+        for l in strip_code(read(p), inline=False):
             m = re.match(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$", l)
             if m:
                 s = slug(m.group(1))
@@ -400,10 +436,14 @@ def exact_case(path):
 
 
 bad = 0
-linked_from_readme = set()
+links = {}  # document -> the files it links to
 for doc in docs:
     p = os.path.join(repo, doc)
-    text = "\n".join(strip_code(open(p, encoding="utf-8").read()))
+    stripped = strip_code(read(p))
+    for line, msg in unpaired_markers(stripped):
+        print("%s:%d: %s" % (doc, line, msg)); bad += 1
+    text = "\n".join(stripped)
+    links[doc] = set()
     targets = [(m.start(), m.group(1)) for m in re.finditer(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)", text)]
     targets += [(m.start(), m.group(1)) for m in re.finditer(r"(?m)^ {0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", text)]
     for pos, t in targets:
@@ -420,14 +460,22 @@ for doc in docs:
             print("%s: broken link: %s" % (where, t)); bad += 1; continue
         if not exact_case(target):
             print("%s: link differs in letter case from the file name: %s" % (where, t)); bad += 1; continue
-        if doc == "README.md":
-            linked_from_readme.add(os.path.relpath(target, repo))
+        links[doc].add(os.path.relpath(target, repo))
         if a and target.endswith(".md") and unquote(a) not in anchors(target):
             print("%s: missing anchor: %s" % (where, t)); bad += 1
-if "README.md" in docs:
+if "README.md" in docs and "docs/README.md" in docs:
+    reached, todo = set(), ["docs/README.md", "README.md"]
+    while todo:
+        doc = todo.pop()
+        if doc in reached or doc not in links:
+            continue
+        reached.add(doc)
+        todo.extend(links[doc])
     for doc in docs:
-        if doc.startswith("docs/") and doc.count("/") == 1 and doc not in linked_from_readme:
-            print("README.md: does not link to %s" % doc); bad += 1
+        if doc.startswith("docs/") and doc not in reached:
+            print("%s: no link leads here from docs/README.md or README.md" % doc); bad += 1
+elif "README.md" in docs and any(d.startswith("docs/") for d in docs):
+    print("docs/README.md: missing, so the index of docs/ cannot be checked"); bad += 1
 print("LINKBAD %d" % bad)
 PY
 then

@@ -53,7 +53,7 @@ func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Findin
 
 // displayPlugins, displayThemes, displayComposer and displayUndetermined
 // return the inventory's lists in natural order for text and Markdown; the
-// JSON keeps the byte order documented in docs/SCHEMA.md.
+// JSON keeps the byte order documented in docs/reference/inventory-schema.md.
 func displayPlugins(ps []model.Plugin) []model.Plugin {
 	out := slices.Clone(ps)
 	slices.SortStableFunc(out, func(a, b model.Plugin) int {

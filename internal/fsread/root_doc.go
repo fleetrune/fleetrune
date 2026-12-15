@@ -37,7 +37,7 @@
 // # Residual risks
 //
 // These are not prevented by this package. For high-assurance use, scan a
-// sanitized, immutable snapshot in an isolated environment (docs/ISOLATION.md).
+// sanitized, immutable snapshot in an isolated environment (docs/security/isolation.md).
 //
 //   - Hard links: a hard link inside the root to a file elsewhere on the same
 //     filesystem is an ordinary regular file and is read. Creating one needs

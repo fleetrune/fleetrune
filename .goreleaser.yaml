@@ -179,7 +179,7 @@ docker_signs:
 # documented approach for unsigned binaries; it bypasses Gatekeeper for these
 # two files only. Replace it with signing + notarization once a Developer ID
 # is available: the configuration is below, commented out, and the steps are
-# in docs/RELEASING.md. Users who prefer not to rely on it can verify and
+# in docs/contributing/releasing.md. Users who prefer not to rely on it can verify and
 # install the archive by hand (scripts/verify-release.sh).
 #
 # Developer ID signing and notarization (runs on the Linux runner; needs a

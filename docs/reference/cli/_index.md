@@ -1,0 +1,381 @@
+---
+title: "Command-line reference"
+description: "Every command of both programs, how arguments are parsed, the environment variables they read, and the built-in help topics."
+weight: 10
+---
+
+# Command-line reference
+
+Both programs of FleetRune 0.1, command by command. The help text on these
+pages is the output of the programs themselves. The examples run from the root
+of a clone, against the made-up sites in `testdata/`.
+
+## Commands
+
+| Command | What it does | Touches |
+| --- | --- | --- |
+| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset file |
+| [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
+| [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
+| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset, the sites file; writes only into `OUT` |
+| [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
+| [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files | those files |
+| [`fleetrune schema inventory\|advisories`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
+| [`fleetrune version`](validate-and-schema.md#fleetrune-version), `fleetrune help` | Version, help pages | nothing |
+| [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download the Wordfence feed, write a dataset | network, the `--out` file |
+| [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
+| [`fleetrune-advisories inspect FILE`](fleetrune-advisories.md) | Validate and summarize a dataset | that file |
+
+`fleetrune` with no arguments prints this overview and exits 0, as
+`fleetrune help` does:
+
+<!-- BEGIN GENERATED: help -->
+
+```text
+FleetRune lists a WordPress site's core, plugins and themes, and possible known
+vulnerabilities from a local advisory dataset. It reads files without running
+them, never writes to the site and never uses the network.
+
+Most used:
+  fleetrune scan DIR                              what is installed in one site
+  fleetrune scan DIR --advisories=FILE            ... and which of it has known vulnerabilities
+  fleetrune scan DIR --label=NAME --format=json > NAME.json     save an inventory
+  fleetrune scan-all --out=DIR SITE...            save an inventory of each site in DIR
+  fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
+  fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
+
+Quick start:
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+  fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  fleetrune scan /var/www/example.com --advisories=advisories.json
+  fleetrune help advisories        (how to get the free key, and what findings mean)
+
+Commands: scan, scan-all, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | fleet | validate | schema
+Topics:   fleetrune help advisories | exit-codes | security | snapshots | ci
+```
+
+<!-- END GENERATED -->
+
+What the commands print and where: [output](../output.md). What they return:
+[exit codes](../exit-codes.md).
+
+## Argument parsing rules
+
+- Flags go after the command: `fleetrune scan DIR --format=json`, not
+  `fleetrune --format=json scan DIR`. For `fleet`, after the subcommand.
+- Flags may come before or after positional arguments. After a literal `--`,
+  everything is positional (for a directory whose name starts with `-`).
+- `--flag=value` and `--flag value` both work; `-flag` works too. Use `=` when
+  a value contains spaces: `--label="Acme Ltd"`.
+- Boolean flags take no value (`--no-color`, not `--no-color=yes`).
+- Unknown flags and bad values are errors (exit 2). Error messages name the
+  flag but never echo its value, in case it was a pasted secret.
+- `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
+  also accepts flags after its file), and its error for a bad flag is
+  generic ("invalid arguments for fetch (unknown flag or bad value)").
+
+## Environment variables
+
+| Variable | Read by | Effect |
+| --- | --- | --- |
+| `NO_COLOR` | `fleetrune` | Any non-empty value turns colour off ([no-color.org](https://no-color.org)). |
+| `TERM` | `fleetrune` | `dumb` turns colour off. |
+| `COLUMNS` | `fleetrune` | Text width for reports, help tables and fleet views, if 40 to 300; otherwise 100. |
+| `HOME` | `fleetrune scan`, `scan-all` | Your home directory, and every directory above it, is refused as a scan directory (compared by device and inode). Without relying on `HOME`, `/root`, the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and any directory directly below them owned by you are refused too, so unsetting or changing `HOME` does not get round it. |
+| `WORDFENCE_API_KEY` | `fleetrune-advisories fetch` | The API key. Required for `fetch`; printable ASCII without spaces, up to 1024 characters. Never printed. `convert` and `inspect` ignore it. |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch` | Standard Go proxy settings for the download. |
+
+Nothing else configures FleetRune: no config file, no other variables. No
+variable can widen what the scanner reads or raise a limit. Variables of
+the Go runtime (`GODEBUG`, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT`, `GOTRACEBACK`)
+are honoured by every Go program, these included; they change performance
+and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
+`tests/security`).
+
+## Help topics
+
+`fleetrune help TOPIC` prints background that belongs to no single command.
+The topic `exit-codes` is on the page [exit codes](../exit-codes.md).
+
+### fleetrune help advisories
+
+<!-- BEGIN GENERATED: help advisories -->
+
+```text
+Vulnerability check: advisories
+
+FleetRune ships no vulnerability data. You download a dataset with the
+separate fleetrune-advisories program (the only FleetRune program that uses
+the network; it never reads website files), then scans match against that
+file offline.
+
+1. Get a Wordfence Intelligence API key (free)
+   Sign in at wordfence.com, open your account's Integrations section and
+   create a Vulnerability Data Feed API key. The key is shown once; keep it
+   like a password. It is for your account only: fetch on one machine you
+   control and copy the dataset to others. Never put the key on a client's
+   server. The data has its own licence (the Wordfence Intelligence Terms and
+   Conditions): every copy of findings, also one pasted into a ticket or
+   email, must keep the attribution stored in the dataset, which FleetRune
+   prints with the findings. Summary: docs/guides/vulnerability-data.md.
+
+2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
+     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+     fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+     unset WORDFENCE_API_KEY
+   Typed like this the key is not shown, not stored in the shell history and
+   not visible in the process list. There is no flag for it. For cron or
+   systemd keep it in an environment file that only the fetch user can read
+   (mode 0600), never in the crontab line.
+   Keep advisories.json outside every site directory: scan refuses a
+   dataset inside the directory it scans.
+
+3. Inspect it
+     fleetrune-advisories inspect "$HOME/fleetrune/advisories.json"
+   shows source, feed and fetch time, age, record counts and attribution.
+
+4. Air-gapped machines
+   Download the Wordfence production feed on a connected machine, carry the
+   file over, and convert it there:
+     fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
+   The file's modification time becomes the fetch time, so staleness stays honest.
+
+5. Scan
+     fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
+   An unreadable, invalid or oversized dataset is an error (exit code 2): the
+   scan never quietly continues without the check.
+
+Staleness: the dataset is stale when it was fetched, or the feed itself was
+last updated, more than 7 days before the scan (either one is enough: a
+fresh download of a feed that stopped updating is still old data). A stale
+dataset is still used, but the report warns and the JSON says
+"advisories.stale": true. Change the threshold with --max-advisory-age=36h
+or =14d. Advisories published after the fetch are missing whatever the
+threshold. A dataset dated more than 24 hours after the scan counts as stale
+as well, because its age cannot be known: check the clock, or recreate the
+dataset. Up to 24 hours is reported as a clock difference only.
+
+What a finding means: the installed version of a component with that slug
+falls inside an affected version range of an advisory. It is a POSSIBLE known
+vulnerability: exposure by version, not proof that the site can be exploited
+(the plugin may be inactive, the vulnerable feature unused, or mitigated).
+Inactive plugins are included, because activation is unknown and their code
+is still reachable on disk.
+
+Renamed plugin folders: advisories are matched by the plugin's folder name
+(its slug). A plugin installed under another folder name, as some premium
+bundles and manual uploads do, cannot be matched and is not checked.
+
+Informational notices: advisories without a severity rating (CVSS 0 or
+rating None in the source) are listed last as "informational", are not
+counted as vulnerabilities and never trigger --fail-on.
+
+Fixed version: the lowest patched version above the installed one, so a
+site on an older branch sees that branch's fix (WordPress 5.8.1 is told
+5.8.3, not 6.7.2). None is shown when no patched version is newer.
+"branch fix" after the version means the advisory lists several fixes and
+this one is itself inside an affected range: it fixes its own branch only,
+so read the advisory before moving to a newer branch.
+
+Confidence "low" (marked * in text output): the plugin declares a custom
+update source, so it may be a premium or forked plugin that merely shares a
+slug with the one in the advisory. Check the vendor before acting.
+
+"Could not be checked": the component has advisories but its version is
+unknown or not comparable (and core is always listed when its version is
+unknown). It was NOT found safe; check it by hand. This makes the
+vulnerability check, and so the scan, partial (exit code 1).
+
+What no finding does NOT mean: that the site is secure. Premium plugins,
+custom code, themes from marketplaces and anything disclosed after the fetch
+may be absent from the dataset, and nothing outside core, plugins and themes
+(server, PHP, Composer packages) is checked.
+```
+
+<!-- END GENERATED -->
+
+### fleetrune help ci
+
+<!-- BEGIN GENERATED: help ci -->
+
+```text
+FleetRune in CI
+
+Scan the checked-out site, fail the job on high or critical findings, keep the
+inventory as an artifact. Fetch the dataset in its own step so the API key is
+never in the scanner's environment, and write it outside the checkout: scan
+refuses a dataset inside the directory it scans. Fetch at most once a day
+(the feed is rate-limited); cache the file between jobs.
+
+Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
+every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
+WordPress versions and has no fix. The report's headline says how many findings
+have no fix; FleetRune does not hide them and has no ignore list.
+
+GitHub Actions:
+  - name: Fetch advisories
+    env:
+      WORDFENCE_API_KEY: ${{ secrets.WORDFENCE_API_KEY }}
+    run: fleetrune-advisories fetch --source=wordfence --out="$RUNNER_TEMP/advisories.json"
+  - name: Scan
+    run: |
+      fleetrune scan . --advisories="$RUNNER_TEMP/advisories.json" \
+        --format=json --fail-on=high > "$RUNNER_TEMP/inventory.json"
+  - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    if: always()
+    with: { name: wordpress-inventory, path: "${{ runner.temp }}/inventory.json" }
+
+GitLab CI (two jobs, so the scanner never sees the key):
+  fleetrune-advisories:
+    stage: build
+    environment: { name: advisories, action: prepare }
+    script:
+      - fleetrune-advisories fetch --source=wordfence --out=/tmp/advisories.json
+      - mv /tmp/advisories.json advisories.json
+    artifacts: { paths: [advisories.json], expire_in: 1 day }
+  wordpress-vulns:
+    stage: test
+    script:
+      - mv advisories.json /tmp/advisories.json
+      - >
+        fleetrune scan . --advisories=/tmp/advisories.json
+        --format=json --fail-on=high > inventory.json
+    artifacts:
+      when: always
+      paths: [inventory.json]
+  (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
+  environment "advisories")
+
+Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
+fail), 1 = partial inventory (something could not be read or compared; the
+report says what), 2/3/4 = no inventory. To fail only on findings and accept
+partial scans:
+  code=0; fleetrune scan ... || code=$?; [ "$code" -eq 1 ] && code=0; exit "$code"
+
+stdout carries exactly one JSON document; warnings go to stderr. Validate a
+stored inventory with 'fleetrune validate inventory.json'; the schema is
+'fleetrune schema inventory'.
+```
+
+<!-- END GENERATED -->
+
+### fleetrune help security
+
+<!-- BEGIN GENERATED: help security -->
+
+```text
+Security: what FleetRune does and does not guarantee
+
+The boundary
+  - Reads only the fixed paths listed by 'fleetrune scan --explain', each with
+    a byte limit, through one confined reader: every open is relative to a
+    handle on DIR, and a symbolic link anywhere below DIR is refused, not
+    followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
+    O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - scan opens files read-only; it never creates, writes, renames or deletes
+    anything. scan-all writes only the inventories, only into its --out
+    directory, which must be outside every site.
+  - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
+    contains no network or subprocess code (checked in its tests).
+  - Treats every file name, header and dataset string as hostile: bounded
+    grammars, control and bidi characters removed before display, JSON
+    escaped. Errors never print file content, OS error text or absolute paths.
+  - Refuses /, your home directory and anything above it as DIR.
+  - Fixed limits (no flag or environment variable raises them):
+      - plugin and theme headers: first 8 KiB of each file
+      - wp-includes/version.php: first 64 KiB
+      - composer.lock: 16 MiB (larger files are refused, not truncated)
+      - directory entries listed per scan: 10,000
+      - plugins, themes and Composer packages together: 5,000
+      - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
+      - JSON output: 8 MiB
+      - advisory matching: 50,000,000 version comparisons, within the scan deadline
+      - scan deadline: 30s
+
+Residual risks (not prevented by FleetRune)
+  - It runs with the permissions of the account that starts it. Confinement
+    limits which paths it opens, not what that account could read.
+  - Hard links inside DIR to files elsewhere are ordinary files and are read.
+  - A filesystem mounted below DIR is entered like any directory.
+  - A tree that changes during the scan can give inconsistent results.
+  - Access times may change, and reads affect caches and disk load.
+  - The deadline is checked between reads; a read that hangs in the kernel
+    (a dead network filesystem) is not interrupted.
+  - Component names, versions and advisory text are untrusted metadata: they
+    can be false, and a crafted name can still carry encoded data. Review
+    reports before sharing; JSON with --include-composer may name private
+    packages.
+  - A tampered dataset can hide or invent findings.
+
+Strongest setup: scan a sanitized snapshot (no secrets, no symlinks) in a
+read-only container without network, as a non-root user. See
+'fleetrune help snapshots'.
+
+How to verify
+  - Source: go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec)$'
+    prints nothing.
+  - Binary: go tool nm fleetrune | grep -c -E 'net/http\.|os/exec\.' prints 0.
+  - Behaviour (Linux): strace -f -e trace=network,process,openat,openat2 fleetrune scan DIR
+    shows no socket or exec calls and only opens below DIR.
+  - Snapshot unchanged: record 'find DIR -exec stat -c "%n %s %Y %a" {} +' and
+    sha256sum of every file before and after a scan, and compare.
+  - Run it with --network=none and a read-only mount (see snapshots): it
+    still works, because it needs neither.
+```
+
+<!-- END GENERATED -->
+
+### fleetrune help snapshots
+
+<!-- BEGIN GENERATED: help snapshots -->
+
+```text
+Snapshots and isolated runs
+
+FleetRune never writes to the site, but the strongest guarantee comes from not
+trusting that: scan a copy, read-only, without network.
+
+1. A sanitized copy with rsync (run from your workstation)
+     rsync -a --no-links --delete \
+       --exclude=wp-config.php --exclude=.env --exclude='.env.*' \
+       --exclude=auth.json --exclude=uploads/ --exclude='*.log' \
+       --exclude=.git/ --exclude=node_modules/ --exclude=vendor/ \
+       user@server:/var/www/example.com/ "$HOME/snapshots/example.com/"
+     fleetrune scan "$HOME/snapshots/example.com" --label=example.com
+   --no-links drops symlinks; the excludes keep secrets and customer data off
+   your machine. A scan needs only wp-includes/version.php and the plugins,
+   mu-plugins and themes directories (plus composer.lock with
+   --include-composer), so excluding more is fine.
+
+2. On the server, as the site user
+   Copy the fleetrune binary (one static file) to the server and run it as
+   the account that owns the site, never as root:
+     sudo -u www-data ./fleetrune scan /var/www/example.com --format=json \
+       > "$HOME/example.com.json"
+   Write the output outside the site directory. To include the vulnerability
+   check, copy the dataset too (it must not be inside the site directory),
+   but never the API key.
+
+3. In Docker: read-only, no network, no capabilities
+     docker run --rm --pull=never \
+       --read-only --network=none --cap-drop=ALL \
+       --security-opt=no-new-privileges:true \
+       --user=65534:65534 --memory=128m --cpus=0.25 --pids-limit=32 \
+       --mount type=bind,src=/absolute/path/to/snapshot,dst=/site,readonly,bind-recursive=disabled \
+       --mount type=bind,src=/absolute/path/to/advisories.json,dst=/advisories.json,readonly \
+       ghcr.io/fleetrune/cli@sha256:<verified-digest> \
+       scan /site --advisories=/advisories.json --format=json > inventory.json
+   The image name is a placeholder until the first release. Until then build a
+   Linux binary (CGO_ENABLED=0 GOOS=linux go build ./cmd/fleetrune), mount it
+   read-only too (--mount type=bind,src="$PWD/fleetrune",dst=/fleetrune,readonly)
+   and run it in a minimal image such as gcr.io/distroless/static:nonroot.
+   Fetch the dataset beforehand, outside the container, on a machine without
+   site files. The snapshot must be readable by UID 65534. Docker option
+   support varies by version (bind-recursive needs a recent engine).
+
+Windows: scanning is not supported natively (no equivalent confinement yet).
+Use WSL or the container above; the fleet commands work everywhere.
+```
+
+<!-- END GENERATED -->

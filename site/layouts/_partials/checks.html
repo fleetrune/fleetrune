@@ -1,0 +1,47 @@
+{{- /* Build-time checks. Called once, from the home page. */ -}}
+{{- $seen := newScratch -}}
+{{- $nav := partialCached "nav-pages.html" . -}}
+{{- range site.Pages -}}
+  {{- $name := or (partial "source-path.html" .) .Path -}}
+  {{- if not .File -}}
+    {{- errorf "%s has no _index.md, so it would be published without a title" .Path -}}
+  {{- end -}}
+  {{- if not .Title -}}
+    {{- errorf "%s: front matter has no title" $name -}}
+  {{- end -}}
+  {{- if not .Description -}}
+    {{- errorf "%s: front matter has no description" $name -}}
+  {{- else -}}
+    {{- with $seen.Get .Description -}}
+      {{- errorf "%s: same description as %s" $name . -}}
+    {{- end -}}
+    {{- $seen.Set .Description $name -}}
+  {{- end -}}
+  {{- if and (not .IsHome) (not (in $nav .)) -}}
+    {{- errorf "%s is in no menu: add its section to params.sections in site/hugo.toml" $name -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* Every Markdown file in a published folder is a page. */ -}}
+{{- $map := partialCached "source-map.html" . -}}
+{{- range $section := site.Params.sections -}}
+  {{- range resources.Match (printf "_repo/docs/%s/**.md" $section) -}}
+    {{- $name := strings.TrimPrefix "/_repo/" .Name -}}
+    {{- if not (index $map $name) -}}
+      {{- errorf "%s is not published: check the mounts in site/hugo.toml" $name -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* /schemas/inventory-v1.0.json must never change once 1.0 is out. */ -}}
+{{- $schema := resources.Get "_repo/schemas/inventory-v1.json" | transform.Unmarshal -}}
+{{- $version := index $schema.properties.schema_version "const" -}}
+{{- if and (ne $version "1.0") (not (resources.Get "_repo/schemas/inventory-v1.0.json")) -}}
+  {{- errorf "schemas/inventory-v1.json is now format %s: save the 1.0 file as schemas/inventory-v1.0.json and update the schema mounts in site/hugo.toml" $version -}}
+{{- end -}}
+
+{{- /* RFC 9116: an expired security.txt must not be used. */ -}}
+{{- $expires := index (findRESubmatch `(?m)^Expires: (\S+)$` (readFile "static/.well-known/security.txt")) 0 1 -}}
+{{- if time.Now.After (time.AsTime $expires) -}}
+  {{- errorf "site/static/.well-known/security.txt expired on %s: check the contact and set a new date" $expires -}}
+{{- end -}}

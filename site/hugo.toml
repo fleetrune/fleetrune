@@ -1,0 +1,83 @@
+# docs.fleetrune.com. Build with `make docs-build`, preview with `make docs-serve`.
+# The Markdown lives in ../docs; this folder holds only the templates, the
+# landing pages and the files served as they are.
+baseURL = "https://docs.fleetrune.com/"
+title = "FleetRune docs"
+disableKinds = ["taxonomy", "term", "RSS"]
+enableRobotsTXT = true
+disableHugoGeneratorInject = true
+
+[params]
+# Shown in the header. Change it when a release branch is created.
+version = "0.1 pre-release"
+repo = "https://github.com/fleetrune/fleetrune"
+# Links to files in the repository point at this ref. On a release branch, set
+# it to the tag (or HUGO_PARAMS_REF=v0.1.0 in the environment).
+ref = "main"
+# "Edit this page" always goes to this branch.
+editBranch = "main"
+home = "https://fleetrune.com"
+# The search dialog needs a Pagefind index, which is made from the built site:
+# `make docs-build DOCS_SEARCH=1` sets this and runs Pagefind.
+search = false
+# Order of the sections in the menus and in previous/next. A published page
+# outside these sections and not directly in docs/ fails the build.
+sections = ["start", "guides", "reference", "security"]
+# Short menu names for sections whose landing page has a longer title.
+[params.sectionLabels]
+security = "Security"
+
+[markup.goldmark.extensions.typographer]
+# "--flag" must stay "--flag".
+disable = true
+[markup.goldmark.renderHooks.link]
+useEmbedded = "never"
+[markup.highlight]
+# Classes, not inline styles: the Content-Security-Policy forbids the latter.
+noClasses = false
+[markup.tableOfContents]
+startLevel = 2
+endLevel = 3
+
+[module.hugoVersion]
+min = "0.172.3"
+
+# --- Mounts -----------------------------------------------------------------
+# Naming a mount replaces Hugo's defaults, so this folder's own come first.
+[[module.mounts]]
+source = "content"
+target = "content"
+[[module.mounts]]
+source = "static"
+target = "static"
+[[module.mounts]]
+source = "assets"
+target = "assets"
+
+# Published pages. docs/README.md and docs/contributing/ are left out on purpose.
+[[module.mounts]]
+source = "../docs"
+target = "content"
+files = ["start/**", "guides/**", "reference/**", "security/**", "faq.md", "troubleshooting.md", "privacy.md"]
+
+# JSON Schemas, unchanged, at /schemas/.
+[[module.mounts]]
+source = "../schemas"
+target = "static/schemas"
+files = ["*.json"]
+# Fixed copies of format 1.0. When a 1.1 schema replaces a v1 file, save the
+# old file as schemas/<name>-v1.0.json and delete its mount here; the mount
+# above then publishes it. The build stops if the inventory schema moves on
+# first (layouts/_partials/checks.html).
+[[module.mounts]]
+source = "../schemas/inventory-v1.json"
+target = "static/schemas/inventory-v1.0.json"
+[[module.mounts]]
+source = "../schemas/advisories-v1.json"
+target = "static/schemas/advisories-v1.0.json"
+
+# Not published: lets the link hook check that a linked repository file exists.
+[[module.mounts]]
+source = ".."
+target = "assets/_repo"
+files = ["*", ".goreleaser.yaml", ".github/**", "cmd/**", "docs/**", "examples/**", "internal/**", "schemas/**", "scripts/**", "testdata/**", "tests/**", "tools/**"]

@@ -1,0 +1,21 @@
+<footer class="footer">
+<div class="wrap">
+<div class="footer-grid">
+<div>
+<a class="brand" href="{{ site.Params.home }}" aria-label="fleetrune.com">{{ partial "brand.html" . }}</a>
+<p>The open, secure way to manage your web fleet.</p>
+</div>
+<nav class="footer-links" aria-label="Footer">
+<a href="{{ site.Params.home }}">fleetrune.com</a>
+<a href="{{ site.Params.repo }}">Source code</a>
+<a href="{{ site.Params.repo }}/blob/{{ site.Params.ref }}/LICENSE">License</a>
+{{- range slice "/security/report-a-vulnerability" "/privacy" }}
+{{- with site.GetPage . }}
+<a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
+{{- end }}
+{{- end }}
+</nav>
+</div>
+<p class="footer-note">This site sets no cookies and loads nothing from other hosts.</p>
+</div>
+</footer>

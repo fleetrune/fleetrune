@@ -1,0 +1,19 @@
+{{- $pages := partialCached "nav-pages.html" . -}}
+{{- $at := -1 -}}
+{{- $here := . -}}
+{{- range $i, $p := $pages }}{{ if eq $p $here }}{{ $at = $i }}{{ end }}{{ end -}}
+<footer class="pagefoot">
+<p class="edit"><a href="{{ site.Params.repo }}/edit/{{ site.Params.editBranch }}/{{ partial "source-path.html" . }}">Edit this page on GitHub</a></p>
+<nav class="pager" aria-label="Previous and next page">
+{{- if gt $at 0 }}
+{{- with index $pages (sub $at 1) }}
+<a class="prev" rel="prev" href="{{ .RelPermalink }}"><span>Previous</span> {{ .LinkTitle }}</a>
+{{- end }}
+{{- end }}
+{{- if and (ge $at 0) (lt (add $at 1) (len $pages)) }}
+{{- with index $pages (add $at 1) }}
+<a class="next" rel="next" href="{{ .RelPermalink }}"><span>Next</span> {{ .LinkTitle }}</a>
+{{- end }}
+{{- end }}
+</nav>
+</footer>

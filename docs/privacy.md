@@ -1,0 +1,30 @@
+---
+title: "Privacy"
+description: "What this documentation site records about visitors, and what the FleetRune programs send."
+weight: 70
+---
+
+# Privacy
+
+## This site
+
+This site is a set of static pages. It sets no cookies, uses no analytics and
+loads nothing from other sites: styles, scripts and images all come from
+this one. There are no accounts.
+
+The web server keeps ordinary access logs, with data such as the IP address,
+the time, the page requested, and the referrer and browser name that your
+browser sends.
+
+Links to GitHub and Wordfence lead to sites with their own policies.
+
+## The programs
+
+The scanner, `fleetrune`, has no network code and sends nothing to anyone. The
+fetcher, `fleetrune-advisories`, connects only to Wordfence and sends your API
+key and nothing about your sites. The project receives no data from either.
+
+- [What FleetRune reads and reports](security/data-collection.md)
+- [What can still be sensitive in a report](security/data-collection.md#what-can-still-be-sensitive)
+
+Questions about privacy or security: security@fleetrune.com.

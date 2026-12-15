@@ -1,0 +1,20 @@
+{{- /* The two ways in, from data/paths.yaml. Used on the home page and the 404. */ -}}
+<div class="paths">
+{{- range hugo.Data.paths }}
+<section class="path" aria-labelledby="{{ .id }}">
+<p class="path-for">{{ .for }}</p>
+<h2 id="{{ .id }}">{{ .question }}</h2>
+<p>{{ .text }}</p>
+<ol>
+{{- range .steps }}
+{{- $step := . }}
+{{- with site.GetPage .page }}
+<li><a href="{{ .RelPermalink }}">{{ or $step.label .LinkTitle }}</a></li>
+{{- else }}
+{{- errorf "site/data/paths.yaml: no page %s" .page }}
+{{- end }}
+{{- end }}
+</ol>
+</section>
+{{- end }}
+</div>

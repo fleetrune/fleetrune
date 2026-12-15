@@ -1,0 +1,7 @@
+{{- /* Repository path of every published page, mapped to the page. */ -}}
+{{- $s := newScratch -}}
+{{- range site.Pages -}}
+  {{- $page := . -}}
+  {{- with partial "source-path.html" . }}{{ $s.SetInMap "pages" . $page }}{{ end -}}
+{{- end -}}
+{{- return $s.Get "pages" -}}

@@ -1,7 +1,7 @@
 # Security policy
 
-To judge whether FleetRune may run on your servers, read the one-page
-[security overview](docs/SECURITY-OVERVIEW.md). This page is about reporting
+To judge whether FleetRune may run on your servers, read the
+[security overview](docs/security/_index.md). This page is about reporting
 problems.
 
 ## Reporting a vulnerability
@@ -44,7 +44,7 @@ In scope, for example:
 
 - the scanner reading a file outside the scan directory, following a
   symlink, or opening a path outside the documented policy
-  ([docs/DATA-COLLECTION.md](docs/DATA-COLLECTION.md));
+  ([data collection](docs/security/data-collection.md));
 - the scanner writing anything, executing anything, or making a network
   connection;
 - secrets or other data outside the documented output fields reaching the
@@ -61,14 +61,13 @@ Out of scope:
 - vulnerabilities in WordPress, plugins or themes themselves (report those
   to their authors or to Wordfence);
 - wrong or missing advisory data (report to the data source);
-- the residual risks already documented in
-  [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md), unless you show they are
+- the residual risks already documented in the
+  [threat model](docs/security/threat-model.md), unless you show they are
   worse than described;
 - attacks that need the ability to modify the FleetRune binary, its
   toolchain or your operating system;
 - results from running FleetRune on systems you are not authorised to
   access.
 
-The threat model and the checks you can run yourself are in
-[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) and
-[docs/ISOLATION.md](docs/ISOLATION.md).
+The [threat model](docs/security/threat-model.md) has the project's own analysis;
+[isolation](docs/security/isolation.md) has the checks you can run yourself.

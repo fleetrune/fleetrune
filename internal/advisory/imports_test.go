@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestNoNetworkImports enforces the trust boundary (S-01 and S-11 in docs/THREAT-MODEL.md): this
+// TestNoNetworkImports enforces the trust boundary (S-01 and S-11 in docs/security/threat-model.md): this
 // package is linked into the offline scanner, so neither it nor anything it
 // imports may pull in networking, subprocesses or the feed client. os/exec is
 // used here only, in a _test file, which `go list -deps` does not include.

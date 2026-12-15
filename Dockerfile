@@ -2,7 +2,7 @@
 #
 # FleetRune scanner image: one static binary on an empty (scratch) base.
 # No shell, no package manager, no CA certificates: the scanner makes no
-# network connections and needs none. Run it as documented in docs/ISOLATION.md:
+# network connections and needs none. Run it as documented in docs/security/isolation.md:
 #
 #   docker run --rm --pull=never --read-only --network=none --cap-drop=ALL \
 #     --security-opt=no-new-privileges:true --user=65534:65534 \

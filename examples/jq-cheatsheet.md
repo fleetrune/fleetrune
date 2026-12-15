@@ -2,7 +2,7 @@
 
 Every line below was run against the sample inventories in
 `testdata/inventories/` (run from the repository root), with the output shown
-underneath. Field meanings are in [docs/SCHEMA.md](../docs/SCHEMA.md).
+underneath. Field meanings are in the [inventory schema](../docs/reference/inventory-schema.md).
 
 Two rules make these filters correct, not just convenient:
 

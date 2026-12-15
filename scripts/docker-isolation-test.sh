@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Isolated container run (S-10 in docs/THREAT-MODEL.md; A-06, A-07 and
+# Isolated container run (S-10 in docs/security/threat-model.md; A-06, A-07 and
 # A-09 in tests/README.md).
 #
-# Runs the scanner image exactly as docs/ISOLATION.md recommends, against a copy
+# Runs the scanner image exactly as docs/security/isolation.md recommends, against a copy
 # of testdata/sites/standard, with the sample advisory dataset as a second
 # read-only mount, and asserts:
 #   - the exit code is the expected one (1: the sample dataset leaves some
@@ -65,7 +65,7 @@ snapshot() { # names, types, permissions and contents of every entry, sorted
 }
 before=$(snapshot "$site")
 
-# Use bind-recursive=disabled (docs/ISOLATION.md) when this Docker accepts it.
+# Use bind-recursive=disabled (docs/security/isolation.md) when this Docker accepts it.
 recursive=",bind-recursive=disabled"
 if ! docker run --rm --pull=never --network=none \
 	--mount "type=bind,src=$site,dst=/site,readonly$recursive" \

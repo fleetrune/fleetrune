@@ -268,7 +268,7 @@ func statusOf(checks []model.Check) string {
 }
 
 // checkDatasetLocation refuses a dataset inside the scan root. The dataset
-// is the one input read from outside the root (docs/ADVISORIES.md); keeping it
+// is the one input read from outside the root (docs/reference/matching.md); keeping it
 // out of the tree also keeps a site from supplying its own advisories.
 // Run calls it with the path of the file at the end of any symbolic links.
 //

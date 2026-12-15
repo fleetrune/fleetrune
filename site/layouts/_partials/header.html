@@ -1,0 +1,22 @@
+<header class="header">
+<div class="wrap bar">
+<a class="brand" href="{{ site.Home.RelPermalink }}" aria-label="FleetRune docs home">{{ partial "brand.html" . }}<span class="brand-docs">docs</span></a>
+<span class="version">{{ site.Params.version }}</span>
+{{- if site.Params.search }}
+<button class="search-button" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Search (Ctrl K or &#8984;K)" hidden><svg aria-hidden="true"><use href="#i-search"/></svg><span>Search</span></button>
+{{- end }}
+<nav class="topnav" aria-label="Sections">
+{{- $here := . }}
+{{- range site.Params.sections }}
+{{- with site.GetPage (printf "/%s" .) }}
+<a href="{{ .RelPermalink }}"{{ if eq $here . }} aria-current="page"{{ else if $here.IsDescendant . }} aria-current="true"{{ end }}>{{ partial "label.html" . }}</a>
+{{- end }}
+{{- end }}
+</nav>
+<div class="offsite">
+<a href="{{ site.Params.home }}">fleetrune.com</a>
+<a href="{{ site.Params.repo }}">GitHub</a>
+</div>
+<button class="menu-button" type="button" popovertarget="menu">Menu</button>
+</div>
+</header>

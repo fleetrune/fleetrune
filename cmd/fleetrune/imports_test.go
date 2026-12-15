@@ -11,7 +11,7 @@ import (
 )
 
 // TestNoNetworkImports enforces the trust boundary (S-01 and S-11 in
-// docs/THREAT-MODEL.md): the scanner binary and everything it links must not contain
+// docs/security/threat-model.md): the scanner binary and everything it links must not contain
 // networking, subprocess or feed-client code. os/exec is used only here, in a
 // _test file, which `go list -deps` does not include.
 func TestNoNetworkImports(t *testing.T) {

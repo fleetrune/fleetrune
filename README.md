@@ -19,13 +19,14 @@ are in the dataset you give it.
 external security audit. An internal adversarial test pass found one medium
 and seven low-severity issues; all are fixed, and its test suite is in
 [tests/security](tests/security/README.md).
-Residual risks are listed in [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md);
+Residual risks are listed in the [threat model](docs/security/threat-model.md);
 read that before running it on production servers.
 
-**Deciding whether it may run on client servers?** Start with the one-page
-[security overview](docs/SECURITY-OVERVIEW.md): what it reads and writes, how
+**Deciding whether it may run on client servers?** Start with the
+[security overview](docs/security/_index.md): what it reads and writes, how
 that is tested, residual risks and a 15-minute trial.
-**Received a report?** See [how to read it](docs/READING-A-REPORT.md).
+**Received a report?** See [how to read it](docs/start/read-a-report.md).
+**Everything else:** [documentation](#documentation).
 
 ## Quick start (60 seconds, from a clone)
 
@@ -69,17 +70,18 @@ fleetrune validate "$HOME/fleetrune-demo/bedrock-demo.json"
 
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
-read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # free key (docs/ADVISORIES.md); paste it, press Enter
+read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # your free key; paste it, press Enter
 mkdir -p -m 700 ~/fleetrune
 fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
 unset WORDFENCE_API_KEY
 fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/advisories.json"
 ```
 
-Keep the dataset and any saved reports outside the site directory. The
-scanner refuses a dataset inside the directory it scans. Running directly on
-a production server is supported, but the safer default is to scan a copy;
-see [docs/RECIPES.md](docs/RECIPES.md#scan-a-remote-site-from-a-safe-snapshot).
+How to get the key and what the data may be used for:
+[get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
+any saved reports outside the site directory; the scanner refuses a dataset
+inside the directory it scans. Running directly on a production server is
+supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot.md).
 
 ## What a report looks like
 
@@ -162,7 +164,7 @@ loads them. The sample dataset has fixed dates (feed updated 06:00 UTC on
 7-day limit and reports made with it say so.
 
 What each part of a report means, for someone who did not run the scan:
-[docs/READING-A-REPORT.md](docs/READING-A-REPORT.md).
+[how to read a report](docs/start/read-a-report.md).
 
 The same scan is available as `--format=json` (one schema-validated document
 on stdout, for automation) and `--format=markdown` (for tickets and client
@@ -173,7 +175,7 @@ maintenance reports).
 | Reads (only these, read-only) | Limit |
 | --- | --- |
 | `wp-includes/version.php` in the core directory | first 64 KiB; only a literal `$wp_version = '...';` is used |
-| `plugins/*.php` and `plugins/*/*.php` in the content directory | first 8 KiB of each, plugin headers only |
+| `plugins/*.php` and `plugins/*/*.php` in the content directory | first 8 KiB of each, plugin headers only. Any PHP file directly in a plugin folder counts, also a plugin's own `config.php` |
 | `mu-plugins/*.php` and `mu-plugins/*/*.php` | first 8 KiB of each; subfolder files are listed only with a `Plugin Name` header |
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
 | `composer.lock` at the scan root, only with `--include-composer` | whole file, refused above 16 MiB |
@@ -182,7 +184,7 @@ maintenance reports).
 
 | Never reads |
 | --- |
-| `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
+| the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
 | anything outside the scan directory (except the dataset) |
@@ -192,7 +194,7 @@ From plugin and theme headers only `Version`, `Requires PHP`,
 `Requires at least`, `Template` and whether `Update URI` points away from
 WordPress.org are kept. Names, descriptions, authors, URLs and licence keys
 are read past and never output. The full policy, with every output field, is
-in [docs/DATA-COLLECTION.md](docs/DATA-COLLECTION.md).
+in [data collection](docs/security/data-collection.md).
 `fleetrune scan DIR --dry-run` prints the exact paths for a directory without
 opening anything in it.
 
@@ -208,22 +210,17 @@ go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
 Each command produces one static binary; copy it anywhere on your `PATH`.
 With `make`, `make build` does the same with version stamping. A container
 image can be built locally with `docker build -t fleetrune:dev .`
-([docs/ISOLATION.md](docs/ISOLATION.md)). Cross-compiling and
-reproducibility checks are in [docs/BUILD.md](docs/BUILD.md); replacing an
-older version and removing FleetRune are in [docs/UPGRADE.md](docs/UPGRADE.md).
+([isolation](docs/security/isolation.md)). More: [install](docs/start/install.md),
+[upgrade and uninstall](docs/start/upgrade.md),
+[cross-compiling and reproducible builds](docs/contributing/build.md).
 
 Planned for the first release and **not available yet**: prebuilt binaries
 with checksums, signatures and provenance on GitHub Releases, container
 images on GHCR, and a Homebrew cask. Until they exist, any download
 claiming to be one of them is not from this project.
 
-**macOS, once released:** the binaries are not signed with an Apple Developer
-ID or notarized. The Homebrew cask therefore removes the quarantine mark from
-FleetRune's two binaries after Homebrew has checked the archive's SHA-256,
-which means macOS Gatekeeper does not check them. If you do not want that,
-verify and install the archive by hand with `scripts/verify-release.sh`, or
-build from source. Why, and the plan to replace it:
-[docs/RELEASING.md](docs/RELEASING.md#homebrew-and-macos-quarantine).
+The planned macOS binaries will not be signed with an Apple Developer ID; what
+that means is in [verify a release](docs/security/verify-a-release.md#planned-macos).
 
 ## The vulnerability check in five lines
 
@@ -239,7 +236,8 @@ build from source. Why, and the plan to replace it:
    checked", never as safe.
 5. Reports carry the attribution the data's licence requires in every copy;
    keep it when you pass findings on. Licence summary, limits and
-   false-positive cases: [docs/ADVISORIES.md](docs/ADVISORIES.md).
+   false-positive cases: [vulnerability data](docs/guides/vulnerability-data.md)
+   and [how matching works](docs/reference/matching.md).
 
 ## Fleet workflow in six lines
 
@@ -260,56 +258,19 @@ site directories, or list them in a file with `--sites-file=FILE`
 ([examples/sites-fixtures.txt](examples/sites-fixtures.txt)). FleetRune never
 searches for installations: only the directories you name are scanned.
 
-## Exit codes
+## Exit codes, platforms and limits
 
-| Code | `fleetrune scan` |
-| --- | --- |
-| 0 | Complete for every selected check. Findings do not change this unless `--fail-on` is given. |
-| 1 | Partial: an inventory was written, but some check could not finish. The report says which and why. |
-| 2 | Invalid usage, a missing or non-directory path, or an unreadable, invalid, oversized or misplaced advisory dataset. Nothing on stdout. |
-| 3 | No supported WordPress layout found, or two found and none chosen. Nothing on stdout. |
-| 4 | Cannot scan: the directory is `/`, your home directory or above it, cannot be opened, or the platform cannot confine reads (Windows). Nothing on stdout. Also: writing the output failed (full disk, closed pipe). |
-| 5 | `--fail-on` was given and a finding is at or above that severity. The full report is still written; 5 wins over 1. |
-
-`fleetrune scan-all` uses the same codes for the whole run, the most serious
-one winning (5, then 4, then 1, then 0). `fleetrune fleet`, `validate` and
-`fleetrune-advisories` have their own codes; see
-[docs/USAGE.md](docs/USAGE.md#exit-codes).
-
-## Platforms
-
-| Platform | Status |
-| --- | --- |
-| Linux amd64, arm64 | Supported. Confinement uses `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)`, with an `O_NOFOLLOW` walk on kernels before 5.6. |
-| macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64; the amd64 build has not been run. |
-| Windows | Builds, and `fleet`, `validate` and `schema` work, but `scan` refuses to run (exit code 4) because equivalent confinement is not implemented. Use WSL or a Linux container. |
-
-Which versions were tested, and where: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#tested-platforms).
-With the full Wordfence dataset a scan takes about 0.3 seconds and 15 MiB of
-memory on an Apple M4 Pro, for a site with 10 plugins or 1,000
-([measurements](docs/PERFORMANCE.md#measurements)).
-
-## Limits
-
-Fixed at compile time; no flag or environment variable raises them.
-
-| Limit | Value |
-| --- | --- |
-| Plugin and theme header read | first 8 KiB per file |
-| `wp-includes/version.php` read | first 64 KiB |
-| `composer.lock` | 16 MiB (larger files are refused, not truncated) |
-| Directory entries listed per scan | 10,000 |
-| Plugins + themes + Composer packages | 5,000 |
-| Advisory dataset | 256 MiB, 500,000 records |
-| Findings per inventory | 20,000 |
-| JSON output | 8 MiB |
-| Scan deadline | 30 seconds (checked between reads) |
-| `--label` | 100 characters |
-| Inventories per `fleet` command | 5,000 files |
-| `scan-all --sites-file` | 1 MiB, 5,000 lines |
-
-When a limit is hit the affected check becomes `partial` with reason
-`limit_reached` (or the run fails closed); results are never silently cut.
+- **Exit codes:** 0 complete, 1 partial, 2 invalid usage or dataset, 3 no
+  WordPress layout found, 4 cannot scan, 5 `--fail-on` hit. Findings alone do
+  not change the code. [All commands](docs/reference/exit-codes.md).
+- **Platforms:** Linux and macOS, amd64 and arm64. On Windows `scan` refuses to
+  run; use WSL or a container.
+  [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
+- **Limits** are fixed when the program is built. When one is hit the result
+  says so; nothing is silently cut. [The list](docs/reference/limits-and-platforms.md#limits).
+- **Speed:** with the full Wordfence dataset a scan takes about 0.3 seconds and
+  15 MiB of memory on an Apple M4 Pro, for a site with 10 plugins or 1,000
+  ([measurements](docs/reference/performance.md#measurements)).
 
 ## Security model in short
 
@@ -327,38 +288,25 @@ When a limit is hit the affected check becomes `partial` with reason
   grammars, control characters removed, nothing raw in errors.
 - It still runs with the permissions of the account that starts it. For an
   enforced read-only, no-network run, scan a sanitized snapshot in a
-  container: [docs/ISOLATION.md](docs/ISOLATION.md).
+  container: [isolation](docs/security/isolation.md).
 
 Residual risks (hard links, nested mounts, concurrent changes, account
-permissions) are listed in [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+permissions) are listed in the [threat model](docs/security/threat-model.md).
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
-| Document | For |
+The full index is [docs/README.md](docs/README.md).
+
+| Section | What is in it |
 | --- | --- |
-| [docs/SECURITY-OVERVIEW.md](docs/SECURITY-OVERVIEW.md) | One page for a security reviewer: what it reads and writes, how that is enforced and tested, residual risks, a 15-minute trial |
-| [docs/READING-A-REPORT.md](docs/READING-A-REPORT.md) | How to read a report, for account managers and clients |
-| [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Tutorial: first inventory, Wordfence key, vulnerability report, second site, fleet summary |
-| [docs/UPGRADE.md](docs/UPGRADE.md) | Upgrading, what happens to saved files, uninstalling |
-| [docs/USAGE.md](docs/USAGE.md) | Every command, flag, format, environment variable, exit code and reason code |
-| [docs/RECIPES.md](docs/RECIPES.md) | Task recipes: zero-day lookup, client reports, snapshots, cron, CI, jq, CSV, Bedrock, symlinked deploys |
-| [docs/DATA-COLLECTION.md](docs/DATA-COLLECTION.md) | Exactly what is read and output, field by field |
-| [docs/PERMISSIONS.md](docs/PERMISSIONS.md) | What access the scanner needs and how to give it less |
-| [docs/ISOLATION.md](docs/ISOLATION.md) | High-assurance run: snapshot, container, verifying no network and no writes |
-| [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Assets, trust boundaries, threats, tests, residual risks |
-| [docs/ADVISORIES.md](docs/ADVISORIES.md) | Dataset format, fetcher, Wordfence terms, matching rules, false positives and negatives |
-| [docs/SCHEMA.md](docs/SCHEMA.md) | Inventory schema v1 for integrators |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured time and memory; tested operating systems, Go and WordPress versions |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Package map, data flow, import rules, adding a check |
-| [docs/BUILD.md](docs/BUILD.md) | Building, testing, fuzzing, cross-compiling, reproducibility |
-| [docs/FAQ.md](docs/FAQ.md) | Common questions |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Every error message, its cause and fix |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What is in 0.1 and what is planned |
-| [docs/RELEASING.md](docs/RELEASING.md) | How a release is made and checked |
-| [tests/README.md](tests/README.md) | Test layout and acceptance criteria |
-| [examples/](examples/) | Scripts and CI/systemd templates used by the recipes |
-| [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [CHANGELOG.md](CHANGELOG.md) | Project policies |
+| Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, client reports, many sites, snapshots, servers, schedules, CI, export |
+| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
+| [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
+| Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
+| [Contributing](CONTRIBUTING.md) | [Architecture](docs/contributing/architecture.md), [building and testing](docs/contributing/build.md), [roadmap](docs/contributing/roadmap.md), [test layout](tests/README.md) |
+| Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
 <scan|scan-all|fleet|validate|schema|advisories|exit-codes|security|snapshots|ci>`,
@@ -369,4 +317,5 @@ The binary documents itself too: `fleetrune help`, `fleetrune help
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The only
 third-party dependency is `golang.org/x/sys` (BSD-3-Clause), used by the
 confined file reader and the writer of `scan-all`'s output directory. This
-licence covers the code only: vulnerability data you download is licensed by its provider; see [docs/ADVISORIES.md](docs/ADVISORIES.md#licence-and-attribution).
+licence covers the code only: vulnerability data you download is licensed by its
+provider; see [licence and attribution](docs/guides/vulnerability-data.md#licence-and-attribution).

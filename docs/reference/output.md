@@ -1,0 +1,175 @@
+---
+title: "Output and partial results"
+description: "Formats, stdout and stderr, colour and width, and what each status and reason code means and what to do about it."
+weight: 30
+---
+
+# Output and partial results
+
+What a scan prints and where, and what it means when a scan is not complete.
+
+## Output formats and streams
+
+| Format | stdout | For |
+| --- | --- | --- |
+| `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
+| `json` | Exactly one JSON document (schema 1.0, indented), nothing else | files, `jq`, CI, fleet views |
+| `markdown` | A maintenance report with tables | tickets, client reports |
+
+- `fleetrune scan` writes nothing but stdout and stderr. It creates no
+  files; a shell redirect does. Write output **outside** the site directory.
+  (`scan-all` is the one command that writes files, and only into `--out`.)
+- On error (exit 2, 3, 4) nothing is written to stdout. If writing to stdout
+  fails (full disk, a closed pipe such as `| head`), the command says
+  `could not write the output` and exits 4; a truncated report is never a
+  success.
+- stderr carries warnings and errors, in the form `fleetrune: error:
+  MESSAGE` or `fleetrune: warning: SITE: MESSAGE`, followed by indented
+  hints. SITE is the `--label`, else the directory's base name (never a full
+  path). For `json` and `markdown`, a warning is printed for each check that
+  is `partial`, `failed` or `stale`, even when stderr is not a terminal, so
+  CI logs show them. A partial check's warning says how many entries were
+  refused and why.
+- When stderr is a terminal, a "scanning DIR (read-only, offline)..." line is
+  printed first, and for `json`/`markdown` a one-line summary at the end.
+- Colour is used only for `text`, only when stdout is a terminal, and never
+  when `--no-color`, `NO_COLOR` (non-empty) or `TERM=dumb` is set. The
+  environment can switch colour off, never on.
+- Text width is `COLUMNS` when it is a number from 40 to 300, else 100. It
+  applies to reports, fleet views and every help page (`help`, `--explain`,
+  `--list-checks`). FleetRune does not ask the terminal for its size, and
+  most shells do not export `COLUMNS`, so `export COLUMNS` if you want the
+  output to fit a narrow or wide window. Prose is re-wrapped at word
+  boundaries; a value such as `8 KiB` is never split; command examples are
+  never broken (they may run past the width). Table cells are never cut:
+  a cell wider than its column continues on the next line, and names and
+  versions give up width last. The fleet summary leaves out optional
+  columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
+  small.
+- Text and Markdown strip control and bidirectional-override characters from
+  every string that came from the site or the dataset. JSON escapes them.
+- The scan JSON must stay below 8 MiB; a larger inventory is not printed
+  (exit 4).
+
+Exit codes: [all commands](exit-codes.md).
+
+## Partial results and reason codes
+
+Every inventory has five checks, always in this order: `core`, `plugins`,
+`themes`, `composer`, `advisories`. Each has a status and a reason.
+
+| Status | Meaning | Makes the inventory `partial`? |
+| --- | --- | --- |
+| `ok` | Finished. Reason is `null`. | no |
+| `partial` | Finished, but something eligible was skipped, limited or could not be compared. The list may be incomplete. | yes |
+| `failed` | No usable result. The list is `null`, never `[]`. | yes |
+| `skipped` | Not requested (`composer` without `--include-composer`, `advisories` without `--advisories`). | no |
+| `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
+
+The inventory `status` is `partial` exactly when some check is `partial` or
+`failed`, and then the exit code is 1 (or 5 if `--fail-on` was hit). A
+partial inventory is a valid, usable document: the observations in it are
+real, the lists may just be missing items.
+
+When the advisories check is both stale and partial, the status is
+`partial` and the reason `multiple`. Staleness is not lost: the report and
+the stderr warning still say the data is stale, and the JSON has
+`advisories.stale: true` whatever the check status.
+
+Each check also has a `skipped` array: how many entries it refused, by
+reason (`special_file`, `symlink_skipped`, `unreadable`, `unsafe_entry`), for example
+`[{"reason": "unsafe_entry", "count": 2}]`; `[]` when nothing was refused.
+The names of refused entries are never output.
+
+| Reason | Typical cause | What to do |
+| --- | --- | --- |
+| `not_enabled` | Optional check not requested: `composer` without `--include-composer` | Nothing, or add the flag |
+| `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
+| `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
+| `not_found` | Wrong `--content-dir`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
+| `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)) |
+| `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools). It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |
+| `unsafe_entry` | A name outside `[A-Za-z0-9._-]` (spaces, non-ASCII, shell characters), or a folder where a file should be, or the reverse | `ls -b` the directory; rename or remove the entry, or accept that it is not listed |
+| `special_file` | A FIFO, socket or device among the plugins or themes, left by a program running in that directory; not part of WordPress and never opened | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
+| `limit_reached` | Over 10,000 directory entries, 5,000 components, 20,000 findings, `composer.lock` over 16 MiB, `version.php` over 64 KiB | Usually a directory full of something else (backups, cache) in `plugins/`. Scan a snapshot; limits cannot be raised |
+| `malformed` | Metadata is there but cannot be parsed: `version.php` without `$wp_version`, a broken `composer.lock` or `style.css` | Look at that file; often an unfinished upload |
+| `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand |
+| `undetermined` | `advisories` only: the version of a component that has advisories is unknown, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` |
+| `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
+| `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
+
+The hostile fixture shows several at once:
+
+<!-- docs-check: exit 1 -->
+```console
+$ fleetrune scan testdata/sites/hostile --format=json > /dev/null
+fleetrune: warning: core check is partial (unknown_version): one or more versions are missing or not in a recognised format.
+fleetrune: warning: plugins check is partial (multiple): more than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions. 2 plugin folders or files were not inspected (2 with names outside the safe character set, or folders in place of files). They are not listed below and were not checked for vulnerabilities. Rename or resolve them and rescan, or check them by hand.
+fleetrune: warning: themes check is partial (malformed): metadata was present but could not be parsed.
+```
+
+(With `--label`, each warning names the site: `fleetrune: warning: Acme
+Ltd: ...`. `scan-all` always names it, by label or directory base name.)
+
+Themes: a folder with a `style.css` is a theme even without a `Theme Name`
+header (WordPress lists it as broken; FleetRune lists it). A folder with no
+`style.css` at either level is not a theme and produces no record.
+
+## The same from the program
+
+`fleetrune scan --list-checks` prints the checks, their limits and the official
+wording of every reason code:
+
+<!-- BEGIN GENERATED: scan --list-checks -->
+
+```text
+Checks, in output order (CORE and CONTENT are the detected or given directories)
+
+  core        CORE/wp-includes/version.php, first 64 KiB.
+              status: ok, partial, failed
+
+  plugins     CONTENT/plugins/*.php, CONTENT/plugins/*/*.php, CONTENT/mu-plugins/*.php and
+              CONTENT/mu-plugins/*/*.php, first 8 KiB each. At most 10,000 directory entries and
+              5,000 components per scan.
+              status: ok, partial, failed
+
+  themes      CONTENT/themes/*/style.css (and */*/style.css where the first level has none), first
+              8 KiB each. Shares the limits above.
+              status: ok, partial, failed
+
+  composer    DIR/composer.lock, only with --include-composer; refused above 16 MiB. Shares the
+              component limit.
+              status: ok, partial, failed; skipped when not requested
+
+  advisories  The --advisories dataset, outside DIR; refused above 256 MiB or 500,000 records. At
+              most 20,000 findings.
+              status: ok, partial, stale; skipped without --advisories
+
+Status: ok = finished. partial = finished, but something was skipped, limited or could not be
+compared; the inventory becomes partial (exit code 1); refused entries are counted in
+checks[].skipped. failed = no usable result for this check; its list is null, never empty. skipped =
+not requested. stale = the advisory dataset is older than --max-advisory-age; it is still used. A
+scan that runs past 30s stops reading; unfinished checks become partial.
+
+Reason codes (checks[].reason):
+  not_enabled        This optional check was not requested.
+  no_dataset         No advisory dataset was given, so no vulnerability check was run.
+  stale_dataset      The advisory dataset is older than the allowed age; advisories published since
+                     it was fetched are missing.
+  not_found          An expected file or directory was not found.
+  unreadable         A file or directory could not be read (permissions or an I/O error).
+  symlink_skipped    One or more symbolic links were not followed.
+  unsafe_entry       One or more entries were skipped because their name has characters outside the
+                     safe set, or because a folder stands where a file should be (or the reverse).
+  special_file       One or more special files (FIFOs, sockets or devices) were found where plugins,
+                     themes or their files belong; they are never opened.
+  limit_reached      A size, count or time limit was reached, so the list may be incomplete.
+  malformed          Metadata was present but could not be parsed.
+  unknown_version    One or more versions are missing or not in a recognised format.
+  undetermined       Some installed versions could not be compared with the advisory data.
+  deadline_exceeded  The scan ran out of time before this check finished.
+  multiple           More than one kind of problem occurred, such as skipped symlinks, special files
+                     or unsafe names, unreadable files, limits or unknown versions.
+```
+
+<!-- END GENERATED -->

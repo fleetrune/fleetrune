@@ -1,0 +1,52 @@
+---
+title: "Run it on a server"
+description: "Copy one static binary to the web server and run it as the site's own user, never as root."
+weight: 60
+---
+
+# Run it on a server
+
+FleetRune is one static binary with no dependencies, so you can copy it to a
+web server and scan there. Running it as the account that owns the site gives
+it exactly the read access PHP already has, and nothing more. Never run it as
+root.
+
+If you can avoid running anything on the server, [scan a snapshot](scan-a-snapshot.md) instead.
+
+<!-- docs-check: skip (real server) -->
+```sh
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-linux-amd64" ./cmd/fleetrune
+scp "$HOME/fleetrune-linux-amd64" deploy@web1.example.com:fleetrune
+scp "$HOME/fleetrune/advisories.json" deploy@web1.example.com:advisories.json
+ssh deploy@web1.example.com 'sudo install -m 0755 fleetrune /usr/local/bin/fleetrune &&
+  sudo install -d -m 0755 /usr/local/share/fleetrune &&
+  sudo install -m 0644 advisories.json /usr/local/share/fleetrune/advisories.json'
+ssh deploy@web1.example.com 'sudo -u www-data fleetrune scan /var/www/example.com --label=example.com --advisories=/usr/local/share/fleetrune/advisories.json --format=json' > example.com.json
+```
+
+Notes:
+
+- Copy the dataset, as above, never the Wordfence API key: it belongs to
+  your account and must not be put on a client's server
+  ([licence and attribution](vulnerability-data.md#licence-and-attribution)).
+- The two `install` lines put the binary and the dataset where the site user
+  can read them: `www-data` usually cannot read `deploy`'s home directory, and
+  FleetRune writes the dataset readable by its owner only. The dataset is
+  public advisory data, so mode 0644 gives nothing away.
+- Neither file may be inside the site directory (the dataset is refused there; a binary there
+  would be served by the web server).
+- Redirect output on your side of the SSH connection, as above, or to a path
+  outside the site. Never `> /var/www/example.com/inventory.json`.
+- If the site root *is* the account's home directory (some shared hosts set
+  it up that way), FleetRune refuses it, and changing `HOME` does not get round
+  that. Scan `public_html` or a similar directory if WordPress is there, or a
+  snapshot ([more](../troubleshooting.md#scanning-a-site-that-is-your-home-directory)).
+- Shared hosting without `sudo`: run it as your hosting account if that
+  account owns the site. Check the host's terms first.
+
+## Give it less access
+
+The site's own user can usually also write the site. A dedicated user that can
+only read, a read-only mount or a container is safer:
+[least privilege](../security/permissions.md#least-privilege-from-easiest-to-strongest). To run it every night, see
+[schedule nightly scans](schedule.md).

@@ -26,7 +26,7 @@ import (
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
-// Exit codes (docs/USAGE.md). When a scan is partial and --fail-on is hit
+// Exit codes (docs/reference/exit-codes.md). When a scan is partial and --fail-on is hit
 // too, exitThreshold wins; scan-all combines its sites as 5 > 4 > 1 > 0.
 const (
 	exitOK        = 0

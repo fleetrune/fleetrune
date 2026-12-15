@@ -14,7 +14,7 @@
 #
 # Not exercised, because it needs the GitHub workflow: cosign signatures,
 # attestations, the push to ghcr.io, the GitHub release and the Homebrew tap.
-# See docs/RELEASING.md.
+# See docs/contributing/releasing.md.
 #
 # Needs goreleaser v2, syft, Go, python3 and a git checkout. Docker is used
 # when it is running; SKIP_DOCKER=1 leaves it out. Writes dist/ and

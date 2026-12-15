@@ -1,0 +1,45 @@
+{{- $here := . -}}
+{{- $content := partial "content.html" . -}}
+{{- $toc := "" -}}
+{{- if findRE `<a href="#` .TableOfContents 2 | len | lt 1 }}{{ $toc = replaceRE `</?nav[^>]*>` "" .TableOfContents | safeHTML }}{{ end -}}
+<div class="wrap columns">
+{{ partial "menu.html" . }}
+<main id="content" class="main" tabindex="-1">
+<nav class="crumbs" aria-label="Breadcrumb">
+<ol>
+{{- range .Ancestors.Reverse }}
+<li><a href="{{ .RelPermalink }}">{{ if .IsHome }}Docs{{ else }}{{ partial "label.html" . }}{{ end }}</a></li>
+{{- end }}
+</ol>
+</nav>
+{{- /* Landing pages in site/content only list other pages: not indexed. */}}
+<article class="prose"{{ if hasPrefix (partial "source-path.html" .) "docs/" }} data-pagefind-body{{ end }}>
+{{- $heading := .Store.Get "heading" }}
+<h1{{ with $heading }} id="{{ .id }}"{{ end }}>{{ with $heading }}{{ .text }}{{ else }}{{ .Title }}{{ end }}</h1>
+{{- with $toc }}
+<details class="toc-inline" data-pagefind-ignore>
+<summary>On this page</summary>
+{{ . }}
+</details>
+{{- end }}
+{{ $content }}
+</article>
+{{- if .IsSection }}
+<section class="children" aria-labelledby="in-this-section">
+<h2 id="in-this-section"{{ if not (strings.Contains $content "<h2") }} class="hidden"{{ end }}>In this section</h2>
+<ul>
+{{- range .Pages }}
+<li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a><p>{{ .Description }}</p></li>
+{{- end }}
+</ul>
+</section>
+{{- end }}
+{{ partial "pager.html" . }}
+</main>
+{{- with $toc }}
+<nav class="toc" aria-labelledby="toc-title">
+<p id="toc-title">On this page</p>
+{{ . }}
+</nav>
+{{- end }}
+</div>

@@ -3,7 +3,7 @@
 //
 // It is the only FleetRune executable with network access. It takes no
 // website path, reads no scan target and sends the feed provider nothing but
-// the API key and the request (S-11 and S-13 in docs/THREAT-MODEL.md).
+// the API key and the request (S-11 and S-13 in docs/security/threat-model.md).
 package main
 
 import (

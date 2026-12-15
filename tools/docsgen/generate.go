@@ -1,0 +1,109 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// generator makes the content of a block from its name.
+type generator struct {
+	run    func(bin string, args ...string) (string, error)
+	schema func(name string) ([]byte, error)
+}
+
+// schemaNames are the arguments of `fleetrune schema`.
+var schemaNames = []string{"inventory", "advisories"}
+
+// generate returns the lines between the markers for one block name.
+func (g *generator) generate(name string) (string, error) {
+	kind, arg, _ := strings.Cut(name, " ")
+	switch {
+	case name == "advisories-help":
+		return g.command("fleetrune-advisories", "--help")
+	case name == "scan --explain", name == "scan --list-checks", name == "scan --list-data-fields":
+		return g.command("fleetrune", "scan", arg)
+	case name == "schema-fields inventory", name == "schema-fields advisories":
+		data, err := g.schema(arg)
+		if err != nil {
+			return "", err
+		}
+		out, err := schemaFields(data)
+		if err != nil {
+			return "", fmt.Errorf("schema %s: %w", arg, err)
+		}
+		return out, nil
+	case kind == "help":
+		// The program knows its commands and topics; it refuses any other.
+		out, err := g.command("fleetrune", strings.Fields(name)...)
+		if err != nil {
+			return "", fmt.Errorf("block %q: %w", name, err)
+		}
+		return out, nil
+	}
+	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, scan --explain, scan --list-checks, scan --list-data-fields, schema-fields inventory, schema-fields advisories)", name)
+}
+
+// command returns the output of a program as a fenced text block.
+func (g *generator) command(bin string, args ...string) (string, error) {
+	out, err := g.run(bin, args...)
+	if err != nil {
+		return "", err
+	}
+	what := bin + " " + strings.Join(args, " ")
+	switch {
+	case strings.TrimSpace(out) == "":
+		return "", fmt.Errorf("%s printed nothing", what)
+	case strings.Contains(out, docsVersion):
+		return "", fmt.Errorf("%s prints the program version, which would make the block change with every release", what)
+	case markerLike.MatchString(out):
+		return "", fmt.Errorf("%s prints a docsgen marker", what)
+	}
+	fence := "```"
+	for strings.Contains(out, fence) {
+		fence += "`"
+	}
+	return "\n" + fence + "text\n" + strings.TrimRight(out, "\n") + "\n" + fence + "\n\n", nil
+}
+
+var (
+	commandsLine = regexp.MustCompile(`(?m)^Commands:\s+(.+)$`)
+	topicsLine   = regexp.MustCompile(`(?m)^Topics:\s+fleetrune help (.+)$`)
+	helpWord     = regexp.MustCompile(`^[a-z][a-z-]*$`)
+)
+
+// required lists the blocks that must exist somewhere in docs/. Commands and
+// topics come from the program's own overview.
+func (g *generator) required() ([]string, error) {
+	overview, err := g.run("fleetrune", "help")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, src := range []struct {
+		line *regexp.Regexp
+		sep  string
+	}{{commandsLine, ","}, {topicsLine, "|"}} {
+		m := src.line.FindStringSubmatch(overview)
+		if m == nil {
+			return nil, errors.New("`fleetrune help` no longer lists its commands and topics as docsgen expects (lines starting with Commands: and Topics:)")
+		}
+		for _, w := range strings.Split(m[1], src.sep) {
+			w = strings.TrimSpace(w)
+			if !helpWord.MatchString(w) {
+				return nil, fmt.Errorf("cannot read %q in the list of commands and topics of `fleetrune help`", w)
+			}
+			if w == "help" {
+				names = append(names, "help") // the overview itself
+				continue
+			}
+			names = append(names, "help "+w)
+		}
+	}
+	names = append(names, "advisories-help")
+	for _, s := range schemaNames {
+		names = append(names, "schema-fields "+s)
+	}
+	return names, nil
+}

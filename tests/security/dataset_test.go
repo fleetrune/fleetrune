@@ -105,7 +105,7 @@ func TestHostileDatasets(t *testing.T) {
 // TestDatasetSuppressionIsResidualRisk documents that a dataset is trusted
 // for what it says: an empty but valid dataset gives "no known
 // vulnerabilities" (exit 0). Integrity is the user's responsibility;
-// docs/THREAT-MODEL.md lists it as a residual risk.
+// docs/security/threat-model.md lists it as a residual risk.
 func TestDatasetSuppressionIsResidualRisk(t *testing.T) {
 	site := copySite(t, "standard")
 	p := filepath.Join(t.TempDir(), "empty.json")
@@ -114,12 +114,12 @@ func TestDatasetSuppressionIsResidualRisk(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%s", r)
 	}
-	doc, err := os.ReadFile(filepath.Join(repoRoot, "docs", "THREAT-MODEL.md"))
+	doc, err := os.ReadFile(filepath.Join(repoRoot, "docs", "security", "threat-model.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(doc, []byte("it can suppress or invent findings")) {
-		t.Error("docs/THREAT-MODEL.md no longer states that a tampered dataset can suppress findings")
+		t.Error("docs/security/threat-model.md no longer states that a tampered dataset can suppress findings")
 	}
 }
 

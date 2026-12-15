@@ -1,0 +1,20 @@
+{{- if eq .Type "console" -}}
+{{- /* "$ command" lines, with "\" continuations, stand out from their output. */ -}}
+{{- $continues := false -}}
+<div class="code" data-lang="console"><pre tabindex="0"><code>
+{{- range $i, $line := split (strings.TrimRight "\n" .Inner) "\n" -}}
+  {{- if $i }}{{ "\n" }}{{ end -}}
+  {{- if $continues -}}
+    {{- $line -}}
+  {{- else if hasPrefix $line "$ " -}}
+    <span class="gp">$ </span>{{ strings.TrimPrefix "$ " $line -}}
+  {{- else -}}
+    <span class="go">{{ $line }}</span>
+  {{- end -}}
+  {{- $continues = and (or $continues (hasPrefix $line "$ ")) (hasSuffix $line "\\") -}}
+{{- end -}}
+</code></pre></div>
+{{- else -}}
+{{- $result := transform.HighlightCodeBlock . -}}
+<div class="code"{{ with .Type }} data-lang="{{ . }}"{{ end }}>{{ $result.Wrapped }}</div>
+{{- end }}

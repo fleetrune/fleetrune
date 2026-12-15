@@ -1,0 +1,7 @@
+{{- /* Path of a page's Markdown file in the repository: docs/faq.md */ -}}
+{{- $path := "" -}}
+{{- with .File -}}
+  {{- $root := cond (in (path.Clean .Filename) (path.Join "/site/content" .Path)) "site/content" "docs" -}}
+  {{- $path = path.Join $root .Path -}}
+{{- end -}}
+{{- return $path -}}

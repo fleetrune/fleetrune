@@ -3,7 +3,7 @@
 All notable changes to FleetRune are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/). The inventory
-schema has its own version; see [docs/SCHEMA.md](docs/SCHEMA.md#compatibility-policy).
+schema has its own version; see [compatibility policy](docs/reference/inventory-schema.md#compatibility-policy).
 
 ## [Unreleased]
 
@@ -83,8 +83,8 @@ yet.
   the schemas with an independent validator) and `make release-check` (a
   release rehearsal that publishes nothing); the first two also run in CI.
   `scripts/verify-release.sh --snapshot` checks an unsigned local build.
-- [docs/RELEASING.md](docs/RELEASING.md): the release checklist, and what only
-  a real release exercises.
+- [Releasing](docs/contributing/releasing.md): the release checklist, and what
+  only a real release exercises.
 
 ### Changed during the pre-release (affects earlier builds from source)
 
@@ -142,10 +142,15 @@ yet.
   and checks links and anchors; CI runs it on Linux and macOS.
 - The documented `mkdir` commands use `-m 700`. With umask 002 the old ones
   made group-writable directories, which `scan-all --out` refuses.
-- Documentation: a [security overview](docs/SECURITY-OVERVIEW.md) for
-  reviewers, [how to read a report](docs/READING-A-REPORT.md),
-  [upgrading and uninstalling](docs/UPGRADE.md), and
-  [measured performance and tested platforms](docs/PERFORMANCE.md).
+- Documentation: a [security overview](docs/security/_index.md) for
+  reviewers, [how to read a report](docs/start/read-a-report.md),
+  [upgrading and uninstalling](docs/start/upgrade.md), and
+  [measured performance](docs/reference/performance.md) with the
+  [tested platforms](docs/reference/limits-and-platforms.md#tested-platforms).
+- `docs/` is split into `start/`, `guides/`, `reference/`, `security/` and
+  `contributing/`, with an index in [docs/README.md](docs/README.md). The old
+  files, such as `USAGE.md` and `ADVISORIES.md`, are gone. `make docs-check`
+  now requires every page to be reachable from the index or the README.
 
 ### Fixed after the first run against the live feed (15 December 2026)
 
@@ -219,13 +224,13 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
 
 - The fetcher has been run against the live Wordfence API once (15 December
   2026, 49,954 records;
-  [what was checked](docs/ADVISORIES.md#tested-against-the-live-feed)). The
+  [what was checked](docs/reference/advisory-dataset.md#tested-against-the-live-feed)). The
   sites of that test were assembled from real releases, not client sites.
 - With Wordfence data no site is without findings, and `--fail-on=medium`
   always exits 5: CVE-2017-14990 covers every WordPress version and has no
   fix. Use `--fail-on=high`.
-- Residual risks accepted in the threat model
-  ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)): hard links and nested
+- Residual risks accepted in the
+  [threat model](docs/security/threat-model.md): hard links and nested
   mounts inside a site, a doctored but valid dataset, one system call
   blocked in the kernel (hung NFS) not interrupted by the deadline.
 - `scan-all` has no per-site `--core-dir`/`--content-dir`; scan such sites

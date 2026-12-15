@@ -1,0 +1,24 @@
+{{- /* Scrolls in its own box. Alignment by class: inline styles are blocked. */ -}}
+{{- $cols := len (index .THead 0) -}}
+<div class="table cols-{{ $cols }}" role="group" aria-label="Table" tabindex="0">
+<table>
+<thead>
+{{- range .THead }}
+<tr>
+{{- range . }}
+{{ if .Text }}<th scope="col"{{ with .Alignment }} class="{{ . }}"{{ end }}>{{ .Text }}</th>{{ else }}<td></td>{{ end }}
+{{- end }}
+</tr>
+{{- end }}
+</thead>
+<tbody>
+{{- range .TBody }}
+<tr>
+{{- range . }}
+<td{{ with .Alignment }} class="{{ . }}"{{ end }}>{{ .Text }}</td>
+{{- end }}
+</tr>
+{{- end }}
+</tbody>
+</table>
+</div>

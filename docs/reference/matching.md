@@ -1,0 +1,170 @@
+---
+title: "How matching works"
+description: "How installed versions are compared with advisories, what severity and confidence mean, and where the answer can be wrong."
+weight: 90
+---
+
+# How matching works
+
+A finding means: the installed version of something with this name lies inside
+an affected range of an advisory. It is a *possible* known vulnerability, by
+version. This page has the exact rules, and the cases where they give a wrong
+answer.
+
+## Matching rules
+
+For each record, every installed component with the same **type** and
+**slug** is checked:
+
+| Component | Slug used |
+| --- | --- |
+| WordPress core | `wordpress` |
+| Plugin in a folder | the folder name (`woocommerce` for `plugins/woocommerce/woocommerce.php`) |
+| Single-file plugin | file name without `.php` (`hello` for `plugins/hello.php`). One alias is built in: `plugins/hello.php` is also matched against `hello-dolly`, the name WordPress.org and the feed use for it |
+| Must-use plugin | file name without `.php`; matched like any plugin |
+| Must-use plugin in a subfolder (`mu-plugins/folder/file.php`, with a `Plugin Name` header) | the folder name |
+| Theme | the folder name |
+| Grouped theme (`themes/group/theme/style.css`) | the theme's own folder name (`theme`), as WordPress registers it; findings keep the slug `group/theme` |
+
+A plugin folder with several entry files (several files with a
+`Plugin Name` header) is matched once per entry file.
+
+Slugs are compared without regard to ASCII letter case: a folder named
+`Akismet` matches advisories for `akismet`, and the finding keeps the
+installed name.
+
+The installed version is compared with each range using a port of PHP's
+`version_compare()`, the function WordPress itself uses, verified against a
+table generated with PHP 8.4 (`TestCompareVersionsPHPTable`). A version is
+affected if it is in **any** range:
+
+- `from` empty means no lower bound; `to` empty means no upper bound.
+- `from_inclusive`/`to_inclusive` decide `>=`/`>` and `<=`/`<`.
+
+PHP's rules, which can surprise:
+
+| Comparison | Result |
+| --- | --- |
+| `5.2` vs `5.10` | `5.2` is older (numeric, not string) |
+| `6.7` vs `6.7.1` | `6.7` is older |
+| `1.0` vs `1.0.0` | `1.0` is **older** |
+| `1.0-beta` vs `1.0` | `1.0-beta` is older (dev < alpha < beta < RC < release < pl) |
+| `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
+
+## Which fix is shown
+
+`fixed_versions` is never used to decide whether something is affected.
+A finding's `fixed_version` ("fixed in" in reports) is the **lowest** entry
+of `fixed_versions` that is above the installed version: WordPress 5.8 with
+fixes listed for 4.7.22, 5.8.3 and 5.9 shows "fixed in 5.8.3", the update on
+its own branch. When no listed fix is above the installed version (the
+ranges and the fix list disagree), it is `null`.
+
+Some records give one wide affected range and a fix for each branch: affected
+up to 6.4.1, fixed in 6.3.3 and 6.4.2. Then 6.3.3 lies inside the affected
+range itself, and the record does not say which version starts a new branch.
+FleetRune still shows the lowest fix above the installed version, but marks
+it: `fixed in 6.3.3 (branch fix; newer branches have their own, see the
+advisory)` in text and Markdown, `fixed_version_branch_dependent: true` in
+JSON. The mark means: 6.3.3 fixes the 6.3 branch only; if you move to 6.4,
+read the advisory for that branch's fix.
+
+## Severity, confidence and undetermined
+
+**Severity** comes from the record
+([conversion rules](advisory-dataset.md#how-the-wordfence-feed-is-converted)). Findings with
+severity `unknown` are **informational notices**: shown last, labelled as
+such, left out of the vulnerability counts and headline, and never counted
+for `--fail-on`; `fleet findings --min-severity` shows them only at
+`informational`.
+
+**Confidence** per finding:
+
+| Value | When | Meaning |
+| --- | --- | --- |
+| `slug_and_version` | default | slug and type equal, version in range |
+| `low` | plugin whose `Update URI` header points away from WordPress.org (`origin_hint: custom_update_source`) | probably a premium or custom plugin that may only share the slug with the one in the advisory |
+
+**Undetermined.** A component that has advisories but whose version is
+unknown (`null`) cannot be ruled in or out. It is listed in
+`advisories.undetermined` and the advisories check is `partial
+undetermined` (exit 1). Core is always listed when its version is unknown,
+advisories or not. When the plugin or theme list is `null` (directory
+unreadable), the check is also `partial undetermined`, with nothing to list.
+
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '.advisories.undetermined'
+[{"component_type":"plugin","slug":"cache-control","entry_id":"cache-control.php"}]
+```
+
+Unknown is never treated as "not affected".
+
+## What to update: the action table
+
+Text and Markdown reports start the vulnerability section with one row per
+component, the worst first: installed version, findings by severity, how many
+of them have no fix, and "Update to". That version is the highest
+`fixed_version` among the component's findings (PHP ordering), so it clears
+every finding that has a fix. While matching, FleetRune checks that it lies
+outside the affected ranges of all those findings. When it does not, or the
+check would need too much memory, the table says "at least": a later version
+may be needed. This happens with WordPress core, where each branch has its own fixes:
+a site on 5.8 can have one finding fixed only in 6.8 and others that still
+cover 6.8.0. Update to the newest release of a branch and scan again.
+
+The table is made for the report and is not in the JSON, which holds
+`fixed_version` for every finding.
+
+## Findings without a fix
+
+About a quarter of the records in the feed list no fixed version. The
+headline counts them: "283 possible known vulnerabilities in 11 components:
+[...] (2 without a fix)". `fleet summary` does the same for the fleet
+(`findings_without_fix` in JSON and CSV).
+
+One of them concerns every site. **CVE-2017-14990** (medium, "Cleartext
+Storage of wp_signups.activation_key") covers all known WordPress versions
+and has no fix, so with Wordfence data:
+
+- no site is ever without findings, also a fully updated one;
+- `--fail-on=medium` and `--fail-on=low` always exit 5. Use
+  `--fail-on=high` as a gate.
+
+FleetRune does not hide such findings and has no ignore list. A file of
+accepted vulnerabilities is planned; see [roadmap](../contributing/roadmap.md#planned).
+
+## False positives and false negatives
+
+FleetRune reports **possible** known vulnerabilities: name and version
+match an advisory. That is useful and also wrong in predictable ways.
+
+False positives (reported, not actually vulnerable):
+
+- **Premium or custom plugin sharing a slug.** A paid plugin installed as
+  `plugins/forms/` matches advisories for the WordPress.org plugin `forms`.
+  If its header has an `Update URI` pointing elsewhere, confidence is `low`;
+  if not, nothing distinguishes them.
+- **Backported fixes.** A host or vendor patches 5.3.1 in place without
+  changing the version header. FleetRune reads the header.
+- **Edited version headers** in forks.
+- **Inactive plugins.** Activation is in the database, which is never read.
+  An inactive vulnerable plugin is still reported (and is still a risk if
+  its files are reachable over the web).
+- **Branch fixes** are handled: with fixes in 1.2.4 and 2.0.1, an
+  installed 2.0.0 shows "fixed in 2.0.1" and 1.2.0 shows 1.2.4.
+
+False negatives (vulnerable, not reported):
+
+- **Renamed plugin folder.** `plugins/woocommerce-old/` is not
+  `woocommerce`. Every report says so under "Not covered by this report".
+- **Plugins deeper than the scan patterns**, symlinked plugins, unreadable
+  or oddly named entries: not in the inventory; the check is `partial` so
+  you can tell something is missing.
+- **Not in the feed.** Many premium plugins and most custom code have no
+  advisories anywhere.
+- **Published after the fetch**, or the dataset is old.
+- **Skipped feed entries** (version bounds outside the grammar); the fetch
+  message counts them.
+- **Lying metadata.** A header that claims a fixed version.
+- **Composer packages** are listed but not checked in 0.1.
+- **Informational notices** (unknown severity) do not trigger `--fail-on`.

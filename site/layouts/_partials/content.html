@@ -1,0 +1,8 @@
+{{- /* Renders the page's Markdown, then checks the #fragments it links to. */ -}}
+{{- $content := .Content -}}
+{{- range .Store.Get "fragments" -}}
+  {{- if not (.page.Fragments.Identifiers.Contains .id) -}}
+    {{- errorf "%s: broken link %q: no heading with the id %q in %s" .from .link .id (partial "source-path.html" .page) -}}
+  {{- end -}}
+{{- end -}}
+{{- return $content -}}

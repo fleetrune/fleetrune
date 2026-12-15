@@ -1,0 +1,13 @@
+{{- /* The search dialog. Its button in the header stays hidden until search.js
+       runs, so there is no dead box without JavaScript. */ -}}
+<dialog class="search" id="search" aria-label="Search the documentation" closedby="any" data-bundle="{{ "pagefind/" | relURL }}">
+<form role="search">
+<label for="search-input">Search the documentation</label>
+<div class="search-row">
+<input id="search-input" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="search-status">
+<button class="search-close" type="button">Close</button>
+</div>
+</form>
+<p id="search-status" role="status"></p>
+<ol aria-label="Search results"></ol>
+</dialog>

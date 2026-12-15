@@ -1,0 +1,19 @@
+{{ define "layout" }}home{{ end }}
+{{ define "main" }}
+{{- partial "checks.html" . }}
+{{ partial "menu.html" . }}
+<main id="content" tabindex="-1">
+<div class="hero">
+<div class="wrap">
+<h1>{{ .Title }}</h1>
+<p class="lead">{{ .Params.lead }}</p>
+{{ partial "paths.html" . }}
+</div>
+</div>
+<div class="wrap facts-wrap">
+<div class="facts prose">
+{{ partial "content.html" . }}
+</div>
+</div>
+</main>
+{{ end }}

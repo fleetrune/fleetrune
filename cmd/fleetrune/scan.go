@@ -302,8 +302,12 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		warn(e, subject, "the advisory dataset is dated more than 24 hours after this scan's time (fetched "+
 			report.FormatTime(inv.Advisories.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
 	case report.IsStale(inv):
-		warn(e, subject, "the advisory dataset was fetched "+report.FormatTime(inv.Advisories.FetchedAt)+
-			", more than the allowed age before this scan; fetch a new one with fleetrune-advisories")
+		// Either date can be the old one, so name both.
+		msg := "the advisory dataset is older than the allowed age (fetched " + report.FormatTime(inv.Advisories.FetchedAt)
+		if f := inv.Advisories.FeedUpdatedAt; f != nil {
+			msg += ", feed updated " + report.FormatTime(*f)
+		}
+		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
 	}
 }
 

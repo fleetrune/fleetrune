@@ -1,0 +1,6 @@
+{{- /* Name of a page in menus and breadcrumbs. */ -}}
+{{- $label := .LinkTitle -}}
+{{- if and .IsSection (eq .Parent site.Home) -}}
+  {{- $label = or (index site.Params.sectionLabels .Section) $label -}}
+{{- end -}}
+{{- return $label -}}

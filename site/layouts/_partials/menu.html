@@ -1,0 +1,35 @@
+{{- /* One list of all pages. Wide screens show it as a sidebar; narrow ones
+       open it from the header's Menu button, without JavaScript. */ -}}
+{{- $here := . -}}
+<nav class="menu" id="menu" aria-label="All pages" popover>
+<button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide">Close</button>
+{{- range site.Params.sections }}
+{{- with site.GetPage (printf "/%s" .) }}
+<details{{ if or (eq $here .) ($here.IsDescendant .) }} open{{ end }}>
+<summary>{{ partial "label.html" . }}</summary>
+<ul>
+<li>{{ partial "menu-link.html" (dict "page" . "here" $here "text" "Overview") }}</li>
+{{- range .Pages }}
+<li>{{ partial "menu-link.html" (dict "page" . "here" $here) }}
+{{- if .IsSection }}
+<ul>
+{{- range .Pages }}
+<li>{{ partial "menu-link.html" (dict "page" . "here" $here) }}</li>
+{{- end }}
+</ul>
+{{- end }}</li>
+{{- end }}
+</ul>
+</details>
+{{- end }}
+{{- end }}
+<ul class="menu-top">
+{{- range site.Home.RegularPages }}
+<li>{{ partial "menu-link.html" (dict "page" . "here" $here) }}</li>
+{{- end }}
+</ul>
+<ul class="menu-offsite">
+<li><a href="{{ site.Params.home }}">fleetrune.com</a></li>
+<li><a href="{{ site.Params.repo }}">GitHub</a></li>
+</ul>
+</nav>

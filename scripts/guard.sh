@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trust-boundary guard (S-01, S-02 and S-11 in docs/THREAT-MODEL.md, A-18 in tests/README.md).
+# Trust-boundary guard (S-01, S-02 and S-11 in docs/security/threat-model.md, A-18 in tests/README.md).
 #
 # Fails when the scanner (./cmd/fleetrune) can reach networking, subprocess,
 # plugin or feed-client code, checked two independent ways:
@@ -65,11 +65,11 @@ fi
 # data symbol syscall.ForkLock is linked by every program that opens files).
 raw_sym=' [Tt] (syscall|golang\.org/x/sys/unix)\.(Socket|Socketpair|Connect|Bind|Listen|Accept|Accept4|Sendto|Sendmsg|SendmsgN|Exec|ForkExec|StartProcess|forkExec|Fork|Vfork|socket|connect|bind|listen|sendto|sendmsg)([^A-Za-z0-9_]|$)'
 if grep -qE "$raw_sym" "$tmp/fleetrune.nm"; then
-	echo "guard: FAIL: fleetrune binary links raw socket or exec system calls, e.g.:" >&2
+	echo "guard: FAIL: fleetrune binary links raw socket or process-creation functions, e.g.:" >&2
 	grep -E "$raw_sym" "$tmp/fleetrune.nm" | head -20 | sed 's/^/  /' >&2
 	fail=1
 else
-	echo "guard: symbols ok: fleetrune links no raw socket or exec system call"
+	echo "guard: symbols ok: fleetrune links no raw socket or process-creation function"
 fi
 if ! grep -qE ' [A-Za-z] net/http\.' "$tmp/fleetrune-advisories.nm" || ! grep -qE "$raw_sym" "$tmp/fleetrune-advisories.nm"; then
 	echo "guard: positive control failed: net/http or syscall.Socket not visible in fleetrune-advisories; the nm check is broken" >&2

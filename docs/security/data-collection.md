@@ -1,0 +1,517 @@
+---
+title: "Data collection"
+description: "Every file FleetRune opens, how much of it is read, what is kept, what is never collected, and every field in the output."
+weight: 10
+---
+
+# Data collection
+
+This is the exact list of what `fleetrune scan` opens, how much of each file
+it reads, what it keeps, and what it outputs. It is derived from the source
+(`internal/policy/policy.go`, `internal/wordpress`, `internal/composer`,
+`internal/advisory`, `internal/model/fields.go`) and from runs against the
+fixtures. To see the exact paths for one directory, without opening anything in
+it, run `fleetrune scan DIR --dry-run`.
+
+The path patterns and limits are compiled in; no flag, environment variable
+or file changes them. Four flags decide what they are applied to:
+
+- `--core-dir` and `--content-dir` choose the core and content directories.
+  They must be inside the scan directory. Point `--content-dir` only at the
+  real content directory: given `wp-content/uploads`, FleetRune would look
+  for `plugins/` and `themes/` in there.
+- `--include-composer` adds one file, `composer.lock`.
+- `--advisories` adds the dataset, which is outside the site.
+
+`fleetrune scan-all` applies the same policy to each site; it also reads
+its `--sites-file` (outside the sites, at most 1 MiB) and is the only
+command that writes files: one inventory per site, into `--out`, which must
+be outside every site ([scan-all](../reference/cli/scan-all.md)).
+
+## What is opened
+
+`CORE` and `CONTENT` are the core and content directories chosen by layout
+detection ([Layouts](../reference/layouts.md)): `.` and `wp-content` for standard
+layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
+`--content-dir`.
+
+| Path pattern (relative to the scan directory) | Action | Limit | Purpose |
+| --- | --- | --- | --- |
+| `wp-includes/version.php`, `web/wp/wp-includes/version.php` | file type checked (not opened) | | layout detection |
+| `CORE/wp-includes/version.php` | read | first 64 KiB; a file larger than that yields no version | core version |
+| `CONTENT/plugins/` | list | shares the 10,000-entry budget | find plugins |
+| `CONTENT/plugins/*.php` | read | first 8 KiB each | single-file plugin headers |
+| `CONTENT/plugins/*/` | list | shares the budget | files in each plugin folder |
+| `CONTENT/plugins/*/*.php` | read | first 8 KiB each | plugin headers |
+| `CONTENT/mu-plugins/` | list | shares the budget | must-use plugins |
+| `CONTENT/mu-plugins/*.php` | read | first 8 KiB each | must-use plugin headers |
+| `CONTENT/mu-plugins/*/` | list | shares the budget | files in each must-use subfolder |
+| `CONTENT/mu-plugins/*/*.php` | read | first 8 KiB each | must-use plugins loaded by a loader (Bedrock's autoloader) |
+| `CONTENT/themes/` | list | shares the budget | find themes |
+| `CONTENT/themes/*/style.css` | type checked, then read | first 8 KiB each | theme headers |
+| `CONTENT/themes/*/` | list, only when that folder has no `style.css` | shares the budget | grouped themes |
+| `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
+| `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
+| the `--advisories` file (must be outside the scan directory) | streamed | refused above 256 MiB or 500,000 records | vulnerability matching |
+
+Entry rules, mirroring what WordPress itself does (`get_plugins()`,
+`get_mu_plugins()`, `search_theme_directories()`):
+
+- Names starting with `.` are ignored; theme folders named `CVS` are ignored.
+- A file or folder name must match `[A-Za-z0-9._-]`, 1 to 200 bytes, not
+  starting with `.` or `-`. Other names (spaces, shell characters, non-ASCII)
+  are not opened and make the check `partial unsafe_entry`.
+- Symbolic links are never followed, at any level, and make the check
+  `partial symlink_skipped`. FIFOs, sockets and devices are never opened
+  and make the check `partial special_file`.
+- In `plugins/`, a PHP file without a `Plugin Name` header is not a plugin
+  and is not reported. In `mu-plugins/`, every PHP file is reported (WordPress
+  runs them all), except an `index.php` of 30 bytes or less without headers.
+  In a `mu-plugins/` subfolder, a PHP file is reported only with a
+  `Plugin Name` header, as a loader such as Bedrock's autoloader would load
+  it (slug: the subfolder; entry: `folder/file.php`). Deeper levels are not
+  read.
+- In `themes/`, a folder with a `style.css` is a theme, even if the
+  `Theme Name` header is missing (WordPress shows it as broken; FleetRune
+  lists it). A folder with no `style.css`, at its own level or one level
+  down, is not a theme and produces no record.
+- A plugin installed under a different folder name than its WordPress.org
+  slug is listed under that folder name, and advisories (matched by folder
+  name) do not match it. Reports say so under "Not covered".
+- Nothing deeper than the patterns above is opened. A file two levels inside
+  a plugin folder is never read, even if it has plugin headers.
+- Every file is opened read-only (`O_RDONLY|O_CLOEXEC|O_NONBLOCK`, plus
+  `O_NOATIME` on Linux where the kernel allows it). The code panics if asked
+  for any write or create flag.
+
+## What is kept from each file
+
+Only these headers are parsed, with WordPress's own header grammar
+(`get_file_data()`: first match per header, case-insensitive, in the first
+8 KiB):
+
+| File | Header | Kept as | Output |
+| --- | --- | --- | --- |
+| plugin entry | `Plugin Name` | presence only (decides whether the file is a plugin) | never |
+| plugin entry | `Version` | string if it matches the version grammar, else unknown | `plugins[].version` |
+| plugin entry | `Requires PHP` | same | `plugins[].requires_php` |
+| plugin entry | `Requires at least` | same | `plugins[].requires_wordpress` |
+| plugin entry | `Update URI` | one bit: set and not `wordpress.org`/`w.org` | `plugins[].origin_hint`; the URI itself never |
+| `style.css` | `Theme Name` | presence only | never |
+| `style.css` | `Version`, `Requires PHP`, `Requires at least` | as for plugins | `themes[]` fields |
+| `style.css` | `Template` | parent theme slug, if it matches the slug grammar | `themes[].parent` |
+| `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
+| `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
+| dataset | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `findings[]` |
+
+Version grammar: 1 to 64 bytes of `[A-Za-z0-9.+_~-]` with at least one
+digit. Everything else (spaces, escape codes, 5,000-byte values) becomes
+unknown (`null`) and the check `partial unknown_version`. File content is
+never evaluated: PHP is not run, CSS is not interpreted, JSON is decoded
+with bounded depth and size.
+
+Read past and never output: plugin and theme names, descriptions, authors,
+author and plugin URIs, text domains, licence headers, licence keys, update
+URLs, and anything after the headers.
+
+## Never collected
+
+The scanner does not open, and so cannot output:
+
+- the site's `wp-config.php`, `.env`, `.env.*`, `auth.json`, `composer.json`
+- the database, in any form (no connection, no SQL dumps)
+- `uploads/` and all media, logs (`debug.log`), caches, backups
+- `vendor/`, `node_modules/`, Git data (`.git/`, remotes)
+- any PHP file other than the plugin entry candidates above. Every PHP file
+  directly in a plugin folder is a candidate, whatever its name, because
+  WordPress does not fix the name of a plugin's main file. If a plugin keeps
+  settings or keys in such a file (`plugins/NAME/config.php`), its first 8 KiB
+  are read into memory, and only header values can be output
+- anything outside the scan directory, except the `--advisories` file
+- anything reached through a symbolic link below the scan directory
+- FIFOs, sockets, device files
+
+And it does not produce, at any point:
+
+- hostnames, domains, IP addresses, URLs of the site
+- absolute paths (error messages show relative paths as you typed them, and
+  absolute paths by their last element only; warnings name a site by its
+  label or the directory's base name)
+- user accounts, email addresses, customer records
+- environment variables, credentials, API keys
+- file hashes, raw file content, raw OS error messages
+- telemetry: the scanner has no network code
+
+The fixtures plant a canary string in `wp-config.php`, `.env`, `auth.json`,
+`vendor/`, `uploads/` and `debug.log`, and in `composer.lock` URL fields.
+`TestA09NoSecretLeak` (tests/integration) and `TestNeverReadsSecrets`
+(internal/wordpress) fail if it appears in any output or if those files are
+opened.
+
+## Output, field by field
+
+Every field of `--format=json` (schema 1.0). Text and Markdown reports show
+a subset of the same data, never more.
+
+Where the values come from:
+
+| Fields | Source |
+| --- | --- |
+| `schema_version`, `scanner_version`, every `active` | constants of the program |
+| `collected_at` | the local clock |
+| `label` | you (`--label`), never the site |
+| `wordpress.layout` | which of the two layouts was found, or your flags |
+| `wordpress.version` | `version.php` |
+| `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
+| `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
+| `composer[]` | `composer.lock` |
+| `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution` | the dataset |
+| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference` | the matching record in the dataset |
+| `findings[].component_type`, `slug`, `entry_id`, `installed_version` | the matched component of this inventory |
+| `status`, `checks[]`, `advisories.stale`, `advisories.undetermined`, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
+
+`fleetrune scan --list-data-fields` describes each field:
+
+<!-- BEGIN GENERATED: scan --list-data-fields -->
+
+```text
+Fields of 'fleetrune scan --format=json' (schema 1.0; full schema: fleetrune schema inventory)
+null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
+
+schema_version  (string)
+    Inventory format version, "1.0".
+
+scanner_version  (string)
+    FleetRune version that produced the file.
+
+collected_at  (string)
+    When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
+
+label  (string|null)
+    Your --label text (for example a site name); null when not given. Never derived from the site.
+
+status  (string)
+    "complete", or "partial" when any check is partial or failed: lists may be missing items.
+
+wordpress  (object)
+    WordPress core.
+
+wordpress.layout  (string)
+    "standard", "bedrock" or "custom" (--core-dir/--content-dir given).
+
+wordpress.version  (string|null)
+    Literal $wp_version from wp-includes/version.php; null when unknown. Self-reported, not proof of
+    integrity.
+
+plugins  (array|null)
+    Installed plugins and must-use plugins; null when the plugins directory could not be read (never
+    means "none").
+
+plugins[].slug  (string)
+    Directory name, or file name without .php for single-file and must-use plugins. Not proof of a
+    WordPress.org identity.
+
+plugins[].entry_id  (string)
+    Entry file relative to the plugins (or mu-plugins) directory, e.g. woocommerce/woocommerce.php.
+
+plugins[].kind  (string)
+    "standard" or "must_use".
+
+plugins[].version  (string|null)
+    Version header; null when missing or not in the version grammar.
+
+plugins[].requires_php  (string|null)
+    Requires PHP header; null when absent.
+
+plugins[].requires_wordpress  (string|null)
+    Requires at least header; null when absent.
+
+plugins[].origin_hint  (string)
+    "custom_update_source" when an Update URI header points somewhere other than WordPress.org, else
+    "unknown". The URI itself is never exported.
+
+plugins[].active  (null)
+    Always null: activation is stored in the database, which FleetRune never reads.
+
+themes  (array|null)
+    Installed themes; null when the themes directory could not be read.
+
+themes[].slug  (string)
+    Theme directory name; "group/theme" for a theme one level deeper.
+
+themes[].version  (string|null)
+    Version header from style.css; null when unknown.
+
+themes[].parent  (string|null)
+    Template header (parent theme slug) of a child theme; null otherwise.
+
+themes[].requires_php  (string|null)
+    Requires PHP header; null when absent.
+
+themes[].requires_wordpress  (string|null)
+    Requires at least header; null when absent.
+
+themes[].active  (null)
+    Always null: the active theme is stored in the database.
+
+composer  (array|null)
+    Packages from composer.lock; null unless --include-composer was given and the file could be
+    read.
+
+composer[].name  (string)
+    Package name, vendor/package. May reveal private package names.
+
+composer[].version  (string)
+    Locked version, e.g. 1.2.3, v2.0.0 or dev-main.
+
+composer[].group  (string)
+    "runtime" (packages) or "development" (packages-dev).
+
+advisories  (object|null)
+    The advisory dataset the scan was matched against; null when --advisories was not given.
+
+advisories.source  (string)
+    Feed the dataset came from, e.g. "wordfence".
+
+advisories.feed_updated_at  (string|null)
+    Newest update time reported by the feed, RFC 3339 UTC; null if unknown.
+
+advisories.fetched_at  (string)
+    When the dataset was downloaded. Advisories published after this are missing.
+
+advisories.stale  (boolean)
+    true when fetched_at or feed_updated_at was older than --max-advisory-age at scan time. Kept
+    even when the advisories check is partial for another reason.
+
+advisories.records  (integer)
+    Number of advisory records in the dataset.
+
+advisories.attribution  (string)
+    Copyright and licence text the source requires every report to carry.
+
+advisories.undetermined  (array)
+    Components that have advisories (and core, always) whose version is unknown or could not be
+    compared: check them by hand. [] if none.
+
+advisories.undetermined[].component_type  (string)
+    "core", "plugin" or "theme".
+
+advisories.undetermined[].slug  (string)
+    Component slug; "wordpress" for core.
+
+advisories.undetermined[].entry_id  (string|null)
+    Plugin entry_id; null for core and themes.
+
+findings  (array|null)
+    Possible known vulnerabilities, by installed version. null when no dataset was given; [] when
+    none matched (which does not mean the site is secure).
+
+findings[].component_type  (string)
+    "core", "plugin" or "theme".
+
+findings[].slug  (string)
+    Component slug; "wordpress" for core.
+
+findings[].entry_id  (string|null)
+    Plugin entry_id; null for core and themes.
+
+findings[].installed_version  (string)
+    The version found on disk that falls in an affected range.
+
+findings[].advisory_id  (string)
+    The source's advisory identifier.
+
+findings[].title  (string)
+    Advisory title from the dataset. Untrusted free text: escape before display.
+
+findings[].cve  (string|null)
+    CVE identifier; null when the advisory has none.
+
+findings[].severity  (string)
+    "critical", "high", "medium", "low" or "unknown" (no rating in the dataset).
+
+findings[].cvss  (number|null)
+    CVSS base score 0-10; null when the dataset has none.
+
+findings[].fixed_version  (string|null)
+    Lowest listed fix above installed_version (for software with several maintained branches, the
+    fix on the installed branch); null when no fix is listed for this version.
+
+findings[].fixed_version_branch_dependent  (boolean)
+    true when the advisory lists several fixes and fixed_version itself lies inside its affected
+    ranges: it is the fix of its own branch (for WordPress core, for example 6.3.3 for 6.3.x), and
+    newer branches have their own fix; see the advisory. Always false when fixed_version is null.
+
+findings[].source  (string)
+    Same as advisories.source.
+
+findings[].reference  (string)
+    https URL of the advisory page, or "".
+
+findings[].confidence  (string)
+    "slug_and_version", or "low" when the plugin has a custom update source and may be a different
+    product with the same slug.
+
+checks  (array)
+    Exactly five entries, in the order core, plugins, themes, composer, advisories.
+
+checks[].id  (string)
+    "core", "plugins", "themes", "composer" or "advisories".
+
+checks[].status  (string)
+    "ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than
+    --max-advisory-age, still used).
+
+checks[].reason  (string|null)
+    Stable reason code (see fleetrune scan --list-checks); null exactly when status is ok.
+
+checks[].skipped  (array)
+    Directory entries the check refused to inspect, counted by reason; [] when none. Refused entries
+    are not listed and were not checked for vulnerabilities. Their names are never exported.
+
+checks[].skipped[].reason  (string)
+    "special_file" (FIFO, socket or device), "symlink_skipped", "unreadable" or "unsafe_entry" (name
+    outside the safe character set, or a directory in place of a file).
+
+checks[].skipped[].count  (integer)
+    How many entries were refused for this reason (1 or more).
+```
+
+<!-- END GENERATED -->
+
+Exact types, lengths and patterns: [Inventory schema](../reference/inventory-schema.md).
+
+## What can still be sensitive
+
+The allowlist keeps secrets and personal data out, but an inventory is still
+information about a client's site:
+
+- **The component list itself.** Which plugins and versions a site runs,
+  and which are vulnerable, is exactly what an attacker wants. Treat
+  inventories and reports as confidential client data.
+- **Plugin and theme slugs** come from folder names. Custom plugins are
+  often named after the client or a project (`acme-crm-sync`), and must-use
+  plugins can reveal hosting setup.
+- **Composer package names** (`--include-composer`) can name private
+  repositories and internal packages (`acme/private-toolkit` in the
+  fixture). That is why it is opt-in.
+- **`--label`** is whatever you type; if it is a domain, the inventory now
+  contains a domain.
+- **`origin_hint: custom_update_source`** says the plugin is updated from
+  somewhere other than WordPress.org: a hint that it is premium or custom.
+- **Crafted metadata.** Names and versions are restricted to short ASCII
+  grammars, but someone who controls the site's files could still encode a
+  few bytes of data in a folder name or version string. An allowlist limits
+  this; it cannot rule it out.
+- **Advisory titles and links** in findings come from the dataset and are
+  covered by its licence; see [licence and attribution](../guides/vulnerability-data.md#licence-and-attribution).
+
+## Reviewing a report before sharing it
+
+1. Decide the format. Markdown reports are written for clients; JSON is for
+   your own tools.
+2. Look at what is in it, not just the summary:
+
+   ```sh
+   fleetrune scan testdata/sites/bedrock --include-composer --format=json | jq -r '.label, (.plugins[]?.slug), (.themes[]?.slug), (.composer[]?.name)'
+   ```
+
+3. Remove what the recipient should not see (a custom plugin, Composer
+   packages). Check edited JSON with `fleetrune validate FILE`. `validate`
+   cross-checks findings and `undetermined` entries against the component
+   lists, so deleting a plugin with
+   `jq 'del(.plugins[] | select(.slug=="x"))'` makes the file invalid until
+   its findings and `undetermined` entries are removed too. A scan without
+   `--include-composer` is the clean way to leave Composer data out.
+4. Keep the attribution paragraph when findings are included.
+5. Never attach snapshots: they contain whole plugin files.
+
+## The same from the program
+
+`fleetrune scan --explain` prints this policy in short form:
+
+<!-- BEGIN GENERATED: scan --explain -->
+
+```text
+What 'fleetrune scan DIR' does
+
+FleetRune parses a few small, fixed files below DIR as text and prints an
+inventory. It never runs PHP or anything else, never writes to DIR, never
+opens a network connection and never asks a question.
+
+1. Which WordPress (nothing is read for this, only file types are checked)
+   Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
+   Bedrock layout:  DIR/web/wp/wp-includes/version.php, content in DIR/web/app.
+   Exactly one must exist. Both: the scan stops and asks for --core-dir.
+   Neither: it stops; name the directories with --core-dir and --content-dir
+   (relative to DIR; absolute paths and '..' are refused). Folder names alone
+   never count, and FleetRune never searches deeper.
+
+2. What is read (CORE and CONTENT are the directories chosen above)
+   CORE/wp-includes/version.php      first 64 KiB; only a literal
+                                     $wp_version = '...'; assignment is used
+   CONTENT/plugins/*.php             first 8 KiB of each: plugin headers
+   CONTENT/plugins/*/*.php           first 8 KiB of each: plugin headers
+   CONTENT/mu-plugins/*.php          first 8 KiB of each: must-use plugins
+   CONTENT/mu-plugins/*/*.php        first 8 KiB of each: must-use plugins in
+                                     subfolders, listed only with a Plugin Name
+                                     header (see below)
+   CONTENT/themes/*/style.css        first 8 KiB: theme headers (one level
+                                     deeper only where a theme folder has none;
+                                     a folder with no style.css is not a theme)
+   DIR/composer.lock                 only with --include-composer, whole file up to
+                                     16 MiB: package name, version, group
+   The --advisories file             outside DIR, streamed, up to 256 MiB
+   From headers only Version, Requires PHP, Requires at least, Template and
+   whether an Update URI points away from WordPress.org are kept. Plugin and
+   theme names, descriptions, authors, URLs and licence keys are read past,
+   never output. Directory listings count against a budget of 10,000
+   entries. Run 'fleetrune scan DIR --dry-run' for the exact paths.
+   Must-use plugins: WordPress itself loads only the files directly in
+   mu-plugins/. Loaders such as Bedrock's autoloader also load one file in
+   each subfolder, so a subfolder's PHP files that declare a Plugin Name are
+   listed too (kind must_use, slug = the subfolder, entry = folder/file.php).
+   Entries that are refused (symbolic links, special files, unsafe names,
+   unreadable files) are counted per check in checks[].skipped and in the report; their names
+   are hostile input and are never output.
+
+3. Never read
+   The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
+   composer.json, vendor/, Git data, other PHP files, anything outside DIR
+   (except the dataset), and anything behind a symbolic link below DIR.
+   FIFOs, sockets and devices are never opened.
+
+4. What is output (to stdout only; scan creates no files. scan-all writes
+   the same JSON into its --out directory, outside every site, and nowhere
+   else)
+   WordPress version and layout; each plugin's slug, entry file, kind,
+   version, requirements and update-source hint; each theme's slug, version,
+   parent and requirements; Composer packages when asked; dataset metadata,
+   possible known vulnerabilities and components that could not be checked
+   when --advisories is given; and the status of each check with a stable
+   reason code. No paths, hostnames, contents, secrets or telemetry.
+   Fields: fleetrune scan --list-data-fields
+
+5. What FleetRune cannot know
+   - Whether a plugin or theme is active: that is in the database.
+   - Whether files were modified or are genuine: versions are what the files
+     claim; nothing is hashed or compared with WordPress.org.
+   - Whether a slug is the WordPress.org plugin of that name: premium and
+     forked plugins can share slugs (flagged as low confidence when they
+     declare their own update source).
+   - Vulnerabilities missing from the dataset or published after it was
+     fetched, and anything about the server, PHP or database.
+   - Plugins installed under a renamed folder: advisories are matched by
+     folder name, so such a plugin is not matched.
+   - Must-use code loaded by custom loaders beyond one subfolder level, and
+     drop-ins (not followed).
+   Unknown is reported as unknown (null), never as safe or absent.
+
+6. Running it isolated
+   FleetRune runs with your account's permissions. For the strongest
+   guarantee scan a sanitized copy, read-only, with no network:
+   see 'fleetrune help snapshots' (rsync, run as the site user, Docker with
+   --read-only --network=none) and 'fleetrune help security'.
+```
+
+<!-- END GENERATED -->

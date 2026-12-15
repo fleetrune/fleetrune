@@ -8,7 +8,7 @@ import "strings"
 // byte order, so equal results mean equal strings and the order is total.
 //
 // Only display output (text and Markdown) uses it. JSON and CSV keep the
-// byte order documented in docs/SCHEMA.md.
+// byte order documented in docs/reference/inventory-schema.md.
 func NaturalCompare(a, b string) int {
 	i, j := 0, 0
 	for i < len(a) && j < len(b) {

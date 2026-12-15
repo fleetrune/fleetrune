@@ -127,7 +127,7 @@ site.
   --sites-file=FILE             one site per line: "LABEL<TAB>DIR", "LABEL DIR" or
                                 "DIR"; # starts a comment. With a tab the label may
                                 contain spaces; a directory with spaces needs a
-                                label and a tab. At most 1 MiB and 5,000 lines.
+                                label before it. At most 1 MiB and 5,000 lines.
   --advisories=FILE             as for scan; checked again for every site
   --include-composer            as for scan
   --fail-on=low|medium|high|critical
@@ -252,7 +252,7 @@ file offline.
    server. The data has its own licence (the Wordfence Intelligence Terms and
    Conditions): every copy of findings, also one pasted into a ticket or
    email, must keep the attribution stored in the dataset, which FleetRune
-   prints with the findings. Summary: docs/ADVISORIES.md.
+   prints with the findings. Summary: docs/guides/vulnerability-data.md.
 
 2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
      read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
@@ -492,17 +492,26 @@ GitHub Actions:
     if: always()
     with: { name: wordpress-inventory, path: "${{ runner.temp }}/inventory.json" }
 
-GitLab CI:
-  wordpress-vulns:
+GitLab CI (two jobs, so the scanner never sees the key):
+  fleetrune-advisories:
+    stage: build
+    environment: { name: advisories, action: prepare }
     script:
       - fleetrune-advisories fetch --source=wordfence --out=/tmp/advisories.json
+      - mv /tmp/advisories.json advisories.json
+    artifacts: { paths: [advisories.json], expire_in: 1 day }
+  wordpress-vulns:
+    stage: test
+    script:
+      - mv advisories.json /tmp/advisories.json
       - >
         fleetrune scan . --advisories=/tmp/advisories.json
         --format=json --fail-on=high > inventory.json
     artifacts:
       when: always
       paths: [inventory.json]
-  (set WORDFENCE_API_KEY as a masked CI/CD variable)
+  (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
+  environment "advisories")
 
 Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
 fail), 1 = partial inventory (something could not be read or compared; the
@@ -613,7 +622,7 @@ opens a network connection and never asks a question.
    are hostile input and are never output.
 
 3. Never read
-   wp-config.php, .env, auth.json, the database, uploads, logs, caches,
+   The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
    (except the dataset), and anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.

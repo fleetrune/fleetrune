@@ -1,0 +1,9 @@
+{{- /* The first "# Title" is kept for GitHub readers; the page template prints it. */ -}}
+{{- if eq .Level 1 -}}
+  {{- if .Page.Store.Get "heading" -}}
+    {{- errorf "%s: more than one level 1 heading; start sections with ##" (partial "source-path.html" .PageInner) -}}
+  {{- end -}}
+  {{- .Page.Store.Set "heading" (dict "text" .Text "id" .Anchor) -}}
+{{- else -}}
+<h{{ .Level }} id="{{ .Anchor }}">{{ .Text }} <a class="anchor" href="#{{ .Anchor }}" aria-hidden="true" tabindex="-1"></a></h{{ .Level }}>
+{{ end -}}

@@ -36,8 +36,14 @@ FUZZTIME ?= 5s
 IMAGE ?= fleetrune:dev
 ADVISORIES_IMAGE ?= fleetrune-advisories:dev
 
+HUGO ?= hugo
+PAGEFIND ?= pagefind
+# 1 adds the search box and its index to docs-build.
+DOCS_SEARCH ?= 0
+docs-build: export HUGO_PARAMS_SEARCH = $(if $(filter 1,$(DOCS_SEARCH)),true,false)
+
 .PHONY: help build test test-race test-integration fuzz vet fmt-check lint vuln \
-	guard cross docker docker-test strace schema-check docs-check repro release-check check clean
+	guard cross docker docker-test strace schema-check docs-check docs-gen docs-gen-check site-check docs-serve docs-build repro release-check check clean
 
 help: ## Show this list of targets
 	@echo "FleetRune make targets (VERSION=$(VERSION)):"
@@ -121,6 +127,27 @@ schema-check: ## Validate real output against schemas/ with an independent valid
 
 docs-check: ## Run every command in the Markdown files in a sandbox; check links and anchors (needs python3, jq; not part of `check`)
 	GO=$(GO) scripts/docs-check.sh
+
+docs-gen: ## Fill the generated help and schema blocks in docs/; commit the result
+	GO=$(GO) $(GO) run ./tools/docsgen
+
+docs-gen-check: ## Fail if a generated block in docs/ is stale or missing (not part of `check`)
+	GO=$(GO) $(GO) run ./tools/docsgen -check
+
+site-check: ## Check the site built by docs-build: links, anchors, other hosts, inline code, titles, schemas (needs python3)
+	GO=$(GO) scripts/site-check.sh --self-test
+	GO=$(GO) scripts/site-check.sh site/public
+
+docs-serve: ## Preview docs.fleetrune.com at http://localhost:1313 while editing (needs hugo)
+	$(HUGO) server --source site --disableFastRender
+
+docs-build: ## Build docs.fleetrune.com into site/public; warnings are errors (needs hugo; DOCS_SEARCH=1 also pagefind)
+	$(HUGO) --source site --cleanDestinationDir --panicOnWarning --printPathWarnings
+ifeq ($(DOCS_SEARCH),1)
+	$(PAGEFIND) --site site/public --quiet
+	@# The site has its own search dialog: drop Pagefind's ready-made ones.
+	rm -f site/public/pagefind/pagefind-*ui.* site/public/pagefind/pagefind-highlight.js
+endif
 
 release-check: ## Rehearse a release without publishing (needs goreleaser and syft; not part of `check`)
 	GO=$(GO) scripts/release-rehearsal.sh

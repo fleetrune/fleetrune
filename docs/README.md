@@ -1,0 +1,80 @@
+# FleetRune documentation
+
+This is the index for readers on GitHub. FleetRune is pre-release: build it from
+source first ([install](start/install.md)).
+
+## Two ways in
+
+- **What is on my sites, and what is vulnerable?**
+  [Install](start/install.md), do the [tutorial](start/tutorial.md), then
+  [get vulnerability data](guides/vulnerability-data.md).
+- **May this run on client servers?** Read the
+  [security overview](security/_index.md), then
+  [data collection](security/data-collection.md) and the
+  [threat model](security/threat-model.md).
+
+## Start
+
+| Page | What it gets you |
+| --- | --- |
+| [Install](start/install.md) | Both programs, built from source |
+| [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
+| [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
+| [Upgrade](start/upgrade.md) | Replace an older version, or remove FleetRune |
+
+## Guides
+
+| Page | The task |
+| --- | --- |
+| [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the dataset, keep it current |
+| [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
+| [Client report](guides/client-report.md) | A monthly maintenance report |
+| [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run |
+| [Scan a snapshot](guides/scan-a-snapshot.md) | Scan a copy without secrets instead of the live site |
+| [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
+| [Schedule](guides/schedule.md) | Nightly scans with cron or systemd |
+| [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
+| [Export data](guides/export-data.md) | CSV and `jq` |
+| [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
+
+## Reference
+
+| Page | What is in it |
+| --- | --- |
+| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md) |
+| [Layouts](reference/layouts.md) | Which directory layouts are recognised |
+| [Output](reference/output.md) | Formats, streams, partial results and reason codes |
+| [Exit codes](reference/exit-codes.md) | Every command |
+| [Limits and platforms](reference/limits-and-platforms.md) | Fixed limits, supported and tested systems |
+| [Performance](reference/performance.md) | Measured time and memory |
+| [Inventory schema](reference/inventory-schema.md) | The JSON format |
+| [Advisory dataset](reference/advisory-dataset.md) | The dataset format and how the feed is converted |
+| [Matching](reference/matching.md) | How versions are compared, and where the answer can be wrong |
+
+## Security
+
+| Page | What is in it |
+| --- | --- |
+| [Overview](security/_index.md) | What it reads and writes, the tests, the risks, a 15-minute trial |
+| [Data collection](security/data-collection.md) | Every file opened and every field reported |
+| [Permissions](security/permissions.md) | What access a scan needs |
+| [Isolation](security/isolation.md) | Run it without network, read-only, and check both |
+| [Threat model](security/threat-model.md) | Threats, mitigations, tests, residual risk |
+| [Verify a release](security/verify-a-release.md) | Reproducible builds now, signatures later |
+| [Report a vulnerability](security/report-a-vulnerability.md) | Where to write |
+
+## Help
+
+[FAQ](faq.md) · [Troubleshooting](troubleshooting.md) · [Privacy](privacy.md)
+
+## Contributing
+
+Start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+[Architecture](contributing/architecture.md) ·
+[Building and testing](contributing/build.md) ·
+[Adding an advisory source](contributing/adding-a-source.md) ·
+[Roadmap](contributing/roadmap.md) ·
+[Releasing](contributing/releasing.md)
+
+File paths are the URL paths of the documentation site. Pages link to each other
+with relative links, so they work here and there.

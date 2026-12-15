@@ -1,0 +1,70 @@
+---
+title: "Export data"
+description: "Get findings and component lists into jq, scripts and spreadsheets."
+weight: 90
+---
+
+# Export data
+
+Use JSON for scripts and CSV for spreadsheets. Both work on saved inventories,
+so you can export without a new scan.
+
+## JSON and jq
+
+The JSON output is one document per scan, stable in shape
+([inventory schema](../reference/inventory-schema.md)). A dozen tested one-liners are in
+[examples/jq-cheatsheet.md](../../examples/jq-cheatsheet.md). Three to start:
+
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -r '.findings[] | "\(.severity)\t\(.slug)\t\(.installed_version) -> \(.fixed_version // "no fix")"'
+medium	wordpress	6.7.1 -> 6.7.2
+medium	wordpress	6.7.1 -> 6.7.2
+critical	acme-premium	3.1.0 -> 3.2.0
+high	agency-tools	2.0.0 -> 2.0.1
+high	agency-tools	2.0.0 -> 2.0.1
+low	agency-base	4.2.0 -> 4.2.1
+$ fleetrune scan testdata/sites/hostile --format=json 2>/dev/null | jq -r '.checks[] | select(.status != "ok") | "\(.id): \(.status) \(.reason)"'
+core: partial unknown_version
+plugins: partial multiple
+themes: partial malformed
+composer: skipped not_enabled
+advisories: skipped no_dataset
+$ fleetrune scan testdata/sites/bedrock --include-composer --format=json | jq -r '.composer[] | select(.group == "runtime") | "\(.name) \(.version)"' | head -3
+acme/private-toolkit dev-main
+composer/installers v2.3.0
+roots/bedrock-autoloader 1.0.4
+```
+
+Findings are sorted by component type (core, plugin, theme), slug, entry and
+advisory ID, not by severity; sort in jq if you need severity order, or use
+`fleetrune fleet findings`, which is worst-first.
+
+## CSV for spreadsheets
+
+Every fleet view has `--format=csv`: a header row, one record per line,
+formula-like cells defused with a leading `'`.
+
+```console
+$ fleetrune fleet summary testdata/inventories --format=csv | head -3
+site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix
+acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1
+gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1
+```
+
+```sh
+fleetrune fleet components testdata/inventories --format=csv > "$HOME/fleetrune-components.csv"
+fleetrune fleet findings testdata/inventories --format=csv > "$HOME/fleetrune-findings.csv"
+fleetrune fleet find 'woo*' testdata/inventories --format=csv > "$HOME/fleetrune-woo.csv"
+```
+
+`components` has one row per component and version, with the site names in
+the last column separated by `; `. The `informational` column counts
+advisories with no severity rating; they are not counted as
+vulnerabilities. `scan_age_days` and the "(0h)" ages in text output are
+relative to when you run the command, not to the scan.
+
+`findings` and `diff` end with an `attribution` column. The data licence
+requires the notice in every copy, so it is in the file itself: the full
+text on the first row it covers, empty cells below. Before you sort or
+filter the sheet, or copy rows out of it, put that text somewhere it stays,
+such as a note above the table. It is also printed on stderr.

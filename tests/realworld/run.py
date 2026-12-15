@@ -51,7 +51,7 @@ MANIFEST = os.path.join(HERE, "manifest.json")
 # Results this test expects on the pinned manifest. Anything else fails.
 EXPECTED = {
     # FleetRune deliberately skips names outside [A-Za-z0-9._-] and symlinks
-    # (docs/DATA-COLLECTION.md "Entry rules"); WordPress loads them.
+    # (docs/security/data-collection.md "Entry rules"); WordPress loads them.
     "missing": {
         "d-messy": {
             "std plugin akismet copy/akismet.php",

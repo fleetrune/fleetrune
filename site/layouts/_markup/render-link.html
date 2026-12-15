@@ -1,0 +1,46 @@
+{{- /*
+  Authors write relative links that work on GitHub. This hook turns them into
+  - the site URL, when the target is a published page;
+  - a GitHub link at params.ref, when it is another file in the repository;
+  - a build error, when there is no such file.
+  #fragments are checked after the page is rendered (_partials/content.html).
+*/ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- $href := .Destination -}}
+{{- $from := partial "source-path.html" .PageInner -}}
+{{- if or $u.IsAbs $u.Host -}}
+  {{- /* External: left as written. */ -}}
+{{- else if hasPrefix .Destination "/" -}}
+  {{- errorf "%s: link %q starts with /, which does not work on GitHub; use a relative path" $from .Destination -}}
+{{- else if not $u.Path -}}
+  {{- .Page.Store.Add "fragments" (slice (dict "from" $from "link" .Destination "page" .PageInner "id" $u.Fragment)) -}}
+{{- else -}}
+  {{- $path := path.Join (path.Dir $from) $u.Path -}}
+  {{- $pages := partialCached "source-map.html" site.Home -}}
+  {{- /* A link to a folder goes to its landing page, which may be in site/content. */ -}}
+  {{- $landing := path.Join $path "_index.md" -}}
+  {{- with or (index $pages $path) (index $pages $landing) (index $pages (path.Join "site/content" (strings.TrimPrefix "docs/" $landing))) -}}
+    {{- $href = .RelPermalink -}}
+    {{- with $u.Fragment -}}
+      {{- $href = printf "%s#%s" $href . -}}
+    {{- end -}}
+    {{- if $u.Fragment -}}
+      {{- $.Page.Store.Add "fragments" (slice (dict "from" $from "link" $.Destination "page" . "id" $u.Fragment)) -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $kind := "" -}}
+    {{- if resources.Match (printf "_repo/%s/**" $path) -}}
+      {{- $kind = "tree" -}}
+    {{- else if resources.Get (path.Join "_repo" $path) -}}
+      {{- $kind = "blob" -}}
+    {{- end -}}
+    {{- if $kind -}}
+      {{- $href = printf "%s/%s/%s/%s" site.Params.repo $kind site.Params.ref $path -}}
+      {{- with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end -}}
+    {{- else -}}
+      {{- errorf "%s: broken link %q: no file or folder %s in the repository" $from .Destination $path -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<a href="{{ $href }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text }}</a>
+{{- /**/ -}}

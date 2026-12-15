@@ -37,7 +37,7 @@
 //     MITRE's CVE notice must be shown for MITRE records that are displayed.
 //
 // Not documented (the live feed was fetched once, on 2026-12-15, and
-// converted as expected; see docs/ADVISORIES.md):
+// converted as expected; see docs/reference/advisory-dataset.md):
 //   - The core slug is "wordpress"; we force it for type core regardless.
 //   - There is no feed-wide timestamp; feed_updated_at is the newest
 //     "updated" (else "published") of any record.

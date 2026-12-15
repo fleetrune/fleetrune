@@ -5,7 +5,7 @@ package fsread
 // golang.org/x/sys/unix is used because the standard library does not export
 // openat(2) or fstatat(2) on darwin, nor openat2(2) and its RESOLVE_* flags on
 // Linux. Without them, handle-relative opens that refuse symlinks in every
-// component (S-05 in docs/THREAT-MODEL.md) are not possible; os.Root follows symlinks that stay
+// component (S-05 in docs/security/threat-model.md) are not possible; os.Root follows symlinks that stay
 // inside the root, which this package must not do.
 
 import (

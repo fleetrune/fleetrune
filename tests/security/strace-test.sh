@@ -1,6 +1,6 @@
 #!/bin/sh
 # strace-test.sh: syscall-level proof of S-01, S-02 and S-04
-# (docs/THREAT-MODEL.md) and A-06 and A-07 (tests/README.md) on
+# (docs/security/threat-model.md) and A-06 and A-07 (tests/README.md) on
 # Linux. It builds the scanner, scans copies of the fixtures in every output
 # format with and without --advisories and --include-composer, traces every
 # syscall of every thread with strace, and fails (exit 1) on:
