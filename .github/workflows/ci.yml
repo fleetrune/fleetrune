@@ -1,0 +1,190 @@
+# Pull-request and branch CI. Every gate here maps to a `make` target, so a
+# contributor can run the same checks locally (`make check`).
+#
+# Third-party actions are pinned to full commit SHAs (version in the trailing
+# comment); dependabot proposes updates.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Pinned toolchain (keep in sync with release.yml, fuzz.yml, codeql.yml and
+  # the Dockerfiles' golang image). GOTOOLCHAIN=local forbids silent downloads.
+  GO_VERSION: "1.27.5"
+  GOTOOLCHAIN: local
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+
+      - name: Show toolchain
+        run: go version && go env GOOS GOARCH GOTOOLCHAIN
+
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+
+      - name: gofmt
+        run: make fmt-check
+
+      - name: go vet (host, linux, darwin, windows)
+        run: make vet
+
+      - name: Unit and integration tests with the race detector
+        run: make test-race
+
+      - name: Integration tests (black-box binaries)
+        run: make test-integration
+
+      - name: Trust-boundary guard (no net/os/exec/feed in the scanner)
+        run: make guard
+
+      - name: staticcheck
+        run: make lint
+
+      - name: govulncheck
+        run: make vuln
+
+      - name: Fuzz smoke run (every Fuzz* target)
+        run: make fuzz FUZZTIME=10s
+
+      - name: Cross build (linux/darwin x amd64/arm64)
+        run: make cross
+
+      - name: Reproducible build check
+        run: make repro
+
+      - name: Record linux/amd64 hashes for the cross-runner comparison
+        shell: bash
+        run: |
+          cd bin/repro/a/linux_amd64
+          if command -v sha256sum >/dev/null; then sha256sum fleetrune fleetrune-advisories; else shasum -a 256 fleetrune fleetrune-advisories; fi > "$RUNNER_TEMP/repro-${{ runner.os }}.sha256"
+          cat "$RUNNER_TEMP/repro-${{ runner.os }}.sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repro-${{ runner.os }}
+          path: ${{ runner.temp }}/repro-${{ runner.os }}.sha256
+          retention-days: 7
+
+  # linux/amd64 binaries built on Linux and on macOS must be identical.
+  repro-across-runners:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: repro-*
+          merge-multiple: true
+          path: repro
+      - name: Compare
+        run: |
+          cat repro/*.sha256
+          diff repro/repro-Linux.sha256 repro/repro-macOS.sha256
+          echo "linux/amd64 builds from Linux and macOS runners are identical"
+
+  # The minimum Go version declared in go.mod must still build and pass.
+  go-mod-minimum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+      - run: go version
+      - run: go build ./...
+      - run: go test -count=1 ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+      - name: Build images and run the isolated container test
+        run: make docker-test
+
+  # Every system call of the scanner, traced on Linux: no sockets, no child
+  # processes, no writes to the site, only planned files opened.
+  strace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trace the scanner in a container
+        run: make strace
+
+  # Real output against the published schemas, with a JSON Schema validator
+  # that shares no code with FleetRune (pinned by hash).
+  schema-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+      - name: Validate output and datasets against schemas/
+        run: make schema-check
+
+  # Generated fixtures and golden files must match what the generators write.
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+      - name: Regenerate site fixtures
+        run: python3 testdata/sites/generate.py testdata/sites
+      - name: Rewrite golden and expected files
+        run: go test -count=1 -run . ./internal/wordpress ./internal/feed ./internal/report ./internal/fleet -update
+      - name: Nothing changed
+        run: |
+          git status --porcelain
+          git diff --exit-code --stat
+          test -z "$(git status --porcelain)"

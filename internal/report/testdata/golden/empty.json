@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": null,
+  "status": "complete",
+  "wordpress": {
+    "layout": "standard",
+    "version": "6.7.1"
+  },
+  "plugins": [],
+  "themes": [],
+  "composer": null,
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": "2026-12-14T06:00:00Z",
+    "fetched_at": "2026-12-14T09:30:00Z",
+    "stale": false,
+    "records": 31842,
+    "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "undetermined": []
+  },
+  "findings": [],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "skipped",
+      "reason": "not_enabled",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    }
+  ]
+}

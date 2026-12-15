@@ -1,0 +1,502 @@
+{
+  "downloads": {
+    "core:wordpress:4.7.1": {
+      "kind": "core",
+      "sha256": "c474098b7123787569092b1116e5de0333f66462dd20a3b98fc0de5137146cdb",
+      "slug": "wordpress",
+      "url": "https://wordpress.org/wordpress-4.7.1.zip",
+      "version": "4.7.1"
+    },
+    "core:wordpress:5.8": {
+      "kind": "core",
+      "sha256": "e4d78cc309dd5145b553d0eff9a1a938018bc10e2168b6174c460fba00119561",
+      "slug": "wordpress",
+      "url": "https://wordpress.org/wordpress-5.8.zip",
+      "version": "5.8"
+    },
+    "core:wordpress:latest": {
+      "kind": "core",
+      "sha256": "1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7",
+      "slug": "wordpress",
+      "url": "https://wordpress.org/wordpress-7.2.zip",
+      "version": "7.2"
+    },
+    "github:roots/bedrock-autoloader:1.1.0": {
+      "kind": "github",
+      "sha256": "d572925c15b39365a1d44777ef986e1f4a45c2a5709bae69a8e8701df37099f6",
+      "slug": "roots/bedrock-autoloader",
+      "url": "https://github.com/roots/bedrock-autoloader/archive/refs/tags/1.1.0.zip",
+      "version": "1.1.0"
+    },
+    "github:roots/bedrock:1.32.0": {
+      "kind": "github",
+      "sha256": "c9efd32f6a645faf4f9ff57e728a1fdc126ea632701751b78253209506319b10",
+      "slug": "roots/bedrock",
+      "url": "https://github.com/roots/bedrock/archive/refs/tags/1.32.0.zip",
+      "version": "1.32.0"
+    },
+    "plugin:advanced-custom-fields:latest": {
+      "kind": "plugin",
+      "sha256": "1fbf1f3d5d9ac01eabce548291af81a70e0bb950e7930d138af6a9026f884aec",
+      "slug": "advanced-custom-fields",
+      "url": "https://downloads.wordpress.org/plugin/advanced-custom-fields.6.8.13.1.zip",
+      "version": "6.8.13.1"
+    },
+    "plugin:akismet:3.3": {
+      "kind": "plugin",
+      "sha256": "fbde12c01c08205648a74236448d051fb45fd9cd891c532356b5923a988234d2",
+      "slug": "akismet",
+      "url": "https://downloads.wordpress.org/plugin/akismet.3.3.zip",
+      "version": "3.3"
+    },
+    "plugin:akismet:4.1.6": {
+      "kind": "plugin",
+      "sha256": "805c3faa6955af348e009a4c61520fe6a6017c55d844764fe6f2ff8e75219111",
+      "slug": "akismet",
+      "url": "https://downloads.wordpress.org/plugin/akismet.4.1.6.zip",
+      "version": "4.1.6"
+    },
+    "plugin:akismet:latest": {
+      "kind": "plugin",
+      "sha256": "a098f4edb7fd303f45fd52a4e21c3065eb2ceba76c75481fa6396b89be48b613",
+      "slug": "akismet",
+      "url": "https://downloads.wordpress.org/plugin/akismet.5.7.2.zip",
+      "version": "5.7.2"
+    },
+    "plugin:all-in-one-seo-pack:latest": {
+      "kind": "plugin",
+      "sha256": "9ffb73151e528576846796e71dc255e790dd9132aa17dd1c29ade0c6bc213a29",
+      "slug": "all-in-one-seo-pack",
+      "url": "https://downloads.wordpress.org/plugin/all-in-one-seo-pack.5.0.6.2.zip",
+      "version": "5.0.6.2"
+    },
+    "plugin:autoptimize:latest": {
+      "kind": "plugin",
+      "sha256": "c165b352314b3c6ec2b86d7e120e74c02dfdbe2aca8724c4372cb33ee5e7b023",
+      "slug": "autoptimize",
+      "url": "https://downloads.wordpress.org/plugin/autoptimize.3.1.18.zip",
+      "version": "3.1.18"
+    },
+    "plugin:bbpress:latest": {
+      "kind": "plugin",
+      "sha256": "516f6abef6bd31eab2c22af487172a4115765b048c76070bc6e95379b135b345",
+      "slug": "bbpress",
+      "url": "https://downloads.wordpress.org/plugin/bbpress.2.6.23.zip",
+      "version": "2.6.23"
+    },
+    "plugin:buddypress:latest": {
+      "kind": "plugin",
+      "sha256": "b834ce1014efa7e2e900ed856c6800ca81cfc7acb796e50b60cbe0c3b47b2f1f",
+      "slug": "buddypress",
+      "url": "https://downloads.wordpress.org/plugin/buddypress.14.5.7.zip",
+      "version": "14.5.7"
+    },
+    "plugin:classic-editor:latest": {
+      "kind": "plugin",
+      "sha256": "7cc7799b0b7d820fbb7528dbff8027c736e52513992416cb37279f44d3d9dd77",
+      "slug": "classic-editor",
+      "url": "https://downloads.wordpress.org/plugin/classic-editor.1.7.0.zip",
+      "version": "1.7.0"
+    },
+    "plugin:code-snippets:latest": {
+      "kind": "plugin",
+      "sha256": "3346afe3c78fcc77c5362b6bc673a8e19218935dbc6dd7f9c4b6f4c5994a80ce",
+      "slug": "code-snippets",
+      "url": "https://downloads.wordpress.org/plugin/code-snippets.4.2.0.zip",
+      "version": "4.2.0"
+    },
+    "plugin:contact-form-7:5.3.1": {
+      "kind": "plugin",
+      "sha256": "0e038161b0b42ed20aa60d0d4a6867c89f3d5c28ec056095c40bf2d3f0f6f9a9",
+      "slug": "contact-form-7",
+      "url": "https://downloads.wordpress.org/plugin/contact-form-7.5.3.1.zip",
+      "version": "5.3.1"
+    },
+    "plugin:contact-form-7:5.3.2": {
+      "kind": "plugin",
+      "sha256": "0d6de097344fec580fc908c80f843ee59c9fec6082d5df667ada2edf2045492e",
+      "slug": "contact-form-7",
+      "url": "https://downloads.wordpress.org/plugin/contact-form-7.5.3.2.zip",
+      "version": "5.3.2"
+    },
+    "plugin:contact-form-7:latest": {
+      "kind": "plugin",
+      "sha256": "888061ac9498860ea6576ef1f82548e2ecbf55bb8dfaa0631f16149605d1247a",
+      "slug": "contact-form-7",
+      "url": "https://downloads.wordpress.org/plugin/contact-form-7.6.2.6.zip",
+      "version": "6.2.6"
+    },
+    "plugin:cookie-notice:latest": {
+      "kind": "plugin",
+      "sha256": "fd074be86d9397932246e5d7127b8def620573fc36834b2ec08c0d7d144f930a",
+      "slug": "cookie-notice",
+      "url": "https://downloads.wordpress.org/plugin/cookie-notice.3.1.24.zip",
+      "version": "3.1.24"
+    },
+    "plugin:duplicate-post:latest": {
+      "kind": "plugin",
+      "sha256": "fe0063a436c0b10cf89b8535a79d2a619f089a5b20ddf520bd8f908ddd7797df",
+      "slug": "duplicate-post",
+      "url": "https://downloads.wordpress.org/plugin/duplicate-post.4.7.zip",
+      "version": "4.7"
+    },
+    "plugin:duplicator:1.3.26": {
+      "kind": "plugin",
+      "sha256": "29e1f68a54025a5ebd93aa6da96739f24c4b4e2af3f05c15eb2e3f239dea2e8d",
+      "slug": "duplicator",
+      "url": "https://downloads.wordpress.org/plugin/duplicator.1.3.26.zip",
+      "version": "1.3.26"
+    },
+    "plugin:elementor:3.0.0": {
+      "kind": "plugin",
+      "sha256": "0c7499a6f483b558de1dbc41e5940f7c9120307af9f4e4b9937625d72924b82a",
+      "slug": "elementor",
+      "url": "https://downloads.wordpress.org/plugin/elementor.3.0.0.zip",
+      "version": "3.0.0"
+    },
+    "plugin:elementor:3.6.2": {
+      "kind": "plugin",
+      "sha256": "b6565735060437e7a7512b755a60c4b468f8df56ae35cc849d127ab5b3fe0a7b",
+      "slug": "elementor",
+      "url": "https://downloads.wordpress.org/plugin/elementor.3.6.2.zip",
+      "version": "3.6.2"
+    },
+    "plugin:elementor:latest": {
+      "kind": "plugin",
+      "sha256": "f4132615ab68a50dcda3f00cbb0bde8b14e4fa70928710765b98bc1a5b0443fb",
+      "slug": "elementor",
+      "url": "https://downloads.wordpress.org/plugin/elementor.4.4.3.zip",
+      "version": "4.4.3"
+    },
+    "plugin:essential-addons-for-elementor-lite:5.7.2": {
+      "kind": "plugin",
+      "sha256": "656be8388610294174b85854d060017ceca1b10a719ea78c61645bf42910008c",
+      "slug": "essential-addons-for-elementor-lite",
+      "url": "https://downloads.wordpress.org/plugin/essential-addons-for-elementor-lite.5.7.2.zip",
+      "version": "5.7.2"
+    },
+    "plugin:google-site-kit:latest": {
+      "kind": "plugin",
+      "sha256": "575f6985d71d0bf30df54a14e95a001b5f79f24c35c965cd99de86141bc47988",
+      "slug": "google-site-kit",
+      "url": "https://downloads.wordpress.org/plugin/google-site-kit.1.193.0.zip",
+      "version": "1.193.0"
+    },
+    "plugin:health-check:latest": {
+      "kind": "plugin",
+      "sha256": "2291b36a03cdf2ade14797f75169c1931bc07eb6fc0f2cd629833fdd6e1b0607",
+      "slug": "health-check",
+      "url": "https://downloads.wordpress.org/plugin/health-check.1.7.1.zip",
+      "version": "1.7.1"
+    },
+    "plugin:hello-dolly:latest": {
+      "kind": "plugin",
+      "sha256": "73847b0868f335d597c77a95aaa8c18eb1656c4b646e492ed1d65752d3236427",
+      "slug": "hello-dolly",
+      "url": "https://downloads.wordpress.org/plugin/hello-dolly.1.7.2.zip",
+      "version": "1.7.2"
+    },
+    "plugin:jetpack:latest": {
+      "kind": "plugin",
+      "sha256": "d3de8b3396965d7f5f2075aae4ef8f95763166ce7fa5618c3f6d8a0bc3976ac1",
+      "slug": "jetpack",
+      "url": "https://downloads.wordpress.org/plugin/jetpack.16.5.zip",
+      "version": "16.5"
+    },
+    "plugin:limit-login-attempts-reloaded:latest": {
+      "kind": "plugin",
+      "sha256": "ad485ec4bff4ce571adde6a838f7f3859034302721e2ed8696fdba8d96b8593f",
+      "slug": "limit-login-attempts-reloaded",
+      "url": "https://downloads.wordpress.org/plugin/limit-login-attempts-reloaded.3.4.13.zip",
+      "version": "3.4.13"
+    },
+    "plugin:litespeed-cache:latest": {
+      "kind": "plugin",
+      "sha256": "2d3b9ae6055b39ef26417984788daa9d4032deac3db9427062bfd3136d82437a",
+      "slug": "litespeed-cache",
+      "url": "https://downloads.wordpress.org/plugin/litespeed-cache.7.9.5.zip",
+      "version": "7.9.5"
+    },
+    "plugin:loco-translate:latest": {
+      "kind": "plugin",
+      "sha256": "c2d6fea823aadf954ba347ec38b2c9b4e8ab5c9acf4846a69914ac9974b6fe23",
+      "slug": "loco-translate",
+      "url": "https://downloads.wordpress.org/plugin/loco-translate.2.8.11.zip",
+      "version": "2.8.11"
+    },
+    "plugin:loginizer:1.6.3": {
+      "kind": "plugin",
+      "sha256": "ddcd76cd2ca0a55cdd5f2f44621f09167db70adf28077f09c62107f6bd0fff5f",
+      "slug": "loginizer",
+      "url": "https://downloads.wordpress.org/plugin/loginizer.1.6.3.zip",
+      "version": "1.6.3"
+    },
+    "plugin:mailchimp-for-wp:latest": {
+      "kind": "plugin",
+      "sha256": "42734aa26b7c71381a1798da6bc9bd7239d5ac52641f87c0f74694a3026c87e4",
+      "slug": "mailchimp-for-wp",
+      "url": "https://downloads.wordpress.org/plugin/mailchimp-for-wp.4.15.0.zip",
+      "version": "4.15.0"
+    },
+    "plugin:ninja-forms:latest": {
+      "kind": "plugin",
+      "sha256": "9f035baa8e83c759a6df67985b48aa23af8bec9789149f78bbdd0d9fee4b2277",
+      "slug": "ninja-forms",
+      "url": "https://downloads.wordpress.org/plugin/ninja-forms.3.16.3.zip",
+      "version": "3.16.3"
+    },
+    "plugin:polylang:latest": {
+      "kind": "plugin",
+      "sha256": "7174182164b6a1cbedf19f961af733c11342b252c5d9de82b19245c92e8554f6",
+      "slug": "polylang",
+      "url": "https://downloads.wordpress.org/plugin/polylang.3.9.3.zip",
+      "version": "3.9.3"
+    },
+    "plugin:query-monitor:latest": {
+      "kind": "plugin",
+      "sha256": "0634c9b84ec834baf8eb86e8e634ddd126e1448c22227cd743063d6821103da4",
+      "slug": "query-monitor",
+      "url": "https://downloads.wordpress.org/plugin/query-monitor.4.2.0.zip",
+      "version": "4.2.0"
+    },
+    "plugin:really-simple-ssl:latest": {
+      "kind": "plugin",
+      "sha256": "3b39eb9bd5b51a6de113b0162d3e8e032ea1fef4fc575af6bc4414126bc947e3",
+      "slug": "really-simple-ssl",
+      "url": "https://downloads.wordpress.org/plugin/really-simple-ssl.9.8.5.zip",
+      "version": "9.8.5"
+    },
+    "plugin:redirection:latest": {
+      "kind": "plugin",
+      "sha256": "f68a4be447ecba00c64e8a39d7517807ed49cc18e77b7a364c20cb31848235b7",
+      "slug": "redirection",
+      "url": "https://downloads.wordpress.org/plugin/redirection.5.10.1.zip",
+      "version": "5.10.1"
+    },
+    "plugin:regenerate-thumbnails:latest": {
+      "kind": "plugin",
+      "sha256": "a3c90458d261e0b27e0f12efbd741a1a1cb9caab596c6d6564f66ddc9645d7c7",
+      "slug": "regenerate-thumbnails",
+      "url": "https://downloads.wordpress.org/plugin/regenerate-thumbnails.3.1.6.zip",
+      "version": "3.1.6"
+    },
+    "plugin:sucuri-scanner:latest": {
+      "kind": "plugin",
+      "sha256": "0435b13531e5bc68a7dd1c824243fcd0cb533d25f34a0dca4c61ba20328e2946",
+      "slug": "sucuri-scanner",
+      "url": "https://downloads.wordpress.org/plugin/sucuri-scanner.2.8.2.zip",
+      "version": "2.8.2"
+    },
+    "plugin:tablepress:latest": {
+      "kind": "plugin",
+      "sha256": "337f0a06b6b63309b3e0abe174894c51ae58b5fad72fd41af409f5eb22860a95",
+      "slug": "tablepress",
+      "url": "https://downloads.wordpress.org/plugin/tablepress.3.5.1.zip",
+      "version": "3.5.1"
+    },
+    "plugin:the-events-calendar:latest": {
+      "kind": "plugin",
+      "sha256": "be60a69ca27c49d5ddaf34d1a44d9d6f80f243f1947f5588c754d3d7fc2b3bc1",
+      "slug": "the-events-calendar",
+      "url": "https://downloads.wordpress.org/plugin/the-events-calendar.6.18.6.zip",
+      "version": "6.18.6"
+    },
+    "plugin:ultimate-member:2.6.6": {
+      "kind": "plugin",
+      "sha256": "da6d1b8f0bc2b07bb0f5bf5725c4cb465284d4978baeb99d4cc6d6b8716dd670",
+      "slug": "ultimate-member",
+      "url": "https://downloads.wordpress.org/plugin/ultimate-member.2.6.6.zip",
+      "version": "2.6.6"
+    },
+    "plugin:updraftplus:latest": {
+      "kind": "plugin",
+      "sha256": "f9a5685d7b17fb4d1a3d0ed243ced02273b75de950fde43e47c240d5f08c742d",
+      "slug": "updraftplus",
+      "url": "https://downloads.wordpress.org/plugin/updraftplus.1.26.17.zip",
+      "version": "1.26.17"
+    },
+    "plugin:user-role-editor:latest": {
+      "kind": "plugin",
+      "sha256": "77e708256a70c87c54b5635dee33913a9dfc820c3e6ca2f0c88c3edc04da1fb3",
+      "slug": "user-role-editor",
+      "url": "https://downloads.wordpress.org/plugin/user-role-editor.4.68.zip",
+      "version": "4.68"
+    },
+    "plugin:w3-total-cache:latest": {
+      "kind": "plugin",
+      "sha256": "efcfcc7c3158183ef70148d5350616c29585eb66a27618f6946147b7bfa25e49",
+      "slug": "w3-total-cache",
+      "url": "https://downloads.wordpress.org/plugin/w3-total-cache.2.11.1.zip",
+      "version": "2.11.1"
+    },
+    "plugin:woocommerce:5.0.0": {
+      "kind": "plugin",
+      "sha256": "58172b18ec17ef795a2cb9f10764d0d1fa6174d981749800791ddccdc6316c79",
+      "slug": "woocommerce",
+      "url": "https://downloads.wordpress.org/plugin/woocommerce.5.0.0.zip",
+      "version": "5.0.0"
+    },
+    "plugin:woocommerce:latest": {
+      "kind": "plugin",
+      "sha256": "fc14c4f29b37ce23074bddd243784dcffdd4f991cfe87c24c2a5ff3278881455",
+      "slug": "woocommerce",
+      "url": "https://downloads.wordpress.org/plugin/woocommerce.11.3.2.zip",
+      "version": "11.3.2"
+    },
+    "plugin:wordfence:latest": {
+      "kind": "plugin",
+      "sha256": "828474ed6421052544318e71644654a99f6d0e8684ba7e0900d37c86c33918c3",
+      "slug": "wordfence",
+      "url": "https://downloads.wordpress.org/plugin/wordfence.9.2.1.zip",
+      "version": "9.2.1"
+    },
+    "plugin:wordpress-seo:15.0": {
+      "kind": "plugin",
+      "sha256": "e692c484cc05a0dacd5035fbf4f644af58a864f749e18b418def463576f23113",
+      "slug": "wordpress-seo",
+      "url": "https://downloads.wordpress.org/plugin/wordpress-seo.15.0.zip",
+      "version": "15.0"
+    },
+    "plugin:wordpress-seo:latest": {
+      "kind": "plugin",
+      "sha256": "7fbb05fc35ff841f314d41d8e5b1d72e585036a31f8187891d0823e4c75cdc07",
+      "slug": "wordpress-seo",
+      "url": "https://downloads.wordpress.org/plugin/wordpress-seo.29.1.zip",
+      "version": "29.1"
+    },
+    "plugin:wp-crontrol:latest": {
+      "kind": "plugin",
+      "sha256": "dcabdd7d0e6b3ccb97468428c2ce597a59b70285634cd34ec57e283879263e69",
+      "slug": "wp-crontrol",
+      "url": "https://downloads.wordpress.org/plugin/wp-crontrol.2.0.1.zip",
+      "version": "2.0.1"
+    },
+    "plugin:wp-fastest-cache:latest": {
+      "kind": "plugin",
+      "sha256": "b911b88b2a252395d06a86924c2d65d0e6eae19f027d51f44bc8eb9d84cf05e1",
+      "slug": "wp-fastest-cache",
+      "url": "https://downloads.wordpress.org/plugin/wp-fastest-cache.1.5.7.zip",
+      "version": "1.5.7"
+    },
+    "plugin:wp-mail-smtp:latest": {
+      "kind": "plugin",
+      "sha256": "e4f9c34dabed372a3d8f1acf9835d9f187889e4a71e2bb73f321b30074cf1f41",
+      "slug": "wp-mail-smtp",
+      "url": "https://downloads.wordpress.org/plugin/wp-mail-smtp.4.11.0.zip",
+      "version": "4.11.0"
+    },
+    "plugin:wp-optimize:latest": {
+      "kind": "plugin",
+      "sha256": "0543f4cea2fa71a374678c1a2b76f733b7af5db989164d101e85d123f95e8333",
+      "slug": "wp-optimize",
+      "url": "https://downloads.wordpress.org/plugin/wp-optimize.4.7.2.zip",
+      "version": "4.7.2"
+    },
+    "plugin:wp-super-cache:1.4.8": {
+      "kind": "plugin",
+      "sha256": "33aeebd66972975db6110f0b155376739428b892d40c58ba9b6f6c19424b3349",
+      "slug": "wp-super-cache",
+      "url": "https://downloads.wordpress.org/plugin/wp-super-cache.1.4.8.zip",
+      "version": "1.4.8"
+    },
+    "plugin:wp-super-cache:latest": {
+      "kind": "plugin",
+      "sha256": "5625949208581a64fae7f7815983e1a94567b871dce62fed334f374fee8a3d45",
+      "slug": "wp-super-cache",
+      "url": "https://downloads.wordpress.org/plugin/wp-super-cache.3.1.7.zip",
+      "version": "3.1.7"
+    },
+    "plugin:wpforms-lite:latest": {
+      "kind": "plugin",
+      "sha256": "9c2c7ce93076a8b763565730f62c381a61cc539b993ffd3d11254ce19e1914e9",
+      "slug": "wpforms-lite",
+      "url": "https://downloads.wordpress.org/plugin/wpforms-lite.2.0.5.3.zip",
+      "version": "2.0.5.3"
+    },
+    "theme:astra:2.0.0": {
+      "kind": "theme",
+      "sha256": "033e82d953d9e3fcb0c3d640d561cd6ffb45faf7a7d2ba5de6ffb9d7e85ad1b1",
+      "slug": "astra",
+      "url": "https://downloads.wordpress.org/theme/astra.2.0.0.zip",
+      "version": "2.0.0"
+    },
+    "theme:astra:latest": {
+      "kind": "theme",
+      "sha256": "b0640c339fbc1897ec235e3412e798e5dc2a004bf56821527954a18c0c1dbe22",
+      "slug": "astra",
+      "url": "https://downloads.wordpress.org/theme/astra.4.14.4.zip",
+      "version": "4.14.4"
+    },
+    "theme:blocksy:latest": {
+      "kind": "theme",
+      "sha256": "e62cf47602660d2f64b605f41862ec98573668f808433757d516d9093789e8c6",
+      "slug": "blocksy",
+      "url": "https://downloads.wordpress.org/theme/blocksy.2.1.65.zip",
+      "version": "2.1.65"
+    },
+    "theme:generatepress:latest": {
+      "kind": "theme",
+      "sha256": "5c3b4ab2e7c37a665fec001a049edf9977b073cb77f1bfd25c0fc7373b7deec7",
+      "slug": "generatepress",
+      "url": "https://downloads.wordpress.org/theme/generatepress.3.6.1.zip",
+      "version": "3.6.1"
+    },
+    "theme:hello-elementor:latest": {
+      "kind": "theme",
+      "sha256": "f3f8b0f8503c46af264bfe5a1079836ee9d8eb18c34ddef47ed7b053e2b1d4c8",
+      "slug": "hello-elementor",
+      "url": "https://downloads.wordpress.org/theme/hello-elementor.3.5.2.zip",
+      "version": "3.5.2"
+    },
+    "theme:kadence:latest": {
+      "kind": "theme",
+      "sha256": "b7dc3b596168f2c2d1df2fde435d5c5af1eb4991e038626a8c2c61f9ae10250f",
+      "slug": "kadence",
+      "url": "https://downloads.wordpress.org/theme/kadence.1.6.0.2.zip",
+      "version": "1.6.0.2"
+    },
+    "theme:neve:latest": {
+      "kind": "theme",
+      "sha256": "d22e42dc9e854feedfe499d1118cf616984f8ed03f040301d4bcd3de77f65028",
+      "slug": "neve",
+      "url": "https://downloads.wordpress.org/theme/neve.4.2.21.zip",
+      "version": "4.2.21"
+    },
+    "theme:oceanwp:latest": {
+      "kind": "theme",
+      "sha256": "634099501e2b6ca4e4ea56aad8beffe1c2ba4829bd33ca43e675caa808af5ddb",
+      "slug": "oceanwp",
+      "url": "https://downloads.wordpress.org/theme/oceanwp.4.2.9.zip",
+      "version": "4.2.9"
+    },
+    "theme:storefront:latest": {
+      "kind": "theme",
+      "sha256": "163b5bf217dad76a823432d8c01598ab3dc3f15cbdd69067b98f5a6ddf05c1c4",
+      "slug": "storefront",
+      "url": "https://downloads.wordpress.org/theme/storefront.4.6.2.zip",
+      "version": "4.6.2"
+    },
+    "theme:twentyseventeen:1.0": {
+      "kind": "theme",
+      "sha256": "b3ab858bb2e853392d7669823eb024e2ed075a3ec17ec2b094c1f04d04a165ef",
+      "slug": "twentyseventeen",
+      "url": "https://downloads.wordpress.org/theme/twentyseventeen.1.0.zip",
+      "version": "1.0"
+    },
+    "theme:twentytwentyfive:latest": {
+      "kind": "theme",
+      "sha256": "f333ce53aaa4049639298247d03480a4bd9b56fa8f0fea0440da262d7d595ba4",
+      "slug": "twentytwentyfive",
+      "url": "https://downloads.wordpress.org/theme/twentytwentyfive.1.5.zip",
+      "version": "1.5"
+    },
+    "theme:twentytwentyfour:latest": {
+      "kind": "theme",
+      "sha256": "9128150eff2682bf07ca7fdada2d2ed86a8f0d9210814d5369241e51e7a50baf",
+      "slug": "twentytwentyfour",
+      "url": "https://downloads.wordpress.org/theme/twentytwentyfour.1.6.zip",
+      "version": "1.6"
+    }
+  },
+  "skipped_404": []
+}

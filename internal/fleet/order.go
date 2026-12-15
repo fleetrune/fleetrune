@@ -1,0 +1,144 @@
+package fleet
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
+	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
+)
+
+// Every view is built in byte order (strings.Compare on names), which JSON
+// and CSV print unchanged. Text and Markdown show the same rows in natural
+// order ("shop-2" before "shop-10"): Render passes the view through
+// displayOrder first.
+
+// nameCmp orders site names, slugs, entry IDs and advisory IDs.
+type nameCmp func(a, b string) int
+
+func sortSites(s []SiteSummary, name nameCmp) {
+	slices.SortStableFunc(s, func(a, b SiteSummary) int {
+		if c := cmp.Compare(exposureGroup(a), exposureGroup(b)); c != 0 {
+			return c
+		}
+		if a.Findings != nil && b.Findings != nil {
+			for _, sev := range []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
+				if c := cmp.Compare(b.Findings.Get(sev), a.Findings.Get(sev)); c != 0 {
+					return c
+				}
+			}
+		}
+		return name(a.Name, b.Name)
+	})
+}
+
+func sortExposures(x []ComponentExposure, name nameCmp) {
+	for i := range x {
+		slices.SortFunc(x[i].Sites, name)
+	}
+	slices.SortFunc(x, func(a, b ComponentExposure) int {
+		return cmp.Or(
+			cmp.Compare(model.SeverityRank(b.Worst), model.SeverityRank(a.Worst)),
+			cmp.Compare(len(b.Sites), len(a.Sites)),
+			cmp.Compare(b.Findings, a.Findings),
+			name(a.ComponentType, b.ComponentType),
+			name(a.Slug, b.Slug),
+		)
+	})
+}
+
+func sortHits(h []Hit, name nameCmp) {
+	slices.SortStableFunc(h, func(a, b Hit) int {
+		return cmp.Or(name(a.Site, b.Site), name(a.ComponentType, b.ComponentType),
+			name(a.Slug, b.Slug), name(deref(a.EntryID), deref(b.EntryID)))
+	})
+}
+
+func sortUsage(u []ComponentUsage, name nameCmp) {
+	slices.SortFunc(u, func(a, b ComponentUsage) int {
+		return cmp.Or(cmp.Compare(b.Sites, a.Sites), name(a.ComponentType, b.ComponentType), name(a.Slug, b.Slug))
+	})
+}
+
+func sortFleetFindings(f []FleetFinding, name nameCmp) {
+	slices.SortStableFunc(f, func(a, b FleetFinding) int {
+		return cmp.Or(
+			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
+			name(a.ComponentType, b.ComponentType),
+			name(a.Slug, b.Slug),
+			name(a.Site, b.Site),
+			name(deref(a.EntryID), deref(b.EntryID)),
+			name(a.AdvisoryID, b.AdvisoryID),
+		)
+	})
+}
+
+func sortChanges(l []Change, name nameCmp) {
+	slices.SortFunc(l, func(x, y Change) int {
+		return cmp.Or(cmp.Compare(changeRank(x.ComponentType), changeRank(y.ComponentType)),
+			name(x.Slug, y.Slug), name(deref(x.EntryID), deref(y.EntryID)))
+	})
+}
+
+// sortedNames returns a copy of names in natural order.
+func sortedNames(names []string) []string {
+	out := slices.Clone(names)
+	slices.SortFunc(out, tf.NaturalCompare)
+	return out
+}
+
+// versionSites returns a copy of v with each version's sites in natural
+// order; the versions themselves stay newest first.
+func versionSites(v []VersionCount) []VersionCount {
+	out := slices.Clone(v)
+	for i := range out {
+		out[i].Sites = sortedNames(out[i].Sites)
+	}
+	return out
+}
+
+// displayOrder returns a view with its rows and name lists in natural
+// order, for text and Markdown. The view passed in is not changed.
+func displayOrder(v any) any {
+	nat := tf.NaturalCompare
+	switch x := v.(type) {
+	case FleetSummary:
+		x.Sites = slices.Clone(x.Sites)
+		sortSites(x.Sites, nat)
+		x.TopComponents = slices.Clone(x.TopComponents)
+		for i := range x.TopComponents {
+			x.TopComponents[i].Sites = slices.Clone(x.TopComponents[i].Sites)
+		}
+		sortExposures(x.TopComponents, nat)
+		x.CoreVersions = versionSites(x.CoreVersions)
+		return x
+	case FindResult:
+		x.Hits = slices.Clone(x.Hits)
+		sortHits(x.Hits, nat)
+		x.NotChecked = slices.Clone(x.NotChecked)
+		slices.SortStableFunc(x.NotChecked, func(a, b NotChecked) int { return nat(a.Site, b.Site) })
+		return x
+	case ComponentMatrix:
+		x.Components = slices.Clone(x.Components)
+		for i := range x.Components {
+			x.Components[i].Versions = versionSites(x.Components[i].Versions)
+		}
+		sortUsage(x.Components, nat)
+		return x
+	case FindingList:
+		x.Findings = slices.Clone(x.Findings)
+		sortFleetFindings(x.Findings, nat)
+		x.NotChecked = sortedNames(x.NotChecked)
+		return x
+	case DiffResult:
+		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {
+			*l = slices.Clone(*l)
+			sortChanges(*l, nat)
+		}
+		x.Resolved = report.SortFindingsDisplay(x.Resolved)
+		x.New = report.SortFindingsDisplay(x.New)
+		return x
+	}
+	return v
+}

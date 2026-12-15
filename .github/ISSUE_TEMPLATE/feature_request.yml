@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest a change or an addition.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FleetRune's scanner is offline, read-only and has no network or
+        subprocess code by design (see docs/THREAT-MODEL.md). Requests that
+        need the scanner to connect to anything, run PHP or WP-CLI, or read
+        files outside the fixed check list are out of scope for it; the
+        separate fleetrune-advisories program is the only networked part.
+
+        Do not include real credentials, customer files or customer domain
+        names; use synthetic examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Behaviour, flags or output you would like. Synthetic examples help.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data and security impact
+      description: Would this read new files, collect new fields or change the inventory schema? Why is that acceptable?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

@@ -1,0 +1,132 @@
+# FleetRune build and verification targets. Run `make help` for the list.
+#
+# Everything here works offline except `lint` and `vuln`, which download the
+# pinned staticcheck/govulncheck versions (and govulncheck the Go vulnerability
+# database), `docker` and `strace`, which need the pinned base image locally or
+# network (`strace` also Debian packages), and `schema-check`, which downloads
+# hash-pinned Python wheels on first run.
+
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+GO ?= go
+# Version embedded with -X github.com/fleetrune/fleetrune/internal/buildinfo.Version. Release builds get it from GoReleaser
+# (the tag without the leading v); local builds use git describe when there is
+# a repository, else "0.1.0-dev" (internal/buildinfo's default).
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || true)
+ifeq ($(strip $(VERSION)),)
+VERSION := 0.1.0-dev
+endif
+REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
+
+LDFLAGS := -s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=$(VERSION)
+BUILD_FLAGS := -trimpath -ldflags "$(LDFLAGS)"
+BIN := bin
+CMDS := fleetrune fleetrune-advisories
+# Release targets (no Windows archive until the path-security tests exist).
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+
+# Pinned tool versions (bump deliberately; dependabot does not see these).
+# v0.8.2 is staticcheck 2026.2.2.
+STATICCHECK_VERSION := v0.8.2
+GOVULNCHECK_VERSION := v1.11.0
+
+FUZZTIME ?= 5s
+IMAGE ?= fleetrune:dev
+ADVISORIES_IMAGE ?= fleetrune-advisories:dev
+
+.PHONY: help build test test-race test-integration fuzz vet fmt-check lint vuln \
+	guard cross docker docker-test strace schema-check repro release-check check clean
+
+help: ## Show this list of targets
+	@echo "FleetRune make targets (VERSION=$(VERSION)):"
+	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*## "} {printf "  %-17s %s\n", $$1, $$2}'
+	@echo "Variables: VERSION, GO, FUZZTIME (default $(FUZZTIME)), IMAGE, ADVISORIES_IMAGE"
+
+build: ## Build both binaries into ./bin (static, -trimpath, stripped)
+	@mkdir -p $(BIN)
+	@for c in $(CMDS); do \
+		echo "go build $$c ($(VERSION))"; \
+		CGO_ENABLED=0 $(GO) build $(BUILD_FLAGS) -o $(BIN)/$$c ./cmd/$$c; \
+	done
+
+test: ## Run all tests (unit and integration) once, without the race detector
+	$(GO) test -count=1 ./...
+
+test-race: ## Run all tests with the race detector
+	$(GO) test -race -count=1 ./...
+
+test-integration: ## Run the black-box tests in tests/integration (builds both binaries)
+	$(GO) test -count=1 ./tests/integration/...
+
+fuzz: ## Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
+	GO=$(GO) scripts/fuzz.sh $(FUZZTIME)
+
+vet: ## go vet for the host and for every release OS plus windows
+	$(GO) vet ./...
+	@for os in linux darwin windows; do \
+		echo "GOOS=$$os go vet ./..."; GOOS=$$os $(GO) vet ./...; \
+	done
+
+fmt-check: ## Fail if any Go file is not gofmt-formatted
+	@out=$$(gofmt -l $$(find . -name '*.go' -not -path './bin/*' -not -path './dist/*')); \
+	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi; \
+	echo "gofmt: ok"
+
+lint: ## staticcheck for linux and darwin (pinned; downloads on first run)
+	@# Install for the host first: `GOOS=x go run` would build a binary for x.
+	GOBIN=$(abspath $(BIN)/tools) $(GO) install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+	@for os in linux darwin; do \
+		echo "GOOS=$$os staticcheck ./..."; \
+		GOOS=$$os $(BIN)/tools/staticcheck ./...; \
+	done
+
+vuln: ## govulncheck (pinned; needs network for the vulnerability database)
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+guard: ## Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
+	GO=$(GO) scripts/guard.sh
+
+cross: ## Build both binaries for every release platform into ./bin/cross
+	@for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; \
+		for c in $(CMDS); do \
+			echo "go build $$c $$os/$$arch"; \
+			CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build $(BUILD_FLAGS) \
+				-o $(BIN)/cross/$${os}_$${arch}/$$c ./cmd/$$c; \
+		done; \
+	done
+
+docker: ## Build the scanner and fetcher images locally (fleetrune:dev, fleetrune-advisories:dev)
+	docker build --build-arg VERSION=$(VERSION) --build-arg REVISION=$(REVISION) \
+		-t $(IMAGE) -f Dockerfile .
+	docker build --build-arg VERSION=$(VERSION) --build-arg REVISION=$(REVISION) \
+		-t $(ADVISORIES_IMAGE) -f Dockerfile.advisories .
+
+docker-test: docker build ## Run the isolated container scan and assert its results
+	IMAGE=$(IMAGE) ADVISORIES_IMAGE=$(ADVISORIES_IMAGE) FLEETRUNE=$(BIN)/fleetrune \
+		scripts/docker-isolation-test.sh
+
+SECTEST_IMAGE ?= fleetrune-sectest:local
+
+strace: ## Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
+	docker build -t $(SECTEST_IMAGE) - < tests/security/Dockerfile
+	docker run --rm --cap-add=SYS_PTRACE -v "$(CURDIR)":/src:ro -w /src \
+		$(SECTEST_IMAGE) sh tests/security/strace-test.sh
+
+schema-check: ## Validate real output against schemas/ with an independent validator (needs Python 3.11+; not part of `check`)
+	GO=$(GO) scripts/schema-check.sh
+
+release-check: ## Rehearse a release without publishing (needs goreleaser and syft; not part of `check`)
+	GO=$(GO) scripts/release-rehearsal.sh
+
+repro: ## Build twice (different source path, empty cache) and compare SHA-256
+	GO=$(GO) scripts/repro.sh
+
+check: fmt-check vet test-race guard lint vuln fuzz cross repro docker-test ## Everything a pull request must pass
+	@echo "make check: all targets passed"
+
+clean: ## Remove build output (bin/, dist/)
+	rm -rf $(BIN) dist

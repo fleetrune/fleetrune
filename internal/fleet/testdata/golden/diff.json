@@ -1,0 +1,103 @@
+{
+  "site": "gallery",
+  "before_collected_at": "2026-11-15T10:00:00Z",
+  "after_collected_at": "2026-12-15T10:00:00Z",
+  "core": {
+    "component_type": "core",
+    "slug": "wordpress",
+    "entry_id": null,
+    "old_version": "6.6.2",
+    "new_version": "6.7.1",
+    "direction": "upgrade"
+  },
+  "added": [
+    {
+      "component_type": "plugin",
+      "slug": "redirection",
+      "entry_id": "redirection/redirection.php",
+      "old_version": null,
+      "new_version": "5.4.2",
+      "direction": ""
+    }
+  ],
+  "removed": [
+    {
+      "component_type": "plugin",
+      "slug": "old-slider",
+      "entry_id": "old-slider/old-slider.php",
+      "old_version": "1.4.0",
+      "new_version": null,
+      "direction": ""
+    }
+  ],
+  "updated": [
+    {
+      "component_type": "plugin",
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "old_version": "5.2",
+      "new_version": "5.3",
+      "direction": "upgrade"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "old_version": "5.3.1",
+      "new_version": "5.3.2",
+      "direction": "upgrade"
+    },
+    {
+      "component_type": "theme",
+      "slug": "storefront",
+      "entry_id": null,
+      "old_version": "4.1.0",
+      "new_version": "4.0.0",
+      "direction": "downgrade"
+    }
+  ],
+  "findings_compared": true,
+  "findings_resolved": [
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "installed_version": "5.3.1",
+      "advisory_id": "wf-cf7-0001",
+      "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
+      "cve": "CVE-2020-35489",
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": "5.3.2",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-cf7-0001",
+      "confidence": "slug_and_version"
+    }
+  ],
+  "findings_new": [
+    {
+      "component_type": "plugin",
+      "slug": "redirection",
+      "entry_id": "redirection/redirection.php",
+      "installed_version": "5.4.2",
+      "advisory_id": "wf-redir-0001",
+      "title": "Redirection <= 5.4.2 - Missing Authorization",
+      "cve": null,
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": "5.4.3",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-redir-0001",
+      "confidence": "slug_and_version"
+    }
+  ],
+  "notes": [
+    "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site."
+  ],
+  "warnings": [],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ]
+}

@@ -1,0 +1,22 @@
+[1mFINDINGS[0m
+  [1;31m5 possible known vulnerabilities at high or above on 4 sites: 2 critical, 3 high.[0m
+
+  [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/wf-cf7-0001
+                2 sites: acme-shop 5.3.1, clinic 5.3.1
+
+  [31mhigh[0m          elementor (plugin) · fixed in 3.6.3
+                Authenticated Remote Code Execution
+                CVE-2022-1329  https://example.test/advisories/wf-elem-0001
+                2 sites: Bäckerei Müller 3.6.0, events 3.6.0
+
+  [31mhigh[0m          woocommerce (plugin) · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection
+                CVE-2023-52222  https://example.test/advisories/wf-woo-0001
+                1 site: acme-shop 8.2.0
+
+  [33mNot checked (no advisory dataset): dental.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

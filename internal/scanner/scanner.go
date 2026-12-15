@@ -1,0 +1,348 @@
+// Package scanner runs one scan: it opens the scan root through fsread,
+// inventories WordPress and (when asked) Composer, matches the result against
+// a local advisory dataset, and returns an inventory that passes
+// report.Validate.
+//
+// It does no I/O of its own beyond fsread, advisory.Match, resolving a
+// symbolic link in the dataset path (advisory.ResolvePath: lstat and
+// readlink only) and the file-identity location check of the dataset
+// (internal/pathid, which only stats the path, its ancestors and the root). It never writes, and it
+// has no network or subprocess code.
+package scanner
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/composer"
+	"github.com/fleetrune/fleetrune/internal/fsread"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/pathid"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/safeopen"
+	"github.com/fleetrune/fleetrune/internal/wordpress"
+)
+
+// Options selects what one scan does.
+type Options struct {
+	Root, CoreDir, ContentDir string
+	IncludeComposer           bool
+	AdvisoriesPath            string        // "" = no vulnerability check
+	MaxAdvisoryAge            time.Duration // 0 = policy default
+	Label                     string        // "" = no label
+	Version                   string        // scanner version; "" = buildinfo.Version
+	Now                       time.Time     // collection time; zero = time.Now()
+	// Updates, when set, receives the confirmed update targets for the
+	// report's action table (see advisory.Options.Updates).
+	Updates *[]advisory.UpdateTarget
+}
+
+// Kind classifies a scan error. The CLI maps kinds to exit codes; the
+// error text never contains paths, OS errors or file content.
+type Kind int
+
+// Error kinds.
+const (
+	KindUsage          Kind = iota + 1 // invalid option: label, override, dataset location, age
+	KindRootNotFound                   // the scan directory does not exist or is not a directory
+	KindDataset                        // the advisory dataset is unreadable, invalid or over limits
+	KindUnsupported                    // no supported WordPress layout found
+	KindAmbiguous                      // more than one WordPress layout found
+	KindUnsafeRoot                     // the filesystem root, the home directory or above it
+	KindRootUnreadable                 // the scan directory could not be opened
+	KindPlatform                       // confined reads are not supported on this OS
+	KindFatal                          // no usable result (internal error)
+)
+
+// Fields named in usage errors.
+const (
+	FieldLabel      = "label"
+	FieldCoreDir    = "core-dir"
+	FieldContentDir = "content-dir"
+	FieldAdvisories = "advisories"
+	FieldMaxAge     = "max-advisory-age"
+	FieldRoot       = "root"
+)
+
+// Error is the only error type Run returns.
+type Error struct {
+	Kind  Kind
+	Field string // for KindUsage: which option (Field* constants)
+	// Reason is a fixed, controlled description safe to print.
+	Reason string
+	// Hints are fixed follow-up lines safe to print; may be empty.
+	Hints []string
+	// Cause is the underlying sentinel (fsread, wordpress or advisory
+	// errors), for errors.Is. Its text is not meant for display.
+	Cause error
+}
+
+func (e *Error) Error() string { return e.Reason }
+func (e *Error) Unwrap() error { return e.Cause }
+
+func usage(field, reason string) *Error {
+	return &Error{Kind: KindUsage, Field: field, Reason: reason}
+}
+
+// ValidateOptions checks everything about opts that can be checked without
+// touching the filesystem. Run calls it first; the CLI also calls it for
+// --dry-run.
+func ValidateOptions(opts Options) error {
+	if opts.Root == "" || strings.IndexByte(opts.Root, 0) >= 0 {
+		return usage(FieldRoot, "a scan directory is required")
+	}
+	if opts.Label != "" && !ValidLabel(opts.Label) {
+		return usage(FieldLabel, "must be 1 to 100 printable characters (no control or invisible formatting characters)")
+	}
+	for _, o := range []struct{ field, v string }{{FieldCoreDir, opts.CoreDir}, {FieldContentDir, opts.ContentDir}} {
+		if o.v == "" {
+			continue
+		}
+		if !ValidOverride(o.v) {
+			return usage(o.field, "must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')")
+		}
+	}
+	if opts.MaxAdvisoryAge < 0 {
+		return usage(FieldMaxAge, "must not be negative")
+	}
+	return nil
+}
+
+// ValidOverride reports whether a --core-dir or --content-dir value is an
+// acceptable root-relative path.
+func ValidOverride(p string) bool {
+	return fsread.ValidRel(p) && !filepath.IsAbs(p) && !strings.Contains(p, "\\")
+}
+
+// ValidLabel reports whether s passes the inventory's label rule.
+func ValidLabel(s string) bool {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > policy.MaxLabelLen {
+		return false
+	}
+	// Reuse report.Validate so the CLI and the schema can never disagree.
+	inv := minimalInventory()
+	inv.Label = &s
+	return report.Validate(inv) == nil
+}
+
+func minimalInventory() *model.Inventory {
+	checks := []model.Check{}
+	for _, id := range []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories} {
+		checks = append(checks, model.Check{ID: id, Status: model.CheckOK, Skipped: []model.SkippedCount{}})
+	}
+	return &model.Inventory{
+		SchemaVersion: model.SchemaVersion, ScannerVersion: "0.0.0", CollectedAt: "2026-01-01T00:00:00Z",
+		Status: model.StatusComplete, WordPress: model.WordPress{Layout: model.LayoutStandard},
+		Plugins: []model.Plugin{}, Themes: []model.Theme{},
+		Checks: checks,
+	}
+}
+
+// deadline is the scan deadline from the real clock (opts.Now may be fixed
+// for reproducible output). Tests shorten it.
+var deadline = func() time.Time { return time.Now().Add(policy.ScanDeadline) }
+
+// Run performs one scan. Every error is a *Error.
+func Run(opts Options) (*model.Inventory, error) {
+	if err := ValidateOptions(opts); err != nil {
+		return nil, err
+	}
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	version := opts.Version
+	if version == "" {
+		version = buildinfo.Version
+	}
+	if opts.AdvisoriesPath != "" {
+		// The path may be a symbolic link; the location rule applies to the
+		// file it names, and Match opens exactly that file (a link swapped in
+		// later is refused, not followed).
+		resolved, err := advisory.ResolvePath(opts.AdvisoriesPath)
+		if err != nil {
+			// A path that cannot be resolved may still be inside the root by
+			// its directory; say that first, as before.
+			if lerr := checkDatasetLocation(opts.Root, opts.AdvisoriesPath); lerr != nil {
+				return nil, lerr
+			}
+			return nil, datasetError(err)
+		}
+		if err := checkDatasetLocation(opts.Root, resolved); err != nil {
+			return nil, err
+		}
+		opts.AdvisoriesPath = resolved
+	}
+
+	dl := deadline()
+	root, err := fsread.Open(opts.Root, fsread.Options{Deadline: dl})
+	if err != nil {
+		return nil, rootError(err)
+	}
+	defer root.Close()
+
+	wp, err := wordpress.Scan(root, wordpress.Options{CoreDir: opts.CoreDir, ContentDir: opts.ContentDir})
+	if err != nil {
+		return nil, layoutError(err, opts)
+	}
+
+	inv := &model.Inventory{
+		SchemaVersion:  model.SchemaVersion,
+		ScannerVersion: version,
+		CollectedAt:    now.UTC().Truncate(time.Second).Format(time.RFC3339),
+		WordPress:      wp.WordPress,
+		Plugins:        wp.Plugins,
+		Themes:         wp.Themes,
+		Checks:         append([]model.Check{}, wp.Checks...),
+	}
+	if opts.Label != "" {
+		inv.Label = model.Str(opts.Label)
+	}
+
+	composerCheck := model.Check{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNotEnabled), Skipped: []model.SkippedCount{}}
+	if opts.IncludeComposer {
+		inv.Composer, composerCheck = composer.Scan(root)
+		inv.Composer, composerCheck = capComponents(inv, inv.Composer, composerCheck)
+	}
+	inv.Checks = append(inv.Checks, composerCheck)
+
+	if opts.AdvisoriesPath == "" {
+		inv.Checks = append(inv.Checks, model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}})
+	} else {
+		// Matching shares the scan's deadline: a hostile site and
+		// dataset cannot make it run unbounded after the reads finished.
+		c, err := advisory.Match(opts.AdvisoriesPath, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: opts.Updates})
+		if err != nil {
+			return nil, datasetError(err)
+		}
+		inv.Checks = append(inv.Checks, c)
+	}
+
+	inv.Status = statusOf(inv.Checks)
+	if err := report.Validate(inv); err != nil {
+		// Every part above produces schema-valid data; reaching this is a
+		// bug, and an invalid inventory is no usable result.
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the inventory failed validation (" + err.Error() + "); please report this", Cause: err}
+	}
+	return inv, nil
+}
+
+// capComponents enforces policy.MaxComponents over plugins, themes and
+// Composer packages together. The WordPress parser shares the budget between
+// plugins and themes only and the Composer parser has its own, so Composer,
+// read last, is trimmed here.
+func capComponents(inv *model.Inventory, pkgs []model.ComposerPackage, c model.Check) ([]model.ComposerPackage, model.Check) {
+	room := policy.MaxComponents - len(inv.Plugins) - len(inv.Themes)
+	if room < 0 {
+		room = 0
+	}
+	if pkgs == nil || len(pkgs) <= room {
+		return pkgs, c
+	}
+	pkgs = pkgs[:room:room]
+	switch {
+	case c.Reason == nil:
+		c.Status, c.Reason = model.CheckPartial, model.Str(model.ReasonLimitReached)
+	case *c.Reason != model.ReasonLimitReached:
+		c.Status, c.Reason = model.CheckPartial, model.Str(model.ReasonMultipleReasons)
+	}
+	return pkgs, c
+}
+
+// statusOf applies the contract: partial if any check is partial or failed;
+// skipped and stale checks do not make the inventory partial.
+func statusOf(checks []model.Check) string {
+	for _, c := range checks {
+		if c.Status == model.CheckPartial || c.Status == model.CheckFailed {
+			return model.StatusPartial
+		}
+	}
+	return model.StatusComplete
+}
+
+// checkDatasetLocation refuses a dataset inside the scan root. The dataset
+// is the one input read from outside the root (docs/ADVISORIES.md); keeping it
+// out of the tree also keeps a site from supplying its own advisories.
+// Run calls it with the path of the file at the end of any symbolic links.
+//
+// The test is by file identity (pathid.Inside: device and inode of the
+// dataset's directory chain against the root), so another letter case on a
+// case-insensitive filesystem, a symlink or a bind mount cannot get around
+// it.
+func checkDatasetLocation(root, dataset string) error {
+	if inside, ok := pathid.Inside(dataset, root); ok && inside {
+		return usage(FieldAdvisories, "the advisory dataset must be outside the scan directory")
+	}
+	return nil
+}
+
+func rootError(err error) *Error {
+	switch {
+	case errors.Is(err, errors.ErrUnsupported):
+		return &Error{Kind: KindPlatform, Reason: "confined, read-only file access is not supported on this operating system", Cause: err}
+	case errors.Is(err, fsread.ErrNotExist):
+		return &Error{Kind: KindRootNotFound, Reason: "the scan directory does not exist", Cause: err}
+	case errors.Is(err, fsread.ErrSpecial):
+		return &Error{Kind: KindRootNotFound, Reason: "the scan path is not a directory", Cause: err}
+	case errors.Is(err, fsread.ErrNameTooLong):
+		return &Error{Kind: KindRootUnreadable, Reason: "the scan directory path is longer than the operating system accepts", Cause: err}
+	case errors.Is(err, fsread.ErrUnsafePath):
+		return &Error{Kind: KindUnsafeRoot, Reason: "refusing to scan the filesystem root, your home directory or a directory above it", Cause: err}
+	case errors.Is(err, fsread.ErrPermission):
+		return &Error{Kind: KindRootUnreadable, Reason: "the scan directory could not be opened (permission denied)", Cause: err}
+	}
+	return &Error{Kind: KindRootUnreadable, Reason: "the scan directory could not be opened", Cause: err}
+}
+
+func layoutError(err error, opts Options) *Error {
+	switch {
+	case errors.Is(err, wordpress.ErrAmbiguousLayout):
+		return &Error{Kind: KindAmbiguous, Reason: "more than one WordPress installation found", Cause: err}
+	case errors.Is(err, wordpress.ErrInvalidOverride):
+		return &Error{Kind: KindUsage, Field: FieldCoreDir, Reason: "invalid --core-dir or --content-dir", Cause: err}
+	}
+	reason := "no supported WordPress layout found"
+	if opts.CoreDir != "" {
+		reason = "the --core-dir directory does not contain wp-includes/version.php"
+	}
+	return &Error{Kind: KindUnsupported, Reason: reason, Cause: err}
+}
+
+// recreateHint tells how to get a good dataset again.
+var recreateHint = []string{
+	"Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).",
+}
+
+func datasetError(err error) *Error {
+	reason := "the advisory dataset is not a valid FleetRune dataset"
+	hints := recreateHint
+	switch {
+	case errors.Is(err, advisory.ErrDatasetUnreadable):
+		reason = "the advisory dataset could not be read (missing, not a regular file, or no permission)"
+		hints = []string{"Check the --advisories path (ls -lL it); it must name a regular file, directly or through a symbolic link, not a directory or FIFO."}
+	case errors.Is(err, advisory.ErrDatasetLinks):
+		reason = fmt.Sprintf("the advisory dataset path leads through more than %d symbolic links, or they form a loop", safeopen.MaxLinks)
+		hints = []string{"Point --advisories at the dataset file itself, or at a link that leads straight to it."}
+	case errors.Is(err, advisory.ErrDatasetTooLarge):
+		reason = "the advisory dataset is over the size or record limit"
+	case advisory.IsTruncated(err):
+		reason = "the advisory dataset file is incomplete: it ends in the middle (an interrupted download or copy?)"
+	case errors.Is(err, advisory.ErrDatasetInvalid):
+		// A DatasetError names a record number and a format field, never
+		// file content.
+		var de *advisory.DatasetError
+		if errors.As(err, &de) {
+			if w := de.Where(); w != "" {
+				reason += " (" + w + ")"
+			}
+		}
+	}
+	return &Error{Kind: KindDataset, Reason: reason, Hints: hints, Cause: err}
+}

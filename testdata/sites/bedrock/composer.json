@@ -1,0 +1,5 @@
+{
+  "name": "acme/site",
+  "type": "project",
+  "repositories": [{"type": "composer", "url": "https://wpackagist.org"}]
+}

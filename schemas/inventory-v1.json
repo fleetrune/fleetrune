@@ -1,0 +1,630 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetrune.com/schemas/inventory-v1.json",
+  "title": "FleetRune inventory",
+  "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories is null; lengths are counted in characters; strings must be valid UTF-8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scanner_version",
+    "collected_at",
+    "label",
+    "status",
+    "wordpress",
+    "plugins",
+    "themes",
+    "composer",
+    "advisories",
+    "findings",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "scanner_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_~-]*$"
+    },
+    "collected_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "label": {
+      "description": "Opaque label from --label; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u0600-\\u0605\\u061c\\u06dd\\u070f\\u0890-\\u0891\\u08e2\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\ud804\udcbd\ud804\udccd\ud80d\udc30-\ud80d\udc3f\ud82f\udca0-\ud82f\udca3\ud834\udd73-\ud834\udd7a\udb40\udc01\udb40\udc20-\udb40\udc7f]*$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial"
+      ]
+    },
+    "wordpress": {
+      "$ref": "#/$defs/wordpress"
+    },
+    "plugins": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/plugin"
+      }
+    },
+    "themes": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/theme"
+      }
+    },
+    "composer": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/composerPackage"
+      }
+    },
+    "advisories": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/advisories"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "findings": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "checks": {
+      "description": "Exactly five checks, always in this order: core, plugins, themes, composer, advisories.",
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "prefixItems": [
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "core" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "plugins" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "themes" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "composer" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "advisories" } } }
+      ],
+      "items": false
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+      "description": "Identifier grammar: [A-Za-z0-9._-], 1 to 200 bytes, not starting with '.' or '-'."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$",
+      "description": "One identifier, or two joined by a single '/'. Used for theme slugs, theme parents and plugin entry IDs."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$",
+      "description": "Version grammar: 1 to 64 bytes of [A-Za-z0-9.+_~-] containing at least one digit."
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "format": "date-time",
+      "description": "RFC 3339 timestamp in UTC with a literal Z."
+    },
+    "wordpress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layout",
+        "version"
+      ],
+      "properties": {
+        "layout": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "bedrock",
+            "custom"
+          ]
+        },
+        "version": {
+          "description": "Parsed core version; null when unknown.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        }
+      }
+    },
+    "plugin": {
+      "description": "One plugin entry point.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "entry_id",
+        "kind",
+        "version",
+        "requires_php",
+        "requires_wordpress",
+        "origin_hint",
+        "active"
+      ],
+      "properties": {
+        "slug": {
+          "$ref": "#/$defs/identifier"
+        },
+        "entry_id": {
+          "description": "Path relative to the plugins or mu-plugins directory.",
+          "$ref": "#/$defs/path"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "must_use"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "requires_php": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "requires_wordpress": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "origin_hint": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "custom_update_source"
+          ]
+        },
+        "active": {
+          "description": "Always null in schema 1.0: activation is not determined.",
+          "type": "null"
+        }
+      }
+    },
+    "theme": {
+      "description": "One theme directory with a style.css header.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "version",
+        "parent",
+        "requires_php",
+        "requires_wordpress",
+        "active"
+      ],
+      "properties": {
+        "slug": {
+          "description": "Theme directory name, or <group>/<theme> for nested themes.",
+          "$ref": "#/$defs/path"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "parent": {
+          "description": "Template header: identifier or <group>/<theme>.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
+        },
+        "requires_php": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "requires_wordpress": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "active": {
+          "description": "Always null in schema 1.0.",
+          "type": "null"
+        }
+      }
+    },
+    "composerPackage": {
+      "description": "One package from composer.lock.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "group"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
+        "version": {
+          "description": "The version grammar, or a branch version dev-<branch> whose branch may lack a digit and may contain '/' (dev-main, dev-feature/login).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$"
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "development"
+          ]
+        }
+      }
+    },
+    "componentRef": {
+      "description": "A component in the inventory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_type",
+        "slug",
+        "entry_id"
+      ],
+      "properties": {
+        "component_type": {
+          "type": "string",
+          "enum": [
+            "core",
+            "plugin",
+            "theme"
+          ]
+        },
+        "slug": {
+          "description": "\"wordpress\" for core; theme slugs may contain one '/'.",
+          "$ref": "#/$defs/path"
+        },
+        "entry_id": {
+          "description": "Plugins only; null otherwise.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
+        }
+      },
+      "$comment": "Code-only rules: core slug is \"wordpress\"; plugin slugs contain no '/'; entry_id is null unless component_type is plugin."
+    },
+    "advisories": {
+      "description": "The advisory dataset the scan was matched against.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "feed_updated_at",
+        "fetched_at",
+        "stale",
+        "records",
+        "attribution",
+        "undetermined"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/identifier"
+        },
+        "feed_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "stale": {
+          "description": "True when fetched_at or feed_updated_at was older than the allowed age at scan time. Kept even when the advisories check is partial for another reason.",
+          "type": "boolean"
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500000
+        },
+        "attribution": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "Attribution text required by the source. Free text: display only after escaping."
+        },
+        "undetermined": {
+          "description": "Components whose version could not be compared; [] if none.",
+          "type": "array",
+          "maxItems": 5001,
+          "items": {
+            "$ref": "#/$defs/componentRef"
+          }
+        }
+      }
+    },
+    "finding": {
+      "description": "One possible known vulnerability.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_type",
+        "slug",
+        "entry_id",
+        "installed_version",
+        "advisory_id",
+        "title",
+        "cve",
+        "severity",
+        "cvss",
+        "fixed_version",
+        "fixed_version_branch_dependent",
+        "source",
+        "reference",
+        "confidence"
+      ],
+      "properties": {
+        "component_type": {
+          "type": "string",
+          "enum": [
+            "core",
+            "plugin",
+            "theme"
+          ]
+        },
+        "slug": {
+          "$ref": "#/$defs/path"
+        },
+        "entry_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
+        },
+        "installed_version": {
+          "$ref": "#/$defs/version"
+        },
+        "advisory_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[!-~]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Free text from the advisory dataset: display only after escaping."
+        },
+        "cve": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "cvss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "fixed_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "fixed_version_branch_dependent": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/identifier"
+        },
+        "reference": {
+          "description": "Empty, or an https URL.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]*)?)?$"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "slug_and_version",
+            "low"
+          ]
+        }
+      },
+      "$comment": "Code-only rules as for componentRef."
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "reason",
+        "skipped"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "core",
+            "plugins",
+            "themes",
+            "composer",
+            "advisories"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "partial",
+            "skipped",
+            "failed",
+            "stale"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "not_enabled",
+            "no_dataset",
+            "stale_dataset",
+            "not_found",
+            "unreadable",
+            "symlink_skipped",
+            "unsafe_entry",
+            "special_file",
+            "limit_reached",
+            "malformed",
+            "unknown_version",
+            "undetermined",
+            "deadline_exceeded",
+            "multiple",
+            null
+          ]
+        },
+        "skipped": {
+          "description": "Directory entries (or files) this check refused to inspect, counted by reason; [] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/skippedCount"
+          }
+        }
+      },
+      "$comment": "Code-only rules: reason is null exactly when status is ok; stale applies only to the advisories check; ids are unique; skipped reasons are unique and sorted."
+    },
+    "skippedCount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "count"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "special_file",
+            "symlink_skipped",
+            "unreadable",
+            "unsafe_entry"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

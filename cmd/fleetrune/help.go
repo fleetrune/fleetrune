@@ -1,0 +1,829 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
+	"github.com/fleetrune/fleetrune/internal/scanner"
+)
+
+const overview = `FleetRune lists a WordPress site's core, plugins and themes, and possible known
+vulnerabilities from a local advisory dataset. It reads files without running
+them, never writes to the site and never uses the network.
+
+Most used:
+  fleetrune scan DIR                              what is installed in one site
+  fleetrune scan DIR --advisories=FILE            ... and which of it has known vulnerabilities
+  fleetrune scan DIR --label=NAME --format=json > NAME.json     save an inventory
+  fleetrune scan-all --out=DIR SITE...            save an inventory of each site in DIR
+  fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
+  fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
+
+Quick start:
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+  fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  fleetrune scan /var/www/example.com --advisories=advisories.json
+  fleetrune help advisories        (how to get the free key, and what findings mean)
+
+Commands: scan, scan-all, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | fleet | validate | schema
+Topics:   fleetrune help advisories | exit-codes | security | snapshots | ci
+`
+
+var helpScan = `Usage: fleetrune scan DIR [flags]
+       fleetrune scan --explain | --list-checks | --list-data-fields
+
+Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
+Composer packages if asked), and matches them against a local advisory
+dataset if one is given. DIR is the site directory itself: FleetRune never
+searches for installations and never reads outside DIR except the dataset.
+
+Output:
+  --format=text|json|markdown   text for people (default), json for files and CI
+                                (one document on stdout, nothing else), markdown
+                                for tickets and maintenance reports
+  --all-findings                text: detail every finding. By default at most 3
+                                per component, the worst first, and a line that
+                                counts the rest by severity. json and markdown
+                                always hold them all.
+  --label=TEXT                  site name stored in the inventory (fleet views use it)
+  --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
+                                output that is not a terminal)
+
+Vulnerability check:
+  --advisories=FILE             dataset written by fleetrune-advisories; must be
+                                outside DIR. May be a symbolic link, such as
+                                advisories.json -> advisories-2026-12-15.json; the
+                                file it leads to is checked. Without this flag no
+                                vulnerability check runs.
+  --fail-on=low|medium|high|critical
+                                exit with code 5 when a finding is at or above this
+                                severity (needs --advisories; informational notices,
+                                which have no severity rating, never count). With
+                                Wordfence data 'medium' and 'low' are hit on every
+                                site: see 'fleetrune help ci'
+  --max-advisory-age=AGE        warn and mark the dataset stale when it was fetched,
+                                or the feed was last updated, longer than this before
+                                the scan (default 7d; e.g. 36h, 14d). A dataset dated
+                                more than 24 hours after the scan counts as stale too
+
+What to read:
+  --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `). Off by default:
+                                package names can reveal private code.
+  --core-dir=PATH               directory holding wp-includes/, relative to DIR
+  --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
+                                (default: wp-content next to core; web/app for Bedrock)
+                                Values starting with '-' are refused (a forgotten PATH).
+  --offline                     accepted for scripts that want to say so; FleetRune
+                                is always offline
+
+Explain instead of scanning (no site needed, nothing is opened):
+  --dry-run                     show exactly which paths a scan of DIR would read
+  --explain                     what is read, never read, output, and not knowable
+  --list-checks                 the checks, their limits, statuses and reason codes
+  --list-data-fields            every field of the JSON output and what it means
+
+Examples:
+  fleetrune scan ./example.com
+  fleetrune scan ./example.com --advisories=$HOME/fleetrune/advisories.json --fail-on=high
+  fleetrune scan ./bedrock-site --include-composer --format=markdown > report.md
+  fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
+
+Write output files outside DIR: scan itself writes nothing, but a shell
+redirect into the site tree would. To save many inventories, use scan-all.
+
+Exit codes: 0 complete, 1 partial, 2 usage or dataset error, 3 no or ambiguous
+WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
+`
+
+const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
+       fleetrune scan-all --out=DIR --sites-file=FILE [flags]
+       fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+
+Scans each site directory in turn, exactly like 'fleetrune scan', and saves
+each inventory as DIR/LABEL.json. It never searches for sites: every site is
+named on the command line or in --sites-file. One status line per site and a
+fleet summary go to stdout; warnings and errors go to stderr, each naming the
+site.
+
+  --out=DIR                     where the inventories are written. Must be outside
+                                every site directory (checked by file identity, so
+                                another spelling, case or symlink of a site does not
+                                pass). Created with mode 0700 when missing (its parent
+                                must exist). Files are written with mode 0600, each
+                                to a temporary file first and then renamed, so a
+                                half-written inventory never appears. This is the
+                                only place FleetRune's scanner writes.
+                                DIR must be yours and not writable by group or
+                                others, and no other user may be able to rename it
+                                or a directory above it (sticky directories such as
+                                /tmp are accepted above DIR); otherwise exit code 2.
+                                Use a directory under your home.
+  --sites-file=FILE             one site per line: "LABEL<TAB>DIR", "LABEL DIR" or
+                                "DIR"; # starts a comment. With a tab the label may
+                                contain spaces; a directory with spaces needs a
+                                label and a tab. At most 1 MiB and 5,000 lines.
+  --advisories=FILE             as for scan; checked again for every site
+  --include-composer            as for scan
+  --fail-on=low|medium|high|critical
+                                exit with code 5 when any site has a finding at or
+                                above this severity
+  --max-advisory-age=AGE        as for scan (default 7d)
+  --no-color                    accepted for symmetry with scan; the status lines
+                                and the summary are never coloured
+  --dry-run                     print, per site, the layouts looked for, the paths
+                                that would be read and the output file name; opens
+                                no site and writes nothing, not even DIR
+
+Labels and file names: the label is the one given in --sites-file, else the
+directory's base name. The file name is the label reduced to letters, digits,
+'.', '_' and '-'. Two sites that end up with the same name get -2, -3, ...
+
+Each site has its own 30-second deadline. A site that cannot be scanned (a
+missing directory, no WordPress) is reported and the others still run. An
+invalid advisory dataset stops the run, as it would fail every site.
+
+Examples:
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
+    --advisories="$HOME/fleetrune/advisories.json" \
+    /srv/www/acme /srv/www/bakery
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt --dry-run
+  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt
+  fleetrune fleet summary "$HOME/fleetrune/$(date +%F)"
+
+Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
+scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
+usage, an --out that is refused, or an invalid advisory dataset.
+`
+
+const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
+
+Works on saved inventories (fleetrune scan --format=json), never on sites.
+A directory argument stands for the *.json files directly in it: sorted,
+regular files only (symlinks are not followed), hidden files skipped, no
+subdirectories. Files that fail to load are listed on stderr and skipped
+(exit code 1); if none load, the exit code is 4.
+
+Commands:
+  summary    FILES...                 one row per site: WordPress, counts, findings, status
+  find       SLUG-OR-GLOB FILES...    which sites have a component, at which version
+               --type=plugin|theme|composer|core|any   (default: plugin, or
+                                      composer when the query has a '/')
+               --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
+                                      a bare version such as 8.2 means =8.2
+  components FILES...                 every component and the versions in use
+               --drift                only components with more than one version
+  findings   FILES...                 every possible known vulnerability, worst first
+               --min-severity=low|medium|high|critical  (or informational:
+                                      also list informational notices)
+               --fail-on=low|medium|high|critical       exit code 5 when hit
+                                      (informational notices never count)
+  diff       BEFORE.json AFTER.json   what changed between two scans of one site
+
+Common flags: --format=text|markdown|csv|json  --no-color
+
+The views print the attribution the advisory data requires; keep it in every
+copy you pass on. JSON: the "attribution" field. CSV: the last column of
+findings and diff (once per text, on the first row it covers), and on stderr. fleet diff warns on stderr when BEFORE is
+newer than AFTER or the labels differ.
+
+Workflow: scan every site into one dated directory, then ask questions
+across all of them.
+
+  out="$HOME/fleetrune/$(date +%F)"
+  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/advisories.json" \
+    /srv/www/acme /srv/www/bakery
+  fleetrune fleet summary "$out"
+  fleetrune fleet findings "$out" --min-severity=high
+
+Zero-day morning ("is anyone below the fixed version?"):
+  fleetrune fleet find contact-form-7 "$out" --version='<6.0.2'
+
+After a maintenance window:
+  fleetrune fleet diff "$HOME/fleetrune/2026-12-08/acme.json" "$out/acme.json"
+
+Version filters in fleet views use simple numeric ordering for display; the
+vulnerability matching in scan uses PHP's version_compare rules.
+`
+
+const helpValidate = `Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
+
+Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
+or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
+the cross-field rules (status matches the checks, findings present exactly
+when advisories are). A directory stands for the *.json files directly in it,
+as in the fleet views.
+
+Prints one line per file: valid files on stdout, invalid ones as errors on
+stderr. Exit code 0 only when every file is valid, 4 when one is not, 2 for
+invalid usage. --no-color is accepted for symmetry; the output is never
+coloured.
+
+Examples:
+  fleetrune validate example.com.json
+  fleetrune validate "$HOME/fleetrune/2026-12-15"
+`
+
+const helpSchema = `Usage: fleetrune schema inventory|advisories
+
+Prints the JSON Schema (draft 2020-12) built into this binary:
+  inventory    the output of fleetrune scan --format=json
+  advisories   the dataset written by fleetrune-advisories
+`
+
+var topics = map[string]string{
+	"advisories": `Vulnerability check: advisories
+
+FleetRune ships no vulnerability data. You download a dataset with the
+separate fleetrune-advisories program (the only FleetRune program that uses
+the network; it never reads website files), then scans match against that
+file offline.
+
+1. Get a Wordfence Intelligence API key (free)
+   Sign in at wordfence.com, open your account's Integrations section and
+   create a Vulnerability Data Feed API key. The key is shown once; keep it
+   like a password. It is for your account only: fetch on one machine you
+   control and copy the dataset to others. Never put the key on a client's
+   server. The data has its own licence (the Wordfence Intelligence Terms and
+   Conditions): every copy of findings, also one pasted into a ticket or
+   email, must keep the attribution stored in the dataset, which FleetRune
+   prints with the findings. Summary: docs/ADVISORIES.md.
+
+2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
+     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+     fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+     unset WORDFENCE_API_KEY
+   Typed like this the key is not shown, not stored in the shell history and
+   not visible in the process list. There is no flag for it. For cron or
+   systemd keep it in an environment file that only the fetch user can read
+   (mode 0600), never in the crontab line.
+   Keep advisories.json outside every site directory: scan refuses a
+   dataset inside the directory it scans.
+
+3. Inspect it
+     fleetrune-advisories inspect "$HOME/fleetrune/advisories.json"
+   shows source, feed and fetch time, age, record counts and attribution.
+
+4. Air-gapped machines
+   Download the Wordfence production feed on a connected machine, carry the
+   file over, and convert it there:
+     fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
+   The file's modification time becomes the fetch time, so staleness stays honest.
+
+5. Scan
+     fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
+   An unreadable, invalid or oversized dataset is an error (exit code 2): the
+   scan never quietly continues without the check.
+
+Staleness: the dataset is stale when it was fetched, or the feed itself was
+last updated, more than 7 days before the scan (either one is enough: a
+fresh download of a feed that stopped updating is still old data). A stale
+dataset is still used, but the report warns and the JSON says
+"advisories.stale": true. Change the threshold with --max-advisory-age=36h
+or =14d. Advisories published after the fetch are missing whatever the
+threshold. A dataset dated more than 24 hours after the scan counts as stale
+as well, because its age cannot be known: check the clock, or recreate the
+dataset. Up to 24 hours is reported as a clock difference only.
+
+What a finding means: the installed version of a component with that slug
+falls inside an affected version range of an advisory. It is a POSSIBLE known
+vulnerability: exposure by version, not proof that the site can be exploited
+(the plugin may be inactive, the vulnerable feature unused, or mitigated).
+Inactive plugins are included, because activation is unknown and their code
+is still reachable on disk.
+
+Renamed plugin folders: advisories are matched by the plugin's folder name
+(its slug). A plugin installed under another folder name, as some premium
+bundles and manual uploads do, cannot be matched and is not checked.
+
+Informational notices: advisories without a severity rating (CVSS 0 or
+rating None in the source) are listed last as "informational", are not
+counted as vulnerabilities and never trigger --fail-on.
+
+Fixed version: the lowest patched version above the installed one, so a
+site on an older branch sees that branch's fix (WordPress 5.8.1 is told
+5.8.3, not 6.7.2). None is shown when no patched version is newer.
+"branch fix" after the version means the advisory lists several fixes and
+this one is itself inside an affected range: it fixes its own branch only,
+so read the advisory before moving to a newer branch.
+
+Confidence "low" (marked * in text output): the plugin declares a custom
+update source, so it may be a premium or forked plugin that merely shares a
+slug with the one in the advisory. Check the vendor before acting.
+
+"Could not be checked": the component has advisories but its version is
+unknown or not comparable (and core is always listed when its version is
+unknown). It was NOT found safe; check it by hand. This makes the
+vulnerability check, and so the scan, partial (exit code 1).
+
+What no finding does NOT mean: that the site is secure. Premium plugins,
+custom code, themes from marketplaces and anything disclosed after the fetch
+may be absent from the dataset, and nothing outside core, plugins and themes
+(server, PHP, Composer packages) is checked.
+`,
+	"exit-codes": `Exit codes
+
+fleetrune scan
+  0  Scan complete for every selected check. Findings do not change this
+     unless --fail-on is given.
+  1  Partial: an inventory was written, but a check could not finish (an
+     unreadable or missing directory, a skipped symlink, a limit, an
+     uncomparable version). Treat the lists as possibly incomplete; the
+     report says which check and why.
+  2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
+     unsafe --core-dir/--content-dir, dataset inside DIR, or an unreadable,
+     invalid or oversized advisory dataset. Nothing is written to stdout.
+  3  No supported WordPress layout found, or two installations found and none
+     chosen. Nothing is written to stdout; the message says what was looked
+     for and which --core-dir/--content-dir to try.
+  4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
+     opened; the platform cannot confine reads (Windows); or no usable result.
+     Nothing is written to stdout.
+  5  --fail-on was given and at least one finding is at or above that
+     severity. The full report is still written. When the scan is also
+     partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
+
+fleetrune scan-all
+  0  Every site scanned completely and written.
+  1  At least one scan was partial.
+  2  Invalid usage, --out inside a site, or an invalid advisory dataset.
+  4  At least one site could not be scanned or its inventory not written.
+  5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
+
+fleetrune fleet ...
+  0  All inputs loaded.
+  1  Some files skipped (listed on stderr).
+  2  Invalid usage, or no subcommand.
+  4  No inventory could be loaded.
+  5  fleet findings --fail-on hit (wins over 1).
+
+Every command exits 4 when writing its output fails (a full disk, a closed
+pipe), so a truncated file is never taken for a success.
+
+fleetrune validate FILE
+  0  Valid.
+  2  Invalid usage.
+  4  Not a valid inventory.
+`,
+	"security": `Security: what FleetRune does and does not guarantee
+
+The boundary
+  - Reads only the fixed paths listed by 'fleetrune scan --explain', each with
+    a byte limit, through one confined reader: every open is relative to a
+    handle on DIR, and a symbolic link anywhere below DIR is refused, not
+    followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
+    O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - scan opens files read-only; it never creates, writes, renames or deletes
+    anything. scan-all writes only the inventories, only into its --out
+    directory, which must be outside every site.
+  - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
+    contains no network or subprocess code (checked in its tests).
+  - Treats every file name, header and dataset string as hostile: bounded
+    grammars, control and bidi characters removed before display, JSON
+    escaped. Errors never print file content, OS error text or absolute paths.
+  - Refuses /, your home directory and anything above it as DIR.
+  - Fixed limits (no flag or environment variable raises them):
+` + bulletList(scanner.Limits(), "      ") + `
+
+Residual risks (not prevented by FleetRune)
+  - It runs with the permissions of the account that starts it. Confinement
+    limits which paths it opens, not what that account could read.
+  - Hard links inside DIR to files elsewhere are ordinary files and are read.
+  - A filesystem mounted below DIR is entered like any directory.
+  - A tree that changes during the scan can give inconsistent results.
+  - Access times may change, and reads affect caches and disk load.
+  - The deadline is checked between reads; a read that hangs in the kernel
+    (a dead network filesystem) is not interrupted.
+  - Component names, versions and advisory text are untrusted metadata: they
+    can be false, and a crafted name can still carry encoded data. Review
+    reports before sharing; JSON with --include-composer may name private
+    packages.
+  - A tampered dataset can hide or invent findings.
+
+Strongest setup: scan a sanitized snapshot (no secrets, no symlinks) in a
+read-only container without network, as a non-root user. See
+'fleetrune help snapshots'.
+
+How to verify
+  - Source: go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec)$'
+    prints nothing.
+  - Binary: go tool nm fleetrune | grep -c -E 'net/http\.|os/exec\.' prints 0.
+  - Behaviour (Linux): strace -f -e trace=network,process,openat,openat2 fleetrune scan DIR
+    shows no socket or exec calls and only opens below DIR.
+  - Snapshot unchanged: record 'find DIR -exec stat -c "%n %s %Y %a" {} +' and
+    sha256sum of every file before and after a scan, and compare.
+  - Run it with --network=none and a read-only mount (see snapshots): it
+    still works, because it needs neither.
+`,
+	"snapshots": `Snapshots and isolated runs
+
+FleetRune never writes to the site, but the strongest guarantee comes from not
+trusting that: scan a copy, read-only, without network.
+
+1. A sanitized copy with rsync (run from your workstation)
+     rsync -a --no-links --delete \
+       --exclude=wp-config.php --exclude=.env --exclude='.env.*' \
+       --exclude=auth.json --exclude=uploads/ --exclude='*.log' \
+       --exclude=.git/ --exclude=node_modules/ --exclude=vendor/ \
+       user@server:/var/www/example.com/ "$HOME/snapshots/example.com/"
+     fleetrune scan "$HOME/snapshots/example.com" --label=example.com
+   --no-links drops symlinks; the excludes keep secrets and customer data off
+   your machine. A scan needs only wp-includes/version.php and the plugins,
+   mu-plugins and themes directories (plus composer.lock with
+   --include-composer), so excluding more is fine.
+
+2. On the server, as the site user
+   Copy the fleetrune binary (one static file) to the server and run it as
+   the account that owns the site, never as root:
+     sudo -u www-data ./fleetrune scan /var/www/example.com --format=json \
+       > "$HOME/example.com.json"
+   Write the output outside the site directory. To include the vulnerability
+   check, copy the dataset too (it must not be inside the site directory),
+   but never the API key.
+
+3. In Docker: read-only, no network, no capabilities
+     docker run --rm --pull=never \
+       --read-only --network=none --cap-drop=ALL \
+       --security-opt=no-new-privileges:true \
+       --user=65534:65534 --memory=128m --cpus=0.25 --pids-limit=32 \
+       --mount type=bind,src=/absolute/path/to/snapshot,dst=/site,readonly,bind-recursive=disabled \
+       --mount type=bind,src=/absolute/path/to/advisories.json,dst=/advisories.json,readonly \
+       ghcr.io/fleetrune/cli@sha256:<verified-digest> \
+       scan /site --advisories=/advisories.json --format=json > inventory.json
+   The image name is a placeholder until the first release. Until then build a
+   Linux binary (CGO_ENABLED=0 GOOS=linux go build ./cmd/fleetrune), mount it
+   read-only too (--mount type=bind,src="$PWD/fleetrune",dst=/fleetrune,readonly)
+   and run it in a minimal image such as gcr.io/distroless/static:nonroot.
+   Fetch the dataset beforehand, outside the container, on a machine without
+   site files. The snapshot must be readable by UID 65534. Docker option
+   support varies by version (bind-recursive needs a recent engine).
+
+Windows: scanning is not supported natively (no equivalent confinement yet).
+Use WSL or the container above; the fleet commands work everywhere.
+`,
+	"ci": `FleetRune in CI
+
+Scan the checked-out site, fail the job on high or critical findings, keep the
+inventory as an artifact. Fetch the dataset in its own step so the API key is
+never in the scanner's environment, and write it outside the checkout: scan
+refuses a dataset inside the directory it scans. Fetch at most once a day
+(the feed is rate-limited); cache the file between jobs.
+
+Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
+every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
+WordPress versions and has no fix. The report's headline says how many findings
+have no fix; FleetRune does not hide them and has no ignore list.
+
+GitHub Actions:
+  - name: Fetch advisories
+    env:
+      WORDFENCE_API_KEY: ${{ secrets.WORDFENCE_API_KEY }}
+    run: fleetrune-advisories fetch --source=wordfence --out="$RUNNER_TEMP/advisories.json"
+  - name: Scan
+    run: |
+      fleetrune scan . --advisories="$RUNNER_TEMP/advisories.json" \
+        --format=json --fail-on=high > "$RUNNER_TEMP/inventory.json"
+  - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    if: always()
+    with: { name: wordpress-inventory, path: "${{ runner.temp }}/inventory.json" }
+
+GitLab CI:
+  wordpress-vulns:
+    script:
+      - fleetrune-advisories fetch --source=wordfence --out=/tmp/advisories.json
+      - >
+        fleetrune scan . --advisories=/tmp/advisories.json
+        --format=json --fail-on=high > inventory.json
+    artifacts:
+      when: always
+      paths: [inventory.json]
+  (set WORDFENCE_API_KEY as a masked CI/CD variable)
+
+Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
+fail), 1 = partial inventory (something could not be read or compared; the
+report says what), 2/3/4 = no inventory. To fail only on findings and accept
+partial scans:
+  code=0; fleetrune scan ... || code=$?; [ "$code" -eq 1 ] && code=0; exit "$code"
+
+stdout carries exactly one JSON document; warnings go to stderr. Validate a
+stored inventory with 'fleetrune validate inventory.json'; the schema is
+'fleetrune schema inventory'.
+`,
+}
+
+func cmdHelp(args []string, e env) int {
+	if len(args) == 0 {
+		return e.text(overview)
+	}
+	if len(args) > 1 {
+		return usageErr(e, "help takes one command or topic", "")
+	}
+	switch args[0] {
+	case "scan":
+		return e.text(helpScan)
+	case "scan-all":
+		return e.text(helpScanAll)
+	case "fleet":
+		return e.text(helpFleet)
+	case "validate":
+		return e.text(helpValidate)
+	case "schema":
+		return e.text(helpSchema)
+	case "version":
+		return e.text("Usage: fleetrune version   (or fleetrune --version)\n\nPrints the FleetRune version, Go version and platform.\n")
+	case "help":
+		return e.text(overview)
+	default:
+		t, ok := topics[args[0]]
+		if !ok {
+			names := make([]string, 0, len(topics))
+			for k := range topics {
+				names = append(names, k)
+			}
+			sort.Strings(names)
+			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
+		}
+		return e.text(t)
+	}
+}
+
+// bulletList renders items as "- item" lines with the given indent, without
+// a trailing newline.
+func bulletList(items []string, indent string) string {
+	lines := make([]string, len(items))
+	for i, it := range items {
+		lines[i] = indent + "- " + it
+	}
+	return strings.Join(lines, "\n")
+}
+
+// kibText and mibText glue number and unit with a no-break space, which
+// Wrap and Reflow keep on one line and print as an ordinary space.
+func kibText(n int64) string { return fmt.Sprintf("%d"+tf.NBSP+"KiB", n>>10) }
+func mibText(n int64) string { return fmt.Sprintf("%d"+tf.NBSP+"MiB", n>>20) }
+
+// ---------------------------------------------------------------- --explain
+
+func explainText() string {
+	return `What 'fleetrune scan DIR' does
+
+FleetRune parses a few small, fixed files below DIR as text and prints an
+inventory. It never runs PHP or anything else, never writes to DIR, never
+opens a network connection and never asks a question.
+
+1. Which WordPress (nothing is read for this, only file types are checked)
+   Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
+   Bedrock layout:  DIR/web/wp/wp-includes/version.php, content in DIR/web/app.
+   Exactly one must exist. Both: the scan stops and asks for --core-dir.
+   Neither: it stops; name the directories with --core-dir and --content-dir
+   (relative to DIR; absolute paths and '..' are refused). Folder names alone
+   never count, and FleetRune never searches deeper.
+
+2. What is read (CORE and CONTENT are the directories chosen above)
+   CORE/wp-includes/version.php      first ` + kibText(policy.MaxCoreVersionBytes) + `; only a literal
+                                     $wp_version = '...'; assignment is used
+   CONTENT/plugins/*.php             first ` + kibText(policy.MaxHeaderBytes) + ` of each: plugin headers
+   CONTENT/plugins/*/*.php           first ` + kibText(policy.MaxHeaderBytes) + ` of each: plugin headers
+   CONTENT/mu-plugins/*.php          first ` + kibText(policy.MaxHeaderBytes) + ` of each: must-use plugins
+   CONTENT/mu-plugins/*/*.php        first ` + kibText(policy.MaxHeaderBytes) + ` of each: must-use plugins in
+                                     subfolders, listed only with a Plugin Name
+                                     header (see below)
+   CONTENT/themes/*/style.css        first ` + kibText(policy.MaxHeaderBytes) + `: theme headers (one level
+                                     deeper only where a theme folder has none;
+                                     a folder with no style.css is not a theme)
+   DIR/composer.lock                 only with --include-composer, whole file up to
+                                     ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
+   The --advisories file             outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
+   From headers only Version, Requires PHP, Requires at least, Template and
+   whether an Update URI points away from WordPress.org are kept. Plugin and
+   theme names, descriptions, authors, URLs and licence keys are read past,
+   never output. Directory listings count against a budget of ` + report.FormatInt(policy.MaxDirEntries) + `
+   entries. Run 'fleetrune scan DIR --dry-run' for the exact paths.
+   Must-use plugins: WordPress itself loads only the files directly in
+   mu-plugins/. Loaders such as Bedrock's autoloader also load one file in
+   each subfolder, so a subfolder's PHP files that declare a Plugin Name are
+   listed too (kind must_use, slug = the subfolder, entry = folder/file.php).
+   Entries that are refused (symbolic links, special files, unsafe names,
+   unreadable files) are counted per check in checks[].skipped and in the report; their names
+   are hostile input and are never output.
+
+3. Never read
+   wp-config.php, .env, auth.json, the database, uploads, logs, caches,
+   composer.json, vendor/, Git data, other PHP files, anything outside DIR
+   (except the dataset), and anything behind a symbolic link below DIR.
+   FIFOs, sockets and devices are never opened.
+
+4. What is output (to stdout only; scan creates no files. scan-all writes
+   the same JSON into its --out directory, outside every site, and nowhere
+   else)
+   WordPress version and layout; each plugin's slug, entry file, kind,
+   version, requirements and update-source hint; each theme's slug, version,
+   parent and requirements; Composer packages when asked; dataset metadata,
+   possible known vulnerabilities and components that could not be checked
+   when --advisories is given; and the status of each check with a stable
+   reason code. No paths, hostnames, contents, secrets or telemetry.
+   Fields: fleetrune scan --list-data-fields
+
+5. What FleetRune cannot know
+   - Whether a plugin or theme is active: that is in the database.
+   - Whether files were modified or are genuine: versions are what the files
+     claim; nothing is hashed or compared with WordPress.org.
+   - Whether a slug is the WordPress.org plugin of that name: premium and
+     forked plugins can share slugs (flagged as low confidence when they
+     declare their own update source).
+   - Vulnerabilities missing from the dataset or published after it was
+     fetched, and anything about the server, PHP or database.
+   - Plugins installed under a renamed folder: advisories are matched by
+     folder name, so such a plugin is not matched.
+   - Must-use code loaded by custom loaders beyond one subfolder level, and
+     drop-ins (not followed).
+   Unknown is reported as unknown (null), never as safe or absent.
+
+6. Running it isolated
+   FleetRune runs with your account's permissions. For the strongest
+   guarantee scan a sanitized copy, read-only, with no network:
+   see 'fleetrune help snapshots' (rsync, run as the site user, Docker with
+   --read-only --network=none) and 'fleetrune help security'.
+`
+}
+
+// ---------------------------------------------------------------- --list-checks
+
+func listChecksText(width int) string {
+	var b strings.Builder
+	for _, l := range tf.Wrap("Checks, in output order (CORE and CONTENT are the detected or given directories)", width, "", "") {
+		b.WriteString(l + "\n")
+	}
+	rows := []struct{ id, reads, statuses string }{
+		{model.CheckCore, "CORE/wp-includes/version.php, first " + kibText(policy.MaxCoreVersionBytes) + ".", "ok, partial, failed"},
+		{model.CheckPlugins, "CONTENT/plugins/*.php, CONTENT/plugins/*/*.php, CONTENT/mu-plugins/*.php and CONTENT/mu-plugins/*/*.php, first " +
+			kibText(policy.MaxHeaderBytes) + " each. At most " + report.FormatInt(policy.MaxDirEntries) + " directory entries and " +
+			report.FormatInt(policy.MaxComponents) + " components per scan.", "ok, partial, failed"},
+		{model.CheckThemes, "CONTENT/themes/*/style.css (and */*/style.css where the first level has none), first " +
+			kibText(policy.MaxHeaderBytes) + " each. Shares the limits above.", "ok, partial, failed"},
+		{model.CheckComposer, "DIR/composer.lock, only with --include-composer; refused above " + mibText(policy.MaxComposerLockBytes) +
+			". Shares the component limit.", "ok, partial, failed; skipped when not requested"},
+		{model.CheckAdvisories, "The --advisories dataset, outside DIR; refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
+			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
+			"ok, partial, stale; skipped without --advisories"},
+	}
+	for _, r := range rows {
+		b.WriteString("\n")
+		for _, l := range tf.Wrap(r.reads, width, fmt.Sprintf("  %-12s", r.id), strings.Repeat(" ", 14)) {
+			b.WriteString(l + "\n")
+		}
+		for _, l := range tf.Wrap("status: "+r.statuses, width, strings.Repeat(" ", 14), strings.Repeat(" ", 22)) {
+			b.WriteString(l + "\n")
+		}
+	}
+	b.WriteString("\n")
+	for _, l := range tf.Wrap("Status: ok = finished. partial = finished, but something was skipped, limited or could not be "+
+		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check; its list is null, "+
+		"never empty. skipped = not requested. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
+		"A scan that runs past "+policy.ScanDeadline.String()+" stops reading; unfinished checks become partial.", width, "", "") {
+		b.WriteString(l + "\n")
+	}
+	b.WriteString("\nReason codes (checks[].reason):\n")
+	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound,
+		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
+		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonMultipleReasons}
+	for _, r := range reasons {
+		for _, l := range tf.Wrap(report.ReasonText(r), width, fmt.Sprintf("  %-18s ", r), strings.Repeat(" ", 21)) {
+			b.WriteString(l + "\n")
+		}
+	}
+	return b.String()
+}
+
+// ---------------------------------------------------------------- --list-data-fields
+
+func listFieldsText(width int) string {
+	var b strings.Builder
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+"; full schema: fleetrune schema inventory)", width, "", "") {
+		b.WriteString(l + "\n")
+	}
+	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {
+		b.WriteString(l + "\n")
+	}
+	for _, f := range model.Fields {
+		b.WriteString("\n" + f.Path + "  (" + f.Type + ")\n")
+		for _, l := range tf.Wrap(f.Meaning, width, "    ", "    ") {
+			b.WriteString(l + "\n")
+		}
+	}
+	return b.String()
+}
+
+// ---------------------------------------------------------------- --dry-run
+
+// planText is the output of scan --dry-run.
+func planText(width int, p scanner.PlanInfo) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Dry run for: fleetrune scan %s\n", displayPath(p.Root))
+	planPara(&b, width, "Nothing was opened or read. This explains what a scan would do; it is not a guarantee that WordPress will be found there.", "", "")
+	b.WriteString("\n")
+	planSite(&b, width, p)
+	planCommon(&b, width, p)
+	return strings.ReplaceAll(b.String(), tf.NBSP, " ")
+}
+
+// planJob is one site of a scan-all --dry-run.
+type planJob struct {
+	label, file string
+	plan        scanner.PlanInfo
+}
+
+// planAllText is the output of scan-all --dry-run: the plan of every site,
+// then the parts that are the same for each.
+func planAllText(width int, out string, outExists bool, jobs []planJob) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Dry run for: fleetrune scan-all (%s)\n", plural(len(jobs), "site", "sites"))
+	planPara(&b, width, "Nothing was opened, read or written. This explains what a run would do; it is not a guarantee that WordPress will be found in each directory.", "", "")
+	state := "exists"
+	if !outExists {
+		state = "would be created with mode 0700"
+	}
+	planPara(&b, width, "Output directory: "+displayPath(out)+" ("+state+")", "", "  ")
+	for i, j := range jobs {
+		b.WriteString("\n")
+		planPara(&b, width, fmt.Sprintf("Site %d of %d: %s -> %s", i+1, len(jobs), siteSubject(j.label, ""), j.file), "", "  ")
+		planPara(&b, width, "Directory: "+displayPath(j.plan.Root), "", "  ")
+		// scan-all has no --core-dir: an undetected layout is one failed site.
+		j.plan.Detection = "Layout detection: exactly one of the two candidates below must contain " + policy.CoreVersionFile +
+			" (its type is checked; it is read only once chosen). If both or neither do, this site is not scanned, the others are, and the exit code is 4; scan it alone with fleetrune scan and --core-dir."
+		planSite(&b, width, j.plan)
+	}
+	if len(jobs) > 0 {
+		planCommon(&b, width, jobs[0].plan)
+	}
+	return strings.ReplaceAll(b.String(), tf.NBSP, " ")
+}
+
+func planPara(b *strings.Builder, width int, text, first, rest string) {
+	for _, l := range tf.Wrap(text, width, first, rest) {
+		b.WriteString(l + "\n")
+	}
+}
+
+// planSite writes what one scan would read: the layout candidates with
+// their exact paths, Composer and the dataset.
+func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
+	w := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
+	para := func(text, first, rest string) { planPara(b, width, text, first, rest) }
+	para(p.Detection, "", "")
+	patternWidth := 0
+	for _, c := range p.Candidates {
+		for _, r := range c.Reads {
+			patternWidth = max(patternWidth, tf.Width(report.Sanitize(r.Pattern))+1)
+		}
+	}
+	for _, c := range p.Candidates {
+		w("\n%s layout: core %s, content %s (used if %s exists)\n", titleCase(c.Layout),
+			report.Sanitize(c.CoreDir), report.Sanitize(c.ContentDir), report.Sanitize(c.Requires))
+		for _, r := range c.Reads {
+			pat, what := report.Sanitize(r.Pattern), "first "+kibText(r.MaxBytes)
+			if r.Action == "list" {
+				pat, what = pat+"/", "list"
+			}
+			w("  %s  %-13s %s\n", tf.PadRight(pat, patternWidth), what, r.Purpose)
+		}
+	}
+	b.WriteString("\n")
+	if p.Composer != nil {
+		para(fmt.Sprintf("Composer: %s, whole file, refused above %s (%s).", p.Composer.Pattern, mibText(p.Composer.MaxBytes), p.Composer.Purpose), "", "  ")
+	} else {
+		para("Composer: composer.lock is not read (add --include-composer).", "", "  ")
+	}
+	switch {
+	case p.Advisories == "":
+		para("Advisory dataset: none, so no vulnerability check (add --advisories=FILE).", "", "  ")
+	case p.AdvisoriesInsideRoot:
+		para("Advisory dataset: "+displayPath(p.Advisories)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
+	default:
+		para("Advisory dataset: "+displayPath(p.Advisories)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
+	}
+}
+
+// planCommon writes the fixed rules every scan follows.
+func planCommon(b *strings.Builder, width int, p scanner.PlanInfo) {
+	b.WriteString("\nNever read:\n")
+	for _, n := range p.NeverRead {
+		planPara(b, width, n, "  - ", "    ")
+	}
+	b.WriteString("\nLimits (fixed; no flag or environment variable raises them):\n")
+	for _, l := range p.Limits {
+		planPara(b, width, l, "  - ", "    ")
+	}
+}
+
+func titleCase(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}

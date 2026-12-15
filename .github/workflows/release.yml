@@ -1,0 +1,142 @@
+# Release: runs on a pushed v* tag. Re-runs the security gates, then
+# GoReleaser builds, archives, checksums, SBOMs (syft), signs (cosign keyless,
+# GitHub OIDC), pushes multi-arch images to GHCR and updates the Homebrew tap.
+# Finally GitHub artifact attestations (SLSA build provenance) are created for
+# the archives, the binaries and both images.
+#
+# The keyless signing identity this produces, which verifiers must expect:
+#   https://github.com/fleetrune/fleetrune/.github/workflows/release.yml@refs/tags/<tag>
+#   issuer https://token.actions.githubusercontent.com
+#
+# Secrets: HOMEBREW_TAP_GITHUB_TOKEN (fine-grained, contents:write on
+# fleetrune/homebrew-tap only). Everything else uses the job's GITHUB_TOKEN.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: "1.27.5"
+  GOTOOLCHAIN: local
+
+jobs:
+  # A failed security gate blocks the release.
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+          cache: false
+      - run: make fmt-check vet test-race guard vuln repro
+
+  release:
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write      # create the GitHub release and upload assets
+      packages: write      # push images to ghcr.io/fleetrune/*
+      id-token: write      # cosign keyless signing and attestations (OIDC)
+      attestations: write  # actions/attest-build-provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # GoReleaser needs the previous tag for the changelog
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: false
+          cache: false # no restored cache in release builds
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+
+      - name: Put syft on PATH
+        env:
+          SYFT_CMD: ${{ steps.syft.outputs.cmd }}
+        run: |
+          dirname "$SYFT_CMD" >> "$GITHUB_PATH"
+          "$SYFT_CMD" version
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+
+      - name: Attest archives and SBOMs (everything in checksums.txt)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+
+      - name: Attest the unpacked binaries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/fleetrune_*/fleetrune
+            dist/fleetrune-advisories_*/fleetrune-advisories
+
+      - name: Resolve image digests
+        id: digests
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          for img in cli advisories; do
+            d=$(docker buildx imagetools inspect "ghcr.io/fleetrune/$img:$version" --format '{{json .Manifest}}' | jq -r .digest)
+            case "$d" in sha256:*) ;; *) echo "no digest for $img: $d" >&2; exit 1 ;; esac
+            echo "$img=$d" >> "$GITHUB_OUTPUT"
+            echo "ghcr.io/fleetrune/$img@$d" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Attest ghcr.io/fleetrune/cli
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/fleetrune/cli
+          subject-digest: ${{ steps.digests.outputs.cli }}
+          push-to-registry: true
+
+      - name: Attest ghcr.io/fleetrune/advisories
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/fleetrune/advisories
+          subject-digest: ${{ steps.digests.outputs.advisories }}
+          push-to-registry: true

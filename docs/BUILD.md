@@ -1,0 +1,289 @@
+# Building, testing and verifying
+
+Everything here was run on macOS 27 (Apple silicon) with Go 1.27.5 on
+15 December 2026, and the Linux parts in a `golang:1.27` container.
+
+- [Requirements](#requirements)
+- [Build](#build)
+- [Tests](#tests)
+- [Fuzzing](#fuzzing)
+- [Cross-compiling](#cross-compiling)
+- [Reproducible builds](#reproducible-builds)
+- [Toolchain pinning](#toolchain-pinning)
+- [Container images](#container-images)
+- [Schema validation, system-call trace and release rehearsal](#schema-validation-system-call-trace-and-release-rehearsal)
+- [Verifying a release (planned)](#verifying-a-release-planned)
+
+## Requirements
+
+- Go 1.27.5 (the version CI and the Dockerfiles pin; `go.mod` declares the
+  minimum language version `go 1.25.0`, and older toolchains in that range
+  are not tested).
+- `make` and `bash` for the Makefile targets (optional; every target is a
+  plain `go` command underneath).
+- No C compiler: all builds use `CGO_ENABLED=0`.
+- Network only for the first `go mod download` (one dependency,
+  `golang.org/x/sys v0.47.0`), `make lint` and `make vuln`.
+
+## Build
+
+<!-- docs-check: skip (builds into the repository) -->
+```sh
+make build
+```
+
+builds both binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
+with the version from `git describe` or `dev`. Without make:
+
+<!-- docs-check: skip (builds into the repository) -->
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
+CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
+```
+
+Both programs take their version from one variable,
+`internal/buildinfo.Version`. To embed a version:
+`-ldflags "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.0"`.
+Without it, `fleetrune --version` prints `fleetrune 0.1.0-dev (go1.27.5 darwin/arm64)`
+and `fleetrune-advisories --version` prints `fleetrune-advisories 0.1.0-dev`.
+
+`make help` lists every target:
+
+```text
+FleetRune make targets (VERSION=0.1.0-dev):
+  help              Show this list of targets
+  build             Build both binaries into ./bin (static, -trimpath, stripped)
+  test              Run all tests (unit and integration) once, without the race detector
+  test-race         Run all tests with the race detector
+  test-integration  Run the black-box tests in tests/integration (builds both binaries)
+  fuzz              Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
+  vet               go vet for the host and for every release OS plus windows
+  fmt-check         Fail if any Go file is not gofmt-formatted
+  lint              staticcheck for linux and darwin (pinned; downloads on first run)
+  vuln              govulncheck (pinned; needs network for the vulnerability database)
+  guard             Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
+  cross             Build both binaries for every release platform into ./bin/cross
+  docker            Build the scanner and fetcher images locally (fleetrune:dev, fleetrune-advisories:dev)
+  docker-test       Run the isolated container scan and assert its results
+  strace            Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
+  schema-check      Validate real output against schemas/ with an independent validator (needs Python 3.11+; not part of `check`)
+  release-check     Rehearse a release without publishing (needs goreleaser and syft; not part of `check`)
+  repro             Build twice (different source path, empty cache) and compare SHA-256
+  check             Everything a pull request must pass
+  clean             Remove build output (bin/, dist/)
+Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
+```
+
+## Tests
+
+| Command | What it runs |
+| --- | --- |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-19, builds both binaries), `tests/security` |
+| `go test -race ./...` | the same with the race detector (`make test-race`) |
+| `go test ./tests/integration/...` | only the black-box acceptance tests |
+| `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
+| `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`) |
+| `make docker-test` | the isolated container run of [ISOLATION.md](ISOLATION.md) |
+| `make strace` | syscall trace of 20 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see ISOLATION.md) |
+| `make schema-check` | real output against `schemas/` with an independent validator (needs Python 3.11 or newer, and network the first time) |
+| `make check` | the main gates; CI also runs `make strace` and `make schema-check` |
+
+Results on 15 December 2026:
+
+- `go test -race ./...` on macOS: all packages pass, including the
+  adversarial suite in `tests/security` (Unix only), in which no test is
+  marked as a known defect.
+- `go test ./...` in a linux/arm64 container: all pass as root; `fsread`
+  and the integration tests also pass as a non-root user (some
+  permission tests are skipped as root).
+- `TestA18FetcherSeparation` runs `go tool nm`; if the Go build cache is
+  cleaned while it runs it fails with `go tool nm: exit status 1`. Rerun it.
+- `TestPerformance` in tests/integration times a scan of a generated large
+  site; its timings have not been measured on a reference
+  machine and are not claims.
+
+Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each
+described in `testdata/sites/README.md`), `testdata/advisories/` (sample
+dataset and sample Wordfence feed), `testdata/inventories/` (inventory files
+for the fleet views). All synthetic; never add real customer data.
+
+## Fuzzing
+
+`make fuzz` runs every `Fuzz*` target for `FUZZTIME` each (default 5s; a
+smoke run, not a campaign). A run with `FUZZTIME=3s`:
+
+```text
+fuzz: ./internal/advisory FuzzDatasetRead (3s)
+fuzz: ./internal/advisory FuzzCompareVersions (3s)
+fuzz: ./internal/composer FuzzComposerLock (3s)
+fuzz: ./internal/feed FuzzConvertWordfence (3s)
+fuzz: ./internal/fleet FuzzCompareDisplay (3s)
+fuzz: ./internal/fsread FuzzOpenRel (3s)
+fuzz: ./internal/report FuzzSanitize (3s)
+fuzz: ./internal/report FuzzDecode (3s)
+fuzz: ./internal/wordpress FuzzCoreVersion (3s)
+fuzz: ./internal/wordpress FuzzPluginHeader (3s)
+fuzz: ./internal/wordpress FuzzThemeHeader (3s)
+fuzz: ./tests/security FuzzPipeline (3s)
+fuzz: ./tests/security FuzzFleetDecode (3s)
+fuzz: all 13 targets passed (3s each)
+```
+
+One target by hand, for longer:
+
+<!-- docs-check: skip (long-running) -->
+```sh
+go test ./internal/wordpress -run '^$' -fuzz '^FuzzPluginHeader$' -fuzztime 10m
+```
+
+A failing input is saved under `<package>/testdata/fuzz/<FuzzName>/`;
+commit it as a regression case with the fix. `.github/workflows/fuzz.yml`
+runs longer fuzzing on a schedule in CI (not run for this document).
+
+## Cross-compiling
+
+<!-- docs-check: skip (builds into the repository) -->
+```sh
+make cross
+```
+
+builds both binaries for linux/amd64, linux/arm64, darwin/amd64 and
+darwin/arm64 into `bin/cross/<os>_<arch>/`. Any `GOOS`/`GOARCH` works with
+plain `go build`:
+
+<!-- docs-check: skip (writes outside the repository) -->
+```sh
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-linux-amd64" ./cmd/fleetrune
+```
+
+Windows builds compile (`GOOS=windows go build ./...` and `go vet` pass),
+but `fleetrune scan` refuses to run there with exit code 4 ("confined,
+read-only file access is not supported on this operating system"): there is
+no confined-open implementation for Windows yet. The other commands
+(`fleet`, `validate`, `schema`, `help`) and the fetcher have no such
+restriction. This was verified from the source and `TestOpenUnsupported`,
+not on a Windows machine.
+
+## Reproducible builds
+
+Same source, same Go version, same flags, same version string give
+byte-identical binaries, whatever the source directory or build cache:
+`-trimpath` removes paths, `CGO_ENABLED=0` removes the C toolchain, and Go
+embeds no timestamps.
+
+`make repro` builds both binaries twice: once from the working tree with
+the normal cache, once from a copy in another directory with an empty
+`GOCACHE`. Output on 15 December 2026 (macOS host, version string `repro`):
+
+```text
+repro: identical  35f1f1ba7431d6f19e930f67af482ea3e7fcd8815c3639dfc19adac289920b82  darwin_arm64/fleetrune
+repro: identical  bb1587e026b3e69d1cef9fa30f1cd8223833ee2981ca6c12ff0bace95fb4b8fc  darwin_arm64/fleetrune-advisories
+repro: identical  6983785e7a87a21929bfdc74d4548518167baff8896f0afc0439160515b7feb0  linux_amd64/fleetrune
+repro: identical  c1991933087751f809a7e978fb7100111fbf34b17a04168d1b97a4931a67eb8b  linux_amd64/fleetrune-advisories
+repro: all builds reproducible
+```
+
+Separately, by hand, with
+`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.0" ./cmd/fleetrune`:
+
+| Target | Build 1 | Build 2 (cleaned cache / separate fresh `GOCACHE`) |
+| --- | --- | --- |
+| darwin/arm64 | `bbc48fc33062aa77b5e38c4674ddd9a4f2f557787e31cf3d72114ab15d52301a` | identical |
+| linux/amd64 | `b743789957d845803096aea9058a976700150e80eb6615c111988edf6c13561b` | identical |
+
+These hashes are for this source tree at this date and will not match
+yours unless your tree is byte-identical. What you can check is that **two
+builds of your tree agree**. Two caveats:
+
+- Inside a Git checkout Go embeds the VCS revision and a "modified" flag
+  (`go version -m` shows `vcs.revision`, `vcs.modified`). Uncommitted
+  changes change the binary. `make repro` copies `.git` so both builds see
+  the same state.
+- macOS binaries are ad-hoc code-signed by the Go linker; the signature is
+  deterministic, but a later `codesign` changes the hash.
+
+## Toolchain pinning
+
+- CI (`.github/workflows/*.yml`) pins Go 1.27.5 and sets
+  `GOTOOLCHAIN=local`, so a newer `go` line in `go.mod` cannot make the
+  toolchain download another version silently. GitHub Actions are pinned by
+  commit SHA.
+- The Dockerfiles pin `golang:1.27.5` by image digest.
+- `go.sum` pins the one dependency.
+- `make lint` and `make vuln` pin staticcheck and govulncheck versions.
+
+To match CI locally, install Go 1.27.5 and export `GOTOOLCHAIN=local`.
+
+## Container images
+
+`Dockerfile` (scanner) and `Dockerfile.advisories` (fetcher) build from
+source on an empty `scratch` base, running as `65534:65534`:
+
+<!-- docs-check: skip (needs Docker) -->
+```sh
+make docker        # fleetrune:dev and fleetrune-advisories:dev
+make docker-test   # the isolated run from ISOLATION.md, with assertions
+```
+
+The scanner image has no shell and no CA certificates (5.3 MB on
+linux/arm64); the fetcher image adds a CA bundle. Both were built and
+`make docker-test` passed on 15 December 2026.
+
+## Schema validation, system-call trace and release rehearsal
+
+Three targets are not part of `make check` because they need more than Go.
+CI runs the first two on every pull request.
+
+<!-- docs-check: skip (downloads packages, needs Docker) -->
+```sh
+make schema-check    # Python 3.11+; downloads hash-pinned wheels the first time
+make strace          # Docker with ptrace
+make release-check   # goreleaser, syft; Docker for the images
+```
+
+- `make schema-check` runs `scripts/schema-check.sh`. FleetRune's own tests
+  check the schemas with a small validator written for them; this one uses
+  Python's `jsonschema`, which shares no code with FleetRune. It validates
+  the JSON of a scan of every fixture site (without a dataset, with one, and
+  with `--include-composer`), the files `scan-all` writes, the saved
+  inventories in `testdata/`, the sample dataset and a converted one, and it
+  checks that six deliberately broken documents are rejected. The fleet
+  views have no published schema and are skipped. The packages are wheels
+  pinned by SHA-256 in `scripts/schema-check-requirements.txt`, installed
+  into `bin/schema-check-venv`.
+- `make strace` runs `tests/security/strace-test.sh` in the container from
+  `tests/security/Dockerfile`.
+- `make release-check` runs `scripts/release-rehearsal.sh`: two GoReleaser
+  snapshot releases, compared byte for byte, with nothing signed or
+  published. See [RELEASING.md](RELEASING.md).
+
+## Verifying a release (planned)
+
+**No release has been published.** The release tooling in the repository
+(`.goreleaser.yaml`, `.github/workflows/release.yml`) is designed to
+publish, per tag:
+
+- archives for linux and macOS (amd64, arm64) and `checksums.txt`;
+- a keyless cosign signature of `checksums.txt` (GitHub Actions OIDC
+  identity), SPDX SBOMs, and GitHub build-provenance attestations;
+- images `ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories`,
+  signed and attested, to be used by digest.
+
+`scripts/verify-release.sh TAG [DIR]` (and `--image REF@sha256:...`) is
+written to check, in order and before anything from the archive runs: the
+cosign signature on `checksums.txt` for exactly that tag, the SHA-256 of
+each archive, the provenance attestation, and then the embedded build info
+(`go version -m`). It needs `cosign`, `gh` and `sha256sum` or `shasum`.
+The signature and provenance steps cannot be run until the first release
+exists; the rest is rehearsed on unsigned snapshots with
+`scripts/verify-release.sh --snapshot`, which never vouches for a download. Until then, build from
+source and use `make repro`.
+
+macOS release binaries will not be Developer ID signed or notarized, so
+Gatekeeper will block them when downloaded with a browser. The planned
+Homebrew cask removes the quarantine attribute from the two binaries after
+Homebrew has checked the archive's SHA-256 (see the comment in
+`.goreleaser.yaml`); if you prefer not to rely on that, verify and install
+the archive by hand, or build from source. Maintainers: the alternative,
+Developer ID signing and notarization, is described in
+[RELEASING.md](RELEASING.md#homebrew-and-macos-quarantine).

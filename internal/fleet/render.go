@@ -1,0 +1,1055 @@
+package fleet
+
+import (
+	"bytes"
+	"encoding/csv"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
+	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
+)
+
+// Format is a fleet output format.
+type Format string
+
+// Formats.
+const (
+	FormatText     Format = "text"
+	FormatMarkdown Format = "markdown"
+	FormatCSV      Format = "csv"
+	FormatJSON     Format = "json"
+)
+
+// ParseFormat parses a --format value for fleet commands.
+func ParseFormat(s string) (Format, error) {
+	switch s {
+	case "", "text":
+		return FormatText, nil
+	case "markdown", "md":
+		return FormatMarkdown, nil
+	case "csv":
+		return FormatCSV, nil
+	case "json":
+		return FormatJSON, nil
+	}
+	return "", fmt.Errorf("unknown format (use text, markdown, csv or json)")
+}
+
+// Render writes a view: FleetSummary, FindResult, []Hit, ComponentMatrix,
+// FindingList or DiffResult. Nothing is written when rendering fails.
+func Render(w io.Writer, v any, f Format, opts report.Options) error {
+	if hits, ok := v.([]Hit); ok {
+		v = FindResult{Hits: hits, NotChecked: []NotChecked{}}
+	}
+	var out []byte
+	var err error
+	switch f {
+	case FormatJSON:
+		switch v.(type) {
+		case FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult:
+		default:
+			return fmt.Errorf("unsupported view")
+		}
+		out, err = report.MarshalJSON(v)
+	case FormatCSV:
+		out, err = renderCSV(v, opts)
+	case FormatText:
+		out, err = renderText(displayOrder(v), opts)
+	case FormatMarkdown:
+		out, err = renderMarkdown(displayOrder(v), opts)
+	default:
+		return fmt.Errorf("unknown format")
+	}
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(out)
+	return err
+}
+
+// ---------------------------------------------------------------- helpers
+
+func verText(v *string) string {
+	if v == nil {
+		return "unknown"
+	}
+	return *v
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return report.FormatInt(n) + " " + many
+}
+
+func countCell(n *int) tf.Cell {
+	if n == nil {
+		return tf.S("-", tf.Dim)
+	}
+	return tf.C(strconv.Itoa(*n))
+}
+
+func sevCell(c *report.SeverityCounts, sev string) tf.Cell {
+	if c == nil {
+		return tf.S("-", tf.Dim)
+	}
+	n := c.Get(sev)
+	if n == 0 {
+		return tf.S("0", tf.Dim)
+	}
+	return tf.S(strconv.Itoa(n), report.SeverityStyle(sev))
+}
+
+func versionList(vs []VersionCount) string {
+	parts := make([]string, len(vs))
+	for i, v := range vs {
+		parts[i] = fmt.Sprintf("%s (%d)", verText(v.Version), v.Count)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func fixedText(e ComponentExposure) string {
+	switch {
+	case e.FixedIn == nil:
+		return "no fix listed"
+	case e.SomeUnfixed && e.FixedInBranchDependent:
+		return *e.FixedIn + " (branch fix, some unfixed)"
+	case e.SomeUnfixed:
+		return *e.FixedIn + " (some unfixed)"
+	case e.FixedInBranchDependent:
+		return *e.FixedIn + " (branch fix)"
+	}
+	return *e.FixedIn
+}
+
+func hitFindings(h Hit) string {
+	switch {
+	case h.Undetermined:
+		return "not checked"
+	case h.Findings == nil:
+		return "-"
+	case *h.Findings == 0:
+		return "0"
+	}
+	return fmt.Sprintf("%d (%s)", *h.Findings, report.SeverityLabel(h.Worst))
+}
+
+func scanAge(collected string, now time.Time) string {
+	t, ok := report.ParseTime(collected)
+	if !ok {
+		return ""
+	}
+	return report.ShortAge(t, now)
+}
+
+func datasetAge(s SiteSummary) string {
+	if s.DatasetFetchedAt == nil {
+		return "none"
+	}
+	ft, ok1 := report.ParseTime(*s.DatasetFetchedAt)
+	ct, ok2 := report.ParseTime(s.CollectedAt)
+	if !ok1 || !ok2 {
+		return ""
+	}
+	a := report.ShortAge(ft, ct)
+	if s.DatasetStale {
+		a += " stale"
+	}
+	return a
+}
+
+func hasInformational(s FleetSummary) bool {
+	return s.Totals.Findings.Unknown > 0
+}
+
+const displayOrderNote = "Version filters use simple numeric ordering for display, not the advisory matcher."
+
+// ---------------------------------------------------------------- text
+
+type textOut struct {
+	b     strings.Builder
+	width int
+	color bool
+}
+
+// heading writes a bold heading. It may carry a site name, so it is
+// sanitized here like every other text that reaches the terminal.
+func (o *textOut) heading(s string) {
+	if o.b.Len() > 0 {
+		o.b.WriteString("\n")
+	}
+	o.b.WriteString(tf.Paint(tf.Truncate(tf.Sanitize(s), max(o.width, 20)), tf.Bold, o.color) + "\n")
+}
+
+// attribution prints the data attribution texts at the end of a view.
+func (o *textOut) attribution(texts []string) {
+	for _, a := range texts {
+		o.b.WriteString("\n")
+		o.para("Attribution required by the advisory data source: "+a, "", "  ", plain)
+	}
+}
+
+func mdAttribution(b *strings.Builder, texts []string) {
+	for _, a := range texts {
+		if !strings.HasSuffix(b.String(), "\n\n") {
+			b.WriteString("\n")
+		}
+		b.WriteString("_Attribution required by the advisory data source: " + tf.EscapeMarkdown(tf.Sanitize(a)) + "_\n")
+	}
+}
+
+// statusText is the summary STATUS column: "complete" or "partial".
+func statusText(s string) string {
+	if s == model.StatusPartial {
+		return "partial"
+	}
+	return "complete"
+}
+
+// findingsText is the summary's sentence on the number of findings and how
+// many have no fix; "" without findings.
+func findingsText(t Totals) string {
+	n := rated(&t.Findings)
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %s in all, %s without a fix.", plural(n, "finding", "findings"), report.FormatInt(t.WithoutFix))
+}
+
+func (o *textOut) para(s, first, rest string, st tf.Style) {
+	for _, l := range tf.Wrap(s, o.width, first, rest) {
+		ind := l[:len(l)-len(strings.TrimLeft(l, " "))]
+		o.b.WriteString(ind + tf.Paint(strings.TrimLeft(l, " "), st, o.color) + "\n")
+	}
+}
+
+func renderText(v any, opts report.Options) ([]byte, error) {
+	o := &textOut{width: opts.EffectiveWidth(), color: opts.Color}
+	switch x := v.(type) {
+	case FleetSummary:
+		o.summary(x, opts.EffectiveNow())
+	case FindResult:
+		o.find(x)
+	case ComponentMatrix:
+		o.components(x)
+	case FindingList:
+		o.findings(x)
+	case DiffResult:
+		o.diff(x)
+	default:
+		return nil, fmt.Errorf("unsupported view")
+	}
+	return []byte(o.b.String()), nil
+}
+
+func (o *textOut) summary(s FleetSummary, now time.Time) {
+	t := s.Totals
+	o.heading("FLEET SUMMARY")
+	if t.Sites == 0 {
+		o.para("No inventories loaded.", "  ", "  ", plain)
+		return
+	}
+	line := fmt.Sprintf("%s: %d with possible known vulnerabilities, %d partial, %d not checked for vulnerabilities.",
+		plural(t.Sites, "site", "sites"), t.SitesWithFindings, t.Partial, t.NoDataset)
+	var infoSites []string
+	for _, r := range s.Sites {
+		if r.Findings != nil && r.Findings.Unknown > 0 {
+			infoSites = append(infoSites, r.Name)
+		}
+	}
+	line += findingsText(t)
+	if len(infoSites) > 0 {
+		line += fmt.Sprintf(" Not counted as vulnerabilities: %s (no severity rating) on %s.",
+			plural(t.Findings.Unknown, "informational notice", "informational notices"), strings.Join(infoSites, ", "))
+	}
+	o.para(line, "  ", "  ", tf.Plain)
+	if t.Sites == 0 {
+		return
+	}
+	o.b.WriteString("\n")
+	tbl := tf.Table{Indent: 2, Columns: []tf.Column{
+		{Header: "SITE", Max: 32, Min: 8, Keep: true},
+		{Header: "WP", Max: 12, Keep: true},
+		{Header: "PLUGINS", Align: tf.Right, Drop: 1},
+		{Header: "THEMES", Align: tf.Right, Drop: 2},
+		{Header: "CRIT", Align: tf.Right},
+		{Header: "HIGH", Align: tf.Right},
+		{Header: "MED", Align: tf.Right},
+		{Header: "LOW", Align: tf.Right},
+		{Header: "STATUS"},
+		{Header: "SCANNED", Min: 16, Drop: 3},
+		{Header: "DATA", Min: 9},
+	}}
+	for _, r := range s.Sites {
+		status := tf.C(statusText(r.Status))
+		if r.Status == model.StatusPartial {
+			status.Style = tf.Yellow
+		}
+		wp := tf.C(verText(r.WordPress))
+		if r.WordPress == nil {
+			wp.Style = tf.Dim
+		}
+		scanned := report.FormatDate(r.CollectedAt) + " (" + scanAge(r.CollectedAt, now) + ")"
+		data := tf.C(datasetAge(r))
+		if r.Findings == nil || r.DatasetStale {
+			data.Style = tf.Yellow
+		}
+		tbl.Add(tf.C(r.Name), wp, countCell(r.Plugins), countCell(r.Themes),
+			sevCell(r.Findings, model.SeverityCritical), sevCell(r.Findings, model.SeverityHigh),
+			sevCell(r.Findings, model.SeverityMedium), sevCell(r.Findings, model.SeverityLow),
+			status, tf.C(scanned), data)
+	}
+	tbl.Rule()
+	fc := t.Findings
+	tbl.Add(tf2("TOTAL"), tf2(""), tf2(strconv.Itoa(t.Plugins)), tf2(strconv.Itoa(t.Themes)),
+		tf2(strconv.Itoa(fc.Critical)), tf2(strconv.Itoa(fc.High)), tf2(strconv.Itoa(fc.Medium)), tf2(strconv.Itoa(fc.Low)),
+		tf2(""), tf2(""), tf2(""))
+	tbl.Render(&o.b, o.width, o.color)
+	o.b.WriteString("\n")
+	if len(tbl.Dropped) > 0 {
+		o.para("Columns left out to fit the terminal width: "+strings.Join(tbl.Dropped, ", ")+". Widen the terminal (COLUMNS) or use --format=csv for every column.", "  ", "  ", tf.Yellow)
+	}
+	o.para("- means not available: the list could not be read, or the site was scanned without an advisory dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; open that site's report for details.", "  ", "  ", dim)
+
+	o.heading("TOP VULNERABLE COMPONENTS")
+	if len(s.TopComponents) == 0 {
+		if t.NoDataset == t.Sites {
+			o.para("No site was checked for vulnerabilities.", "  ", "  ", plain)
+		} else {
+			o.para("No known vulnerabilities matched on the sites that were checked. This is not proof they are secure.", "  ", "  ", plain)
+		}
+	} else {
+		top := tfTable(2,
+			colK("COMPONENT", 40, 12), colR("SITES"), col("WORST", 0, 0, false), colR("FINDINGS"), colK("FIXED IN", 30, 8))
+		for i, e := range s.TopComponents {
+			if i == maxTop {
+				break
+			}
+			top.Add(tf2(report.ComponentLabel(e.ComponentType, e.Slug)), tf2(strconv.Itoa(len(e.Sites))),
+				sevStyled(e.Worst), tf2(strconv.Itoa(e.Findings)), tf2(fixedText(e)))
+		}
+		top.Render(&o.b, o.width, o.color)
+		if len(s.TopComponents) > maxTop {
+			o.para(fmt.Sprintf("%d more; use the findings view for the full list.", len(s.TopComponents)-maxTop), "  ", "  ", dim)
+		}
+	}
+
+	o.heading("WORDPRESS VERSIONS")
+	vt := tfTable(2, colK("VERSION", 20, 8), colR("SITES"))
+	for _, v := range s.CoreVersions {
+		c := tf2(verText(v.Version))
+		if v.Version == nil {
+			c.Style = dim
+		}
+		vt.Add(c, tf2(strconv.Itoa(v.Count)))
+	}
+	vt.Render(&o.b, o.width, o.color)
+	o.attribution(s.Attribution)
+}
+
+const maxTop = 15
+
+var (
+	dim   = tf.Dim
+	plain = tf.Plain
+)
+
+func tf2(s string) tf.Cell { return tf.C(s) }
+
+func sevStyled(s string) tf.Cell { return tf.S(report.SeverityLabel(s), report.SeverityStyle(s)) }
+
+func col(h string, max, min int, flex bool) tf.Column {
+	return tf.Column{Header: h, Max: max, Min: min, Flex: flex}
+}
+
+// colK is an identifier column: it gives up width last and wraps, never
+// truncates.
+func colK(h string, max, min int) tf.Column {
+	return tf.Column{Header: h, Max: max, Min: min, Keep: true}
+}
+
+func colR(h string) tf.Column { return tf.Column{Header: h, Align: tf.Right} }
+
+func tfTable(indent int, cols ...tf.Column) *tf.Table {
+	return &tf.Table{Indent: indent, Columns: cols}
+}
+
+func queryText(q Query) string {
+	s := q.Type + " " + q.Slug
+	if q.Type == TypeAny || q.Type == "" {
+		s = q.Slug
+	}
+	if !q.Constraint.IsZero() {
+		s += " " + q.Constraint.String()
+	}
+	return s
+}
+
+func hitSites(hits []Hit) int {
+	seen := map[string]bool{}
+	for _, h := range hits {
+		seen[h.Site] = true
+	}
+	return len(seen)
+}
+
+func (o *textOut) find(r FindResult) {
+	title := "FIND"
+	if r.Query.Slug != "" {
+		title += ": " + queryText(r.Query)
+	}
+	o.heading(title)
+	o.para(fmt.Sprintf("%s on %s.", plural(len(r.Hits), "match", "matches"), plural(hitSites(r.Hits), "site", "sites")), "  ", "  ", plain)
+	if len(r.Hits) > 0 {
+		o.b.WriteString("\n")
+		t := tfTable(2, colK("SITE", 32, 10), colK("COMPONENT", 50, 14), col("ENTRY", 50, 10, true),
+			colK("VERSION", 20, 7), col("KIND", 0, 0, false), col("FINDINGS", 0, 0, false), col("NOTE", 0, 0, false))
+		t.Columns[2].OmitEmpty, t.Columns[4].OmitEmpty, t.Columns[6].OmitEmpty = true, true, true
+		dups := map[string]int{}
+		for _, h := range r.Hits {
+			dups[h.Site+"\x00"+h.ComponentType+"\x00"+h.Slug]++
+		}
+		for _, h := range r.Hits {
+			entry := ""
+			if h.EntryID != nil && dups[h.Site+"\x00"+h.ComponentType+"\x00"+h.Slug] > 1 {
+				entry = *h.EntryID
+			}
+			kind := ""
+			if h.Kind == model.PluginMustUse {
+				kind = "must-use"
+			} else if h.ComponentType == TypeComposer {
+				kind = h.Kind
+			}
+			v := tf2(verText(h.Version))
+			if h.Version == nil {
+				v.Style = dim
+			}
+			note := tf2("")
+			if h.VersionUnknown || h.Undetermined {
+				note = tf.S("version unknown: check by hand", tf.Yellow)
+			}
+			fc := tf2(hitFindings(h))
+			if h.Worst != "" {
+				fc.Style = report.SeverityStyle(h.Worst)
+			}
+			t.Add(tf2(h.Site), tf2(report.ComponentLabel(h.ComponentType, h.Slug)), tf2(entry), v, tf2(kind), fc, note)
+		}
+		t.Render(&o.b, o.width, o.color)
+	}
+	for _, line := range notCheckedLines(r.NotChecked) {
+		o.b.WriteString("\n")
+		o.para(line, "  ", "  ", tf.Yellow)
+	}
+	if !r.Query.Constraint.IsZero() {
+		o.b.WriteString("\n")
+		o.para(displayOrderNote, "  ", "  ", dim)
+	}
+	o.attribution(r.Attribution)
+}
+
+// notCheckedLines groups the unanswered sites by list: "2 sites could not
+// answer because their plugin list is missing: a, b."
+func notCheckedLines(nc []NotChecked) []string {
+	var lists []string
+	by := map[string][]string{}
+	for _, n := range nc {
+		if by[n.List] == nil {
+			lists = append(lists, n.List)
+		}
+		by[n.List] = append(by[n.List], n.Site)
+	}
+	var out []string
+	for _, l := range lists {
+		what := map[string]string{"plugins": "plugin", "themes": "theme", "composer": "Composer package"}[l]
+		sites := by[l]
+		verb := "sites could not answer because their"
+		if len(sites) == 1 {
+			verb = "site could not answer because its"
+		}
+		out = append(out, fmt.Sprintf("%d %s %s list is missing: %s.", len(sites), verb, what, strings.Join(sites, ", ")))
+	}
+	return out
+}
+
+func driftCount(m ComponentMatrix) int {
+	n := 0
+	for _, c := range m.Components {
+		if c.Drift() {
+			n++
+		}
+	}
+	return n
+}
+
+func (o *textOut) components(m ComponentMatrix) {
+	o.heading("COMPONENTS")
+	if m.DriftOnly {
+		o.para(fmt.Sprintf("%s with version drift (more than one version in use) on %s.",
+			plural(len(m.Components), "plugin or theme", "plugins and themes"), plural(m.SiteCount, "site", "sites")), "  ", "  ", plain)
+	} else {
+		o.para(fmt.Sprintf("%s on %s; %d with version drift.",
+			plural(len(m.Components), "distinct plugin or theme", "distinct plugins and themes"), plural(m.SiteCount, "site", "sites"), driftCount(m)), "  ", "  ", plain)
+	}
+	if len(m.Components) == 0 {
+		return
+	}
+	o.b.WriteString("\n")
+	t := tfTable(2, colK("COMPONENT", 50, 14), colR("SITES"), col("VERSIONS (SITES)", 0, 16, true))
+	for _, c := range m.Components {
+		vc := tf2(versionList(c.Versions))
+		if c.Drift() {
+			vc.Style = tf.Yellow
+		}
+		t.Add(tf2(report.ComponentLabel(c.ComponentType, c.Slug)), tf2(strconv.Itoa(c.Sites)), vc)
+	}
+	t.Render(&o.b, o.width, o.color)
+}
+
+func (o *textOut) findings(l FindingList) {
+	o.heading("FINDINGS")
+	sites := map[string]bool{}
+	var c report.SeverityCounts
+	for _, f := range l.Findings {
+		if f.Severity != model.SeverityUnknown {
+			sites[f.Site] = true
+		}
+		c.Add(f.Severity)
+	}
+	rated := c.Total() - c.Unknown
+	info := ""
+	if c.Unknown > 0 {
+		info = ", plus " + plural(c.Unknown, "informational notice", "informational notices") + " (no severity rating)"
+	}
+	scope := ""
+	if l.MinSeverity != "" && l.MinSeverity != model.SeverityUnknown {
+		scope = " at " + l.MinSeverity + " or above"
+	}
+	if len(l.Findings) == 0 {
+		o.para("No possible known vulnerabilities"+scope+" on the sites that were checked. This is not proof they are secure.", "  ", "  ", plain)
+	} else {
+		if rated == 0 {
+			o.para("No possible known vulnerabilities"+scope+" on the sites that were checked"+info+".", "  ", "  ", plain)
+		} else {
+			o.para(fmt.Sprintf("%s%s on %s: %s%s.", plural(rated, "possible known vulnerability", "possible known vulnerabilities"), scope,
+				plural(len(sites), "site", "sites"), c.Breakdown(), info), "  ", "  ", report.SeverityStyle(c.Worst()))
+		}
+		// One block per advisory and component, listing the affected sites:
+		// on a zero-day morning the question is "which sites", and a table
+		// cut the titles and references to nothing useful.
+		// A plugin folder with two plugin files gives one finding per
+		// file; the site is still one site, and its entries are named.
+		type siteHits struct {
+			name    string
+			hits    []string // "2.0.0" or "2.0.0*"
+			entries []string
+		}
+		type group struct {
+			first FleetFinding
+			sites []*siteHits
+			index map[string]*siteHits
+		}
+		var groups []*group
+		index := map[string]*group{}
+		low := false
+		for _, f := range l.Findings {
+			// Sites on different branches can have different fixes of one
+			// advisory: each fix gets its own block.
+			key := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + report.FixedVersionText(f.Finding)
+			g := index[key]
+			if g == nil {
+				g = &group{first: f, index: map[string]*siteHits{}}
+				index[key] = g
+				groups = append(groups, g)
+			}
+			sh := g.index[f.Site]
+			if sh == nil {
+				sh = &siteHits{name: tf.Sanitize(f.Site)}
+				g.index[f.Site] = sh
+				g.sites = append(g.sites, sh)
+			}
+			hit := tf.Sanitize(f.InstalledVersion)
+			if f.Confidence == model.ConfidenceLow {
+				hit += "*"
+				low = true
+			}
+			if !slices.Contains(sh.hits, hit) {
+				sh.hits = append(sh.hits, hit)
+			}
+			if f.EntryID != nil {
+				sh.entries = append(sh.entries, tf.Sanitize(*f.EntryID))
+			}
+		}
+		siteText := func(sh *siteHits) string {
+			s := sh.name + " " + strings.Join(sh.hits, "/")
+			if len(sh.entries) > 1 {
+				s += " (" + strings.Join(sh.entries, ", ") + ")"
+			}
+			return s
+		}
+		const indent = "                " // 2 + the widest label ("informational") + 1
+		for _, g := range groups {
+			f := g.first
+			o.b.WriteString("\n")
+			sev := report.SeverityLabel(f.Severity)
+			fix := tf.Paint("no fix listed", dim, o.color)
+			note := ""
+			if f.FixedVersion != nil {
+				fix = "fixed in " + tf.Sanitize(*f.FixedVersion)
+				if f.FixedVersionBranchDependent {
+					note = report.BranchFixNote
+				}
+			}
+			comp := tf.Sanitize(f.Slug) + " (" + f.ComponentType + ")"
+			if f.ComponentType == model.ComponentCore {
+				comp = "WordPress core"
+			}
+			head := strings.Repeat(" ", max(1, len(indent)-2-len(sev))) + comp + " · "
+			if note != "" && tf.Width("  "+sev+head+"fixed in "+*f.FixedVersion+" "+note) <= o.width {
+				fix, note = fix+" "+note, ""
+			}
+			o.b.WriteString("  " + tf.Paint(sev, report.SeverityStyle(f.Severity), o.color) + head + fix + "\n")
+			if note != "" {
+				o.para(note, indent, indent, plain)
+			}
+			if title := report.ShortTitle(tf.Sanitize(f.Title)); title != "" {
+				o.para(title, indent, indent, plain)
+			}
+			label, ref := tf.Sanitize(report.AdvisoryLabel(f.Finding)), tf.Sanitize(f.Reference)
+			switch {
+			case ref == "":
+				o.b.WriteString(indent + label + "\n")
+			case tf.Width(indent+label+"  "+ref) <= o.width:
+				o.b.WriteString(indent + label + "  " + ref + "\n")
+			default:
+				o.b.WriteString(indent + label + "\n" + indent + ref + "\n")
+			}
+			names := make([]string, len(g.sites))
+			for i, sh := range g.sites {
+				names[i] = siteText(sh)
+			}
+			o.para(fmt.Sprintf("%s: %s", plural(len(g.sites), "site", "sites"), strings.Join(names, ", ")), indent, indent+"  ", plain)
+		}
+		if low {
+			o.b.WriteString("\n")
+			o.para("* Low confidence: the plugin declares its own update source, so it may only share its slug with the plugin the advisory covers.", "  ", "    ", plain)
+		}
+	}
+	if len(l.NotChecked) > 0 {
+		o.b.WriteString("\n")
+		o.para("Not checked (no advisory dataset): "+strings.Join(l.NotChecked, ", ")+".", "  ", "  ", tf.Yellow)
+	}
+	o.attribution(l.Attribution)
+}
+
+func changeLabel(c Change) string {
+	s := report.ComponentLabel(c.ComponentType, c.Slug)
+	if c.ComponentType == TypeComposer {
+		s = "composer " + c.Slug
+	}
+	return s
+}
+
+func (o *textOut) diff(d DiffResult) {
+	o.heading("CHANGES: " + d.Site)
+	o.para(report.FormatTime(d.BeforeAt)+" -> "+report.FormatTime(d.AfterAt), "  ", "  ", plain)
+	for _, n := range d.Notes {
+		o.para(n, "  ! ", "    ", tf.Yellow)
+	}
+	o.b.WriteString("\n")
+	t := tfTable(2, col("CHANGE", 0, 0, false), colK("COMPONENT", 50, 14), col("ENTRY", 50, 10, true),
+		colK("FROM", 24, 7), colK("TO", 24, 7), col("", 0, 0, false))
+	t.Columns[2].OmitEmpty, t.Columns[5].OmitEmpty = true, true
+	add := func(kind string, st tf.Style, c Change) {
+		entry := ""
+		if c.EntryID != nil && c.ComponentType == model.ComponentPlugin && !strings.HasPrefix(*c.EntryID, c.Slug+"/") && *c.EntryID != c.Slug+".php" {
+			entry = *c.EntryID
+		}
+		from, to := "", ""
+		if kind != "added" {
+			from = verText(c.Old)
+		}
+		if kind != "removed" {
+			to = verText(c.New)
+		}
+		dir := c.Direction
+		t.Add(tf.S(kind, st), tf2(changeLabel(c)), tf2(entry), tf2(from), tf2(to), tf.S(dir, map[string]tf.Style{"downgrade": tf.Yellow}[dir]))
+	}
+	if d.Core != nil {
+		add("updated", tf.Cyan, *d.Core)
+	}
+	for _, c := range d.Updated {
+		add("updated", tf.Cyan, c)
+	}
+	for _, c := range d.Added {
+		add("added", tf.Green, c)
+	}
+	for _, c := range d.Removed {
+		add("removed", tf.Magenta, c)
+	}
+	if t.Len() == 0 {
+		o.para("No component changes.", "  ", "  ", plain)
+	} else {
+		t.Render(&o.b, o.width, o.color)
+	}
+	if !d.FindingsCompared {
+		return
+	}
+	o.heading("VULNERABILITIES")
+	o.para(fmt.Sprintf("%d resolved, %d new.", len(d.Resolved), len(d.New)), "  ", "  ", plain)
+	if len(d.Resolved)+len(d.New) == 0 {
+		return
+	}
+	o.b.WriteString("\n")
+	ft := tfTable(2, col("CHANGE", 0, 0, false), col("SEVERITY", 0, 0, false), colK("COMPONENT", 36, 12),
+		colK("ADVISORY", 36, 14), col("TITLE", 0, 12, true))
+	for _, f := range d.Resolved {
+		ft.Add(tf.S("resolved", tf.Green), sevStyled(f.Severity), tf2(report.ComponentLabel(f.ComponentType, f.Slug)), tf2(report.AdvisoryLabel(f)), tf2(report.ShortTitle(tf.Sanitize(f.Title))))
+	}
+	for _, f := range d.New {
+		ft.Add(tf.S("new", tf.BoldYellow), sevStyled(f.Severity), tf2(report.ComponentLabel(f.ComponentType, f.Slug)), tf2(report.AdvisoryLabel(f)), tf2(report.ShortTitle(tf.Sanitize(f.Title))))
+	}
+	ft.Render(&o.b, o.width, o.color)
+	o.attribution(d.Attribution)
+}
+
+// ---------------------------------------------------------------- markdown
+
+func md(s string) string { return tf.EscapeMarkdown(s) }
+
+func renderMarkdown(v any, opts report.Options) ([]byte, error) {
+	var b strings.Builder
+	p := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
+	now := opts.EffectiveNow()
+	switch x := v.(type) {
+	case FleetSummary:
+		t := x.Totals
+		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
+		p("- **Sites:** %d\n- **With possible known vulnerabilities:** %d\n- **Partial scans:** %d\n- **Not checked for vulnerabilities:** %d\n- **Possible known vulnerabilities:** %d", t.Sites, t.SitesWithFindings, t.Partial, t.NoDataset, t.Findings.Total()-t.Findings.Unknown)
+		if t.Findings.Total()-t.Findings.Unknown > 0 {
+			p(" (%s; %d without a fix)", t.Findings.Breakdown(), t.WithoutFix)
+		}
+		if t.Findings.Unknown > 0 {
+			p(", plus %s (no severity rating)", plural(t.Findings.Unknown, "informational notice", "informational notices"))
+		}
+		p("\n\n")
+		if t.Sites == 0 {
+			break
+		}
+		tbl := tf.MarkdownTable{
+			Headers:   []string{"Site", "WordPress", "Plugins", "Themes", "Critical", "High", "Medium", "Low", "Informational", "Status", "Scanned", "Advisory data"},
+			OmitEmpty: []bool{false, false, false, false, false, false, false, false, true},
+			Right:     []bool{false, false, true, true, true, true, true, true, true},
+		}
+		unrated := hasInformational(x)
+		ip := func(n *int) string {
+			if n == nil {
+				return "-"
+			}
+			return strconv.Itoa(*n)
+		}
+		for _, r := range x.Sites {
+			sev := func(s string) string {
+				if r.Findings == nil {
+					return "-"
+				}
+				return strconv.Itoa(r.Findings.Get(s))
+			}
+			un := ""
+			if unrated {
+				un = sev(model.SeverityUnknown)
+			}
+			tbl.Add(md(r.Name), md(verText(r.WordPress)), ip(r.Plugins), ip(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
+				sev(model.SeverityMedium), sev(model.SeverityLow), un, statusText(r.Status), report.FormatDate(r.CollectedAt)+" ("+scanAge(r.CollectedAt, now)+")", md(datasetAge(r)))
+		}
+		un := ""
+		if unrated {
+			un = "**" + strconv.Itoa(t.Findings.Unknown) + "**"
+		}
+		bold := func(n int) string { return "**" + strconv.Itoa(n) + "**" }
+		tbl.Add("**Total**", "", bold(t.Plugins), bold(t.Themes), bold(t.Findings.Critical), bold(t.Findings.High), bold(t.Findings.Medium), bold(t.Findings.Low), un,
+			fmt.Sprintf("%d partial", t.Partial), "", "")
+		tbl.Render(&b)
+		p("\n\"-\" means not available: the list could not be read, or the site was scanned without an advisory dataset.\n\n")
+		p("### Top vulnerable components\n\n")
+		if len(x.TopComponents) == 0 {
+			p("No known vulnerabilities matched on the sites that were checked. This is not proof they are secure.\n\n")
+		} else {
+			tt := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Worst", "Findings", "Fixed in"}, Right: []bool{false, true, false, true}}
+			for _, e := range x.TopComponents {
+				tt.Add(md(report.ComponentLabel(e.ComponentType, e.Slug)), strconv.Itoa(len(e.Sites)), tf.Capitalize(report.SeverityLabel(e.Worst)), strconv.Itoa(e.Findings), md(fixedText(e)))
+			}
+			tt.Render(&b)
+			p("\n")
+		}
+		p("### WordPress versions\n\n")
+		vt := tf.MarkdownTable{Headers: []string{"Version", "Sites"}, Right: []bool{false, true}}
+		for _, v := range x.CoreVersions {
+			vt.Add(md(verText(v.Version)), strconv.Itoa(v.Count))
+		}
+		vt.Render(&b)
+		mdAttribution(&b, x.Attribution)
+	case FindResult:
+		p("## Sites running %s\n\n", md(queryText(x.Query)))
+		p("%s on %s.\n\n", tf.Capitalize(plural(len(x.Hits), "match", "matches")), plural(hitSites(x.Hits), "site", "sites"))
+		if len(x.Hits) > 0 {
+			t := tf.MarkdownTable{Headers: []string{"Site", "Component", "Entry", "Version", "Findings", "Note"}, OmitEmpty: []bool{false, false, true, false, false, true}}
+			for _, h := range x.Hits {
+				note := ""
+				if h.VersionUnknown || h.Undetermined {
+					note = "version unknown: check by hand"
+				}
+				entry := ""
+				if h.EntryID != nil && h.Kind == model.PluginMustUse {
+					entry = md(*h.EntryID)
+				}
+				t.Add(md(h.Site), md(report.ComponentLabel(h.ComponentType, h.Slug)), entry, md(verText(h.Version)), md(hitFindings(h)), note)
+			}
+			t.Render(&b)
+			p("\n")
+		}
+		for _, line := range notCheckedLines(x.NotChecked) {
+			p("%s\n\n", md(line))
+		}
+		if !x.Query.Constraint.IsZero() {
+			p("%s\n", md(displayOrderNote))
+		}
+		mdAttribution(&b, x.Attribution)
+	case ComponentMatrix:
+		p("## Components across %s\n\n", plural(x.SiteCount, "site", "sites"))
+		p("%d components listed; %d with version drift.\n\n", len(x.Components), driftCount(x))
+		if len(x.Components) > 0 {
+			t := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Versions (sites)"}, Right: []bool{false, true}}
+			for _, c := range x.Components {
+				t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), strconv.Itoa(c.Sites), md(versionList(c.Versions)))
+			}
+			t.Render(&b)
+		}
+	case FindingList:
+		p("## Possible known vulnerabilities across the fleet\n\n")
+		if len(x.Findings) == 0 {
+			p("None matched on the sites that were checked. This is not proof they are secure.\n\n")
+		} else {
+			t := tf.MarkdownTable{Headers: []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Title"},
+				OmitEmpty: []bool{false, false, false, false, false, false, true}}
+			for _, f := range x.Findings {
+				fixed := "no fix listed"
+				if s := report.FixedVersionText(f.Finding); s != "" {
+					fixed = md(s)
+				}
+				conf := ""
+				if f.Confidence == model.ConfidenceLow {
+					conf = "low"
+				}
+				t.Add(tf.Capitalize(report.SeverityLabel(f.Severity)), md(f.Site), md(report.ComponentLabel(f.ComponentType, f.Slug)), md(f.InstalledVersion),
+					fixed, tf.MarkdownLink(report.AdvisoryLabel(f.Finding), f.Reference), conf, md(f.Title))
+			}
+			t.Render(&b)
+			p("\n")
+		}
+		if len(x.NotChecked) > 0 {
+			p("Not checked (no advisory dataset): %s.\n", md(strings.Join(x.NotChecked, ", ")))
+		}
+		mdAttribution(&b, x.Attribution)
+	case DiffResult:
+		p("## Maintenance changes: %s\n\n", md(x.Site))
+		p("Compared scans from %s and %s.\n\n", report.FormatTime(x.BeforeAt), report.FormatTime(x.AfterAt))
+		for _, n := range x.Notes {
+			p("> %s\n", md(n))
+		}
+		if len(x.Notes) > 0 {
+			p("\n")
+		}
+		section := func(title string, cs []Change, from, to bool) {
+			if len(cs) == 0 {
+				return
+			}
+			p("### %s\n\n", title)
+			h := []string{"Component"}
+			if from {
+				h = append(h, "From")
+			}
+			if to {
+				h = append(h, "To")
+			}
+			t := tf.MarkdownTable{Headers: h}
+			for _, c := range cs {
+				row := []string{md(changeLabel(c))}
+				if from {
+					row = append(row, md(verText(c.Old)))
+				}
+				if to {
+					s := md(verText(c.New))
+					if c.Direction == "downgrade" {
+						s += " (downgrade)"
+					}
+					row = append(row, s)
+				}
+				t.Add(row...)
+			}
+			t.Render(&b)
+			p("\n")
+		}
+		updated := x.Updated
+		if x.Core != nil {
+			updated = append([]Change{*x.Core}, updated...)
+		}
+		if len(updated)+len(x.Added)+len(x.Removed) == 0 {
+			p("No component changes.\n\n")
+		}
+		section("Updated", updated, true, true)
+		section("Added", x.Added, false, true)
+		section("Removed", x.Removed, true, false)
+		if x.FindingsCompared {
+			p("### Vulnerabilities\n\n%d resolved, %d new.\n\n", len(x.Resolved), len(x.New))
+			if len(x.Resolved)+len(x.New) > 0 {
+				t := tf.MarkdownTable{Headers: []string{"Change", "Severity", "Component", "Advisory", "Title"}}
+				for _, f := range x.Resolved {
+					t.Add("Resolved", tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.ComponentLabel(f.ComponentType, f.Slug)), tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(f.Title))
+				}
+				for _, f := range x.New {
+					t.Add("New", tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.ComponentLabel(f.ComponentType, f.Slug)), tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(f.Title))
+				}
+				t.Render(&b)
+			}
+		}
+		mdAttribution(&b, x.Attribution)
+	default:
+		return nil, fmt.Errorf("unsupported view")
+	}
+	return []byte(strings.TrimRight(b.String(), "\n") + "\n"), nil
+}
+
+// ---------------------------------------------------------------- csv
+
+// csvCell sanitizes a value and defuses spreadsheet formulas: a cell that
+// starts with = + - @ tab or CR (after optional spaces) gets a leading
+// single quote.
+func csvCell(s string) string {
+	s = tf.Sanitize(s)
+	t := strings.TrimLeft(s, " ")
+	if t != "" && strings.ContainsRune("=+-@\t\r", rune(t[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+func optStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func optInt(p *int) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.Itoa(*p)
+}
+
+func renderCSV(v any, opts report.Options) ([]byte, error) {
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	w.UseCRLF = true
+	row := func(cells ...string) {
+		for i := range cells {
+			cells[i] = csvCell(cells[i])
+		}
+		_ = w.Write(cells)
+	}
+	// once returns an attribution text the first time it is asked for, and ""
+	// after that. The data licence wants the notice in every copy, so the
+	// views that show advisory content carry it in their last column.
+	placed := map[string]bool{}
+	once := func(text string) string {
+		if placed[text] {
+			return ""
+		}
+		placed[text] = true
+		return text
+	}
+	now := opts.EffectiveNow()
+	switch x := v.(type) {
+	case FleetSummary:
+		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
+			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix")
+		for _, r := range x.Sites {
+			sev := func(s string) string {
+				if r.Findings == nil {
+					return ""
+				}
+				return strconv.Itoa(r.Findings.Get(s))
+			}
+			age := ""
+			if t, ok := report.ParseTime(r.CollectedAt); ok {
+				age = strconv.Itoa(int(now.Sub(t).Hours() / 24))
+			}
+			row(r.Name, r.File, optStr(r.WordPress), optInt(r.Plugins), optInt(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
+				sev(model.SeverityMedium), sev(model.SeverityLow), sev(model.SeverityUnknown), r.Status, strings.Join(r.IncompleteChecks, " "),
+				r.CollectedAt, age, optStr(r.DatasetFetchedAt), strconv.FormatBool(r.DatasetStale), strconv.Itoa(r.Undetermined), optInt(r.WithoutFix))
+		}
+	case FindResult:
+		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown")
+		for _, h := range x.Hits {
+			row(h.Site, h.ComponentType, h.Slug, optStr(h.EntryID), optStr(h.Version), h.Kind, optInt(h.Findings), h.Worst,
+				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown))
+		}
+	case ComponentMatrix:
+		row("component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names")
+		for _, c := range x.Components {
+			for _, vc := range c.Versions {
+				row(c.ComponentType, c.Slug, strconv.Itoa(c.Sites), strconv.Itoa(len(c.Versions)), optStr(vc.Version), strconv.Itoa(vc.Count), strings.Join(vc.Sites, "; "))
+			}
+		}
+	case FindingList:
+		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent", "attribution")
+		for _, f := range x.Findings {
+			cvss := ""
+			if f.CVSS != nil {
+				cvss = strconv.FormatFloat(*f.CVSS, 'f', -1, 64)
+			}
+			row(f.Severity, f.Site, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, optStr(f.FixedVersion), optStr(f.CVE), f.AdvisoryID,
+				cvss, f.Title, f.Confidence, f.Source, f.Reference, strconv.FormatBool(f.FixedVersionBranchDependent), once(x.attributionBySite[f.Site]))
+		}
+	case DiffResult:
+		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title", "attribution")
+		ch := func(kind string, c Change) {
+			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "")
+		}
+		if x.Core != nil {
+			ch("updated", *x.Core)
+		}
+		for _, c := range x.Updated {
+			ch("updated", c)
+		}
+		for _, c := range x.Added {
+			ch("added", c)
+		}
+		for _, c := range x.Removed {
+			ch("removed", c)
+		}
+		fr := func(kind string, f model.Finding, attribution string) {
+			row(kind, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, "", "", f.Severity, f.AdvisoryID, optStr(f.CVE), f.Title, once(attribution))
+		}
+		for _, f := range x.Resolved {
+			fr("finding_resolved", f, x.resolvedAttribution)
+		}
+		for _, f := range x.New {
+			fr("finding_new", f, x.newAttribution)
+		}
+	default:
+		return nil, fmt.Errorf("unsupported view")
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, fmt.Errorf("could not write CSV")
+	}
+	return buf.Bytes(), nil
+}

@@ -1,0 +1,1086 @@
+{
+  "f0000000-0000-4000-8000-000000000001": {
+    "id": "f0000000-0000-4000-8000-000000000001",
+    "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Contact Form 7",
+        "slug": "contact-form-7",
+        "affected_versions": {
+          "[*, 5.3.1]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "5.3.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "5.3.2"
+        ],
+        "remediation": "Update to version 5.3.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000001?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 9.8,
+      "rating": "Critical"
+    },
+    "cve": "CVE-2020-35489",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2020-35489",
+    "researchers": [],
+    "published": "2026-01-01 10:00:00",
+    "updated": "2026-11-01 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000002": {
+    "id": "f0000000-0000-4000-8000-000000000002",
+    "title": "Elementor 3.6.0 - 3.6.2 - Authenticated (Subscriber+) Remote Code Execution via Onboarding module",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Elementor Website Builder",
+        "slug": "elementor",
+        "affected_versions": {
+          "[3.6.0, 3.6.2]": {
+            "from_version": "3.6.0",
+            "from_inclusive": true,
+            "to_version": "3.6.2",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "3.6.3"
+        ],
+        "remediation": "Update to version 3.6.3, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000002?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 9.9,
+      "rating": "Critical"
+    },
+    "cve": "CVE-2022-1329",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2022-1329",
+    "researchers": [],
+    "published": "2026-01-02 10:00:00",
+    "updated": "2026-11-02 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000003": {
+    "id": "f0000000-0000-4000-8000-000000000003",
+    "title": "Ultimate Member <= 2.6.6 - Unauthenticated Privilege Escalation via User Meta",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Ultimate Member",
+        "slug": "ultimate-member",
+        "affected_versions": {
+          "[*, 2.6.6]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "2.6.6",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "2.6.7"
+        ],
+        "remediation": "Update to version 2.6.7, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000003?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 9.8,
+      "rating": "Critical"
+    },
+    "cve": "CVE-2023-3460",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2023-3460",
+    "researchers": [],
+    "published": "2026-01-03 10:00:00",
+    "updated": "2026-11-03 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000004": {
+    "id": "f0000000-0000-4000-8000-000000000004",
+    "title": "Essential Addons for Elementor 5.4.0 - 5.7.1 - Unauthenticated Privilege Escalation via password reset",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Essential Addons for Elementor",
+        "slug": "essential-addons-for-elementor-lite",
+        "affected_versions": {
+          "[5.4.0, 5.7.1]": {
+            "from_version": "5.4.0",
+            "from_inclusive": true,
+            "to_version": "5.7.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "5.7.2"
+        ],
+        "remediation": "Update to version 5.7.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000004?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 9.8,
+      "rating": "Critical"
+    },
+    "cve": "CVE-2023-32243",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2023-32243",
+    "researchers": [],
+    "published": "2026-01-04 10:00:00",
+    "updated": "2026-11-04 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000005": {
+    "id": "f0000000-0000-4000-8000-000000000005",
+    "title": "Loginizer < 1.6.4 - Unauthenticated SQL Injection",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Loginizer",
+        "slug": "loginizer",
+        "affected_versions": {
+          "[*, 1.6.4)": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "1.6.4",
+            "to_inclusive": false
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "1.6.4"
+        ],
+        "remediation": "Update to version 1.6.4, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000005?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 9.8,
+      "rating": "Critical"
+    },
+    "cve": "CVE-2020-27615",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2020-27615",
+    "researchers": [],
+    "published": "2026-01-05 10:00:00",
+    "updated": "2026-11-05 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000006": {
+    "id": "f0000000-0000-4000-8000-000000000006",
+    "title": "WordPress Core 4.7.0 - 4.7.1 - Unauthenticated Content Injection via REST API",
+    "software": [
+      {
+        "type": "core",
+        "name": "WordPress",
+        "slug": "wordpress",
+        "affected_versions": {
+          "[4.7.0, 4.7.1]": {
+            "from_version": "4.7.0",
+            "from_inclusive": true,
+            "to_version": "4.7.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "4.7.2"
+        ],
+        "remediation": "Update to version 4.7.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000006?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 7.5,
+      "rating": "High"
+    },
+    "cve": "CVE-2017-1001000",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2017-1001000",
+    "researchers": [],
+    "published": "2026-01-06 10:00:00",
+    "updated": "2026-11-06 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000007": {
+    "id": "f0000000-0000-4000-8000-000000000007",
+    "title": "WordPress Core < 5.8.3 - SQL Injection via WP_Query (synthetic bounds for the 4.7 branch)",
+    "software": [
+      {
+        "type": "core",
+        "name": "WordPress",
+        "slug": "wordpress",
+        "affected_versions": {
+          "[5.8, 5.8.3)": {
+            "from_version": "5.8",
+            "from_inclusive": true,
+            "to_version": "5.8.3",
+            "to_inclusive": false
+          },
+          "[4.7, 4.7.22)": {
+            "from_version": "4.7",
+            "from_inclusive": true,
+            "to_version": "4.7.22",
+            "to_inclusive": false
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "5.8.3",
+          "4.7.22"
+        ],
+        "remediation": "Update to version 5.8.3, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000007?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 7.5,
+      "rating": "High"
+    },
+    "cve": "CVE-2022-21661",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2022-21661",
+    "researchers": [],
+    "published": "2026-01-07 10:00:00",
+    "updated": "2026-11-07 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000008": {
+    "id": "f0000000-0000-4000-8000-000000000008",
+    "title": "WP Super Cache <= 1.7.1 - Authenticated (Admin+) Remote Code Execution",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "WP Super Cache",
+        "slug": "wp-super-cache",
+        "affected_versions": {
+          "[*, 1.7.1]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "1.7.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "1.7.2"
+        ],
+        "remediation": "Update to version 1.7.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000008?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 7.2,
+      "rating": "High"
+    },
+    "cve": "CVE-2021-24209",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2021-24209",
+    "researchers": [],
+    "published": "2026-01-08 10:00:00",
+    "updated": "2026-11-08 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000009": {
+    "id": "f0000000-0000-4000-8000-000000000009",
+    "title": "WooCommerce 3.3.0 - 5.5.0 - Unauthenticated SQL Injection (synthetic bounds: backport releases not modelled)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "WooCommerce",
+        "slug": "woocommerce",
+        "affected_versions": {
+          "[3.3.0, 5.5.0]": {
+            "from_version": "3.3.0",
+            "from_inclusive": true,
+            "to_version": "5.5.0",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "5.5.1"
+        ],
+        "remediation": "Update to version 5.5.1, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000009?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 7.5,
+      "rating": "High"
+    },
+    "cve": "CVE-2021-32790",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2021-32790",
+    "researchers": [],
+    "published": "2026-01-09 10:00:00",
+    "updated": "2026-11-09 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000010": {
+    "id": "f0000000-0000-4000-8000-000000000010",
+    "title": "Duplicator <= 1.3.26 - Unauthenticated Arbitrary File Download (synthetic bounds)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Duplicator",
+        "slug": "duplicator",
+        "affected_versions": {
+          "[*, 1.3.26]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "1.3.26",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "1.3.28"
+        ],
+        "remediation": "Update to version 1.3.28, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000010?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 7.5,
+      "rating": "High"
+    },
+    "cve": "CVE-2020-11738",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2020-11738",
+    "researchers": [],
+    "published": "2026-01-10 10:00:00",
+    "updated": "2026-11-10 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000011": {
+    "id": "f0000000-0000-4000-8000-000000000011",
+    "title": "Elementor - Authenticated Stored Cross-Site Scripting (synthetic bounds: two ranges, 3.0.0 inclusive)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Elementor Website Builder",
+        "slug": "elementor",
+        "affected_versions": {
+          "[*, 2.9.14]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "2.9.14",
+            "to_inclusive": true
+          },
+          "[3.0.0, 3.0.0]": {
+            "from_version": "3.0.0",
+            "from_inclusive": true,
+            "to_version": "3.0.0",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "3.0.1"
+        ],
+        "remediation": "Update to version 3.0.1, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000011?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 6.4,
+      "rating": "Medium"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-11 10:00:00",
+    "updated": "2026-11-11 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000012": {
+    "id": "f0000000-0000-4000-8000-000000000012",
+    "title": "Twenty Fifteen < 1.2 - DOM-based Cross-Site Scripting via Genericons example.html",
+    "software": [
+      {
+        "type": "theme",
+        "name": "Twenty Fifteen",
+        "slug": "twentyfifteen",
+        "affected_versions": {
+          "[*, 1.2)": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "1.2",
+            "to_inclusive": false
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "1.2"
+        ],
+        "remediation": "Update to version 1.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000012?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 6.1,
+      "rating": "Medium"
+    },
+    "cve": "CVE-2015-3429",
+    "cve_link": "https://www.cve.org/CVERecord?id=CVE-2015-3429",
+    "researchers": [],
+    "published": "2026-01-12 10:00:00",
+    "updated": "2026-11-12 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000013": {
+    "id": "f0000000-0000-4000-8000-000000000013",
+    "title": "Akismet < 4.1.6 - Information Exposure (synthetic bounds: exclusive upper edge at 4.1.6)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Akismet Anti-spam",
+        "slug": "akismet",
+        "affected_versions": {
+          "[*, 4.1.6)": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "4.1.6",
+            "to_inclusive": false
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "4.1.6"
+        ],
+        "remediation": "Update to version 4.1.6, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000013?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 5.3,
+      "rating": "Medium"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-13 10:00:00",
+    "updated": "2026-11-13 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000014": {
+    "id": "f0000000-0000-4000-8000-000000000014",
+    "title": "Yoast SEO > 15.0 - 15.1.1 - Reflected XSS (synthetic bounds: exclusive lower edge at 15.0)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Yoast SEO",
+        "slug": "wordpress-seo",
+        "affected_versions": {
+          "(15.0, 15.1.1]": {
+            "from_version": "15.0",
+            "from_inclusive": false,
+            "to_version": "15.1.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "15.2"
+        ],
+        "remediation": "Update to version 15.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000014?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 6.1,
+      "rating": "Medium"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-14 10:00:00",
+    "updated": "2026-11-14 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000015": {
+    "id": "f0000000-0000-4000-8000-000000000015",
+    "title": "Astra <= 2.0.0 - Authenticated (Contributor+) Stored XSS (synthetic bounds)",
+    "software": [
+      {
+        "type": "theme",
+        "name": "Astra",
+        "slug": "astra",
+        "affected_versions": {
+          "[*, 2.0.0]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "2.0.0",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "2.0.1"
+        ],
+        "remediation": "Update to version 2.0.1, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000015?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 3.5,
+      "rating": "Low"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-15 10:00:00",
+    "updated": "2026-11-15 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000016": {
+    "id": "f0000000-0000-4000-8000-000000000016",
+    "title": "Twenty Seventeen > 1.0 - 1.1 - Missing Authorization (synthetic bounds: exclusive lower edge)",
+    "software": [
+      {
+        "type": "theme",
+        "name": "Twenty Seventeen",
+        "slug": "twentyseventeen",
+        "affected_versions": {
+          "(1.0, 1.1]": {
+            "from_version": "1.0",
+            "from_inclusive": false,
+            "to_version": "1.1",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "1.2"
+        ],
+        "remediation": "Update to version 1.2, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000016?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 4.3,
+      "rating": "Medium"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-16 10:00:00",
+    "updated": "2026-11-16 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000017": {
+    "id": "f0000000-0000-4000-8000-000000000017",
+    "title": "Hello Dolly - Informational test record, no fix (synthetic bounds, unrated)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Hello Dolly",
+        "slug": "hello-dolly",
+        "affected_versions": {
+          "[*, *]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "*",
+            "to_inclusive": true
+          }
+        },
+        "patched": false,
+        "patched_versions": [],
+        "remediation": "No known patch available."
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000017?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": null,
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-17 10:00:00",
+    "updated": "2026-11-17 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000018": {
+    "id": "f0000000-0000-4000-8000-000000000018",
+    "title": "WooCommerce <= 5.0.0-beta - Pre-release only issue (synthetic bounds: 5.0.0 > 5.0.0-beta)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "WooCommerce",
+        "slug": "woocommerce",
+        "affected_versions": {
+          "[*, 5.0.0-beta]": {
+            "from_version": "*",
+            "from_inclusive": true,
+            "to_version": "5.0.0-beta",
+            "to_inclusive": true
+          }
+        },
+        "patched": true,
+        "patched_versions": [
+          "5.0.0"
+        ],
+        "remediation": "Update to version 5.0.0, or a newer patched version"
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000018?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": {
+      "vector": "",
+      "score": 5.0,
+      "rating": "Medium"
+    },
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-18 10:00:00",
+    "updated": "2026-11-18 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  },
+  "f0000000-0000-4000-8000-000000000019": {
+    "id": "f0000000-0000-4000-8000-000000000019",
+    "title": "Jetpack 16.5 exactly (synthetic bounds: matches the current release in site a, unrated, no fix)",
+    "software": [
+      {
+        "type": "plugin",
+        "name": "Jetpack",
+        "slug": "jetpack",
+        "affected_versions": {
+          "[16.5, 16.5]": {
+            "from_version": "16.5",
+            "from_inclusive": true,
+            "to_version": "16.5",
+            "to_inclusive": true
+          }
+        },
+        "patched": false,
+        "patched_versions": [],
+        "remediation": "No known patch available."
+      }
+    ],
+    "informational": false,
+    "description": "Hand-made FleetRune real-world test record. See tests/realworld/make_feed.py.",
+    "references": [
+      "https://www.wordfence.com/threat-intel/vulnerabilities/id/f0000000-0000-4000-8000-000000000019?source=api-prod"
+    ],
+    "cwe": {
+      "id": 20,
+      "name": "Improper Input Validation",
+      "description": "Test record."
+    },
+    "cvss": null,
+    "cve": null,
+    "cve_link": "",
+    "researchers": [],
+    "published": "2026-01-19 10:00:00",
+    "updated": "2026-11-19 10:00:00",
+    "copyrights": {
+      "message": "This record contains material that is subject to copyright",
+      "defiant": {
+        "notice": "Copyright 2012-2026 Defiant Inc.",
+        "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+        "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+      },
+      "mitre": {
+        "notice": "Copyright 1999-2026 The MITRE Corporation",
+        "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+        "license_url": "https://www.cve.org/Legal/TermsOfUse"
+      }
+    }
+  }
+}

@@ -1,0 +1,228 @@
+# Changelog
+
+All notable changes to FleetRune are recorded here. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the
+project uses [Semantic Versioning](https://semver.org/). The inventory
+schema has its own version; see [docs/SCHEMA.md](docs/SCHEMA.md#compatibility-policy).
+
+## [Unreleased]
+
+First release, to be published as **0.1.0**. Nothing has been released
+yet.
+
+### Added
+
+- `plugins/hello.php` (Hello Dolly as bundled with WordPress) is also
+  matched against the advisory slug `hello-dolly`; the finding keeps the
+  inventory's slug `hello`.
+- `fleetrune scan DIR`: offline, read-only inventory of one WordPress
+  site: core version, plugins (folder and single-file), must-use plugins
+  (including subfolders loaded by Bedrock's autoloader), themes (including
+  grouped themes), layout (standard, Bedrock, custom via
+  `--core-dir`/`--content-dir`).
+- `fleetrune scan-all --out=DIR [--sites-file=FILE] SITE_DIR...`: scans a
+  list of sites one after the other and writes one inventory per site into
+  `--out` (0700 directory, 0600 files, atomic), which must be outside every
+  site; prints a status line per site and a fleet summary. Exit precedence
+  5 > 4 > 1 > 0. Replaces `examples/scan-all.sh`.
+- `--include-composer`: Composer packages (name, version, group) from
+  `composer.lock`.
+- `--advisories=FILE`: offline matching of core, plugins and themes
+  against a local advisory dataset, with PHP `version_compare` semantics,
+  confidence labels, `undetermined` components, a staleness limit
+  (`--max-advisory-age`, default 7 days, applied to both the fetch time and
+  the feed's last update) and `--fail-on` (exit 5). Findings show the
+  lowest fixed version above the installed one, so multi-branch fixes
+  (WordPress 5.8 -> 5.8.3) are right. Advisories without a severity rating
+  are shown last as informational notices and never counted.
+- Output formats: text, JSON (inventory schema 1.0) and Markdown; `--label`
+  to name a site; advisory `title` in findings.
+- `--dry-run`, `--explain`, `--list-checks`, `--list-data-fields`.
+- Partial results with stable reason codes and per-check counts of
+  refused entries (`checks[].skipped`); `advisories.stale`; exit codes 0
+  to 5.
+- Confined file access: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS`
+  on Linux, `O_NOFOLLOW_ANY` on macOS, refusal elsewhere; refusal of `/`
+  and the home directory; fixed size, count and time limits.
+- `fleetrune fleet summary|findings|components|find|diff` over saved
+  inventories, in text, Markdown, CSV (formula-safe) and JSON.
+- `fleetrune validate`, `fleetrune schema inventory|advisories`,
+  `fleetrune help` with topics (advisories, ci, exit-codes, security,
+  snapshots).
+- `fleetrune-advisories fetch|convert|inspect`: Wordfence Intelligence v3
+  feed to FleetRune dataset, key from `WORDFENCE_API_KEY` only; `inspect
+  --max-age` says which staleness rule applies. Exit 6 when the dataset
+  cannot be written; Ctrl-C/SIGTERM leaves no temporary file.
+- JSON Schemas for the inventory and the dataset.
+- Dockerfiles for scratch-based scanner and fetcher images; `make repro`
+  reproducibility check; `make guard` import and symbol check; release
+  tooling for signed archives, SBOMs, provenance and images.
+- Documentation in `docs/` and examples in `examples/`.
+- Text and Markdown reports start the vulnerability section with an action
+  table, one row per component, the worst first: installed version, findings
+  by severity, findings without a fix, and the version to update to. That
+  version is checked against the affected ranges of the findings it should
+  clear; where one still covers it, the table says "at least".
+- `scan --all-findings`. The text report details at most three findings per
+  component by default and counts the rest by severity; Markdown and JSON
+  are always complete. A WordPress 5.8 site with 15 plugins and 283 findings
+  went from 1,476 lines to 277.
+- The report headline and `fleet summary` say how many findings have no fix
+  (`findings_without_fix` in JSON and CSV).
+- `scan-all --dry-run` prints, per site, the layouts looked for, the paths
+  that would be read and the output file name, and opens nothing.
+- `fleetrune validate` takes several files and directories.
+- `--advisories` may be a symbolic link, such as `advisories.json` to a dated
+  file. The file it leads to is what is checked, also for being outside the
+  scan directory.
+- `fixed_version_branch_dependent` in findings, "branch fix" in reports: the
+  fix shown is for the installed branch, and newer branches have their own.
+- Reason code `special_file` for FIFOs, sockets and devices among the
+  plugins or themes (was `unsafe_entry`).
+- `make strace` (system-call trace), `make schema-check` (real output against
+  the schemas with an independent validator) and `make release-check` (a
+  release rehearsal that publishes nothing); the first two also run in CI.
+  `scripts/verify-release.sh --snapshot` checks an unsigned local build.
+- [docs/RELEASING.md](docs/RELEASING.md): the release checklist, and what only
+  a real release exercises.
+
+### Changed during the pre-release (affects earlier builds from source)
+
+- `scan-all --out` refuses (exit 2) a directory that belongs to someone else,
+  is writable by group or others, or that another user could rename.
+- A dataset dated more than 24 hours after the scan counts as stale.
+- Text and Markdown list names in natural order (`plugin-2` before
+  `plugin-10`); JSON and CSV keep byte order.
+- `fleet findings` and `fleet diff` as CSV have a last column `attribution`,
+  so that a file passed on carries the notice the data source requires;
+  `fleet summary` as CSV has a last column `findings_without_fix`.
+- The documentation enters the API key with `read -rs`, which keeps it out of
+  the shell history, and summarises the Wordfence Intelligence terms: what
+  copies must keep, and that the key must not be shared or put on a client's
+  server.
+- Version: both programs report one version, `0.1.0-dev` for a source
+  build, set with `-ldflags "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=..."`
+  (was `main.version`; `fleetrune` used to print `dev`).
+- Dataset format: records have `fixed_versions` (array) instead of
+  `fixed_version`. Datasets written by earlier builds are refused; recreate
+  them with `fetch` or `convert`.
+- Inventory schema 1.0 gained the required fields `advisories.stale` and
+  `checks[].skipped`; inventories from earlier builds fail `validate`.
+  Re-scan.
+- `fleetrune validate` also checks that findings and undetermined entries
+  match the component lists and names the JSON path of the first problem.
+- Error messages: `<program>: error: <message>` with indented hints; the
+  exit code is no longer printed. Scan warnings name the site (label, or the
+  directory's base name in `scan-all`) and count refused entries.
+- `fleet find` without `--type` searches plugins (Composer packages when the
+  query contains `/`), not every type; `--version=8.2` means `=8.2`, and a
+  malformed version is a usage error.
+- `fleet` summary status words are `complete`/`partial` in every format;
+  the CSV column `unrated` is now `informational`; every view prints the
+  dataset attribution (CSV: also on stderr).
+- `fleet diff` warns when the labels differ or BEFORE is newer than AFTER.
+- `fleet` and `fleetrune-advisories` with no arguments print their help on
+  stderr and exit 2.
+- Every command exits 4 with "could not write the output" when stdout
+  cannot be written (full disk, closed pipe); both programs ignore SIGPIPE
+  so this is reported instead of a silent kill.
+- `--include-composer` on a site without `composer.lock` gives composer
+  `skipped not_found` instead of a partial scan; `"packages": null` counts
+  as missing.
+- A theme folder with `style.css` but no `Theme Name` is listed; a folder
+  with no `style.css` produces no record and no `malformed`.
+- `COLUMNS` applies to help pages as well as reports.
+- Record numbers in dataset errors count from 1 everywhere.
+- `examples/scan-all.sh` was removed (use `fleetrune scan-all`);
+  `examples/snapshot-rsync.sh` copies must-use plugin subfolders and warns
+  about symlinks; the systemd unit uses `scan-all`.
+- `tests/security` is Unix-only (build constraint), so `GOOS=windows go
+  vet ./...` passes.
+
+### Fixed after the first run against the live feed (15 December 2026)
+
+- The dataset kept at most 64 fixed versions per record and dropped the
+  oldest silently. Three Jetpack records have more, so Jetpack 5.2.0 was told
+  7.6.4 instead of its own branch's fix. The limit is now 1,024, and `fetch`
+  and `convert` warn if a record exceeds it. Recreate the dataset to get the
+  missing versions.
+- HTML entities in advisory titles (`&amp;`) are decoded, once and before
+  control characters are removed.
+
+### Fixed in the final pre-release review
+
+- The inventory schema did not validate the five entries of `checks`
+  (`prefixItems` combined with `items`), and allowed three reasons in
+  `checks[].skipped` where the program can give four. Found with an
+  independent validator.
+- `inspect ~`, `validate ~` and similar commands printed the name of the home
+  directory, which is usually the user name. It is shown as `~`. An absolute
+  path typed where a command or topic belongs (`fleetrune /home/me/site`) is
+  shown by its base name in the error message.
+- Tests that judged speed by the wall clock failed on a busy machine; they
+  now check the limits the program reports.
+
+- Text tables never cut a cell any more: a long note, requirement, name or
+  title continues on the next line (names and versions give up width
+  last). At 100 columns the plugins table used to show `custom u…`; at 60
+  columns two plugin entries of one folder became indistinguishable.
+- Help pages at narrow widths (`COLUMNS` below about 80) no longer break
+  the continuation line of a shell command or merge two exit-code lines.
+- `fleet findings` counted a site once per plugin file: a folder with two
+  plugin files on one site read "2 sites: acme 2.0.0, acme 2.0.0". It now
+  reads "1 site: acme 2.0.0 (folder/a.php, folder/b.php)".
+- `fleet summary --format=json|csv` printed the inventory file path as
+  given, including absolute paths (which name your home directory). An
+  absolute path is now shown by its base name, as everywhere else.
+- `scan-all --out`: the output directory is opened once and every file is
+  created and renamed relative to that handle, so replacing the `--out`
+  path with a symlink into a site while the run is in progress no longer
+  redirects the writes. The inside-a-site check is repeated on the opened
+  directory. The directory is synced after each rename.
+- Advisory matching ignores ASCII letter case in slugs (a plugin folder
+  `Akismet` matches advisories for `akismet`). The documentation wrongly
+  said grouped themes (`themes/group/theme`) are never matched; they are
+  matched on the theme's folder name.
+- Wording: "plugins check failed" instead of "check is failed"; a missing
+  `composer.lock` with `--include-composer` says so; `inspect` prints
+  `--max-age=36h` as "36 hours", not "36h0m0s"; `fleet components --drift`
+  no longer says "1 plugins and themes ... 1 with version drift".
+- `TestUnsafeRootWithoutHome` failed for a non-root user on Linux (`/root`
+  is not readable there); the link-graph test also recognises the
+  `os.Root` write helpers.
+
+### Security
+
+Every problem found in an internal adversarial test pass was fixed or
+accepted; its tests are in `tests/security`. There has been no external audit.
+In short: site names are sanitized in every fleet view and format; "dataset
+inside the scan directory" is checked by device and inode; JSON whitespace is
+bounded; matching runs under the deadline with a comparison budget and fails
+closed; Markdown autolinks are neutralised; the home guard no longer depends
+on `$HOME` alone; files outside the root are opened non-blocking without
+following symlinks; stdout write errors exit 4 everywhere; `make guard` and
+new tests check the linker's call graph for raw socket, exec and write calls;
+`--label` refuses all Unicode format characters; the fetcher cleans up on
+interrupt; an over-long path gets its own message; `"packages": null`; flag
+values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
+`fleet` and documented runtime variables.
+
+### Known issues
+
+- The fetcher has been run against the live Wordfence API once (15 December
+  2026, 49,954 records;
+  [what was checked](docs/ADVISORIES.md#tested-against-the-live-feed)). The
+  sites of that test were assembled from real releases, not client sites.
+- With Wordfence data no site is without findings, and `--fail-on=medium`
+  always exits 5: CVE-2017-14990 covers every WordPress version and has no
+  fix. Use `--fail-on=high`.
+- Residual risks accepted in the threat model
+  ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)): hard links and nested
+  mounts inside a site, a doctored but valid dataset, one system call
+  blocked in the kernel (hung NFS) not interrupted by the deadline.
+- `scan-all` has no per-site `--core-dir`/`--content-dir`; scan such sites
+  with `fleetrune scan`. An interrupt during `scan-all` can leave one hidden
+  `.fleetrune-*.tmp` file in `--out`.
+- No external security audit has been done.
+
+[Unreleased]: https://github.com/fleetrune/fleetrune/commits/main

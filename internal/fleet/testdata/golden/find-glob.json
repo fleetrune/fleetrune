@@ -1,0 +1,26 @@
+{
+  "query": {
+    "type": "plugin",
+    "slug": "legacy-*",
+    "constraint": {
+      "op": ">=",
+      "version": "1.0"
+    }
+  },
+  "hits": [
+    {
+      "site": "clinic",
+      "component_type": "plugin",
+      "slug": "legacy-booking",
+      "entry_id": "legacy-booking/legacy-booking.php",
+      "version": null,
+      "kind": "standard",
+      "findings": null,
+      "worst_severity": "",
+      "undetermined": true,
+      "version_unknown": true
+    }
+  ],
+  "not_checked": [],
+  "attribution": []
+}

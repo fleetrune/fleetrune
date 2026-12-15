@@ -1,0 +1,38 @@
+# Downloads the advisory dataset. The only FleetRune unit with network
+# access and the only one that sees the API key.
+#
+# Install it only on a machine you control: the key belongs to your Wordfence
+# account and must not be put on a client's server. There, install only the
+# scan unit and timer, and copy advisories.json over from your own machine.
+#
+# /etc/fleetrune/wordfence.env (owner root, mode 0600) contains one line:
+#   WORDFENCE_API_KEY=your-key
+# systemd reads it as root before switching to User=, so the fleetrune user
+# never needs to read the file itself.
+[Unit]
+Description=FleetRune: fetch the Wordfence Intelligence advisory dataset
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=fleetrune
+Group=fleetrune
+EnvironmentFile=/etc/fleetrune/wordfence.env
+ExecStart=/usr/local/bin/fleetrune-advisories fetch --source=wordfence --out=/var/lib/fleetrune/advisories.json --timeout=15m
+ExecStart=/usr/local/bin/fleetrune-advisories inspect /var/lib/fleetrune/advisories.json
+
+# Hardening: it needs the network and one writable directory, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleetrune
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+UMask=0077

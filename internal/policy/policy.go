@@ -1,0 +1,45 @@
+// Package policy holds the fixed limits and path rules of the scanner. These
+// are compile-time constants on purpose: nothing at run time (flags,
+// environment, config files) may widen them.
+package policy
+
+import "time"
+
+const (
+	MaxHeaderBytes        = 8 << 10   // per plugin entry file / theme style.css
+	MaxCoreVersionBytes   = 64 << 10  // wp-includes/version.php
+	MaxComposerLockBytes  = 16 << 20  // composer.lock
+	MaxDirEntries         = 10000     // total directory entries enumerated per scan
+	MaxComponents         = 5000      // total plugin + theme + composer records
+	MaxOutputBytes        = 8 << 20   // serialized JSON inventory
+	MaxAdvisoryBytes      = 256 << 20 // normalized advisory dataset file
+	MaxAdvisoryRecords    = 500000    // records in an advisory dataset
+	MaxFindings           = 20000     // findings in one inventory
+	MaxIdentifierLen      = 200       // slug, entry ID, package name
+	MaxVersionLen         = 64        // any version string
+	MaxLabelLen           = 100       // --label
+	MaxTitleLen           = 300       // advisory title
+	MaxAttributionLen     = 8192      // advisory attribution text (licence notices must be kept whole)
+	MaxReferenceLen       = 2048      // advisory reference URL
+	MaxCVELen             = 32        // CVE identifier
+	MaxAdvisoryIDLen      = 200       // advisory ID
+	MaxFixedVersions      = 1024      // patched versions per advisory record (real ones reach 102: one per branch)
+	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
+	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file
+	MaxSitesFileLines     = 5000      // scan-all --sites-file
+	ScanDeadline          = 30 * time.Second
+	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
+	// MaxClockSkew: a dataset timestamp up to this far after the scan's
+	// time is clock skew (noted); further ahead, the dataset counts as stale.
+	MaxClockSkew = 24 * time.Hour
+)
+
+// Fixed relative paths.
+const (
+	CoreVersionFile = "wp-includes/version.php"
+	ComposerLock    = "composer.lock"
+	PluginsDir      = "plugins"
+	MUPluginsDir    = "mu-plugins"
+	ThemesDir       = "themes"
+	ThemeStylesheet = "style.css"
+)

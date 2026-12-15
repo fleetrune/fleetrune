@@ -1,0 +1,363 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/schemas"
+)
+
+func cmdFleet(args []string, e env) int {
+	if len(args) == 0 {
+		// A missing subcommand is a usage error: help goes to stderr so a
+		// script that captures stdout gets nothing it could mistake for a view.
+		io.WriteString(e.stderr, reflow(helpFleet, termWidth(e.getenv)))
+		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: summary, find, components, findings or diff")
+		return exitUsage
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "summary", "find", "components", "findings", "diff":
+	case "help", "-h", "--help", "-help":
+		return e.text(helpFleet)
+	default:
+		if strings.HasPrefix(sub, "-") {
+			return usageErr(e, "fleet needs a subcommand before flags: summary, find, components, findings or diff", "fleet")
+		}
+		return usageErr(e, "unknown fleet subcommand "+quoteArg(sub)+" (use summary, find, components, findings or diff)", "fleet")
+	}
+
+	fs := newFlags("fleet " + sub)
+	format := fs.String("format", "text", "")
+	noColor := fs.Bool("no-color", false, "")
+	var typ, constraint, minSev, failOn *string
+	var drift *bool
+	switch sub {
+	case "find":
+		typ = fs.String("type", "", "")
+		constraint = fs.String("version", "", "")
+	case "components":
+		drift = fs.Bool("drift", false, "")
+	case "findings":
+		minSev = fs.String("min-severity", "", "")
+		failOn = fs.String("fail-on", "", "")
+	}
+	pos, err := parseArgs(fs, rest)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return e.text(helpFleet)
+		}
+		return usageErr(e, flagError(err), "fleet")
+	}
+	f, err := fleet.ParseFormat(*format)
+	if err != nil || *format == "" {
+		return usageErr(e, "--format must be text, markdown, csv or json", "fleet")
+	}
+
+	var query fleet.Query
+	switch sub {
+	case "find":
+		if len(pos) == 0 {
+			return usageErr(e, "fleet find needs a slug or glob and at least one inventory file or directory", "fleet")
+		}
+		if fs.Lookup("type") != nil && *typ == "" && flagSet(fs, "type") {
+			return usageErr(e, "--type needs a value (--type=VALUE)", "fleet")
+		}
+		if *constraint == "" && flagSet(fs, "version") {
+			return usageErr(e, "--version needs a value (--version=VALUE)", "fleet")
+		}
+		if query, err = fleet.ParseQuery(*typ, pos[0], *constraint); err != nil {
+			return usageErr(e, "fleet find: "+err.Error(), "fleet")
+		}
+		pos = pos[1:]
+	case "findings":
+		if *minSev != "" {
+			if _, err := fleet.ParseSeverity(*minSev); err != nil || *minSev == model.SeverityUnknown || *minSev == "unrated" {
+				return usageErr(e, "--min-severity must be informational, low, medium, high or critical", "fleet")
+			}
+		}
+		if *failOn != "" {
+			switch *failOn {
+			case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+			default:
+				return usageErr(e, "--fail-on must be low, medium, high or critical", "fleet")
+			}
+		}
+	case "diff":
+		if len(pos) != 2 {
+			return usageErr(e, "fleet diff takes exactly two inventory files: BEFORE.json AFTER.json", "fleet")
+		}
+	}
+	if len(pos) == 0 {
+		return usageErr(e, "fleet "+sub+" needs at least one inventory file or directory", "fleet")
+	}
+
+	var files []string
+	failed := 0
+	if sub == "diff" {
+		files = pos
+	} else {
+		files, failed = expandPaths(e, pos)
+	}
+	sites, loadErrs := fleet.Load(files)
+	for _, le := range loadErrs {
+		warn(e, "", "skipped "+displayPath(le.Path)+": "+loadReason(le.Err))
+	}
+	failed += len(loadErrs)
+	if len(sites) == 0 {
+		if failed == 0 {
+			return fail(e, exitFatal, "no inventory files found (a directory contributes its *.json files)",
+				"Create inventories with: fleetrune scan DIR --label=NAME --format=json > NAME.json")
+		}
+		return fail(e, exitFatal, "no inventory could be loaded; nothing to show")
+	}
+	if sub == "diff" && len(sites) != 2 {
+		return fail(e, exitFatal, "fleet diff needs both inventories to load")
+	}
+
+	var view any
+	switch sub {
+	case "summary":
+		view = fleet.Summary(sites)
+	case "find":
+		view = fleet.Search(sites, query)
+	case "components":
+		view = fleet.Components(sites, *drift)
+	case "findings":
+		view = fleet.Findings(sites, *minSev)
+	case "diff":
+		d := fleet.Diff(sites[0], sites[1])
+		for _, w := range d.Warnings {
+			warn(e, "", w)
+		}
+		view = d
+	}
+	opts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
+	if f == fleet.FormatText {
+		opts.Color = useColor(e.stdoutTTY, *noColor, e.getenv)
+	}
+	var out bytes.Buffer
+	if err := fleet.Render(&out, view, f, opts); err != nil {
+		return fail(e, exitFatal, "could not render the view")
+	}
+	if code := e.write(out.Bytes()); code != exitOK {
+		return code
+	}
+	if f == fleet.FormatCSV {
+		// The views that show advisory content carry the attribution in
+		// their last column; the others hold only counts and have no such
+		// column. Either way it is shown here, where a person sees it.
+		where := ""
+		if sub == "findings" || sub == "diff" {
+			where = " (also in the CSV, column \"attribution\")"
+		}
+		for _, a := range attributionOf(view) {
+			fmt.Fprintf(e.stderr, "fleetrune: note: attribution required by the advisory data source%s: %s\n", where, report.Sanitize(a))
+		}
+	}
+
+	code := exitOK
+	if failed > 0 {
+		code = exitPartial
+	}
+	if sub == "findings" && *failOn != "" {
+		n := 0
+		for _, ff := range view.(fleet.FindingList).Findings {
+			if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
+				n++
+			}
+		}
+		if n > 0 {
+			fmt.Fprintf(e.stderr, "fleetrune: --fail-on=%s: %s at or above %s\n",
+				*failOn, plural(n, "finding", "findings"), *failOn)
+			code = exitThreshold
+		}
+	}
+	return code
+}
+
+// attributionOf returns a view's attribution texts.
+func attributionOf(v any) []string {
+	switch x := v.(type) {
+	case fleet.FleetSummary:
+		return x.Attribution
+	case fleet.FindResult:
+		return x.Attribution
+	case fleet.FindingList:
+		return x.Attribution
+	case fleet.DiffResult:
+		return x.Attribution
+	}
+	return nil
+}
+
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// expandPaths replaces each directory argument by its direct *.json
+// children: sorted, regular files only (a symlink is not followed), hidden
+// files skipped, no recursion. Files are passed through as given. The
+// directory is read in chunks and reading stops once more than
+// fleet.MaxFiles names were collected, so a huge directory costs bounded
+// memory; fleet.Load then reports the excess.
+func expandPaths(e env, args []string) ([]string, int) {
+	var out []string
+	failed := 0
+	for _, a := range args {
+		st, err := os.Stat(a)
+		if err != nil || !st.IsDir() {
+			out = append(out, a) // fleet.Load reports missing or odd files
+			continue
+		}
+		names, ok := jsonNames(a, fleet.MaxFiles+1-len(out))
+		if !ok {
+			warn(e, "", "skipped "+displayPath(a)+": directory could not be read")
+			failed++
+			continue
+		}
+		for _, n := range names {
+			out = append(out, filepath.Join(a, n))
+		}
+	}
+	return out, failed
+}
+
+// jsonNames lists up to limit+1 candidate inventory names in dir, sorted.
+// Entries are read 256 at a time; scanning stops early when the limit is
+// exceeded (the caller only needs to know that it was).
+func jsonNames(dir string, limit int) ([]string, bool) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	var names []string
+	for len(names) <= max(limit, 0) {
+		entries, err := f.ReadDir(256)
+		for _, de := range entries {
+			n := de.Name()
+			if strings.HasPrefix(n, ".") || !strings.HasSuffix(n, ".json") || !de.Type().IsRegular() {
+				continue
+			}
+			names = append(names, n)
+		}
+		if err == io.EOF || (err == nil && len(entries) == 0) {
+			break
+		}
+		if err != nil {
+			return nil, false
+		}
+	}
+	sort.Strings(names)
+	return names, true
+}
+
+// loadReason gives the fixed text of a load error; fleet and report errors
+// carry no file content, but anything unexpected is replaced.
+func loadReason(err error) string {
+	var ve *report.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		return "not a valid FleetRune inventory (" + report.Sanitize(ve.Error()) + ")"
+	case errors.Is(err, report.ErrInvalidJSON):
+		return "not valid JSON"
+	case errors.Is(err, report.ErrTooLarge), errors.Is(err, fleet.ErrNotFound), errors.Is(err, fleet.ErrNotRegular),
+		errors.Is(err, fleet.ErrUnreadable), errors.Is(err, fleet.ErrChanged), errors.Is(err, fleet.ErrTooManyFiles),
+		errors.Is(err, report.ErrRead):
+		return err.Error()
+	}
+	return "could not be loaded"
+}
+
+// cmdValidate checks inventory files: one line per file, valid files on
+// stdout, the others as errors on stderr; exit 0 only when all are valid.
+func cmdValidate(args []string, e env) int {
+	fs := newFlags("validate")
+	fs.Bool("no-color", false, "") // accepted for symmetry with scan; the output is never coloured
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return e.text(helpValidate)
+		}
+		return usageErr(e, flagError(err), "validate")
+	}
+	if len(pos) == 0 {
+		return usageErr(e, "validate needs at least one inventory file or directory", "validate")
+	}
+	code := exitOK
+	n := 0
+	for _, a := range pos {
+		files, failed := expandPaths(e, []string{a})
+		if failed > 0 {
+			code = exitFatal // expandPaths said why
+			continue
+		}
+		if len(files) == 0 {
+			code = fail(e, exitFatal, displayPath(a)+": no inventory files (a directory contributes its *.json files)")
+			continue
+		}
+		for _, f := range files {
+			if n++; n > fleet.MaxFiles {
+				return fail(e, exitFatal, fmt.Sprintf("more than %s files; validate them in smaller groups", report.FormatInt(fleet.MaxFiles)))
+			}
+			valid, wrote := validateOne(e, f)
+			if !wrote {
+				return exitFatal // stdout failed, not the file: stop
+			}
+			if !valid {
+				code = exitFatal
+			}
+		}
+	}
+	return code
+}
+
+// validateOne checks one file and prints its line. wrote is false when the
+// line could not be written to stdout.
+func validateOne(e env, path string) (valid, wrote bool) {
+	sites, errs := fleet.Load([]string{path})
+	if len(errs) > 0 || len(sites) != 1 {
+		reason, verdict := "could not be loaded", "cannot read"
+		if len(errs) > 0 {
+			reason = loadReason(errs[0].Err)
+			var ve *report.ValidationError
+			if errors.As(errs[0].Err, &ve) || errors.Is(errs[0].Err, report.ErrInvalidJSON) {
+				verdict = "invalid"
+			}
+		}
+		fail(e, exitFatal, displayPath(path)+": "+verdict+": "+reason)
+		return false, true
+	}
+	inv := sites[0].Inv
+	return true, e.write([]byte(fmt.Sprintf("%s: valid FleetRune inventory (schema %s, %s, scanned %s)\n",
+		displayPath(path), inv.SchemaVersion, inv.Status, report.FormatTime(inv.CollectedAt)))) == exitOK
+}
+
+func cmdSchema(args []string, e env) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		return e.text(helpSchema)
+	}
+	if len(args) != 1 {
+		return usageErr(e, "schema takes one name: inventory or advisories", "schema")
+	}
+	switch args[0] {
+	case "inventory":
+		return e.write(schemas.Inventory)
+	case "advisories":
+		return e.write(schemas.Advisories)
+	}
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory or advisories)", "schema")
+}

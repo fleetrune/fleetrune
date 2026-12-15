@@ -1,0 +1,72 @@
+# Roadmap
+
+What 0.1 contains, and what is planned. **Plans are plans:** nothing below
+"Planned" exists yet, dates are not promised, and priorities may change.
+
+## 0.1.0 (pre-release, in this repository)
+
+Scanner (`fleetrune scan`):
+
+- Standard and Bedrock layout detection; `--core-dir`/`--content-dir`
+  overrides; refusal of ambiguous trees.
+- WordPress core version, plugins (folder and single-file), must-use
+  plugins (including subfolders loaded by Bedrock's autoloader), themes
+  (including one level of grouping), with WordPress's own header rules.
+- Optional Composer packages from `composer.lock` (`--include-composer`).
+- Offline vulnerability matching for core, plugins and themes against a
+  local dataset (`--advisories`), PHP-compatible version comparison,
+  per-branch "fixed in" versions, confidence labels, `undetermined`,
+  staleness (fetch and feed age), informational notices, `--fail-on`.
+- Text, JSON (schema 1.0) and Markdown output; `--label`; `--dry-run`,
+  `--explain`, `--list-checks`, `--list-data-fields`.
+- Confined read-only file access on Linux (`openat2`) and macOS
+  (`O_NOFOLLOW_ANY`); fixed limits; partial results with reason codes;
+  exit codes 0 to 5.
+
+Fleet and tooling:
+
+- `fleetrune scan-all`: scan a list of sites into one directory of
+  inventories and print a fleet summary.
+- `fleetrune fleet summary|findings|components|find|diff` over saved
+  inventories, in text, Markdown, CSV and JSON.
+- `fleetrune validate`, `fleetrune schema`, built-in help topics.
+- `fleetrune-advisories fetch|convert|inspect` for the Wordfence
+  Intelligence v3 feed (run against the live feed once, see
+  [ADVISORIES.md](ADVISORIES.md#tested-against-the-live-feed)).
+- Dockerfiles for scratch-based scanner and fetcher images; reproducible
+  builds (`make repro`); release tooling for signed archives, SBOMs,
+  provenance and images (not yet used for a release).
+- Examples: sites file for `scan-all`, safe rsync snapshot, CI templates
+  for GitHub Actions and GitLab CI, systemd units.
+
+The problems found in an internal adversarial test pass have been fixed or
+explicitly accepted (see [THREAT-MODEL.md](THREAT-MODEL.md)). An external audit is wanted but not scheduled.
+
+## Planned
+
+Each item is a plan with no committed date.
+
+| Item | What it would do | Notes |
+| --- | --- | --- |
+| Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
+| Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
+| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
+| Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
+| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | 0.2 or later |
+| Published releases | Signed binaries, Homebrew cask, `ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories` images | Tooling exists in the repository; nothing published yet |
+
+## Non-goals
+
+The scanner will not do these, by design:
+
+- run PHP, WP-CLI or any other program;
+- read the database, `wp-config.php`, `.env` or other credentials, so it
+  will not know which plugins are active;
+- access the network, send telemetry or update itself;
+- search the disk for WordPress installations;
+- change, update or repair a site;
+- detect malware or modified files, or prove that a site is secure;
+- load plugins, remote configuration or downloaded checks.
+
+Ideas and requests: open an issue (no real site data, see
+[CONTRIBUTING.md](../CONTRIBUTING.md)).

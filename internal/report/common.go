@@ -1,0 +1,442 @@
+package report
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
+)
+
+// severityOrder lists severities worst first, for counts and legends.
+var severityOrder = []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown}
+
+func typeRank(t string) int {
+	switch t {
+	case model.ComponentCore:
+		return 0
+	case model.ComponentPlugin:
+		return 1
+	}
+	return 2
+}
+
+// SortFindings returns a copy of fs ordered worst severity first, then by
+// component type (core, plugin, theme), slug, entry ID and advisory ID, in
+// byte order (for data formats).
+func SortFindings(fs []model.Finding) []model.Finding { return sortFindings(fs, strings.Compare) }
+
+// SortFindingsDisplay is SortFindings in natural order ("plugin-2" before
+// "plugin-10"), for text and Markdown.
+func SortFindingsDisplay(fs []model.Finding) []model.Finding {
+	return sortFindings(fs, textfmt.NaturalCompare)
+}
+
+func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Finding {
+	out := slices.Clone(fs)
+	slices.SortStableFunc(out, func(a, b model.Finding) int {
+		return cmp.Or(
+			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
+			cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
+			name(a.Slug, b.Slug),
+			name(deref(a.EntryID), deref(b.EntryID)),
+			name(a.AdvisoryID, b.AdvisoryID),
+		)
+	})
+	return out
+}
+
+// displayPlugins, displayThemes, displayComposer and displayUndetermined
+// return the inventory's lists in natural order for text and Markdown; the
+// JSON keeps the byte order documented in docs/SCHEMA.md.
+func displayPlugins(ps []model.Plugin) []model.Plugin {
+	out := slices.Clone(ps)
+	slices.SortStableFunc(out, func(a, b model.Plugin) int {
+		return cmp.Or(cmp.Compare(kindRank(a.Kind), kindRank(b.Kind)),
+			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(a.EntryID, b.EntryID))
+	})
+	return out
+}
+
+func kindRank(k string) int {
+	if k == model.PluginStandard {
+		return 0
+	}
+	return 1
+}
+
+func displayThemes(ts []model.Theme) []model.Theme {
+	out := slices.Clone(ts)
+	slices.SortStableFunc(out, func(a, b model.Theme) int { return textfmt.NaturalCompare(a.Slug, b.Slug) })
+	return out
+}
+
+func displayComposer(ps []model.ComposerPackage) []model.ComposerPackage {
+	out := slices.Clone(ps)
+	slices.SortStableFunc(out, func(a, b model.ComposerPackage) int {
+		return cmp.Or(textfmt.NaturalCompare(a.Name, b.Name), strings.Compare(a.Group, b.Group))
+	})
+	return out
+}
+
+func displayUndetermined(us []model.ComponentRef) []model.ComponentRef {
+	out := slices.Clone(us)
+	slices.SortStableFunc(out, func(a, b model.ComponentRef) int {
+		return cmp.Or(cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
+			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)))
+	})
+	return out
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// SeverityCounts counts findings by severity.
+type SeverityCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Medium   int `json:"medium"`
+	Low      int `json:"low"`
+	Unknown  int `json:"unknown"`
+}
+
+// Add counts one finding of severity s.
+func (c *SeverityCounts) Add(s string) {
+	switch s {
+	case model.SeverityCritical:
+		c.Critical++
+	case model.SeverityHigh:
+		c.High++
+	case model.SeverityMedium:
+		c.Medium++
+	case model.SeverityLow:
+		c.Low++
+	default:
+		c.Unknown++
+	}
+}
+
+// Get returns the count for severity s.
+func (c SeverityCounts) Get(s string) int {
+	switch s {
+	case model.SeverityCritical:
+		return c.Critical
+	case model.SeverityHigh:
+		return c.High
+	case model.SeverityMedium:
+		return c.Medium
+	case model.SeverityLow:
+		return c.Low
+	}
+	return c.Unknown
+}
+
+// Total returns the number of findings counted.
+func (c SeverityCounts) Total() int { return c.Critical + c.High + c.Medium + c.Low + c.Unknown }
+
+// Worst returns the highest severity with a non-zero count, or "".
+func (c SeverityCounts) Worst() string {
+	for _, s := range severityOrder {
+		if c.Get(s) > 0 {
+			return s
+		}
+	}
+	return ""
+}
+
+// Breakdown renders "1 critical, 2 high" for the non-zero counts of rated
+// severities. Informational notices (unknown) are counted apart; see
+// Headline.
+func (c SeverityCounts) Breakdown() string {
+	var parts []string
+	for _, s := range severityOrder[:len(severityOrder)-1] {
+		if n := c.Get(s); n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, severityLabel(s)))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// CountFindings counts findings by severity.
+func CountFindings(fs []model.Finding) SeverityCounts {
+	var c SeverityCounts
+	for _, f := range fs {
+		c.Add(f.Severity)
+	}
+	return c
+}
+
+// SeverityStyle returns the terminal style for a severity.
+func SeverityStyle(s string) textfmt.Style {
+	switch s {
+	case model.SeverityCritical:
+		return textfmt.BoldRed
+	case model.SeverityHigh:
+		return textfmt.Red
+	case model.SeverityMedium:
+		return textfmt.Yellow
+	case model.SeverityLow:
+		return textfmt.Cyan
+	}
+	return textfmt.Dim
+}
+
+// SeverityLabel returns the display word for a severity ("informational" for unknown).
+func SeverityLabel(s string) string { return severityLabel(s) }
+
+// BranchFixNote follows a fixed version that only fixes its own branch
+// (Finding.FixedVersionBranchDependent).
+const BranchFixNote = "(branch fix; newer branches have their own, see the advisory)"
+
+// FixedVersionText renders a finding's fixed version, with BranchFixNote
+// when it only fixes its own branch; "" when no fix is listed.
+func FixedVersionText(f model.Finding) string {
+	if f.FixedVersion == nil {
+		return ""
+	}
+	if f.FixedVersionBranchDependent {
+		return *f.FixedVersion + " " + BranchFixNote
+	}
+	return *f.FixedVersion
+}
+
+// AdvisoryLabel returns the CVE ID when there is one, else the advisory ID.
+func AdvisoryLabel(f model.Finding) string {
+	if f.CVE != nil {
+		return *f.CVE
+	}
+	return f.AdvisoryID
+}
+
+// ComponentLabel renders "plugin woocommerce", "theme astra" or "WordPress core".
+func ComponentLabel(typ, slug string) string {
+	if typ == model.ComponentCore {
+		return "WordPress core"
+	}
+	return typ + " " + slug
+}
+
+func componentKey(typ, slug string, entry *string) string {
+	return typ + "\x00" + slug + "\x00" + deref(entry)
+}
+
+// pluginFindings returns the findings that refer to plugin p. A finding
+// without an entry ID matches every entry with the slug.
+func pluginFindings(fs []model.Finding, p model.Plugin) []model.Finding {
+	var out []model.Finding
+	for _, f := range fs {
+		if f.ComponentType == model.ComponentPlugin && f.Slug == p.Slug && (f.EntryID == nil || *f.EntryID == p.EntryID) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func themeFindings(fs []model.Finding, slug string) []model.Finding {
+	var out []model.Finding
+	for _, f := range fs {
+		if f.ComponentType == model.ComponentTheme && f.Slug == slug {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// distinctComponents counts components by type and slug: two entry files of
+// one plugin directory are one component to the reader.
+func distinctComponents(fs []model.Finding) int {
+	seen := map[string]bool{}
+	for _, f := range fs {
+		seen[componentKey(f.ComponentType, f.Slug, nil)] = true
+	}
+	return len(seen)
+}
+
+func duplicateSlugs(ps []model.Plugin) map[string]bool {
+	n := map[string]int{}
+	for _, p := range ps {
+		n[p.Slug]++
+	}
+	d := map[string]bool{}
+	for s, c := range n {
+		if c > 1 {
+			d[s] = true
+		}
+	}
+	return d
+}
+
+func hasLowConfidence(fs []model.Finding) bool {
+	for _, f := range fs {
+		if f.Confidence == model.ConfidenceLow {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseTime parses a validated RFC 3339 timestamp.
+func ParseTime(s string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	return t.UTC(), err == nil
+}
+
+// FormatTime renders a timestamp as "2026-12-15 10:00 UTC".
+func FormatTime(s string) string {
+	t, ok := ParseTime(s)
+	if !ok {
+		return "unknown time"
+	}
+	return t.Format("2006-01-02 15:04") + " UTC"
+}
+
+// FormatDate renders a timestamp as "2026-12-15".
+func FormatDate(s string) string {
+	t, ok := ParseTime(s)
+	if !ok {
+		return "unknown date"
+	}
+	return t.Format("2006-01-02")
+}
+
+// Age renders the duration between two times coarsely: "3 hours", "2 days".
+func Age(from, to time.Time) string {
+	d := to.Sub(from)
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Hour:
+		return "less than an hour"
+	case d < 24*time.Hour:
+		return plural(int(d/time.Hour), "hour", "hours")
+	}
+	return plural(int(d/(24*time.Hour)), "day", "days")
+}
+
+// ShortAge renders an age for table cells: "5h", "3d".
+func ShortAge(from, to time.Time) string {
+	d := to.Sub(from)
+	if d < 0 {
+		d = 0
+	}
+	if d < 48*time.Hour {
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return FormatInt(n) + " " + many
+}
+
+// titlePrefix matches the "<Name> <= 1.2.3 - " (or "1.0 - 1.2 - ") prefix that
+// advisory titles usually start with. Tables already show the component and
+// version, so the text table drops it to make room for the description.
+var titlePrefix = regexp.MustCompile(`^.{1,120}?\s(?:<=?\s*|>=?\s*|=\s*)?v?[0-9][A-Za-z0-9.+_~-]*(?:\s*-\s*v?[0-9][A-Za-z0-9.+_~-]*)?\s+[-:\x{2013}\x{2014}]\s+(\S.*)$`)
+
+// ShortTitle returns an advisory title without its leading component and
+// version prefix, or the whole title when there is no such prefix.
+func ShortTitle(title string) string {
+	if m := titlePrefix.FindStringSubmatch(title); m != nil {
+		return m[1]
+	}
+	return title
+}
+
+// FormatInt renders n with thousands separators.
+func FormatInt(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
+}
+
+func requiresText(php, wp *string) string {
+	var parts []string
+	if php != nil {
+		parts = append(parts, "PHP "+*php+"+")
+	}
+	if wp != nil {
+		parts = append(parts, "WP "+*wp+"+")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func vulnNote(fs []model.Finding) string {
+	if len(fs) == 0 {
+		return ""
+	}
+	// Short on purpose: it sits in a table column next to other notes. The
+	// vulnerability section above spells out "possible known vulnerability".
+	rated, info := SplitInformational(fs)
+	if len(rated) == 0 {
+		return plural(len(info), "informational notice", "informational notices")
+	}
+	return fmt.Sprintf("%s (%s)", plural(len(rated), "advisory", "advisories"), severityLabel(CountFindings(rated).Worst()))
+}
+
+// Headline summarises findings: "5 possible known vulnerabilities in 3
+// components: 1 critical, 4 high (1 without a fix), plus 2 informational
+// notices". The
+// informational notices (no severity rating) are not counted as
+// vulnerabilities. With only notices it reads "No known vulnerabilities
+// matched, plus 2 informational notices".
+func Headline(fs []model.Finding) string {
+	rated, info := SplitInformational(fs)
+	var s string
+	if len(rated) == 0 {
+		s = "No known vulnerabilities matched"
+	} else {
+		s = fmt.Sprintf("%s in %s: %s",
+			plural(len(rated), "possible known vulnerability", "possible known vulnerabilities"),
+			plural(distinctComponents(rated), "component", "components"),
+			CountFindings(rated).Breakdown())
+		if n := WithoutFix(rated); n > 0 {
+			s += fmt.Sprintf(" (%s without a fix)", FormatInt(n))
+		}
+	}
+	if len(info) > 0 {
+		s += ", plus " + plural(len(info), "informational notice", "informational notices") + " (no severity rating)"
+	}
+	return s
+}
+
+// Wording shared by the text and markdown reports.
+const (
+	textNoDataset     = "Vulnerability check not run (no advisory dataset). See: fleetrune help advisories"
+	textNoFindings    = "No known vulnerabilities matched. This is not proof the site is secure."
+	textLowConfidence = "Low confidence: the plugin declares its own update source (Update URI), so it may be a premium or forked plugin that only shares its slug with the one the advisory covers."
+	textInformational = "Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are listed last, are not counted as vulnerabilities and never trigger --fail-on."
+	textStale         = "The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch"
+	textStaleFuture   = "The advisory data is dated more than 24 hours after this scan's time, so its age is unknown and it counts as stale. Check the clock of this computer and of the one that fetched it, or recreate the dataset with: fleetrune-advisories fetch"
+)
+
+var textLimits = []string{
+	"Activation: whether each plugin or theme is active is not known. Inactive code can still be reachable.",
+	"Versions come from each component's own file headers and are not verified.",
+	"Renamed plugin folders: advisories are matched by folder name, so a plugin installed under another folder name is not matched.",
+	"No finding is not proof of security: custom code, premium plugins and recently disclosed issues may be missing from the advisory data.",
+}

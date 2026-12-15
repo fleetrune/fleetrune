@@ -1,0 +1,41 @@
+[1mFleetRune report[0m
+WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
+Status: complete
+
+[1mVULNERABILITIES[0m
+  Vulnerability check not run (no advisory dataset). See: fleetrune help advisories
+
+[1mPLUGINS (7)[0m
+  [1mPLUGIN[0m          [1mVERSION[0m  [1mREQUIRES[0m           [1mNOTES[0m
+  akismet         5.3
+  contact-form-7  5.3.1    PHP 7.4+, WP 6.2+
+  gravityforms    2.7.3                       custom update source
+  legacy-gallery  [2munknown[0m
+  woocommerce     8.2.0
+  wordpress-seo   21.5
+  agency-loader   1.2.0                       must-use
+
+[1mTHEMES (3)[0m
+  [1mTHEME[0m             [1mVERSION[0m  [1mPARENT[0m
+  storefront        4.1.0
+  storefront-child  1.0.0    storefront
+  twentytwentyfour  1.0
+
+[1mCOMPOSER (5)[0m
+  [2m4 runtime, 1 development. Composer packages are listed but not checked for vulnerabilities in this[0m
+  [2mversion.[0m
+  [1mPACKAGE[0m                    [1mVERSION[0m   [1mGROUP[0m
+  composer/installers        v2.2.0    runtime
+  roots/wordpress            6.7.1     runtime
+  roots/wp-config            1.0.0     runtime
+  squizlabs/php_codesniffer  3.7.2     development
+  vlucas/phpdotenv           dev-main  runtime
+
+[1mNOT COVERED BY THIS REPORT[0m
+  - Activation: whether each plugin or theme is active is not known. Inactive code can still be
+    reachable.
+  - Versions come from each component's own file headers and are not verified.
+  - Renamed plugin folders: advisories are matched by folder name, so a plugin installed under
+    another folder name is not matched.
+  - No finding is not proof of security: custom code, premium plugins and recently disclosed issues
+    may be missing from the advisory data.

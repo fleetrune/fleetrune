@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Updates the SHA pins and their version comments in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The golang builder digest in Dockerfile and Dockerfile.advisories. Keep the
+  # Go version in sync with GO_VERSION in the workflows.
+  - package-ecosystem: docker
+    directories: ["/"]
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    commit-message:
+      prefix: "build(deps)"

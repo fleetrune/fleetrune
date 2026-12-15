@@ -1,0 +1,73 @@
+package advisory
+
+import (
+	"github.com/fleetrune/fleetrune/internal/model"
+)
+
+// UpdateTarget says that updating Component to Version clears every matched
+// finding that lists a fix: Version is the highest of their fixed versions
+// (PHP ordering) and lies outside the affected ranges of all of them. Only
+// confirmed targets are reported; informational notices are left out.
+type UpdateTarget struct {
+	Component model.ComponentRef
+	Version   string
+}
+
+// maxKeptRanges bounds the affected ranges kept to confirm update targets.
+// A real neglected site needs a few thousand; past the bound no target is
+// confirmed and reports say "at least".
+const maxKeptRanges = 100000
+
+// fixedRanges collects, per component entry, what confirming a target needs.
+type fixedRanges struct {
+	ref    model.ComponentRef
+	max    string
+	ranges [][]model.AffectedRange
+}
+
+// keepForUpdate remembers the ranges of a matched record with a fix.
+func (m *matcher) keepForUpdate(ref model.ComponentRef, fixed string, ranges []model.AffectedRange) {
+	if !m.wantUpdates || m.keptRanges > maxKeptRanges {
+		return
+	}
+	m.keptRanges += len(ranges)
+	if m.keptRanges > maxKeptRanges {
+		m.updates = nil
+		return
+	}
+	if m.updates == nil {
+		m.updates = map[refKey]*fixedRanges{}
+	}
+	k := keyOf(ref)
+	u := m.updates[k]
+	if u == nil {
+		u = &fixedRanges{ref: ref, max: fixed}
+		m.updates[k] = u
+	}
+	u.max = HigherVersion(u.max, fixed)
+	u.ranges = append(u.ranges, ranges)
+}
+
+// confirmedUpdates returns the targets outside all kept ranges, unordered.
+func (m *matcher) confirmedUpdates() []UpdateTarget {
+	var out []UpdateTarget
+next:
+	for _, u := range m.updates {
+		for _, rs := range u.ranges {
+			if affected, ok := inRanges(u.max, rs); affected || !ok {
+				continue next
+			}
+		}
+		out = append(out, UpdateTarget{Component: u.ref, Version: u.max})
+	}
+	return out
+}
+
+// HigherVersion returns the higher of two versions by PHP ordering, a when
+// they are equal or cannot be compared.
+func HigherVersion(a, b string) string {
+	if c, ok := CompareVersions(b, a); ok && c > 0 {
+		return b
+	}
+	return a
+}

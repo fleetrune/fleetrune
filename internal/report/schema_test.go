@@ -1,0 +1,501 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
+
+type node = map[string]any
+
+func loadSchema(t testing.TB) node {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "schemas", "inventory-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s node
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// resolve follows a local $ref.
+func resolve(root, n node) node {
+	for {
+		ref, ok := n["$ref"].(string)
+		if !ok {
+			return n
+		}
+		cur := any(root)
+		for _, p := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+			cur = cur.(node)[p]
+		}
+		n = cur.(node)
+	}
+}
+
+func typesOf(n node) []string {
+	switch v := n["type"].(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var out []string
+		for _, x := range v {
+			out = append(out, x.(string))
+		}
+		return out
+	}
+	return nil
+}
+
+// split returns the non-null branch of a nullable schema and whether null is
+// accepted.
+func split(root, n node) (node, bool) {
+	n = resolve(root, n)
+	if alts, ok := n["anyOf"].([]any); ok {
+		var inner node
+		nullOK := false
+		for _, a := range alts {
+			an := resolve(root, a.(node))
+			if slices.Equal(typesOf(an), []string{"null"}) {
+				nullOK = true
+			} else {
+				inner = an
+			}
+		}
+		return inner, nullOK
+	}
+	return n, slices.Contains(typesOf(n), "null")
+}
+
+func at(root node, path string) node {
+	n := root
+	for _, p := range strings.Split(path, "/") {
+		n = resolve(root, n)
+		n = n[p].(node)
+	}
+	inner, _ := split(root, n)
+	return inner
+}
+
+func TestSchemaMatchesModelStructure(t *testing.T) {
+	root := loadSchema(t)
+	if root["$schema"] != "https://json-schema.org/draft/2020-12/schema" || root["$id"] != "https://fleetrune.com/schemas/inventory-v1.json" {
+		t.Errorf("wrong $schema or $id")
+	}
+	var walk func(t reflect.Type, n node, path string)
+	walk = func(rt reflect.Type, n node, path string) {
+		switch rt.Kind() {
+		case reflect.Struct:
+			if !slices.Contains(typesOf(n), "object") || n["additionalProperties"] != false {
+				t.Errorf("%s: want object with additionalProperties false", path)
+				return
+			}
+			props, _ := n["properties"].(node)
+			var req []string
+			for _, r := range n["required"].([]any) {
+				req = append(req, r.(string))
+			}
+			names := fieldOrder(rt)
+			if !slices.Equal(req, names) {
+				t.Errorf("%s: required = %v, model fields = %v", path, req, names)
+			}
+			var keys []string
+			for k := range props {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			sorted := slices.Clone(names)
+			sort.Strings(sorted)
+			if !slices.Equal(keys, sorted) {
+				t.Errorf("%s: properties = %v, model fields = %v", path, keys, sorted)
+			}
+			for i := 0; i < rt.NumField(); i++ {
+				f := rt.Field(i)
+				name := jsonName(f)
+				fn, ok := props[name].(node)
+				if !ok {
+					continue
+				}
+				fp := joinPath(path, name)
+				inner, nullOK := split(root, fn)
+				ft := f.Type
+				// checks and advisories.undetermined are slices that are
+				// always present ([] when empty); every other slice and
+				// pointer is nullable.
+				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
+					fp != "checks" && fp != "advisories.undetermined" && fp != "checks[].skipped"
+				if nullOK != wantNull {
+					t.Errorf("%s: schema nullable=%v, model nullable=%v", fp, nullOK, wantNull)
+				}
+				if ft.Kind() == reflect.Pointer {
+					ft = ft.Elem()
+				}
+				if fp == "plugins[].active" || fp == "themes[].active" {
+					if !slices.Equal(typesOf(fn), []string{"null"}) {
+						t.Errorf("%s: must be type null in schema 1.0", fp)
+					}
+					continue
+				}
+				walk(ft, inner, fp)
+			}
+		case reflect.Slice:
+			if !slices.Contains(typesOf(n), "array") {
+				t.Errorf("%s: want array", path)
+				return
+			}
+			if pre, ok := n["prefixItems"].([]any); ok {
+				if n["items"] != false {
+					t.Errorf("%s: want items false after prefixItems", path)
+				}
+				for _, p := range pre {
+					walk(rt.Elem(), resolve(root, p.(node)), path+"[]")
+				}
+				return
+			}
+			walk(rt.Elem(), resolve(root, n["items"].(node)), path+"[]")
+		case reflect.String:
+			if _, isConst := n["const"]; !isConst && !slices.Contains(typesOf(n), "string") {
+				t.Errorf("%s: want string", path)
+			}
+		case reflect.Int:
+			if !slices.Contains(typesOf(n), "integer") {
+				t.Errorf("%s: want integer", path)
+			}
+		case reflect.Float64:
+			if !slices.Contains(typesOf(n), "number") {
+				t.Errorf("%s: want number", path)
+			}
+		case reflect.Bool:
+			if !slices.Contains(typesOf(n), "boolean") {
+				t.Errorf("%s: want boolean", path)
+			}
+		default:
+			t.Errorf("%s: unhandled kind %s", path, rt.Kind())
+		}
+	}
+	walk(reflect.TypeFor[model.Inventory](), root, "")
+}
+
+func enumOf(n node) []string {
+	var out []string
+	for _, v := range n["enum"].([]any) {
+		if v != nil {
+			out = append(out, v.(string))
+		}
+	}
+	return out
+}
+
+func TestSchemaEnumsMatchModel(t *testing.T) {
+	root := loadSchema(t)
+	blocks := modelConstBlocks(t)
+	for path, block := range map[string]string{
+		"properties/status":                            "StatusComplete",
+		"$defs/wordpress/properties/layout":            "LayoutStandard",
+		"$defs/check/properties/id":                    "CheckCore",
+		"$defs/check/properties/status":                "CheckOK",
+		"$defs/check/properties/reason":                "ReasonNotEnabled",
+		"$defs/plugin/properties/kind":                 "PluginStandard",
+		"$defs/plugin/properties/origin_hint":          "OriginUnknown",
+		"$defs/composerPackage/properties/group":       "ComposerRuntime",
+		"$defs/componentRef/properties/component_type": "ComponentCore",
+		"$defs/finding/properties/component_type":      "ComponentCore",
+		"$defs/finding/properties/severity":            "SeverityUnknown",
+		"$defs/finding/properties/confidence":          "ConfidenceSlugAndVersion",
+	} {
+		got := enumOf(at(root, path))
+		if !slices.Equal(got, blocks[block]) {
+			t.Errorf("%s: schema enum %v, model %s block %v", path, got, block, blocks[block])
+		}
+	}
+	if at(root, "properties/schema_version")["const"] != model.SchemaVersion {
+		t.Errorf("schema_version const differs from model.SchemaVersion")
+	}
+}
+
+func num(n node, k string) int {
+	v, ok := n[k].(json.Number)
+	if !ok {
+		return -1
+	}
+	i, _ := v.Int64()
+	return int(i)
+}
+
+func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
+	root := loadSchema(t)
+	for path, want := range map[string]string{
+		"$defs/identifier":                           patternIdentifier,
+		"$defs/path":                                 patternPath,
+		"$defs/version":                              patternVersion,
+		"$defs/timestamp":                            patternTimestamp,
+		"properties/scanner_version":                 patternScannerVersion,
+		"$defs/wordpress/properties/version":         patternVersion,
+		"$defs/plugin/properties/version":            patternVersion,
+		"$defs/plugin/properties/requires_php":       patternVersion,
+		"$defs/plugin/properties/requires_wordpress": patternVersion,
+		"$defs/theme/properties/version":             patternVersion,
+		"$defs/theme/properties/parent":              patternPath,
+		"$defs/theme/properties/requires_php":        patternVersion,
+		"$defs/theme/properties/requires_wordpress":  patternVersion,
+		"$defs/composerPackage/properties/name":      patternComposerName,
+		"$defs/composerPackage/properties/version":   patternComposerVersion,
+		"$defs/componentRef/properties/entry_id":     patternPath,
+		"$defs/finding/properties/entry_id":          patternPath,
+		"$defs/finding/properties/advisory_id":       patternAdvisoryID,
+		"$defs/finding/properties/cve":               patternCVE,
+		"$defs/finding/properties/fixed_version":     patternVersion,
+		"$defs/finding/properties/reference":         patternReference,
+	} {
+		if got := at(root, path)["pattern"]; got != want {
+			t.Errorf("%s: schema pattern %q, code %q", path, got, want)
+		}
+	}
+	for path, want := range map[string]int{
+		"$defs/identifier/maxLength":                         policy.MaxIdentifierLen,
+		"$defs/path/maxLength":                               policy.MaxIdentifierLen,
+		"$defs/version/maxLength":                            policy.MaxVersionLen,
+		"properties/scanner_version/maxLength":               policy.MaxVersionLen,
+		"properties/label/maxLength":                         policy.MaxLabelLen,
+		"$defs/plugin/properties/version/maxLength":          policy.MaxVersionLen,
+		"$defs/theme/properties/parent/maxLength":            policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/name/maxLength":    policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/version/maxLength": policy.MaxVersionLen,
+		"$defs/finding/properties/title/maxLength":           policy.MaxTitleLen,
+		"$defs/finding/properties/advisory_id/maxLength":     maxAdvisoryIDLen,
+		"$defs/finding/properties/cve/maxLength":             maxCVELen,
+		"$defs/finding/properties/reference/maxLength":       maxReferenceLen,
+		"$defs/finding/properties/cvss/maximum":              10,
+		"$defs/advisories/properties/attribution/maxLength":  maxAttributionLen,
+		"$defs/advisories/properties/records/maximum":        policy.MaxAdvisoryRecords,
+		"$defs/advisories/properties/undetermined/maxItems":  maxUndetermined,
+		"properties/plugins/maxItems":                        policy.MaxComponents,
+		"properties/themes/maxItems":                         policy.MaxComponents,
+		"properties/composer/maxItems":                       policy.MaxComponents,
+		"properties/findings/maxItems":                       policy.MaxFindings,
+		"properties/checks/maxItems":                         numChecks,
+		"properties/checks/minItems":                         numChecks,
+		"$defs/check/properties/skipped/maxItems":            len(model.SkippedReasons),
+	} {
+		i := strings.LastIndex(path, "/")
+		if got := num(at(root, path[:i]), path[i+1:]); got != want {
+			t.Errorf("%s = %d, code %d", path, got, want)
+		}
+	}
+}
+
+// ecmaToRE2 converts the \uXXXX escapes of a schema pattern to RE2 syntax.
+func ecmaToRE2(p string) string {
+	return regexp.MustCompile(`\\u([0-9a-fA-F]{4})`).ReplaceAllString(p, `\x{$1}`)
+}
+
+func TestSchemaLabelPatternMatchesCode(t *testing.T) {
+	root := loadSchema(t)
+	re := regexp.MustCompile(ecmaToRE2(at(root, "properties/label")["pattern"].(string)))
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if r >= 0xd800 && r <= 0xdfff {
+			continue
+		}
+		s := "a" + string(r)
+		if re.MatchString(s) != validLabel(s) {
+			t.Fatalf("label rune %U: schema %v, code %v", r, re.MatchString(s), validLabel(s))
+		}
+	}
+}
+
+// schemaCheck is a small validator for the JSON Schema keywords the
+// inventory schema uses. It lets the tests prove that what the scanner emits
+// is accepted by the published schema, without a third-party dependency.
+func schemaCheck(root, n node, v any, path string) error {
+	if _, ok := n["$ref"]; ok && len(n) > 1 {
+		// Keywords next to $ref apply as well as the referenced schema.
+		rest := maps.Clone(n)
+		delete(rest, "$ref")
+		if err := schemaCheck(root, rest, v, path); err != nil {
+			return err
+		}
+	}
+	n = resolve(root, n)
+	if alts, ok := n["anyOf"].([]any); ok {
+		for _, a := range alts {
+			if schemaCheck(root, a.(node), v, path) == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s: no anyOf branch matches", path)
+	}
+	if c, ok := n["const"]; ok && c != v {
+		return fmt.Errorf("%s: const", path)
+	}
+	if e, ok := n["enum"].([]any); ok && !slices.Contains(e, v) {
+		return fmt.Errorf("%s: enum", path)
+	}
+	if ts := typesOf(n); ts != nil {
+		var got string
+		switch x := v.(type) {
+		case nil:
+			got = "null"
+		case string:
+			got = "string"
+		case bool:
+			got = "boolean"
+		case json.Number:
+			got = "number"
+			if _, err := x.Int64(); err == nil {
+				got = "integer"
+			}
+		case []any:
+			got = "array"
+		case node:
+			got = "object"
+		}
+		if !slices.Contains(ts, got) && !(got == "integer" && slices.Contains(ts, "number")) {
+			return fmt.Errorf("%s: type %s not in %v", path, got, ts)
+		}
+	}
+	switch x := v.(type) {
+	case json.Number:
+		f, _ := x.Float64()
+		if mn, ok := n["minimum"].(json.Number); ok {
+			if m, _ := mn.Float64(); f < m {
+				return fmt.Errorf("%s: minimum", path)
+			}
+		}
+		if mx, ok := n["maximum"].(json.Number); ok {
+			if m, _ := mx.Float64(); f > m {
+				return fmt.Errorf("%s: maximum", path)
+			}
+		}
+	case []any:
+		if m := num(n, "maxItems"); m >= 0 && len(x) > m {
+			return fmt.Errorf("%s: maxItems", path)
+		}
+		if m := num(n, "minItems"); m >= 0 && len(x) < m {
+			return fmt.Errorf("%s: minItems", path)
+		}
+		if pre, ok := n["prefixItems"].([]any); ok {
+			for i := 0; i < len(pre) && i < len(x); i++ {
+				if err := schemaCheck(root, pre[i].(node), x[i], fmt.Sprintf("%s[%d]", path, i)); err != nil {
+					return err
+				}
+			}
+		}
+		if items, ok := n["items"].(node); ok {
+			// As in draft 2020-12, items covers only what follows prefixItems.
+			pre, _ := n["prefixItems"].([]any)
+			for i := len(pre); i < len(x); i++ {
+				if err := schemaCheck(root, items, x[i], fmt.Sprintf("%s[%d]", path, i)); err != nil {
+					return err
+				}
+			}
+		}
+	case node:
+		props, _ := n["properties"].(node)
+		if n["additionalProperties"] == false {
+			for k := range x {
+				if _, ok := props[k]; !ok {
+					return fmt.Errorf("%s: additional property", path)
+				}
+			}
+		}
+		if req, ok := n["required"].([]any); ok {
+			for _, r := range req {
+				if _, ok := x[r.(string)]; !ok {
+					return fmt.Errorf("%s: missing %s", path, r)
+				}
+			}
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if pn, ok := props[k].(node); ok {
+				if err := schemaCheck(root, pn, x[k], joinPath(path, k)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if s, ok := v.(string); ok {
+		l := utf8.RuneCountInString(s)
+		if m := num(n, "minLength"); m >= 0 && l < m {
+			return fmt.Errorf("%s: minLength", path)
+		}
+		if m := num(n, "maxLength"); m >= 0 && l > m {
+			return fmt.Errorf("%s: maxLength", path)
+		}
+		if p, ok := n["pattern"].(string); ok && !regexp.MustCompile(ecmaToRE2(p)).MatchString(s) {
+			return fmt.Errorf("%s: pattern", path)
+		}
+	}
+	return nil
+}
+
+func schemaValidate(t testing.TB, root node, doc []byte) error {
+	t.Helper()
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(doc))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		t.Fatal(err)
+	}
+	return schemaCheck(root, root, v, "")
+}
+
+func TestGoldenJSONValidatesAgainstSchema(t *testing.T) {
+	root := loadSchema(t)
+	for _, c := range cases {
+		if err := schemaValidate(t, root, render(t, c.inv(), FormatJSON, Options{})); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// TestSchemaRejectsWhatValidateRejects marshals each invalid mutation from
+// TestValidate (bypassing Validate) and checks that the schema rejects it
+// too, except for the documented code-only rules.
+func TestSchemaRejectsWhatValidateRejects(t *testing.T) {
+	root := loadSchema(t)
+	codeOnly := map[string]bool{
+		"collected_at calendar": true, "status inconsistent": true,
+		"too many components": true, "findings without advisories": true, "advisories without findings": true,
+		"undetermined core slug": true, "undetermined theme entry": true, "check duplicate": true,
+		"check stale non-advisory": true, "check ok with reason": true, "check partial without reason": true,
+		"label invalid utf8": true, "attribution utf8": true,
+		"check skipped duplicate": true, "finding orphan": true, "finding version mismatch": true, "undetermined orphan": true,
+	}
+	for _, tc := range validateCases() {
+		if codeOnly[tc.name] {
+			continue
+		}
+		inv := completeWithFindings()
+		tc.m(inv)
+		b, err := json.Marshal(inv)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if schemaValidate(t, root, b) == nil {
+			t.Errorf("%s: schema accepts what Validate rejects", tc.name)
+		}
+	}
+}

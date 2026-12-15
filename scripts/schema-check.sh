@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Validate real FleetRune output against schemas/*.json with an independent
+# JSON Schema implementation (Python's jsonschema), not FleetRune's own code.
+#
+# Checked: the scan JSON of every fixture site in testdata/sites (without and
+# with the sample advisory dataset, and with --include-composer), the files
+# scan-all writes, the saved inventories in testdata/inventories, the sample
+# dataset, and a dataset written by `fleetrune-advisories convert`.
+# The fleet views have no published schema and are skipped.
+# Negative controls: changed documents must be rejected.
+#
+# Needs: go, python3 (3.11 or newer, with venv), and network access to
+# pypi.org the first time. The packages are wheels pinned by SHA-256 in
+# scripts/schema-check-requirements.txt, installed into
+# bin/schema-check-venv and nowhere else.
+#
+# Usage: scripts/schema-check.sh      (or: make schema-check)
+# Exit 0: everything valid. 1: a document or a control failed. 2: setup.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+GO=${GO:-go}
+PYTHON=${PYTHON:-python3}
+REQ=scripts/schema-check-requirements.txt
+VENV=bin/schema-check-venv
+
+"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null || {
+	echo "schema-check: needs Python 3.11 or newer (set PYTHON=...)" >&2
+	exit 2
+}
+
+# (Re)create the venv when the pins or the Python version changed.
+stamp="$("$PYTHON" -c 'import sys; print(sys.version)') $(cat "$REQ")"
+if [[ ! -f "$VENV/stamp" || "$(cat "$VENV/stamp")" != "$stamp" ]]; then
+	rm -rf "$VENV"
+	mkdir -p bin
+	"$PYTHON" -m venv "$VENV" || exit 2
+	"$VENV/bin/python" -m pip install --quiet --disable-pip-version-check \
+		--require-hashes --only-binary :all: -r "$REQ" || exit 2
+	printf '%s\n' "$stamp" >"$VENV/stamp"
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# scan-all refuses an output directory that others could rename, so keep it
+# inside the mode 0700 directory mktemp made.
+mkdir "$work/docs" "$work/data"
+CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
+CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
+ds=testdata/advisories/sample-advisories.json
+
+# scan NAME EXPECTED-CODES ARGS...
+scan() {
+	local name=$1 want=$2 code=0
+	shift 2
+	"$work/fleetrune" scan "$@" --format=json >"$work/docs/$name.json" 2>"$work/err" || code=$?
+	case ",$want," in
+	*",$code,"*) ;;
+	*)
+		echo "schema-check: scan $name: exit $code, expected $want" >&2
+		cat "$work/err" >&2
+		exit 1
+		;;
+	esac
+}
+
+for dir in testdata/sites/*/; do
+	site=$(basename "$dir")
+	[[ "$site" != expected ]] || continue
+	flags=()
+	case "$site" in
+	ambiguous) flags=(--core-dir=.) ;;
+	subdir) flags=(--core-dir=wp --content-dir=content) ;;
+	not-wordpress)
+		echo "skip  scan of $site: not WordPress, so there is no JSON output (exit 3)"
+		continue
+		;;
+	esac
+	scan "$site" 0,1 "$dir" ${flags[@]+"${flags[@]}"}
+	scan "$site-advisories" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --advisories="$ds" --max-advisory-age=3650d
+	scan "$site-composer" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --include-composer --label="Schema check: $site"
+done
+
+code=0
+"$work/fleetrune" scan-all --out="$work/all" --advisories="$ds" --max-advisory-age=3650d \
+	testdata/sites/standard testdata/sites/bedrock >/dev/null 2>"$work/err" || code=$?
+if ((code > 1)); then
+	echo "schema-check: scan-all: exit $code" >&2
+	cat "$work/err" >&2
+	exit 1
+fi
+for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; done
+for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
+cp "$ds" "$work/data/sample-advisories.json"
+"$work/fleetrune-advisories" convert --source=wordfence \
+	--in=testdata/advisories/wordfence-sample-feed.json --out="$work/data/converted.json" >/dev/null
+echo "skip  fleet views (summary, findings, components, find, diff): no published schema"
+
+"$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" <<'PY'
+import copy, json, pathlib, sys
+from importlib.metadata import version
+from jsonschema import Draft202012Validator, FormatChecker
+
+checker = FormatChecker()
+if "date-time" not in checker.checkers:
+    sys.exit("schema-check: the date-time format is not being checked")
+print("validator: jsonschema", version("jsonschema"), "draft 2020-12, formats checked")
+bad = docs = 0
+
+def load(p):
+    return json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
+
+def errors(v, doc):
+    return sorted(v.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+
+def control(v, name, doc, change):
+    global bad
+    doc = copy.deepcopy(doc)
+    change(doc)
+    if errors(v, doc):
+        print(f"ok    control: {name} is rejected")
+    else:
+        bad += 1
+        print(f"FAIL  control: {name} was accepted")
+
+validators = {}
+for schema_path, directory in (sys.argv[1:3], sys.argv[3:5]):
+    schema = load(schema_path)
+    Draft202012Validator.check_schema(schema)
+    v = validators[schema_path] = Draft202012Validator(schema, format_checker=checker)
+    for p in sorted(pathlib.Path(directory).glob("*.json")):
+        docs += 1
+        errs = errors(v, load(p))
+        print(f"{'FAIL ' if errs else 'ok   '} {pathlib.Path(schema_path).name}: {p.name}")
+        for e in errs[:5]:
+            print(f"      {e.json_path}: {e.message[:200]}")
+        bad += bool(errs)
+
+inv, adv = validators[sys.argv[1]], validators[sys.argv[3]]
+doc = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
+if not doc["findings"]:
+    sys.exit("schema-check: the control document has no findings")
+control(inv, "inventory with an unknown field", doc, lambda d: d.update(extra=1))
+control(inv, "inventory with a bad timestamp", doc, lambda d: d.update(collected_at="2026-13-45T99:00:00Z"))
+control(inv, "finding without fixed_version_branch_dependent", doc,
+        lambda d: d["findings"][0].pop("fixed_version_branch_dependent"))
+control(inv, "unknown reason code", doc, lambda d: d["checks"][0].update(reason="made_up"))
+ds = load(pathlib.Path(sys.argv[4]) / "sample-advisories.json")
+control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].update(severity="huge"))
+control(adv, "dataset record without affected ranges", ds, lambda d: d["records"][0].update(affected=[]))
+
+print(f"schema-check: {docs} documents checked, {bad} failure(s)")
+sys.exit(1 if bad else 0)
+PY

@@ -1,0 +1,174 @@
+package scanner
+
+import (
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/fsread"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
+
+// PlanInfo describes what a scan with the given options would do. Plan
+// builds it from the options and the fixed policy alone: it opens nothing,
+// and it is an explanation, not a promise that detection will succeed.
+type PlanInfo struct {
+	Root       string       // as given
+	Detection  string       // how the layout is chosen, one sentence
+	Candidates []LayoutPlan // layouts that may be used, in detection order
+	Composer   *ReadRule    // nil when --include-composer is not given
+	Advisories string       // dataset path as given; "" when none
+	// AdvisoriesInsideRoot is a lexical (no I/O) warning that the dataset
+	// path looks like it is inside the scan directory; Run checks again by
+	// file identity (symlinks, letter case and bind mounts included) and
+	// refuses.
+	AdvisoriesInsideRoot bool
+	NeverRead            []string
+	Limits               []string
+}
+
+// LayoutPlan is one layout candidate with the exact paths it reads.
+type LayoutPlan struct {
+	Layout     string // standard, bedrock or custom
+	CoreDir    string // root-relative, "." for the root
+	ContentDir string
+	// Requires is the file whose presence (checked by type, not read)
+	// selects this layout.
+	Requires string
+	Reads    []ReadRule
+}
+
+// ReadRule is one path pattern a scan may open.
+type ReadRule struct {
+	Pattern  string // root-relative, '/'-separated; '*' is one path element
+	Action   string // "read" (first MaxBytes), "read whole" (refused above MaxBytes) or "list"
+	MaxBytes int64  // 0 for "list"
+	Check    string // check ID that uses it
+	Purpose  string
+}
+
+// Plan returns the scan plan for opts. It performs no filesystem access.
+func Plan(opts Options) PlanInfo {
+	p := PlanInfo{Root: opts.Root, Advisories: opts.AdvisoriesPath}
+	switch {
+	case opts.CoreDir != "":
+		content := opts.ContentDir
+		if content == "" {
+			content = defaultContent(opts.CoreDir)
+		}
+		p.Detection = "Layout: given with --core-dir. It must contain " + policy.CoreVersionFile + ", or the scan stops with exit code 3."
+		p.Candidates = []LayoutPlan{layoutPlan(model.LayoutCustom, opts.CoreDir, content)}
+	case opts.ContentDir != "":
+		p.Detection = "Layout: the core directory is detected as below (exactly one must exist); the content directory is the one given with --content-dir."
+		p.Candidates = []LayoutPlan{
+			layoutPlan(model.LayoutCustom, ".", opts.ContentDir),
+			layoutPlan(model.LayoutCustom, "web/wp", opts.ContentDir),
+		}
+	default:
+		p.Detection = "Layout detection: exactly one of the two candidates below must contain " + policy.CoreVersionFile +
+			" (its type is checked; it is read only once chosen). If both or neither do, the scan stops with exit code 3 and says which --core-dir to use."
+		p.Candidates = []LayoutPlan{
+			layoutPlan(model.LayoutStandard, ".", "wp-content"),
+			layoutPlan(model.LayoutBedrock, "web/wp", "web/app"),
+		}
+	}
+	if opts.IncludeComposer {
+		p.Composer = &ReadRule{Pattern: policy.ComposerLock, Action: "read whole", MaxBytes: policy.MaxComposerLockBytes,
+			Check: model.CheckComposer, Purpose: "package names, versions and groups from packages and packages-dev"}
+	}
+	if opts.AdvisoriesPath != "" {
+		if r, err := filepath.Abs(opts.Root); err == nil {
+			if d, err := filepath.Abs(opts.AdvisoriesPath); err == nil {
+				p.AdvisoriesInsideRoot = d == r || strings.HasPrefix(d, r+string(filepath.Separator))
+			}
+		}
+	}
+	p.NeverRead = NeverRead()
+	p.Limits = Limits()
+	return p
+}
+
+func defaultContent(core string) string {
+	if core == "web/wp" {
+		return "web/app"
+	}
+	return fsread.Join(core, "wp-content")
+}
+
+func layoutPlan(layout, core, content string) LayoutPlan {
+	j := fsread.Join
+	plugins := j(content, policy.PluginsDir)
+	mu := j(content, policy.MUPluginsDir)
+	themes := j(content, policy.ThemesDir)
+	return LayoutPlan{
+		Layout: layout, CoreDir: core, ContentDir: content,
+		Requires: j(core, policy.CoreVersionFile),
+		Reads: []ReadRule{
+			{j(core, policy.CoreVersionFile), "read", policy.MaxCoreVersionBytes, model.CheckCore, "core version (literal $wp_version)"},
+			{plugins, "list", 0, model.CheckPlugins, "plugin files and folders"},
+			{j(plugins, "*.php"), "read", policy.MaxHeaderBytes, model.CheckPlugins, "single-file plugin headers"},
+			{j(plugins, "*"), "list", 0, model.CheckPlugins, "files in each plugin folder"},
+			{j(plugins, "*", "*.php"), "read", policy.MaxHeaderBytes, model.CheckPlugins, "plugin headers"},
+			{mu, "list", 0, model.CheckPlugins, "must-use plugins"},
+			{j(mu, "*.php"), "read", policy.MaxHeaderBytes, model.CheckPlugins, "must-use plugin headers"},
+			{j(mu, "*"), "list", 0, model.CheckPlugins, "files in each must-use subfolder (Bedrock-style loaders)"},
+			{j(mu, "*", "*.php"), "read", policy.MaxHeaderBytes, model.CheckPlugins, "must-use subfolder plugin headers"},
+			{themes, "list", 0, model.CheckThemes, "theme folders"},
+			{j(themes, "*", policy.ThemeStylesheet), "read", policy.MaxHeaderBytes, model.CheckThemes, "theme headers"},
+			{j(themes, "*", "*", policy.ThemeStylesheet), "read", policy.MaxHeaderBytes, model.CheckThemes, "only where */style.css is missing"},
+		},
+	}
+}
+
+// NeverRead lists what no check opens, in plain words.
+func NeverRead() []string {
+	return []string{
+		"wp-config.php, .env, auth.json and any other configuration or credentials file",
+		"the database, uploads (wp-content/uploads), logs and caches",
+		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
+		"PHP files other than the plugin entry candidates above, and anything deeper than shown",
+		"anything outside the scan directory, except the --advisories dataset file",
+		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
+	}
+}
+
+// Limits lists the fixed limits, which no flag or environment variable can raise.
+func Limits() []string {
+	return []string{
+		"plugin and theme headers: first " + kib(policy.MaxHeaderBytes) + " of each file",
+		"wp-includes/version.php: first " + kib(policy.MaxCoreVersionBytes),
+		"composer.lock: " + mib(policy.MaxComposerLockBytes) + " (larger files are refused, not truncated)",
+		"directory entries listed per scan: " + itoa(policy.MaxDirEntries),
+		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
+		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),
+		"JSON output: " + mib(policy.MaxOutputBytes),
+		"advisory matching: " + itoa(policy.MaxMatchComparisons) + " version comparisons, within the scan deadline",
+		"scan deadline: " + policy.ScanDeadline.Round(time.Second).String(),
+	}
+}
+
+func kib(n int64) string { return itoa(int(n>>10)) + " KiB" }
+func mib(n int64) string { return itoa(int(n>>20)) + " MiB" }
+
+func itoa(n int) string {
+	s := ""
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	for i := 0; ; i++ {
+		if i > 0 && i%3 == 0 {
+			s = "," + s
+		}
+		s = string(rune('0'+n%10)) + s
+		n /= 10
+		if n == 0 {
+			break
+		}
+	}
+	if neg {
+		s = "-" + s
+	}
+	return s
+}

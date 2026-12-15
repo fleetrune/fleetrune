@@ -1,0 +1,7 @@
+[1mFIND: plugin legacy-* >=1.0[0m
+  1 match on 1 site.
+
+  [1mSITE[0m    [1mCOMPONENT[0m              [1mVERSION[0m  [1mFINDINGS[0m     [1mNOTE[0m
+  clinic  plugin legacy-booking  [2munknown[0m  not checked  [33mversion unknown: check by hand[0m
+
+  [2mVersion filters use simple numeric ordering for display, not the advisory matcher.[0m

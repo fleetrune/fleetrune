@@ -1,0 +1,16 @@
+[1mCOMPONENTS[0m
+  12 distinct plugins and themes on 6 sites; 4 with version drift.
+
+  [1mCOMPONENT[0m                  [1mSITES[0m  [1mVERSIONS (SITES)[0m
+  plugin akismet                 6  [33m5.3 (5), 5.2 (1)[0m
+  plugin woocommerce             4  [33m8.2.1 (2), 8.2.0 (1), 7.9.0 (1)[0m
+  plugin contact-form-7          3  [33m5.3.2 (1), 5.3.1 (2)[0m
+  theme storefront               3  [33m4.1.1 (1), 4.1.0 (1), 4.0.0 (1)[0m
+  plugin elementor               2  3.6.0 (2)
+  plugin bedrock-autoloader      1  1.0.4 (1)
+  plugin gravityforms            1  2.7.3 (1)
+  plugin legacy-booking          1  unknown (1)
+  plugin wordpress-seo           1  21.5 (1)
+  theme astra                    1  4.1.0 (1)
+  theme astra-child              1  1.0.0 (1)
+  theme hello-elementor          1  2.8.1 (1)

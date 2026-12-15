@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-10T15:30:00Z",
+  "label": null,
+  "status": "complete",
+  "wordpress": {
+    "layout": "standard",
+    "version": "6.4.3"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "kind": "standard",
+      "version": "7.9.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "storefront",
+      "version": "4.0.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": null,
+  "advisories": null,
+  "findings": null,
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "skipped",
+      "reason": "not_enabled",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "skipped",
+      "reason": "no_dataset",
+      "skipped": []
+    }
+  ]
+}

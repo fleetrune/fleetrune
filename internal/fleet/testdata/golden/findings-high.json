@@ -1,0 +1,96 @@
+{
+  "min_severity": "high",
+  "findings": [
+    {
+      "site": "acme-shop",
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "installed_version": "5.3.1",
+      "advisory_id": "wf-cf7-0001",
+      "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
+      "cve": "CVE-2020-35489",
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": "5.3.2",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-cf7-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "site": "clinic",
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "installed_version": "5.3.1",
+      "advisory_id": "wf-cf7-0001",
+      "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
+      "cve": "CVE-2020-35489",
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": "5.3.2",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-cf7-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "site": "Bäckerei Müller",
+      "component_type": "plugin",
+      "slug": "elementor",
+      "entry_id": "elementor/elementor.php",
+      "installed_version": "3.6.0",
+      "advisory_id": "wf-elem-0001",
+      "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
+      "cve": "CVE-2022-1329",
+      "severity": "high",
+      "cvss": null,
+      "fixed_version": "3.6.3",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-elem-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "site": "events",
+      "component_type": "plugin",
+      "slug": "elementor",
+      "entry_id": "elementor/elementor.php",
+      "installed_version": "3.6.0",
+      "advisory_id": "wf-elem-0001",
+      "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
+      "cve": "CVE-2022-1329",
+      "severity": "high",
+      "cvss": null,
+      "fixed_version": "3.6.3",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-elem-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "site": "acme-shop",
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0001",
+      "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
+      "cve": "CVE-2023-52222",
+      "severity": "high",
+      "cvss": null,
+      "fixed_version": "8.2.1",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0001",
+      "confidence": "slug_and_version"
+    }
+  ],
+  "not_checked": [
+    "dental"
+  ],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "sites": [],
+  "totals": {
+    "sites": 0,
+    "partial": 0,
+    "no_dataset": 0,
+    "sites_with_findings": 0,
+    "plugins": 0,
+    "themes": 0,
+    "findings": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "unknown": 0
+    },
+    "findings_without_fix": 0
+  },
+  "top_components": [],
+  "core_versions": [],
+  "attribution": []
+}

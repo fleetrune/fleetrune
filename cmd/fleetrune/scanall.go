@@ -1,0 +1,401 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/outdir"
+	"github.com/fleetrune/fleetrune/internal/pathid"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/safeopen"
+	"github.com/fleetrune/fleetrune/internal/scanner"
+)
+
+// siteArg is one site of a scan-all run.
+type siteArg struct {
+	label string // as given, or "" for the default
+	dir   string
+	where string // "argument 2" or "line 7", for messages
+}
+
+// scanAllRequest is a validated scan-all command line.
+type scanAllRequest struct {
+	out      string
+	sites    []siteArg
+	failOn   string
+	opts     scanner.Options // shared options; Root and Label are set per site
+	composer bool
+	dryRun   bool
+}
+
+func parseScanAll(args []string) (scanAllRequest, bool, error) {
+	var req scanAllRequest
+	fs := newFlags("scan-all")
+	out := fs.String("out", "", "")
+	advisories := fs.String("advisories", "", "")
+	failOn := fs.String("fail-on", "", "")
+	maxAge := fs.String("max-advisory-age", "7d", "")
+	sitesFile := fs.String("sites-file", "", "")
+	composer := fs.Bool("include-composer", false, "")
+	dryRun := fs.Bool("dry-run", false, "")
+	fs.Bool("offline", false, "")
+	fs.Bool("no-color", false, "") // accepted for symmetry with scan; scan-all output is never coloured
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return req, true, nil
+		}
+		return req, false, errors.New(flagError(err))
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+		if set[name] && strings.TrimSpace(v) == "" {
+			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
+		}
+	}
+	if *out == "" {
+		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
+	}
+	if *failOn != "" {
+		switch *failOn {
+		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+		default:
+			return req, false, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
+		}
+		if *advisories == "" {
+			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
+		}
+	}
+	age, err := parseAge(*maxAge)
+	if err != nil {
+		return req, false, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
+	}
+	for i, p := range pos {
+		if p == "" {
+			return req, false, fmt.Errorf("argument %d: the site directory must not be empty", i+1)
+		}
+		req.sites = append(req.sites, siteArg{dir: p, where: fmt.Sprintf("argument %d", i+1)})
+	}
+	if *sitesFile != "" {
+		more, err := readSitesFile(*sitesFile)
+		if err != nil {
+			return req, false, err
+		}
+		req.sites = append(req.sites, more...)
+	}
+	if len(req.sites) == 0 {
+		return req, false, errors.New("scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites")
+	}
+	if len(req.sites) > policy.MaxSitesFileLines {
+		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
+	}
+	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	return req, false, nil
+}
+
+// readSitesFile reads "label<TAB>dir", "label dir" or "dir" lines. With a
+// tab, the label may contain spaces; without one, the first space ends the
+// label, so a directory with spaces needs a label and a tab. Blank lines
+// and lines starting with '#' are ignored. Bounded by policy.MaxSitesFileBytes
+// and policy.MaxSitesFileLines; errors name a line number, never content.
+func readSitesFile(path string) ([]siteArg, error) {
+	f, _, err := safeopen.Open(path, policy.MaxSitesFileBytes)
+	if err != nil {
+		switch {
+		case errors.Is(err, safeopen.ErrTooLarge):
+			return nil, fmt.Errorf("--sites-file is larger than %d MiB", policy.MaxSitesFileBytes>>20)
+		case errors.Is(err, safeopen.ErrNotExist):
+			return nil, errors.New("--sites-file not found")
+		case errors.Is(err, safeopen.ErrNotRegular):
+			return nil, errors.New("--sites-file is not a regular file")
+		}
+		return nil, errors.New("--sites-file could not be read")
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, policy.MaxSitesFileBytes+1))
+	if err != nil {
+		return nil, errors.New("--sites-file could not be read")
+	}
+	if len(data) > policy.MaxSitesFileBytes {
+		return nil, fmt.Errorf("--sites-file is larger than %d MiB", policy.MaxSitesFileBytes>>20)
+	}
+	var out []siteArg
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 0, 4096), policy.MaxSitesFileBytes+1)
+	n := 0
+	for sc.Scan() {
+		n++
+		if n > policy.MaxSitesFileLines {
+			return nil, fmt.Errorf("--sites-file has more than %s lines", report.FormatInt(policy.MaxSitesFileLines))
+		}
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		where := fmt.Sprintf("--sites-file line %d", n)
+		if !utf8.ValidString(line) || strings.ContainsFunc(line, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f }) {
+			return nil, fmt.Errorf("%s: invalid characters", where)
+		}
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		var label, dir string
+		if l, d, ok := strings.Cut(t, "\t"); ok {
+			label, dir = strings.TrimSpace(l), strings.TrimSpace(d)
+		} else if l, d, ok := strings.Cut(t, " "); ok {
+			label, dir = l, strings.TrimSpace(d)
+		} else {
+			dir = t
+		}
+		if dir == "" {
+			return nil, fmt.Errorf("%s: no directory after the label", where)
+		}
+		if label != "" && !scanner.ValidLabel(label) {
+			return nil, fmt.Errorf("%s: invalid label (at most %d characters, no control or invisible characters)", where, policy.MaxLabelLen)
+		}
+		out = append(out, siteArg{label: label, dir: dir, where: where})
+	}
+	if err := sc.Err(); err != nil {
+		return nil, errors.New("--sites-file could not be read")
+	}
+	return out, nil
+}
+
+// fileStem turns a label into the output file name stem: letters, digits,
+// '.', '_' and '-' kept, every other run replaced by one '-', no leading
+// '.' or '-', at most 100 characters; "site" when nothing is left.
+func fileStem(label string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range label {
+		ok := r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-')
+		switch {
+		case ok:
+			b.WriteRune(r)
+			dash = false
+		case !dash:
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	s := strings.TrimLeft(b.String(), ".-")
+	s = strings.TrimRight(s, ".-")
+	if len(s) > 100 {
+		s = strings.TrimRight(s[:100], ".-")
+	}
+	if s == "" {
+		return "site"
+	}
+	return s
+}
+
+// defaultLabel is the base name of a site directory. The home directory is
+// refused as a site, but a dry run still names it: not by its base name.
+func defaultLabel(dir string) string {
+	if pathid.IsHome(dir) {
+		return "home"
+	}
+	b := filepath.Base(filepath.Clean(dir))
+	if b == "." || b == string(filepath.Separator) || !scanner.ValidLabel(b) {
+		return fileStem(b)
+	}
+	return b
+}
+
+// outDirFailure reports why the --out directory was refused.
+func outDirFailure(e env, err error) int {
+	switch {
+	case errors.Is(err, outdir.ErrInsideRoot):
+		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
+			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/$(date +%F)\"")
+	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrParentMissing), errors.Is(err, outdir.ErrEmpty):
+		return usageErr(e, "--out: "+err.Error(), "scan-all")
+	case errors.Is(err, outdir.ErrNotOwned), errors.Is(err, outdir.ErrWritableByOthers), errors.Is(err, outdir.ErrAncestorUnsafe):
+		return fail(e, exitUsage, "--out: "+err.Error(),
+			"Other users on this computer could then change or replace the inventories.",
+			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/$(date +%F)\", or fix the permissions (chmod go-w).")
+	}
+	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
+}
+
+func cmdScanAll(args []string, e env) int {
+	req, help, err := parseScanAll(args)
+	if help {
+		return e.text(helpScanAll)
+	}
+	if err != nil {
+		return usageErr(e, err.Error(), "scan-all")
+	}
+	roots := make([]string, len(req.sites))
+	for i, s := range req.sites {
+		roots[i] = s.dir
+		if req.opts.AdvisoriesPath != "" {
+			if in, ok := pathid.Inside(req.opts.AdvisoriesPath, s.dir); ok && in {
+				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
+					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+			}
+		}
+	}
+	var dir *outdir.Dir
+	outExists := false
+	if req.dryRun {
+		// The same rules as a run, without creating or writing anything.
+		if outExists, err = outdir.Check(req.out, roots); err != nil {
+			return outDirFailure(e, err)
+		}
+	} else {
+		if dir, err = outdir.Open(req.out, roots); err != nil {
+			return outDirFailure(e, err)
+		}
+		defer dir.Close()
+	}
+
+	// Labels and file names, unique within the run.
+	usedStem := map[string]bool{}
+	usedLabel := map[string]bool{}
+	type job struct {
+		siteArg
+		label, file string
+	}
+	jobs := make([]job, len(req.sites))
+	for i, s := range req.sites {
+		label := s.label
+		if label == "" {
+			label = defaultLabel(s.dir)
+		}
+		stem := fileStem(label)
+		base := stem
+		for n := 2; usedStem[strings.ToLower(stem)]; n++ {
+			stem = fmt.Sprintf("%s-%d", base, n)
+		}
+		usedStem[strings.ToLower(stem)] = true
+		if s.label == "" && stem != base {
+			label = stem // a defaulted label follows its file name
+		} else if usedLabel[label] {
+			warn(e, siteSubject(label, ""), s.where+": the label is used by an earlier site too; its file is "+stem+".json")
+		}
+		usedLabel[label] = true
+		jobs[i] = job{siteArg: s, label: label, file: stem + ".json"}
+	}
+
+	if req.dryRun {
+		plans := make([]planJob, len(jobs))
+		for i, j := range jobs {
+			opts := req.opts
+			opts.Root, opts.Label = j.dir, j.label
+			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts)}
+		}
+		return e.write([]byte(planAllText(termWidth(e.getenv), req.out, outExists, plans)))
+	}
+
+	code := exitOK
+	worse := func(c int) {
+		rank := map[int]int{exitOK: 0, exitPartial: 1, exitFatal: 2, exitThreshold: 3}
+		if rank[c] > rank[code] {
+			code = c
+		}
+	}
+	var sites []fleet.Site
+	// Status lines are written as each site finishes, so a long run shows
+	// progress; a failed stdout write ends the run (exit code 4).
+	say := func(format string, args ...any) bool {
+		return e.write([]byte(fmt.Sprintf(format, args...))) == exitOK
+	}
+	for _, j := range jobs {
+		subject := siteSubject(j.label, j.dir)
+		opts := req.opts
+		opts.Root, opts.Label = j.dir, j.label
+		opts.Now = e.now()
+		inv, err := scanner.Run(opts)
+		if err != nil {
+			var se *scanner.Error
+			if errors.As(err, &se) && se.Kind == scanner.KindDataset {
+				// The same dataset would fail every site: stop here.
+				scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, "")
+				if len(sites) > 0 {
+					fmt.Fprintf(e.stderr, "fleetrune: %s written before the dataset error are still in the output directory\n",
+						plural(len(sites), "inventory", "inventories"))
+				}
+				return exitUsage
+			}
+			scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, subject)
+			worse(exitFatal)
+			if !say("%s: not scanned (see the error above)\n", subject) {
+				return exitFatal
+			}
+			continue
+		}
+		data, rc := renderScan(e, inv, report.FormatJSON, report.Options{})
+		if rc != exitOK {
+			worse(exitFatal)
+			if !say("%s: not written\n", subject) {
+				return exitFatal
+			}
+			continue
+		}
+		if err := dir.Write(j.file, data); err != nil {
+			fail(e, exitFatal, subject+": could not write "+j.file+" into the output directory")
+			worse(exitFatal)
+			if !say("%s: scanned, but %s could not be written\n", subject, j.file) {
+				return exitFatal
+			}
+			continue
+		}
+		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject)
+		sc := scanExit(inv)
+		sc = failOnExit(e, inv, req.failOn, sc, subject)
+		worse(sc)
+		sites = append(sites, fleet.Site{Path: j.file, Name: fleet.SafeName(j.label), Inv: inv})
+		if !say("%s: %s -> %s\n", subject, siteLine(inv), j.file) {
+			return exitFatal
+		}
+	}
+
+	var status bytes.Buffer
+	fmt.Fprintf(&status, "\nWrote %s to the output directory", plural(len(sites), "inventory", "inventories"))
+	if n := len(jobs) - len(sites); n > 0 {
+		fmt.Fprintf(&status, "; %s not scanned or not written", plural(n, "site was", "sites were"))
+	}
+	status.WriteString(".\n")
+	if len(sites) > 0 {
+		status.WriteString("\n")
+		ropts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
+		if err := fleet.Render(&status, fleet.Summary(sites), fleet.FormatText, ropts); err != nil {
+			return fail(e, exitFatal, "could not render the fleet summary")
+		}
+	}
+	if rc := e.write(status.Bytes()); rc != exitOK {
+		return rc
+	}
+	return code
+}
+
+// siteLine is the one-line status of a scanned site.
+func siteLine(inv *model.Inventory) string {
+	wp := "unknown"
+	if inv.WordPress.Version != nil {
+		wp = report.Sanitize(*inv.WordPress.Version)
+	}
+	s := inv.Status + ", WordPress " + wp + ", " + countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins") +
+		", " + countText(len(inv.Themes), inv.Themes == nil, "theme", "themes")
+	if inv.Findings == nil {
+		return s + ", no vulnerability check"
+	}
+	rated, info := report.SplitInformational(inv.Findings)
+	s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
+	if len(info) > 0 {
+		s += " (+" + plural(len(info), "informational notice", "informational notices") + ")"
+	}
+	return s
+}

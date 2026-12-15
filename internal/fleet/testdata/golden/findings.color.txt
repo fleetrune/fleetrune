@@ -1,0 +1,51 @@
+[1mFINDINGS[0m
+  [1;31m9 possible known vulnerabilities on 4 sites: 2 critical, 3 high, 3 medium, 1 low, plus 1[0m
+  [1;31minformational notice (no severity rating).[0m
+
+  [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/wf-cf7-0001
+                2 sites: acme-shop 5.3.1, clinic 5.3.1
+
+  [31mhigh[0m          elementor (plugin) · fixed in 3.6.3
+                Authenticated Remote Code Execution
+                CVE-2022-1329  https://example.test/advisories/wf-elem-0001
+                2 sites: Bäckerei Müller 3.6.0, events 3.6.0
+
+  [31mhigh[0m          woocommerce (plugin) · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection
+                CVE-2023-52222  https://example.test/advisories/wf-woo-0001
+                1 site: acme-shop 8.2.0
+
+  [33mmedium[0m        WordPress core · fixed in 6.5.5
+                Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API
+                CVE-2024-6307  https://example.test/advisories/wf-core-0001
+                1 site: events 6.5.0
+
+  [33mmedium[0m        gravityforms (plugin) · fixed in 2.7.4
+                Unauthenticated PHP Object Injection
+                wf-gf-0001  https://example.test/advisories/wf-gf-0001
+                1 site: events 2.7.3*
+
+  [33mmedium[0m        astra (theme) · fixed in 4.1.1
+                Reflected Cross-Site Scripting
+                wf-astra-0001  https://example.test/advisories/wf-astra-0001
+                1 site: events 4.1.0
+
+  [36mlow[0m           woocommerce (plugin) · [2mno fix listed[0m
+                Information Exposure
+                wf-woo-0002  https://example.test/advisories/wf-woo-0002
+                1 site: acme-shop 8.2.0
+
+  [2minformational[0m hello-elementor (theme) · fixed in 2.8.2
+                Missing Security Headers (informational)
+                wf-hello-0001  https://example.test/advisories/wf-hello-0001
+                1 site: Bäckerei Müller 2.8.1
+
+  * Low confidence: the plugin declares its own update source, so it may only share its slug with
+    the plugin the advisory covers.
+
+  [33mNot checked (no advisory dataset): dental.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

@@ -1,0 +1,11 @@
+/*
+Theme Name: Twenty Twenty-Four
+Author: FleetRune Fixtures
+Description: Synthetic fixture theme.
+Version: 1.2
+Requires at least: 6.4
+Requires PHP: 7.0
+License: GPL-2.0-or-later
+*/
+
+body { margin: 0; }

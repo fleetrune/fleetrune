@@ -1,0 +1,83 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Synthetic fixture for FleetRune tests"
+    ],
+    "content-hash": "f1e2d3c4b5a69788f1e2d3c4b5a69788",
+    "packages": [
+        {
+            "name": "composer/installers",
+            "version": "v2.3.0",
+            "source": {"type": "git", "url": "https://github.invalid/composer/installers.git", "reference": "12fb2dfe5e16183de69e784a7b84046c43d97e8e"},
+            "type": "composer-plugin",
+            "description": "A multi-framework Composer library installer"
+        },
+        {
+            "name": "roots/wordpress",
+            "version": "6.6.2",
+            "type": "metapackage",
+            "description": "WordPress is open source software you can use to create a beautiful website, blog, or app."
+        },
+        {
+            "name": "roots/bedrock-autoloader",
+            "version": "1.0.4",
+            "type": "library"
+        },
+        {
+            "name": "roots/bedrock-disallow-indexing",
+            "version": "2.0.0",
+            "type": "wordpress-muplugin"
+        },
+        {
+            "name": "vlucas/phpdotenv",
+            "version": "v5.6.1",
+            "type": "library"
+        },
+        {
+            "name": "wpackagist-plugin/akismet",
+            "version": "5.3.5",
+            "source": {"type": "svn", "url": "https://plugins.svn.wordpress.org/akismet/", "reference": "tags/5.3.5"},
+            "dist": {"type": "zip", "url": "https://downloads.wordpress.org/plugin/akismet.5.3.5.zip"},
+            "type": "wordpress-plugin",
+            "homepage": "https://wordpress.org/plugins/akismet/"
+        },
+        {
+            "name": "wpackagist-plugin/wordpress-seo",
+            "version": "23.9",
+            "dist": {"type": "zip", "url": "https://downloads.wordpress.org/plugin/wordpress-seo.23.9.zip"},
+            "type": "wordpress-plugin"
+        },
+        {
+            "name": "acme/private-toolkit",
+            "version": "dev-main",
+            "source": {"type": "git", "url": "https://deploy:FLEETRUNE_CANARY_LOCKFILE_FIELD@git.acme.invalid/private-toolkit.git", "reference": "0123456789abcdef0123456789abcdef01234567"},
+            "type": "library",
+            "notification-url": "https://packages.acme.invalid/notify?token=FLEETRUNE_CANARY_LOCKFILE_FIELD"
+        }
+    ],
+    "packages-dev": [
+        {
+            "name": "roave/security-advisories",
+            "version": "dev-latest",
+            "type": "metapackage"
+        },
+        {
+            "name": "squizlabs/php_codesniffer",
+            "version": "3.11.2",
+            "type": "library"
+        },
+        {
+            "name": "wpackagist-plugin/query-monitor",
+            "version": "3.17.0",
+            "type": "wordpress-plugin"
+        }
+    ],
+    "aliases": [],
+    "minimum-stability": "dev",
+    "stability-flags": {"roave/security-advisories": 20},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {"php": ">=8.1"},
+    "platform-dev": [],
+    "plugin-api-version": "2.6.0"
+}

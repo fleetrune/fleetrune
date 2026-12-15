@@ -1,0 +1,91 @@
+name: Bug report
+description: Something in fleetrune or fleetrune-advisories behaves wrongly. Security problems go to security@fleetrune.com, not here.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not post real website data.** No credentials, API keys (including
+        `WORDFENCE_API_KEY`), `wp-config.php`, `.env` or `auth.json` contents,
+        customer site archives, database dumps, real inventories or customer
+        domain names. Issues are public. We will delete such content and may
+        close the issue.
+
+        Reproduce the problem with a **synthetic** site instead: a minimal
+        directory tree you create yourself (for example by copying
+        `testdata/sites/standard` and changing the one file that matters).
+
+        Found a vulnerability, a way out of the scan root, a crash on hostile
+        input or a leak? Report it privately: see
+        [SECURITY.md](https://github.com/fleetrune/fleetrune/blob/main/SECURITY.md) or write to
+        security@fleetrune.com.
+  - type: checkboxes
+    id: no-real-data
+    attributes:
+      label: Confirmation
+      options:
+        - label: This report contains no real credentials, API keys, customer files, site archives or customer domain names.
+          required: true
+        - label: This is not a security vulnerability (those go to security@fleetrune.com).
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `fleetrune --version` (and `fleetrune-advisories --version` if relevant).
+      placeholder: fleetrune 0.1.0 (go1.27.5 linux/amd64)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Release archive (GitHub Releases)
+        - Container image (ghcr.io/fleetrune/cli)
+        - Homebrew
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and architecture
+      placeholder: Ubuntu 24.04 amd64 / macOS 15 arm64 / Docker 29 on ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Synthetic reproduction
+      description: |
+        The smallest synthetic directory tree that shows the problem: a file
+        listing (`find . -type f`) plus the contents of the relevant files,
+        or a script that creates them. Invent plugin names, versions and
+        paths; do not copy a customer site.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command and exit code
+      placeholder: |
+        fleetrune scan ./synthetic-site --format=json; echo "exit $?"
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Output from the synthetic reproduction only. Remove anything that is not synthetic.
+      render: text
+    validations:
+      required: true

@@ -1,0 +1,227 @@
+package fleet
+
+import (
+	"fmt"
+	"strings"
+)
+
+// CompareDisplay orders two version strings for display: sorting version
+// lists newest first, labelling a diff as upgrade or downgrade, and the
+// optional version filter of Find. It follows the shape of PHP's
+// version_compare (numeric parts compared as numbers; dev < alpha < beta <
+// RC < release < pl) but it is display ordering only. Security decisions
+// (whether a version is affected) belong to the advisory matcher.
+func CompareDisplay(a, b string) int {
+	ta, tb := versionTokens(a), versionTokens(b)
+	for i := 0; i < len(ta) || i < len(tb); i++ {
+		switch {
+		case i >= len(ta):
+			return -tokenVsRelease(tb[i])
+		case i >= len(tb):
+			return tokenVsRelease(ta[i])
+		}
+		if c := compareToken(ta[i], tb[i]); c != 0 {
+			return c
+		}
+	}
+	return 0
+}
+
+type vtoken struct {
+	num bool
+	s   string
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// versionTokens splits on . - _ + ~ and on digit/letter boundaries.
+func versionTokens(v string) []vtoken {
+	var out []vtoken
+	cur := ""
+	curNum := false
+	flush := func() {
+		if cur != "" {
+			out = append(out, vtoken{num: curNum, s: cur})
+		}
+		cur = ""
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case c == '.' || c == '-' || c == '_' || c == '+' || c == '~':
+			flush()
+		case isDigit(c):
+			if cur != "" && !curNum {
+				flush()
+			}
+			curNum = true
+			cur += string(c)
+		default:
+			if cur != "" && curNum {
+				flush()
+			}
+			curNum = false
+			cur += string(c)
+		}
+	}
+	flush()
+	return out
+}
+
+// specialRank mirrors PHP's ordering of pre- and post-release words; a
+// number ranks as 4. Unrecognised words rank below "dev".
+func specialRank(s string) int {
+	switch strings.ToLower(s) {
+	case "dev":
+		return 0
+	case "alpha", "a":
+		return 1
+	case "beta", "b":
+		return 2
+	case "rc", "c":
+		return 3
+	case "pl", "p", "patch":
+		return 5
+	}
+	return -1
+}
+
+func rank(t vtoken) int {
+	if t.num {
+		return 4
+	}
+	return specialRank(t.s)
+}
+
+func compareToken(a, b vtoken) int {
+	if a.num && b.num {
+		x, y := strings.TrimLeft(a.s, "0"), strings.TrimLeft(b.s, "0")
+		if len(x) != len(y) {
+			return sign(len(x) - len(y))
+		}
+		return strings.Compare(x, y)
+	}
+	if ra, rb := rank(a), rank(b); ra != rb {
+		return sign(ra - rb)
+	}
+	return strings.Compare(strings.ToLower(a.s), strings.ToLower(b.s))
+}
+
+// tokenVsRelease compares an extra trailing token with "nothing": 1.0.1 >
+// 1.0, but 1.0-beta < 1.0.
+func tokenVsRelease(t vtoken) int {
+	if t.num || rank(t) > 4 {
+		return 1
+	}
+	return -1
+}
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
+}
+
+// Constraint is an optional version filter such as "<8.2.1" or ">=6.0".
+type Constraint struct {
+	Op      string `json:"op"` // "", "<", "<=", ">", ">=", "=", "!="
+	Version string `json:"version"`
+}
+
+// String renders the constraint as typed ("" when none).
+func (c Constraint) String() string { return c.Op + c.Version }
+
+// IsZero reports whether no constraint is set.
+func (c Constraint) IsZero() bool { return c.Op == "" }
+
+// ParseConstraint parses "<8.2.1", "<=8", ">6", ">=6.0", "=1.2.3", "==1.2.3",
+// "!=1.0" or a bare version (meaning "="). "" means no constraint.
+func ParseConstraint(s string) (Constraint, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return Constraint{}, nil
+	}
+	var op string
+	for _, o := range []string{"<=", ">=", "==", "!=", "<", ">", "="} {
+		if strings.HasPrefix(s, o) {
+			op = o
+			break
+		}
+	}
+	v := strings.TrimSpace(s[len(op):])
+	if op == "" || op == "==" {
+		op = "="
+	}
+	if !validVersion(v) || !constraintVersion(v) {
+		return Constraint{}, fmt.Errorf("invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)")
+	}
+	return Constraint{Op: op, Version: v}, nil
+}
+
+// Match reports whether version v satisfies the constraint, using display
+// ordering.
+func (c Constraint) Match(v string) bool {
+	if c.Op == "" {
+		return true
+	}
+	d := CompareDisplay(v, c.Version)
+	switch c.Op {
+	case "<":
+		return d < 0
+	case "<=":
+		return d <= 0
+	case ">":
+		return d > 0
+	case ">=":
+		return d >= 0
+	case "=":
+		return d == 0
+	case "!=":
+		return d != 0
+	}
+	return false
+}
+
+// validVersion is the contract's version grammar.
+// constraintVersion is the stricter shape a --version value must have: it
+// starts with a digit (or "v" and a digit) and has no empty segment, so a
+// typo such as "~8.2", "8..2" or "=>8" is an error rather than a filter that
+// silently matches nothing.
+func constraintVersion(s string) bool {
+	t := strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+	if t == "" || !isDigit(t[0]) {
+		return false
+	}
+	sep := func(c byte) bool { return c == '.' || c == '-' || c == '+' || c == '_' || c == '~' }
+	if sep(t[len(t)-1]) {
+		return false
+	}
+	for i := 1; i < len(t); i++ {
+		if sep(t[i]) && sep(t[i-1]) {
+			return false
+		}
+	}
+	return true
+}
+
+func validVersion(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	digit := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case isDigit(c):
+			digit = true
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '.', c == '+', c == '_', c == '~', c == '-':
+		default:
+			return false
+		}
+	}
+	return digit
+}

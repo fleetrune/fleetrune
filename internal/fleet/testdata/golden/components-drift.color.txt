@@ -1,0 +1,8 @@
+[1mCOMPONENTS[0m
+  4 plugins and themes with version drift (more than one version in use) on 6 sites.
+
+  [1mCOMPONENT[0m              [1mSITES[0m  [1mVERSIONS (SITES)[0m
+  plugin akismet             6  [33m5.3 (5), 5.2 (1)[0m
+  plugin woocommerce         4  [33m8.2.1 (2), 8.2.0 (1), 7.9.0 (1)[0m
+  plugin contact-form-7      3  [33m5.3.2 (1), 5.3.1 (2)[0m
+  theme storefront           3  [33m4.1.1 (1), 4.1.0 (1), 4.0.0 (1)[0m

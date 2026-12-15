@@ -1,0 +1,17 @@
+[1mFIND: *wordpress*[0m
+  8 matches on 6 sites.
+
+  [1mSITE[0m             [1mCOMPONENT[0m                 [1mVERSION[0m  [1mKIND[0m     [1mFINDINGS[0m
+  Bäckerei Müller  WordPress core            6.6.2             0
+  acme-shop        WordPress core            6.7.1             0
+  acme-shop        plugin wordpress-seo      21.5              0
+  clinic           WordPress core            6.7.1             0
+  dental           WordPress core            6.4.3             -
+  events           composer roots/wordpress  6.5.0    runtime  -
+  events           WordPress core            6.5.0             [33m1 (medium)[0m
+  florist          WordPress core            6.7.1             0
+
+  [33m1 site could not answer because its theme list is missing: clinic.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

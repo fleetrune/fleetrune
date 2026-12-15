@@ -1,0 +1,165 @@
+{
+  "options": {
+    "core_dir": "",
+    "content_dir": ""
+  },
+  "wordpress": {
+    "layout": "bedrock",
+    "version": "6.6.2"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3.5",
+      "requires_php": "5.6.20",
+      "requires_wordpress": "5.8",
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "query-monitor",
+      "entry_id": "query-monitor/query-monitor.php",
+      "kind": "standard",
+      "version": "3.17.0",
+      "requires_php": "7.4",
+      "requires_wordpress": "6.1",
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "wordpress-seo",
+      "entry_id": "wordpress-seo/wp-seo.php",
+      "kind": "standard",
+      "version": "23.9",
+      "requires_php": "7.2.5",
+      "requires_wordpress": "6.5",
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "bedrock-autoloader",
+      "entry_id": "bedrock-autoloader.php",
+      "kind": "must_use",
+      "version": "1.0.4",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "disallow-indexing",
+      "entry_id": "disallow-indexing.php",
+      "kind": "must_use",
+      "version": "2.0.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "register-theme-directory",
+      "entry_id": "register-theme-directory.php",
+      "kind": "must_use",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "agency-theme",
+      "version": "2.1.0",
+      "parent": null,
+      "requires_php": "8.1",
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    }
+  ],
+  "composer": [
+    {
+      "name": "acme/private-toolkit",
+      "version": "dev-main",
+      "group": "runtime"
+    },
+    {
+      "name": "composer/installers",
+      "version": "v2.3.0",
+      "group": "runtime"
+    },
+    {
+      "name": "roave/security-advisories",
+      "version": "dev-latest",
+      "group": "development"
+    },
+    {
+      "name": "roots/bedrock-autoloader",
+      "version": "1.0.4",
+      "group": "runtime"
+    },
+    {
+      "name": "roots/bedrock-disallow-indexing",
+      "version": "2.0.0",
+      "group": "runtime"
+    },
+    {
+      "name": "roots/wordpress",
+      "version": "6.6.2",
+      "group": "runtime"
+    },
+    {
+      "name": "squizlabs/php_codesniffer",
+      "version": "3.11.2",
+      "group": "development"
+    },
+    {
+      "name": "vlucas/phpdotenv",
+      "version": "v5.6.1",
+      "group": "runtime"
+    },
+    {
+      "name": "wpackagist-plugin/akismet",
+      "version": "5.3.5",
+      "group": "runtime"
+    },
+    {
+      "name": "wpackagist-plugin/query-monitor",
+      "version": "3.17.0",
+      "group": "development"
+    },
+    {
+      "name": "wpackagist-plugin/wordpress-seo",
+      "version": "23.9",
+      "group": "runtime"
+    }
+  ],
+  "composer_check": {
+    "id": "composer",
+    "status": "ok",
+    "reason": null,
+    "skipped": []
+  }
+}

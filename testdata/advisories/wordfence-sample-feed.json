@@ -1,0 +1,940 @@
+{
+    "00000000-0000-4000-8000-000000000001": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "title": "Acme Forms <= 2.3.1 - Unauthenticated Stored Cross-Site Scripting via form label",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Acme Forms",
+                "slug": "acme-forms",
+                "affected_versions": {
+                    "* - 2.3.1": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "2.3.1",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "2.3.2"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000001?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+            "score": 6.1,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90001",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90001",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-12-10 14:30:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000002": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "title": "Acme Forms and Acme Shop - Authenticated (Subscriber+) SQL Injection in shared library",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Acme Forms",
+                "slug": "acme-forms",
+                "affected_versions": {
+                    "[1.0.0, 1.5.0)": {
+                        "from_version": "1.0.0",
+                        "from_inclusive": true,
+                        "to_version": "1.5.0",
+                        "to_inclusive": false
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "2.0.0",
+                    "1.5.0"
+                ],
+                "remediation": "Update to a patched version"
+            },
+            {
+                "type": "plugin",
+                "name": "Acme Shop",
+                "slug": "acme-shop",
+                "affected_versions": {
+                    "1.0.0-beta - 3.2.0": {
+                        "from_version": "1.0.0-beta",
+                        "from_inclusive": true,
+                        "to_version": "3.2.0",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "3.2.1"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000002?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "score": 9.8,
+            "rating": "Critical"
+        },
+        "cve": "CVE-2026-90002",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90002",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-12-12 09:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000003": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "title": "Hello Fleet <= * - Missing Authorization (no patch available)",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Hello Fleet",
+                "slug": "hello-fleet",
+                "affected_versions": {
+                    "*": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "*",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": false,
+                "patched_versions": [],
+                "remediation": "No known patch; remove the plugin"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "http://www.wordfence.com/threat-intel/vulnerabilities/wordpress-plugins/hello-fleet/hello-fleet-missing-authorization"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": null,
+        "cve": null,
+        "cve_link": null,
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-12-01 00:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2024 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000004": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "title": "Acme Theme (1.0, 1.4] - Reflected Cross-Site Scripting",
+        "software": [
+            {
+                "type": "theme",
+                "name": "Acme Theme",
+                "slug": "acme-theme",
+                "affected_versions": {
+                    "(1.0, 1.4]": {
+                        "from_version": "1.0",
+                        "from_inclusive": false,
+                        "to_version": "1.4",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "1.4.1"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000004?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+            "score": 5.3,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90004",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90004",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-11-20 10:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000005": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "title": "WordPress Core 6.0 - 6.4.2 - Authenticated (Contributor+) Stored Cross-Site Scripting",
+        "software": [
+            {
+                "type": "core",
+                "name": "WordPress Core",
+                "slug": "wordpress",
+                "affected_versions": {
+                    "6.0 - 6.4.2": {
+                        "from_version": "6.0",
+                        "from_inclusive": true,
+                        "to_version": "6.4.2",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "6.4.3"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000005?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:L/A:N",
+            "score": 7.2,
+            "rating": "High"
+        },
+        "cve": "CVE-2026-90005",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90005",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-12-14 06:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000006": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "title": "Acme Shop - Two affected ranges, rating missing (severity from score)",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Acme Shop",
+                "slug": "acme-shop",
+                "affected_versions": {
+                    "* - 1.9.9": {
+                        "from_version": "*",
+                        "from_inclusive": false,
+                        "to_version": "1.9.9",
+                        "to_inclusive": true
+                    },
+                    "2.0.0 - 2.0.4": {
+                        "from_version": "2.0.0",
+                        "from_inclusive": true,
+                        "to_version": "2.0.4",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "2.0.5",
+                    "1.9.10"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000006?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+            "score": 8.1
+        },
+        "cve": null,
+        "cve_link": null,
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-12-05 12:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000007": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "title": "Acme Forms < 3.0.0-beta2 - Informational: Information Exposure",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Acme Forms",
+                "slug": "acme-forms",
+                "affected_versions": {
+                    "* - 3.0.0-beta2": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "3.0.0-beta2",
+                        "to_inclusive": false
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "3.0.0-beta2"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": true,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://example.invalid/not-wordfence"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N",
+            "score": 0.0,
+            "rating": "None"
+        },
+        "cve": null,
+        "cve_link": null,
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": null,
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000008": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "title": "Unsupported software entries are skipped",
+        "software": [
+            {
+                "type": "library",
+                "name": "Some Library",
+                "slug": "some-library",
+                "affected_versions": {
+                    "*": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "*",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": false,
+                "patched_versions": [],
+                "remediation": "Update to a patched version"
+            },
+            {
+                "type": "plugin",
+                "name": "Bad Slug",
+                "slug": "../bad slug",
+                "affected_versions": {
+                    "*": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "*",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": false,
+                "patched_versions": [],
+                "remediation": "Update to a patched version"
+            },
+            {
+                "type": "plugin",
+                "name": "Acme Shop",
+                "slug": "acme-shop",
+                "affected_versions": {
+                    "1.0 beta": {
+                        "from_version": "1.0 beta",
+                        "from_inclusive": true,
+                        "to_version": "2.0",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": false,
+                "patched_versions": [],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000008?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "",
+            "score": 4.3,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90008",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90008",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-11-01 08:00:00",
+        "updated": "2026-10-01 00:00:00",
+        "copyrights": null
+    },
+    "00000000-0000-4000-8000-000000000009": {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "title": "WordPress Core 6.5 - 6.7.1 - Authenticated (Author+) Path Traversal in media handling",
+        "software": [
+            {
+                "type": "core",
+                "name": "WordPress Core",
+                "slug": "wordpress",
+                "affected_versions": {
+                    "6.5 - 6.7.1": {
+                        "from_version": "6.5",
+                        "from_inclusive": true,
+                        "to_version": "6.7.1",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "6.7.2"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000009?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+            "score": 6.5,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90009",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90009",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-13 12:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000010": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "title": "Agency Tools <= 2.0.0 - Missing Authorization to Unauthenticated Settings Update",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Agency Tools",
+                "slug": "agency-tools",
+                "affected_versions": {
+                    "* - 2.0.0": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "2.0.0",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "2.0.1"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+            "score": 7.5,
+            "rating": "High"
+        },
+        "cve": "CVE-2026-90010",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90010",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-11 09:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000011": {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "title": "Acme Premium < 3.2.0 - Unauthenticated Remote Code Execution",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Acme Premium",
+                "slug": "acme-premium",
+                "affected_versions": {
+                    "* - 3.2.0": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "3.2.0",
+                        "to_inclusive": false
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "3.2.0"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "score": 9.8,
+            "rating": "Critical"
+        },
+        "cve": null,
+        "cve_link": null,
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-12 15:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000012": {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "title": "Agency Base <= 4.2.0 - Authenticated (Contributor+) Stored Cross-Site Scripting via shortcode",
+        "software": [
+            {
+                "type": "theme",
+                "name": "Agency Base",
+                "slug": "agency-base",
+                "affected_versions": {
+                    "4.0.0 - 4.2.0": {
+                        "from_version": "4.0.0",
+                        "from_inclusive": true,
+                        "to_version": "4.2.0",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "4.2.1"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000012?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:L/I:N/A:N",
+            "score": 3.5,
+            "rating": "Low"
+        },
+        "cve": "CVE-2026-90012",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90012",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-09 10:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000013": {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "title": "Cache Control <= 2.4.0 - Cache Poisoning via Host header",
+        "software": [
+            {
+                "type": "plugin",
+                "name": "Cache Control",
+                "slug": "cache-control",
+                "affected_versions": {
+                    "* - 2.4.0": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "2.4.0",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "2.4.1"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000013?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
+            "score": 5.3,
+            "rating": "Medium"
+        },
+        "cve": null,
+        "cve_link": null,
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-08 10:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000014": {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "title": "Agency Child < 1.3.0 - Reflected Cross-Site Scripting",
+        "software": [
+            {
+                "type": "theme",
+                "name": "Agency Child",
+                "slug": "agency-child",
+                "affected_versions": {
+                    "* - 1.3.0": {
+                        "from_version": "*",
+                        "from_inclusive": true,
+                        "to_version": "1.3.0",
+                        "to_inclusive": false
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "1.3.0"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000014?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+            "score": 6.1,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90014",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90014",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-07 10:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    },
+    "00000000-0000-4000-8000-000000000015": {
+        "id": "00000000-0000-4000-8000-000000000015",
+        "title": "WordPress Core 3.7 - 6.7.1 - Authenticated (Author+) Stored Cross-Site Scripting (fixed on several branches)",
+        "software": [
+            {
+                "type": "core",
+                "name": "WordPress",
+                "slug": "wordpress",
+                "affected_versions": {
+                    "3.7 - 3.7.36": {
+                        "from_version": "3.7",
+                        "from_inclusive": true,
+                        "to_version": "3.7.36",
+                        "to_inclusive": true
+                    },
+                    "4.7 - 4.7.21": {
+                        "from_version": "4.7",
+                        "from_inclusive": true,
+                        "to_version": "4.7.21",
+                        "to_inclusive": true
+                    },
+                    "5.8 - 5.8.2": {
+                        "from_version": "5.8",
+                        "from_inclusive": true,
+                        "to_version": "5.8.2",
+                        "to_inclusive": true
+                    },
+                    "6.7 - 6.7.1": {
+                        "from_version": "6.7",
+                        "from_inclusive": true,
+                        "to_version": "6.7.1",
+                        "to_inclusive": true
+                    }
+                },
+                "patched": true,
+                "patched_versions": [
+                    "3.7.37",
+                    "4.7.22",
+                    "5.8.3",
+                    "6.7.2"
+                ],
+                "remediation": "Update to a patched version"
+            }
+        ],
+        "informational": false,
+        "description": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+        "references": [
+            "https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000015?source=api-prod"
+        ],
+        "cwe": {
+            "id": 79,
+            "name": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+            "description": "Synthetic."
+        },
+        "cvss": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N",
+            "score": 5.4,
+            "rating": "Medium"
+        },
+        "cve": "CVE-2026-90015",
+        "cve_link": "https://www.cve.org/CVERecord?id=CVE-2026-90015",
+        "researchers": [
+            "Synthetic Researcher"
+        ],
+        "published": "2026-12-01 08:00:00",
+        "updated": "2026-12-07 10:00:00",
+        "copyrights": {
+            "message": "This record contains material that is subject to copyright",
+            "defiant": {
+                "notice": "Copyright 2012-2026 Defiant Inc.",
+                "license": "Defiant hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute this software vulnerability information. Any copy of the software vulnerability information you make for such purposes is authorized provided that you, include a hyperlink to this vulnerability record, and reproduce Defiant's copyright designation and this license in any such copy.",
+                "license_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
+            },
+            "mitre": {
+                "notice": "Copyright 1999-2026 The MITRE Corporation",
+                "license": "CVE Usage: MITRE hereby grants you a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Common Vulnerabilities and Exposures (CVE®). Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.",
+                "license_url": "https://www.cve.org/Legal/TermsOfUse"
+            }
+        }
+    }
+}

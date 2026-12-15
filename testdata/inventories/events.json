@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T07:45:00Z",
+  "label": "events",
+  "status": "complete",
+  "wordpress": {
+    "layout": "bedrock",
+    "version": "6.5.0"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "elementor",
+      "entry_id": "elementor/elementor.php",
+      "kind": "standard",
+      "version": "3.6.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "gravityforms",
+      "entry_id": "gravityforms/gravityforms.php",
+      "kind": "standard",
+      "version": "2.7.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "custom_update_source",
+      "active": null
+    },
+    {
+      "slug": "bedrock-autoloader",
+      "entry_id": "bedrock-autoloader.php",
+      "kind": "must_use",
+      "version": "1.0.4",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "astra",
+      "version": "4.1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "astra-child",
+      "version": "1.0.0",
+      "parent": "astra",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": [
+    {
+      "name": "composer/installers",
+      "version": "v2.2.0",
+      "group": "runtime"
+    },
+    {
+      "name": "roots/wordpress",
+      "version": "6.5.0",
+      "group": "runtime"
+    },
+    {
+      "name": "roave/security-advisories",
+      "version": "dev-latest",
+      "group": "development"
+    }
+  ],
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": "2026-12-14T09:30:00Z",
+    "fetched_at": "2026-12-14T09:30:00Z",
+    "stale": false,
+    "records": 31842,
+    "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "undetermined": []
+  },
+  "findings": [
+    {
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "installed_version": "6.5.0",
+      "advisory_id": "wf-core-0001",
+      "title": "WordPress Core < 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API",
+      "cve": "CVE-2024-6307",
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": "6.5.5",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-core-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "elementor",
+      "entry_id": "elementor/elementor.php",
+      "installed_version": "3.6.0",
+      "advisory_id": "wf-elem-0001",
+      "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
+      "cve": "CVE-2022-1329",
+      "severity": "high",
+      "cvss": null,
+      "fixed_version": "3.6.3",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-elem-0001",
+      "confidence": "slug_and_version"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "gravityforms",
+      "entry_id": "gravityforms/gravityforms.php",
+      "installed_version": "2.7.3",
+      "advisory_id": "wf-gf-0001",
+      "title": "Gravity Forms <= 2.7.3 - Unauthenticated PHP Object Injection",
+      "cve": null,
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": "2.7.4",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-gf-0001",
+      "confidence": "low"
+    },
+    {
+      "component_type": "theme",
+      "slug": "astra",
+      "entry_id": null,
+      "installed_version": "4.1.0",
+      "advisory_id": "wf-astra-0001",
+      "title": "Astra <= 4.1.0 - Reflected Cross-Site Scripting",
+      "cve": null,
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": "4.1.1",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-astra-0001",
+      "confidence": "slug_and_version"
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    }
+  ]
+}

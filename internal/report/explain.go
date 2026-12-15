@@ -1,0 +1,221 @@
+package report
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
+
+// reasonText explains each stable reason code in plain English. A test makes
+// sure every reason constant in internal/model has an entry.
+var reasonText = map[string]string{
+	model.ReasonNotEnabled:      "This optional check was not requested.",
+	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
+	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
+	model.ReasonNotFound:        "An expected file or directory was not found.",
+	model.ReasonUnreadable:      "A file or directory could not be read (permissions or an I/O error).",
+	model.ReasonSymlinkSkipped:  "One or more symbolic links were not followed.",
+	model.ReasonUnsafeEntry:     "One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be (or the reverse).",
+	model.ReasonSpecialFile:     "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
+	model.ReasonLimitReached:    "A size, count or time limit was reached, so the list may be incomplete.",
+	model.ReasonMalformed:       "Metadata was present but could not be parsed.",
+	model.ReasonUnknownVersion:  "One or more versions are missing or not in a recognised format.",
+	model.ReasonUndetermined:    "Some installed versions could not be compared with the advisory data.",
+	model.ReasonDeadline:        "The scan ran out of time before this check finished.",
+	model.ReasonMultipleReasons: "More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.",
+}
+
+// ReasonText returns a one-sentence explanation of a reason code.
+func ReasonText(reason string) string {
+	if s, ok := reasonText[reason]; ok {
+		return s
+	}
+	return "Unrecognised reason code."
+}
+
+// checkHint adds check-specific advice for skipped checks.
+func checkHint(c model.Check) string {
+	if c.Reason == nil {
+		return ""
+	}
+	switch {
+	case c.ID == model.CheckComposer && *c.Reason == model.ReasonNotEnabled:
+		return "Not requested. Add --include-composer to list Composer packages."
+	case c.ID == model.CheckComposer && *c.Reason == model.ReasonNotFound:
+		return "No composer.lock in the scan directory, so no Composer packages are listed."
+	case c.ID == model.CheckAdvisories && *c.Reason == model.ReasonNoDataset:
+		return "No advisory dataset given. See: fleetrune help advisories"
+	}
+	return ReasonText(*c.Reason)
+}
+
+// CheckName returns the display name of a check ID.
+func CheckName(id string) string {
+	switch id {
+	case model.CheckCore:
+		return "WordPress core"
+	case model.CheckPlugins:
+		return "Plugins"
+	case model.CheckThemes:
+		return "Themes"
+	case model.CheckComposer:
+		return "Composer"
+	case model.CheckAdvisories:
+		return "Vulnerability check"
+	}
+	return "Unknown check"
+}
+
+// IncompleteChecks returns the checks that are partial or failed, in
+// inventory order.
+func IncompleteChecks(inv *model.Inventory) []model.Check {
+	var out []model.Check
+	for _, c := range inv.Checks {
+		if c.Status == model.CheckPartial || c.Status == model.CheckFailed {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func findCheck(inv *model.Inventory, id string) *model.Check {
+	for i := range inv.Checks {
+		if inv.Checks[i].ID == id {
+			return &inv.Checks[i]
+		}
+	}
+	return nil
+}
+
+// severityLabel shows severity "unknown" as "informational": the advisory
+// carried no rating, or a CVSS score of 0 / rating None, which sources use
+// for notices rather than vulnerabilities. Such findings stay in JSON but
+// are sorted last, kept out of headline counts and never trip --fail-on.
+func severityLabel(s string) string {
+	if s == model.SeverityUnknown {
+		return "informational"
+	}
+	return s
+}
+
+// IsInformational reports whether f is an informational notice rather than
+// a rated vulnerability (severity unknown).
+func IsInformational(f model.Finding) bool { return f.Severity == model.SeverityUnknown }
+
+// SplitInformational separates rated findings from informational notices,
+// keeping order.
+func SplitInformational(fs []model.Finding) (rated, info []model.Finding) {
+	for _, f := range fs {
+		if IsInformational(f) {
+			info = append(info, f)
+		} else {
+			rated = append(rated, f)
+		}
+	}
+	return rated, info
+}
+
+// skippedPhrase describes refused entries of one reason, for n of them.
+func skippedPhrase(reason string, n int) string {
+	switch reason {
+	case model.ReasonSymlinkSkipped:
+		return plural(n, "symbolic link", "symbolic links")
+	case model.ReasonUnsafeEntry:
+		if n == 1 {
+			return "1 with a name outside the safe character set, or a folder in place of a file"
+		}
+		return FormatInt(n) + " with names outside the safe character set, or folders in place of files"
+	case model.ReasonSpecialFile:
+		return plural(n, "special file: a FIFO, socket or device", "special files: FIFOs, sockets or devices")
+	case model.ReasonUnreadable:
+		return FormatInt(n) + " unreadable"
+	}
+	return FormatInt(n) + " other"
+}
+
+// SkippedText explains a check's refused entries in one or two sentences,
+// or returns "" when nothing was refused. Example: "3 plugin folders or
+// files were not inspected (2 special files: FIFOs, sockets or devices;
+// 1 symbolic link). They are not listed below and
+// were not checked for vulnerabilities. Rename or resolve them and rescan,
+// or check them by hand."
+func SkippedText(c model.Check) string {
+	total := 0
+	var parts []string
+	for _, sk := range c.Skipped {
+		total += sk.Count
+		parts = append(parts, skippedPhrase(sk.Reason, sk.Count))
+	}
+	if total == 0 {
+		return ""
+	}
+	var what string
+	switch c.ID {
+	case model.CheckPlugins:
+		what = plural(total, "plugin folder or file was", "plugin folders or files were")
+	case model.CheckThemes:
+		what = plural(total, "theme folder or stylesheet was", "theme folders or stylesheets were")
+	case model.CheckComposer:
+		what = "composer.lock was"
+	default:
+		what = plural(total, "entry was", "entries were")
+	}
+	return fmt.Sprintf("%s not inspected (%s). %s not listed below and %s not checked for vulnerabilities. Rename or resolve %s and rescan, or check %s by hand.",
+		what, strings.Join(parts, "; "),
+		pick(total == 1, "It is", "They are"), pick(total == 1, "was", "were"), pick(total == 1, "it", "them"), pick(total == 1, "it", "them"))
+}
+
+func pick(cond bool, a, b string) string {
+	if cond {
+		return a
+	}
+	return b
+}
+
+// DatasetAhead reports whether a dataset timestamp (fetched_at or
+// feed_updated_at) is more than policy.MaxClockSkew after the scan's
+// collected_at: the rule that makes such a dataset stale
+// (advisory.Staleness).
+func DatasetAhead(inv *model.Inventory) bool {
+	a := inv.Advisories
+	if a == nil {
+		return false
+	}
+	st, ok := ParseTime(inv.CollectedAt)
+	if !ok {
+		return false
+	}
+	times := []string{a.FetchedAt}
+	if a.FeedUpdatedAt != nil {
+		times = append(times, *a.FeedUpdatedAt)
+	}
+	for _, s := range times {
+		// collected_at is truncated to the second; allow for it.
+		if t, ok := ParseTime(s); ok && t.Sub(st) > policy.MaxClockSkew+time.Second {
+			return true
+		}
+	}
+	return false
+}
+
+// StaleText is the warning for stale advisory data: too old, or (see
+// DatasetAhead) stamped more than 24 hours in the future.
+func StaleText(inv *model.Inventory) string {
+	if DatasetAhead(inv) {
+		return textStaleFuture
+	}
+	return textStale
+}
+
+// IsStale reports whether the advisory data was stale at scan time, whether
+// or not the advisories check is partial for another reason.
+func IsStale(inv *model.Inventory) bool {
+	if inv.Advisories != nil && inv.Advisories.Stale {
+		return true
+	}
+	c := findCheck(inv, model.CheckAdvisories)
+	return c != nil && c.Status == model.CheckStale
+}

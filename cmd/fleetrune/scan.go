@@ -1,0 +1,431 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/fsread"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/pathid"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/scanner"
+)
+
+type scanFlags struct {
+	format, advisories, failOn, maxAge, coreDir, contentDir, label string
+	includeComposer, offline, dryRun, noColor                      bool
+	explain, listChecks, listFields, allFindings                   bool
+	set                                                            map[string]bool
+}
+
+func scanFlagSet(f *scanFlags) *flag.FlagSet {
+	fs := newFlags("scan")
+	fs.StringVar(&f.format, "format", "text", "")
+	fs.StringVar(&f.advisories, "advisories", "", "")
+	fs.StringVar(&f.failOn, "fail-on", "", "")
+	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
+	fs.StringVar(&f.coreDir, "core-dir", "", "")
+	fs.StringVar(&f.contentDir, "content-dir", "", "")
+	fs.StringVar(&f.label, "label", "", "")
+	fs.BoolVar(&f.includeComposer, "include-composer", false, "")
+	fs.BoolVar(&f.offline, "offline", false, "")
+	fs.BoolVar(&f.dryRun, "dry-run", false, "")
+	fs.BoolVar(&f.noColor, "no-color", false, "")
+	fs.BoolVar(&f.allFindings, "all-findings", false, "")
+	fs.BoolVar(&f.explain, "explain", false, "")
+	fs.BoolVar(&f.listChecks, "list-checks", false, "")
+	fs.BoolVar(&f.listFields, "list-data-fields", false, "")
+	return fs
+}
+
+// scanRequest is a fully validated scan command line.
+type scanRequest struct {
+	info     string // "explain", "list-checks", "list-data-fields" or ""
+	dir      string
+	format   report.Format
+	failOn   string // severity or ""
+	maxAge   time.Duration
+	opts     scanner.Options
+	dryRun   bool
+	noColor  bool
+	composer bool
+
+	allFindings bool // --all-findings: detail every finding in text
+}
+
+// parseScan validates the scan command line. On error it returns a
+// controlled one-line message.
+func parseScan(args []string) (scanRequest, error) {
+	var f scanFlags
+	fs := scanFlagSet(&f)
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return scanRequest{info: "help"}, nil
+		}
+		return scanRequest{}, errors.New(flagError(err))
+	}
+	f.set = map[string]bool{}
+	fs.Visit(func(fl *flag.Flag) { f.set[fl.Name] = true })
+
+	var req scanRequest
+	infos := 0
+	for name, on := range map[string]bool{"explain": f.explain, "list-checks": f.listChecks, "list-data-fields": f.listFields} {
+		if on {
+			req.info = name
+			infos++
+		}
+	}
+	if infos > 1 {
+		return req, errors.New("use one of --explain, --list-checks and --list-data-fields at a time")
+	}
+	if req.info != "" {
+		for name := range f.set {
+			if name != req.info && name != "no-color" && name != "offline" {
+				return req, fmt.Errorf("--%s cannot be combined with --%s", req.info, name)
+			}
+		}
+		if len(pos) > 0 {
+			return req, fmt.Errorf("--%s describes the tool and takes no directory; to see what a scan of a directory would read, use: fleetrune scan DIR --dry-run", req.info)
+		}
+		req.noColor = f.noColor
+		return req, nil
+	}
+
+	switch len(pos) {
+	case 0:
+		return req, errors.New("scan needs the WordPress directory to scan: fleetrune scan DIR")
+	case 1:
+	default:
+		return req, fmt.Errorf("scan takes exactly one directory, got %d arguments (put flag values after '=', e.g. --label=\"Acme Ltd\")", len(pos))
+	}
+	req.dir = pos[0]
+	if req.dir == "" {
+		return req, errors.New("the scan directory must not be empty")
+	}
+	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
+		return req, errors.New("--format must be text, json or markdown")
+	}
+	for _, name := range []string{"advisories", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+		if f.set[name] && strings.TrimSpace(map[string]string{
+			"advisories": f.advisories, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
+		}[name]) == "" {
+			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
+		}
+	}
+	for name, v := range map[string]string{"core-dir": f.coreDir, "content-dir": f.contentDir} {
+		if strings.HasPrefix(v, "-") {
+			// "--content-dir --format=json" makes the next flag the value.
+			return req, fmt.Errorf("--%s=%s looks like a flag; give the directory as --%s=PATH", name, quoteArg(v), name)
+		}
+	}
+	if f.failOn != "" {
+		switch f.failOn {
+		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+			req.failOn = f.failOn
+		default:
+			return req, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
+		}
+		if f.advisories == "" {
+			return req, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')")
+		}
+	}
+	if req.maxAge, err = parseAge(f.maxAge); err != nil {
+		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
+	}
+	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
+	req.allFindings = f.allFindings
+	req.opts = scanner.Options{
+		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
+		AdvisoriesPath: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
+	}
+	return req, nil
+}
+
+func cmdScan(args []string, e env) int {
+	req, err := parseScan(args)
+	if err != nil {
+		return usageErr(e, err.Error(), "scan")
+	}
+	switch req.info {
+	case "help":
+		return e.text(helpScan)
+	case "explain":
+		return e.text(explainText())
+	case "list-checks":
+		return e.write([]byte(listChecksText(termWidth(e.getenv))))
+	case "list-data-fields":
+		return e.write([]byte(listFieldsText(termWidth(e.getenv))))
+	}
+	if err := scanner.ValidateOptions(req.opts); err != nil {
+		return scanFailure(e, req, err)
+	}
+	if req.dryRun {
+		return e.write([]byte(planText(termWidth(e.getenv), scanner.Plan(req.opts))))
+	}
+
+	if e.stderrTTY {
+		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
+	}
+	req.opts.Now = e.now()
+	start := time.Now()
+	var updates []advisory.UpdateTarget
+	req.opts.Updates = &updates
+	inv, err := scanner.Run(req.opts)
+	if err != nil {
+		return scanFailure(e, req, err)
+	}
+	elapsed := time.Since(start)
+
+	ropts := report.Options{AllFindings: req.allFindings, Updates: updates}
+	if req.format == report.FormatText {
+		ropts.Color = useColor(e.stdoutTTY, req.noColor, e.getenv)
+	}
+	out, code := renderScan(e, inv, req.format, ropts)
+	if code != exitOK {
+		return code
+	}
+	if code := e.write(out); code != exitOK {
+		return code
+	}
+	code = scanExit(inv)
+	if req.format != report.FormatText {
+		scanNotes(e, inv, elapsed, "")
+	}
+	return failOnExit(e, inv, req.failOn, code, "")
+}
+
+// renderScan renders an inventory for stdout or a file.
+func renderScan(e env, inv *model.Inventory, format report.Format, ropts report.Options) ([]byte, int) {
+	var out bytes.Buffer
+	ropts.Width = termWidth(e.getenv)
+	if err := report.Render(&out, inv, format, ropts); err != nil {
+		if errors.Is(err, report.ErrOutputTooLarge) {
+			return nil, fail(e, exitFatal, fmt.Sprintf("the inventory is larger than the %d MiB output limit; nothing was written", policy.MaxOutputBytes>>20))
+		}
+		return nil, fail(e, exitFatal, "could not render the report; nothing was written")
+	}
+	return out.Bytes(), exitOK
+}
+
+func scanExit(inv *model.Inventory) int {
+	if inv.Status == model.StatusPartial {
+		return exitPartial
+	}
+	return exitOK
+}
+
+// failOnExit applies --fail-on: informational notices (no severity rating)
+// rank below low and never count.
+func failOnExit(e env, inv *model.Inventory, failOn string, code int, subject string) int {
+	if failOn == "" {
+		return code
+	}
+	if n := countAtOrAbove(inv.Findings, failOn); n > 0 {
+		msg := fmt.Sprintf("--fail-on=%s: %s at or above %s", failOn, plural(n, "possible known vulnerability", "possible known vulnerabilities"), failOn)
+		if subject != "" {
+			msg = subject + ": " + msg
+		}
+		fmt.Fprintf(e.stderr, "fleetrune: %s\n", msg)
+		return exitThreshold
+	}
+	return code
+}
+
+// siteSubject names a site in stderr messages: its sanitized label, else
+// the base name of its directory.
+func siteSubject(label, dir string) string {
+	if s := strings.Join(strings.Fields(report.Sanitize(label)), " "); s != "" {
+		if r := []rune(s); len(r) > 60 {
+			s = string(r[:60]) + "…"
+		}
+		return s
+	}
+	if dir == "" {
+		return ""
+	}
+	if pathid.IsHome(dir) {
+		return "~"
+	}
+	return displayPath(filepath.Base(filepath.Clean(dir)))
+}
+
+// scanNotes writes to stderr what a JSON or Markdown reader on a terminal
+// would otherwise miss: a one-line summary (terminals only) and warnings
+// about partial results and stale data (always: they matter in CI logs too).
+// Every warning names the site (subject, else the inventory's label).
+func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject string) {
+	if subject == "" {
+		subject = siteSubject(deref(inv.Label), "")
+	}
+	if e.stderrTTY {
+		wp := "unknown"
+		if inv.WordPress.Version != nil {
+			wp = *inv.WordPress.Version
+		}
+		s := fmt.Sprintf("fleetrune: WordPress %s, %s, %s", wp, countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins"),
+			countText(len(inv.Themes), inv.Themes == nil, "theme", "themes"))
+		if inv.Findings != nil {
+			s += ", " + plural(len(inv.Findings), "possible known vulnerability", "possible known vulnerabilities")
+		} else {
+			s += ", no vulnerability check (no --advisories)"
+		}
+		fmt.Fprintf(e.stderr, "%s; done in %s\n", s, elapsed.Round(time.Millisecond))
+	}
+	for _, c := range inv.Checks {
+		switch c.Status {
+		case model.CheckPartial, model.CheckFailed:
+			verb := "is partial"
+			if c.Status == model.CheckFailed {
+				verb = "failed"
+			}
+			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.ReasonText(deref(c.Reason))))
+			if st := report.SkippedText(c); st != "" {
+				msg += " " + st
+			}
+			warn(e, subject, msg)
+		}
+	}
+	// Staleness is reported even when the advisories check is partial
+	// (advisories.stale), not only when its status is "stale".
+	switch {
+	case report.IsStale(inv) && report.DatasetAhead(inv):
+		warn(e, subject, "the advisory dataset is dated more than 24 hours after this scan's time (fetched "+
+			report.FormatTime(inv.Advisories.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
+	case report.IsStale(inv):
+		warn(e, subject, "the advisory dataset was fetched "+report.FormatTime(inv.Advisories.FetchedAt)+
+			", more than the allowed age before this scan; fetch a new one with fleetrune-advisories")
+	}
+}
+
+func countText(n int, unknown bool, one, many string) string {
+	if unknown {
+		return many + " unknown"
+	}
+	return plural(n, one, many)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return report.FormatInt(n) + " " + many
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// countAtOrAbove counts findings at or above sev. Findings without a rating
+// ("unknown") rank below low and never count.
+func countAtOrAbove(fs []model.Finding, sev string) int {
+	n := 0
+	for _, f := range fs {
+		if model.SeverityRank(f.Severity) >= model.SeverityRank(sev) {
+			n++
+		}
+	}
+	return n
+}
+
+// scanFailure maps a scanner error to its exit code and an actionable
+// message. Messages never contain absolute paths, OS errors or file content.
+func scanFailure(e env, req scanRequest, err error) int { return scanFailureFor(e, req, err, "") }
+
+// scanFailureFor is scanFailure with the site named in the message
+// (scan-all); subject "" names none.
+func scanFailureFor(e env, req scanRequest, err error, subject string) int {
+	f := func(code int, msg string, hints ...string) int {
+		if subject != "" {
+			msg = subject + ": " + msg
+		}
+		return fail(e, code, msg, hints...)
+	}
+	u := func(msg string) int {
+		if subject != "" {
+			msg = subject + ": " + msg
+		}
+		return usageErr(e, msg, "scan")
+	}
+	var se *scanner.Error
+	if !errors.As(err, &se) {
+		return f(exitFatal, "the scan failed")
+	}
+	dir := shellArg(req.dir)
+	switch se.Kind {
+	case scanner.KindUsage:
+		switch se.Field {
+		case scanner.FieldAdvisories:
+			return f(exitUsage, se.Reason,
+				"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+		case scanner.FieldRoot:
+			return u(se.Reason)
+		}
+		return u("--" + se.Field + " " + se.Reason)
+	case scanner.KindRootNotFound:
+		return f(exitUsage, se.Reason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
+	case scanner.KindDataset:
+		hints := append([]string{}, se.Hints...)
+		hints = append(hints,
+			"FleetRune does not fall back to a scan without the vulnerability check.",
+			"Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json",
+			"Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.")
+		return f(exitUsage, se.Reason, hints...)
+	case scanner.KindUnsupported:
+		if req.opts.CoreDir != "" {
+			return f(exitLayout, fmt.Sprintf("no WordPress core found: --core-dir=%s has no wp-includes/version.php", report.Sanitize(req.opts.CoreDir)),
+				"--core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.",
+				"Preview the paths a scan would read: fleetrune scan "+dir+" --core-dir="+report.Sanitize(req.opts.CoreDir)+" --dry-run")
+		}
+		return f(exitLayout, "no supported WordPress layout found",
+			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
+			"It must be a regular file: a symbolic link there is not followed and does not count.",
+			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
+			"  fleetrune scan "+dir+" --core-dir=wp --content-dir=wp-content",
+			"  fleetrune scan "+dir+" --core-dir=public/wp --content-dir=public/content",
+			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
+	case scanner.KindAmbiguous:
+		return f(exitLayout, "found two WordPress installations in this directory; pick one",
+			"  .       standard layout: wp-includes/version.php, content in wp-content",
+			"  web/wp  Bedrock layout: web/wp/wp-includes/version.php, content in web/app",
+			"Often one of them is a leftover copy; scan the one the web server uses:",
+			"  fleetrune scan "+dir+" --core-dir=.",
+			"  fleetrune scan "+dir+" --core-dir=web/wp --content-dir=web/app")
+	case scanner.KindUnsafeRoot:
+		return f(exitFatal, se.Reason,
+			"FleetRune scans exactly one WordPress directory and never searches for installations,",
+			"so it refuses directories that hold far more than a site. Pass the site directory itself,",
+			"e.g. fleetrune scan ~/sites/example.com, or a snapshot of it (see 'fleetrune help snapshots').")
+	case scanner.KindRootUnreadable:
+		if errors.Is(err, fsread.ErrNameTooLong) {
+			return f(exitFatal, se.Reason,
+				"A single directory name can be at most 255 bytes; check the path for a mistake (a pasted value, a missing quote).")
+		}
+		return f(exitFatal, se.Reason,
+			"Run as a user that can read the site (e.g. sudo -u www-data fleetrune scan ...), or scan a snapshot (see 'fleetrune help snapshots').")
+	case scanner.KindPlatform:
+		return f(exitFatal, "scanning is not supported on this operating system",
+			"FleetRune only scans where it can confine every file read to the site directory and refuse symlinks: Linux and macOS.",
+			"On Windows, run it in a Linux container or WSL; see 'fleetrune help snapshots'. The fleet, validate and schema commands work here.")
+	}
+	return f(exitFatal, se.Reason)
+}
+
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}

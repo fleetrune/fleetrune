@@ -1,0 +1,170 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": null,
+  "status": "complete",
+  "wordpress": {
+    "layout": "bedrock",
+    "version": "6.7.1"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "kind": "standard",
+      "version": "5.3.1",
+      "requires_php": "7.4",
+      "requires_wordpress": "6.2",
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "gravityforms",
+      "entry_id": "gravityforms/gravityforms.php",
+      "kind": "standard",
+      "version": "2.7.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "custom_update_source",
+      "active": null
+    },
+    {
+      "slug": "legacy-gallery",
+      "entry_id": "legacy-gallery/legacy-gallery.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "kind": "standard",
+      "version": "8.2.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "wordpress-seo",
+      "entry_id": "wordpress-seo/wordpress-seo.php",
+      "kind": "standard",
+      "version": "21.5",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "agency-loader",
+      "entry_id": "agency-loader.php",
+      "kind": "must_use",
+      "version": "1.2.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "storefront",
+      "version": "4.1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "storefront-child",
+      "version": "1.0.0",
+      "parent": "storefront",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "twentytwentyfour",
+      "version": "1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": [
+    {
+      "name": "composer/installers",
+      "version": "v2.2.0",
+      "group": "runtime"
+    },
+    {
+      "name": "roots/wordpress",
+      "version": "6.7.1",
+      "group": "runtime"
+    },
+    {
+      "name": "roots/wp-config",
+      "version": "1.0.0",
+      "group": "runtime"
+    },
+    {
+      "name": "squizlabs/php_codesniffer",
+      "version": "3.7.2",
+      "group": "development"
+    },
+    {
+      "name": "vlucas/phpdotenv",
+      "version": "dev-main",
+      "group": "runtime"
+    }
+  ],
+  "advisories": null,
+  "findings": null,
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "skipped",
+      "reason": "no_dataset",
+      "skipped": []
+    }
+  ]
+}

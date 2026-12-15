@@ -1,0 +1,11 @@
+[1mFIND: plugin contact-form-7 <5.3.2[0m
+  2 matches on 2 sites.
+
+  [1mSITE[0m       [1mCOMPONENT[0m              [1mVERSION[0m  [1mFINDINGS[0m
+  acme-shop  plugin contact-form-7  5.3.1    [1;31m1 (critical)[0m
+  clinic     plugin contact-form-7  5.3.1    [1;31m1 (critical)[0m
+
+  [2mVersion filters use simple numeric ordering for display, not the advisory matcher.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

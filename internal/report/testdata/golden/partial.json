@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": "Bäckerei Müller GmbH",
+  "status": "partial",
+  "wordpress": {
+    "layout": "standard",
+    "version": null
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "hello-dolly",
+      "entry_id": "hello-dolly/hello-dolly.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "hello-dolly",
+      "entry_id": "hello-dolly/hello-extra.php",
+      "kind": "standard",
+      "version": "0.9",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": null,
+  "composer": null,
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": null,
+    "fetched_at": "2026-11-30T08:00:00Z",
+    "stale": true,
+    "records": 31842,
+    "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "undetermined": [
+      {
+        "component_type": "core",
+        "slug": "wordpress",
+        "entry_id": null
+      },
+      {
+        "component_type": "plugin",
+        "slug": "hello-dolly",
+        "entry_id": "hello-dolly/hello-dolly.php"
+      }
+    ]
+  },
+  "findings": [],
+  "checks": [
+    {
+      "id": "core",
+      "status": "partial",
+      "reason": "unknown_version",
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "partial",
+      "reason": "multiple",
+      "skipped": [
+        {
+          "reason": "symlink_skipped",
+          "count": 1
+        },
+        {
+          "reason": "unsafe_entry",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "themes",
+      "status": "failed",
+      "reason": "not_found",
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "failed",
+      "reason": "deadline_exceeded",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "partial",
+      "reason": "multiple",
+      "skipped": []
+    }
+  ]
+}

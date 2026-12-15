@@ -1,0 +1,12 @@
+# Keep the build context to what `go build ./cmd/...` needs: Go sources,
+# go.mod/go.sum and the embedded schemas. Fixtures, docs and build output stay
+# out (they are large, and the hostile fixtures have no place in an image).
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!schemas/
+# Test-only data inside the packages is not needed to build the binaries.
+**/testdata/
+**/*_test.go

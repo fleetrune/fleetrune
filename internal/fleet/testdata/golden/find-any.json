@@ -1,0 +1,117 @@
+{
+  "query": {
+    "type": "any",
+    "slug": "*wordpress*",
+    "constraint": {
+      "op": "",
+      "version": ""
+    }
+  },
+  "hits": [
+    {
+      "site": "Bäckerei Müller",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.6.2",
+      "kind": "",
+      "findings": 0,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "acme-shop",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.7.1",
+      "kind": "",
+      "findings": 0,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "acme-shop",
+      "component_type": "plugin",
+      "slug": "wordpress-seo",
+      "entry_id": "wordpress-seo/wordpress-seo.php",
+      "version": "21.5",
+      "kind": "standard",
+      "findings": 0,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "clinic",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.7.1",
+      "kind": "",
+      "findings": 0,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "dental",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.4.3",
+      "kind": "",
+      "findings": null,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "events",
+      "component_type": "composer",
+      "slug": "roots/wordpress",
+      "entry_id": null,
+      "version": "6.5.0",
+      "kind": "runtime",
+      "findings": null,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "events",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.5.0",
+      "kind": "",
+      "findings": 1,
+      "worst_severity": "medium",
+      "undetermined": false,
+      "version_unknown": false
+    },
+    {
+      "site": "florist",
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "version": "6.7.1",
+      "kind": "",
+      "findings": 0,
+      "worst_severity": "",
+      "undetermined": false,
+      "version_unknown": false
+    }
+  ],
+  "not_checked": [
+    {
+      "site": "clinic",
+      "list": "themes"
+    }
+  ],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ]
+}

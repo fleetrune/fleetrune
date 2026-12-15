@@ -1,0 +1,150 @@
+{
+  "options": {
+    "core_dir": "",
+    "content_dir": ""
+  },
+  "wordpress": {
+    "layout": "standard",
+    "version": null
+  },
+  "plugins": [
+    {
+      "slug": "ansi-version",
+      "entry_id": "ansi-version/ansi-version.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "bad-utf8",
+      "entry_id": "bad-utf8/bad-utf8.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "control-chars",
+      "entry_id": "control-chars/control-chars.php",
+      "kind": "standard",
+      "version": "2.0.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "dangerous",
+      "entry_id": "dangerous/dangerous.php",
+      "kind": "standard",
+      "version": "1.0.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "huge",
+      "entry_id": "huge/huge.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "injection-uri",
+      "entry_id": "injection-uri/injection-uri.php",
+      "kind": "standard",
+      "version": "1.2.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "custom_update_source",
+      "active": null
+    },
+    {
+      "slug": "long-values",
+      "entry_id": "long-values/long-values.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "escape",
+      "entry_id": "escape.php",
+      "kind": "must_use",
+      "version": "1.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "broken",
+      "version": "1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "evil-template",
+      "version": "1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "ok-theme",
+      "version": "1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "partial",
+      "reason": "unknown_version",
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "partial",
+      "reason": "multiple",
+      "skipped": [
+        {
+          "reason": "unsafe_entry",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "themes",
+      "status": "partial",
+      "reason": "malformed",
+      "skipped": []
+    }
+  ],
+  "composer": null,
+  "composer_check": {
+    "id": "composer",
+    "status": "skipped",
+    "reason": "not_found",
+    "skipped": []
+  }
+}

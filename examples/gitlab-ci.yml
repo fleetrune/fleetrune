@@ -1,0 +1,84 @@
+# FleetRune vulnerability gate for a WordPress site repository (GitLab CI).
+#
+# Copy into the site repository's .gitlab-ci.yml (or include it).
+#
+# - Builds FleetRune from source at a pinned ref: no binaries are published
+#   yet. Replace FLEETRUNE_REF with a release tag once one exists, or with a
+#   commit SHA you have reviewed.
+# - The fetch job is the only job that needs WORDFENCE_API_KEY. GitLab
+#   exposes a project variable to every job unless you scope it: create the
+#   variable as Masked and Protected with Environment scope "advisories";
+#   the fetch job below declares that environment, so the scan job never
+#   sees the key. The key belongs to your Wordfence account and may not be
+#   shared: use this in a project your organisation administers, not in a
+#   client's. There, supply the dataset file and drop the fetch job.
+# - The scan fails on findings at or above "high" (exit code 5); a partial
+#   scan (exit code 1) passes with a warning.
+# - The checkout is scanned in place. FleetRune refuses a dataset inside the
+#   directory it scans, and GitLab artifacts must live inside the project
+#   directory, so the scan job moves the dataset (and the binaries) to /tmp
+#   before scanning and copies the inventory back afterwards.
+#
+# Bedrock/Composer sites: run `composer install` before the scan (see the
+# commented line), or scan the build artifact you deploy instead.
+
+stages:
+  - prepare
+  - scan
+
+variables:
+  FLEETRUNE_REF: v0.1.0   # placeholder: pin a reviewed tag or commit SHA
+  FAIL_ON: high
+
+fleetrune-build:
+  stage: prepare
+  image: golang:1.27
+  script:
+    - GOBIN="$CI_PROJECT_DIR/.fleetrune-bin" go install -trimpath "github.com/fleetrune/fleetrune/cmd/fleetrune@${FLEETRUNE_REF}" "github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@${FLEETRUNE_REF}"
+  artifacts:
+    paths: [.fleetrune-bin/]
+    expire_in: 1 day
+
+fleetrune-advisories:
+  stage: prepare
+  image: golang:1.27
+  needs: [fleetrune-build]
+  environment:
+    name: advisories        # WORDFENCE_API_KEY is scoped to this environment
+    action: prepare
+  script:
+    - .fleetrune-bin/fleetrune-advisories fetch --source=wordfence --out=/tmp/advisories.json --timeout=15m
+    - .fleetrune-bin/fleetrune-advisories inspect /tmp/advisories.json
+    # Artifacts must be inside the project directory. The scan job moves the
+    # file out of the tree again before scanning.
+    - mkdir -p .fleetrune-data && mv /tmp/advisories.json .fleetrune-data/advisories.json
+  artifacts:
+    paths: [.fleetrune-data/advisories.json]
+    expire_in: 1 day
+
+fleetrune-scan:
+  stage: scan
+  image: golang:1.27
+  needs: [fleetrune-build, fleetrune-advisories]
+  script:
+    # - composer install --no-dev --no-interaction --no-progress --prefer-dist
+    - mv .fleetrune-data/advisories.json /tmp/advisories.json
+    - mv .fleetrune-bin /tmp/fleetrune-bin
+    - |
+      code=0
+      /tmp/fleetrune-bin/fleetrune scan . --label="$CI_PROJECT_NAME" \
+        --advisories=/tmp/advisories.json --fail-on="$FAIL_ON" \
+        --format=json > /tmp/inventory.json || code=$?
+      cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json" 2>/dev/null || true
+      if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
+        /tmp/fleetrune-bin/fleetrune fleet findings /tmp/inventory.json --min-severity="$FAIL_ON"
+      fi
+      case "$code" in
+        0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
+        1) echo "WARNING: FleetRune scan is partial; see the warnings above." ;;
+        *) exit "$code" ;;
+      esac
+  artifacts:
+    when: always
+    paths: [inventory.json]
+    expire_in: 30 days

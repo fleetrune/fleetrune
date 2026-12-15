@@ -1,0 +1,2 @@
+[1mFLEET SUMMARY[0m
+  No inventories loaded.

@@ -1,0 +1,13 @@
+## Possible known vulnerabilities across the fleet
+
+| Severity | Site | Component | Installed | Fixed in | Advisory | Title |
+| --- | --- | --- | --- | --- | --- | --- |
+| Critical | acme-shop | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| High | Bäckerei Müller | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
+| High | events | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
+| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+
+Not checked (no advisory dataset): dental.
+
+_Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

@@ -1,0 +1,775 @@
+package fleet
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
+)
+
+// ---------------------------------------------------------------- summary
+
+// SiteSummary is one row of the fleet summary.
+type SiteSummary struct {
+	Name         string                 `json:"name"`
+	File         string                 `json:"file"`
+	WordPress    *string                `json:"wordpress"`
+	Plugins      *int                   `json:"plugins"`  // null when the plugin list is unavailable
+	Themes       *int                   `json:"themes"`   // null when the theme list is unavailable
+	Findings     *report.SeverityCounts `json:"findings"` // null when no advisory dataset was used
+	Undetermined int                    `json:"undetermined"`
+	Status       string                 `json:"status"`
+	// WithoutFix is how many of the rated findings list no fixed version
+	// above the installed one; null when the site was not checked.
+	WithoutFix       *int     `json:"findings_without_fix"`
+	IncompleteChecks []string `json:"incomplete_checks"`
+	CollectedAt      string   `json:"collected_at"`
+	DatasetFetchedAt *string  `json:"dataset_fetched_at"`
+	DatasetStale     bool     `json:"dataset_stale"`
+}
+
+// Totals sums the summary rows.
+type Totals struct {
+	Sites             int                   `json:"sites"`
+	Partial           int                   `json:"partial"`
+	NoDataset         int                   `json:"no_dataset"`
+	SitesWithFindings int                   `json:"sites_with_findings"`
+	Plugins           int                   `json:"plugins"`
+	Themes            int                   `json:"themes"`
+	Findings          report.SeverityCounts `json:"findings"`
+	WithoutFix        int                   `json:"findings_without_fix"`
+}
+
+// ComponentExposure is one vulnerable component across the fleet.
+type ComponentExposure struct {
+	ComponentType string   `json:"component_type"`
+	Slug          string   `json:"slug"`
+	Sites         []string `json:"sites"`
+	Findings      int      `json:"findings"`
+	Worst         string   `json:"worst_severity"`
+	// FixedIn is the newest fixed version listed by the matched advisories
+	// (display ordering); null when none lists a fix.
+	FixedIn *string `json:"fixed_in"`
+	// FixedInBranchDependent: FixedIn only fixes its own branch (see
+	// model.Finding.FixedVersionBranchDependent).
+	FixedInBranchDependent bool `json:"fixed_in_branch_dependent"`
+	// SomeUnfixed is true when at least one matched advisory lists no fix.
+	SomeUnfixed bool `json:"some_unfixed"`
+}
+
+// VersionCount is one version and the sites that run it.
+type VersionCount struct {
+	Version *string  `json:"version"` // null = unknown
+	Count   int      `json:"count"`
+	Sites   []string `json:"sites"`
+}
+
+// FleetSummary is the overview of all loaded sites.
+type FleetSummary struct {
+	Sites         []SiteSummary       `json:"sites"`
+	Totals        Totals              `json:"totals"`
+	TopComponents []ComponentExposure `json:"top_components"`
+	CoreVersions  []VersionCount      `json:"core_versions"`
+	// TopComponents leaves out informational notices (no severity rating).
+	// Attribution lists the distinct attribution texts of the advisory data
+	// behind the findings shown; [] when no finding is shown.
+	Attribution []string `json:"attribution"`
+}
+
+// attribution returns the distinct, non-empty attribution texts of the
+// sites that contributed at least one shown finding, in first-seen order.
+func attribution(sites []Site, shown func(Site) bool) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, s := range sites {
+		a := s.Inv.Advisories
+		if a == nil || a.Attribution == "" || seen[a.Attribution] || !shown(s) {
+			continue
+		}
+		seen[a.Attribution] = true
+		out = append(out, a.Attribution)
+	}
+	return out
+}
+
+func hasFindings(s Site) bool { return len(s.Inv.Findings) > 0 }
+
+// rated counts findings other than informational notices.
+func rated(c *report.SeverityCounts) int {
+	if c == nil {
+		return 0
+	}
+	return c.Total() - c.Unknown
+}
+
+func intp(n int) *int { return &n }
+
+// Summary builds the fleet overview. Sites are ordered worst first: most
+// critical findings, then high, medium, low, unrated; sites that were not
+// checked for vulnerabilities come after every site with findings and before
+// clean sites, because unknown is not safe; then by name.
+func Summary(sites []Site) FleetSummary {
+	s := FleetSummary{Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+	for _, site := range sites {
+		inv := site.Inv
+		row := SiteSummary{
+			Name:             site.Name,
+			File:             report.DisplayPath(site.Path),
+			WordPress:        inv.WordPress.Version,
+			Status:           inv.Status,
+			IncompleteChecks: []string{},
+			CollectedAt:      inv.CollectedAt,
+			DatasetStale:     report.IsStale(inv),
+		}
+		if inv.Plugins != nil {
+			row.Plugins = intp(len(inv.Plugins))
+			s.Totals.Plugins += len(inv.Plugins)
+		}
+		if inv.Themes != nil {
+			row.Themes = intp(len(inv.Themes))
+			s.Totals.Themes += len(inv.Themes)
+		}
+		for _, c := range report.IncompleteChecks(inv) {
+			row.IncompleteChecks = append(row.IncompleteChecks, c.ID)
+		}
+		if inv.Advisories != nil {
+			c := report.CountFindings(inv.Findings)
+			row.Findings = &c
+			row.WithoutFix = intp(report.WithoutFix(inv.Findings))
+			s.Totals.WithoutFix += *row.WithoutFix
+			row.DatasetFetchedAt = &inv.Advisories.FetchedAt
+			row.Undetermined = len(inv.Advisories.Undetermined)
+			for _, sev := range []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
+				for i := 0; i < c.Get(sev); i++ {
+					s.Totals.Findings.Add(sev)
+				}
+			}
+			if rated(&c) > 0 {
+				s.Totals.SitesWithFindings++
+			}
+		} else {
+			s.Totals.NoDataset++
+		}
+		if inv.Status == model.StatusPartial {
+			s.Totals.Partial++
+		}
+		s.Sites = append(s.Sites, row)
+	}
+	s.Totals.Sites = len(s.Sites)
+	sortSites(s.Sites, strings.Compare)
+	s.TopComponents = exposures(sites)
+	s.CoreVersions = coreVersions(sites)
+	s.Attribution = attribution(sites, hasFindings)
+	return s
+}
+
+// exposureGroup: 0 = has possible vulnerabilities, 1 = not checked, 2 =
+// checked, none found (informational notices only count as none).
+func exposureGroup(s SiteSummary) int {
+	switch {
+	case s.Findings == nil:
+		return 1
+	case rated(s.Findings) > 0:
+		return 0
+	}
+	return 2
+}
+
+func exposures(sites []Site) []ComponentExposure {
+	idx := map[string]*ComponentExposure{}
+	var keys []string
+	for _, site := range sites {
+		seen := map[string]bool{}
+		for _, f := range site.Inv.Findings {
+			if f.Severity == model.SeverityUnknown {
+				continue // informational notices are not vulnerabilities
+			}
+			k := f.ComponentType + "\x00" + f.Slug
+			e := idx[k]
+			if e == nil {
+				e = &ComponentExposure{ComponentType: f.ComponentType, Slug: f.Slug, Sites: []string{}}
+				idx[k] = e
+				keys = append(keys, k)
+			}
+			if !seen[k] {
+				e.Sites = append(e.Sites, site.Name)
+				seen[k] = true
+			}
+			e.Findings++
+			if model.SeverityRank(f.Severity) > model.SeverityRank(e.Worst) || e.Worst == "" {
+				e.Worst = f.Severity
+			}
+			switch {
+			case f.FixedVersion == nil:
+				e.SomeUnfixed = true
+			case e.FixedIn == nil || CompareDisplay(*f.FixedVersion, *e.FixedIn) > 0:
+				v := *f.FixedVersion
+				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
+			case *f.FixedVersion == *e.FixedIn:
+				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
+			}
+		}
+	}
+	out := make([]ComponentExposure, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, *idx[k])
+	}
+	sortExposures(out, strings.Compare)
+	return out
+}
+
+// countVersions groups (site, version) pairs and sorts newest first with
+// unknown last. Each site is counted once per distinct version.
+func countVersions(pairs [][2]*string) []VersionCount {
+	idx := map[string]*VersionCount{}
+	var order []string
+	for _, p := range pairs {
+		site, v := *p[0], p[1]
+		k := "\x00unknown"
+		if v != nil {
+			k = *v
+		}
+		vc := idx[k]
+		if vc == nil {
+			vc = &VersionCount{Version: v, Sites: []string{}}
+			idx[k] = vc
+			order = append(order, k)
+		}
+		if !slices.Contains(vc.Sites, site) {
+			vc.Sites = append(vc.Sites, site)
+			vc.Count++
+		}
+	}
+	out := make([]VersionCount, 0, len(order))
+	for _, k := range order {
+		slices.Sort(idx[k].Sites)
+		out = append(out, *idx[k])
+	}
+	slices.SortFunc(out, func(a, b VersionCount) int {
+		switch {
+		case a.Version == nil && b.Version == nil:
+			return 0
+		case a.Version == nil:
+			return 1
+		case b.Version == nil:
+			return -1
+		}
+		return cmp.Or(CompareDisplay(*b.Version, *a.Version), strings.Compare(*a.Version, *b.Version))
+	})
+	return out
+}
+
+func coreVersions(sites []Site) []VersionCount {
+	var pairs [][2]*string
+	for i := range sites {
+		pairs = append(pairs, [2]*string{&sites[i].Name, sites[i].Inv.WordPress.Version})
+	}
+	return countVersions(pairs)
+}
+
+// ---------------------------------------------------------------- find
+
+// Component types accepted by a Query besides the model's.
+const (
+	TypeComposer = "composer"
+	TypeAny      = "any"
+)
+
+// Query selects components across the fleet.
+type Query struct {
+	Type       string     `json:"type"` // plugin, theme, composer, core or any
+	Slug       string     `json:"slug"` // exact or glob with '*', ASCII case-insensitive; composer: vendor/package
+	Constraint Constraint `json:"constraint"`
+}
+
+// ParseQuery validates the parts of a find command. Without a type, a
+// query with a '/' is a Composer package name (vendor/package) and anything
+// else a plugin slug; --type=any searches every list.
+func ParseQuery(typ, slug, constraint string) (Query, error) {
+	if typ == "" {
+		typ = model.ComponentPlugin
+		if strings.Contains(slug, "/") {
+			typ = TypeComposer
+		}
+	}
+	switch typ {
+	case model.ComponentPlugin, model.ComponentTheme, model.ComponentCore, TypeComposer, TypeAny:
+	default:
+		return Query{}, fmt.Errorf("invalid type (use plugin, theme, composer, core or any)")
+	}
+	if typ == model.ComponentCore && slug == "" {
+		slug = "wordpress"
+	}
+	if slug == "" || len(slug) > 200 || strings.Trim(slug, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/*") != "" {
+		return Query{}, fmt.Errorf("invalid slug pattern (letters, digits, . _ - / and * only)")
+	}
+	c, err := ParseConstraint(constraint)
+	if err != nil {
+		return Query{}, err
+	}
+	return Query{Type: typ, Slug: slug, Constraint: c}, nil
+}
+
+// Hit is one component that matched a query.
+type Hit struct {
+	Site          string  `json:"site"`
+	ComponentType string  `json:"component_type"` // plugin, theme, composer or core
+	Slug          string  `json:"slug"`
+	EntryID       *string `json:"entry_id"`
+	Version       *string `json:"version"`
+	Kind          string  `json:"kind"`     // plugin kind, composer group, else ""
+	Findings      *int    `json:"findings"` // null when the site had no dataset or for composer
+	Worst         string  `json:"worst_severity"`
+	// Undetermined is true when the scan could not compare this component's
+	// version with the advisory data; Findings is then null, not 0.
+	Undetermined bool `json:"undetermined"`
+	// VersionUnknown marks hits included only because the version is unknown
+	// while a version constraint was given: they need a manual check.
+	VersionUnknown bool `json:"version_unknown"`
+}
+
+// NotChecked names a site where a query could not be answered because the
+// relevant component list is unavailable.
+type NotChecked struct {
+	Site string `json:"site"`
+	List string `json:"list"` // plugins, themes or composer
+}
+
+// FindResult is the answer to a query.
+type FindResult struct {
+	Query      Query        `json:"query"`
+	Hits       []Hit        `json:"hits"`
+	NotChecked []NotChecked `json:"not_checked"`
+	// Attribution: see FleetSummary. Set when a hit reports findings.
+	Attribution []string `json:"attribution"`
+}
+
+// Find returns the components matching q on every site, ordered by site,
+// type and slug. Components with an unknown version are included when a
+// version constraint is given, flagged VersionUnknown.
+func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
+
+// Search is Find plus the sites where the answer is unknown.
+func Search(sites []Site, q Query) FindResult {
+	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}}
+	withFindings := map[string]bool{}
+	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
+	for _, site := range sites {
+		inv := site.Inv
+		add := func(typ, slug string, entry, version *string, kind string) {
+			if !globMatch(q.Slug, slug) {
+				return
+			}
+			h := Hit{Site: site.Name, ComponentType: typ, Slug: slug, EntryID: entry, Version: version, Kind: kind}
+			if !q.Constraint.IsZero() {
+				if version == nil {
+					h.VersionUnknown = true
+				} else if !q.Constraint.Match(*version) {
+					return
+				}
+			}
+			if inv.Advisories != nil && typ != TypeComposer {
+				for _, u := range inv.Advisories.Undetermined {
+					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry) {
+						h.Undetermined = true
+					}
+				}
+			}
+			if typ != TypeComposer && inv.Findings != nil && !h.Undetermined {
+				var fs []model.Finding
+				for _, f := range inv.Findings {
+					if f.ComponentType == typ && f.Slug == slug && (entry == nil || f.EntryID == nil || *f.EntryID == *entry) {
+						fs = append(fs, f)
+					}
+				}
+				h.Findings = intp(len(fs))
+				h.Worst = report.CountFindings(fs).Worst()
+				if len(fs) > 0 {
+					withFindings[site.Name] = true
+				}
+			}
+			res.Hits = append(res.Hits, h)
+		}
+		if want(model.ComponentCore) {
+			add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, "")
+		}
+		if want(model.ComponentPlugin) {
+			if inv.Plugins == nil {
+				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "plugins"})
+			}
+			for _, p := range inv.Plugins {
+				add(model.ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Kind)
+			}
+		}
+		if want(model.ComponentTheme) {
+			if inv.Themes == nil {
+				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "themes"})
+			}
+			for _, t := range inv.Themes {
+				add(model.ComponentTheme, t.Slug, nil, t.Version, "")
+			}
+		}
+		if want(TypeComposer) {
+			// A skipped Composer check is the normal case; only report it
+			// when the user asked about Composer explicitly.
+			if inv.Composer == nil && q.Type == TypeComposer {
+				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "composer"})
+			}
+			for _, c := range inv.Composer {
+				add(TypeComposer, c.Name, nil, &c.Version, c.Group)
+			}
+		}
+	}
+	sortHits(res.Hits, strings.Compare)
+	res.Attribution = attribution(sites, func(s Site) bool { return withFindings[s.Name] })
+	return res
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// globMatch matches s against a pattern where '*' matches any run of
+// characters (including '/'), ASCII case-insensitively.
+func globMatch(pattern, s string) bool {
+	pattern, s = strings.ToLower(pattern), strings.ToLower(s)
+	// Not path.Match: its '*' stops at '/', and composer names contain one.
+	if !strings.Contains(pattern, "*") {
+		return pattern == s
+	}
+	parts := strings.Split(pattern, "*")
+	if !strings.HasPrefix(s, parts[0]) {
+		return false
+	}
+	s = s[len(parts[0]):]
+	for i := 1; i < len(parts)-1; i++ {
+		j := strings.Index(s, parts[i])
+		if j < 0 {
+			return false
+		}
+		s = s[j+len(parts[i]):]
+	}
+	return strings.HasSuffix(s, parts[len(parts)-1])
+}
+
+// ---------------------------------------------------------------- components
+
+// ComponentUsage is one plugin or theme across the fleet.
+type ComponentUsage struct {
+	ComponentType string         `json:"component_type"`
+	Slug          string         `json:"slug"`
+	Sites         int            `json:"sites"`
+	Versions      []VersionCount `json:"versions"` // newest first, unknown last
+}
+
+// Drift reports whether sites run more than one distinct version (unknown
+// counts as a distinct value).
+func (c ComponentUsage) Drift() bool { return len(c.Versions) > 1 }
+
+// ComponentMatrix is every distinct plugin and theme in the fleet.
+type ComponentMatrix struct {
+	DriftOnly  bool             `json:"drift_only"`
+	SiteCount  int              `json:"site_count"`
+	Components []ComponentUsage `json:"components"`
+}
+
+// Components lists every distinct plugin and theme, by number of sites
+// (descending), then type and slug. With driftOnly, only components whose
+// sites run more than one distinct version are listed.
+func Components(sites []Site, driftOnly bool) ComponentMatrix {
+	type acc struct {
+		typ, slug string
+		pairs     [][2]*string
+		sites     map[string]bool
+	}
+	idx := map[string]*acc{}
+	var keys []string
+	note := func(site *string, typ, slug string, v *string) {
+		k := typ + "\x00" + slug
+		a := idx[k]
+		if a == nil {
+			a = &acc{typ: typ, slug: slug, sites: map[string]bool{}}
+			idx[k] = a
+			keys = append(keys, k)
+		}
+		a.pairs = append(a.pairs, [2]*string{site, v})
+		a.sites[*site] = true
+	}
+	for i := range sites {
+		name := &sites[i].Name
+		for _, p := range sites[i].Inv.Plugins {
+			note(name, model.ComponentPlugin, p.Slug, p.Version)
+		}
+		for _, t := range sites[i].Inv.Themes {
+			note(name, model.ComponentTheme, t.Slug, t.Version)
+		}
+	}
+	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}}
+	for _, k := range keys {
+		a := idx[k]
+		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.pairs)}
+		if driftOnly && !u.Drift() {
+			continue
+		}
+		m.Components = append(m.Components, u)
+	}
+	sortUsage(m.Components, strings.Compare)
+	return m
+}
+
+// ---------------------------------------------------------------- findings
+
+// FleetFinding is one finding on one site.
+type FleetFinding struct {
+	Site string `json:"site"`
+	model.Finding
+}
+
+// FindingList is every finding across the fleet at or above a severity.
+type FindingList struct {
+	MinSeverity string         `json:"min_severity"`
+	Findings    []FleetFinding `json:"findings"`
+	NotChecked  []string       `json:"not_checked"` // sites without an advisory dataset
+	// Attribution: see FleetSummary.
+	Attribution []string `json:"attribution"`
+
+	// attributionBySite is the text that covers each site's findings; the
+	// CSV renderer needs it per row.
+	attributionBySite map[string]string
+}
+
+// ParseSeverity validates a --min-severity value ("" means all).
+func ParseSeverity(s string) (string, error) {
+	switch s {
+	case "", model.SeverityUnknown, "informational", "unrated":
+		return model.SeverityUnknown, nil
+	case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+		return s, nil
+	}
+	return "", fmt.Errorf("invalid severity (use informational, low, medium, high or critical)")
+}
+
+// Findings flattens the findings of all sites, worst severity first, then
+// component, site and advisory ID.
+func Findings(sites []Site, minSeverity string) FindingList {
+	if minSeverity == "" {
+		minSeverity = model.SeverityUnknown
+	}
+	min := model.SeverityRank(minSeverity)
+	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}}
+	shown := map[string]bool{}
+	l.attributionBySite = map[string]string{}
+	for _, s := range sites {
+		if s.Inv.Advisories == nil {
+			l.NotChecked = append(l.NotChecked, s.Name)
+			continue
+		}
+		for _, f := range s.Inv.Findings {
+			if model.SeverityRank(f.Severity) >= min {
+				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: f})
+				shown[s.Name] = true
+				l.attributionBySite[s.Name] = s.Inv.Advisories.Attribution
+			}
+		}
+	}
+	slices.Sort(l.NotChecked)
+	sortFleetFindings(l.Findings, strings.Compare)
+	l.Attribution = attribution(sites, func(s Site) bool { return shown[s.Name] })
+	return l
+}
+
+// ---------------------------------------------------------------- diff
+
+// Change is one component difference between two scans.
+type Change struct {
+	ComponentType string  `json:"component_type"` // core, plugin, theme or composer
+	Slug          string  `json:"slug"`
+	EntryID       *string `json:"entry_id"`
+	Old           *string `json:"old_version"` // null when added or unknown
+	New           *string `json:"new_version"` // null when removed or unknown
+	// Direction is "upgrade" or "downgrade" by display ordering, "" when a
+	// version is unknown or the order cannot be told.
+	Direction string `json:"direction"`
+}
+
+// DiffResult compares two scans of one site.
+type DiffResult struct {
+	Site     string   `json:"site"`
+	BeforeAt string   `json:"before_collected_at"`
+	AfterAt  string   `json:"after_collected_at"`
+	Core     *Change  `json:"core"` // null when unchanged
+	Added    []Change `json:"added"`
+	Removed  []Change `json:"removed"`
+	Updated  []Change `json:"updated"`
+	// FindingsCompared is false when either scan had no advisory dataset.
+	FindingsCompared bool            `json:"findings_compared"`
+	Resolved         []model.Finding `json:"findings_resolved"`
+	New              []model.Finding `json:"findings_new"`
+	Notes            []string        `json:"notes"`
+	// Warnings are the notes a caller should also print on stderr: the
+	// "before" scan is newer than the "after" scan, or the labels differ.
+	Warnings []string `json:"warnings"`
+	// Attribution: see FleetSummary. Covers the findings listed: the
+	// "before" dataset for resolved ones, the "after" dataset for new ones.
+	Attribution []string `json:"attribution"`
+
+	resolvedAttribution, newAttribution string // for the CSV rows
+}
+
+type item struct {
+	typ, slug string
+	entry     *string
+	version   *string
+}
+
+func items(inv *model.Inventory, composer bool) map[string]item {
+	m := map[string]item{}
+	for _, p := range inv.Plugins {
+		e := p.EntryID
+		m["plugin\x00"+p.Kind+"\x00"+p.EntryID] = item{model.ComponentPlugin, p.Slug, &e, p.Version}
+	}
+	for _, t := range inv.Themes {
+		m["theme\x00"+t.Slug] = item{model.ComponentTheme, t.Slug, nil, t.Version}
+	}
+	for _, c := range inv.Composer {
+		if !composer {
+			break
+		}
+		v := c.Version
+		m["composer\x00"+c.Name] = item{TypeComposer, c.Name, nil, &v}
+	}
+	return m
+}
+
+func sameVersion(a, b *string) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+func direction(a, b *string) string {
+	if a == nil || b == nil {
+		return ""
+	}
+	switch CompareDisplay(*b, *a) {
+	case 1:
+		return "upgrade"
+	case -1:
+		return "downgrade"
+	}
+	return ""
+}
+
+func findingKey(f model.Finding) string {
+	return f.ComponentType + "\x00" + f.Slug + "\x00" + deref(f.EntryID) + "\x00" + f.AdvisoryID
+}
+
+// Diff compares two scans of the same site, typically before and after a
+// maintenance window.
+func Diff(before, after Site) DiffResult {
+	b, a := before.Inv, after.Inv
+	name := after.Name
+	if after.Inv.Label != nil {
+		name = SafeName(*after.Inv.Label) // Load may have suffixed a duplicate label
+	}
+	d := DiffResult{
+		Site: name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
+		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
+		Warnings: []string{}, Attribution: []string{},
+	}
+	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
+		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
+			Direction: direction(b.WordPress.Version, a.WordPress.Version)}
+	}
+	composer := (b.Composer == nil) == (a.Composer == nil)
+	bi, ai := items(b, composer), items(a, composer)
+	for k, x := range ai {
+		y, ok := bi[k]
+		switch {
+		case !ok:
+			d.Added = append(d.Added, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version})
+		case !sameVersion(y.version, x.version):
+			d.Updated = append(d.Updated, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version,
+				Direction: direction(y.version, x.version)})
+		}
+	}
+	for k, y := range bi {
+		if _, ok := ai[k]; !ok {
+			d.Removed = append(d.Removed, Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version})
+		}
+	}
+	for _, l := range [][]Change{d.Added, d.Removed, d.Updated} {
+		sortChanges(l, strings.Compare)
+	}
+
+	if b.Advisories != nil && a.Advisories != nil {
+		d.FindingsCompared = true
+		bf, af := map[string]bool{}, map[string]bool{}
+		for _, f := range b.Findings {
+			bf[findingKey(f)] = true
+		}
+		for _, f := range a.Findings {
+			af[findingKey(f)] = true
+			if !bf[findingKey(f)] {
+				d.New = append(d.New, f)
+			}
+		}
+		for _, f := range b.Findings {
+			if !af[findingKey(f)] {
+				d.Resolved = append(d.Resolved, f)
+			}
+		}
+		d.Resolved, d.New = report.SortFindings(d.Resolved), report.SortFindings(d.New)
+		if b.Advisories.FetchedAt != a.Advisories.FetchedAt {
+			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
+		}
+	} else {
+		d.Notes = append(d.Notes, "Findings were not compared: at least one scan ran without an advisory dataset.")
+	}
+	if deref(before.Inv.Label) != deref(after.Inv.Label) {
+		w := "The two inventories have different labels; check that they are scans of the same site."
+		d.Notes = append(d.Notes, w)
+		d.Warnings = append(d.Warnings, w)
+	}
+	if b.Status == model.StatusPartial || a.Status == model.StatusPartial {
+		d.Notes = append(d.Notes, "At least one scan is partial, so some added or removed components may only reflect what could be read.")
+	}
+	if !composer {
+		d.Notes = append(d.Notes, "Composer packages were not compared: only one of the scans includes them.")
+	}
+	if bt, ok1 := report.ParseTime(b.CollectedAt); ok1 {
+		if at, ok2 := report.ParseTime(a.CollectedAt); ok2 && bt.After(at) {
+			w := "The \"before\" inventory is newer than the \"after\" inventory; check the order of the arguments."
+			d.Notes = append(d.Notes, w)
+			d.Warnings = append(d.Warnings, w)
+		}
+	}
+	var used []Site
+	if len(d.Resolved) > 0 {
+		used = append(used, before)
+		d.resolvedAttribution = b.Advisories.Attribution
+	}
+	if len(d.New) > 0 {
+		used = append(used, after)
+		d.newAttribution = a.Advisories.Attribution
+	}
+	if len(used) > 0 {
+		d.Attribution = attribution(used, func(Site) bool { return true })
+	}
+	return d
+}
+
+func changeRank(t string) int {
+	switch t {
+	case model.ComponentPlugin:
+		return 0
+	case model.ComponentTheme:
+		return 1
+	}
+	return 2
+}

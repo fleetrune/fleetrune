@@ -1,0 +1,65 @@
+# syntax=docker/dockerfile:1
+#
+# FleetRune advisory fetcher image (fleetrune-advisories). This is the only
+# FleetRune program with network code; it is a separate image so that the
+# scanner image stays network-free. Base: scratch plus the CA bundle copied
+# from the pinned builder (TLS to the feed provider); no shell. Example:
+#
+#   docker run --rm --read-only --cap-drop=ALL \
+#     --security-opt=no-new-privileges:true --user=65534:65534 \
+#     -e WORDFENCE_API_KEY \
+#     --mount type=bind,src=/abs/advisories-dir,dst=/out \
+#     ghcr.io/fleetrune/advisories@sha256:<digest> \
+#     fetch --source=wordfence --out=/out/advisories.json
+#
+# The output directory must be writable by UID 65534 (the dataset is written
+# atomically: temporary file, then rename). Never mount website files here.
+#
+# Targets: default "source" builds from this tree; "release" copies the
+# binary GoReleaser built ($TARGETPLATFORM/fleetrune-advisories).
+
+# Builder: golang:1.27.5 (same digest as golang:1.27, Debian trixie), the OCI
+# image index digest, resolved 2026-12-15 with
+# `docker buildx imagetools inspect golang:1.27.5`. Bump via dependabot.
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS toolchain
+
+FROM toolchain AS build
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=0.1.0-dev
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=${VERSION}" \
+      -o /out/fleetrune-advisories ./cmd/fleetrune-advisories
+
+FROM scratch AS base
+ARG VERSION=0.1.0-dev
+ARG REVISION=unknown
+ARG CREATED
+LABEL org.opencontainers.image.title="fleetrune-advisories" \
+      org.opencontainers.image.description="FleetRune advisory dataset fetcher: downloads a vulnerability feed for offline matching by the fleetrune scanner. Network access required; reads no website files." \
+      org.opencontainers.image.source="https://github.com/fleetrune/fleetrune" \
+      org.opencontainers.image.url="https://github.com/fleetrune/fleetrune" \
+      org.opencontainers.image.documentation="https://github.com/fleetrune/fleetrune#readme" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="FleetRune" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.created="${CREATED}"
+# Debian's ca-certificates bundle from the pinned builder image.
+COPY --from=toolchain /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+USER 65534:65534
+ENTRYPOINT ["/fleetrune-advisories"]
+
+FROM base AS release
+ARG TARGETPLATFORM
+COPY --chmod=0555 $TARGETPLATFORM/fleetrune-advisories /fleetrune-advisories
+
+FROM base AS source
+COPY --from=build --chmod=0555 /out/fleetrune-advisories /fleetrune-advisories

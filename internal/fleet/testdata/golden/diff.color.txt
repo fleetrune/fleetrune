@@ -1,0 +1,22 @@
+[1mCHANGES: gallery[0m
+  2026-11-15 10:00 UTC -> 2026-12-15 10:00 UTC
+  [33m! The two scans used different advisory data, so some changes in findings may come from the data[0m
+    [33mrather than from the site.[0m
+
+  [1mCHANGE[0m   [1mCOMPONENT[0m              [1mFROM[0m   [1mTO[0m
+  [36mupdated[0m  WordPress core         6.6.2  6.7.1  upgrade
+  [36mupdated[0m  plugin akismet         5.2    5.3    upgrade
+  [36mupdated[0m  plugin contact-form-7  5.3.1  5.3.2  upgrade
+  [36mupdated[0m  theme storefront       4.1.0  4.0.0  [33mdowngrade[0m
+  [32madded[0m    plugin redirection            5.4.2
+  [35mremoved[0m  plugin old-slider      1.4.0
+
+[1mVULNERABILITIES[0m
+  1 resolved, 1 new.
+
+  [1mCHANGE[0m    [1mSEVERITY[0m  [1mCOMPONENT[0m              [1mADVISORY[0m        [1mTITLE[0m
+  [32mresolved[0m  [1;31mcritical[0m  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
+  [1;33mnew[0m       [36mlow[0m       plugin redirection     wf-redir-0001   Missing Authorization
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

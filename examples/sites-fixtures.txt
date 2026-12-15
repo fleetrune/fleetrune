@@ -1,0 +1,14 @@
+# Site list for `fleetrune scan-all --sites-file`, using the synthetic
+# fixtures in this repository. Run from the repository root:
+#   fleetrune scan-all --out="$HOME/fleetrune-demo" --sites-file=examples/sites-fixtures.txt
+#
+# One site per line: LABEL, a tab or space, then the directory; or just the
+# directory (the label is then its base name). Relative directories are
+# relative to where you run the command. Blank lines and # comments are
+# ignored. A label with spaces needs a tab before the directory.
+standard    testdata/sites/standard
+bedrock     testdata/sites/bedrock
+hostile     testdata/sites/hostile
+# Two installations in one directory: scan-all reports it, writes no
+# inventory for it, carries on with the rest and exits with code 4.
+ambiguous   testdata/sites/ambiguous

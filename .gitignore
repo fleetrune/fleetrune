@@ -1,0 +1,9 @@
+/dist/
+/bin/
+*.test
+*.out
+.DS_Store
+/advisories.json
+/inventory*.json
+/fleetrune
+/fleetrune-advisories

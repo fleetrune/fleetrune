@@ -1,0 +1,239 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": "client | <b>bold</b> [x](javascript:alert(1)) *em* _u_ `code`",
+  "status": "complete",
+  "wordpress": {
+    "layout": "standard",
+    "version": "6.7.1"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "kind": "standard",
+      "version": "5.3.1",
+      "requires_php": "7.4",
+      "requires_wordpress": "6.2",
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "gravityforms",
+      "entry_id": "gravityforms/gravityforms.php",
+      "kind": "standard",
+      "version": "2.7.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "custom_update_source",
+      "active": null
+    },
+    {
+      "slug": "legacy-gallery",
+      "entry_id": "legacy-gallery/legacy-gallery.php",
+      "kind": "standard",
+      "version": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "kind": "standard",
+      "version": "8.2.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "wordpress-seo",
+      "entry_id": "wordpress-seo/wordpress-seo.php",
+      "kind": "standard",
+      "version": "21.5",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "agency-loader",
+      "entry_id": "agency-loader.php",
+      "kind": "must_use",
+      "version": "1.2.0",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "storefront",
+      "version": "4.1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "storefront-child",
+      "version": "1.0.0",
+      "parent": "storefront",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    },
+    {
+      "slug": "twentytwentyfour",
+      "version": "1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": null,
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": "2026-12-14T06:00:00Z",
+    "fetched_at": "2026-12-14T09:30:00Z",
+    "stale": false,
+    "records": 31842,
+    "attribution": "Data \u001b]0;owned\u0007\u001b[2J by \u202eevil\u202c source\u200b.",
+    "undetermined": [
+      {
+        "component_type": "plugin",
+        "slug": "legacy-gallery",
+        "entry_id": "legacy-gallery/legacy-gallery.php"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "installed_version": "5.3.1",
+      "advisory_id": "6c1f0a2e-0002",
+      "title": "Title \u001b[31mRED\u001b[0m \u009b31m C1-CSI \u0000 nul \u2066iso\u2069 line\nbreak\r\t| <script>alert(1)</script> [link](https://x) `tick` *star* _under_ \\back",
+      "cve": "CVE-2020-35489",
+      "severity": "critical",
+      "cvss": 10,
+      "fixed_version": "5.3.2",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0002",
+      "confidence": "slug_and_version"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "gravityforms",
+      "entry_id": "gravityforms/gravityforms.php",
+      "installed_version": "2.7.3",
+      "advisory_id": "6c1f0a2e-0001",
+      "title": "ok\u007f DEL \u0085 NEL",
+      "cve": null,
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": "2.7.4",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0001",
+      "confidence": "low"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "id|<x>[y]*_`",
+      "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection via order search parameter in the admin dashboard",
+      "cve": null,
+      "severity": "high",
+      "cvss": 7.5,
+      "fixed_version": "8.2.1",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0003",
+      "confidence": "slug_and_version"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "6c1f0a2e-0004",
+      "title": "WooCommerce <= 8.2.0 - Information Exposure",
+      "cve": null,
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/a?b=(c)&d=[e]",
+      "confidence": "slug_and_version"
+    },
+    {
+      "component_type": "theme",
+      "slug": "storefront",
+      "entry_id": null,
+      "installed_version": "4.1.0",
+      "advisory_id": "6c1f0a2e-0005",
+      "title": "Storefront <= 4.1.0 - Reflected Cross-Site Scripting",
+      "cve": null,
+      "severity": "unknown",
+      "cvss": null,
+      "fixed_version": "4.1.1",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0005",
+      "confidence": "slug_and_version"
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "skipped",
+      "reason": "not_enabled",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    }
+  ]
+}
