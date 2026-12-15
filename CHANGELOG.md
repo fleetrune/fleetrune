@@ -162,6 +162,15 @@ yet.
 - HTML entities in advisory titles (`&amp;`) are decoded, once and before
   control characters are removed.
 
+### Fixed after the release candidate v0.1.0-rc.1
+
+- `go install github.com/fleetrune/fleetrune/cmd/...@REF` works. It failed
+  for every version, also in the CI examples, because Go refuses to pack a
+  test fixture with a hostile file name. `make go-install-check` tests it.
+- Programs installed that way report the installed version, not `0.1.0-dev`.
+- `digests.txt`, with the digests of the container images, is attached to the
+  release.
+
 ### Fixed after testing on real sites (15 December 2026)
 
 - A `Requires PHP` or `Requires at least` header in words no longer makes a

@@ -41,7 +41,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           check-latest: false
           cache: false
-      - run: make fmt-check vet test-race guard vuln repro
+      - run: make fmt-check vet test-race guard vuln repro go-install-check
 
   release:
     needs: gates

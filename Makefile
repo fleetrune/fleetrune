@@ -43,7 +43,7 @@ DOCS_SEARCH ?= 0
 docs-build: export HUGO_PARAMS_SEARCH = $(if $(filter 1,$(DOCS_SEARCH)),true,false)
 
 .PHONY: help build test test-race test-integration fuzz vet fmt-check lint vuln \
-	guard cross docker docker-test strace schema-check docs-check docs-gen docs-gen-check site-check docs-serve docs-build repro release-check check clean
+	guard cross docker docker-test strace schema-check docs-check docs-gen docs-gen-check site-check docs-serve docs-build repro go-install-check release-check check clean
 
 help: ## Show this list of targets
 	@echo "FleetRune make targets (VERSION=$(VERSION)):"
@@ -155,7 +155,10 @@ release-check: ## Rehearse a release without publishing (needs goreleaser and sy
 repro: ## Build twice (different source path, empty cache) and compare SHA-256
 	GO=$(GO) scripts/repro.sh
 
-check: fmt-check vet test-race guard lint vuln fuzz cross repro docker-test ## Everything a pull request must pass
+go-install-check: ## Check that `go install ...@REF` works for the current commit (uncommitted changes are not seen)
+	GO=$(GO) scripts/go-install-check.sh
+
+check: fmt-check vet test-race guard lint vuln fuzz cross repro go-install-check docker-test ## Everything a pull request must pass
 	@echo "make check: all targets passed"
 
 clean: ## Remove build output (bin/, dist/)

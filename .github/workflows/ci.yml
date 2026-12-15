@@ -79,6 +79,9 @@ jobs:
       - name: Reproducible build check
         run: make repro
 
+      - name: go install works for this commit
+        run: make go-install-check
+
       - name: Record linux/amd64 hashes for the cross-runner comparison
         shell: bash
         run: |

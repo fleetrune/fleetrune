@@ -348,6 +348,7 @@ A failed `fetch` never replaces an existing dataset at `--out`.
   4 in that pipeline.
 - **A source build reports version `0.1.0-dev`** for both programs. `make
   build` in a Git clone uses `git describe` instead, for example
-  `e3e34d2-dirty`. Release builds set the version at link time.
+  `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
+  builds set the version at link time.
 - **Inactive plugins have findings.** Activation is in the database, which
   FleetRune never reads.

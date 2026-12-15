@@ -271,6 +271,9 @@ release:
     name: fleetrune
   prerelease: auto
   mode: replace
+  # docker_digest only writes this file; without this it is not uploaded.
+  extra_files:
+    - glob: ./dist/digests.txt
   header: |
     ## Verify before use
 
