@@ -7,8 +7,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-First release, to be published as **0.1.0**. Nothing has been released
-yet.
+## [0.1.0] - 2026-12-15
+
+First release.
 
 ### Added
 
@@ -255,4 +256,5 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/commits/main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...main
+[0.1.0]: https://github.com/fleetrune/fleetrune/releases/tag/v0.1.0

@@ -455,10 +455,9 @@ trusting that: scan a copy, read-only, without network.
        --mount type=bind,src=/absolute/path/to/advisories.json,dst=/advisories.json,readonly \
        ghcr.io/fleetrune/cli@sha256:<verified-digest> \
        scan /site --advisories=/advisories.json --format=json > inventory.json
-   The image name is a placeholder until the first release. Until then build a
-   Linux binary (CGO_ENABLED=0 GOOS=linux go build ./cmd/fleetrune), mount it
-   read-only too (--mount type=bind,src="$PWD/fleetrune",dst=/fleetrune,readonly)
-   and run it in a minimal image such as gcr.io/distroless/static:nonroot.
+   The digest is in digests.txt on the release page. Verify the image, then
+   docker pull it by that digest. Or build one from the source code with
+   docker build -t fleetrune:dev . and use that name instead.
    Fetch the dataset beforehand, outside the container, on a machine without
    site files. The snapshot must be readable by UID 65534. Docker option
    support varies by version (bind-recursive needs a recent engine).

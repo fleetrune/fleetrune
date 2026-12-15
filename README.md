@@ -15,7 +15,7 @@ site is secure. It cannot tell whether a plugin is active (that is in the
 database, which it never reads), and it only knows about vulnerabilities that
 are in the dataset you give it.
 
-**Status:** pre-release software (0.1.0, unreleased). It has had no
+**Status:** early software (0.1). It has had no
 external security audit. An internal adversarial test pass found one medium
 and seven low-severity issues; all are fixed, and its test suite is in
 [tests/security](tests/security/README.md).
@@ -200,7 +200,14 @@ opening anything in it.
 
 ## Install
 
-There is no published release yet. Build from source:
+Programs for Linux and macOS (amd64 and arm64) are on the
+[releases page](https://github.com/fleetrune/fleetrune/releases), with
+checksums, signatures and build provenance; container images are on GHCR.
+[Install](docs/start/install.md) has the steps, and
+[verify a release](docs/security/verify-a-release.md) shows how to check what
+you downloaded.
+
+Or build from source with Go 1.26 or newer:
 
 ```sh
 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
@@ -214,13 +221,9 @@ image can be built locally with `docker build -t fleetrune:dev .`
 [upgrade and uninstall](docs/start/upgrade.md),
 [cross-compiling and reproducible builds](docs/contributing/build.md).
 
-Planned for the first release and **not available yet**: prebuilt binaries
-with checksums, signatures and provenance on GitHub Releases, container
-images on GHCR, and a Homebrew cask. Until they exist, any download
-claiming to be one of them is not from this project.
-
-The planned macOS binaries will not be signed with an Apple Developer ID; what
-that means is in [verify a release](docs/security/verify-a-release.md#planned-macos).
+The macOS programs are not signed with an Apple Developer ID, so macOS blocks
+a copy downloaded with a browser; what to do is in
+[verify a release](docs/security/verify-a-release.md).
 
 ## The vulnerability check in five lines
 

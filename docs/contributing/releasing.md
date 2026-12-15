@@ -66,7 +66,7 @@ update the Homebrew tap.
       maintainers create `v*` tags.
 - [ ] The environment `release` exists (the release job uses it), with
       required reviewers and limited to `v*` tags.
-- [ ] The repository `fleetrune/homebrew-tap` exists. A fine-grained token
+- [ ] The repository `fleetrune/homebrew-tap` exists and has a first commit. A fine-grained token
       with contents read and write on that repository only is stored as
       `HOMEBREW_TAP_GITHUB_TOKEN` in the `release` environment.
 
@@ -128,7 +128,7 @@ bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/ad
 
 <!-- docs-check: skip (publishes a release) -->
 ```sh
-git tag -s v0.1.0-rc.1 -m "v0.1.0-rc.1"
+git tag -a v0.1.0-rc.1 -m "v0.1.0-rc.1"
 git push origin v0.1.0-rc.1
 ```
 
@@ -149,7 +149,8 @@ scripts/verify-release.sh v0.1.0-rc.1 --image ghcr.io/fleetrune/cli@sha256:DIGES
 scripts/verify-release.sh v0.1.0-rc.1 --image ghcr.io/fleetrune/advisories@sha256:DIGEST
 ```
 
-- [ ] All three end in `VERIFIED` (digests from `digests.txt`).
+- [ ] All three end in `VERIFIED`. `digests.txt` lists 64 hex digits per image;
+      write `sha256:` in front of them.
 - [ ] Negative test: change one byte of an archive; the script fails. Give
       another tag; the script fails.
 - [ ] Build the tag yourself with Go 1.27.5 and the flags of

@@ -34,9 +34,8 @@ types) and we will build a synthetic case together.
 
 ## Supported versions
 
-FleetRune is pre-release. Only the **latest** version (the current source
-in this repository, and once published, the latest release) receives
-security fixes.
+Only the **latest** version (the latest release, and the current source in
+this repository) receives security fixes.
 
 ## Scope
 
