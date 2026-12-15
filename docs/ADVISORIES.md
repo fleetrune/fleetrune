@@ -442,7 +442,8 @@ and has no fix, so with Wordfence data:
 - `--fail-on=medium` and `--fail-on=low` always exit 5. Use
   `--fail-on=high` as a gate.
 
-FleetRune does not hide such findings and has no ignore list.
+FleetRune does not hide such findings and has no ignore list. A file of
+accepted vulnerabilities is planned; see [ROADMAP.md](ROADMAP.md#planned).
 
 ## Staleness
 

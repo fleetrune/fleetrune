@@ -48,6 +48,7 @@ Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
+| Accepted vulnerabilities file | A file you pass explicitly that lists vulnerabilities you have reviewed and accepted, each with a reason and an expiry date. Accepted findings stop triggering `--fail-on` but stay visible in every report, in their own section | Aimed at 0.2. Never read from a scanned site; expired entries count again. Until then, use `--fail-on=high` (see [ADVISORIES.md](ADVISORIES.md)) |
 | Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
 | Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
