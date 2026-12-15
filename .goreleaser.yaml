@@ -216,17 +216,21 @@ homebrew_casks:
       name: homebrew-tap
       # A fine-grained token with contents:write on fleetrune/homebrew-tap only;
       # the workflow's GITHUB_TOKEN cannot push to another repository.
-      token: '{{ envOrDefault "HOMEBREW_TAP_GITHUB_TOKEN" "" }}'
+      # Only the form {{ .Env.NAME }} works here; a function such as
+      # envOrDefault fails, and only when a full release is published.
+      token: '{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}'
     commit_author:
       name: github-actions[bot]
       email: 41898282+github-actions[bot]@users.noreply.github.com
     commit_msg_template: "fleetrune {{ .Tag }}"
     hooks:
       post:
+        # Homebrew fills in {{staged_path}} when it installs. The Ruby form
+        # #{staged_path} is not allowed in these steps and breaks the cask.
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/fleetrune"]
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/fleetrune-advisories"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/fleetrune"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/fleetrune-advisories"]
           end
     caveats: |
       fleetrune is offline and read-only; fleetrune-advisories is the only

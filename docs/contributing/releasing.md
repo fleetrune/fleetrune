@@ -1,8 +1,8 @@
 # Releasing
 
-For maintainers. Nothing has been released yet. The first part is a
-rehearsal that publishes nothing and has been run; the second is the
-checklist for the first real release, whose steps have **not** been run.
+For maintainers. The first part is a rehearsal that publishes nothing; the
+second is the checklist, written for the first release. For a later one, put
+its version in place of `0.1.0`.
 
 - [Rehearsal](#rehearsal)
 - [What only a real release exercises](#what-only-a-real-release-exercises)
@@ -33,7 +33,16 @@ It checks that:
 - a second build from a copy of the source, elsewhere and with an empty
   build cache, gives byte-identical archives and binaries. SBOMs and images
   contain creation times and are not compared;
-- the cask lists the SHA-256 of each archive.
+- the cask lists the SHA-256 of each archive;
+- a full release and a release candidate can be published. GoReleaser sends
+  them to a stand-in for GitHub on this machine (`scripts/fake-github.py`)
+  with made-up tokens: the release writes the cask to the tap, the candidate
+  does not.
+
+The rehearsal does not install the cask. After a change to `homebrew_casks` in
+`.goreleaser.yaml`, install the generated one from a local tap on a Mac
+(`brew tap-new --no-git you/test`). Candidates never reach the tap, so
+0.1.0 failed there after two good candidates.
 
 The middle part is `scripts/verify-release.sh --snapshot dist`. Snapshots are
 unsigned, and the script says so: that mode never shows where files came
@@ -48,7 +57,7 @@ from and must not be used on a download.
 | GitHub build-provenance attestations for archives, SBOMs, binaries and images | `attestations: write` in the release job |
 | Push of the multi-arch images to `ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories`, and their digests | `packages: write`; package visibility set to public |
 | GitHub release with notes and assets | `contents: write` |
-| Cask pushed to `fleetrune/homebrew-tap` | the secret `HOMEBREW_TAP_GITHUB_TOKEN` |
+| Cask pushed to `fleetrune/homebrew-tap` | the secret `HOMEBREW_TAP_GITHUB_TOKEN`; the release job checks that it can write before it publishes anything |
 | `scripts/verify-release.sh TAG` in full | all of the above, `cosign` and `gh` |
 | `fleetrune-advisories fetch` against the live Wordfence API | a person with a key; never in CI |
 

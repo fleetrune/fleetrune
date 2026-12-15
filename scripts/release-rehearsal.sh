@@ -10,10 +10,13 @@
 #      images carry creation times and are not compared);
 #   4. with Docker: both images of this machine's architecture run and print
 #      the version; the local image tags are removed again;
-#   5. the generated Homebrew cask carries the SHA-256 of each archive.
+#   5. the generated Homebrew cask carries the SHA-256 of each archive;
+#   6. a full release and a release candidate are published to a stand-in for
+#      GitHub on this machine (scripts/fake-github.py, made-up tokens): the
+#      release reaches the tap with the tap's token, the candidate does not.
 #
 # Not exercised, because it needs the GitHub workflow: cosign signatures,
-# attestations, the push to ghcr.io, the GitHub release and the Homebrew tap.
+# attestations, the push to ghcr.io, and GitHub's own answers.
 # See docs/contributing/releasing.md.
 #
 # Needs goreleaser v2, syft, Go, python3 and a git checkout. Docker is used
@@ -106,6 +109,66 @@ while read -r sum name; do
 	}
 done <dist/checksums.txt
 echo "the generated cask lists the SHA-256 of all 4 archives"
+
+echo
+echo "== publishing to a stand-in for GitHub"
+publish() { # publish <tag> <tap token>
+	local dir="$work/publish-$1" port pid i
+	git clone -q "$root" "$dir"
+	cp "$root/.goreleaser.yaml" "$dir/.goreleaser.yaml"
+	git -C "$dir" remote set-url origin https://github.com/fleetrune/fleetrune.git
+	python3 -I "$root/scripts/fake-github.py" "$dir.port" "$out/publish-$1.log" &
+	pid=$!
+	for ((i = 0; i < 50; i++)); do
+		[[ -s "$dir.port" ]] && break
+		sleep 0.1
+	done
+	port=$(cat "$dir.port")
+	# The images are not built here, so digests.txt does not exist: attach
+	# another file in its place.
+	python3 -I - "$dir/.goreleaser.yaml" "http://127.0.0.1:$port/" <<'EOF'
+import sys
+path, url = sys.argv[1:3]
+text = open(path).read()
+assert text.count("./dist/digests.txt") == 1
+text = text.replace("./dist/digests.txt", "./NOTICE")
+text += "\ngithub_urls:\n  api: %s\n  upload: %s\n  download: %s\n" % (url, url, url)
+open(path, "w").write(text)
+EOF
+	git -C "$dir" -c user.name=rehearsal -c user.email=rehearsal@example.com -c commit.gpgsign=false \
+		commit -q -am "rehearsal"
+	git -C "$dir" -c tag.gpgsign=false tag "$1"
+	if ! (cd "$dir" && GITHUB_TOKEN=made-up-main HOMEBREW_TAP_GITHUB_TOKEN="$2" \
+		goreleaser release --clean --skip=docker,sign,sbom) >"$out/publish-$1.out" 2>&1; then
+		kill "$pid"
+		tail -15 "$out/publish-$1.out" >&2
+		echo "release-rehearsal: publishing $1 failed" >&2
+		exit 1
+	fi
+	kill "$pid"
+	wait "$pid" 2>/dev/null || true
+}
+rm -f "$out"/publish-*
+publish v999.0.0 made-up-tap
+publish v999.0.0-rc.1 ""
+python3 -I - "$out/publish-v999.0.0.log" "$out/publish-v999.0.0-rc.1.log" <<'EOF'
+import json, sys
+full, candidate = ([json.loads(line) for line in open(p)] for p in sys.argv[1:3])
+def puts(log): return [e for e in log if e["method"] == "PUT"]
+def uploads(log): return [e for e in log if e["method"] == "POST" and e["path"].split("?")[0].endswith("/assets")]
+assert len(uploads(full)) == len(uploads(candidate)) == 6, "expected 4 archives, checksums.txt and one extra file"
+assert len(puts(full)) == 1, "a full release must write one file to the tap"
+cask = puts(full)[0]
+assert cask["path"].endswith("/repos/fleetrune/homebrew-tap/contents/Casks/fleetrune.rb"), cask["path"]
+assert cask["token"] == "made-up-tap", "the cask was not written with the tap's token"
+assert 'version "999.0.0"' in cask["file"] and cask["file"].count("sha256 ") == 4
+for program in "fleetrune", "fleetrune-advisories":
+    assert '"{{staged_path}}/%s"' % program in cask["file"], "Homebrew could not find " + program
+assert "#{staged_path}" not in cask["file"], "Homebrew refuses #{staged_path} in an install step"
+assert all(e["token"] == "made-up-main" for e in uploads(full) + uploads(candidate))
+assert not puts(candidate), "a release candidate must not reach the tap"
+EOF
+echo "a full release writes the cask to the tap with the tap's token; a candidate does not"
 
 if ((docker)); then
 	echo

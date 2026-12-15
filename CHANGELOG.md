@@ -7,6 +7,23 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+The programs are the same as in 0.1.0. Use this version: its release is
+complete.
+
+### Fixed
+
+- The release of 0.1.0 stopped at the Homebrew cask. Its files and images are
+  signed, but have no build provenance, so `scripts/verify-release.sh`
+  rejects them, and the cask is missing.
+- The release workflow checks the Homebrew token before it publishes
+  anything, and creates the build provenance even if the cask fails.
+- The cask could not have been installed: its step that removes the
+  quarantine mark was written in a form Homebrew refuses.
+- `make release-check` also rehearses publishing, against a stand-in for
+  GitHub. It finds both mistakes.
+
 ## [0.1.0] - 2026-12-15
 
 First release.
@@ -256,5 +273,6 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...main
+[0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fleetrune/fleetrune/releases/tag/v0.1.0

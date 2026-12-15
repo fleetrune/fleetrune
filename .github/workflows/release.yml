@@ -92,6 +92,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Before anything is public: the tap token exists and can write. A blob
+      # that no commit uses changes nothing in the tap. Candidates run this too.
+      - name: Check the Homebrew tap token
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+        run: gh api --silent repos/fleetrune/homebrew-tap/git/blobs -f content=token-check -f encoding=utf-8
+
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -102,12 +109,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
+      # digests.txt exists once the images are pushed. From then on the files
+      # are or may be public, so they get their provenance even if a later step
+      # of GoReleaser (the Homebrew cask) failed. The job still ends red.
       - name: Attest archives and SBOMs (everything in checksums.txt)
+        if: ${{ !cancelled() && hashFiles('dist/digests.txt') != '' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
 
       - name: Attest the unpacked binaries
+        if: ${{ !cancelled() && hashFiles('dist/digests.txt') != '' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -115,6 +127,7 @@ jobs:
             dist/fleetrune-advisories_*/fleetrune-advisories
 
       - name: Resolve image digests
+        if: ${{ !cancelled() && hashFiles('dist/digests.txt') != '' }}
         id: digests
         env:
           TAG: ${{ github.ref_name }}
@@ -128,6 +141,7 @@ jobs:
           done
 
       - name: Attest ghcr.io/fleetrune/cli
+        if: ${{ !cancelled() && steps.digests.outcome == 'success' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/fleetrune/cli
@@ -135,6 +149,7 @@ jobs:
           push-to-registry: true
 
       - name: Attest ghcr.io/fleetrune/advisories
+        if: ${{ !cancelled() && steps.digests.outcome == 'success' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/fleetrune/advisories
