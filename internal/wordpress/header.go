@@ -162,6 +162,28 @@ func headerValue(raw string, valid func(string) bool) (v *string, invalid bool) 
 	return model.Str(raw), false
 }
 
+// requirementValue reads a "Requires PHP" or "Requires at least" header.
+// Real plugins write more than a number there: Classic Widgets 0.3 says
+// "5.6 or later". The wording "or later" and a trailing "+" add nothing to a
+// minimum, so only the version is kept. Any other text gives nil. It never
+// makes a check partial: the requirement is extra information, and neither
+// the list of components nor the advisory matching depends on it.
+func requirementValue(raw string) *string {
+	v := raw
+	if f := strings.Fields(raw); len(f) == 3 {
+		switch strings.ToLower(f[1] + " " + strings.TrimSuffix(f[2], ".")) {
+		case "or later", "or higher", "or newer", "or greater", "or above", "or up",
+			"and later", "and higher", "and newer", "and greater", "and above", "and up":
+			v = f[0]
+		}
+	}
+	v = strings.TrimSuffix(v, "+")
+	if !validVersion(v) {
+		return nil
+	}
+	return model.Str(v)
+}
+
 // parsePlugin turns a plugin entry file head into a record. hasName reports
 // whether a non-empty Plugin Name header was present. The reasons slice lists
 // problems with header values that were present but outside the grammar.
@@ -177,12 +199,8 @@ func parsePlugin(data []byte, slug, entryID, kind string) (p model.Plugin, hasNa
 	if p.Version, bad = headerValue(h[1], validVersion); bad {
 		reasons = append(reasons, model.ReasonUnknownVersion)
 	}
-	if p.RequiresPHP, bad = headerValue(h[2], validVersion); bad {
-		reasons = append(reasons, model.ReasonMalformed)
-	}
-	if p.RequiresWordPress, bad = headerValue(h[3], validVersion); bad {
-		reasons = append(reasons, model.ReasonMalformed)
-	}
+	p.RequiresPHP = requirementValue(h[2])
+	p.RequiresWordPress = requirementValue(h[3])
 	return p, h[0] != "", reasons
 }
 
@@ -208,11 +226,7 @@ func parseTheme(data []byte, slug string) (t model.Theme, hasName bool, reasons 
 	if t.Parent != nil && *t.Parent == slug {
 		t.Parent = nil
 	}
-	if t.RequiresPHP, bad = headerValue(h[3], validVersion); bad {
-		reasons = append(reasons, model.ReasonMalformed)
-	}
-	if t.RequiresWordPress, bad = headerValue(h[4], validVersion); bad {
-		reasons = append(reasons, model.ReasonMalformed)
-	}
+	t.RequiresPHP = requirementValue(h[3])
+	t.RequiresWordPress = requirementValue(h[4])
 	return t, hasName, reasons
 }

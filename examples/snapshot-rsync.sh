@@ -107,8 +107,16 @@ add_core() {
 }
 
 add_content() {
-  local c="${1%/}"
+  local c="${1%/}" d ext
   add_parents "$c"
+  # Archives, backups and data files left next to the plugins never leave the
+  # site. Folders are matched first, so a folder with such a name still counts.
+  for d in plugins mu-plugins themes; do
+    rules+=("--include=/$c/$d/*/")
+    for ext in zip gz tgz tar bz2 xz zst 7z rar bak old orig json xml csv txt md html; do
+      rules+=("--exclude=/$c/$d/*.$ext")
+    done
+  done
   rules+=(
     "--include=/$c/plugins/"
     "--include=/$c/plugins/*"          # every entry: single-file plugins, plugin folders, symlinks
@@ -155,6 +163,12 @@ fi
 
 mkdir -p "$dest"
 rsync -a ${links[@]+"${links[@]}"} --delete --delete-excluded "${rules[@]}" "$src" "$dest/"
+
+# rsync cannot tell a symlink from a stray file by name, so "every entry"
+# above also matches files such as plugins/notes. The scanner reads only .php
+# files there (style.css in themes): remove the rest from the snapshot.
+# Symlinks stay, because the scan reports them.
+(cd "$dest" && find . -type f ! -name '*.php' ! -name style.css ! -path ./composer.lock -exec rm -f -- {} +)
 echo "snapshot-rsync.sh: snapshot in $dest" >&2
 
 # Symlinks near the top (wp-content, web/app, plugins, themes) hide the

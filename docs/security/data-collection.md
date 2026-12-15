@@ -94,8 +94,8 @@ Only these headers are parsed, with WordPress's own header grammar
 | --- | --- | --- | --- |
 | plugin entry | `Plugin Name` | presence only (decides whether the file is a plugin) | never |
 | plugin entry | `Version` | string if it matches the version grammar, else unknown | `plugins[].version` |
-| plugin entry | `Requires PHP` | same | `plugins[].requires_php` |
-| plugin entry | `Requires at least` | same | `plugins[].requires_wordpress` |
+| plugin entry | `Requires PHP` | same; from "5.6 or later" or "5.6+" only `5.6` is kept | `plugins[].requires_php` |
+| plugin entry | `Requires at least` | as `Requires PHP` | `plugins[].requires_wordpress` |
 | plugin entry | `Update URI` | one bit: set and not `wordpress.org`/`w.org` | `plugins[].origin_hint`; the URI itself never |
 | `style.css` | `Theme Name` | presence only | never |
 | `style.css` | `Version`, `Requires PHP`, `Requires at least` | as for plugins | `themes[]` fields |
@@ -221,10 +221,10 @@ plugins[].version  (string|null)
     Version header; null when missing or not in the version grammar.
 
 plugins[].requires_php  (string|null)
-    Requires PHP header; null when absent.
+    Requires PHP header; null when absent or not a version.
 
 plugins[].requires_wordpress  (string|null)
-    Requires at least header; null when absent.
+    Requires at least header; null when absent or not a version.
 
 plugins[].origin_hint  (string)
     "custom_update_source" when an Update URI header points somewhere other than WordPress.org, else
@@ -246,10 +246,10 @@ themes[].parent  (string|null)
     Template header (parent theme slug) of a child theme; null otherwise.
 
 themes[].requires_php  (string|null)
-    Requires PHP header; null when absent.
+    Requires PHP header; null when absent or not a version.
 
 themes[].requires_wordpress  (string|null)
-    Requires at least header; null when absent.
+    Requires at least header; null when absent or not a version.
 
 themes[].active  (null)
     Always null: the active theme is stored in the database.

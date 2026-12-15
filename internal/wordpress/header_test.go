@@ -96,7 +96,8 @@ func TestParsePlugin(t *testing.T) {
 		{"osc title", "Plugin Name: X\nVersion: 1.0\x1b]0;pwned\x07", true, "<nil>", "<nil>", "<nil>", model.OriginUnknown, model.ReasonUnknownVersion},
 		{"invalid utf8", "Plugin Name: X\nVersion: 1.0\xff\xfe", true, "<nil>", "<nil>", "<nil>", model.OriginUnknown, model.ReasonUnknownVersion},
 		{"very long", "Plugin Name: X\nVersion: " + long, true, "<nil>", "<nil>", "<nil>", model.OriginUnknown, model.ReasonUnknownVersion},
-		{"bad requires", "Plugin Name: X\nRequires PHP: seven\nRequires at least: 6.0 or later", true, "<nil>", "<nil>", "<nil>", model.OriginUnknown, model.ReasonMalformed},
+		{"requires in words", "Plugin Name: X\nVersion: 0.3\nRequires PHP: 5.6 or later\nRequires at least: 6.0+", true, "0.3", "5.6", "6.0", model.OriginUnknown, ""},
+		{"bad requires is not a problem", "Plugin Name: X\nVersion: 1\nRequires PHP: seven\nRequires at least: \x1b[31m6", true, "1", "<nil>", "<nil>", model.OriginUnknown, ""},
 		{"control chars in name ok", "Plugin Name: \x07\x1b[2J\nVersion: 2.0", true, "2.0", "<nil>", "<nil>", model.OriginUnknown, ""},
 	}
 	for _, c := range cases {
@@ -111,6 +112,20 @@ func TestParsePlugin(t *testing.T) {
 			}
 			assertPlugin(t, p)
 		})
+	}
+}
+
+func TestRequirementValue(t *testing.T) {
+	for raw, want := range map[string]string{
+		"": "<nil>", "7.4": "7.4", "7.4+": "7.4", "5.6 or later": "5.6", "5.6 OR Higher.": "5.6",
+		"8.0+ and up": "8.0", "+": "<nil>", "or later": "<nil>", "x or later": "<nil>",
+		"5.6 or 7.0": "<nil>", "5.6 or later or not": "<nil>", "PHP 7.4": "<nil>",
+		"\x1b[31m7 or later": "<nil>", "7.4\xff or later": "<nil>",
+		strings.Repeat("9", 100) + " or later": "<nil>",
+	} {
+		if got := deref(requirementValue(raw)); got != want {
+			t.Errorf("requirementValue(%q) = %s, want %s", raw, got, want)
+		}
 	}
 }
 

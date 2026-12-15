@@ -201,7 +201,7 @@ The distinction is the point of the format. Never collapse them.
 
 How to tell "no `Version` header" from "an invalid one": the first is
 normal and leaves the check `ok`; the second makes the check `partial
-unknown_version` (`malformed` for `requires_*` and `parent`). Neither tells
+unknown_version` (`malformed` for a theme's `parent`). Neither tells
 you the plugin is safe: a component with advisories and an unknown version
 is listed in `advisories.undetermined`.
 

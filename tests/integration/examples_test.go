@@ -26,6 +26,13 @@ func TestSnapshotRsyncExample(t *testing.T) {
 	writeFile(t, filepath.Join(src, "web", "app", "mu-plugins", "loader", "loader.php"), "<?php\n/*\nPlugin Name: Loader\nVersion: 1.0\n*/\n")
 	writeFile(t, filepath.Join(src, "web", "app", "uploads", "secret.txt"), "customer data")
 
+	// Leftovers seen on real sites, next to the plugins.
+	stray := []string{"plugins/old-plugin.1.4.zip", "plugins/notes", "plugins/backup.tar.gz", "mu-plugins/readme.txt", "themes/theme.zip"}
+	for _, f := range stray {
+		writeFile(t, filepath.Join(src, "web", "app", filepath.FromSlash(f)), "leftover")
+	}
+	writeFile(t, filepath.Join(src, "web", "app", "plugins", "folder.zip", "folder.php"), "<?php\n/*\nPlugin Name: Folder\nVersion: 1.0\n*/\n")
+
 	snap := filepath.Join(base, "snap")
 	out, err := exec.Command("bash", script, src+"/", snap).CombinedOutput()
 	if err != nil {
@@ -39,6 +46,14 @@ func TestSnapshotRsyncExample(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(snap, "web", "app", "uploads")); err == nil {
 		t.Error("uploads copied")
+	}
+	for _, f := range stray {
+		if _, err := os.Lstat(filepath.Join(snap, "web", "app", filepath.FromSlash(f))); err == nil {
+			t.Errorf("%s copied: the scanner does not read it", f)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(snap, "web", "app", "plugins", "folder.zip", "folder.php")); err != nil {
+		t.Errorf("a plugin folder with an archive-like name was not copied: %v", err)
 	}
 	a, b := scan(t, src, "--format=json"), scan(t, snap, "--format=json")
 	ia, ib := decodeOne(t, a.stdout), decodeOne(t, b.stdout)

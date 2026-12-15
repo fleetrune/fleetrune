@@ -162,6 +162,14 @@ yet.
 - HTML entities in advisory titles (`&amp;`) are decoded, once and before
   control characters are removed.
 
+### Fixed after testing on real sites (15 December 2026)
+
+- A `Requires PHP` or `Requires at least` header in words no longer makes a
+  scan partial (exit 1). "5.6 or later", as in Classic Widgets 0.3, and
+  "5.6+" are read as `5.6`; other text gives `null`.
+- `examples/snapshot-rsync.sh` no longer leaves files the scanner does not
+  read, such as old plugin archives in `plugins/`, in the snapshot.
+
 ### Fixed in the final pre-release review
 
 - The inventory schema did not validate the five entries of `checks`
