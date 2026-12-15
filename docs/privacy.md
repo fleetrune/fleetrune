@@ -14,7 +14,7 @@ this one. There are no accounts.
 
 The web server keeps ordinary access logs, with data such as the IP address,
 the time, the page requested, and the referrer and browser name that your
-browser sends.
+browser sends. The logs are deleted after about 52 days.
 
 Links to GitHub and Wordfence lead to sites with their own policies.
 
