@@ -59,7 +59,13 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 
 	// Whole-word matches for the real account and host, which could be
 	// ordinary words; plain matches for the invented names.
-	plain := []string{"zzhomes-4711", "zzclients-4711", person, t.TempDir(), os.TempDir(), repoRoot}
+	plain := []string{"zzhomes-4711", "zzclients-4711", person, t.TempDir(), repoRoot}
+	// A per-user temporary directory (macOS) identifies the machine. Plain
+	// /tmp (Linux) does not, and the help pages mention it; paths below it are
+	// still caught by the names above.
+	if tmp := filepath.Clean(os.TempDir()); tmp != "/tmp" {
+		plain = append(plain, tmp)
+	}
 	if real, err := filepath.EvalSymlinks(home); err == nil {
 		plain = append(plain, real)
 	}

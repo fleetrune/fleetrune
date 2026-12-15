@@ -282,3 +282,29 @@ func TestFetchConnectionRefused(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestFetchConnectionCut: a connection that dies inside the body is a network
+// problem to retry, not a malformed feed. net/http reports it as an
+// unexpected EOF, which the JSON decoder also uses for truncated content.
+func TestFetchConnectionCut(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"u1":{"id":"u1","title":"`)
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler) // closes the connection without a final chunk
+	}))
+	defer srv.Close()
+	_, _, err := tlsClient(srv).FetchWordfence(context.Background(), testKey)
+	if !errors.Is(err, ErrNetwork) {
+		t.Fatalf("err = %v, want %v", err, ErrNetwork)
+	}
+
+	// A complete response whose JSON stops early is still an invalid feed.
+	short := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"u1":{"id":"u1","title":"`)
+	}))
+	defer short.Close()
+	_, _, err = tlsClient(short).FetchWordfence(context.Background(), testKey)
+	if !errors.Is(err, ErrFeedInvalid) {
+		t.Fatalf("err = %v, want %v", err, ErrFeedInvalid)
+	}
+}

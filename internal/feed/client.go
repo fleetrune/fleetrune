@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -185,14 +186,42 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 	if c.Now != nil {
 		now = c.Now
 	}
-	ds, st, err := ConvertWordfence(resp.Body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
+	body := &bodyReader{r: resp.Body}
+	ds, st, err := ConvertWordfence(body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
 	if err != nil {
+		// A connection cut or timed out inside the body can surface as an
+		// unexpected EOF, which the converter cannot tell from truncated JSON.
+		// When the context ends, net/http may even report a plain EOF.
+		if errors.Is(err, ErrFeedInvalid) && (body.cut || (body.ended && ctx.Err() != nil)) {
+			return nil, st, classifyNetErr(ctx, body.err)
+		}
 		if errors.Is(err, ErrFeedRead) {
 			return nil, st, classifyNetErr(ctx, err)
 		}
 		return nil, st, err
 	}
 	return ds, st, nil
+}
+
+// bodyReader remembers whether the transfer itself broke off: the timeout or
+// cancellation of the request, or a connection closed before the end of the
+// body. Corrupt compressed data is a content error and does not count.
+type bodyReader struct {
+	r     io.Reader
+	cut   bool  // broke off with an error
+	ended bool  // returned any error, including io.EOF
+	err   error // the last one
+}
+
+func (b *bodyReader) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil {
+		b.ended, b.err = true, err
+		var ne net.Error
+		b.cut = errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) ||
+			errors.Is(err, context.Canceled) || errors.As(err, &ne)
+	}
+	return n, err
 }
 
 func classifyNetErr(ctx context.Context, err error) error {
