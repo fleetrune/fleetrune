@@ -29,7 +29,7 @@ that is tested, residual risks and a 15-minute trial.
 
 ## Quick start (60 seconds, from a clone)
 
-You need Go 1.25 or newer (development uses Go 1.27.5). All files used below
+You need Go 1.26 or newer (development uses Go 1.27.5). All files used below
 are synthetic fixtures in this repository.
 
 <!-- docs-check: skip (clones from the network) -->

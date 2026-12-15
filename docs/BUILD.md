@@ -18,14 +18,13 @@ Everything here was run for 0.1.0 on macOS 27 (Apple silicon) with Go
 ## Requirements
 
 - Go 1.27.5 (the version CI and the Dockerfiles pin; `go.mod` declares the
-  minimum language version `go 1.25.0`, and older toolchains in that range
-  are not tested).
+  minimum, `go 1.26.0`, which CI also builds and runs all tests with).
 - `make` and `bash` for the Makefile targets (optional; every target is a
   plain `go` command underneath).
 - No C compiler: all builds use `CGO_ENABLED=0`.
 - `make docs-check` also needs `git`, Python 3 and `jq`.
 - Network only for the first `go mod download` (one dependency,
-  `golang.org/x/sys v0.47.0`), `make lint` and `make vuln`.
+  `golang.org/x/sys v0.51.0`), `make lint` and `make vuln`.
 
 ## Build
 

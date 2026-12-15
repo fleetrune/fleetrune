@@ -106,8 +106,7 @@ fallback. The tests run that fallback on newer kernels; it has not been run
 on an old kernel.
 
 Go versions: 1.27.5 (development, CI, container images; the version to build
-with) and the minimum in `go.mod`, 1.25.0 (CI builds it and runs all tests).
-Go 1.26 has not been tried.
+with) and the minimum in `go.mod`, 1.26.0 (CI builds it and runs all tests).
 
 ## WordPress versions tested
 
