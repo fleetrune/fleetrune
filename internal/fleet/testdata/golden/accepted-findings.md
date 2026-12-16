@@ -1,6 +1,6 @@
 ## Possible known vulnerabilities across the fleet
 
-2 acceptances have expired, so their findings count again.
+2 findings count again, as their acceptance has expired.
 
 | Severity | Site | Component | Installed | Fixed in | Advisory | Confidence | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -23,5 +23,7 @@ Accepted when the sites were scanned, and not counted above. The affected code i
 | Informational | bakery | theme hello-elementor | 2.8.1 | 2.8.2 | [wf-hello-0001](<https://example.test/advisories/wf-hello-0001>) | 2026-12-15 | Headers are set by the proxy | Hello Elementor \<= 2.8.1 - Missing Security Headers (informational) |
 
 Not checked (no advisory dataset): dental.
+
+Composer packages listed but not checked for vulnerabilities: events.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

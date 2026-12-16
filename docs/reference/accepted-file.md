@@ -50,13 +50,25 @@ An entry covers a finding when all of these are true:
 
 1. `advisory_id`, `component_type` and `slug` are exactly those of the finding.
 2. The entry has no `labels`, or one of them is exactly the `--label` of the scan.
-   Letter case counts. For a site from `scan-all`, it is the label shown in the
-   status line, which can come from the directory name.
+   Letter case and spaces count. For a site from `scan-all`, it is the label shown
+   in the status line: the one in `--sites-file`, else one
+   [made from the directory's path](cli/scan-all.md#labels-and-file-names), such as
+   `bakery-public_html`. The order of the sites does not change it, but a second
+   site with the same directory name does, and if the first site leaves the list, the
+   second one can get its old label. Give a site that you name in `labels` a label of
+   its own. When an entry accepts a finding through a label that `scan-all` made, a
+   warning names the label.
 3. The day of the scan, in UTC, is not after `expires`.
 
-The installed version, the severity and the plugin's entry file play no part. A
-plugin folder with two plugin files can have the same finding twice; one entry
-covers both.
+The installed version, the severity and the plugin's entry file play no part, so
+one entry can cover more than one installed component: a plugin folder with two
+plugin files, or a plugin folder `dup` and a must-use plugin `dup.php`, which have
+the same type and slug. They cannot be accepted separately. A warning lists them, so
+that you can check that the reason is true for each:
+
+```text
+fleetrune: warning: acme: accepted file: entry 1 (plugin dup, 1234) covers 2 installed components: dup/dup.php 1.0, dup.php 2.0 (must-use)
+```
 
 When only the third point fails, the finding counts and is marked as having an
 expired acceptance. Informational notices can be accepted too. They never count
@@ -70,12 +82,21 @@ for `--fail-on`, accepted or not.
 | `expires` is more than 12 months ahead, or not a date | exit 2, no scan |
 | `*` in `slug` or `advisory_id` | exit 2, no scan: there are no wildcards |
 | Two entries for the same advisory and component that could both apply to one site (neither has labels, only one has, or they share a label) | exit 2, no scan; the message names both |
+| `reason` is empty, or has only spaces or characters that cannot be seen | exit 2, no scan |
+| `scan-all`: an entry names a label that you gave to more than one site | exit 2, no scan |
 | An entry has expired | valid, without effect; the report and a warning say so |
 | An entry has `labels`, the scan has no `--label` | valid, not used; a warning says so |
+| An entry covers findings of more than one installed component of a site | valid; a warning lists them |
+| `scan-all`: an entry with `labels` accepts a finding of a site whose label `scan-all` made from the path | valid; one warning per run names those labels. Set them in `--sites-file` |
 | An entry matched no finding | valid; a warning on stderr. After `scan-all`, only when it matched on no site |
 | `--accepted` without `--advisories` | exit 2: there would be no findings to accept |
 
 Entries are numbered from 1 in messages.
+
+[`fleetrune validate FILE`](cli/validate-and-schema.md#fleetrune-validate) checks the
+file without a scan and counts the entries that are current, expire within 30 days
+or have expired. It cannot check where the file is, or that an entry matches a
+finding.
 
 An empty list (`"accepted": []`) is valid. The location rules are those of the
 dataset: the file may be named through symbolic links, and the place of the file
@@ -85,8 +106,12 @@ at the end of them is what counts.
 
 With `--accepted`, the JSON has `schema_version` 1.1, and each finding has
 `accepted` and `expired_acceptance`
-([inventory schema](inventory-schema.md#accepted-findings)). Without it, the output
+([inventory schema](inventory-schema.md#accepted-findings)). Without it, the JSON
 is the same as before, in format 1.0.
+
+One entry can cover several findings. Every number in a report, a warning or a fleet
+view counts findings, not entries; also `expired_acceptances` in the JSON and CSV of
+the fleet views. Only `validate` on the accepted file itself counts entries.
 
 It never changes a check's status, the list of components that could not be
 checked, the facts about the dataset, or any exit code except 5.
@@ -135,8 +160,12 @@ The file (schema: fleetrune schema accepted):
                   for every site scanned with the file
 
 Every field except labels is required. An entry covers one advisory for one
-component, in every installed version the advisory applies to. There are no
-wildcards and no rules by severity.
+component, in every installed version the advisory applies to. Components with
+the same type and slug share it, such as a plugin folder and a must-use plugin
+of the same name; a warning lists them. There are no wildcards and no rules by
+severity.
+
+To check the file without a scan: fleetrune validate accepted.json
 
 Finding the advisory ID: the text and Markdown reports link to it (in a
 Wordfence link it is the part after /id/), and print it when the link does not

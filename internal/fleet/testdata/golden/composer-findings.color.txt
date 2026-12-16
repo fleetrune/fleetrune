@@ -44,7 +44,7 @@
 
   [33mOnly Composer packages checked, not core, plugins and themes: packages.[0m
 
-  [33mComposer packages not checked: acme-shop.[0m
+  [33mComposer packages not listed or checked: acme-shop.[0m
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

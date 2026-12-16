@@ -5,9 +5,10 @@
 - **Partial scans:** 1
 - **Not checked for vulnerabilities:** 1
 - **Possible known vulnerabilities:** 7 (1 critical, 2 high, 3 medium, 1 low; 1 without a fix)
+- **Composer packages:** listed but not checked for vulnerabilities: events.
 - **Accepted vulnerabilities, not counted above:** 3 (1 critical, 1 high, 1 informational)
 
-2 acceptances have expired, so their findings count again: clinic, acme-shop.
+2 findings count again, as their acceptance has expired: clinic, acme-shop.
 
 | Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Accepted | Status | Scanned | Advisory data |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |

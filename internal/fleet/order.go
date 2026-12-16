@@ -150,6 +150,7 @@ func displayOrder(v any) any {
 		x.NotChecked = sortedNames(x.NotChecked)
 		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
 		x.ExploitedNotChecked = sortedNames(x.ExploitedNotChecked)
+		x.ComposerUnchecked = sortedNames(x.ComposerUnchecked)
 		return x
 	case DiffResult:
 		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {

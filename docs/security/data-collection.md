@@ -139,8 +139,9 @@ And it does not produce, at any point:
 - hostnames, domains, IP addresses, URLs of the site
 - absolute paths (error messages show relative paths as you typed them, and
   absolute paths by their last element only; warnings of `scan` name a site by
-  its label, or not at all without one; `scan-all` uses the directory's base
-  name when a site has no label)
+  its label, or not at all without one; for a site without a label `scan-all`
+  uses the directory's name, if needed with
+  [up to three names above it](../reference/cli/scan-all.md#labels-and-file-names))
 - user accounts, email addresses, customer records
 - environment variables, credentials, API keys
 - file hashes, raw file content, raw OS error messages
@@ -163,7 +164,7 @@ Where the values come from:
 | --- | --- |
 | `schema_version`, `scanner_version`, every `active` | constants of the program |
 | `collected_at` | the local clock |
-| `label` | you (`--label`), never the site |
+| `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
@@ -194,7 +195,9 @@ collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
 
 label  (string|null)
-    Your --label text (for example a site name); null when not given. Never derived from the site.
+    Your --label text (for example a site name); null when not given. For a site without a label,
+    scan-all uses the name of its directory, with names above it when needed. Never read from the
+    site's files.
 
 status  (string)
     "complete", or "partial" when any check is partial or failed: lists may be missing items.
@@ -423,6 +426,10 @@ information about a client's site:
   fixture). That is why it is opt-in.
 - **`--label`** is whatever you type; if it is a domain, the inventory now
   contains a domain.
+- **Default labels of `scan-all`** are made from the path. For
+  `/home/bakery/public_html` the label and the file name are `bakery-public_html`,
+  so the inventory can now contain the name of a client or of a hosting account.
+  Give each site a label in `--sites-file` if it should not.
 - **Reasons of accepted findings** are whatever you wrote in the accepted file,
   copied word for word into every format. They can say how a site is protected.
 - **`origin_hint: custom_update_source`** says the plugin is updated from

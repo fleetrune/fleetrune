@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -166,9 +167,28 @@ func validLine(s string, maxRunes int) bool {
 }
 
 // ValidReason reports whether s can be the reason of an accepted finding:
-// the characters of a label, up to policy.MaxReasonLen, and not only spaces.
+// the characters of a label, up to policy.MaxReasonLen, and at least one that
+// can be seen.
 func ValidReason(s string) bool {
-	return validLine(s, policy.MaxReasonLen) && strings.TrimSpace(s) != ""
+	return validLine(s, policy.MaxReasonLen) && strings.ContainsFunc(s, visible)
+}
+
+// visible reports whether r shows something by itself. Unicode calls some
+// blanks letters or symbols: the Hangul fillers, the empty Braille pattern, the
+// null notehead and the blank hieroglyphs. Combining marks and variation
+// selectors need a base.
+func visible(r rune) bool {
+	switch r {
+	case 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800, 0x1d159, 0x13441, 0x13442:
+		return false
+	}
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
+}
+
+// LatestExpiry is the last day an acceptance may have that is made, or used in
+// a scan, at t.
+func LatestExpiry(t time.Time) string {
+	return t.UTC().AddDate(0, policy.MaxAcceptedMonths, 0).Format(time.DateOnly)
 }
 
 // ValidDate reports whether s is a calendar date written YYYY-MM-DD.
@@ -664,7 +684,10 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 	case s != nil && f.KnownExploited == nil:
 		return bad(path+".suspended_acceptance", "must be null when known_exploited is null")
 	}
-	day := FormatDate(inv.CollectedAt)
+	day, latest := FormatDate(inv.CollectedAt), ""
+	if t, ok := ParseTime(inv.CollectedAt); ok {
+		latest = LatestExpiry(t)
+	}
 	for _, x := range []struct {
 		name string
 		acc  *model.Acceptance
@@ -678,6 +701,8 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 			return bad(p+".expires", "invalid date (YYYY-MM-DD)")
 		case x.acc != e && x.acc.Expires < day:
 			return bad(p+".expires", "is before the day of the scan")
+		case x.acc.Expires > latest:
+			return bad(p+".expires", fmt.Sprintf("is more than %d months after the scan", policy.MaxAcceptedMonths))
 		case x.acc == e && x.acc.Expires >= day:
 			return bad(p+".expires", "is not before the day of the scan")
 		}

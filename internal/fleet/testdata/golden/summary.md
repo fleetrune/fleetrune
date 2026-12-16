@@ -5,6 +5,7 @@
 - **Partial scans:** 1
 - **Not checked for vulnerabilities:** 1
 - **Possible known vulnerabilities:** 9 (2 critical, 3 high, 3 medium, 1 low; 1 without a fix), plus 1 informational notice (no severity rating)
+- **Composer packages:** listed but not checked for vulnerabilities: events.
 
 | Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Informational | Status | Scanned | Advisory data |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |

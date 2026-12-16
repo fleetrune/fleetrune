@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/accepted-v1.json",
   "title": "FleetRune accepted vulnerabilities file",
   "description": "Findings somebody has reviewed and accepted, for fleetrune scan and scan-all --accepted. You write this file; FleetRune only reads it.",
-  "$comment": "Kept in sync with internal/accepted by internal/accepted/schema_test.go. Rules the schema cannot express are enforced in code: at most 1 MiB; expires is at most 12 months ahead; no duplicate keys; the reason is not only spaces; the core slug is wordpress, a plugin slug contains no '/' and a Composer package name is vendor/package; two entries for the same advisory and component must be limited to different labels.",
+  "$comment": "Kept in sync with internal/accepted by internal/accepted/schema_test.go. Rules the schema cannot express are enforced in code: at most 1 MiB; expires is at most 12 months ahead; no duplicate keys; the reason has at least one visible character; the core slug is wordpress, a plugin slug contains no '/' and a Composer package name is vendor/package; two entries for the same advisory and component must be limited to different labels.",
   "type": "object",
   "additionalProperties": false,
   "required": [

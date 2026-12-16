@@ -15,7 +15,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 2 possible known vulnerabilities in 2 components: 1 high, 1 medium, plus 1 informational notice (no severity rating); 2 accepted (1 critical, 1 low).
 
-1 acceptance has expired, so its finding counts again. Fix it, or review it again and set a new date.
+1 finding counts again, as its acceptance has expired. Fix it, or review it again and set a new date.
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

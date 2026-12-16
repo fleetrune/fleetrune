@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -195,14 +197,13 @@ func cmdFleet(args []string, e env) int {
 			}
 			return n
 		}
-		l := view.(fleet.FindingList)
+		// Everything counts, also what --min-severity leaves out of the view.
+		l := fleet.Findings(sites, "")
 		n := count(l.Findings)
 		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
-		if limit.exploited && len(l.ExploitedNotChecked) > 0 {
-			// Nothing is known about these: a clean result would be a guess.
-			warn(e, "", plural(len(l.ExploitedNotChecked), "site was", "sites were")+" scanned without --exploited, so --fail-on cannot tell whether a finding there is known to be exploited")
+		if warnNotChecked(e, sites, limit) {
 			code = exitPartial
 		}
 		if n > 0 {
@@ -210,6 +211,54 @@ func cmdFleet(args []string, e env) int {
 		}
 	}
 	return code
+}
+
+// warnNotChecked names the sites that --fail-on cannot answer for: those
+// without an advisory result, those where only one of the two datasets was
+// used although there was something for the other, those whose scan was
+// partial, for which scan exits 1 too, and for exploited those scanned without
+// that list. It reports whether there is one.
+func warnNotChecked(e env, sites []fleet.Site, limit threshold) bool {
+	var not, packagesOnly, packagesNot, partly, noList []string
+	for _, s := range sites {
+		failed := slices.ContainsFunc(s.Inv.Checks, func(c model.Check) bool {
+			return c.ID == model.CheckAdvisories && c.Status == model.CheckFailed
+		})
+		name := siteSubject(s.Name, "")
+		if s.Inv.Findings == nil || failed {
+			not = append(not, name)
+			continue
+		}
+		switch {
+		case s.Inv.Advisories == nil:
+			packagesOnly = append(packagesOnly, name)
+		case s.Inv.Status == model.StatusPartial:
+			partly = append(partly, name)
+		}
+		if fleet.ComposerUnchecked(s.Inv) {
+			packagesNot = append(packagesNot, name)
+		}
+		if limit.exploited && s.Inv.KnownExploited == nil {
+			noList = append(noList, name)
+		}
+	}
+	found := false
+	for _, x := range []struct {
+		names      []string
+		what, hint string
+	}{
+		{not, "not checked for vulnerabilities", ". Scan with --advisories=FILE"},
+		{packagesOnly, "only Composer packages checked, not core, plugins and themes", ". Scan with the WordPress dataset as well: --advisories can be given twice"},
+		{packagesNot, "Composer packages listed but not checked", ". Scan with the Composer dataset as well: --advisories can be given twice"},
+		{partly, "only partly checked", ""},
+		{noList, "scanned without --exploited, so nothing is known about exploited findings there", ""},
+	} {
+		if len(x.names) > 0 {
+			warn(e, "", "--fail-on="+limit.String()+": "+x.what+": "+firstFew(x.names)+x.hint)
+			found = true
+		}
+	}
+	return found
 }
 
 // attributionOf returns a view's attribution texts.
@@ -355,6 +404,9 @@ func cmdValidate(args []string, e env) int {
 // line could not be written to stdout.
 func validateOne(e env, path string) (valid, wrote bool) {
 	sites, errs := fleet.Load([]string{path})
+	if len(errs) > 0 && accepted.Recognise(path) {
+		return validateAccepted(e, path)
+	}
 	if len(errs) > 0 || len(sites) != 1 {
 		reason, verdict := "could not be loaded", "cannot read"
 		if len(errs) > 0 {
@@ -370,6 +422,33 @@ func validateOne(e env, path string) (valid, wrote bool) {
 	inv := sites[0].Inv
 	return true, e.write([]byte(fmt.Sprintf("%s: valid FleetRune inventory (schema %s, %s, scanned %s)\n",
 		displayPath(path), inv.SchemaVersion, inv.Status, report.FormatTime(inv.CollectedAt)))) == exitOK
+}
+
+// validateAccepted is validateOne for an accepted vulnerabilities file. It
+// checks what a scan checks, except that the file is outside the site.
+func validateAccepted(e env, path string) (valid, wrote bool) {
+	f, err := accepted.Load(path, nil, e.now())
+	if err != nil {
+		reason, hints := "could not be read", []string(nil)
+		var ae *accepted.Error
+		if errors.As(err, &ae) {
+			reason, hints = strings.TrimPrefix(ae.Reason, "the accepted file is invalid: "), ae.Hints
+		}
+		fail(e, exitFatal, displayPath(path)+": invalid: "+reason, hints...)
+		return false, true
+	}
+	what := "no entries"
+	if f.Len() > 0 {
+		current, soon, expired := f.Count(e.now())
+		what = plural(f.Len(), "entry", "entries") + ": " + report.FormatInt(current) + " current"
+		if soon > 0 {
+			what += fmt.Sprintf(", %s of them expiring within %d days", report.FormatInt(soon), accepted.SoonDays)
+		}
+		if expired > 0 {
+			what += "; " + report.FormatInt(expired) + " expired"
+		}
+	}
+	return true, e.write([]byte(displayPath(path)+": valid accepted vulnerabilities file ("+what+")\n")) == exitOK
 }
 
 func cmdSchema(args []string, e env) int {

@@ -92,7 +92,10 @@ func TestParseRejects(t *testing.T) {
 		{"dataset", `{"format": "fleetrune-advisories", "version": "1.0"}`, "not an accepted vulnerabilities file"},
 		{"newer version", strings.Replace(doc(), "1.0", "2.0", 1), "version this FleetRune cannot read"},
 		{"version number", strings.Replace(doc(), `"1.0"`, "1.0", 1), "version: must be a string"},
-		{"second document", doc() + doc(), "not valid JSON"},
+		{"second document", doc() + "\n" + doc(), "not valid JSON: there is more text after the end of the document (line 2)"},
+		{"text after the end", doc(good) + " x", "not valid JSON: there is more text after the end of the document (line 1)"},
+		{"deep nesting", strings.Repeat("[", 20000) + strings.Repeat("]", 20000), "nested too deeply"},
+		{"deep nesting in a field", doc(with("reason", strings.Repeat(`{"a":`, 20000)+"1"+strings.Repeat("}", 20000))), "nested too deeply"},
 		{"no list", `{"format": "fleetrune-accepted", "version": "1.0"}`, "accepted: missing required field"},
 		{"null list", `{"format": "fleetrune-accepted", "version": "1.0", "accepted": null}`, "accepted: must be a list"},
 		{"unknown top field", strings.Replace(doc(), "{", `{"note": "x", `, 1), `unknown field "note"`},
@@ -132,6 +135,7 @@ func TestParseRejects(t *testing.T) {
 		{"two lines", doc(with("reason", `"a\nb"`)), "reason: must be 1 to 500"},
 		{"escape", doc(with("reason", `"a\u001b[2Jb"`)), "reason: must be 1 to 500"},
 		{"right-to-left override", doc(with("reason", "\"a\u202eb\"")), "reason: must be 1 to 500"},
+		{"Hangul filler", doc(with("reason", "\"\u3164\u3164\"")), "reason: must be 1 to 500"},
 		{"zero width", doc(with("reason", "\"a\u200bb\"")), "reason: must be 1 to 500"},
 		{"date order", doc(with("expires", `"30-06-2027"`)), "expires: must be a calendar date written YYYY-MM-DD"},
 		{"date with time", doc(with("expires", `"2027-06-30T00:00:00Z"`)), "expires: must be a calendar date"},
@@ -173,11 +177,40 @@ func TestParseHints(t *testing.T) {
 		{doc(with("labels", `["a"], "severity": "medium"`)), "one entry per finding"},
 		{doc(with("slug", `"*"`)), "one entry per advisory"},
 		{`{"a": 1,}`, "no comma"},
+		{doc() + doc(), "one object"},
 	} {
 		_, err := Parse([]byte(tc.in), now)
 		var e *Error
 		if !errors.As(err, &e) || !strings.Contains(strings.Join(e.Hints, " "), tc.want) {
 			t.Errorf("%s: %+v, want a hint with %q", tc.in, e, tc.want)
+		}
+	}
+}
+
+// TestParseHintsFit: the hint about commas and comments is only for a syntax
+// error that it can explain.
+func TestParseHintsFit(t *testing.T) {
+	for name, in := range map[string]string{"second document": doc() + doc(), "deep nesting": strings.Repeat("[", 20000)} {
+		_, err := Parse([]byte(in), now)
+		var e *Error
+		if !errors.As(err, &e) || strings.Contains(strings.Join(e.Hints, " "), "comma") {
+			t.Errorf("%s: %+v", name, e)
+		}
+	}
+}
+
+// TestExpiryLimitInUTC: the 12 months start at the UTC day of now.
+func TestExpiryLimitInUTC(t *testing.T) {
+	last, tooFar := doc(with("expires", `"2027-12-15"`)), doc(with("expires", `"2027-12-16"`))
+	for _, at := range []time.Time{
+		time.Date(2026, 12, 16, 1, 0, 0, 0, time.FixedZone("", 3*3600)),   // still the 15th in UTC
+		time.Date(2026, 12, 14, 22, 0, 0, 0, time.FixedZone("", -3*3600)), // already the 15th
+	} {
+		if _, err := Parse([]byte(last), at); err != nil {
+			t.Errorf("%s: %v", at, err)
+		}
+		if _, err := Parse([]byte(tooFar), at); err == nil {
+			t.Errorf("%s: a day more than 12 months ahead was allowed", at)
 		}
 	}
 }
@@ -212,6 +245,8 @@ func TestApplyMatch(t *testing.T) {
 		"label":                        {with("labels", `["x", "acme"]`), "acme", finding("plugin", "forms", "adv-1"), true},
 		"other label":                  {with("labels", `["x"]`), "acme", finding("plugin", "forms", "adv-1"), false},
 		"label in other case":          {with("labels", `["Acme"]`), "acme", finding("plugin", "forms", "adv-1"), false},
+		"label with a space":           {with("labels", `["acme "]`), "acme", finding("plugin", "forms", "adv-1"), false},
+		"label without the space":      {with("labels", `["a cme"]`), "acme", finding("plugin", "forms", "adv-1"), false},
 		"label entry, unlabelled scan": {with("labels", `["acme"]`), "", finding("plugin", "forms", "adv-1"), false},
 	} {
 		inv := inventory(tc.label, tc.f)

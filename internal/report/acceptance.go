@@ -43,13 +43,20 @@ func acceptedPhrase(accepted []model.Finding) string {
 	return FormatInt(len(accepted)) + " accepted (" + CountFindings(accepted).FullBreakdown() + ")"
 }
 
-// expiredText says that n findings are no longer accepted. One entry of the
-// file can cover several, so it does not count acceptances.
+// CountAgain says that n findings are no longer accepted. One entry of the
+// file can cover several, so every view counts findings, not entries.
+func CountAgain(n int) string {
+	if n == 1 {
+		return "1 finding counts again, as its acceptance has expired"
+	}
+	return FormatInt(n) + " findings count again, as their acceptance has expired"
+}
+
 func expiredText(n int) string {
 	if n == 1 {
-		return "1 acceptance has expired, so its finding counts again. Fix it, or review it again and set a new date"
+		return CountAgain(n) + ". Fix it, or review it again and set a new date"
 	}
-	return FormatInt(n) + " findings count again, as their acceptance has expired. Fix them, or review them again and set new dates"
+	return CountAgain(n) + ". Fix them, or review them again and set new dates"
 }
 
 // AdvisoryIDNote returns the advisory ID when neither the label nor the link

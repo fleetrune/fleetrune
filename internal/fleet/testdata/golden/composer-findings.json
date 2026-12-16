@@ -237,6 +237,7 @@
     "dental",
     "packages"
   ],
+  "composer_listed_not_checked": [],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
     "Contains data from an example advisory database (synthetic test attribution)."

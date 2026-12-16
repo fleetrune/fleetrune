@@ -6,7 +6,7 @@ VULNERABILITIES
   2 possible known vulnerabilities in 2 components: 1 high, 1 medium, plus 1 informational notice
   (no severity rating); 2 accepted (1 critical, 1 low).
 
-  ! 1 acceptance has expired, so its finding counts again. Fix it, or review it again and set a new
+  ! 1 finding counts again, as its acceptance has expired. Fix it, or review it again and set a new
     date:
     - gravityforms (plugin), advisory 6c1f0a2e-0001: expired on 2026-12-14
 

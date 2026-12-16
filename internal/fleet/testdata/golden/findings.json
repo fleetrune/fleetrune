@@ -281,6 +281,9 @@
     "events",
     "florist"
   ],
+  "composer_listed_not_checked": [
+    "events"
+  ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
   ],

@@ -181,17 +181,32 @@ func datasetAge(s SiteSummary) string {
 	return a
 }
 
-// composerText says how many sites had their Composer packages checked; ""
-// when none had.
-func composerText(t Totals) string {
+// composerText says how many sites had their Composer packages checked, and
+// which had them listed only; "" when no site had either.
+func composerText(s FleetSummary) string {
+	var unchecked []string
+	for _, r := range s.Sites {
+		if r.ComposerUnchecked && r.Findings != nil {
+			unchecked = append(unchecked, r.Name)
+		}
+	}
+	rest := ""
+	if len(unchecked) > 0 {
+		rest = " " + composerUncheckedText(unchecked)
+	}
+	t := s.Totals
 	if t.ComposerChecked == 0 {
-		return ""
+		return rest
 	}
-	s := fmt.Sprintf(" Composer packages were checked on %s of %s", report.FormatInt(t.ComposerChecked), plural(t.Sites, "site", "sites"))
+	out := fmt.Sprintf(" Composer packages were checked on %s of %s", report.FormatInt(t.ComposerChecked), plural(t.Sites, "site", "sites"))
 	if t.ComposerOnly > 0 {
-		s += fmt.Sprintf("; on %s of them nothing else was, so plugins, themes and core are unknown there", report.FormatInt(t.ComposerOnly))
+		out += fmt.Sprintf("; on %s of them nothing else was, so plugins, themes and core are unknown there", report.FormatInt(t.ComposerOnly))
 	}
-	return s + "."
+	return out + "." + rest
+}
+
+func composerUncheckedText(sites []string) string {
+	return "Composer packages listed but not checked for vulnerabilities: " + strings.Join(sites, ", ") + "."
 }
 
 const composerDataNote = " With a Composer dataset as well, DATA is the age of the older one."
@@ -303,7 +318,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if t.AcceptedFindings.Total() > 0 {
 		line += fmt.Sprintf(" Accepted, not counted here: %s (%s).", report.FormatInt(t.AcceptedFindings.Total()), t.AcceptedFindings.FullBreakdown())
 	}
-	line += composerText(t)
+	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
 	if s, attention := exploitedSummary(s); attention {
 		o.para(s, "  ! ", "    ", tf.BoldRed)
@@ -677,7 +692,7 @@ func (o *textOut) findings(l FindingList) {
 		o.para(suspendedCount(n)+".", "  ! ", "    ", tf.Yellow)
 	}
 	if n := expiredIn(l.Findings); n > 0 {
-		o.para(expiredCount(n)+".", "  ! ", "    ", tf.Yellow)
+		o.para(report.CountAgain(n)+".", "  ! ", "    ", tf.Yellow)
 	}
 	o.findingBlocks(l.Findings)
 	if len(l.Accepted) > 0 {
@@ -693,8 +708,9 @@ func (o *textOut) findings(l FindingList) {
 }
 
 // notCheckedText names the sites the list says nothing, or not everything,
-// about. Sites without a Composer dataset are named only when another site of
-// the list has one: else it is how the fleet is scanned.
+// about. Sites whose Composer packages were listed but not checked are always
+// named; those without a list only when packages were checked on another
+// site: else it is how the fleet is scanned.
 func notCheckedText(l FindingList) []string {
 	var none, composerOnly, noComposer, out []string
 	for _, s := range l.NotChecked {
@@ -705,7 +721,7 @@ func notCheckedText(l FindingList) []string {
 		}
 	}
 	for _, s := range l.ComposerNotChecked {
-		if !slices.Contains(l.NotChecked, s) {
+		if !slices.Contains(l.NotChecked, s) && !slices.Contains(l.ComposerUnchecked, s) {
 			noComposer = append(noComposer, s)
 		}
 	}
@@ -715,8 +731,12 @@ func notCheckedText(l FindingList) []string {
 	if len(composerOnly) > 0 {
 		out = append(out, "Only Composer packages checked, not core, plugins and themes: "+strings.Join(composerOnly, ", ")+".")
 	}
+	// A site where nothing was checked is named as such already.
+	if u := slices.DeleteFunc(slices.Clone(l.ComposerUnchecked), func(s string) bool { return slices.Contains(none, s) }); len(u) > 0 {
+		out = append(out, composerUncheckedText(u))
+	}
 	if len(noComposer) > 0 && len(l.ComposerNotChecked) < len(l.sites) {
-		out = append(out, "Composer packages not checked: "+strings.Join(noComposer, ", ")+".")
+		out = append(out, "Composer packages not listed or checked: "+strings.Join(noComposer, ", ")+".")
 	}
 	if n := len(l.ExploitedNotChecked); n > 0 && n < len(l.sites) {
 		out = append(out, "Not compared with the list of known exploited vulnerabilities: "+strings.Join(l.ExploitedNotChecked, ", ")+".")
@@ -1008,8 +1028,8 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if t.Findings.Unknown > 0 {
 			p(", plus %s (no severity rating)", plural(t.Findings.Unknown, "informational notice", "informational notices"))
 		}
-		if s := composerText(t); s != "" {
-			p("\n- **Composer packages:**%s", strings.TrimPrefix(s, " Composer packages were"))
+		if s := composerText(x); s != "" {
+			p("\n- **Composer packages:**%s", strings.TrimPrefix(strings.TrimPrefix(s, " Composer packages"), " were"))
 		}
 		if n := t.AcceptedFindings.Total(); n > 0 {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
@@ -1146,7 +1166,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				p("%s.\n\n", suspendedCount(n))
 			}
 			if n := expiredIn(x.Findings); n > 0 {
-				p("%s.\n\n", expiredCount(n))
+				p("%s.\n\n", report.CountAgain(n))
 			}
 			mdFindings(&b, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
@@ -1327,7 +1347,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
 			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
-			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale")
+			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale",
+			"composer_listed_not_checked")
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1346,7 +1367,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				r.CollectedAt, age, optStr(r.DatasetFetchedAt), strconv.FormatBool(r.DatasetStale), strconv.Itoa(r.Undetermined), optInt(r.WithoutFix),
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
 				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt),
-				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale))
+				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale),
+				strconv.FormatBool(r.ComposerUnchecked))
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")

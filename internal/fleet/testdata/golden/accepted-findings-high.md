@@ -1,6 +1,6 @@
 ## Possible known vulnerabilities across the fleet
 
-2 acceptances have expired, so their findings count again.
+2 findings count again, as their acceptance has expired.
 
 | Severity | Site | Component | Installed | Fixed in | Advisory | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,5 +18,7 @@ Accepted when the sites were scanned, and not counted above. The affected code i
 | High | bakery | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) | 2027-06-30 | Only admins log in | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
 
 Not checked (no advisory dataset): dental.
+
+Composer packages listed but not checked for vulnerabilities: events.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

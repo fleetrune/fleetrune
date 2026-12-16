@@ -15,7 +15,7 @@ var Fields = []Field{
 	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted --exploited or a dataset about Composer packages was given. Fields marked (1.1) are only there in 1.1.`},
 	{"scanner_version", "string", "FleetRune version that produced the file."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
-	{"label", "string|null", "Your --label text (for example a site name); null when not given. Never derived from the site."},
+	{"label", "string|null", "Your --label text (for example a site name); null when not given. For a site without a label, scan-all uses the name of its directory, with names above it when needed. Never read from the site's files."},
 	{"status", "string", `"complete", or "partial" when any check is partial or failed: lists may be missing items.`},
 	{"wordpress", "object", "WordPress core."},
 	{"wordpress.layout", "string", `"standard", "bedrock" or "custom" (--core-dir/--content-dir given).`},

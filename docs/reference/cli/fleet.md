@@ -34,8 +34,13 @@ Commands:
   findings   FILES...                 every possible known vulnerability, worst first
                --min-severity=low|medium|high|critical  (or informational:
                                       also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit
-                                      (informational notices never count)
+               --fail-on=low|medium|high|critical       exit code 5 when hit;
+                                      counts every open finding, also those that
+                                      --min-severity leaves out of the list
+                                      (informational notices never count).
+                                      Exit code 1 when a site has no advisory
+                                      result or its scan was partial; stderr
+                                      names the sites
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
 Common flags: --format=text|markdown|csv|json  --no-color
@@ -86,7 +91,12 @@ fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventori
 ```console
 $ fleetrune fleet findings testdata/inventories --fail-on=critical > /dev/null
 fleetrune: --fail-on=critical: 3 findings at or above critical
+fleetrune: warning: --fail-on=critical: not checked for vulnerabilities: dental. Scan with --advisories=FILE
+fleetrune: warning: --fail-on=critical: only partly checked: clinic
 ```
+
+The two warnings alone would give exit code 1: a site that was not checked is not a
+pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 ## Inputs
 

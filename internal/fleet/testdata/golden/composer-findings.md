@@ -15,7 +15,7 @@ Not checked (no advisory dataset): dental.
 
 Only Composer packages checked, not core, plugins and themes: packages.
 
-Composer packages not checked: acme-shop.
+Composer packages not listed or checked: acme-shop.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._
 

@@ -1,6 +1,6 @@
 FINDINGS
   7 possible known vulnerabilities on 3 sites: 1 critical, 2 high, 3 medium, 1 low.
-  ! 2 acceptances have expired, so their findings count again.
+  ! 2 findings count again, as their acceptance has expired.
 
   critical      contact-form-7 (plugin) · fixed in 5.3.2
                 Unrestricted File Upload
@@ -65,6 +65,8 @@ ACCEPTED FINDINGS (3)
                 1 site: bakery 2.8.1
 
   Not checked (no advisory dataset): dental.
+
+  Composer packages listed but not checked for vulnerabilities: events.
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

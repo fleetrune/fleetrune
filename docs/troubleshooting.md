@@ -164,7 +164,8 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
 ## Accepted file errors
 
-All exit 2, and nothing is scanned. Entries are numbered from 1.
+All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
+alone: `fleetrune validate accepted.json` (exit 4 when it is invalid).
 
 ```text
 fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
@@ -176,6 +177,9 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 | `--accepted needs --advisories=FILE: ...` | `--accepted` alone | add the dataset: without one there are no findings |
 | `the accepted file was not found` / `is not a regular file` / `could not be read` | wrong path, a directory or no permission | check the path |
 | `the accepted file must be outside the scan directory`; in `scan-all` `SITE: the accepted file is inside this site directory` | the file is in a site, also through a link or another spelling | move it, e.g. to `~/fleetrune/accepted.json`. In CI, [copy it out of the checkout](guides/ci.md#accept-a-finding-you-have-reviewed) |
+| `the accepted file is not valid JSON: there is more text after the end of the document (line 9)` | two documents in one file, or a bracket too many | put all entries into one `accepted` list |
+| `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
+| `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
 | `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
 | `this is not an accepted vulnerabilities file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
 | `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
@@ -186,9 +190,11 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 
 | Warning | Meaning |
 | --- | --- |
-| `an acceptance has expired, so its finding counts again: ...` | review the finding and set a new date |
+| `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
 | `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
 | `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
+| `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
+| `accepted file: entries were used for site labels made by scan-all and not given by you: shop` | [such a label](reference/cli/scan-all.md#labels-and-file-names) can belong to another site when the list changes; write it into `--sites-file` |
 | `entry 2 (...) not used: limited to site labels, and this scan has no --label` | add `--label`, or remove `labels` from the entry |
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 
@@ -231,6 +237,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | --- | --- | --- | --- |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
+| `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
 | `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
 | `--out: a directory above the output directory belongs to another user or can be written by group or others, ...` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |

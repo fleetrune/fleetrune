@@ -62,14 +62,7 @@ func expiredSites(s FleetSummary) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return expiredCount(s.Totals.ExpiredAcceptances) + ": " + strings.Join(names, ", ") + "."
-}
-
-func expiredCount(n int) string {
-	if n == 1 {
-		return "1 acceptance has expired, so its finding counts again"
-	}
-	return report.FormatInt(n) + " acceptances have expired, so their findings count again"
+	return report.CountAgain(s.Totals.ExpiredAcceptances) + ": " + strings.Join(names, ", ") + "."
 }
 
 // diffHeadline is "1 resolved, 2 new", and what happened to acceptances when
@@ -93,14 +86,12 @@ func diffHeadline(d DiffResult) string {
 	if n := len(d.Accepted); n > 0 {
 		s += ", " + report.FormatInt(n) + " now accepted"
 	}
-	if n := len(d.Expired); n > 0 {
-		s += ", " + plural(n, "acceptance", "acceptances") + " expired"
-	}
-	if n := len(d.Suspended); n > 0 {
-		s += ", " + plural(n, "acceptance", "acceptances") + " suspended"
-	}
-	if n := len(d.Withdrawn); n > 0 {
-		s += ", " + plural(n, "acceptance", "acceptances") + " withdrawn"
+	if e, w, u := len(d.Expired), len(d.Withdrawn), len(d.Suspended); e+w+u > 0 {
+		s += fmt.Sprintf(", %s no longer accepted (%s expired, %s withdrawn", report.FormatInt(e+w+u), report.FormatInt(e), report.FormatInt(w))
+		if u > 0 {
+			s += ", " + report.FormatInt(u) + " suspended"
+		}
+		s += ")"
 	}
 	return s + "."
 }

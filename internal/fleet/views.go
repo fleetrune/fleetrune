@@ -40,6 +40,9 @@ type SiteSummary struct {
 	// about core, plugins and themes, and DatasetStale and Undetermined are
 	// about both.
 	ComposerDatasetFetchedAt *string `json:"composer_dataset_fetched_at"`
+	// ComposerUnchecked says that Composer packages were listed but not checked
+	// for vulnerabilities, so Findings says nothing about them.
+	ComposerUnchecked bool `json:"composer_listed_not_checked"`
 	// KnownExploited is how many of Findings are on the list of known
 	// exploited vulnerabilities; null when the site was scanned without one,
 	// so that nothing is known.
@@ -200,6 +203,8 @@ func Summary(sites []Site) FleetSummary {
 			IncompleteChecks: []string{},
 			CollectedAt:      inv.CollectedAt,
 			DatasetStale:     report.IsStale(inv),
+
+			ComposerUnchecked: ComposerUnchecked(inv),
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -668,6 +673,10 @@ type FindingList struct {
 	// ExploitedNotChecked are the sites scanned without the list of known
 	// exploited vulnerabilities.
 	ExploitedNotChecked []string `json:"exploited_not_checked"`
+	// ComposerUnchecked are those of ComposerNotChecked whose packages were
+	// listed: there is something to check. For the others it is not known
+	// whether the site has any.
+	ComposerUnchecked []string `json:"composer_listed_not_checked"`
 	// Attribution: see FleetSummary.
 	Attribution []string `json:"attribution"`
 	// Accepted are the accepted findings, chosen by the same rule. They are
@@ -688,6 +697,12 @@ func ParseSeverity(s string) (string, error) {
 	return "", fmt.Errorf("invalid severity (use informational, low, medium, high or critical)")
 }
 
+// ComposerUnchecked reports whether a site's Composer packages were listed but
+// not checked for vulnerabilities.
+func ComposerUnchecked(inv *model.Inventory) bool {
+	return len(inv.Composer) > 0 && inv.ComposerAdvisories == nil
+}
+
 // Findings flattens the findings of all sites, worst severity first, then
 // component, site and advisory ID.
 func Findings(sites []Site, minSeverity string) FindingList {
@@ -695,7 +710,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		minSeverity = model.SeverityUnknown
 	}
 	min := model.SeverityRank(minSeverity)
-	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, Accepted: []FleetFinding{},
+	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
 		sites: map[string]*model.Inventory{}}
 	shown := func(f model.Finding) bool {
 		return model.SeverityRank(f.Severity) >= min || f.KnownExploited != nil
@@ -711,6 +726,9 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		if s.Inv.ComposerAdvisories == nil {
 			l.ComposerNotChecked = append(l.ComposerNotChecked, s.Name)
 		}
+		if ComposerUnchecked(s.Inv) {
+			l.ComposerUnchecked = append(l.ComposerUnchecked, s.Name)
+		}
 		for _, f := range s.Inv.Findings {
 			if shown(f) {
 				list := &l.Findings
@@ -724,6 +742,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	slices.Sort(l.NotChecked)
 	slices.Sort(l.ComposerNotChecked)
 	slices.Sort(l.ExploitedNotChecked)
+	slices.Sort(l.ComposerUnchecked)
 	sortFleetFindings(l.Findings, strings.Compare)
 	sortFleetFindings(l.Accepted, strings.Compare)
 	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })

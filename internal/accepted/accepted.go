@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,7 +105,9 @@ type File struct {
 	missed  []bool          // an entry's finding was seen on a site with another label, or none
 	idForCV map[int]string  // entry that names a CVE -> the advisory ID it should have
 	labels  map[string]bool // labels of the sites seen
+	byLabel map[string]bool // labels that made an entry accept a finding
 	partial bool            // some site was not, or not fully, looked at
+	several []string        // entries that cover several components of the last site
 }
 
 // Load reads the file at path. It first checks that the file lies outside
@@ -181,9 +184,9 @@ func Parse(data []byte, now time.Time) (*File, error) {
 	f := &File{
 		entries: doc.Accepted, scopes: make(map[key]*scope, len(doc.Accepted)),
 		matched: make([]bool, len(doc.Accepted)), missed: make([]bool, len(doc.Accepted)),
-		idForCV: map[int]string{}, labels: map[string]bool{},
+		idForCV: map[int]string{}, labels: map[string]bool{}, byLabel: map[string]bool{},
 	}
-	latest := now.UTC().AddDate(0, policy.MaxAcceptedMonths, 0).Format(time.DateOnly)
+	latest := report.LatestExpiry(now)
 	for i := range f.entries {
 		if err := f.add(i, latest); err != nil {
 			return nil, err
@@ -196,17 +199,24 @@ func Parse(data []byte, now time.Time) (*File, error) {
 // decoder complains about their fields, and finds the line of a JSON error.
 // It accepts nothing: the strict decoder still reads the whole document.
 func checkHead(data []byte) error {
+	const convert = "The file is an object with format, version and accepted. Print its schema with: fleetrune schema accepted"
 	var v any
 	if err := json.Unmarshal(data, &v); err != nil {
 		where := ""
 		var se *json.SyntaxError
 		if errors.As(err, &se) && se.Offset > 0 && se.Offset <= int64(len(data)) {
-			where = " (line " + strconv.Itoa(1+bytes.Count(data[:se.Offset-1], []byte("\n"))) + ")"
+			where = lineOf(data, se.Offset-1)
+		}
+		if tooDeep(data) {
+			return problem("the accepted file is not valid JSON: it is nested too deeply", convert)
+		}
+		if end, ok := documentEnd(data); ok {
+			return problem("the accepted file is not valid JSON: there is more text after the end of the document"+lineOf(data, end),
+				"The file is one object with one accepted list. Put all entries into that list.")
 		}
 		return problem("the accepted file is not valid JSON"+where,
 			"JSON allows no comments and no comma after the last item of a list or object.")
 	}
-	const convert = "The file is an object with format, version and accepted. Print its schema with: fleetrune schema accepted"
 	doc, ok := v.(map[string]any)
 	if !ok {
 		hints := []string{convert}
@@ -222,6 +232,78 @@ func checkHead(data []byte) error {
 		return problem(`the accepted file has a version this FleetRune cannot read: version must be "` + Version + `"`)
 	}
 	return nil
+}
+
+func lineOf(data []byte, offset int64) string {
+	return " (line " + strconv.Itoa(1+bytes.Count(data[:offset], []byte("\n"))) + ")"
+}
+
+// documentEnd returns where the text after a first complete JSON document
+// starts.
+func documentEnd(data []byte) (int64, bool) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var first json.RawMessage
+	if dec.Decode(&first) != nil {
+		return 0, false
+	}
+	rest := data[dec.InputOffset():]
+	after := bytes.TrimLeft(rest, " \t\r\n")
+	return int64(len(data) - len(after)), len(after) > 0
+}
+
+// tooDeep reports nesting far beyond the four levels of this format. Only
+// for choosing the message of an error.
+func tooDeep(data []byte) bool {
+	depth, inString := 0, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case inString && c == '\\':
+			i++
+		case c == '"':
+			inString = !inString
+		case inString:
+		case c == '[' || c == '{':
+			if depth++; depth > 100 {
+				return true
+			}
+		case c == ']' || c == '}':
+			depth--
+		}
+	}
+	return false
+}
+
+// Recognise reports whether the file at path is meant to be an accepted
+// vulnerabilities file: a JSON object whose format says so. It may still be
+// broken or invalid, which Load finds.
+func Recognise(path string) bool {
+	resolved, err := safeopen.Resolve(path)
+	if err != nil {
+		return false
+	}
+	f, _, err := safeopen.Open(resolved, policy.MaxOutputBytes)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	dec := json.NewDecoder(io.LimitReader(f, policy.MaxOutputBytes))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	for dec.More() {
+		name, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			return false
+		}
+		if name == "format" {
+			return string(value) == `"`+Format+`"`
+		}
+	}
+	return false
 }
 
 // renamed explains field names people are likely to try.
@@ -296,7 +378,7 @@ func (f *File) add(i int, latest string) error {
 	case !report.ValidAdvisoryID(e.AdvisoryID):
 		return fail("advisory_id", "is not a valid advisory ID", "Copy advisory_id from the finding; see 'fleetrune help accepted'.")
 	case !report.ValidReason(e.Reason):
-		return fail("reason", fmt.Sprintf("must be 1 to %d characters on one line, without control or invisible characters", policy.MaxReasonLen))
+		return fail("reason", fmt.Sprintf("must be 1 to %d characters on one line, not blank, and without control or invisible characters", policy.MaxReasonLen))
 	case !report.ValidDate(e.Expires):
 		return fail("expires", "must be a calendar date written YYYY-MM-DD")
 	case e.Expires > latest:
@@ -362,6 +444,41 @@ func (f *File) name(i int) string {
 // Len returns the number of entries.
 func (f *File) Len() int { return len(f.entries) }
 
+// SoonDays is how near the last day of an entry is when Count calls it soon.
+const SoonDays = 30
+
+// Count returns how many entries still count on the UTC day of now, how many
+// of those end within SoonDays, and how many have expired.
+func (f *File) Count(now time.Time) (current, soon, expired int) {
+	day, limit := now.UTC().Format(time.DateOnly), now.UTC().AddDate(0, 0, SoonDays).Format(time.DateOnly)
+	for _, e := range f.entries {
+		switch {
+		case e.Expires < day:
+			expired++
+			continue
+		case e.Expires <= limit:
+			soon++
+		}
+		current++
+	}
+	return current, soon, expired
+}
+
+// Names returns the first entry limited to the site label, as messages name
+// it, or "".
+func (f *File) Names(label string) string {
+	for i, e := range f.entries {
+		if slices.Contains(e.Labels, label) {
+			return f.name(i)
+		}
+	}
+	return ""
+}
+
+// UsedLabel reports whether an entry accepted a finding of a site because it
+// names the site's label.
+func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
+
 // Apply marks the findings of inv that an entry covers: accepted through the
 // entry's last day, judged by the day of the scan in UTC, and as expired
 // after it. The acceptance of a finding marked as known to be exploited is
@@ -378,6 +495,7 @@ func (f *File) Apply(inv *model.Inventory) {
 	if inv.Label != nil {
 		f.labels[*inv.Label] = true
 	}
+	covered := map[installed][]int{}
 	for n := range inv.Findings {
 		fd := &inv.Findings[n]
 		// A finding two datasets report can be accepted under either name. An
@@ -414,9 +532,69 @@ func (f *File) Apply(inv *model.Inventory) {
 				}
 			case fd.Accepted == nil:
 				fd.Accepted, fd.SuspendedAcceptance, fd.ExpiredAcceptance = a, nil, nil
+				if len(f.entries[i].Labels) > 0 {
+					f.byLabel[*inv.Label] = true
+				}
+				if fd.EntryID != nil {
+					c := installed{fd.Slug, *fd.EntryID, fd.InstalledVersion}
+					if !slices.Contains(covered[c], i) {
+						covered[c] = append(covered[c], i)
+					}
+				}
 			}
 		}
 	}
+	f.several = f.severalOf(inv, covered)
+}
+
+// installed identifies a plugin of an inventory, except that a must-use
+// plugin can have the same values as a normal one.
+type installed struct{ slug, entryID, version string }
+
+// severalOf describes the entries that cover more than one installed
+// component. Only plugins can share a type and a slug: a folder can hold
+// several plugin files, and a must-use plugin can have the name of a folder.
+func (f *File) severalOf(inv *model.Inventory, covered map[installed][]int) []string {
+	names := map[int][]string{}
+	for _, p := range inv.Plugins {
+		if p.Version == nil {
+			continue
+		}
+		name := report.Sanitize(p.EntryID + " " + *p.Version)
+		if p.Kind == model.PluginMustUse {
+			name += " (must-use)"
+		}
+		for _, i := range covered[installed{p.Slug, p.EntryID, *p.Version}] {
+			names[i] = append(names[i], name)
+		}
+	}
+	var out []string
+	for i := range f.entries {
+		n := names[i]
+		if len(n) < 2 {
+			continue
+		}
+		s := f.list([]int{i}, nil) + " covers " + report.FormatInt(len(n)) + " installed components: "
+		if more := len(n) - maxListed; more > 0 {
+			n = append(n[:maxListed], report.FormatInt(more)+" more")
+		}
+		out = append(out, s+strings.Join(n, ", "))
+	}
+	return out
+}
+
+// Several says which entries cover more than one installed component of the
+// site of the last Apply; "" for none. An entry names a type and a slug, so
+// whoever wrote it may have had only one of them in mind.
+func (f *File) Several() string {
+	s := f.several
+	if len(s) == 0 {
+		return ""
+	}
+	if more := len(s) - maxListed; more > 0 {
+		s = append(s[:maxListed:maxListed], report.FormatInt(more)+" more entries")
+	}
+	return "accepted file: " + strings.Join(s, "; ")
 }
 
 // entryFor returns the entry for k that applies to a site with label, or -1.

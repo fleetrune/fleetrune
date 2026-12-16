@@ -58,8 +58,17 @@ site.
                                 no site and writes nothing, not even DIR
 
 Labels and file names: the label is the one given in --sites-file, else the
-directory's base name. The file name is the label reduced to letters, digits,
-'.', '_' and '-'. Two sites that end up with the same name get -2, -3, ...
+directory's name. When that name is a common one (public_html, httpdocs,
+htdocs, html, www, web, public, wordpress, wp, site, current) or another site
+of the run has it too, the name of the directory above is put in front, at most
+three levels up: bakery-public_html. That can be the name of a client or an
+account, and it is stored in the inventory; give a label to avoid it. The order
+of the sites never changes such a label. Sites that still cannot be told apart
+need labels: the run stops before the first scan (exit code 2).
+The file name is the label reduced to letters, digits, '.', '_' and '-'. When
+you give two sites the same label, the order of the list decides which file is
+which: the later ones get -2, -3, ... and a warning. If an accepted entry names
+that label, the run stops.
 
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
@@ -76,8 +85,8 @@ Examples:
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
-usage, an --out that is refused, or an invalid advisory dataset or accepted
-file.
+usage, an --out that is refused, sites that need labels, or an invalid advisory
+dataset or accepted file.
 ```
 
 <!-- END GENERATED -->
@@ -104,13 +113,48 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`, not a partial scan.
 
-## File names
+## Labels and file names
+
+A label you give in `--sites-file` is used as it is. For a site without one, the
+label is made from the path you gave:
+
+| Sites in the run | Labels |
+| --- | --- |
+| `/srv/acme` | `acme` |
+| `/home/bakery/public_html` | `bakery-public_html` |
+| `/home/bakery/public_html/wordpress` | `bakery-public_html-wordpress` |
+| `/home/acme/shop`, `/home/bakery/shop` | `acme-shop`, `bakery-shop` |
+
+- The label is the directory's name. When that says too little, the name of the
+  directory above goes in front of it: when it is `public_html`, `httpdocs`,
+  `htdocs`, `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site` or `current`
+  (in any letter case), or when another site of the run would have the same label.
+  If the name above is one of these too, the next one is added, at most three
+  levels up.
+- The order of the sites never changes a label. Adding a second `shop` to the list
+  does change the first one from `shop` to `acme-shop`, and a site that takes the
+  place of another can get its old label: with `/home/bakery/shop` alone in the list,
+  the label is `shop` again. Labels of your own never change, so use them for every
+  list that lives longer than one scan. A warning says so when an entry of the
+  accepted file was used because it names a label made this way.
+- A relative path gives the same label as the absolute one. A symbolic link is
+  named as you wrote it, not after its target.
+- Sites that still have the same label stop the run with exit code 2 before
+  anything is scanned. The same goes for a directory given twice. Give them labels.
+- **The name above can be a client or an account** (`bakery` in
+  `/home/bakery`). It ends up in the file name, the inventory and the messages. Give
+  the site a label if you do not want that.
 
 The file name is the label reduced to `[A-Za-z0-9._-]`: other characters become
-`-`, at most 100 characters, and an empty name becomes `site`. Two sites with
-the same file name (compared without case) get `-2`, `-3`, and a site without
-its own label takes that suffixed name as its label too. An existing file of
+`-`, at most 100 characters, and an empty name becomes `site`. An existing file of
 the same name in `--out` is replaced.
+
+If you give two sites the same label, or labels with the same file name (compared
+without case), the first one in the list gets the name and the next ones get `-2`,
+`-3`. A warning says so: swap the two lines, and the files change places. If an
+entry of the [accepted file](../accepted-file.md) names a label that two sites
+have, the run stops with exit code 2 before the first scan, because the entry could
+apply to the wrong site.
 
 ## The output directory
 

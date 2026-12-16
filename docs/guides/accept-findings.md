@@ -65,8 +65,7 @@ above:
       "component_type": "plugin",
       "slug": "acme-premium",
       "reason": "Our licensed copy has the vendor's patch under the old version number.",
-      "expires": "2027-03-31",
-      "labels": ["acme"]
+      "expires": "2027-03-31"
     }
   ]
 }
@@ -77,20 +76,36 @@ above:
   ([more](#what-clients-see)).
 - **`expires`** is the last day the entry counts, in UTC. It can be at most 12
   months ahead, so every decision is looked at again at least once a year.
-- **`labels`** is optional. The second entry counts only for a site scanned with
-  `--label=acme`. The spelling must be the same, also in upper and lower case.
-  Without `labels` an entry counts for every site you scan with the file.
+- **`labels`** is optional. With `"labels": ["acme"]` an entry counts only for a site
+  scanned with `--label=acme`. The spelling must be the same, also in upper and
+  lower case. Without `labels` an entry counts for every site you scan with the file.
 
 Every rule is in the [file reference](../reference/accepted-file.md).
 
-Or let `jq` start the file from the inventory. This accepts one finding for 90
-days:
+Or let `jq` start the file from the inventory. This prepares an entry for 90 days.
+The reason is empty, and FleetRune refuses the file until you have written one:
 
 ```sh
 jq '{format: "fleetrune-accepted", version: "1.0", accepted: ([.findings[]
   | select(.slug == "agency-tools")
-  | {advisory_id, component_type, slug, reason: "Say why here.",
+  | {advisory_id, component_type, slug, reason: "",
      expires: (now + 90 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' "$HOME/acme.json" > "$HOME/accepted.json"
+```
+
+Check the file before you use it:
+
+<!-- docs-check: exit 4 (the reason is still empty) -->
+```console
+$ fleetrune validate "$HOME/accepted.json"
+fleetrune: error: accepted.json: invalid: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010): reason: [...]
+```
+
+When it is right, the line says how many entries are current, expire within 30 days or
+have expired:
+
+```console
+$ fleetrune validate examples/accepted.json
+examples/accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
 ```
 
 Keep the file outside every site, for example in `~/fleetrune/`. FleetRune refuses
@@ -119,8 +134,14 @@ ACCEPTED VULNERABILITIES (3)
 fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counted
 ```
 
-The two entries cover three findings, because `agency-tools` has two entry files
-here and each has the finding.
+The two entries cover three findings, because `agency-tools` has two plugin files
+here and each has the finding. An entry names a type and a slug, so it covers every
+installed component that has both, and a warning lists them. Check that your reason
+is true for each:
+
+```text
+fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
+```
 
 The exit code is 1 here, not 5: the scan is partial because of a plugin without a
 version. Accepting changes nothing about that. A component that
@@ -128,7 +149,8 @@ version. Accepting changes nothing about that. A component that
 has no finding to accept.
 
 One file can serve all your sites. `scan-all` checks that it is outside every one
-of them:
+of them. Give each site that you name in `labels` a label of its own in the sites
+file; two sites with that label stop the run:
 
 <!-- docs-check: skip (real site list and dataset) -->
 ```sh

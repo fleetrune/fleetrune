@@ -118,7 +118,7 @@ fleetrune: warning: themes check is partial (malformed): metadata was present bu
 ```
 
 (With `--label`, each warning names the site: `fleetrune: warning: Acme
-Ltd: ...`. `scan-all` always names it, by label or directory base name.)
+Ltd: ...`. `scan-all` always names it, by label or directory name.)
 
 Themes: a folder with a `style.css` is a theme even without a `Theme Name`
 header (WordPress lists it as broken; FleetRune lists it). A folder with no

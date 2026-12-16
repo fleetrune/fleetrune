@@ -10,4 +10,6 @@
 
 Not checked (no advisory dataset): dental.
 
+Composer packages listed but not checked for vulnerabilities: events.
+
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

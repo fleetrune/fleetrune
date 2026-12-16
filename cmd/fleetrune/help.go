@@ -152,8 +152,17 @@ site.
                                 no site and writes nothing, not even DIR
 
 Labels and file names: the label is the one given in --sites-file, else the
-directory's base name. The file name is the label reduced to letters, digits,
-'.', '_' and '-'. Two sites that end up with the same name get -2, -3, ...
+directory's name. When that name is a common one (public_html, httpdocs,
+htdocs, html, www, web, public, wordpress, wp, site, current) or another site
+of the run has it too, the name of the directory above is put in front, at most
+three levels up: bakery-public_html. That can be the name of a client or an
+account, and it is stored in the inventory; give a label to avoid it. The order
+of the sites never changes such a label. Sites that still cannot be told apart
+need labels: the run stops before the first scan (exit code 2).
+The file name is the label reduced to letters, digits, '.', '_' and '-'. When
+you give two sites the same label, the order of the list decides which file is
+which: the later ones get -2, -3, ... and a warning. If an accepted entry names
+that label, the run stops.
 
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
@@ -170,8 +179,8 @@ Examples:
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
-usage, an --out that is refused, or an invalid advisory dataset or accepted
-file.
+usage, an --out that is refused, sites that need labels, or an invalid advisory
+dataset or accepted file.
 `
 
 const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
@@ -196,8 +205,13 @@ Commands:
   findings   FILES...                 every possible known vulnerability, worst first
                --min-severity=low|medium|high|critical  (or informational:
                                       also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit
-                                      (informational notices never count)
+               --fail-on=low|medium|high|critical       exit code 5 when hit;
+                                      counts every open finding, also those that
+                                      --min-severity leaves out of the list
+                                      (informational notices never count).
+                                      Exit code 1 when a site has no advisory
+                                      result or its scan was partial; stderr
+                                      names the sites
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
 Common flags: --format=text|markdown|csv|json  --no-color
@@ -239,6 +253,11 @@ the cross-field rules (status matches the checks, findings present exactly
 when advisories are). A directory stands for the *.json files directly in it,
 as in the fleet views.
 
+An accepted vulnerabilities file (for --accepted) is recognised by its format
+field and checked with the rules of a scan. The line says how many entries are
+current, expire within 30 days or have expired; an expired entry is no error.
+Only a scan can check that the file is outside the site.
+
 Prints one line per file: valid files on stdout, invalid ones as errors on
 stderr. Exit code 0 only when every file is valid, 4 when one is not, 2 for
 invalid usage. --no-color is accepted for symmetry; the output is never
@@ -247,6 +266,7 @@ coloured.
 Examples:
   fleetrune validate example.com.json
   fleetrune validate "$HOME/fleetrune/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/accepted.json"
 `
 
 const helpSchema = `Usage: fleetrune schema inventory|advisories|accepted
@@ -389,8 +409,12 @@ The file (schema: fleetrune schema accepted):
                   for every site scanned with the file
 
 Every field except labels is required. An entry covers one advisory for one
-component, in every installed version the advisory applies to. There are no
-wildcards and no rules by severity.
+component, in every installed version the advisory applies to. Components with
+the same type and slug share it, such as a plugin folder and a must-use plugin
+of the same name; a warning lists them. There are no wildcards and no rules by
+severity.
+
+To check the file without a scan: fleetrune validate accepted.json
 
 Finding the advisory ID: the text and Markdown reports link to it (in a
 Wordfence link it is the part after /id/), and print it when the link does not
@@ -452,7 +476,9 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr).
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
+     a site has no advisory result, or its scan was partial. Nothing at or above
+     the severity was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  fleet findings --fail-on hit (wins over 1).
@@ -463,7 +489,7 @@ pipe), so a truncated file is never taken for a success.
 fleetrune validate FILE
   0  Valid.
   2  Invalid usage.
-  4  Not a valid inventory.
+  4  Not a valid inventory or accepted file.
 `,
 	"security": `Security: what FleetRune does and does not guarantee
 

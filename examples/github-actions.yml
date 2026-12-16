@@ -16,6 +16,8 @@
 #   FLEETRUNE_ACCEPTED and set FLEETRUNE_REF to a release that has the flag.
 #   Do not scan with a list from the checkout: a pull request could accept its
 #   own findings. See docs/guides/accept-findings.md and docs/guides/ci.md.
+#   The site's label is the repository name without the owner: an entry with
+#   "labels" must name exactly that. Most files need no labels.
 #
 # Repository secret needed: WORDFENCE_API_KEY (a free Wordfence Intelligence
 # Vulnerability Data Feed key). The key belongs to your Wordfence account and

@@ -228,6 +228,7 @@ func cmdScan(args []string, e env) int {
 		scanNotes(e, inv, elapsed, "")
 	}
 	if req.opts.Accepted != nil {
+		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
 		for _, w := range req.opts.Accepted.Warnings(true) {
 			warn(e, siteSubject(deref(inv.Label), ""), w)
 		}
@@ -239,6 +240,14 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+// warnSeveral names entries of the accepted file that cover more than one
+// installed component of the site just scanned.
+func warnSeveral(e env, subject string, f *accepted.File) {
+	if w := f.Several(); w != "" {
+		warn(e, subject, w)
+	}
+}
 
 // acceptedFailure reports why the accepted file was refused; inside is the
 // message for a file in a site directory. There is no scan without the file:
@@ -374,22 +383,16 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		}
 	}
 	if sus := report.WithSuspended(inv.Findings); len(sus) > 0 {
-		names, n := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
+		names := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
 		what := "an accepted finding is known to be exploited, so it counts"
-		if n > 1 {
+		if n := len(sus); n > 1 {
 			what = report.FormatInt(n) + " accepted findings are known to be exploited, so they count"
 		}
 		warn(e, subject, what+": "+strings.Join(names, "; "))
 	}
 	if ex := report.WithExpired(inv.Findings); len(ex) > 0 {
-		names, n := findingNames(ex, func(f model.Finding) string { return f.ExpiredAcceptance.Expires })
-		what := "an acceptance has expired, so its finding counts again"
-		if n > 1 {
-			what = report.FormatInt(n) + " acceptances have expired, so their findings count again"
-		} else if len(ex) > 1 {
-			what = "an acceptance has expired, so its " + report.FormatInt(len(ex)) + " findings count again"
-		}
-		warn(e, subject, what+": "+strings.Join(names, "; "))
+		names := findingNames(ex, func(f model.Finding) string { return f.ExpiredAcceptance.Expires })
+		warn(e, subject, report.CountAgain(len(ex))+": "+strings.Join(names, "; "))
 	}
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".
@@ -422,10 +425,10 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 // maxWarned bounds the findings one warning lists.
 const maxWarned = 10
 
-// findingNames lists findings for a warning, with more in parentheses, and
-// how many different ones there are: a plugin with several entry files has
-// the same finding for each.
-func findingNames(fs []model.Finding, more func(model.Finding) string) ([]string, int) {
+// findingNames lists findings for a warning, with more in parentheses. A
+// plugin with several entry files has the same finding for each; it is named
+// once.
+func findingNames(fs []model.Finding, more func(model.Finding) string) []string {
 	var names []string
 	seen := map[string]bool{}
 	for _, f := range report.SortFindingsDisplay(fs) {
@@ -435,11 +438,10 @@ func findingNames(fs []model.Finding, more func(model.Finding) string) ([]string
 			names = append(names, name)
 		}
 	}
-	n := len(names)
-	if rest := n - maxWarned; rest > 0 {
+	if rest := len(names) - maxWarned; rest > 0 {
 		names = append(names[:maxWarned], report.FormatInt(rest)+" more")
 	}
-	return names, n
+	return names
 }
 
 // exploitedCount is ", 1 known to be exploited" for a status line; "" without
