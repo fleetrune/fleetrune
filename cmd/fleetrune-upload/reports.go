@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,6 +35,7 @@ type item struct {
 	note    string            // worth knowing, but no reason to stop
 	inv     *model.Inventory  // what would be sent; nil if unreadable
 	label   string            // before any removal
+	scanner string            // version that wrote the report
 	hadList bool              // of Composer packages, before any removal
 	sum     [sha256.Size]byte // of the bytes that would be sent
 	size    int
@@ -138,9 +140,9 @@ func prepare(req request) ([]*item, error) {
 		it := &item{name: displayName(n), path: filepath.Join(dir, n), siteID: req.site + line.ID, skip: line.Skip}
 		items = append(items, it)
 		if it.skip {
-			// Only its label matters, for refuseSameLabel.
+			// Only its label matters, for the two checks below.
 			if l, err := load(it.path, upload.Removal{}); err == nil {
-				it.label = l.label
+				it.label, it.scanner = l.label, l.inv.ScannerVersion
 			}
 			continue
 		}
@@ -202,36 +204,58 @@ func refuseSameLabel(items []*item) {
 // 0.1, scan-all made such labels from folder names, in the order of its
 // arguments: after a site is added or removed, they mean other sites. The
 // labels in the sites file count too, because a site may be missing today.
+//
+// Newer versions never number a label. So if every label of the family is here
+// in a report of such a version, they are names of their own. One that is
+// missing proves nothing: the list may be from the time of the numbers, and
+// then the other label can be another site's.
 func refuseNumberedLabels(items []*item, sites []upload.Site) {
-	stems := map[string][]string{} // as in file names -> labels
-	add := func(label string) {
-		if label = strings.TrimSpace(label); label != "" {
-			stem := strings.ToLower(strings.Trim(notInStem.ReplaceAllString(label, "-"), ".-"))
-			stems[stem] = append(stems[stem], label)
+	certain := map[string]bool{} // label -> read here, and only from new versions
+	for _, s := range sites {
+		if s.Label != "" {
+			certain[s.Label] = false
 		}
 	}
+	read := map[string]bool{}
 	for _, it := range items {
-		add(it.label)
+		if l := strings.TrimSpace(it.label); l != "" {
+			certain[l] = !numbersLabels(it.scanner) && (certain[l] || !read[l])
+			read[l] = true
+		}
 	}
-	for _, s := range sites {
-		add(s.Label)
+	firsts, numbers := map[string][]string{}, map[string][]string{} // "wordpress" -> labels
+	for l := range certain {
+		stem := strings.ToLower(strings.Trim(notInStem.ReplaceAllString(l, "-"), ".-"))
+		firsts[stem] = append(firsts[stem], l)
+		if m := numbered.FindStringSubmatch(l); m != nil {
+			numbers[strings.ToLower(m[1])] = append(numbers[strings.ToLower(m[1])], l)
+		}
 	}
 	doubtful := map[string]bool{}
-	for _, labels := range stems {
-		for _, l := range labels {
-			if m := numbered.FindStringSubmatch(l); m != nil {
-				for _, first := range stems[strings.ToLower(m[1])] {
-					doubtful[first], doubtful[l] = true, true
-				}
+	for stem, family := range numbers {
+		if len(firsts[stem]) == 0 {
+			continue
+		}
+		family = append(family, firsts[stem]...)
+		if slices.ContainsFunc(family, func(l string) bool { return !certain[l] }) {
+			for _, l := range family {
+				doubtful[l] = true
 			}
 		}
 	}
 	for _, it := range items {
 		if !it.skip && (doubtful[strings.TrimSpace(it.label)] || doubtful[it.listed]) {
 			it.refuse("has a label that scan-all may have numbered (such as wordpress and wordpress-2), so it is not certain which site this is",
-				"Give every site a label of its own (LABEL DIR in the --sites-file of scan-all), scan again and put the new labels into the sites file.")
+				"Give each of these sites a label of its own in the --sites-file of scan-all, or scan them all with FleetRune 0.2 or newer, which never numbers a label. Then correct the sites file here.")
 		}
 	}
+}
+
+// numbersLabels reports whether scan-all of this version may have numbered a
+// label: before 0.2, or not known.
+func numbersLabels(version string) bool {
+	m := release.FindStringSubmatch(version)
+	return m == nil || m[1] == "0" && (m[2] == "0" || m[2] == "1")
 }
 
 var (
@@ -239,6 +263,7 @@ var (
 	notInStem = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 	// numbered is the form of a label that scan-all has numbered.
 	numbered = regexp.MustCompile(`^([A-Za-z0-9._-]+)-(?:[2-9]|[1-9][0-9]+)$`)
+	release  = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.[0-9]`)
 )
 
 // read fills in what would be sent.
@@ -248,7 +273,7 @@ func (it *item) read(req request) {
 		it.refuse(loadError(err), "")
 		return
 	}
-	it.inv, it.label, it.hadList = l.inv, l.label, l.composer
+	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	if l.composer && !req.composer && !req.remove.Composer {
 		it.refuse("has a list of Composer packages, and nobody has decided whether to send it", "Add --include-composer or --remove-composer.")

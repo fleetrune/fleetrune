@@ -377,6 +377,57 @@ func TestSitesTemplateChecksLabels(t *testing.T) {
 	}
 }
 
+// From 0.2 on, scan-all makes labels from paths and never numbers them: shop
+// and shop-2 are then two directories. But only if every report of the family
+// says so; a list may still hold labels from older reports.
+func TestNumberedLabelsOfNewScans(t *testing.T) {
+	s := newService(t)
+	sites := filepath.Join(t.TempDir(), "sites.txt")
+	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\t"+idB+"\tshop-2\n")
+	scannedBy := func(dir, name, version string) {
+		p := filepath.Join(dir, name)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, p, strings.Replace(string(b), `"0.1.2"`, `"`+version+`"`, 1))
+	}
+	for _, c := range []struct {
+		first, second string // scanner versions; "" = no report
+		code          int
+		out           string
+	}{
+		{"0.2.0", "0.2.0", 0, "2 reports ready"},
+		{"0.2.0-dev", "1.0.0", 0, "2 reports ready"},
+		{"0.10.3", "0.2.0-rc.1", 0, "2 reports ready"},
+		{"0.2.0", "0.1.2", 1, "numbered"},
+		{"0.1.9", "0.2.0", 1, "numbered"},
+		{"0.2.0", "", 1, "numbered"},
+		{"", "0.2.0", 1, "numbered"},
+		{"0.2.0", "made-by-hand", 1, "numbered"},
+	} {
+		dir := t.TempDir()
+		for name, v := range map[string]string{"shop": c.first, "shop-2": c.second} {
+			if v != "" {
+				inventory(t, filepath.Join(dir, name+".json"), name, 0)
+				scannedBy(dir, name+".json", v)
+			}
+		}
+		o := exec(t, dir, "--url="+s.URL, "--sites="+sites)
+		want(t, o, c.code, c.out)
+		if c.code != 0 && !strings.Contains(o.stdout, "0 reports ready") {
+			t.Errorf("%q, %q: would send one of them: %s", c.first, c.second, o)
+		}
+	}
+	// A report that stays here counts as well.
+	dir := reportsWith(t, "shop", "shop-2")
+	scannedBy(dir, "shop.json", "0.2.0")
+	scannedBy(dir, "shop-2.json", "0.2.0")
+	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\tskip\tshop-2\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites), 0, "1 report ready")
+	want(t, exec(t, dir, "--sites-template"), 0, "shop.json\tSITE-ID\tshop\n", "shop-2.json\tSITE-ID\tshop-2\n")
+}
+
 // A line without a label cannot notice a mixed-up file.
 func TestLineWithoutLabel(t *testing.T) {
 	s := newService(t)
@@ -460,6 +511,71 @@ func TestReportChangedDuringTheRun(t *testing.T) {
 	}
 }
 
+// acceptedReport writes a report of a scan with --accepted: two findings with
+// one reason, one whose acceptance has expired, one open.
+func acceptedReport(t *testing.T, path string) {
+	t.Helper()
+	inventory(t, path, "Acme", 0)
+	b, _ := os.ReadFile(path)
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.SchemaVersion, inv.ScannerVersion = "1.1", "0.2.0"
+	inv.Advisories = &model.AdvisoryMeta{Source: "wordfence", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
+	inv.Checks[4] = model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
+	ok := &model.Acceptance{Reason: "Blocked at the <web> server", Expires: "2027-03-31"}
+	old := &model.Acceptance{Reason: "Waiting for the vendor", Expires: "2026-11-30"}
+	for i, a := range [][2]*model.Acceptance{{ok, nil}, {ok, nil}, {nil, old}, {nil, nil}} {
+		inv.Findings = append(inv.Findings, model.Finding{ComponentType: "plugin", Slug: "akismet", EntryID: model.Str("akismet/akismet.php"), InstalledVersion: "5.3",
+			AdvisoryID: fmt.Sprint("made-up-", i), Title: "Made-up problem", Severity: "high", Source: "wordfence", Confidence: "slug_and_version", Accepted: a[0], ExpiredAcceptance: a[1]})
+	}
+	if b, err = report.MarshalJSON(inv); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+}
+
+// The reasons of accepted findings are free text that leaves the computer.
+func TestPreviewShowsAcceptedReasons(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	acceptedReport(t, f)
+	args := []string{f, "--url=" + s.URL, "--site=" + idA}
+	want(t, exec(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "reasons", "are sent",
+		"    Blocked at the <web> server (2 findings, accepted until 2027-03-31)\n",
+		"    Waiting for the vendor (1 finding, acceptance expired 2026-11-30)\n", "format 1.1", "may refuse")
+	// What was shown is in the body, also after a removal.
+	o := exec(t, append(args, "--remove-label", "--print-body")...)
+	want(t, o, 0, `"label": null`, "Waiting for the vendor", `"schema_version": "1.1"`)
+	want(t, exec(t, append(args, "--remove-label", "--send")...), 0, "1 stored")
+	if s.got[idA][0] != o.stdout {
+		t.Error("sent something else than --print-body shows")
+	}
+	inventory(t, f, "Acme", 0)
+	if o := exec(t, args...); strings.Contains(o.stdout, "format 1.1") || strings.Contains(o.stdout, "are sent:") {
+		t.Errorf("speaks of reasons without any: %s", o)
+	}
+}
+
+// A service that knows only format 1.0 refuses each such report by itself.
+func TestServiceRefusesFormat11(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	acceptedReport(t, filepath.Join(dir, "acme.json"))
+	s.answer = func(site string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		if site != idA {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(422)
+		io.WriteString(w, `{"message":"Invalid.","errors":{"schema_version":["This report format is newer than accepted. Nothing was stored."]}}`)
+		return true
+	}
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted", "without it", "2 stored")
+}
+
 func TestFileNamesArePrintedSafely(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)
@@ -496,10 +612,10 @@ func TestPreviewOfFindingsAndRemovals(t *testing.T) {
 	}
 	write(t, f, string(b))
 	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
-	want(t, exec(t, append(args, "--include-composer")...), 0, "label: Acme\n", "  4 Composer packages\n", "  3 findings from the advisory source wordfence\n")
+	want(t, exec(t, append(args, "--include-composer")...), 0, "label: Acme (sent with the report)\n", "--remove-label", "  4 Composer packages\n", "  3 findings from the advisory source wordfence\n")
 	o := exec(t, append(args, "--remove-composer", "--remove-label")...)
-	want(t, o, 0, "label: removed\n", "Composer packages: removed", "  3 findings from the advisory source wordfence\n")
-	if strings.Contains(o.stdout, "label: Acme") || strings.Contains(o.stdout, "4 Composer") {
+	want(t, o, 0, "label: removed, not sent\n", "Composer packages: removed", "  3 findings from the advisory source wordfence\n")
+	if strings.Contains(o.stdout, "Acme") || strings.Contains(o.stdout, "directory names") || strings.Contains(o.stdout, "4 Composer") {
 		t.Errorf("shows what is left out as sent: %s", o)
 	}
 }
@@ -524,7 +640,7 @@ func TestInvalidReportsStayHere(t *testing.T) {
 	dir, sites := fleet(t)
 	write(t, filepath.Join(dir, "acme.json"), `{"password": "\u001b[2J"}`)
 	b, _ := os.ReadFile(filepath.Join(dir, "blog.json"))
-	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.1"`, 1))
+	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.2"`, 1))
 	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
 	want(t, o, 1, "acme.json", "blog.json", "1 stored", "2 not sent")
 	if s.requests() != 1 || strings.Contains(o.stderr, "\x1b") {

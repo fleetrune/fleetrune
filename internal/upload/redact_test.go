@@ -133,7 +133,7 @@ func TestRedactRefuses(t *testing.T) {
 		"trailing data":   good + "{}",
 		"duplicate label": strings.Replace(good, `"status"`, `"label": null, "status"`, 1),
 		"unknown field":   strings.Replace(good, `"status"`, `"password": "x", "status"`, 1),
-		"newer format":    strings.Replace(good, `"1.0"`, `"1.1"`, 1),
+		"newer format":    strings.Replace(good, `"1.0"`, `"1.2"`, 1),
 	} {
 		if out, _, err := Redact([]byte(in), Removal{Label: true}); err == nil || out != nil {
 			t.Errorf("%s: accepted", name)
@@ -141,6 +141,27 @@ func TestRedactRefuses(t *testing.T) {
 	}
 	if _, _, err := Redact([]byte(strings.Repeat(" ", 9<<20)), Removal{}); !errors.Is(err, report.ErrTooLarge) {
 		t.Errorf("9 MiB: %v", err)
+	}
+}
+
+// The reasons of accepted findings stay when something else is removed.
+func TestRedactFormat11(t *testing.T) {
+	in := sample(t, func(inv *model.Inventory) {
+		inv.SchemaVersion = "1.1"
+		inv.Findings[0].Accepted = &model.Acceptance{Reason: `"label": "composer"`, Expires: "2027-03-31"}
+	})
+	out, inv, err := Redact(in, Removal{Label: true, Composer: true})
+	if err != nil || inv.Label != nil || inv.Composer != nil || inv.Findings[0].Accepted == nil || !bytes.Contains(out, []byte(`"reason": "\"label\": \"composer\""`)) {
+		t.Errorf("err %v\n%s", err, out)
+	}
+}
+
+// A format that the decoder learns is not sent before the preview describes it.
+func TestRedactUnknownFormat(t *testing.T) {
+	defer func(k []string) { knownSchemas = k }(knownSchemas)
+	knownSchemas = []string{"1.1"}
+	if out, _, err := Redact(sample(t, nil), Removal{}); !errors.Is(err, ErrSchema) || out != nil {
+		t.Errorf("accepted (err %v)", err)
 	}
 }
 

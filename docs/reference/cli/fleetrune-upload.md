@@ -45,7 +45,9 @@ Where to:
   --sites-template     Print such a file for DIR, to fill in the site ids.
 
 What to send:
-  --remove-label       Leave out the label given with --label or by scan-all.
+  --remove-label       Leave out the label. If you gave the site none, scan-all
+                       made it from directory names (bakery-public_html), so it
+                       can be the name of a client or an account.
   --remove-composer    Leave out the list of Composer packages. The report then
                        says that they were not checked.
   --include-composer   Send the list of Composer packages. A report that has
@@ -54,6 +56,8 @@ What to send:
 
   Plugins, themes and findings cannot be left out: the report format cannot
   say that something was removed, so the site would look safer than it is.
+  A report of a scan with --accepted holds the reasons you wrote. They are
+  sent, and the preview shows them.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -92,9 +96,11 @@ Exit codes:
 
 The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
-valid inventory in format 1.0, as `fleetrune validate` checks it, and at most
+valid inventory in format 1.0 or 1.1, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
-preview.
+preview. Format 1.1, from scans with `--accepted`, holds the reasons of accepted
+findings: the preview shows each of them. FleetRune Cloud does not take 1.1 yet
+([what to do](../../guides/upload-to-cloud.md#accepted-findings)).
 
 Some labels do not say for certain which site a report is about. Their reports are
 not sent, and `--sites-template` leaves them out:
@@ -102,10 +108,12 @@ not sent, and `--sites-template` leaves them out:
 - **The same label twice** in a directory, also when one of the two is marked
   `skip`. `scan-all` numbers such files (`shop.json`, `shop-2.json`) in the order of
   its arguments.
-- **Numbered labels:** `wordpress-2` and higher, when there is also a `wordpress` in
-  the directory or in the sites file. All of them are held back. Up to 0.1,
-  `scan-all` made such labels from folders with the same name, also in the order of
-  its arguments.
+- **Numbered labels:** `shop-2` and higher, when there is also a `shop` in the
+  directory or in the sites file. Up to 0.1, `scan-all` made such labels from
+  directories with the same name, also in the order of its arguments. Newer versions
+  never number a label, so these reports are sent if all of them are there and were
+  made by 0.2 or newer. If one is missing, the others wait too: the list may still be
+  from the time of the numbers.
 
 Give every site a label of its own in the `--sites-file` of `scan-all`, and scan
 again.

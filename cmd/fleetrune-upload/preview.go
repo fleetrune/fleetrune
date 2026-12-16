@@ -31,7 +31,7 @@ func preview(e env, req request, items []*item) int {
 	} else {
 		b.WriteString("Address: no address given (--url=URL)\n")
 	}
-	ready, skipped := 0, 0
+	ready, skipped, named := 0, 0, false
 	for _, it := range items {
 		to := "no site id"
 		if it.siteID != "" {
@@ -53,17 +53,25 @@ func preview(e env, req request, items []*item) int {
 		}
 		if it.inv != nil {
 			describe(&b, it)
+			named = named || it.inv.Label != nil
 		}
 	}
-	fmt.Fprintf(&b, `
+	b.WriteString(`
 Every report holds the names and versions of the plugins and themes, their
 version requirements, how each check went and, after a vulnerability check, the
-findings with the titles and links of the advisory source. It holds no file
-contents, server paths or passwords. --print-body shows one report exactly as
-it would be sent.
+findings with the titles and links of the advisory source. The scanner puts no
+file contents, server paths or passwords into it. --print-body shows one report
+exactly as it would be sent.
 The service also sees this computer's IP address and which token was used.
-
-%s ready to be sent`, plural(ready, "report"))
+`)
+	if named {
+		b.WriteString(`
+Labels are sent. If you gave a site none, scan-all made it from directory names
+(bakery-public_html), so it can be the name of a client or an account.
+--remove-label leaves it out.
+`)
+	}
+	fmt.Fprintf(&b, "\n%s ready to be sent", plural(ready, "report"))
 	if skipped > 0 {
 		fmt.Fprintf(&b, ", %d skipped", skipped)
 	}
@@ -97,9 +105,9 @@ func describe(b *strings.Builder, it *item) {
 	line := func(format string, args ...any) { fmt.Fprintf(b, "  "+format+"\n", args...) }
 	switch {
 	case inv.Label != nil:
-		line("label: %s", report.Sanitize(*inv.Label))
+		line("label: %s (sent with the report)", report.Sanitize(*inv.Label))
 	case it.label != "":
-		line("label: removed")
+		line("label: removed, not sent")
 	default:
 		line("label: none")
 	}
@@ -141,12 +149,59 @@ func describe(b *strings.Builder, it *item) {
 	if inv.Advisories == nil {
 		line("not checked for vulnerabilities")
 	} else {
-		line("%s from the advisory source %s", plural(len(inv.Findings), "finding"), report.Sanitize(inv.Advisories.Source))
+		accepted, reasons := acceptances(inv)
+		more := ""
+		if accepted > 0 {
+			more = fmt.Sprintf(", %s of them accepted", report.FormatInt(accepted))
+		}
+		line("%s from the advisory source %s%s", plural(len(inv.Findings), "finding"), report.Sanitize(inv.Advisories.Source), more)
+		if len(reasons) > 0 {
+			line("these reasons from your accepted file are sent:")
+			for _, r := range reasons {
+				line("  %s", r)
+			}
+		}
+	}
+	if inv.WithAcceptance() {
+		line("report format %s, because it was scanned with --accepted; the service may refuse it, and then stores nothing", inv.SchemaVersion)
 	}
 	line("%s bytes", report.FormatInt(it.size))
 	if it.note != "" {
 		line("note: %s", it.note)
 	}
+}
+
+// acceptances counts the accepted findings and lists every reason in the
+// report once, in the order of the findings.
+func acceptances(inv *model.Inventory) (accepted int, reasons []string) {
+	type key struct {
+		model.Acceptance
+		expired bool
+	}
+	count := map[key]int{}
+	var order []key
+	for _, f := range inv.Findings {
+		for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance} {
+			if a == nil {
+				continue
+			}
+			k := key{*a, a == f.ExpiredAcceptance}
+			if count[k]++; count[k] == 1 {
+				order = append(order, k)
+			}
+			if !k.expired {
+				accepted++
+			}
+		}
+	}
+	for _, k := range order {
+		state := "accepted until"
+		if k.expired {
+			state = "acceptance expired"
+		}
+		reasons = append(reasons, fmt.Sprintf("%s (%s, %s %s)", report.Sanitize(k.Reason), plural(count[k], "finding"), state, k.Expires))
+	}
+	return accepted, reasons
 }
 
 // printBody writes the bytes that would be sent, and nothing else.
@@ -191,7 +246,9 @@ func sitesTemplate(e env, req request) int {
 		} else if !upload.UsableName(name) {
 			it.refuse("a file with this name cannot be in a sites file; rename it", "")
 		}
-		it.label = l.label
+		if it.label = l.label; l.inv != nil {
+			it.scanner = l.inv.ScannerVersion
+		}
 		items = append(items, it)
 	}
 	// What a sites file could not tell apart is not offered.

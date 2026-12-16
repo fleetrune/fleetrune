@@ -92,6 +92,9 @@ func sendAll(e env, req request, items []*item) int {
 			notSent++
 		}
 		hints := advice(f)
+		if f.Kind == upload.Invalid && it.inv.WithAcceptance() {
+			hints = append(hints, "This report has format "+it.inv.SchemaVersion+", because it was scanned with --accepted. A scan without it has format 1.0.")
+		}
 		switch f.Kind {
 		case upload.Unauthorized:
 			rc, stopped = exitToken, "every other report would be refused too"

@@ -134,6 +134,80 @@ func TestUploadSIGTERM(t *testing.T) {
 	}
 }
 
+// Labels that scan-all makes from paths lead to the right site in any order,
+// and the preview says that the directory names in them are sent.
+func TestUploadDefaultLabels(t *testing.T) {
+	needScan(t)
+	work := privateDir(t)
+	var dirs []string
+	for _, d := range []string{"bakery/public_html", "florist/public_html", "shops/shop", "shops/shop-2"} {
+		dir := filepath.Join(work, "home", d)
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.CopyFS(dir, os.DirFS(site("standard"))); err != nil {
+			t.Fatal(err)
+		}
+		dirs = append(dirs, dir)
+	}
+	up := func(args ...string) result {
+		return runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: work}, args...)
+	}
+	var first string
+	for i, order := range [][]int{{0, 1, 2, 3}, {3, 2, 1, 0}} {
+		out := "reports" + string(rune('a'+i))
+		args := []string{"scan-all", "--out=" + filepath.Join(work, out)}
+		for _, n := range order {
+			args = append(args, dirs[n])
+		}
+		if r := fleetrune(t, args...); r.code > 1 {
+			t.Fatalf("scan-all: exit %d: %s", r.code, r.stderr)
+		}
+		// The programs under test have a made-up version, which says nothing
+		// about how scan-all made the labels.
+		files, _ := filepath.Glob(filepath.Join(work, out, "*.json"))
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, f, strings.Replace(string(b), `"0.0.0-test"`, `"0.2.0"`, 1))
+		}
+		r := up(out, "--sites-template")
+		if first == "" {
+			first = r.stdout
+		}
+		if r.code != 0 || r.stdout != first || strings.Count(r.stdout, "\tSITE-ID\t") != 4 || !strings.Contains(r.stdout, "bakery-public_html.json\tSITE-ID\tbakery-public_html\n") {
+			t.Errorf("template %d: exit %d\n%s%s", i, r.code, r.stdout, r.stderr)
+		}
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		first = strings.Replace(first, "\tSITE-ID\t", "\t01jfz3k8r2x9q4m7v6c5b1n0t"+id+"\t", 1)
+	}
+	writeFile(t, filepath.Join(work, "sites.txt"), first)
+	r := up("reportsb", "--url=https://cloud.example.com", "--sites=sites.txt")
+	if r.code != 0 || !strings.Contains(r.stdout, "label: bakery-public_html (sent with the report)") || !strings.Contains(r.stdout, "name of a client") {
+		t.Errorf("preview: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// What a scan with --accepted adds, the preview shows.
+func TestUploadAcceptedReasons(t *testing.T) {
+	needScan(t)
+	f := filepath.Join(privateDir(t), "acme.json")
+	r := fleetrune(t, "scan", site("standard"), "--label=acme", "--format=json", "--advisories="+sampleDS, "--max-advisory-age=3650d", "--accepted="+filepath.Join(repoRoot, "examples", "accepted.json"))
+	if r.code > 1 {
+		t.Fatalf("scan: exit %d: %s", r.code, r.stderr)
+	}
+	writeFile(t, f, r.stdout)
+	r = runBin(t, uploadBin, runOpts{env: cleanEnv()}, f, "--url=https://cloud.example.com", "--site=01jfz3k8r2x9q4m7v6c5b1n0ta")
+	for _, want := range []string{"3 of them accepted", "The settings page is blocked at the web server. Reviewed by the web team. (2 findings,", "Our licensed copy has the vendor's patch", "format 1.1"} {
+		if r.code != 0 || !strings.Contains(r.stdout, want) {
+			t.Errorf("exit %d, lacks %q\n%s%s", r.code, want, r.stdout, r.stderr)
+		}
+	}
+}
+
 // The way of an agency, with the built programs and a fake service: scan-all,
 // sites file, preview, send, send again. The program writes no files and the
 // service gets the scanner's bytes.

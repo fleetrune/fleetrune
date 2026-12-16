@@ -23,14 +23,15 @@ type Removal struct {
 	Composer bool // the list of Composer packages
 }
 
-// supportedSchema is the only inventory format this program sends. A newer
-// one can hold data that the preview does not describe, so it is refused
-// until the preview does.
-const supportedSchema = "1.0"
+// knownSchemas are the inventory formats this program sends. Written out here
+// and not taken from the model on purpose: a newer format can hold data that
+// the preview does not describe, so it is refused until the preview does.
+// 1.1 adds the reasons of accepted findings.
+var knownSchemas = []string{"1.0", "1.1"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
-	ErrSchema = errors.New("the report has a newer format than this version of fleetrune-upload knows (it knows " + supportedSchema + ")")
+	ErrSchema = errors.New("the report has a newer format than this version of fleetrune-upload can describe")
 	errRedact = errors.New("the details could not be removed; this is a bug, please report it")
 )
 
@@ -43,7 +44,7 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if inv.SchemaVersion != supportedSchema {
+	if !slices.Contains(knownSchemas, inv.SchemaVersion) {
 		return nil, nil, ErrSchema
 	}
 	top, err := members(data)

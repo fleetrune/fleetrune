@@ -67,7 +67,9 @@ Where to:
   --sites-template     Print such a file for DIR, to fill in the site ids.
 
 What to send:
-  --remove-label       Leave out the label given with --label or by scan-all.
+  --remove-label       Leave out the label. If you gave the site none, scan-all
+                       made it from directory names (bakery-public_html), so it
+                       can be the name of a client or an account.
   --remove-composer    Leave out the list of Composer packages. The report then
                        says that they were not checked.
   --include-composer   Send the list of Composer packages. A report that has
@@ -76,6 +78,8 @@ What to send:
 
   Plugins, themes and findings cannot be left out: the report format cannot
   say that something was removed, so the site would look safer than it is.
+  A report of a scan with --accepted holds the reasons you wrote. They are
+  sent, and the preview shows them.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
