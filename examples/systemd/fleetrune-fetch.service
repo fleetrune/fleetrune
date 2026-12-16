@@ -9,6 +9,10 @@
 #   WORDFENCE_API_KEY=your-key
 # systemd reads it as root before switching to User=, so the fleetrune user
 # never needs to read the file itself.
+#
+# To fetch the data for Composer packages and the list of known exploited
+# vulnerabilities in the same step (FleetRune 0.2 or newer), see
+# docs/guides/schedule.md.
 [Unit]
 Description=FleetRune: fetch the Wordfence Intelligence advisory dataset
 Wants=network-online.target

@@ -29,8 +29,8 @@ root.
 | `wp-includes/version.php` (first 64 KiB) | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json` |
 | plugin and must-use plugin entry files, `plugins/*.php` and `plugins/*/*.php` (first 8 KiB, headers only) | the database, uploads, logs, caches, backups, Git data |
 | `themes/*/style.css` (first 8 KiB, headers only) | `vendor/`, `node_modules/`, any other PHP file |
-| `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the dataset and accepted file you pass |
-| the files given with `--advisories` and `--accepted` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
+| `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the files you pass with the flags in the next row |
+| the files given with `--advisories`, `--exploited` and `--accepted` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
 
 Every PHP file directly in a plugin folder is a candidate, because WordPress
 does not fix the name of a plugin's main file. So the first 8 KiB of a
@@ -38,7 +38,7 @@ plugin's own `config.php` are read too, and only header values are kept.
 
 The path patterns and limits are compiled in. `--core-dir` and `--content-dir`
 choose which directories inside the scan directory the patterns apply to;
-`--include-composer`, `--advisories` and `--accepted` add one file each. Every path and every output field is listed in
+`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. Every path and every output field is listed in
 [Data collection](data-collection.md). `fleetrune scan DIR --dry-run`
 prints the paths for one directory without opening anything in it:
 
@@ -58,9 +58,9 @@ Two programs, deliberately separate:
 | --- | --- | --- |
 | Where it runs | on or near the sites | on one machine of yours |
 | Reads sites | yes, read-only | never; it takes no site path |
-| Network code | none in the binary | HTTPS to `www.wordfence.com` only |
+| Network code | none in the binary | HTTPS to `www.wordfence.com`, and for the two sources without a key to `storage.googleapis.com` and `www.cisa.gov` (or its copy on `raw.githubusercontent.com`) |
 | Secrets | none; it ignores `WORDFENCE_API_KEY` | the Wordfence API key, from the environment |
-| Writes | see below | the dataset file you name with `--out` |
+| Writes | see below | the dataset file you name with `--out`, or one per source in `--out-dir` |
 
 Copy the dataset file to the machines that scan. The API key never goes on a
 client's server; Wordfence's terms forbid sharing it
@@ -117,7 +117,8 @@ Read these before approving; details in
   deadline; run it under `timeout`.
 - **The dataset is trusted for its content.** Someone who can replace it can
   hide or invent findings (they cannot make the scanner write or run code).
-  Keep it where no site can write.
+  Keep it where no site can write. The same goes for the list of known exploited
+  vulnerabilities, which decides what is marked.
 - **The accepted file decides what `--fail-on` counts.** Someone who can change it
   can let a pipeline pass, but cannot take a finding out of a report.
 - **Findings are by version only.** No finding is not proof of security, and

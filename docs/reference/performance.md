@@ -60,6 +60,11 @@ Measured on 15 December 2026 with FleetRune 0.1.0-dev built with Go 1.27.5
 | `fleet summary` of 1,000 inventories | 0.72 s | 83 MiB | 0.70 s | 85 MiB |
 | `fleet findings --min-severity=high` of 1,000 inventories | 0.71 s | 87 MiB | 0.70 s | 93 MiB |
 
+The Composer dataset was measured on 17 December 2026 on the same Mac, with a development
+build of 0.2.0 and the real export of that day (7,376 records, 3.8 MB): a scan of a Bedrock site
+with that dataset alone took 0.08 s and 14 MB. A scan with both datasets reads both, so it takes
+about as long as the two together. Converting the export took 1.0 s and 53 MB.
+
 Build with Go 1.27. The same Linux measurements of a binary built with Go
 1.25.14 were the same without a dataset, but every scan with the real
 dataset took about twice as long (0.58 s instead of 0.29 s for the fixture,

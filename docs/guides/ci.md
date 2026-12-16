@@ -63,6 +63,33 @@ CI system fails the job on any code except 0. That is why the script handles
 it. Common causes in CI are a symlinked plugin and a version FleetRune could
 not compare with the advisory data ([reason codes](../reference/output.md#partial-results-and-reason-codes)).
 
+## Composer packages and known exploited vulnerabilities
+
+With FleetRune 0.2 or newer, a site with a `composer.lock` can be
+[checked completely](check-composer-packages.md), and the job can also stop on
+vulnerabilities that attackers are [known to use](known-exploited.md), whatever their
+severity. Change two lines of the template, the fetch and the scan:
+
+<!-- docs-check: skip (fragments for the template) -->
+```sh
+fleetrune-advisories fetch --source=all --out-dir="$RUNNER_TEMP/data"
+
+fleetrune scan . --include-composer \
+  --advisories="$RUNNER_TEMP/data/wordfence.json" \
+  --advisories="$RUNNER_TEMP/data/osv-packagist.json" \
+  --exploited="$RUNNER_TEMP/data/cisa-kev.json" \
+  --fail-on=high,exploited --format=json > "$RUNNER_TEMP/inventory.json"
+```
+
+- The directory must exist before the fetch (`mkdir`), and the cache or artifact must hold
+  the directory instead of the one file.
+- Development packages count. The checkout in CI often has them, also when the server does
+  not.
+- `--fail-on=exploited` alone makes a gate that rarely stops a deploy, and then for a good
+  reason.
+
+These lines were not run in the templates on GitHub or GitLab.
+
 ## Runs without the key
 
 Some runs do not get `WORDFENCE_API_KEY`. The fetch then stops with exit code 3,

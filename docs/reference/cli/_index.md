@@ -14,15 +14,15 @@ of a clone, against the made-up sites in `testdata/`.
 
 | Command | What it does | Touches |
 | --- | --- | --- |
-| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset file, the accepted file |
+| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset files, the exploited list, the accepted file |
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
-| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset, the accepted file, the sites file; writes only into `OUT` |
+| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, the exploited list, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
-| [`fleetrune schema inventory\|advisories\|accepted`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
+| [`fleetrune schema inventory\|advisories\|accepted\|exploited`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
 | [`fleetrune version`](validate-and-schema.md#fleetrune-version), `fleetrune help` | Version, help pages | nothing |
-| [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download the Wordfence feed, write a dataset | network, the `--out` file |
+| [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download from one or more sources, write a file for each | network, the `--out` file or `--out-dir` |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
 | [`fleetrune-advisories inspect FILE`](fleetrune-advisories.md) | Validate and summarize a dataset | that file |
 
@@ -48,11 +48,12 @@ Quick start:
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
   fleetrune-advisories fetch --source=wordfence --out=advisories.json
   fleetrune scan /var/www/example.com --advisories=advisories.json
-  fleetrune help advisories        (how to get the free key, and what findings mean)
+  fleetrune help advisories        (how to get the free key, what findings mean, and
+                                    how to check Composer packages)
 
 Commands: scan, scan-all, fleet, validate, schema, version, help
 Help:     fleetrune help scan | scan-all | fleet | validate | schema
-Topics:   fleetrune help advisories | accepted | exit-codes | security | snapshots | ci
+Topics:   fleetrune help advisories | exploited | accepted | exit-codes | security | snapshots | ci
 ```
 
 <!-- END GENERATED -->
@@ -83,7 +84,7 @@ What the commands print and where: [output](../output.md). What they return:
 | `TERM` | `fleetrune` | `dumb` turns colour off. |
 | `COLUMNS` | `fleetrune` | Text width for reports, help tables and fleet views, if 40 to 300; otherwise 100. |
 | `HOME` | `fleetrune scan`, `scan-all` | Your home directory, and every directory above it, is refused as a scan directory (compared by device and inode). Without relying on `HOME`, `/root`, the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and any directory directly below them owned by you are refused too, so unsetting or changing `HOME` does not get round it. |
-| `WORDFENCE_API_KEY` | `fleetrune-advisories fetch` | The API key. Required for `fetch`; printable ASCII without spaces, up to 1024 characters. Never printed. `convert` and `inspect` ignore it. |
+| `WORDFENCE_API_KEY` | `fleetrune-advisories fetch` | The API key. Required to fetch the source `wordfence`, and not used for the others; printable ASCII without spaces, up to 1024 characters. Never printed. `convert` and `inspect` ignore it. |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch` | Standard Go proxy settings for the download. |
 | `SSL_CERT_FILE`, `SSL_CERT_DIR` | `fleetrune-advisories fetch`, on Linux | A file, or directories separated by `:`, with the CA certificates to trust instead of the system's. Whoever sets them decides which servers the fetcher trusts. |
 
@@ -98,7 +99,8 @@ and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 
 `fleetrune help TOPIC` prints background that belongs to no single command.
 The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
-`accepted` on the page [accepted vulnerabilities file](../accepted-file.md).
+`accepted` on the page [accepted vulnerabilities file](../accepted-file.md) and `exploited` on
+[known exploited vulnerabilities list](../exploited-list.md).
 
 ### fleetrune help advisories
 
@@ -107,7 +109,7 @@ The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
 ```text
 Vulnerability check: advisories
 
-FleetRune ships no vulnerability data. You download a dataset with the
+FleetRune ships no vulnerability data. You download it with the
 separate fleetrune-advisories program (the only FleetRune program that uses
 the network; it never reads website files), then scans match against that
 file offline.
@@ -147,6 +149,30 @@ file offline.
      fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
    An unreadable, invalid or oversized dataset is an error (exit code 2): the
    scan never quietly continues without the check.
+
+Composer packages (Bedrock and other sites with a composer.lock)
+   A second dataset covers them. It needs no key:
+     fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
+     fleetrune scan ./bedrock --include-composer \
+       --advisories="$HOME/fleetrune/advisories.json" \
+       --advisories="$HOME/fleetrune/data/osv-packagist.json"
+   With the Wordfence key in the environment, --source=all fetches every source
+   in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one
+   fails, its old file stays, the others are still written, and the exit code
+   says that something went wrong.
+   Either dataset can be used alone; the report then says what was not checked.
+   Only packages in composer.lock are checked, at the version locked there.
+   Development packages are checked too and marked; they count for --fail-on.
+   A package locked to a branch, such as dev-main, has no version to compare:
+   when it has advisories it is listed as could not be checked.
+   WordPress core installed as a package (roots/wordpress, for example) is
+   checked by its version with the Wordfence data, never as a package.
+   A plugin installed through Composer can be in both datasets. The same
+   vulnerability (by CVE number) is then one finding, under the plugin, that
+   also names the package; update it with Composer. Reports without a CVE number
+   in common stay two findings that name each other.
+   "Malicious package" means that the package itself is malware: remove it, do
+   not update it.
 
 Staleness: the dataset is stale when it was fetched, or the feed itself was
 last updated, more than 7 days before the scan (either one is enough: a
@@ -191,8 +217,8 @@ vulnerability check, and so the scan, partial (exit code 1).
 
 What no finding does NOT mean: that the site is secure. Premium plugins,
 custom code, themes from marketplaces and anything disclosed after the fetch
-may be absent from the dataset, and nothing outside core, plugins and themes
-(server, PHP, Composer packages) is checked.
+may be absent from the dataset. The server, PHP and code bundled inside plugins
+are not checked, and Composer packages only with a dataset for them.
 ```
 
 <!-- END GENERATED -->
@@ -216,6 +242,11 @@ WordPress versions and has no fix. The report's headline says how many findings
 have no fix. To use a stricter limit, accept such a finding with a reason and
 an expiry date in a file outside the checkout, and add --accepted=FILE: see
 'fleetrune help accepted'.
+
+A site with a composer.lock: fetch with --source=all --out-dir=DIR, and scan
+with --include-composer and --advisories given twice (see 'fleetrune help
+advisories'). To fail on what attackers are known to use as well, add
+--exploited=FILE and --fail-on=high,exploited (see 'fleetrune help exploited').
 
 GitHub Actions:
   - name: Fetch advisories
@@ -294,6 +325,7 @@ The boundary
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
       - accepted vulnerabilities file: 1 MiB, 5,000 entries, expiry at most 12 months ahead
+      - list of known exploited vulnerabilities: 8 MiB, 50,000 entries
       - JSON output: 8 MiB
       - advisory matching: 50,000,000 version comparisons, within the scan deadline
       - scan deadline: 30s
@@ -311,7 +343,8 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
-  - A tampered dataset can hide or invent findings.
+  - A tampered dataset can hide or invent findings, and a tampered --exploited
+    list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for
     --fail-on. They stay visible in every report.
 

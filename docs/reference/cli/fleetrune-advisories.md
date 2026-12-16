@@ -1,58 +1,84 @@
 ---
 title: "fleetrune-advisories"
-description: "Fetch, convert and inspect advisory datasets: every flag, how the program connects, and what it sends."
+description: "Fetch, convert and inspect advisory datasets and the list of known exploited vulnerabilities: every flag, how the program connects, and what it sends."
 weight: 50
 ---
 
 # fleetrune-advisories
 
 The only FleetRune program with network code. It downloads vulnerability data
-and writes the dataset file that `fleetrune scan --advisories` reads. It never
+and writes the files that `fleetrune scan --advisories` and `--exploited` read. It never
 reads a site. How to get the API key and what to do first:
-[get vulnerability data](../../guides/vulnerability-data.md).
+[get vulnerability data](../../guides/vulnerability-data.md). The sources
+[`osv-packagist`](../../guides/check-composer-packages.md) and
+[`cisa-kev`](../../guides/known-exploited.md) need no key.
 
 <!-- BEGIN GENERATED: advisories-help -->
 
 ```text
-fleetrune-advisories downloads a vulnerability feed and writes a FleetRune
-advisory dataset for offline matching with "fleetrune scan --advisories".
+fleetrune-advisories downloads public vulnerability data and writes it as files
+that "fleetrune scan" reads offline.
 
 It is the only FleetRune program that uses the network. It never reads
-website files and sends the feed provider only the API key and the request.
+website files and sends a source only the request and, to Wordfence, the API
+key.
 
 Usage:
-  fleetrune-advisories fetch   --source=wordfence --out=FILE [--timeout=5m]
-  fleetrune-advisories convert --source=wordfence --in=FEED.json --out=FILE
+  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
+  fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
+  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
   fleetrune-advisories inspect FILE [--max-age=7d]
   fleetrune-advisories --version | --help
 
+Sources:
+  wordfence      WordPress core, plugins and themes, from Wordfence
+                 Intelligence. Needs a free API key.
+  osv-packagist  Composer packages, from the GitHub Advisory Database and the
+                 OpenSSF list of malicious packages, as exported by OSV. No key.
+  cisa-kev       Which vulnerabilities are known to be exploited, from the
+                 catalogue that CISA, a US government agency, publishes. No
+                 key. Not a dataset of its own: scan --exploited marks findings
+                 with it.
+
 Commands:
-  fetch     Download the Wordfence Intelligence production feed and write the
-            dataset. The API key is read from the WORDFENCE_API_KEY environment
-            variable only; it is never accepted as a flag, never printed and
-            never written to the dataset.
-  convert   Normalize a Wordfence feed file you downloaded yourself, for
-            air-gapped use. fetched_at is taken from the file's modification
-            time, so staleness reflects when it was downloaded.
+  fetch     Download one or more sources and write a dataset for each. With
+            --out-dir the files are DIR/wordfence.json and so on. When one
+            source fails, its existing file stays as it was, the others are
+            still written, and the exit code is that of the first failure.
+            The Wordfence API key is read from the WORDFENCE_API_KEY
+            environment variable only; it is never accepted as a flag, never
+            printed, never written to a dataset and never sent to another
+            source.
+  convert   Make a dataset from a file you downloaded yourself, for air-gapped
+            use: the Wordfence production feed (JSON), OSV's all.zip for
+            Packagist, or CISA's known_exploited_vulnerabilities.json.
+            fetched_at is taken from the file's modification time, so
+            staleness reflects when it was downloaded.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
             than 24 hours in the future; inspect says which. A stale dataset
             is still valid: the exit code is 0. FILE may be a symbolic link to
-            the dataset.
+            the dataset. A list from cisa-kev is stale when it was fetched
+            more than --max-age ago or released more than 30 days ago.
 
 Flags:
-  --source=wordfence   Feed to use (only "wordfence" in this version).
+  --source=NAME        Source to use; for fetch also several, separated by
+                       commas, or "all".
   --out=FILE           Dataset to write. Written atomically with mode 0600;
                        an existing directory, symlink or device is refused.
-  --in=FILE            Feed file to convert (convert only). Must be a regular
+  --out-dir=DIR        Directory for one dataset per source (fetch only). It
+                       must exist.
+  --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
-  --timeout=DURATION   Overall download limit (fetch only; default 5m, max 1h).
+  --timeout=DURATION   Download limit for each source (fetch only; default 5m,
+                       max 1h).
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
 
-The download is limited to 1 GiB after decompression. Ctrl-C (or SIGTERM)
-stops cleanly: no partial dataset or temporary file is left behind.
+A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
+(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -64,9 +90,15 @@ Examples:
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter:
                           # not shown, not in the shell history
   fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  fleetrune-advisories fetch --source=all --out-dir=data   # every source
   unset WORDFENCE_API_KEY
   fleetrune-advisories inspect advisories.json
   fleetrune scan ./wordpress --advisories=advisories.json
+
+  # A site managed with Composer, such as Bedrock: both datasets
+  fleetrune scan ./bedrock --include-composer \
+    --advisories=data/wordfence.json --advisories=data/osv-packagist.json \
+    --exploited=data/cisa-kev.json
 
   # Air-gapped: download the feed on another machine, then
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
@@ -92,12 +124,31 @@ fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.
 unset WORDFENCE_API_KEY
 ```
 
+Several sources in one run, each into its own file in an existing directory:
+
+<!-- docs-check: skip (needs a real Wordfence API key and network access) -->
+```sh
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
+fleetrune-advisories fetch --source=osv-packagist,cisa-kev --out-dir="$HOME/fleetrune/data"
+```
+
+The files are `wordfence.json`, `osv-packagist.json` and `cisa-kev.json`. Every source is tried,
+also after one has failed; a failed one keeps its old file. The exit code is then that of a
+failure, and stderr names the source.
+
 What it does on the network:
 
-- It downloads the v3 **production** feed
+| Source | Downloads | Sends |
+| --- | --- | --- |
+| `wordfence` | `https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production` | your key |
+| `osv-packagist` | `https://storage.googleapis.com/osv-vulnerabilities/Packagist/all.zip` | no key |
+| `cisa-kev` | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, and when that fails CISA's copy on `raw.githubusercontent.com` | no key |
+
+- For Wordfence it downloads the v3 **production** feed
   (`https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production`)
   with `Authorization: Bearer <key>`, `Accept` and `User-Agent` headers and
-  nothing else: no site names, no inventory.
+  nothing else: no site names, no inventory. The other sources get the same request without
+  `Authorization`.
 - HTTPS only, TLS 1.2 or newer, system certificate roots. Redirects to
   another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured, and on
   Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`
@@ -107,15 +158,15 @@ What it does on the network:
 
 What it does with the answer:
 
-- The download is streamed and converted on the fly; at most 1 GiB is
-  accepted. The output is written to a temporary file next to `--out` with
+- The Wordfence feed is streamed and converted on the fly; at most 1 GiB is
+  accepted. The other two are read into memory, at most 64 MiB (512 MiB unpacked) and 32 MiB. The output is written to a temporary file next to `--out` with
   mode 0600, validated, then renamed into place, so a failed fetch leaves
   the previous dataset intact.
 - The key comes only from `WORDFENCE_API_KEY`. A `--key` flag is rejected,
   and the key never appears in errors, output or the dataset.
 
 There is deliberately no flag for the API key and no flag or variable to
-change the feed URL (a configurable endpoint would be a way to send your key
+change a source's URL (a configurable endpoint would be a way to send your key
 elsewhere).
 
 ## convert
@@ -127,7 +178,8 @@ For a feed file you downloaded yourself, for example for
 fleetrune-advisories convert --source=wordfence --in=testdata/advisories/wordfence-sample-feed.json --out="$HOME/fleetrune-advisories.json"
 ```
 
-`--in` is a Wordfence v3 production feed file. Its modification time becomes
+`--in` is the file as the source publishes it: the Wordfence v3 production feed, OSV's
+`all.zip` (do not unpack it) or CISA's JSON catalogue, with `--source` to match. Its modification time becomes
 the dataset's `fetched_at`, never later than now.
 
 ## inspect
@@ -156,6 +208,9 @@ Attribution:
 [...]
 Valid:         yes
 ```
+
+For a Composer dataset it also says what is covered, and the list of known exploited
+vulnerabilities has its own summary.
 
 The age and status lines depend on when you run it. The `Status:` line applies
 the same rule as `scan` ([staleness](../../guides/vulnerability-data.md#staleness)) and says

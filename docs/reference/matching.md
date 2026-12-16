@@ -51,6 +51,41 @@ PHP's rules, which can surprise:
 | `1.0-beta` vs `1.0` | `1.0-beta` is older (dev < alpha < beta < RC < release < pl) |
 | `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
 
+## Composer packages
+
+The rules differ from those above in four points.
+
+**Names** are those in `composer.lock`, compared without regard to letter case. Packages that
+contain WordPress core, such as `roots/wordpress`, are never compared: the version of core is.
+
+**Versions** follow Composer's order, not PHP's: `1.0` equals `1.0.0` and `1.0.0.0`, a leading
+`v` is ignored, and `1.0-beta1` < `1.0-RC1` < `1.0` < `1.0-patch1`. The order was compared with
+Composer's own library (`composer/semver`) on 200,000 pairs of versions. All but 13 agreed;
+those involve three malformed strings that FleetRune calls not comparable.
+
+**Ranges are never merged.** CVE-2024-37297 affects `woocommerce/woocommerce` from 8.8.0 before
+8.8.5 and from 8.9.0 before 8.9.3, so 8.8.4 and 8.9.2 are affected, 8.8.5 and 8.9.3 are not
+(`TestMatchSeparateRanges`).
+
+**A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
+it is listed in `composer_advisories.undetermined`, never as safe. An advisory that covers every
+version still gives a finding. A package is also undetermined when one of its advisories could
+not be converted completely and does not clearly affect the installed version.
+
+**One vulnerability in two datasets.** WordPress plugins and themes can be installed as
+Composer packages. A package provides the plugin with the name after the slash when that
+plugin is installed. Then:
+
+- When the report about the plugin and the one about the package have a CVE number in common,
+  they become one finding, under the plugin. `also_reported` has the package, its advisory and
+  its severity. The higher of the two severities counts.
+- Without a CVE number in common they stay two findings, because nothing proves that they are
+  the same. The finding about the package names the plugin in `installed_as`.
+- A malicious package always has a finding of its own.
+
+`fleet find` shows a merged finding for the plugin and for the package. `fleet diff` treats it as
+the same finding as before when only one of the datasets was used in the other scan.
+
 ## Which fix is shown
 
 `fixed_versions` is never used to decide whether something is affected.
@@ -75,7 +110,7 @@ read the advisory for that branch's fix.
 ([conversion rules](advisory-dataset.md#how-the-wordfence-feed-is-converted)). Findings with
 severity `unknown` are **informational notices**: shown last, labelled as
 such, left out of the vulnerability counts and headline, and never counted
-for `--fail-on`; `fleet findings --min-severity` shows them only at
+for `--fail-on` (except for `exploited`); `fleet findings --min-severity` shows them only at
 `informational`.
 
 **Confidence** per finding:
@@ -171,8 +206,11 @@ False negatives (vulnerable, not reported):
 - **Skipped feed entries** (version bounds outside the grammar); the fetch
   message counts them.
 - **Lying metadata.** A header that claims a fixed version.
-- **Composer packages** are listed but not checked in 0.1.
+- **Composer packages** without [a dataset for them](../guides/check-composer-packages.md),
+  and code inside a plugin's own `vendor/` folder.
+- **No mark for exploitation** on a finding whose CVE number is missing or not in
+  [the list](exploited-list.md).
 - **Informational notices** (unknown severity) do not trigger `--fail-on`.
 - **Accepted findings** do not trigger `--fail-on` either, until the acceptance
-  expires. An entry covers an advisory for a component in every version, so it also
+  expires or the vulnerability is known to be exploited. An entry covers an advisory for a component in every version, so it also
   covers a newer version that the advisory still applies to.

@@ -16,7 +16,8 @@ somebody has reviewed, each with a reason and an end date. An accepted finding:
 
 - stays in every report, in a section of its own, with the reason and the date;
 - is not counted as open, and does not count for `--fail-on`;
-- counts again from the day after its end date.
+- counts again from the day after its end date, or when the vulnerability is
+  [known to be exploited](#known-exploited-vulnerabilities).
 
 Needs FleetRune 0.2 or newer. For 0.1 there is a
 [filter for CI](ci.md#with-fleetrune-01-a-jq-filter).
@@ -79,6 +80,11 @@ above:
 - **`labels`** is optional. With `"labels": ["acme"]` an entry counts only for a site
   scanned with `--label=acme`. The spelling must be the same, also in upper and
   lower case. Without `labels` an entry counts for every site you scan with the file.
+
+A finding about a [Composer package](check-composer-packages.md) has
+`"component_type": "composer"` and the package name as `slug`, such as
+`vlucas/phpdotenv`. When one finding comes from both datasets, an entry for the plugin or
+for the package covers it.
 
 Every rule is in the [file reference](../reference/accepted-file.md).
 
@@ -163,6 +169,20 @@ CVE-2017-14990 (medium) is in every WordPress version and
 [has no fix](../reference/matching.md#findings-without-a-fix). Accept it once,
 without labels.
 
+## Known exploited vulnerabilities
+
+With `--exploited=FILE`, a scan knows which vulnerabilities attackers are
+[known to use](known-exploited.md). An entry does not cover such a finding: it counts, also
+when the vulnerability got on that list after you wrote the entry. The report and a warning
+say so:
+
+```text
+fleetrune: warning: acme: an accepted finding is known to be exploited, so it counts: [...]
+```
+
+Look at it again. If you knew about the attacks and accept the finding all the same, add
+`"accept_exploited": true` to the entry. Without `--exploited` nothing changes.
+
 ## When an entry expires or is no longer needed
 
 - **Expired.** The finding counts again, `--fail-on` fails again, and the report
@@ -187,7 +207,8 @@ without the file, because you would not notice that it was missing.
 
 `fleet summary` and `fleet findings` show accepted findings apart from the open
 ones. `fleet diff` says which findings were accepted between two scans, and which
-acceptances expired or were withdrawn.
+acceptances expired, were withdrawn or were suspended because the vulnerability is now
+known to be exploited.
 
 `summary`, `find` and `findings` judge an acceptance by today's date, not by the
 date of the scan. So an old inventory can show more open findings than the report

@@ -186,11 +186,28 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 | `entry 3: unknown field "cve"` | a field the format does not have; a hint says what to write instead | |
 | `entries 1 and 4 are for the same advisory and component (...) and can apply to the same site` | a duplicate, or one entry with `labels` and one without | keep one, or give both different `labels` |
 
+### Errors about two datasets and the exploited list
+
+All stop the scan with exit code 2.
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `an --advisories dataset covers Composer packages, but the scan does not read them` | the Composer dataset without `--include-composer` | add the flag |
+| `two --advisories datasets cover the same components (...)` | the same kind of dataset twice | `fleetrune-advisories inspect FILE` says what each covers |
+| `--exploited needs --advisories=FILE: ...` | the list alone | add a dataset: the list only marks findings |
+| `--fail-on with exploited needs --exploited=FILE: ...` | no list | add it |
+| `the list of known exploited vulnerabilities was not found` | wrong path | check the path |
+| `the --exploited file is CISA's own file, which has to be converted first` | the downloaded JSON given directly | `fleetrune-advisories convert --source=cisa-kev` |
+| `the --exploited file is an advisory dataset, ...` / `the advisory dataset is not a valid FleetRune dataset (header field "format")` | the two files are swapped | datasets go to `--advisories`, the list to `--exploited` |
+
+### An accepted finding still counts
+
 A finding that you accepted still fails the job? Look for a warning on stderr:
 
 | Warning | Meaning |
 | --- | --- |
 | `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
+| `an accepted finding is known to be exploited, so it counts: ...` | it is on the list given with `--exploited`. Fix it, or [accept it knowing that](guides/known-exploited.md#accepted-findings) |
 | `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
 | `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
 | `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
@@ -316,10 +333,10 @@ These exit 4.
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
 | `FILE: cannot read: file not found` (and the other fleet skip reasons) | 4 | |
 | `FILE: invalid: not a valid FleetRune inventory (<field>: <rule>)` | 4 | a schema rule broken, e.g. `(status: must be "partial" when a check is partial or failed)` after hand-editing, or a consistency rule (`findings[0].installed_version: differs from the component's version`) |
-| `schema takes one name: inventory or advisories` | 2 | |
-| `unknown schema "x" (use inventory or advisories)` | 2 | |
+| `schema takes one name: inventory, advisories, accepted or exploited` | 2 | |
+| `unknown schema "x" (use inventory, advisories, accepted or exploited)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, fleet, validate, schema, version; topics: advisories, ci, exit-codes, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, fleet, validate, schema, version; topics: accepted, advisories, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 
@@ -333,8 +350,10 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `unknown command (use fetch, convert or inspect)` | 2 | typo | |
 | `invalid arguments for fetch (unknown flag or bad value)` | 2 | unknown flag, including `--key` (the key is accepted only from the environment) | |
 | `fetch takes no positional arguments` | 2 | e.g. a site path. The fetcher never reads sites | |
-| `--source is required (supported: wordfence)` / `unsupported --source (supported: wordfence)` | 2 | | `--source=wordfence` |
+| `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (...)` | 2 | `convert` takes one source, not `all` | name a source |
 | `--out is required` / `--in is required` | 2 | | |
+| `several sources need --out-dir=DIR, which gets one file for each` | 2 | `--source=all` or a list, with `--out` | `--out-dir=DIR` |
+| `--out and --out-dir cannot be used together` | 2 | | use one |
 | `--timeout must be between 1s and 1h` | 2 | | |
 | `inspect takes exactly one dataset file` | 2 | | |
 | `output path exists and is not a regular file (directory, symlink or device); refusing to replace it` | 2 | `--out` is a directory or a symlink | give a file path; remove the symlink |
@@ -353,6 +372,7 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `could not write the output` | 4 | stdout closed or disk full while printing | |
 | `download failed` | 4 | any other download error | retry |
 | `feed exceeds size limits` | 5 | over 1 GiB decompressed, or too deep | report it: the feed has grown past FleetRune's limits |
+| `feed content is not in the format of this source` | 5 | for `osv-packagist` and `cisa-kev`: an error page, a cut-off download or the wrong file. A catalogue or export with one wrong entry is refused as a whole | download it again; if it persists, please report it |
 | `feed content is not valid Wordfence feed JSON` | 5 | an HTML error page, a cut-off download, the wrong file for `convert`, or a feed format change | re-download; if it persists, the feed format may have changed (please report) |
 | `the normalized dataset exceeds the scanner's limits (...)` | 5 | more than 500,000 records or 256 MiB after conversion | report it |
 | `the normalized dataset failed validation: ...` "This is a bug; please report it." | 5 | a bug | report with the FleetRune version |
@@ -361,7 +381,8 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `FILE: not a valid FleetRune advisory dataset: the file is incomplete ...` | 5 | `inspect` on a truncated file | copy it again or re-fetch |
 | `FILE: not a valid FleetRune advisory dataset: advisory dataset invalid (record 3, field "severity")` | 5 | `inspect` on a broken dataset (records counted from 1) | |
 
-A failed `fetch` never replaces an existing dataset at `--out`.
+A failed `fetch` never replaces an existing dataset at `--out`. With several sources, each is
+tried, the good ones are written, the others keep their old file, and the exit code is not 0.
 
 ## Surprises that are not errors
 

@@ -37,7 +37,8 @@ telemetry, no update check, no DNS lookups. This is checked by tests and
 `strace` or a container with `--network=none`
 ([how](security/isolation.md#checking-it-yourself)). Only
 `fleetrune-advisories fetch` connects anywhere: to Wordfence, sending the
-API key and nothing about your sites.
+API key, and to the public files of OSV and CISA if you ask for those sources. It sends
+nothing about your sites.
 
 ### Does it work without the advisory dataset?
 
@@ -168,13 +169,18 @@ A component that has advisories, but whose installed version is unknown
 or cannot be compared, so FleetRune cannot say whether it is affected.
 It is never treated as "not affected". Check those by hand.
 
-### Why are Composer packages not checked?
+### Are Composer packages checked?
 
-In 0.1, `--include-composer` lists packages from `composer.lock` but does
-not match them against advisories; Wordfence's feed covers WordPress
-core, plugins and themes only. Matching Composer packages against OSV is
-planned ([roadmap](contributing/roadmap.md)). WordPress plugins installed via
-`wpackagist-plugin/*` are checked as plugins.
+Yes, from 0.2 on, with a second dataset that needs no key and `--include-composer`
+([how](guides/check-composer-packages.md)). Without that dataset the packages are only
+listed, and the report says so. WordPress plugins installed via
+`wpackagist-plugin/*` are checked as plugins with the Wordfence data.
+
+### Which findings do attackers really use?
+
+`--exploited` marks those in CISA's catalogue of known exploited vulnerabilities and puts
+them first ([how](guides/known-exploited.md)). Few WordPress vulnerabilities are in it. No
+mark does not mean that a vulnerability is not exploited.
 
 ## Running it
 
@@ -308,7 +314,8 @@ download before you run it.
 ### What data leaves my machine?
 
 None from the scanner. You decide where inventories go. The fetcher sends
-your API key to Wordfence and receives the feed. Inventories themselves
+your API key to Wordfence and receives the feed; the two sources without a key only see
+a download of a public file. Inventories themselves
 can be sensitive (they list what is vulnerable where); see
 [what can still be sensitive](security/data-collection.md#what-can-still-be-sensitive).
 

@@ -30,6 +30,7 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
                        │                     ├─> internal/accepted ──┤ (marks findings)
                        │                     └─> internal/report     │
                        ├─> internal/accepted ──> internal/report, internal/safeopen, internal/pathid
+                       ├─> internal/exploited ──> internal/optionfile, internal/model
                        ├─> internal/fleet ──> internal/report (Decode, Validate)
                        ├─> internal/report
                        ├─> internal/outdir (scan-all --out only) ──> internal/pathid
@@ -47,17 +48,19 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/fsread` | The **only** code that touches the scan target. `Open(root)` returns a confined, read-only `FS` (`Kind`, `ReadHead`, `ReadAll`, `ReadDir`) with a directory-entry budget and a deadline. Linux: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`; macOS: `O_NOFOLLOW_ANY`; fallback: per-component `O_NOFOLLOW` walk; other OSes: refuse. `MemFS` is an in-memory `FS` for tests. Design and residual risks: `root_doc.go`. |
 | `internal/wordpress` | Layout detection (standard, Bedrock, overrides), core version from `version.php`, plugin, must-use plugin and theme discovery and header parsing with WordPress's `get_file_data()` grammar. Returns the `core`, `plugins` and `themes` checks. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
-| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Match` (findings, undetermined, `advisories` check, and the update targets it confirmed for the report's action table), dataset `Write`. No network imports. |
+| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Match` (findings, undetermined, `advisories` check, and the update targets it confirmed for the report's action table), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
 | `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
-| `internal/feed` | HTTP client for the Wordfence feed and the streaming Wordfence-to-dataset converter; cancellable atomic dataset write. The only network code. |
+| `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
+| `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
+| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`), and the cancellable atomic write. The only network code. |
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. `Resolve` follows a chain of at most 8 symbolic links for `--advisories`, `--accepted` and `inspect`; the open itself never follows one. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.0-dev`). |
-| `schemas/` | `inventory-v1.json`, `advisories-v1.json` and `accepted-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` is the schema of 0.1, kept unchanged for the documentation site. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json` and `exploited-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
 
 ## Data flow of a scan
 
@@ -78,13 +81,15 @@ scanner.Run
        mu-plugins, themes likewise
        each part ─> a Check {status, reason}
   5. composer.Scan(fs) if --include-composer
-  6. advisory.Match(dataset, inventory) if --advisories: stream records,
+  6. advisory.Match(datasets, inventory) if --advisories: one dataset after
+     the other; join reports of one vulnerability; stream records,
      look each up in a (type, slug) index of the components, compare
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
   7. status = partial if any check partial/failed
+     exploited.List marks findings if --exploited
   8. accepted.File.Apply(inventory) if --accepted: after everything else is
      settled, so it cannot change it; sets schema version 1.1
   9. report.Validate(inventory) ─> internal error if it ever fails

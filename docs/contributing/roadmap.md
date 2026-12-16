@@ -49,8 +49,15 @@ Merged, not released yet:
 
 - `--accepted=FILE` for `scan` and `scan-all`: findings you have reviewed and
   accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
-  stay in every report ([guide](../guides/accept-findings.md)). Inventories made
-  with it have schema version 1.1.
+  stay in every report ([guide](../guides/accept-findings.md)).
+- [Composer packages](../guides/check-composer-packages.md) in `composer.lock` are checked
+  against the OSV export of the GitHub Advisory Database, which needs no key.
+- `--exploited=FILE`: findings that are in CISA's catalogue of
+  [known exploited vulnerabilities](../guides/known-exploited.md) are marked and come first, and
+  `--fail-on=exploited` stops a pipeline on those alone.
+- `fleetrune-advisories fetch --source=all` fetches all of it in one step.
+
+Inventories made with any of these have schema version 1.1.
 
 ## Planned
 
@@ -58,7 +65,6 @@ Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
 | Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |

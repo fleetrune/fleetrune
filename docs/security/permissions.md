@@ -21,7 +21,8 @@ On the scan directory and below, for the paths in
 | each directory on the way to a file (`wp-includes`, `wp-content`, `plugins`, each plugin folder, `mu-plugins` and its subfolders, `themes`, each theme folder) | execute (search); read where it is listed |
 | `wp-includes/version.php`, plugin entry files, `style.css` files | read |
 | `composer.lock` (only with `--include-composer`) | read |
-| the dataset file (only with `--advisories`) | read |
+| the dataset files (only with `--advisories`) | read |
+| the list of known exploited vulnerabilities (only with `--exploited`) | read |
 | the accepted file (only with `--accepted`) | read |
 
 That is all. No write permission anywhere, no network, no database
@@ -54,9 +55,11 @@ to size itself; that is visible in an `strace` and is not scanner logic
 
 `fleetrune-advisories` runs on a machine you control, never on a client's
 server (the API key is [yours alone](../guides/vulnerability-data.md#licence-and-attribution)).
-It needs: outbound HTTPS to `www.wordfence.com`, the
+It needs: outbound HTTPS to `www.wordfence.com` (for the source `osv-packagist` to
+`storage.googleapis.com`; for `cisa-kev` to `www.cisa.gov` and, when that fails,
+`raw.githubusercontent.com`), for Wordfence the
 `WORDFENCE_API_KEY` environment variable, and write access to the directory
-of `--out` (it writes a temporary file there and renames it). It never needs
+of `--out`, or to `--out-dir` (it writes a temporary file there and renames it). It never needs
 access to any site.
 
 ## What the scanner inherits
@@ -202,6 +205,7 @@ intent;
   its own advisory data). Compared by device and inode along the resolved
   path, so another letter case on a case-insensitive disk, `..` tricks or a
   symlink do not get round it.
+- A list of known exploited vulnerabilities inside the scan directory, checked the same way.
 - An accepted file inside the scan directory, checked the same way: a site must not
   be able to accept its own findings.
 - A `scan-all --out` directory inside any site, checked the same way.

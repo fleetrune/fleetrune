@@ -66,6 +66,16 @@ fleetrune scan testdata/sites/bedrock --label=bedrock-demo --format=json > "$HOM
 fleetrune validate "$HOME/fleetrune-demo/bedrock-demo.json"
 ```
 
+Also check the Composer packages, and mark what attackers are known to use:
+
+<!-- docs-check: exit 1 (a package is locked to a branch) -->
+```sh
+fleetrune scan testdata/sites/bedrock --include-composer \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --exploited=testdata/advisories/sample-exploited.json
+```
+
 ### On a real site
 
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
@@ -76,6 +86,12 @@ fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.
 unset WORDFENCE_API_KEY
 fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/advisories.json"
 ```
+
+With FleetRune 0.2 or newer, one command also gets the data for Composer packages and the
+list of known exploited vulnerabilities, which need no key:
+`fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"`. See
+[check Composer packages](docs/guides/check-composer-packages.md) and
+[known exploited vulnerabilities](docs/guides/known-exploited.md).
 
 How to get the key and what the data may be used for:
 [get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
@@ -179,7 +195,8 @@ maintenance reports).
 | `mu-plugins/*.php` and `mu-plugins/*/*.php` | first 8 KiB of each; subfolder files are listed only with a `Plugin Name` header |
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
 | `composer.lock` at the scan root, only with `--include-composer` | whole file, refused above 16 MiB |
-| the `--advisories` dataset file, which must be outside the site | refused above 256 MiB or 500,000 records |
+| the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
+| the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
 | the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
 | directory listings of the directories above | 10,000 entries per scan |
 
@@ -188,7 +205,7 @@ maintenance reports).
 | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
-| anything outside the scan directory (except the dataset and the accepted file) |
+| anything outside the scan directory (except the files named with `--advisories`, `--exploited` and `--accepted`) |
 | anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices |
 
 From plugin and theme headers only `Version`, `Requires PHP`,
@@ -233,7 +250,7 @@ The macOS programs are not signed with an Apple Developer ID, so macOS blocks
 a copy downloaded with a browser; what to do is in
 [verify a release](docs/security/verify-a-release.md).
 
-## The vulnerability check in five lines
+## The vulnerability check in six lines
 
 1. FleetRune ships no vulnerability data. A separate program,
    `fleetrune-advisories`, downloads the Wordfence Intelligence feed with
@@ -249,6 +266,10 @@ a copy downloaded with a browser; what to do is in
    keep it when you pass findings on. Licence summary, limits and
    false-positive cases: [vulnerability data](docs/guides/vulnerability-data.md)
    and [how matching works](docs/reference/matching.md).
+6. Two more sources need no key: advisories for Composer packages (GitHub Advisory
+   Database and OpenSSF, through OSV), and CISA's list of vulnerabilities that are
+   known to be exploited. A finding without that mark is not on the list, which does not
+   mean that nobody exploits it.
 
 ## Fleet workflow in six lines
 
@@ -271,12 +292,12 @@ searches for installations: only the directories you name are scanned.
 
 ## Exit codes, platforms and limits
 
-- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset or
-  accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset,
+  exploited list or accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
   Findings alone do not change the code. [All commands](docs/reference/exit-codes.md).
 - **Findings without a fix** can be
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
-  in every report but do not trigger `--fail-on`.
+  in every report but do not trigger `--fail-on`, unless they are known to be exploited.
 - **Platforms:** Linux and macOS, amd64 and arm64. On Windows `scan` refuses to
   run; use WSL or a container.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
@@ -315,7 +336,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, Composer packages, known exploited vulnerabilities, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export |
 | [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
@@ -323,7 +344,7 @@ The full index is [docs/README.md](docs/README.md).
 | Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
-<scan|scan-all|fleet|validate|schema|advisories|accepted|exit-codes|security|snapshots|ci>`,
+<scan|scan-all|fleet|validate|schema|advisories|accepted|exploited|exit-codes|security|snapshots|ci>`,
 `fleetrune scan --explain`, `--list-checks` and `--list-data-fields`.
 
 ## Licence

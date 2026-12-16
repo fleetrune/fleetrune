@@ -31,16 +31,17 @@ Findings somebody has reviewed and accepted, for fleetrune scan and scan-all `--
 | `version` | string | yes | always `1.0` |  |
 | `accepted` | array of object | yes | at most 5000 items | One entry per accepted finding. |
 
-Fields of `accepted[]`. One advisory for one component. All fields except labels are required; there are no wildcards. No other fields are allowed.
+Fields of `accepted[]`. One advisory for one component. All fields except labels and accept\_exploited are required; there are no wildcards. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `accepted[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-)+-~]+$` | advisory\_id of the finding, copied exactly. Not the CVE number. Wildcards are not supported. |
-| `accepted[].component_type` | string | yes | one of `core`, `plugin`, `theme` |  |
-| `accepted[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | slug of the finding, copied exactly, including upper and lower case. wordpress for core. |
+| `accepted[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
+| `accepted[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | slug of the finding, copied exactly, including upper and lower case. wordpress for core, vendor/package for a Composer package. |
 | `accepted[].reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. One line. It appears in reports, also those for clients. |
 | `accepted[].expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. At most 12 months ahead. |
 | `accepted[].labels` | array of string | no | 1 to 5000 items; each item: 1 to 100 characters, a long pattern, see the schema file | Limits the entry to sites with one of these labels (`--label`, or the label in scan-all). Left out: every site scanned with this file. |
+| `accepted[].accept_exploited` | boolean | no |  | true: the entry also covers the finding when the vulnerability is known to be exploited (`--exploited`). Left out or false: it does not, and such a finding counts. |
 
 <!-- END GENERATED -->
 
@@ -48,7 +49,9 @@ Fields of `accepted[]`. One advisory for one component. All fields except labels
 
 An entry covers a finding when all of these are true:
 
-1. `advisory_id`, `component_type` and `slug` are exactly those of the finding.
+1. `advisory_id`, `component_type` and `slug` are exactly those of the finding. A finding
+   that [two datasets report](matching.md#composer-packages) can be named by either:
+   the plugin, or the Composer package in its `also_reported`.
 2. The entry has no `labels`, or one of them is exactly the `--label` of the scan.
    Letter case and spaces count. For a site from `scan-all`, it is the label shown
    in the status line: the one in `--sites-file`, else one
@@ -59,6 +62,9 @@ An entry covers a finding when all of these are true:
    its own. When an entry accepts a finding through a label that `scan-all` made, a
    warning names the label.
 3. The day of the scan, in UTC, is not after `expires`.
+4. The finding is not marked as known to be exploited, or the entry has
+   `"accept_exploited": true`. Only a scan with
+   [`--exploited`](../guides/known-exploited.md#accepted-findings) marks findings.
 
 The installed version, the severity and the plugin's entry file play no part, so
 one entry can cover more than one installed component: a plugin folder with two
@@ -71,7 +77,8 @@ fleetrune: warning: acme: accepted file: entry 1 (plugin dup, 1234) covers 2 ins
 ```
 
 When only the third point fails, the finding counts and is marked as having an
-expired acceptance. Informational notices can be accepted too. They never count
+expired acceptance. When only the fourth fails, it counts and is marked as having a suspended
+one. Informational notices can be accepted too. They never count
 for `--fail-on`, accepted or not.
 
 | Situation | What happens |
@@ -85,6 +92,7 @@ for `--fail-on`, accepted or not.
 | `reason` is empty, or has only spaces or characters that cannot be seen | exit 2, no scan |
 | `scan-all`: an entry names a label that you gave to more than one site | exit 2, no scan |
 | An entry has expired | valid, without effect; the report and a warning say so |
+| A finding is known to be exploited and its entry has no `accept_exploited` | valid, without effect; the report and a warning say so |
 | An entry has `labels`, the scan has no `--label` | valid, not used; a warning says so |
 | An entry covers findings of more than one installed component of a site | valid; a warning lists them |
 | `scan-all`: an entry with `labels` accepts a finding of a site whose label `scan-all` made from the path | valid; one warning per run names those labels. Set them in `--sites-file` |
@@ -105,7 +113,7 @@ at the end of them is what counts.
 ## What it changes in the output
 
 With `--accepted`, the JSON has `schema_version` 1.1, and each finding has
-`accepted` and `expired_acceptance`
+`accepted`, `expired_acceptance` and `suspended_acceptance`
 ([inventory schema](inventory-schema.md#accepted-findings)). Without it, the JSON
 is the same as before, in format 1.0.
 
@@ -150,16 +158,21 @@ The file (schema: fleetrune schema accepted):
   }
 
   advisory_id     the finding's advisory ID, not its CVE number
-  component_type  core, plugin or theme
-  slug            the component's folder name; wordpress for core
+  component_type  core, plugin, theme or composer
+  slug            the component's folder name; wordpress for core; the package
+                  name, such as acme/library, for composer
   reason          one line, at most 500 characters. It is printed in reports, also
                   in Markdown ones that clients may read
   expires         the last day the entry counts (UTC), at most 12 months ahead
   labels          optional list, such as ["acme", "bakery"]: only for sites
                   scanned with one of these labels. Without it the entry counts
                   for every site scanned with the file
+  accept_exploited
+                  optional: true accepts the finding although it is known to be
+                  exploited. Without it such a finding counts (see 'fleetrune
+                  help exploited')
 
-Every field except labels is required. An entry covers one advisory for one
+Every field except the last two is required. An entry covers one advisory for one
 component, in every installed version the advisory applies to. Components with
 the same type and slug share it, such as a plugin folder and a must-use plugin
 of the same name; a warning lists them. There are no wildcards and no rules by
@@ -177,6 +190,9 @@ What happens when
   - the entry has expired: it has no effect. The finding counts again, and the
     report says when the acceptance expired. To renew it, review the finding
     and set a new date.
+  - the vulnerability is, or later becomes, known to be exploited, and the scan
+    has the --exploited list: the finding counts again, unless the entry says
+    accept_exploited.
   - an entry matches nothing: a warning on stderr names it. Remove it when the
     finding was fixed.
   - an entry has labels and the scan has no --label: the entry is not used,
@@ -191,7 +207,8 @@ directory it scans, because a site could then accept its own findings. The
 file is used only when you name it with --accepted; it is never searched for.
 
 Accepting changes no check, no exit code other than 5, and nothing about
-components that could not be checked.
+components that could not be checked. A finding that two datasets report can be
+accepted under the plugin or under the package.
 ```
 
 <!-- END GENERATED -->
