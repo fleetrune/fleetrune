@@ -104,7 +104,9 @@ jobs:
         with:
           distribution: goreleaser
           version: v2.20.6
-          args: release --clean
+          # One build at a time: GoReleaser archives the programs in the order
+          # their builds finish, which would change the bytes of an archive.
+          args: release --clean --parallelism=1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
