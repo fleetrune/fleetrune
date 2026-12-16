@@ -195,7 +195,8 @@ func cmdFleet(args []string, e env) int {
 			}
 			return n
 		}
-		l := view.(fleet.FindingList)
+		// Everything counts, also what --min-severity leaves out of the view.
+		l := fleet.Findings(sites, "")
 		n := count(l.Findings)
 		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)

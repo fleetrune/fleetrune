@@ -46,6 +46,15 @@ the new flag, scans find and write the same as in 0.1.2.
 - The fixed copy `inventory-v1.0.json` on the documentation site is joined by
   `inventory-v1.1.json`.
 
+### Fixed
+
+- **A check could pass when it should not.** `fleet findings` with both
+  `--min-severity` and `--fail-on` counted only the findings it printed, so
+  `--min-severity=critical --fail-on=high` ended with exit code 0 although high
+  findings were open. `--fail-on` now counts every finding. All earlier versions are
+  affected. If you use both flags in a script, run the check again. `scan` and
+  `scan-all` were not affected.
+
 ## [0.1.2] - 2026-12-16
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,

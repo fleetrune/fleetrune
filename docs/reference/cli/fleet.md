@@ -34,7 +34,9 @@ Commands:
   findings   FILES...                 every possible known vulnerability, worst first
                --min-severity=low|medium|high|critical  (or informational:
                                       also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit
+               --fail-on=low|medium|high|critical       exit code 5 when hit;
+                                      counts every open finding, also those that
+                                      --min-severity leaves out of the list
                                       (informational notices never count)
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
