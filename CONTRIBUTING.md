@@ -56,9 +56,10 @@ be merged, however useful the feature.
 
 1. **No network or subprocess code on the scanner side.** `cmd/fleetrune`
    and everything it imports must not import `net`, `net/*`, `crypto/tls`,
-   `os/exec`, `plugin` or `internal/feed`. Enforced by
+   `os/exec`, `plugin`, `internal/feed` or `internal/upload`. Enforced by
    `TestNoNetworkImports`, the link-graph tests and `make guard`. Network code lives only in
-   `internal/feed` and `cmd/fleetrune-advisories`.
+   `internal/feed`, `internal/upload` and the programs that use them,
+   `cmd/fleetrune-advisories` and `cmd/fleetrune-upload`.
 2. **Only `internal/fsread` touches the scan target.** Parsers take an
    `fsread.FS`; no `os.Open`, `os.ReadFile`, `filepath.Walk` or similar on
    site paths anywhere else. Never follow symlinks below the root, never

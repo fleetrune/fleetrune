@@ -6,8 +6,8 @@ them refer to.
 | Directory | What |
 | --- | --- |
 | next to the code (`internal/*`, `cmd/*`) | unit, golden-file and fuzz tests |
-| [`tests/integration`](integration) | acceptance tests: the two built binaries as black boxes, against the fixtures in `testdata/` |
-| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-14 in the [threat model](../docs/security/threat-model.md#security-requirements) |
+| [`tests/integration`](integration) | acceptance tests: the built binaries as black boxes, against the fixtures in `testdata/` |
+| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-16 in the [threat model](../docs/security/threat-model.md#security-requirements) |
 | [`tests/realworld`](realworld/README.md) | comparison with real plugins, themes and WordPress's own code (downloads packages; not part of `go test`) |
 
 ## Acceptance criteria

@@ -55,7 +55,8 @@ work=$(mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
 snapshot() { # snapshot <dir> <skip> <log>
-	(cd "$1" && goreleaser release --snapshot --clean --skip="$2") >"$3" 2>&1 || {
+	# --parallelism=1 as in release.yml: it fixes the order in the archives.
+	(cd "$1" && goreleaser release --snapshot --clean --parallelism=1 --skip="$2") >"$3" 2>&1 || {
 		tail -30 "$3" >&2
 		echo "release-rehearsal: goreleaser failed in $1" >&2
 		exit 1
@@ -80,7 +81,7 @@ scripts/verify-release.sh --snapshot dist
 echo
 echo "== reproducible: A against B"
 hashes() {
-	(cd "$1" && find . -type f \( -name '*.tar.gz' -o -path './fleetrune*/fleetrune' -o -path './fleetrune*/fleetrune-advisories' \) -print |
+	(cd "$1" && find . -type f \( -name '*.tar.gz' -o -path './fleetrune*/fleetrune' -o -path './fleetrune*/fleetrune-advisories' -o -path './fleetrune*/fleetrune-upload' \) -print |
 		LC_ALL=C sort | while IFS= read -r f; do
 		python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(), sys.argv[1])' "$f"
 	done)
@@ -88,15 +89,15 @@ hashes() {
 hashes dist >"$out/a.sha256"
 hashes "$work/src/dist" >"$out/b.sha256"
 cat "$out/a.sha256"
-[[ "$(wc -l <"$out/a.sha256")" -eq 12 ]] || {
-	echo "release-rehearsal: expected 4 archives and 8 binaries" >&2
+[[ "$(wc -l <"$out/a.sha256")" -eq 16 ]] || {
+	echo "release-rehearsal: expected 4 archives and 12 binaries" >&2
 	exit 1
 }
 diff "$out/a.sha256" "$out/b.sha256" || {
 	echo "release-rehearsal: the two builds differ" >&2
 	exit 1
 }
-echo "identical: 4 archives and 8 binaries"
+echo "identical: 4 archives and 12 binaries"
 
 echo
 echo "== Homebrew cask"
@@ -139,7 +140,7 @@ EOF
 		commit -q -am "rehearsal"
 	git -C "$dir" -c tag.gpgsign=false tag "$1"
 	if ! (cd "$dir" && GITHUB_TOKEN=made-up-main HOMEBREW_TAP_GITHUB_TOKEN="$2" \
-		goreleaser release --clean --skip=docker,sign,sbom) >"$out/publish-$1.out" 2>&1; then
+		goreleaser release --clean --parallelism=1 --skip=docker,sign,sbom) >"$out/publish-$1.out" 2>&1; then
 		kill "$pid"
 		tail -15 "$out/publish-$1.out" >&2
 		echo "release-rehearsal: publishing $1 failed" >&2
@@ -162,7 +163,7 @@ cask = puts(full)[0]
 assert cask["path"].endswith("/repos/fleetrune/homebrew-tap/contents/Casks/fleetrune.rb"), cask["path"]
 assert cask["token"] == "made-up-tap", "the cask was not written with the tap's token"
 assert 'version "999.0.0"' in cask["file"] and cask["file"].count("sha256 ") == 4
-for program in "fleetrune", "fleetrune-advisories":
+for program in "fleetrune", "fleetrune-advisories", "fleetrune-upload":
     assert '"{{staged_path}}/%s"' % program in cask["file"], "Homebrew could not find " + program
 assert "#{staged_path}" not in cask["file"], "Homebrew refuses #{staged_path} in an install step"
 assert all(e["token"] == "made-up-main" for e in uploads(full) + uploads(candidate))

@@ -36,8 +36,10 @@ telemetry, no update check, no DNS lookups. This is checked by tests and
 `make guard`, and you can verify it with `go list -deps`, `go tool nm`,
 `strace` or a container with `--network=none`
 ([how](security/isolation.md#checking-it-yourself)). Only
-`fleetrune-advisories fetch` connects anywhere: to Wordfence, sending the
-API key and nothing about your sites.
+two other programs connect anywhere. `fleetrune-advisories fetch` connects to
+Wordfence, sending the API key and nothing about your sites.
+`fleetrune-upload --send` sends the inventories you have approved to the address
+you give.
 
 ### Does it work without the advisory dataset?
 
@@ -340,6 +342,7 @@ Reports of security problems: [SECURITY.md](../SECURITY.md).
 
 ### Is there a hosted version or dashboard?
 
-No. An optional uploader to a hosted service is a possible future addition
-and would be a separate program; the scanner would stay offline
-([roadmap](contributing/roadmap.md)).
+Not one you can sign up for: FleetRune Cloud is not publicly available yet. The
+program that sends reports to it, `fleetrune-upload`, is separate and sends
+nothing until you tell it to ([guide](guides/upload-to-cloud.md)). Everything else
+works without it, and the scanner stays offline.

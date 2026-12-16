@@ -35,16 +35,17 @@ Everything here was run for 0.1.0 on macOS 27 (Apple silicon) with Go
 make build
 ```
 
-builds both binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
+builds the three binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
 with the version from `git describe`, or `0.2.0-dev` outside a Git clone. Without make:
 
 <!-- docs-check: skip (builds into the repository) -->
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
+CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload
 ```
 
-Both programs take their version from one variable,
+The programs take their version from one variable,
 `internal/buildinfo.Version`. To embed a version:
 `-ldflags "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.0"`.
 Without it, `fleetrune --version` prints `fleetrune 0.2.0-dev (go1.27.5 darwin/arm64)`
@@ -55,17 +56,17 @@ and `fleetrune-advisories --version` prints `fleetrune-advisories 0.2.0-dev`.
 ```text
 FleetRune make targets (VERSION=0.2.0-dev):
   help              Show this list of targets
-  build             Build both binaries into ./bin (static, -trimpath, stripped)
+  build             Build the binaries into ./bin (static, -trimpath, stripped)
   test              Run all tests (unit and integration) once, without the race detector
   test-race         Run all tests with the race detector
-  test-integration  Run the black-box tests in tests/integration (builds both binaries)
+  test-integration  Run the black-box tests in tests/integration (builds the binaries)
   fuzz              Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
   vet               go vet for the host and for every release OS plus windows
   fmt-check         Fail if any Go file is not gofmt-formatted
   lint              staticcheck for linux and darwin (pinned; downloads on first run)
   vuln              govulncheck (pinned; needs network for the vulnerability database)
-  guard             Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
-  cross             Build both binaries for every release platform into ./bin/cross
+  guard             Fail if the scanner links net, os/exec, plugin, internal/feed, internal/upload or raw socket/exec calls, or writes outside internal/outdir
+  cross             Build the binaries for every release platform into ./bin/cross
   docker            Build the scanner and fetcher images locally (fleetrune:dev, fleetrune-advisories:dev)
   docker-test       Run the isolated container scan and assert its results
   strace            Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
@@ -87,7 +88,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-20, builds both binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-20, builds the binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
@@ -159,7 +160,7 @@ runs longer fuzzing on a schedule in CI (not run for this document).
 make cross
 ```
 
-builds both binaries for linux/amd64, linux/arm64, darwin/amd64 and
+builds the binaries for linux/amd64, linux/arm64, darwin/amd64 and
 darwin/arm64 into `bin/cross/<os>_<arch>/`. Any `GOOS`/`GOARCH` works with
 plain `go build`:
 
@@ -183,9 +184,9 @@ byte-identical binaries, whatever the source directory or build cache:
 `-trimpath` removes paths, `CGO_ENABLED=0` removes the C toolchain, and Go
 embeds no timestamps.
 
-`make repro` builds both binaries twice: once from the working tree with
+`make repro` builds the binaries twice: once from the working tree with
 the normal cache, once from a copy in another directory with an empty
-`GOCACHE`. Output for 0.1.0 (macOS host, version string `repro`):
+`GOCACHE`. Output for 0.1.0, which had two programs (macOS host, version string `repro`):
 
 ```text
 repro: identical  35f1f1ba7431d6f19e930f67af482ea3e7fcd8815c3639dfc19adac289920b82  darwin_arm64/fleetrune
@@ -275,14 +276,14 @@ make release-check   # goreleaser, syft; Docker for the images
 
 ```text
 $ make docs-check
-docs-check: building fleetrune and fleetrune-advisories
+docs-check: building the programs
 
 docs-check: 59 Markdown files
 [...]
 docs-check: clean
 ```
 
-`scripts/docs-check.sh` builds both binaries, then runs the commands of every
+`scripts/docs-check.sh` builds the programs, then runs the commands of every
 Markdown file in the repository in a throwaway copy, one document after the
 other, and checks every relative link and anchor. It finds the files with
 `git ls-files`, including new ones you have not added yet, and skips only
@@ -292,7 +293,7 @@ fixtures under `testdata/`. Give it file names to check only those:
 - Blocks marked `sh`, `bash` or `console` run; `text`, `json` and other
   blocks do not. In a `console` block only the lines after `$ ` run; the
   output shown is not compared.
-- `fleetrune` and `fleetrune-advisories` may exit 0 or 1; anything else must
+- `fleetrune`, `fleetrune-advisories` and `fleetrune-upload` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.
 - A block that cannot run in a sandbox (needs root, the network, Docker, a

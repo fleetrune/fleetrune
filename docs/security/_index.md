@@ -52,7 +52,7 @@ treat it as confidential.
 
 ## Trust boundary
 
-Two programs, deliberately separate:
+Separate programs, on purpose. The first two:
 
 | | `fleetrune` (scanner) | `fleetrune-advisories` (fetcher) |
 | --- | --- | --- |
@@ -61,6 +61,11 @@ Two programs, deliberately separate:
 | Network code | none in the binary | HTTPS to `www.wordfence.com` only |
 | Secrets | none; it ignores `WORDFENCE_API_KEY` | the Wordfence API key, from the environment |
 | Writes | see below | the dataset file you name with `--out` |
+
+The third, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
+service that is not publicly available yet. It takes inventories, not sites, shows
+what it would send, and sends nothing without `--send`
+([threat model](threat-model.md#uploading-reports)).
 
 Copy the dataset file to the machines that scan. The API key never goes on a
 client's server; Wordfence's terms forbid sharing it

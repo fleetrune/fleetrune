@@ -115,6 +115,19 @@ stdout fails.
 | 5 | Invalid or oversized feed or dataset |
 | 6 | Writing the dataset to disk failed (full disk, I/O error); the previous dataset, if any, is unchanged |
 
+## fleetrune-upload
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Every report was stored, was already there or is marked `skip`. In a preview: every report is ready to be sent |
+| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, invalid, or refused by the service. The other reports were handled |
+| 2 | Invalid usage, or the argument or the sites file cannot be used. Nothing was sent |
+| 3 | The token is missing, malformed or not accepted, or others can read the token file |
+| 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |
+
+The highest code wins, so after 3 or 4 read the output for reports that also need
+attention.
+
 ## In a pipeline
 
 A step that should fail only on findings and accept partial scans:

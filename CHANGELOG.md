@@ -11,6 +11,8 @@ Findings you cannot fix can be accepted, with a reason and an end date. Without
 the new flag, scans find the same as in 0.1.2, and their JSON is the same. Text and
 Markdown reports now also print the advisory ID of a finding whose link does not
 contain it. `scan-all` names some sites differently: see Changed.
+A new, separate program, `fleetrune-upload`, can send inventories to a hosted
+service; the scanner still has no network code.
 
 ### Added
 
@@ -41,6 +43,11 @@ contain it. `scan-all` names some sites differently: see Changed.
   list with one command, and uses `accepted.json` beside the list if it is there.
 - Both copying scripts name WordPress sites they find in folders of the one they
   copy, such as `public_html/blog`. Those need a copy of their own.
+- `fleetrune-upload`: sends inventories to FleetRune Cloud, a hosted service that
+  is **not publicly available yet**. It shows what would be sent and sends
+  nothing without `--send`. A sites file says which report belongs to which site.
+  The label and the Composer packages can be left out of a report
+  ([guide](docs/guides/upload-to-cloud.md)).
 
 ### Changed
 
@@ -75,6 +82,8 @@ contain it. `scan-all` names some sites differently: see Changed.
 - `scan --dry-run` also says whether an accepted file would be read.
 - The fixed copy `inventory-v1.0.json` on the documentation site is joined by
   `inventory-v1.1.json`.
+- The release archives and the Homebrew cask will hold three programs instead of
+  two. `scripts/verify-release.sh` accepts the old and the new contents.
 
 ### Fixed
 

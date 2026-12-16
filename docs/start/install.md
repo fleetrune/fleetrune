@@ -11,6 +11,11 @@ code, and `fleetrune-advisories`, which downloads vulnerability data. Each is
 one static binary with no installer, no configuration file and no background
 process.
 
+A third program, `fleetrune-upload`, sends reports to FleetRune Cloud, a hosted
+service that is not publicly available yet. You do not need it for anything else,
+and it is not in the releases up to 0.1.2
+([upload to FleetRune Cloud](../guides/upload-to-cloud.md)).
+
 | You have | Use |
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
@@ -108,6 +113,7 @@ cd fleetrune
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
+CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload   # only for FleetRune Cloud
 export PATH="$PWD/bin:$PATH"
 ```
 

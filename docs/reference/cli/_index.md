@@ -1,12 +1,12 @@
 ---
 title: "Command-line reference"
-description: "Every command of both programs, how arguments are parsed, the environment variables they read, and the built-in help topics."
+description: "Every command of the programs, how arguments are parsed, the environment variables they read, and the built-in help topics."
 weight: 10
 ---
 
 # Command-line reference
 
-Both programs of FleetRune 0.1, command by command. The help text on these
+The programs of FleetRune, command by command. The help text on these
 pages is the output of the programs themselves. The examples run from the root
 of a clone, against the made-up sites in `testdata/`.
 
@@ -25,6 +25,8 @@ of a clone, against the made-up sites in `testdata/`.
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download the Wordfence feed, write a dataset | network, the `--out` file |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
 | [`fleetrune-advisories inspect FILE`](fleetrune-advisories.md) | Validate and summarize a dataset | that file |
+| [`fleetrune-upload DIR`](fleetrune-upload.md) | Show what would be sent to FleetRune Cloud (not publicly available yet) | the inventories, the sites file |
+| [`fleetrune-upload DIR --send`](fleetrune-upload.md) | Send the approved inventories | the same, the token, network |
 
 `fleetrune` with no arguments prints this overview and exits 0, as
 `fleetrune help` does:
@@ -74,6 +76,7 @@ What the commands print and where: [output](../output.md). What they return:
 - `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
   also accepts flags after its file), and its error for a bad flag is
   generic ("invalid arguments for fetch (unknown flag or bad value)").
+  `fleetrune-upload` does too, and accepts flags before and after its argument.
 
 ## Environment variables
 
@@ -84,8 +87,9 @@ What the commands print and where: [output](../output.md). What they return:
 | `COLUMNS` | `fleetrune` | Text width for reports, help tables and fleet views, if 40 to 300; otherwise 100. |
 | `HOME` | `fleetrune scan`, `scan-all` | Your home directory, and every directory above it, is refused as a scan directory (compared by device and inode). Without relying on `HOME`, `/root`, the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and any directory directly below them owned by you are refused too, so unsetting or changing `HOME` does not get round it. |
 | `WORDFENCE_API_KEY` | `fleetrune-advisories fetch` | The API key. Required for `fetch`; printable ASCII without spaces, up to 1024 characters. Never printed. `convert` and `inspect` ignore it. |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch` | Standard Go proxy settings for the download. |
-| `SSL_CERT_FILE`, `SSL_CERT_DIR` | `fleetrune-advisories fetch`, on Linux | A file, or directories separated by `:`, with the CA certificates to trust instead of the system's. Whoever sets them decides which servers the fetcher trusts. |
+| `FLEETRUNE_CLOUD_TOKEN` | `fleetrune-upload --send` | The token, unless `--token-file` is given. Both together are an error. Never printed. |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch`, `fleetrune-upload --send` | Standard Go proxy settings for the connection. |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | `fleetrune-advisories fetch` and `fleetrune-upload --send`, on Linux | A file, or directories separated by `:`, with the CA certificates to trust instead of the system's. Whoever sets them decides which servers these programs trust. |
 
 Nothing else configures FleetRune: no config file, no other variables. No
 variable can widen what the scanner reads or raise a limit. Variables of
@@ -108,9 +112,8 @@ The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
 Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download a dataset with the
-separate fleetrune-advisories program (the only FleetRune program that uses
-the network; it never reads website files), then scans match against that
-file offline.
+separate fleetrune-advisories program (it uses the network and never reads
+website files), then scans match against that file offline.
 
 1. Get a Wordfence Intelligence API key (free)
    Sign in at wordfence.com, open your account's Integrations section and

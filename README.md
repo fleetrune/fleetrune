@@ -292,7 +292,7 @@ searches for installations: only the directories you name are scanned.
   directory and refuses symbolic links anywhere below it, FIFOs, sockets and
   devices. Files are opened read-only.
 - The scanner binary contains no network or subprocess code; a test fails the
-  build if `net`, `os/exec` or the feed client become dependencies, or if a
+  build if `net`, `os/exec`, the feed client or the uploader become dependencies, or if a
   raw socket or exec system call becomes reachable in the linked program.
 - It never writes to a site. `scan-all` writes only into its `--out`
   directory, which must be outside every site (checked by device and inode,
@@ -315,7 +315,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export, upload |
 | [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |

@@ -284,9 +284,8 @@ var topics = map[string]string{
 	"advisories": `Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download a dataset with the
-separate fleetrune-advisories program (the only FleetRune program that uses
-the network; it never reads website files), then scans match against that
-file offline.
+separate fleetrune-advisories program (it uses the network and never reads
+website files), then scans match against that file offline.
 
 1. Get a Wordfence Intelligence API key (free)
    Sign in at wordfence.com, open your account's Integrations section and

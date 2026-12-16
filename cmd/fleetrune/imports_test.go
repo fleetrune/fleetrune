@@ -12,7 +12,7 @@ import (
 
 // TestNoNetworkImports enforces the trust boundary (S-01 and S-11 in
 // docs/security/threat-model.md): the scanner binary and everything it links must not contain
-// networking, subprocess or feed-client code. os/exec is used only here, in a
+// networking, subprocess, feed-client or uploader code. os/exec is used only here, in a
 // _test file, which `go list -deps` does not include.
 func TestNoNetworkImports(t *testing.T) {
 	if testing.Short() {
@@ -37,7 +37,8 @@ func TestNoNetworkImports(t *testing.T) {
 	for _, d := range deps {
 		seen[d] = true
 		if d == "net" || strings.HasPrefix(d, "net/") || d == "os/exec" || d == "plugin" || d == "crypto/tls" ||
-			strings.HasSuffix(d, "/internal/feed") || strings.Contains(d, "/internal/feed/") {
+			strings.HasSuffix(d, "/internal/feed") || strings.Contains(d, "/internal/feed/") ||
+			strings.HasSuffix(d, "/internal/upload") || strings.Contains(d, "/internal/upload/") {
 			t.Errorf("cmd/fleetrune depends on forbidden package %s", d)
 		}
 	}
@@ -67,7 +68,7 @@ func TestNoRawSocketOrExecReachable(t *testing.T) {
 	for _, target := range []struct {
 		pkg     string
 		control bool
-	}{{".", false}, {"../fleetrune-advisories", true}} {
+	}{{".", false}, {"../fleetrune-advisories", true}, {"../fleetrune-upload", true}} {
 		cmd := exec.Command(goBin, "build", "-buildvcs=false", "-o", filepath.Join(t.TempDir(), "bin"), "-ldflags=-dumpdep", target.pkg)
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		out, err := cmd.CombinedOutput()
@@ -91,7 +92,7 @@ func TestNoRawSocketOrExecReachable(t *testing.T) {
 		}
 		switch {
 		case target.control && len(hits) == 0:
-			t.Errorf("positive control: the fetcher reaches no socket call; the check is broken")
+			t.Errorf("positive control: %s reaches no socket call; the check is broken", target.pkg)
 		case !target.control && len(hits) > 0:
 			t.Errorf("cmd/fleetrune reaches %d raw socket/exec calls, e.g. %q", len(hits), hits[:min(5, len(hits))])
 		}

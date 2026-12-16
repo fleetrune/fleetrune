@@ -5,7 +5,7 @@ together and how they are enforced, and how to add a check. For the
 reasoning behind the security rules see [Threat model](../security/threat-model.md);
 for building and testing see [building and testing](build.md).
 
-## Two programs, one module
+## Three programs, one module
 
 Module `github.com/fleetrune/fleetrune`, Go standard library plus one
 dependency (`golang.org/x/sys`, used only by `internal/fsread` and
@@ -15,10 +15,12 @@ dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 | --- | --- | --- | --- |
 | `fleetrune` | `cmd/fleetrune` | scan, scan-all, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
 | `fleetrune-advisories` | `cmd/fleetrune-advisories` | fetch, convert and inspect advisory datasets | yes; never reads a site |
+| `fleetrune-upload` | `cmd/fleetrune-upload` | preview, redact and send inventories to a hosted service | yes, only with `--send`; never reads a site |
 
 They share types (`internal/model`), the dataset reader/writer
 (`internal/advisory`), the safe file opener (`internal/safeopen`) and the
-version string (`internal/buildinfo`), not a process.
+version string (`internal/buildinfo`), not a process. The uploader also uses
+`internal/report` to check inventories.
 
 ## Package map
 
@@ -38,6 +40,9 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
 
 cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──> internal/model, internal/policy
                               (net/http)
+
+cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> internal/model, internal/policy
+                          (net/http)
 ```
 
 | Package | Responsibility |
@@ -52,7 +57,8 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
-| `internal/feed` | HTTP client for the Wordfence feed and the streaming Wordfence-to-dataset converter; cancellable atomic dataset write. The only network code. |
+| `internal/feed` | HTTP client for the Wordfence feed and the streaming Wordfence-to-dataset converter; cancellable atomic dataset write. Network code, as in `internal/upload`. |
+| `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. `Resolve` follows a chain of at most 8 symbolic links for `--advisories`, `--accepted` and `inspect`; the open itself never follows one. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
@@ -109,7 +115,10 @@ just written.
 
 | Rule | Enforcement |
 | --- | --- |
-| The scanner never imports network, subprocess or plugin code, or `internal/feed` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` runs all three kinds for five platforms with the fetcher as positive control |
+| The scanner never imports network, subprocess or plugin code, `internal/feed` or `internal/upload` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` runs all three kinds for five platforms with the two networked programs as positive control |
+| The networked programs contain no code that reads a site or runs a program | `TestA18FetcherSeparation`, `TestUploaderSeparation` (cmd/fleetrune-upload), `make guard` |
+| Nothing is sent without `--send` on the command line | `TestPreviewIsTheDefaultAndSendsNothing` |
+| A report format the preview cannot describe is not sent | `supportedSchema` in `internal/upload`; `TestRedactRefuses`. A new schema version needs a new line in the preview first |
 | The scanner writes files only through `internal/outdir` | `TestScannerLinkGraph` fails if any scanner code other than `internal/outdir` can reach a call that creates, renames, removes or changes the mode of a file; `tests/security/strace-test.sh` allows write-type system calls only on paths inside the `scan-all --out` directory |
 | Only `internal/fsread` touches the scan target | Parsers take an `fsread.FS`, never a path; `TestPlanOpensNothing`, `TestDryRunReadsNothing`; code review (no automated import check for `os.Open` in other packages) |
 | `golang.org/x/sys` only in `internal/fsread` and `internal/outdir` | `go.mod` has one requirement; code review |

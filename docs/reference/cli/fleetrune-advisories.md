@@ -6,8 +6,8 @@ weight: 50
 
 # fleetrune-advisories
 
-The only FleetRune program with network code. It downloads vulnerability data
-and writes the dataset file that `fleetrune scan --advisories` reads. It never
+Downloads vulnerability data, which needs the network; the scanner has no network
+code. It writes the dataset file that `fleetrune scan --advisories` reads, and never
 reads a site. How to get the API key and what to do first:
 [get vulnerability data](../../guides/vulnerability-data.md).
 
@@ -17,7 +17,7 @@ reads a site. How to get the API key and what to do first:
 fleetrune-advisories downloads a vulnerability feed and writes a FleetRune
 advisory dataset for offline matching with "fleetrune scan --advisories".
 
-It is the only FleetRune program that uses the network. It never reads
+It uses the network; the scanner, fleetrune, cannot. It never reads
 website files and sends the feed provider only the API key and the request.
 
 Usage:

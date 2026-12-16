@@ -1,0 +1,204 @@
+---
+title: "fleetrune-upload"
+description: "Preview, redact and send inventories to FleetRune Cloud: every flag, the sites file, how the program connects, and what it sends."
+weight: 60
+---
+
+# fleetrune-upload
+
+Sends inventories to FleetRune Cloud, a hosted service that is **not publicly
+available yet**. It shows what it would send and sends nothing without `--send`.
+It never reads a site. Step by step:
+[upload to FleetRune Cloud](../../guides/upload-to-cloud.md).
+
+<!-- BEGIN GENERATED: upload-help -->
+
+```text
+fleetrune-upload sends inventories written by fleetrune to FleetRune Cloud, a
+hosted service. The service is not publicly available yet.
+
+Without --send it sends nothing: it checks the reports and shows what would be
+sent, and where. It never reads website files. The scanner, fleetrune, has no
+network access and does not need this program.
+
+Usage:
+  fleetrune-upload DIR         --url=URL --sites=FILE [--send]
+  fleetrune-upload REPORT.json --url=URL --site=ID    [--send]
+  fleetrune-upload DIR --sites-template
+  fleetrune-upload REPORT.json --print-body
+  fleetrune-upload --version | --help
+
+DIR is a directory written by "fleetrune scan-all --out=DIR"; REPORT.json is
+the output of "fleetrune scan --format=json".
+
+Where to:
+  --url=URL            Address of the service, without a path. https only;
+                       plain http only to this computer, for tests.
+  --site=ID            The site's id in FleetRune Cloud, for one report.
+  --sites=FILE         Which report belongs to which site, one per line:
+                         REPORT.json  SITE-ID  LABEL
+                         REPORT.json  skip     LABEL
+                       separated by tabs (or spaces). LABEL is the label in the
+                       report: with another one, or with none here, the report
+                       is not sent. Two lines may not have the same label.
+                       Reports that are not in the file are never sent.
+  --sites-template     Print such a file for DIR, to fill in the site ids.
+
+What to send:
+  --remove-label       Leave out the label given with --label or by scan-all.
+  --remove-composer    Leave out the list of Composer packages. The report then
+                       says that they were not checked.
+  --include-composer   Send the list of Composer packages. A report that has
+                       one is not sent until you choose one of the two.
+  --print-body         Print exactly what would be sent for REPORT.json.
+
+  Plugins, themes and findings cannot be left out: the report format cannot
+  say that something was removed, so the site would look safer than it is.
+
+Sending:
+  --send               Send. Nothing else turns sending on: no environment
+                       variable and no file does.
+  --token-file=FILE    Read the token from FILE, which only its owner may be
+                       able to read (chmod 600). Without it, the token comes
+                       from the FLEETRUNE_CLOUD_TOKEN environment variable.
+                       It is never accepted as a flag and never printed.
+
+Sending a report again is safe: the service recognises it and stores it once.
+A report is tried up to 3 times; redirects are never followed. The run ends at
+the first answer that FleetRune Cloud would not give, so that a wrong address
+does not get every report.
+
+Examples:
+  fleetrune-upload reports --sites-template > upload-list.txt   # then add the ids
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt \
+    --token-file="$HOME/.config/fleetrune/cloud-token" --send
+
+Exit codes:
+  0  every report was stored, was there already or is marked skip; in a
+     preview, every report is ready to be sent
+  1  at least one report was not sent and needs your attention; the others
+     were handled
+  2  invalid usage, or a path or the sites file cannot be used; nothing sent
+  3  the token is missing, malformed or not accepted
+  4  the service could not be reached, reported an error or asked to wait too
+     long, or something else answered at this address; or interrupted; or
+     writing to stdout failed. Read the message, then run it again
+```
+
+<!-- END GENERATED -->
+
+## Reports
+
+The argument is one inventory file, or a directory. From a directory it takes
+the regular files directly inside it whose names end in `.json`. A file must be a
+valid inventory in format 1.0, as `fleetrune validate` checks it, and at most
+8 MiB. A newer format is refused until this program can describe it in the
+preview.
+
+Some labels do not say for certain which site a report is about. Their reports are
+not sent, and `--sites-template` leaves them out:
+
+- **The same label twice** in a directory, also when one of the two is marked
+  `skip`. `scan-all` numbers such files (`shop.json`, `shop-2.json`) in the order of
+  its arguments.
+- **Numbered labels:** `wordpress-2` and higher, when there is also a `wordpress` in
+  the directory or in the sites file. All of them are held back. Up to 0.1,
+  `scan-all` made such labels from folders with the same name, also in the order of
+  its arguments.
+
+Give every site a label of its own in the `--sites-file` of `scan-all`, and scan
+again.
+
+## The sites file
+
+UTF-8 text, at most 1 MiB. One report per line; empty lines and lines that start
+with `#` are ignored. Columns are separated by tabs, or by spaces when the line
+has no tab.
+
+| Column | Value |
+| --- | --- |
+| file name | as in the directory, without a path |
+| site id | 26 characters, from FleetRune Cloud, or `skip` |
+| label | the report's label, letter for letter. A report that has a label is not sent without it. A report that has none can only be sent with a warning |
+
+One line that cannot be read, or the same file, site or label twice, refuses the whole
+file with exit code 2, and nothing is sent.
+
+## What is sent
+
+One HTTP request per report:
+
+- `POST URL/api/v1/sites/SITE-ID/inventories` with the report as the body. Without
+  `--remove-...` the body is the file, byte for byte; with one, only the removed
+  values differ. `--print-body` prints it.
+- The headers `Authorization` with the token, `Content-Type`, `Accept` and
+  `User-Agent` (`fleetrune-upload` and its version). No file name, no host name, no
+  cookies.
+
+The service also sees the IP address of the connection.
+
+## How it connects
+
+- HTTPS with the system's certificates, TLS 1.2 or newer. There is no flag to turn
+  the check off. Plain `http` works only with `localhost` and loopback addresses,
+  for tests.
+- `HTTPS_PROXY` and `NO_PROXY` are honoured, and on Linux `SSL_CERT_FILE` and
+  `SSL_CERT_DIR` ([environment variables](_index.md#environment-variables)).
+- A redirect is never followed, not even on the same host, because the request
+  carries the token. It stops the run.
+- A new connection for each request, one minute per attempt, at most 3 attempts per
+  report. Between them it waits as long as `Retry-After` asks, up to 2 minutes, or
+  2 and then 8 seconds; a longer wait ends the run with exit code 4.
+- Ctrl-C and SIGTERM end the run with a summary.
+
+What each answer means:
+
+| Answer | Tried again | May have been stored | The run |
+| --- | --- | --- | --- |
+| 201, 200 with an id | | stored, already there | goes on |
+| any other 2xx | no | yes | stops |
+| 3xx | no | no | stops |
+| 401 | no | no | stops, exit code 3 |
+| 404 with the service's message for an unknown site | no | no | goes on |
+| 409, 413, 422 in the service's error format | no | no | goes on |
+| 407, also when a proxy refuses the connection | no | no | stops |
+| 408 | yes | yes | stops after 3 such reports in a row |
+| 429 | yes | no | stops if it does not end |
+| 5xx, such as 500, 503 or 524 | yes | yes | stops after 3 such reports in a row |
+| every other 4xx, or a web page | no | no | stops |
+| no connection, or TLS fails | yes | no | stops after 3 such reports in a row |
+| the certificate does not verify | no | no | stops |
+| the connection breaks, or no answer in time | yes | yes | stops after 3 such reports in a row |
+
+Where several attempts differ, one that may have been stored counts. Such a report is
+"not confirmed" in the summary; sending it again is safe. The summary also counts
+what was not tried.
+
+Other rules:
+
+- At most 64 KiB of an answer is read. Its text is data: control characters are
+  removed, it is cut to a few short lines and marked as the service's words, and
+  nothing in it changes what the program does. A report counts as stored only
+  when the answer has the expected status and an id.
+
+## The token
+
+`--token-file` names a regular file, not a symbolic link, that belongs to you or
+root and that nobody else can read (`chmod 600`). On Windows the program cannot
+check that and refuses `--token-file`. Without the flag, the token comes from
+`FLEETRUNE_CLOUD_TOKEN`; both together are an error.
+
+On macOS, access can also be given by an access control list, which the program does
+not see. `ls -le FILE` shows it, `chmod -N FILE` removes it. On Linux such access
+shows in the group part of the mode, and the file is refused.
+
+A `--token` flag is refused, because other users can see command lines and shells
+keep them. The token is never printed. A preview does not read it.
+
+## Output
+
+The preview and one line per report go to stdout; errors go to stderr as
+`fleetrune-upload: error: MESSAGE`. The program writes no files.
+
+Exit codes: [fleetrune-upload](../exit-codes.md#fleetrune-upload).

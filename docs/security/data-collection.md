@@ -441,6 +441,22 @@ information about a client's site:
 - **Advisory titles and links** in findings come from the dataset and are
   covered by its licence; see [licence and attribution](../guides/vulnerability-data.md#licence-and-attribution).
 
+## What fleetrune-upload sends
+
+The scanner sends nothing. `fleetrune-upload`, a separate program for a hosted
+service that is not publicly available yet, sends nothing either until you add
+`--send`. Then each request holds:
+
+- one inventory, with the fields [listed above](#output-field-by-field) and
+  nothing else. The label and the Composer packages can be left out;
+- the site id that your sites file gives for it, in the address;
+- your token, and the program's name and version.
+
+The service also sees the IP address of the connection. File names, the sites file,
+other reports, the host name and the user name are not sent. To see the exact
+bytes, use `--print-body`
+([upload to FleetRune Cloud](../guides/upload-to-cloud.md)).
+
 ## Reviewing a report before sharing it
 
 1. Decide the format. Markdown reports are written for clients; JSON is for

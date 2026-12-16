@@ -3,7 +3,7 @@
 Adversarial tests for the two FleetRune binaries. They build `fleetrune` and
 `fleetrune-advisories` from this repository (TestMain), run them against
 hostile sites, datasets, inventories and local stand-in servers on
-127.0.0.1, and check the security requirements S-01 to S-14 of the
+127.0.0.1, and check the security requirements S-01 to S-16 of the
 [threat model](../../docs/security/threat-model.md#security-requirements) and
 the acceptance criteria A-06 to A-10, A-14, A-17 and A-18 of
 [tests/README.md](../README.md).
@@ -88,7 +88,7 @@ exited, on every Unix.
 | `leak_test.go` | about 160 runs of every command, format and kind of error: no home directory, user name, host name or absolute path in any output |
 | `cli_test.go` | garbage, control-character and 100 kB arguments, `--`, help, closed stdout/stderr, `/dev/full` and a closed pipe for every command, SIGPIPE, over-long paths, environment variables |
 | `fleet_test.go` | malformed, oversized and deeply nested inventories, directory contents (symlink, FIFO `a.json`, subdirectory, hidden), devices as arguments, 5,001 files, colliding and path-like labels |
-| `linkdeps_test.go` | linker reachability (`-ldflags=-dumpdep`) for linux and darwin: no net, os/exec, plugin, crypto/tls or raw socket/connect/exec/fork reachable from the scanner; write-type calls (create, rename, remove, mkdir, chmod, ...) reachable only through `internal/outdir`; fetcher as positive control; no cgo, unsafe, plugin or `go:linkname` in the module |
+| `linkdeps_test.go` | linker reachability (`-ldflags=-dumpdep`) for linux and darwin: no net, os/exec, plugin, crypto/tls or raw socket/connect/exec/fork reachable from the scanner; write-type calls (create, rename, remove, mkdir, chmod, ...) reachable only through `internal/outdir`; the two networked programs as positive control; no cgo, unsafe, plugin or `go:linkname` in the module |
 | `pipeline_fuzz_test.go` | `FuzzPipeline`, `FuzzFleetDecode` |
 | `slow_test.go` (`-tags security`) | rename-swap races (plugins dir, plugin dir, entry file, version.php, wp-content, style.css) for `FLEETRUNE_RACE_SECONDS` each, dataset FIFO swap, 200,000-entry directory, SIGINT during a scan, limit-sized dataset (500,000 records, ~251 MiB) |
 | `strace-test.sh` | Linux syscall trace: no network, exec or out-of-plan opens, no writes except into the `scan-all --out` directory; tree unchanged; atime unchanged |

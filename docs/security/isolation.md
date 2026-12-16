@@ -146,7 +146,7 @@ docker-test: passed.
 ```
 
 The fetcher line is the positive control: it shows `--network=none` really
-removes the network, using the one FleetRune program that tries to use it.
+removes the network, using a FleetRune program that tries to use it.
 
 ## Checking it yourself
 
@@ -181,9 +181,11 @@ guard: deps ok for linux/arm64 (137 packages, none forbidden)
 guard: deps ok for darwin/amd64 (135 packages, none forbidden)
 guard: deps ok for darwin/arm64 (135 packages, none forbidden)
 guard: deps ok for windows/amd64 (138 packages, none forbidden)
+guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
 guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5584 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
+guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
 guard: call graph ok: no network or exec symbol reachable; filesystem writes reachable only through internal/outdir (linux, darwin)
 ```
 

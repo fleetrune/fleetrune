@@ -139,7 +139,7 @@ only where you told it to.
 
    <!-- docs-check: skip (removes system files; needs root and Docker) -->
    ```sh
-   sudo rm -f /usr/local/bin/fleetrune /usr/local/bin/fleetrune-advisories
+   sudo rm -f /usr/local/bin/fleetrune /usr/local/bin/fleetrune-advisories /usr/local/bin/fleetrune-upload
    sudo userdel fleetrune
    docker image rm fleetrune:dev fleetrune-advisories:dev
    ```
