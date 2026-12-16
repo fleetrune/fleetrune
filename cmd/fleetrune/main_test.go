@@ -637,3 +637,32 @@ func TestHelpPagesNarrow(t *testing.T) {
 		}
 	}
 }
+
+// TestFleetFailOnCountsHiddenFindings: --min-severity chooses what is shown,
+// never what --fail-on counts.
+func TestFleetFailOnCountsHiddenFindings(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	r := runCmd("scan", sites+"/standard", "--advisories="+manyFindings(t, 2), "--format=json", "--accepted="+acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", "")))
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(r.stdout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"text", "markdown", "csv", "json"} {
+		r := runCmd("fleet", "findings", dir, "--min-severity=critical", "--fail-on=medium", "--format="+format)
+		if r.code != exitThreshold || !strings.Contains(r.stderr, "--fail-on=medium: 1 finding at or above medium; 1 accepted and not counted") {
+			t.Errorf("%s: %+v", format, r)
+		}
+		if strings.Contains(r.stdout, "finding-0") {
+			t.Errorf("%s: --min-severity no longer filters the view", format)
+		}
+	}
+	// On the fixtures, the filter changes neither the code nor the message.
+	for _, on := range []string{"low", "medium", "high", "critical"} {
+		all := runCmd("fleet", "findings", fleetDir, "--fail-on="+on)
+		for _, min := range []string{"informational", "low", "medium", "high", "critical"} {
+			if r := runCmd("fleet", "findings", fleetDir, "--fail-on="+on, "--min-severity="+min); r.code != all.code || r.stderr != all.stderr {
+				t.Errorf("--fail-on=%s --min-severity=%s: exit %d, %q; want %d, %q", on, min, r.code, r.stderr, all.code, all.stderr)
+			}
+		}
+	}
+}
