@@ -236,6 +236,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | --- | --- | --- | --- |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
+| `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
 | `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
 | `--out: a directory above the output directory belongs to another user or can be written by group or others, ...` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |

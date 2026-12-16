@@ -104,9 +104,13 @@ func TestScanAll(t *testing.T) {
 	base := t.TempDir()
 	out := filepath.Join(base, "out")
 	sitesFile := filepath.Join(base, "sites.txt")
+	second := filepath.Join(base, "other", "standard")
+	if err := os.CopyFS(second, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
 	content := "# label<TAB>dir or dir\n" +
 		"Acme Ltd\t" + sites + "/standard\n" +
-		sites + "/standard\n" + // label "standard"
+		second + "\n" + // label "other-standard"
 		"\n" +
 		"bedrock " + sites + "/bedrock\n" +
 		sites + "/does-not-exist\n"
@@ -114,13 +118,13 @@ func TestScanAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := runCmd("scan-all", "--out="+out, "--advisories="+sample, "--sites-file="+sitesFile, sites+"/standard")
-	// standard (argument) -> standard.json, then from the file:
-	// Acme Ltd -> Acme-Ltd.json, standard -> standard-2.json, bedrock, and a
-	// missing site.
+	// Two directories named standard -> sites-standard.json (the argument) and
+	// other-standard.json; Acme Ltd -> Acme-Ltd.json, bedrock, and a missing
+	// site.
 	if r.code != exitFatal {
 		t.Errorf("exit %d, want 4 (one site missing); stderr %q", r.code, r.stderr)
 	}
-	for _, f := range []string{"standard.json", "Acme-Ltd.json", "standard-2.json", "bedrock.json"} {
+	for _, f := range []string{"sites-standard.json", "Acme-Ltd.json", "other-standard.json", "bedrock.json"} {
 		b, err := os.ReadFile(filepath.Join(out, f))
 		if err != nil {
 			t.Errorf("%s not written: %v", f, err)
@@ -286,7 +290,7 @@ func TestScanAllOutPermissions(t *testing.T) {
 func TestScanAllDryRun(t *testing.T) {
 	base := t.TempDir()
 	out := filepath.Join(base, "out")
-	r := runCmd("scan-all", "--dry-run", "--out="+out, "--include-composer", sites+"/standard", "no/such/site", sites+"/standard")
+	r := runCmd("scan-all", "--dry-run", "--out="+out, "--include-composer", sites+"/standard", "no/such/site", "other/standard")
 	if r.code != exitOK || r.stderr != "" {
 		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
 	}
@@ -294,9 +298,9 @@ func TestScanAllDryRun(t *testing.T) {
 		"Dry run for: fleetrune scan-all (3 sites)",
 		"Nothing was opened, read or written",
 		"Output directory: out (would be created with mode 0700)",
-		"Site 1 of 3: standard -> standard.json",
-		"Site 2 of 3: site -> site.json",
-		"Site 3 of 3: standard-2 -> standard-2.json",
+		"Site 1 of 3: sites-standard -> sites-standard.json",
+		"Site 2 of 3: such-site -> such-site.json",
+		"Site 3 of 3: other-standard -> other-standard.json",
 		"Standard layout: core ., content wp-content",
 		"Bedrock layout: core web/wp, content web/app",
 		"wp-content/plugins/*/*.php",

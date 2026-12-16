@@ -17,7 +17,11 @@ mean to, including backups and staging copies.
 ## Make a list
 
 One site per line: a label, a tab or space, and the directory; or only the
-directory, and the label is its base name. A line that starts with `#` is a
+directory, and the label is
+[made from its path](../reference/cli/scan-all.md#labels-and-file-names): `acme` for
+`/srv/acme`, `bakery-public_html` for `/home/bakery/public_html`. Labels of your own
+are better: they stay the same when the list changes, and they keep account names
+out of the inventories. A line that starts with `#` is a
 comment. Do not put a comment after the directory: it becomes part of the path,
 and the site is not found.
 [examples/sites-fixtures.txt](../../examples/sites-fixtures.txt) lists the sample sites. With `--dry-run`

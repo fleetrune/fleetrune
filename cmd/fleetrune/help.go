@@ -152,8 +152,17 @@ site.
                                 no site and writes nothing, not even DIR
 
 Labels and file names: the label is the one given in --sites-file, else the
-directory's base name. The file name is the label reduced to letters, digits,
-'.', '_' and '-'. Two sites that end up with the same name get -2, -3, ...
+directory's name. When that name is a common one (public_html, httpdocs,
+htdocs, html, www, web, public, wordpress, wp, site, current) or another site
+of the run has it too, the name of the directory above is put in front, at most
+three levels up: bakery-public_html. That can be the name of a client or an
+account, and it is stored in the inventory; give a label to avoid it. The order
+of the sites never changes such a label. Sites that still cannot be told apart
+need labels: the run stops before the first scan (exit code 2).
+The file name is the label reduced to letters, digits, '.', '_' and '-'. When
+you give two sites the same label, the order of the list decides which file is
+which: the later ones get -2, -3, ... and a warning. If an accepted entry names
+that label, the run stops.
 
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
@@ -170,8 +179,8 @@ Examples:
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
-usage, an --out that is refused, or an invalid advisory dataset or accepted
-file.
+usage, an --out that is refused, sites that need labels, or an invalid advisory
+dataset or accepted file.
 `
 
 const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]

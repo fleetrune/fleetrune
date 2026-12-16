@@ -185,8 +185,9 @@ Fields of `checks[].skipped[]`. No other fields are allowed.
 
 Not visible in the tables:
 
-- In `scan-all` inventories, `label` is the label from the sites file or the
-  directory's base name; it is never `null`.
+- In `scan-all` inventories, `label` is the label from the sites file or one
+  [made from the directory's path](cli/scan-all.md#labels-and-file-names); it is
+  never `null`.
 - `checks[].reason` is `null` exactly when the status is `ok`
   ([reason codes](output.md#partial-results-and-reason-codes)).
 - `checks[].skipped` has each reason at most once, sorted by reason.

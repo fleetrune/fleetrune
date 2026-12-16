@@ -36,6 +36,23 @@ contain it. `scan-all` names some sites differently: see Changed.
 
 ### Changed
 
+- **Default labels and file names of `scan-all`** no longer depend on the order of the
+  sites. Before, two directories named `public_html` became `public_html` and
+  `public_html-2`, and one site's result could be stored under the other's name when
+  the list changed. Now a common directory name (`public_html`, `httpdocs`, `htdocs`,
+  `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site`, `current`), or one that two
+  sites of the run share, gets the name of the directory above in front:
+  `/home/bakery/public_html` is `bakery-public_html`. Sites that still cannot be told
+  apart stop the run with exit code 2, also when one directory is given twice.
+  **What to update:** scripts and saved lists that name files such as
+  `public_html.json`; `labels` in an accepted file; and for the first `fleet diff` or
+  comparison with older inventories, name the old and the new file yourself. Old
+  files stay in a reused `--out`: delete them, or the site is counted twice. The label
+  can now contain the name of a client or an account. Sites with a label in
+  `--sites-file` keep it
+  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
+- When two sites are given the same label, the warning of `scan-all` says that the
+  order of the list decides which file is which.
 - **Inventory schema 1.1**, written only by scans with `--accepted`. Each finding
   gains `accepted` and `expired_acceptance`. Other scans still write 1.0. This
   version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines that run
