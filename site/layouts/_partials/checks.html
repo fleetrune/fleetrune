@@ -33,11 +33,22 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* /schemas/inventory-v1.0.json must never change once 1.0 is out. */ -}}
+{{- /* A fixed copy, such as /schemas/inventory-v1.0.json, must never change
+       once its format is out: every format but the newest needs its own file. */ -}}
 {{- $schema := resources.Get "_repo/schemas/inventory-v1.json" | transform.Unmarshal -}}
-{{- $version := index $schema.properties.schema_version "const" -}}
-{{- if and (ne $version "1.0") (not (resources.Get "_repo/schemas/inventory-v1.0.json")) -}}
-  {{- errorf "schemas/inventory-v1.json is now format %s: save the 1.0 file as schemas/inventory-v1.0.json and update the schema mounts in site/hugo.toml" $version -}}
+{{- $versions := index $schema.properties.schema_version "enum" -}}
+{{- if not $versions -}}
+  {{- errorf "schemas/inventory-v1.json has no list of schema versions; update site/layouts/_partials/checks.html" -}}
+{{- end -}}
+{{- range $i, $version := $versions -}}
+  {{- $name := printf "inventory-v%s.json" $version -}}
+  {{- if lt (add $i 1) (len $versions) -}}
+    {{- if not (resources.Get (printf "_repo/schemas/%s" $name)) -}}
+      {{- errorf "schemas/inventory-v1.json has moved past format %s: save the %s file as schemas/%s and update the schema mounts in site/hugo.toml" $version $version $name -}}
+    {{- end -}}
+  {{- else if not (in (readFile "hugo.toml") (printf "target = \"static/schemas/%s\"\n" $name)) -}}
+    {{- errorf "format %s of the inventory has no fixed copy: add schemas/%s to the mounts in site/hugo.toml" $version $name -}}
+  {{- end -}}
 {{- end -}}
 
 {{- /* RFC 9116: an expired security.txt must not be used. */ -}}
