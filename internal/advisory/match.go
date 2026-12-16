@@ -452,7 +452,6 @@ type matcher struct {
 // rangeResult is one record's answer for one installed version.
 type rangeResult struct {
 	affected, ok bool
-	incomplete   bool // not affected by what the record could say
 	fixed        *string
 	branch       bool // fixed is inside the affected ranges and one of several fixes
 }

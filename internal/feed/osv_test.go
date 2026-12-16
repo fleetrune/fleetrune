@@ -294,7 +294,7 @@ func TestOSVSeverityAndNames(t *testing.T) {
 		t.Errorf("severity of the affected entry: %s", rs[0].Severity)
 	}
 
-	rs, st := osvOne(t, `"aliases":["CVE-2026-2","x","CVE-2026-1111","CVE-2025-9999","CVE-2026-1111"],"summary":"A \u001b[31mred‮ title","affected":[`+
+	rs, st := osvOne(t, `"aliases":["CVE-2026-2","x","CVE-2026-1111","CVE-2025-9999","CVE-2026-1111"],"summary":"A \u001b[31mred\u202e title","affected":[`+
 		packagist("Zed/B", ecosystem(`{"introduced":"0"}`))+","+packagist("../../etc/passwd", ecosystem(`{"introduced":"0"}`))+","+
 		packagist("acme/a", ecosystem(`{"introduced":"0"}`))+`,{"package":{"ecosystem":"npm","name":"acme/npm"},"versions":["1.0"]},{"package":{"ecosystem":"packagist","name":"acme/c"}},{}]`)
 	if len(rs) != 2 || rs[0].Slug != "acme/a" || rs[1].Slug != "zed/b" || st.Skipped != 1 {
@@ -303,7 +303,7 @@ func TestOSVSeverityAndNames(t *testing.T) {
 	if *rs[0].CVE != "CVE-2025-9999" || !reflect.DeepEqual(rs[0].OtherCVEs, []string{"CVE-2026-1111"}) {
 		t.Errorf("CVEs %s %v", *rs[0].CVE, rs[0].OtherCVEs)
 	}
-	if strings.ContainsAny(rs[0].Title, "\x1b‮") || rs[0].Reference != "https://github.com/advisories/GHSA-test" {
+	if strings.ContainsAny(rs[0].Title, "\x1b\u202e") || rs[0].Reference != "https://github.com/advisories/GHSA-test" {
 		t.Errorf("title %q, reference %s", rs[0].Title, rs[0].Reference)
 	}
 }
