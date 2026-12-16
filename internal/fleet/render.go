@@ -586,7 +586,7 @@ func (o *textOut) findings(l FindingList) {
 			plural(len(sites), "site", "sites"), c.Breakdown(), info), "  ", "  ", report.SeverityStyle(c.Worst()))
 	}
 	if n := expiredIn(l.Findings); n > 0 {
-		o.para(expiredCount(n)+".", "  ! ", "    ", tf.Yellow)
+		o.para(report.CountAgain(n)+".", "  ! ", "    ", tf.Yellow)
 	}
 	o.findingBlocks(l.Findings)
 	if len(l.Accepted) > 0 {
@@ -966,7 +966,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s on the sites that were checked. This is not proof they are secure.\n\n", none)
 		} else {
 			if n := expiredIn(x.Findings); n > 0 {
-				p("%s.\n\n", expiredCount(n))
+				p("%s.\n\n", report.CountAgain(n))
 			}
 			mdFindings(&b, x.Findings, []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })

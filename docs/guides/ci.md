@@ -109,6 +109,14 @@ scanned. Both templates take it from a CI variable named `FLEETRUNE_ACCEPTED`:
    Variables). GitLab puts the file in a temporary directory next to the
    project and gives its path.
 
+The templates scan with a label: on GitHub the repository name without the owner
+(`bakery-site` for `acme/bakery-site`), on GitLab `$CI_PROJECT_NAME`, the project's
+name in its URL. An entry with `labels` must name exactly that. A file for one
+repository needs no `labels`; [examples/accepted.json](../../examples/accepted.json)
+has none.
+
+Check the file before you paste it: `fleetrune validate accepted.json`.
+
 Without the variable the templates work as before. If a run does not get it, the
 accepted findings count and the job fails. It never passes by mistake. On GitLab, a
 variable marked Protected reaches only protected branches.
@@ -142,8 +150,7 @@ The new lines of the templates were run on a local machine with a source build o
 [examples/accepted-gate.jq](../../examples/accepted-gate.jq). It passes only when
 every high or critical finding is on your list. With 0.2 use `--accepted`
 instead: the filter changes only the result of the job, not the report. Its list
-has another format. To convert it, add `component_type` and `slug` to each entry
-and rename `until` to `expires`.
+has another format, but can be [converted](#move-the-list-to-fleetrune-02).
 
 The list says which advisory, why, and until when:
 
@@ -221,6 +228,32 @@ first script line; the image does not have it):
   vulnerabilities you have not fixed.
 - Accepted findings stay in every report, in the job summary and in the saved
   inventory, but are not marked there.
+
+### Move the list to FleetRune 0.2
+
+The file for `--accepted` names the component as well. This command takes it from a
+saved inventory of the site:
+
+```sh
+jq -n --slurpfile old "$HOME/accepted.json" --slurpfile inventory "$HOME/inventory.json" '
+  (now + 364 * 86400 | strftime("%Y-%m-%d")) as $latest
+  | {format: "fleetrune-accepted", version: "1.0", accepted: ([
+      $old[0][] as $entry
+      | $inventory[0].findings[]
+      | select(.advisory_id == $entry.advisory_id)
+      | {advisory_id, component_type, slug, reason: $entry.reason,
+         expires: ([$entry.until, $latest] | min)}
+    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/accepted-0.2.json"
+fleetrune validate "$HOME/accepted-0.2.json"
+```
+
+- A date more than a year ahead is shortened to 364 days from today, because 0.2
+  accepts at most 12 months.
+- An entry without a finding in the inventory is left out: it is no longer needed. For
+  several sites, convert the list with each site's inventory.
+- An advisory for two components becomes two entries.
+- 0.2 is stricter about reasons: one line of at most 500 characters. `validate` names
+  an entry that needs a shorter one.
 
 ## Next
 

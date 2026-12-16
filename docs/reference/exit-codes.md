@@ -58,7 +58,7 @@ pipe), so a truncated file is never taken for a success.
 fleetrune validate FILE
   0  Valid.
   2  Invalid usage.
-  4  Not a valid inventory.
+  4  Not a valid inventory or accepted file.
 ```
 
 <!-- END GENERATED -->

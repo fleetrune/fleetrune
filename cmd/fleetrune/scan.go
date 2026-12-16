@@ -213,6 +213,7 @@ func cmdScan(args []string, e env) int {
 		scanNotes(e, inv, elapsed, "")
 	}
 	if req.opts.Accepted != nil {
+		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
 		for _, w := range req.opts.Accepted.Warnings(true) {
 			warn(e, siteSubject(deref(inv.Label), ""), w)
 		}
@@ -221,6 +222,14 @@ func cmdScan(args []string, e env) int {
 }
 
 const acceptedNeedsDataset = "--accepted needs --advisories=FILE: without a dataset there are no findings to accept (see 'fleetrune help accepted')"
+
+// warnSeveral names entries of the accepted file that cover more than one
+// installed component of the site just scanned.
+func warnSeveral(e env, subject string, f *accepted.File) {
+	if w := f.Several(); w != "" {
+		warn(e, subject, w)
+	}
+}
 
 // acceptedFailure reports why the accepted file was refused; inside is the
 // message for a file in a site directory. There is no scan without the file:
@@ -365,16 +374,10 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 				names = append(names, name)
 			}
 		}
-		what := "an acceptance has expired, so its finding counts again"
-		if len(names) > 1 {
-			what = report.FormatInt(len(names)) + " acceptances have expired, so their findings count again"
-		} else if len(ex) > 1 {
-			what = "an acceptance has expired, so its " + report.FormatInt(len(ex)) + " findings count again"
-		}
 		if more := len(names) - maxWarned; more > 0 {
 			names = append(names[:maxWarned], report.FormatInt(more)+" more")
 		}
-		warn(e, subject, what+": "+strings.Join(names, "; "))
+		warn(e, subject, report.CountAgain(len(ex))+": "+strings.Join(names, "; "))
 	}
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".

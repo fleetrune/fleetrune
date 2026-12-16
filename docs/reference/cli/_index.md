@@ -19,7 +19,7 @@ of a clone, against the made-up sites in `testdata/`.
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
-| [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files | those files |
+| [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
 | [`fleetrune schema inventory\|advisories\|accepted`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
 | [`fleetrune version`](validate-and-schema.md#fleetrune-version), `fleetrune help` | Version, help pages | nothing |
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download the Wordfence feed, write a dataset | network, the `--out` file |

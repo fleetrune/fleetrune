@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -351,6 +352,9 @@ func cmdValidate(args []string, e env) int {
 // line could not be written to stdout.
 func validateOne(e env, path string) (valid, wrote bool) {
 	sites, errs := fleet.Load([]string{path})
+	if len(errs) > 0 && accepted.Recognise(path) {
+		return validateAccepted(e, path)
+	}
 	if len(errs) > 0 || len(sites) != 1 {
 		reason, verdict := "could not be loaded", "cannot read"
 		if len(errs) > 0 {
@@ -366,6 +370,33 @@ func validateOne(e env, path string) (valid, wrote bool) {
 	inv := sites[0].Inv
 	return true, e.write([]byte(fmt.Sprintf("%s: valid FleetRune inventory (schema %s, %s, scanned %s)\n",
 		displayPath(path), inv.SchemaVersion, inv.Status, report.FormatTime(inv.CollectedAt)))) == exitOK
+}
+
+// validateAccepted is validateOne for an accepted vulnerabilities file. It
+// checks what a scan checks, except that the file is outside the site.
+func validateAccepted(e env, path string) (valid, wrote bool) {
+	f, err := accepted.Load(path, nil, e.now())
+	if err != nil {
+		reason, hints := "could not be read", []string(nil)
+		var ae *accepted.Error
+		if errors.As(err, &ae) {
+			reason, hints = strings.TrimPrefix(ae.Reason, "the accepted file is invalid: "), ae.Hints
+		}
+		fail(e, exitFatal, displayPath(path)+": invalid: "+reason, hints...)
+		return false, true
+	}
+	what := "no entries"
+	if f.Len() > 0 {
+		current, soon, expired := f.Count(e.now())
+		what = plural(f.Len(), "entry", "entries") + ": " + report.FormatInt(current) + " current"
+		if soon > 0 {
+			what += fmt.Sprintf(", %s of them expiring within %d days", report.FormatInt(soon), accepted.SoonDays)
+		}
+		if expired > 0 {
+			what += "; " + report.FormatInt(expired) + " expired"
+		}
+	}
+	return true, e.write([]byte(displayPath(path)+": valid accepted vulnerabilities file ("+what+")\n")) == exitOK
 }
 
 func cmdSchema(args []string, e env) int {

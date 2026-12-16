@@ -164,7 +164,8 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
 ## Accepted file errors
 
-All exit 2, and nothing is scanned. Entries are numbered from 1.
+All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
+alone: `fleetrune validate accepted.json` (exit 4 when it is invalid).
 
 ```text
 fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
@@ -176,6 +177,9 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 | `--accepted needs --advisories=FILE: ...` | `--accepted` alone | add the dataset: without one there are no findings |
 | `the accepted file was not found` / `is not a regular file` / `could not be read` | wrong path, a directory or no permission | check the path |
 | `the accepted file must be outside the scan directory`; in `scan-all` `SITE: the accepted file is inside this site directory` | the file is in a site, also through a link or another spelling | move it, e.g. to `~/fleetrune/accepted.json`. In CI, [copy it out of the checkout](guides/ci.md#accept-a-finding-you-have-reviewed) |
+| `the accepted file is not valid JSON: there is more text after the end of the document (line 9)` | two documents in one file, or a bracket too many | put all entries into one `accepted` list |
+| `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
+| `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
 | `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
 | `this is not an accepted vulnerabilities file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
 | `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
@@ -186,9 +190,10 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 
 | Warning | Meaning |
 | --- | --- |
-| `an acceptance has expired, so its finding counts again: ...` | review the finding and set a new date |
+| `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
 | `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
 | `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
+| `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
 | `entry 2 (...) not used: limited to site labels, and this scan has no --label` | add `--label`, or remove `labels` from the entry |
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 

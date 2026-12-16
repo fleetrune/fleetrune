@@ -27,7 +27,7 @@ Compared scans from 2026-11-15 10:00 UTC and 2026-12-15 10:00 UTC.
 
 ### Vulnerabilities
 
-1 resolved, 2 new (1 of them accepted), 2 now accepted, 1 acceptance expired, 1 acceptance withdrawn.
+1 resolved, 2 new (1 of them accepted), 2 now accepted, 2 no longer accepted (1 expired, 1 withdrawn).
 
 | Change | Severity | Component | Advisory | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- |

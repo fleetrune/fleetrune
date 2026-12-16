@@ -244,12 +244,14 @@ Only in version 1.1, from scans with
 | `null` | `{"reason": "...", "expires": "2026-01-31"}` | is open again: the acceptance had run out on the day of the scan |
 
 They are never both set. `expires` is the last day the acceptance counts, compared
-with the UTC day of `collected_at`; `validate` checks that the two agree. A file
+with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
+which the two disagree, or in which `expires` is more than 12 months after the
+scan. A file
 that was current when the site was scanned can have run out since, so compare
 `expires` with today before you act on an old inventory. The fleet views do.
 
-`reason` is text from your accepted file: one line of at most 500 characters
-without control or invisible characters. Escape it like any other text before you
+`reason` is text from your accepted file: one line of at most 500 characters,
+not blank, without control or invisible characters. Escape it like any other text before you
 put it into HTML or Markdown.
 
 Open findings, in either version:

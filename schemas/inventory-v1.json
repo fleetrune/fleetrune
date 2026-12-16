@@ -624,7 +624,7 @@
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         }
       },
-      "$comment": "Code-only rule: the reason is not only spaces."
+      "$comment": "Code-only rules: the reason has at least one visible character; expires is at most 12 months after collected_at."
     },
     "check": {
       "type": "object",

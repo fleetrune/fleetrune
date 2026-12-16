@@ -29,6 +29,8 @@
 #   JSON file as its value, and set FLEETRUNE_REF to a release that has the
 #   flag. GitLab keeps the file outside the project directory, as FleetRune
 #   requires. See docs/guides/accept-findings.md and docs/guides/ci.md.
+#   The site's label is $CI_PROJECT_NAME (the project's name in its URL): an
+#   entry with "labels" must name exactly that. Most files need no labels.
 #
 # Bedrock/Composer sites: run `composer install` before the scan (see the
 # commented line), or scan the build artifact you deploy instead.

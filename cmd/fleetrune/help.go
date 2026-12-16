@@ -241,6 +241,11 @@ the cross-field rules (status matches the checks, findings present exactly
 when advisories are). A directory stands for the *.json files directly in it,
 as in the fleet views.
 
+An accepted vulnerabilities file (for --accepted) is recognised by its format
+field and checked with the rules of a scan. The line says how many entries are
+current, expire within 30 days or have expired; an expired entry is no error.
+Only a scan can check that the file is outside the site.
+
 Prints one line per file: valid files on stdout, invalid ones as errors on
 stderr. Exit code 0 only when every file is valid, 4 when one is not, 2 for
 invalid usage. --no-color is accepted for symmetry; the output is never
@@ -249,6 +254,7 @@ coloured.
 Examples:
   fleetrune validate example.com.json
   fleetrune validate "$HOME/fleetrune/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/accepted.json"
 `
 
 const helpSchema = `Usage: fleetrune schema inventory|advisories|accepted
@@ -391,8 +397,12 @@ The file (schema: fleetrune schema accepted):
                   for every site scanned with the file
 
 Every field except labels is required. An entry covers one advisory for one
-component, in every installed version the advisory applies to. There are no
-wildcards and no rules by severity.
+component, in every installed version the advisory applies to. Components with
+the same type and slug share it, such as a plugin folder and a must-use plugin
+of the same name; a warning lists them. There are no wildcards and no rules by
+severity.
+
+To check the file without a scan: fleetrune validate accepted.json
 
 Finding the advisory ID: the text and Markdown reports link to it (in a
 Wordfence link it is the part after /id/), and print it when the link does not
@@ -465,7 +475,7 @@ pipe), so a truncated file is never taken for a success.
 fleetrune validate FILE
   0  Valid.
   2  Invalid usage.
-  4  Not a valid inventory.
+  4  Not a valid inventory or accepted file.
 `,
 	"security": `Security: what FleetRune does and does not guarantee
 

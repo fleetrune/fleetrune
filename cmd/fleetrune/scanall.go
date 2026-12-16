@@ -380,6 +380,9 @@ func cmdScanAll(args []string, e env) int {
 			continue
 		}
 		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject)
+		if opts.Accepted != nil {
+			warnSeveral(e, subject, opts.Accepted)
+		}
 		sc := scanExit(inv)
 		sc = failOnExit(e, inv, req.failOn, sc, subject)
 		worse(sc)

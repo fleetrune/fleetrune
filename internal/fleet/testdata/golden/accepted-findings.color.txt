@@ -1,6 +1,6 @@
 [1mFINDINGS[0m
   [1;31m7 possible known vulnerabilities on 3 sites: 1 critical, 2 high, 3 medium, 1 low.[0m
-  [33m! 2 acceptances have expired, so their findings count again.[0m
+  [33m! 2 findings count again, as their acceptance has expired.[0m
 
   [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
                 Unrestricted File Upload

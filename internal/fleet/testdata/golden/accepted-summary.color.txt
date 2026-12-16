@@ -2,7 +2,7 @@
   6 sites: 3 with possible known vulnerabilities, 1 partial, 1 not checked for vulnerabilities. 7
   findings in all, 1 without a fix. Accepted, not counted here: 3 (1 critical, 1 high, 1
   informational).
-  [33m! 2 acceptances have expired, so their findings count again: clinic, acme-shop.[0m
+  [33m! 2 findings count again, as their acceptance has expired: clinic, acme-shop.[0m
 
   [1mSITE[0m       [1mWP[0m     [1mPLUGINS[0m  [1mTHEMES[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mACCEPTED[0m  [1mSTATUS[0m    [1mDATA[0m
   clinic     6.7.1        3       [2m-[0m     [1;31m1[0m     [2m0[0m    [2m0[0m    [2m0[0m         [2m0[0m  [33mpartial[0m   25h

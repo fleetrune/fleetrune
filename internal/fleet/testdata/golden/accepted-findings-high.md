@@ -1,6 +1,6 @@
 ## Possible known vulnerabilities across the fleet
 
-2 acceptances have expired, so their findings count again.
+2 findings count again, as their acceptance has expired.
 
 | Severity | Site | Component | Installed | Fixed in | Advisory | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- |

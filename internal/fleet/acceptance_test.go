@@ -252,3 +252,46 @@ func TestAcceptedReasonIsData(t *testing.T) {
 		t.Errorf("JSON reason: %v %+v", err, v)
 	}
 }
+
+// TestAcceptedReasonsStayApart: two sites that accept the same finding for
+// different reasons, or until different days, are two blocks.
+func TestAcceptedReasonsStayApart(t *testing.T) {
+	site := func(name, reason, expires string) Site {
+		i := fleetFixtures()["clinic.json"]
+		i.SchemaVersion = model.SchemaVersionAccepted
+		i.Findings = i.Findings[:1]
+		i.Findings[0].Accepted = &model.Acceptance{Reason: reason, Expires: expires}
+		return Site{Name: name, Path: name, Inv: i}
+	}
+	text := func(sites ...Site) string {
+		var out bytes.Buffer
+		if err := Render(&out, Findings(sites, ""), FormatText, opts); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if s := text(site("one", "Same", "2027-01-31"), site("two", "Same", "2027-01-31")); strings.Count(s, "accepted until") != 1 || !strings.Contains(s, "2 sites: ") {
+		t.Errorf("equal acceptances are one block:\n%s", s)
+	}
+	for name, two := range map[string]Site{"reason": site("two", "Other", "2027-01-31"), "day": site("two", "Same", "2027-02-01")} {
+		if s := text(site("one", "Same", "2027-01-31"), two); strings.Count(s, "accepted until") != 2 || strings.Count(s, "1 site: ") != 2 ||
+			!strings.Contains(s, two.Inv.Findings[0].Accepted.Expires+": "+two.Inv.Findings[0].Accepted.Reason) {
+			t.Errorf("another %s:\n%s", name, s)
+		}
+	}
+}
+
+// TestFindAttributionWhenAllAccepted: find still shows advisory data, the
+// number of accepted findings, so the source must be named.
+func TestFindAttributionWhenAllAccepted(t *testing.T) {
+	i := fleetFixtures()["clinic.json"]
+	i.SchemaVersion = model.SchemaVersionAccepted
+	for n := range i.Findings {
+		i.Findings[n].Accepted = &model.Acceptance{Reason: "r", Expires: "2027-01-31"}
+	}
+	q, _ := ParseQuery("any", "*", "")
+	r := Search([]Site{{Name: "clinic", Path: "clinic.json", Inv: i}}, q)
+	if len(i.Findings) == 0 || len(r.Attribution) != 1 || r.Attribution[0] != i.Advisories.Attribution {
+		t.Errorf("attribution %q", r.Attribution)
+	}
+}

@@ -12,8 +12,8 @@ CHANGES: gallery
   removed  plugin old-slider      1.4.0
 
 VULNERABILITIES
-  1 resolved, 2 new (1 of them accepted), 2 now accepted, 1 acceptance expired, 1 acceptance
-  withdrawn.
+  1 resolved, 2 new (1 of them accepted), 2 now accepted, 2 no longer accepted (1 expired, 1
+  withdrawn).
 
   CHANGE         SEVERITY  COMPONENT              ADVISORY        TITLE
   resolved       critical  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload

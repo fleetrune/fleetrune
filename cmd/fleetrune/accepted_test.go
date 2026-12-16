@@ -76,7 +76,7 @@ func TestAcceptedGate(t *testing.T) {
 			if !strings.Contains(r.stdout, "finding-00") || !strings.Contains(r.stdout, mark) {
 				t.Errorf("%s %s: finding or %q missing from the report", c.now, format, mark)
 			}
-			if got := strings.Contains(r.stderr, "acceptance has expired"); format != "text" && got != c.expired {
+			if got := strings.Contains(r.stderr, "as its acceptance has expired"); format != "text" && got != c.expired {
 				t.Errorf("%s %s: expiry warning = %v: %q", c.now, format, got, r.stderr)
 			}
 		}
@@ -151,7 +151,7 @@ func TestAcceptedUnusedEntries(t *testing.T) {
 		"other label, not a finding":     {entry("gone", "plugin", "akismet", "2027-01-01", `,"labels":["acme"]`), "bakery", exitThreshold, ""},
 		"own label":                      {entry("id-00", "core", "wordpress", "2027-01-01", `,"labels":["bakery","acme"]`), "acme", exitOK, ""},
 		"another component, same slug":   {entry("id-00", "theme", "wordpress", "2027-01-01", ""), "", exitThreshold, "matched nothing: entry 1 (theme wordpress, id-00)"},
-		"an expired entry is not unused": {entry("id-00", "core", "wordpress", "2026-12-14", ""), "", exitThreshold, "an acceptance has expired, so its finding counts again: WordPress core, id-00 (2026-12-14)"},
+		"an expired entry is not unused": {entry("id-00", "core", "wordpress", "2026-12-14", ""), "", exitThreshold, "1 finding counts again, as its acceptance has expired: WordPress core, id-00 (2026-12-14)"},
 	} {
 		args := append(scan[:len(scan):len(scan)], "--accepted="+acceptedFile(t, c.entry))
 		if c.label != "" {
@@ -329,15 +329,14 @@ func TestHelpExampleIsValid(t *testing.T) {
 }
 
 // TestExampleFile: examples/accepted.json accepts two advisories of the sample
-// dataset on the standard fixture, and the site label matters for one entry.
+// dataset on the standard fixture, whatever label the CI templates give it.
 func TestExampleFile(t *testing.T) {
 	scanSupported(t)
 	args := []string{"scan", sites + "/standard", "--advisories=" + sample, "--accepted=../../examples/accepted.json", "--fail-on=high"}
-	if r := runCmd(append(args, "--label=acme")...); r.code != exitPartial || !strings.Contains(r.stderr, "none open at or above high; 3 accepted and not counted") {
-		t.Errorf("with the label: %+v", r)
-	}
-	if r := runCmd(append(args, "--label=other")...); r.code != exitThreshold || !strings.Contains(r.stderr, "limited to other site labels") {
-		t.Errorf("with another label: %+v", r)
+	for _, label := range []string{"--label=acme", "--label=some-repository", "--no-color"} {
+		if r := runCmd(append(args, label)...); r.code != exitPartial || !strings.Contains(r.stderr, "none open at or above high; 3 accepted and not counted") {
+			t.Errorf("%s: %+v", label, r)
+		}
 	}
 }
 
@@ -347,7 +346,7 @@ func TestExpiredNamedOnce(t *testing.T) {
 	scanSupported(t)
 	file := acceptedFile(t, entry("00000000-0000-4000-8000-000000000010", "plugin", "agency-tools", "2026-12-14", ""))
 	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file, "--format=json")
-	want := "an acceptance has expired, so its 2 findings count again: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (2026-12-14)\n"
+	want := "2 findings count again, as their acceptance has expired: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (2026-12-14)\n"
 	if r.code != exitPartial || !strings.Contains(r.stderr, want) {
 		t.Errorf("%+v", r)
 	}
@@ -368,6 +367,181 @@ func TestFailOnText(t *testing.T) {
 	} {
 		if got := failOnText("high", c.open, c.accepted, "finding", "findings"); got != c.want {
 			t.Errorf("%d, %d: %q, want %q", c.open, c.accepted, got, c.want)
+		}
+	}
+}
+
+// copySites copies the standard fixture to each directory below a new one
+// and returns the paths.
+func copySites(t *testing.T, names ...string) []string {
+	t.Helper()
+	base := t.TempDir()
+	var out []string
+	for _, n := range names {
+		d := filepath.Join(base, n)
+		if err := os.CopyFS(d, os.DirFS(sites+"/standard")); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func writeFile(t *testing.T, name, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestAcceptedCoversSeveral: one entry covers a plugin folder and a must-use
+// plugin with the same slug, and says so.
+func TestAcceptedCoversSeveral(t *testing.T) {
+	scanSupported(t)
+	site := copySites(t, "acme")[0]
+	for _, p := range []string{"plugins/dup/dup.php", "mu-plugins/dup/dup.php"} {
+		p = filepath.Join(site, "wp-content", p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("<?php\n/*\nPlugin Name: Dup\nVersion: 1.0\n*/\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ds := writeFile(t, "ds.json", `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[`+
+		`{"id":"dup-1","type":"plugin","slug":"dup","title":"t","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"9","to_inclusive":true}],"fixed_versions":[],"reference":""}]}`)
+	file := "--accepted=" + acceptedFile(t, entry("dup-1", "plugin", "dup", "2027-01-01", ""))
+	want := "accepted file: entry 1 (plugin dup, dup-1) covers 2 installed components: dup/dup.php 1.0, dup/dup.php 1.0 (must-use)"
+	for _, format := range []string{"text", "json"} {
+		if r := runCmd("scan", site, "--advisories="+ds, file, "--format="+format); !strings.Contains(r.stderr, want) {
+			t.Errorf("%s: %q", format, r.stderr)
+		}
+	}
+	if r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--advisories="+ds, file, site); !strings.Contains(r.stderr, "acme: "+want) {
+		t.Errorf("scan-all: %q", r.stderr)
+	}
+	// Two findings of one component are two entries, not one wide one.
+	if r := runCmd("scan", site, "--advisories="+manyFindings(t, 2), "--accepted="+acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", ""), entry("id-01", "core", "wordpress", "2027-01-01", ""))); strings.Contains(r.stderr, "covers") {
+		t.Errorf("%q", r.stderr)
+	}
+}
+
+// TestValidateAcceptedFile: validate recognises the file and counts its
+// entries; a file scan would refuse is an error with the same message.
+func TestValidateAcceptedFile(t *testing.T) {
+	e := func(id, expires string) string { return entry(id, "plugin", "x", expires, "") }
+	file := acceptedFile(t, e("a", "2026-12-14"), e("b", "2026-12-15"), e("c", "2027-01-14"), e("d", "2027-01-15"), e("f", "2027-12-15"))
+	r := runCmd("validate", file)
+	if r.code != exitOK || r.stdout != "accepted.json: valid accepted vulnerabilities file (5 entries: 4 current, 2 of them expiring within 30 days; 1 expired)\n" || r.stderr != "" {
+		t.Errorf("%+v", r)
+	}
+	if r := runCmd("validate", acceptedFile(t)); r.code != exitOK || !strings.Contains(r.stdout, "(no entries)") {
+		t.Errorf("empty: %+v", r)
+	}
+	if r := runCmd("validate", acceptedFile(t, e("f", "2027-12-15"))); !strings.Contains(r.stdout, "(1 entry: 1 current)") {
+		t.Errorf("one: %+v", r)
+	}
+	for name, c := range map[string]struct{ text, want string }{
+		"no reason":    {`{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"a","component_type":"plugin","slug":"x","expires":"2027-01-01"}]}`, "entry 1: reason: missing required field"},
+		"broken JSON":  {"{\"format\":\"fleetrune-accepted\",\n\"version\":\"1.0\",}", "not valid JSON (line 2)"},
+		"newer format": {`{"format":"fleetrune-accepted","version":"2.0","accepted":[]}`, "version must be"},
+	} {
+		if r := runCmd("validate", writeFile(t, "a.json", c.text)); r.code != exitFatal || r.stdout != "" || !strings.Contains(r.stderr, "a.json: invalid: ") || !strings.Contains(r.stderr, c.want) {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	// Only a "format" at the top of the document makes it an accepted file.
+	if r := runCmd("validate", writeFile(t, "a.json", `{"x":{"format":"fleetrune-accepted"}}`)); r.code != exitFatal || !strings.Contains(r.stderr, "not a valid FleetRune inventory") {
+		t.Errorf("another file: %+v", r)
+	}
+	// Both kinds in one directory.
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(fleetDir)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(file)
+	if err := os.WriteFile(filepath.Join(dir, "accepted.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCmd("validate", dir); r.code != exitOK || !strings.Contains(r.stdout, "valid accepted vulnerabilities file") || !strings.Contains(r.stdout, "valid FleetRune inventory") {
+		t.Errorf("directory: %+v", r)
+	}
+}
+
+// TestAcceptedFleetRechecksExpiry: summary and find, like findings, let an
+// acceptance lapse by today's date.
+func TestAcceptedFleetRechecksExpiry(t *testing.T) {
+	scanSupported(t)
+	r := runCmd("scan", sites+"/standard", "--label=acme", "--advisories="+manyFindings(t, 1), "--format=json",
+		"--accepted="+acceptedFile(t, entry("id-00", "core", "wordpress", "2026-12-20", "")))
+	inv := writeFile(t, "acme.json", r.stdout)
+	for _, c := range []struct {
+		args          []string
+		before, after string
+	}{
+		{[]string{"fleet", "summary", inv, "--format=json"}, `"expired_acceptances": 0`, `"expired_acceptances": 1`},
+		{[]string{"fleet", "find", "wordpress", inv, "--type=core"}, "0, 1 accepted", "1 (medium)"},
+	} {
+		if r := runAt(at("2026-12-20", "23:59:59"), nil, false, c.args...); !strings.Contains(r.stdout, c.before) || strings.Contains(r.stdout, c.after) {
+			t.Errorf("%q on the last day: %s", c.args, r.stdout)
+		}
+		if r := runAt(at("2026-12-21", "00:00:00"), nil, false, c.args...); !strings.Contains(r.stdout, c.after) || strings.Contains(r.stdout, c.before) {
+			t.Errorf("%q after it: %s", c.args, r.stdout)
+		}
+	}
+}
+
+// TestAcceptedLabelIsExact: neither letter case nor spaces are forgiven.
+func TestAcceptedLabelIsExact(t *testing.T) {
+	scanSupported(t)
+	ds := "--advisories=" + manyFindings(t, 1)
+	for label, code := range map[string]int{"Acme Ltd": exitOK, "acme ltd": exitThreshold, "ACME LTD": exitThreshold, " Acme Ltd": exitThreshold,
+		"Acme Ltd ": exitThreshold, "Acme  Ltd": exitThreshold, "AcmeLtd": exitThreshold} {
+		file := "--accepted=" + acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", `,"labels":["`+label+`"]`))
+		if r := runCmd("scan", sites+"/standard", ds, file, "--label=Acme Ltd", "--fail-on=medium"); r.code != code {
+			t.Errorf("entry for %q: exit %d, want %d: %s", label, r.code, code, r.stderr)
+		}
+	}
+}
+
+// TestAcceptedUnusedOnPartialScan: an entry that matched nothing on a partial
+// scan may still be needed.
+func TestAcceptedUnusedOnPartialScan(t *testing.T) {
+	scanSupported(t)
+	file := "--accepted=" + acceptedFile(t, entry("gone", "plugin", "x", "2027-01-01", ""))
+	const caution = "Something could not be checked, so do not remove an entry for that reason alone"
+	for _, args := range [][]string{{"scan", sites + "/standard"}, {"scan-all", "--out=" + filepath.Join(t.TempDir(), "o"), sites + "/standard"}} {
+		if r := runCmd(append(args, "--advisories="+sample, file)...); r.code != exitPartial || !strings.Contains(r.stderr, caution) {
+			t.Errorf("%s, partial: %+v", args[0], r)
+		}
+	}
+	if r := runCmd("scan", sites+"/standard", "--advisories="+manyFindings(t, 1), file); r.code != exitOK || !strings.Contains(r.stderr, "matched nothing") || strings.Contains(r.stderr, caution) {
+		t.Errorf("complete: %+v", r)
+	}
+}
+
+// TestAcceptedInsideAnySite: the file is checked against every site, not only
+// the first, before anything is scanned or written.
+func TestAcceptedInsideAnySite(t *testing.T) {
+	scanSupported(t)
+	dirs := copySites(t, "one", "two", "three")
+	for i, d := range dirs {
+		in := filepath.Join(d, "a.json")
+		b, _ := os.ReadFile(acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", "")))
+		if err := os.WriteFile(in, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(t.TempDir(), "out")
+		for _, dry := range []string{"--offline", "--dry-run"} {
+			r := runCmd("scan-all", "--out="+out, "--advisories="+manyFindings(t, 1), "--accepted="+in, dry, dirs[0], dirs[1], dirs[2])
+			if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, filepath.Base(d)+": the accepted file is inside this site directory") {
+				t.Errorf("site %d, %s: %+v", i+1, dry, r)
+			}
+			if _, err := os.Stat(out); err == nil {
+				t.Errorf("site %d: the output directory was created", i+1)
+			}
 		}
 	}
 }
