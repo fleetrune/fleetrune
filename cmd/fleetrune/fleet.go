@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -202,11 +203,39 @@ func cmdFleet(args []string, e env) int {
 		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
+		if warnNotChecked(e, sites, *failOn) {
+			code = exitPartial
+		}
 		if n > 0 {
 			code = exitThreshold
 		}
 	}
 	return code
+}
+
+// warnNotChecked names the sites that --fail-on cannot answer for: those
+// without an advisory result, and those whose scan was partial, for which scan
+// exits 1 too. It reports whether there is one.
+func warnNotChecked(e env, sites []fleet.Site, failOn string) bool {
+	var not, partly []string
+	for _, s := range sites {
+		failed := slices.ContainsFunc(s.Inv.Checks, func(c model.Check) bool {
+			return c.ID == model.CheckAdvisories && c.Status == model.CheckFailed
+		})
+		switch {
+		case s.Inv.Findings == nil || failed:
+			not = append(not, siteSubject(s.Name, ""))
+		case s.Inv.Status == model.StatusPartial:
+			partly = append(partly, siteSubject(s.Name, ""))
+		}
+	}
+	if len(not) > 0 {
+		warn(e, "", "--fail-on="+failOn+": not checked for vulnerabilities: "+firstFew(not)+". Scan with --advisories=FILE")
+	}
+	if len(partly) > 0 {
+		warn(e, "", "--fail-on="+failOn+": only partly checked: "+firstFew(partly))
+	}
+	return len(not)+len(partly) > 0
 }
 
 // attributionOf returns a view's attribution texts.

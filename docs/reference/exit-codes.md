@@ -47,7 +47,9 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr).
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
+     a site has no advisory result, or its scan was partial. Nothing at or above
+     the severity was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  fleet findings --fail-on hit (wins over 1).
@@ -89,6 +91,12 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.
+
+`fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
+Code 1 means that some site was scanned without `--advisories`, its advisory check
+failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
+same site. A line on stderr names the sites. Data that was stale at scan time does not
+change the code, as in `scan`. Without `--fail-on` none of this changes the code.
 
 ## fleetrune validate, schema, help, version
 

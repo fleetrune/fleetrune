@@ -208,7 +208,10 @@ Commands:
                --fail-on=low|medium|high|critical       exit code 5 when hit;
                                       counts every open finding, also those that
                                       --min-severity leaves out of the list
-                                      (informational notices never count)
+                                      (informational notices never count).
+                                      Exit code 1 when a site has no advisory
+                                      result or its scan was partial; stderr
+                                      names the sites
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
 Common flags: --format=text|markdown|csv|json  --no-color
@@ -473,7 +476,9 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr).
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
+     a site has no advisory result, or its scan was partial. Nothing at or above
+     the severity was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  fleet findings --fail-on hit (wins over 1).

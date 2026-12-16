@@ -666,3 +666,83 @@ func TestFleetFailOnCountsHiddenFindings(t *testing.T) {
 		}
 	}
 }
+
+// TestFleetFailOnNeedsAnAnswer: with --fail-on, a site without an advisory
+// result, or with a partial scan, is never a pass. Code 1, as for scan.
+func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	save := func(name, site string, args ...string) string {
+		r := runCmd(append([]string{"scan", sites + "/" + site, "--format=json", "--label=" + name}, args...)...)
+		p := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(p, []byte(r.stdout), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	none, medium := "--advisories="+manyFindings(t, 0), "--advisories="+manyFindings(t, 1)
+	checked := save("checked", "bedrock", none)
+	stale := save("stale", "bedrock", none, "--max-advisory-age=1h")
+	found := save("found", "bedrock", medium)
+	unchecked := save("unchecked", "bedrock")
+	partial := save("partial", "hostile", none)
+	b, err := os.ReadFile(unchecked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(b), `"status": "complete"`, `"status": "partial"`, 1)
+	i := strings.Index(s, `"id": "advisories"`)
+	s = s[:i] + strings.NewReplacer(`"skipped",`, `"failed",`, "no_dataset", "limit_reached").Replace(s[i:])
+	failedCheck := filepath.Join(dir, "failed.json")
+	if err := os.WriteFile(failedCheck, []byte(strings.Replace(s, `"unchecked"`, `"failed"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const no = "fleetrune: warning: --fail-on=high: not checked for vulnerabilities: "
+	const part = "fleetrune: warning: --fail-on=high: only partly checked: "
+	for _, tc := range []struct {
+		name  string
+		files []string
+		code  int
+		want  string // all of stderr
+	}{
+		{"all checked", []string{checked}, exitOK, ""},
+		{"findings below the threshold", []string{checked, found}, exitOK, ""},
+		{"stale data, as for scan", []string{stale}, exitOK, ""},
+		{"no advisory data", []string{checked, unchecked}, exitPartial, no + "unchecked. Scan with --advisories=FILE\n"},
+		{"failed check", []string{failedCheck, checked}, exitPartial, no + "failed. Scan with --advisories=FILE\n"},
+		{"partial scan", []string{partial, checked}, exitPartial, part + "partial\n"},
+		{"all of them", []string{unchecked, partial, failedCheck}, exitPartial, no + "unchecked, failed. Scan with --advisories=FILE\n" + part + "partial\n"},
+	} {
+		for _, format := range []string{"text", "csv", "json"} {
+			r := runCmd(append([]string{"fleet", "findings", "--fail-on=high", "--format=" + format}, tc.files...)...)
+			stderr := r.stderr
+			if i := strings.Index(stderr, "fleetrune: note: attribution"); i == 0 { // csv
+				stderr = stderr[strings.Index(stderr, "\n")+1:]
+			}
+			if r.code != tc.code || stderr != tc.want {
+				t.Errorf("%s, %s: exit %d, stderr %q; want %d, %q", tc.name, format, r.code, stderr, tc.code, tc.want)
+			}
+			// Without --fail-on nothing changes.
+			if r := runCmd(append([]string{"fleet", "findings", "--format=" + format}, tc.files...)...); r.code != exitOK || strings.Contains(r.stderr, "warning") {
+				t.Errorf("%s, %s, no --fail-on: exit %d, stderr %q", tc.name, format, r.code, r.stderr)
+			}
+		}
+	}
+	// A finding at the threshold wins, and the sites are still named.
+	if r := runCmd("fleet", "findings", "--fail-on=medium", unchecked, found); r.code != exitThreshold || !strings.Contains(r.stderr, "not checked for vulnerabilities: unchecked") {
+		t.Errorf("5 over 1: %+v", r)
+	}
+	// scan gives the same code for the same partial site.
+	if r := runCmd("scan", sites+"/hostile", none, "--fail-on=high"); r.code != exitPartial {
+		t.Errorf("scan of the partial site: exit %d", r.code)
+	}
+	// A long list is cut.
+	var many []string
+	for i := range 13 {
+		many = append(many, save(fmt.Sprintf("site%02d", i), "bedrock"))
+	}
+	if r := runCmd(append([]string{"fleet", "findings", "--fail-on=high"}, many...)...); r.code != exitPartial || !strings.Contains(r.stderr, "site09, 3 more. ") || strings.Contains(r.stderr, "site10") {
+		t.Errorf("long list: %+v", r.stderr)
+	}
+}

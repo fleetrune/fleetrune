@@ -83,8 +83,11 @@ func TestFleetWorkflow(t *testing.T) {
 	if r := fleetrune(t, "fleet", "findings", inv, "--fail-on=critical"); r.code != 5 {
 		t.Errorf("fleet findings --fail-on=critical: exit %d", r.code)
 	}
-	if r := fleetrune(t, "fleet", "findings", filepath.Join(inv, "subdir.json"), "--fail-on=low"); r.code != 0 {
-		t.Errorf("site without a dataset and --fail-on: exit %d", r.code)
+	if r := fleetrune(t, "fleet", "findings", filepath.Join(inv, "subdir.json"), "--fail-on=low"); r.code != 1 || !strings.Contains(r.stderr, "not checked for vulnerabilities: Subdir Site.") {
+		t.Errorf("site without a dataset and --fail-on: exit %d, stderr %q", r.code, r.stderr)
+	}
+	if r := fleetrune(t, "fleet", "findings", filepath.Join(inv, "subdir.json")); r.code != 0 || r.stderr != "" {
+		t.Errorf("site without a dataset, no --fail-on: exit %d, stderr %q", r.code, r.stderr)
 	}
 
 	// Directory expansion: direct *.json children only; others ignored;

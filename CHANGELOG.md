@@ -76,6 +76,12 @@ contain it. `scan-all` names some sites differently: see Changed.
   findings were open. `--fail-on` now counts every finding. All earlier versions are
   affected. If you use both flags in a script, run the check again. `scan` and
   `scan-all` were not affected.
+- **A site that was never checked could pass too.** `fleet findings --fail-on` ended
+  with exit code 0 for an inventory scanned without `--advisories`, and for a partial
+  scan. It now ends with 1 in both cases, as `scan` does for a partial scan, and names
+  the sites on stderr. Findings at the threshold still give 5, and without `--fail-on`
+  nothing changes. All earlier versions are affected. A script that treats every code
+  except 0 as a failure can now fail on a partial scan.
 
 ## [0.1.2] - 2026-12-16
 
