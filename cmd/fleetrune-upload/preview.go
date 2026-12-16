@@ -1,0 +1,208 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/upload"
+)
+
+// plural returns "1 report", "2 reports".
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return report.FormatInt(n) + " " + one + "s"
+}
+
+// preview shows what --send would send, and where. It has no network code
+// path: no client is made here.
+func preview(e env, req request, items []*item) int {
+	var b strings.Builder
+	b.WriteString("Preview. Nothing has been sent.\n\n")
+	if req.dest != nil {
+		fmt.Fprintf(&b, "Address: %s\n", req.dest)
+	} else {
+		b.WriteString("Address: no address given (--url=URL)\n")
+	}
+	ready, skipped := 0, 0
+	for _, it := range items {
+		to := "no site id"
+		if it.siteID != "" {
+			to = "site " + it.siteID
+		}
+		if it.skip {
+			skipped++
+			fmt.Fprintf(&b, "\n%s: skip, stays here\n", it.name)
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s -> %s\n", it.name, to)
+		if it.problem != "" {
+			fmt.Fprintf(&b, "  WOULD NOT BE SENT: %s\n", it.problem)
+			if it.hint != "" {
+				fmt.Fprintf(&b, "    %s\n", it.hint)
+			}
+		} else {
+			ready++
+		}
+		if it.inv != nil {
+			describe(&b, it)
+		}
+	}
+	fmt.Fprintf(&b, `
+Every report holds the names and versions of the plugins and themes, their
+version requirements, how each check went and, after a vulnerability check, the
+findings with the titles and links of the advisory source. It holds no file
+contents, server paths or passwords. --print-body shows one report exactly as
+it would be sent.
+The service also sees this computer's IP address and which token was used.
+
+%s ready to be sent`, plural(ready, "report"))
+	if skipped > 0 {
+		fmt.Fprintf(&b, ", %d skipped", skipped)
+	}
+	n := len(items) - ready - skipped
+	if n > 0 {
+		fmt.Fprintf(&b, ", %d not ready", n)
+	}
+	b.WriteString(".\n")
+	switch {
+	case req.isDir && !req.hasSites:
+		b.WriteString("Next: make a sites file with --sites-template and give it with --sites=FILE.\n")
+	case !req.isDir && !req.hasSites && req.site == "":
+		b.WriteString("Next: give the site this report belongs to with --site=ID.\n")
+	case req.dest == nil:
+		b.WriteString("Next: give the address of the service with --url=URL.\n")
+	case ready > 0:
+		b.WriteString("To send, run the same command with --send.\n")
+	}
+	if rc := e.write(b.String()); rc != exitOK {
+		return rc
+	}
+	if n > 0 || req.dest == nil {
+		return exitNotSent
+	}
+	return exitOK
+}
+
+// describe says in plain words what is in a report.
+func describe(b *strings.Builder, it *item) {
+	inv := it.inv
+	line := func(format string, args ...any) { fmt.Fprintf(b, "  "+format+"\n", args...) }
+	switch {
+	case inv.Label != nil:
+		line("label: %s", report.Sanitize(*inv.Label))
+	case it.label != "":
+		line("label: removed")
+	default:
+		line("label: none")
+	}
+	line("scanned %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+	wp := "version unknown"
+	if inv.WordPress.Version != nil {
+		wp = *inv.WordPress.Version
+	}
+	count := func(n int, missing bool, one string) string {
+		if missing {
+			return one + "s not available"
+		}
+		return plural(n, one)
+	}
+	line("WordPress %s (%s layout), %s, %s", report.Sanitize(wp), inv.WordPress.Layout,
+		count(len(inv.Plugins), inv.Plugins == nil, "plugin"), count(len(inv.Themes), inv.Themes == nil, "theme"))
+	// The names most likely to say something about a client.
+	var own []string
+	for _, p := range inv.Plugins {
+		if p.OriginHint == model.OriginCustomUpdateSource {
+			own = append(own, p.Slug)
+		}
+	}
+	if n := len(own); n > 0 {
+		const show = 10
+		if n > show {
+			own = append(own[:show], fmt.Sprintf("and %d more", n-show))
+		}
+		line("plugins with an update source of their own: %s", strings.Join(own, ", "))
+	}
+	switch {
+	case inv.Composer != nil:
+		line("%s", plural(len(inv.Composer), "Composer package"))
+	case it.hadList:
+		line("Composer packages: removed; the report does not claim to have checked them")
+	default:
+		line("Composer packages: none")
+	}
+	if inv.Advisories == nil {
+		line("not checked for vulnerabilities")
+	} else {
+		line("%s from the advisory source %s", plural(len(inv.Findings), "finding"), report.Sanitize(inv.Advisories.Source))
+	}
+	line("%s bytes", report.FormatInt(it.size))
+	if it.note != "" {
+		line("note: %s", it.note)
+	}
+}
+
+// printBody writes the bytes that would be sent, and nothing else.
+func printBody(e env, req request) int {
+	l, err := load(req.path, req.remove)
+	if err != nil {
+		return fail(e, exitNotSent, displayName(req.path)+": "+loadError(err))
+	}
+	if e.stdoutTTY && hasInvisible(l.body) {
+		return fail(e, exitUsage, "the report holds control or invisible characters that could change this terminal",
+			"Write it to a file instead: add > body.json")
+	}
+	return e.write(string(l.body))
+}
+
+// hasInvisible finds control and format characters that JSON allows
+// unescaped. Reports written by fleetrune have them escaped.
+func hasInvisible(b []byte) bool {
+	return bytes.ContainsFunc(b, func(r rune) bool {
+		return r == utf8.RuneError || r >= 0x7f && r <= 0x9f || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029
+	})
+}
+
+// sitesTemplate prints a sites file for the reports of a directory, without
+// the site ids: the tool does not know them and does not guess.
+func sitesTemplate(e env, req request) int {
+	names, err := listReports(req.path)
+	if err != nil {
+		return fail(e, exitUsage, err.Error())
+	}
+	var b strings.Builder
+	b.WriteString("# Which report belongs to which site in FleetRune Cloud.\n" +
+		"# Replace SITE-ID with the id of the site, or with skip and nothing after it\n" +
+		"# for a report that must stay here. Columns are separated by tabs.\n")
+	code := exitOK
+	n := 0
+	for _, name := range names {
+		l, err := load(req.path+"/"+name, upload.Removal{})
+		if err == nil && !upload.UsableName(name) {
+			code = fail(e, exitNotSent, displayName(name)+": a file with this name cannot be in a sites file; rename it")
+			continue
+		} else if err != nil {
+			code = fail(e, exitNotSent, displayName(name)+": "+loadError(err))
+			continue
+		}
+		n++
+		b.WriteString(name + "\tSITE-ID")
+		if l.label != "" {
+			b.WriteString("\t" + l.label)
+		}
+		b.WriteString("\n")
+	}
+	if n == 0 {
+		return fail(e, exitUsage, "there are no usable reports (*.json) in the directory")
+	}
+	if rc := e.write(b.String()); rc != exitOK {
+		return rc
+	}
+	return code
+}

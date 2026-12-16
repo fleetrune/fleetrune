@@ -1,0 +1,549 @@
+//go:build unix
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+)
+
+const (
+	idA      = "01jfz3k8r2x9q4m7v6c5b1n0ta"
+	idB      = "01jfz3k8r2x9q4m7v6c5b1n0tb"
+	idC      = "01jfz3k8r2x9q4m7v6c5b1n0tc"
+	storedID = "01jfz3k8r2x9q4m7v6c5b1n0tz"
+)
+
+// testToken has the right shape and is not a credential of anything.
+var testToken = "frc_" + "MADEUP00" + "_" + strings.Repeat("NotARealTokenAtAll00", 2)
+
+// inventory writes a synthetic report; label "" leaves it out.
+func inventory(t *testing.T, path, label string, composer int) {
+	t.Helper()
+	s := model.Str
+	none := []model.SkippedCount{}
+	inv := &model.Inventory{
+		SchemaVersion: "1.0", ScannerVersion: "0.1.2", CollectedAt: "2026-12-15T09:00:00Z", Status: model.StatusComplete,
+		WordPress: model.WordPress{Layout: model.LayoutStandard, Version: s("6.7.1")},
+		Plugins: []model.Plugin{
+			{Slug: "akismet", EntryID: "akismet/akismet.php", Kind: model.PluginStandard, Version: s("5.3"), OriginHint: model.OriginUnknown},
+			{Slug: "example-booking", EntryID: "example-booking/booking.php", Kind: model.PluginStandard, Version: s("1.0"), OriginHint: model.OriginCustomUpdateSource},
+		},
+		Themes: []model.Theme{},
+		Checks: []model.Check{{ID: "core", Status: "ok", Skipped: none}, {ID: "plugins", Status: "ok", Skipped: none}, {ID: "themes", Status: "ok", Skipped: none},
+			{ID: "composer", Status: "skipped", Reason: s("not_enabled"), Skipped: none}, {ID: "advisories", Status: "skipped", Reason: s("no_dataset"), Skipped: none}},
+	}
+	if label != "" {
+		inv.Label = &label
+	}
+	if composer > 0 {
+		inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: none}
+		for i := range composer {
+			inv.Composer = append(inv.Composer, model.ComposerPackage{Name: fmt.Sprintf("example/private-lib-%05d", i), Version: "1.2.3", Group: model.ComposerRuntime})
+		}
+	}
+	var b bytes.Buffer
+	if err := report.Render(&b, inv, report.FormatJSON, report.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, b.String())
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// service is a fake FleetRune Cloud: it stores by site and answers like the
+// real one, unless answer takes over.
+type service struct {
+	*httptest.Server
+	mu     sync.Mutex
+	got    map[string][]string // site id -> bodies, every request
+	stored map[string]string
+	answer func(site string, n int, w http.ResponseWriter, r *http.Request) bool
+}
+
+func newService(t *testing.T) *service {
+	s := &service{got: map[string][]string{}, stored: map[string]string{}}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		site := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/sites/"), "/inventories")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.got[site] = append(s.got[site], string(b))
+		if s.answer != nil && s.answer(site, len(s.got[site]), w, r) {
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+testToken {
+			w.WriteHeader(401)
+			return
+		}
+		status := 201
+		if s.stored[site] == string(b) {
+			status = 200
+		}
+		s.stored[site] = string(b)
+		w.WriteHeader(status)
+		fmt.Fprintf(w, `{"id":%q,"received_at":"2026-12-15T09:00:05Z"}`, storedID)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *service) requests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, b := range s.got {
+		n += len(b)
+	}
+	return n
+}
+
+type out struct {
+	code           int
+	stdout, stderr string
+}
+
+func (o out) String() string {
+	return fmt.Sprintf("exit %d\n--- stdout\n%s--- stderr\n%s", o.code, o.stdout, o.stderr)
+}
+
+// exec runs the program with a token in the environment and without waiting
+// between attempts. The token must never be in the output.
+func exec(t *testing.T, args ...string) out {
+	t.Helper()
+	return execEnv(t, context.Background(), map[string]string{tokenEnv: testToken}, args...)
+}
+
+func execEnv(t *testing.T, ctx context.Context, vars map[string]string, args ...string) out {
+	t.Helper()
+	var so, se bytes.Buffer
+	code := run(args, env{stdout: &so, stderr: &se, getenv: func(k string) string { return vars[k] }, ctx: ctx,
+		sleep: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
+	o := out{code, so.String(), se.String()}
+	if strings.Contains(o.stdout+o.stderr, "MADEUP00") || strings.Contains(o.stdout+o.stderr, testToken[14:]) {
+		t.Errorf("the token is in the output: %s", o)
+	}
+	return o
+}
+
+func want(t *testing.T, o out, code int, parts ...string) {
+	t.Helper()
+	if o.code != code {
+		t.Errorf("exit %d, want %d: %s", o.code, code, o)
+	}
+	for _, p := range parts {
+		if !strings.Contains(o.stdout+o.stderr, p) {
+			t.Errorf("output lacks %q: %s", p, o)
+		}
+	}
+}
+
+// fleet makes a directory with three reports and a sites file.
+func fleet(t *testing.T) (dir, sites string) {
+	t.Helper()
+	dir = t.TempDir()
+	inventory(t, filepath.Join(dir, "acme.json"), "Acme", 0)
+	inventory(t, filepath.Join(dir, "blog.json"), "Blog", 0)
+	inventory(t, filepath.Join(dir, "clinic.json"), "Clinic", 0)
+	sites = filepath.Join(t.TempDir(), "sites.txt")
+	write(t, sites, "acme.json\t"+idA+"\tAcme\nblog.json\t"+idB+"\tBlog\nclinic.json\t"+idC+"\tClinic\n")
+	return dir, sites
+}
+
+// ------------------------------------------------------------- the preview
+
+func TestPreviewIsTheDefaultAndSendsNothing(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	inventory(t, filepath.Join(dir, "acme.json"), "Acme", 2)
+	o := execEnv(t, context.Background(), nil, dir, "--url="+s.URL, "--sites="+sites, "--include-composer") // no token needed
+	want(t, o, 0, "Nothing has been sent", s.URL, "acme.json", idA, "label: Acme", "WordPress 6.7.1", "2 plugins", "example-booking", "2 Composer packages",
+		"not checked for vulnerabilities", "2026-12-15 09:00 UTC", "--send")
+	if s.requests() != 0 {
+		t.Error("the preview sent something")
+	}
+	// The environment cannot turn sending on.
+	vars := map[string]string{tokenEnv: testToken, "FLEETRUNE_UPLOAD_SEND": "1", "FLEETRUNE_SEND": "1", "CI": "true"}
+	execEnv(t, context.Background(), vars, dir, "--url="+s.URL, "--sites="+sites, "--include-composer")
+	if s.requests() != 0 {
+		t.Error("an environment variable turned sending on")
+	}
+}
+
+func TestPreviewWithoutAddressOrSites(t *testing.T) {
+	dir, _ := fleet(t)
+	want(t, exec(t, dir), 1, "no address given", "no site id", "--sites-template")
+	want(t, exec(t, filepath.Join(dir, "acme.json")), 1, "no site id", "--site=")
+}
+
+func TestPrintBodyIsWhatIsSent(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	inventory(t, f, "Acme", 2)
+	for _, flags := range [][]string{{"--include-composer"}, {"--remove-composer", "--remove-label"}} {
+		body := exec(t, append([]string{f, "--print-body"}, flags...)...)
+		want(t, body, 0)
+		want(t, exec(t, append([]string{f, "--url=" + s.URL, "--site=" + idA, "--send"}, flags...)...), 0, "stored")
+		if s.stored[idA] != body.stdout {
+			t.Errorf("%v: sent something else than --print-body shows", flags)
+		}
+	}
+	if strings.Contains(s.stored[idA], "Acme") || strings.Contains(s.stored[idA], "private-lib") {
+		t.Error("removed details were sent")
+	}
+	original, _ := os.ReadFile(f)
+	if s.got[idA][0] != string(original) {
+		t.Error("without removals, the file was not sent as it is")
+	}
+}
+
+// A hand-edited report can hold raw control characters; a terminal must not
+// get them.
+func TestPrintBodyToTerminal(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	inventory(t, f, "Acme", 0)
+	b, _ := os.ReadFile(f)
+	inv, _ := report.Decode(bytes.NewReader(b))
+	ds := &model.AdvisoryMeta{Source: "x", FetchedAt: "2026-12-15T06:00:00Z", Attribution: "a‮b", Undetermined: []model.ComponentRef{}}
+	inv.Advisories, inv.Findings, inv.Checks[4] = ds, []model.Finding{}, model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
+	raw, _ := json.Marshal(inv) // unlike FleetRune, leaves U+202E as it is
+	write(t, f, string(raw))
+	var so, se bytes.Buffer
+	e := env{stdout: &so, stderr: &se, getenv: func(string) string { return "" }, ctx: context.Background(), stdoutTTY: true}
+	if code := run([]string{f, "--print-body"}, e); code != exitUsage || so.Len() != 0 {
+		t.Errorf("exit %d, %d bytes on the terminal", code, so.Len())
+	}
+	e.stdoutTTY = false
+	if code := run([]string{f, "--print-body"}, e); code != 0 || !bytes.Equal(so.Bytes(), raw) {
+		t.Errorf("exit %d into a file", code)
+	}
+}
+
+func TestSitesTemplate(t *testing.T) {
+	dir, _ := fleet(t)
+	o := exec(t, dir, "--sites-template")
+	want(t, o, 0, "acme.json\tSITE-ID\tAcme\n")
+	// Unfinished, it is refused; finished, it works.
+	f := filepath.Join(t.TempDir(), "sites.txt")
+	write(t, f, o.stdout)
+	want(t, exec(t, dir, "--sites="+f), 2, "line ")
+	done := o.stdout
+	for _, id := range []string{idA, idB, idC} {
+		done = strings.Replace(done, "\tSITE-ID\t", "\t"+id+"\t", 1)
+	}
+	write(t, f, done)
+	want(t, exec(t, dir, "--sites="+f, "--url=https://cloud.example.com"), 0)
+}
+
+// ------------------------------------------------------------- the mapping
+
+func TestMappingIsNeverGuessed(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	inventory(t, filepath.Join(dir, "new.json"), "New site", 0) // not in the file
+	os.Remove(filepath.Join(dir, "blog.json"))                  // in the file, not scanned
+	inventory(t, filepath.Join(dir, "clinic.json"), "Acme 2", 0)
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 1, "new.json", "not in the sites file", "blog.json", "not in the directory", "clinic.json", "another label", "1 stored", "3 not sent")
+	if s.requests() != 1 || len(s.got[idA]) != 1 {
+		t.Errorf("sent %v", s.got)
+	}
+	// "skip" is the way to say that a report stays here.
+	write(t, sites, "acme.json "+idA+"\nnew.json skip\nclinic.json skip\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 0, "1 already there", "2 skipped")
+}
+
+// scan-all numbers the files of sites with the same label (shop.json,
+// shop-2.json), so after a site is removed a name can mean another site.
+func TestSameLabelTwice(t *testing.T) {
+	s := newService(t)
+	dir, sites := t.TempDir(), filepath.Join(t.TempDir(), "sites.txt")
+	inventory(t, filepath.Join(dir, "shop.json"), "shop", 0)
+	inventory(t, filepath.Join(dir, "shop-2.json"), "shop", 0)
+	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\t"+idB+"\tshop\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "same label")
+	if s.requests() != 0 {
+		t.Error("sent a report that may belong to another site")
+	}
+}
+
+func TestBadSitesFileSendsNothing(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	write(t, sites, "acme.json "+idA+"\nblog.json "+idA+"\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 2, "line 2", "same site id")
+	if s.requests() != 0 {
+		t.Error("sent something with a doubtful sites file")
+	}
+}
+
+// ------------------------------------------------- what is sent, unattended
+
+// Composer packages that turn up in a report after the decision to send are
+// not sent until somebody has decided about them.
+func TestComposerNeedsADecision(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	inventory(t, filepath.Join(dir, "blog.json"), "Blog", 3)
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites), 1, "--include-composer", "--remove-composer")
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 1, "blog.json", "2 stored", "1 not sent")
+	if len(s.got[idB]) != 0 {
+		t.Error("Composer packages were sent without a decision")
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send", "--remove-composer"), 0, "1 stored", "2 already there")
+}
+
+func TestInvalidReportsStayHere(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	write(t, filepath.Join(dir, "acme.json"), `{"password": "\u001b[2J"}`)
+	b, _ := os.ReadFile(filepath.Join(dir, "blog.json"))
+	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.1"`, 1))
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 1, "acme.json", "blog.json", "1 stored", "2 not sent")
+	if s.requests() != 1 || strings.Contains(o.stderr, "\x1b") {
+		t.Errorf("%d requests, stderr %q", s.requests(), o.stderr)
+	}
+}
+
+// The scanner writes at most 8 MiB, and the service takes as much.
+func TestSizeLimit(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "big.json")
+	inventory(t, f, "Big", 4900)
+	b, _ := os.ReadFile(f)
+	pad := strings.Repeat(" ", policy.MaxOutputBytes-len(b))
+	write(t, f, "{"+pad+string(b[1:]))
+	want(t, exec(t, f, "--url="+s.URL, "--site="+idA, "--send", "--include-composer"), 0, "1 stored")
+	write(t, f, "{ "+pad+string(b[1:]))
+	want(t, exec(t, f, "--url="+s.URL, "--site="+idA, "--send", "--include-composer"), 1, "8 MiB")
+	if s.requests() != 1 {
+		t.Error("sent a report over the limit")
+	}
+}
+
+// ------------------------------------------------------------ the service
+
+func TestOneFailureDoesNotHideTheOthers(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(site string, n int, w http.ResponseWriter, r *http.Request) bool {
+		switch site {
+		case idA:
+			w.WriteHeader(404)
+		case idB:
+			w.WriteHeader(422)
+			io.WriteString(w, `{"message":"x","errors":{"plugins[0].version":["Invalid version. \u001b]0;owned\u0007 `+testToken+`"]}}`)
+		default:
+			return false
+		}
+		return true
+	}
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 1, "acme.json", "no such site", "blog.json", "plugins[0].version: Invalid version.", "clinic.json", "1 stored", "2 not sent")
+	if strings.Contains(o.stdout+o.stderr, "\x1b") || strings.Contains(o.stdout+o.stderr, "\x07") {
+		t.Errorf("raw control characters: %q", o.stderr)
+	}
+}
+
+func TestRejectedTokenStopsTheRun(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(401); return true }
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 3, "did not accept the token", "3 not sent")
+	if s.requests() != 1 {
+		t.Errorf("%d requests with a rejected token", s.requests())
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(site string, n int, w http.ResponseWriter, _ *http.Request) bool {
+		if site == idB && n == 1 {
+			w.Header().Set("Retry-After", "30")
+			w.WriteHeader(429)
+			return true
+		}
+		return false
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 0, "3 stored")
+	// A wait that is too long ends the run instead of asking again for every site.
+	s2 := newService(t)
+	s2.answer = func(site string, n int, w http.ResponseWriter, _ *http.Request) bool {
+		if site == idA {
+			return false
+		}
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(429)
+		return true
+	}
+	want(t, exec(t, dir, "--url="+s2.URL, "--sites="+sites, "--send"), 4, "1 stored", "2 not sent", "1 hour")
+	if s2.requests() != 2 {
+		t.Errorf("%d requests", s2.requests())
+	}
+}
+
+func TestRedirectStopsTheRun(t *testing.T) {
+	other := newService(t)
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(_ string, _ int, w http.ResponseWriter, r *http.Request) bool {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+		return true
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "redirected", "3 not sent")
+	if s.requests() != 1 || other.requests() != 0 {
+		t.Errorf("%d requests, %d at the other address", s.requests(), other.requests())
+	}
+}
+
+func TestServerErrors(t *testing.T) {
+	// One site the service cannot cope with: the others are sent.
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(site string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		if site == idA {
+			w.WriteHeader(500)
+		}
+		return site == idA
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "2 stored", "1 not confirmed", "safe")
+	// No service at all: give up after a few reports.
+	inventory(t, filepath.Join(dir, "d.json"), "D", 0)
+	write(t, sites, "acme.json "+idA+"\nblog.json "+idB+"\nclinic.json "+idC+"\nd.json "+storedID+"\n")
+	s.Close()
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "could not be reached", "4 not sent")
+}
+
+// A run that is cut short can simply be repeated: what arrived is
+// recognised, the rest is sent.
+func TestInterruptedRunCanBeRepeated(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	s.answer = func(site string, n int, w http.ResponseWriter, r *http.Request) bool {
+		if site == idB && n == 1 {
+			s.stored[site] = s.got[site][0] // stored, but nobody hears about it
+			cancel()
+			<-r.Context().Done()
+			return true
+		}
+		return false
+	}
+	args := []string{dir, "--url=" + s.URL, "--sites=" + sites, "--send"}
+	o := execEnv(t, ctx, map[string]string{tokenEnv: testToken}, args...)
+	want(t, o, 4, "interrupted", "1 stored", "1 not confirmed", "1 not sent", "safe")
+	want(t, exec(t, args...), 0, "1 stored", "2 already there")
+}
+
+type brokenPipe struct{ n int }
+
+func (b *brokenPipe) Write(p []byte) (int, error) {
+	if b.n--; b.n < 0 {
+		return 0, errors.New("broken pipe")
+	}
+	return len(p), nil
+}
+
+func TestStdoutFailureStopsSending(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	var se bytes.Buffer
+	code := run([]string{dir, "--url=" + s.URL, "--sites=" + sites, "--send"}, env{stdout: &brokenPipe{0}, stderr: &se,
+		getenv: func(string) string { return testToken }, ctx: context.Background()})
+	if code != exitService || s.requests() != 0 || !strings.Contains(se.String(), "could not write") {
+		t.Errorf("exit %d, %d requests, %q", code, s.requests(), se.String())
+	}
+}
+
+// ------------------------------------------------------ token and arguments
+
+func TestToken(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	inventory(t, f, "Acme", 0)
+	send := []string{f, "--url=" + s.URL, "--site=" + idA, "--send"}
+	none, ctx := map[string]string{}, context.Background()
+	want(t, execEnv(t, ctx, none, send...), 3, tokenEnv, "--token-file")
+	want(t, execEnv(t, ctx, map[string]string{tokenEnv: "wrong-key"}, send...), 3, "does not hold")
+	tf := filepath.Join(t.TempDir(), "token")
+	write(t, tf, testToken+"\n")
+	want(t, exec(t, append(send, "--token-file="+tf)...), 2, "both")
+	if s.requests() != 0 {
+		t.Error("sent without a usable token")
+	}
+	want(t, execEnv(t, ctx, none, append(send, "--token-file="+tf)...), 0, "1 stored")
+	os.Chmod(tf, 0o644)
+	want(t, execEnv(t, ctx, none, append(send, "--token-file="+tf)...), 3, "chmod 600")
+}
+
+func TestUsageErrors(t *testing.T) {
+	dir, sites := fleet(t)
+	f := filepath.Join(dir, "acme.json")
+	u := "--url=https://cloud.example.com"
+	for name, args := range map[string][]string{
+		"token as a flag":       {f, "--token=" + testToken},
+		"token as an argument":  {testToken},
+		"token in the address":  {f, "--url=https://" + testToken + "@cloud.example.com"},
+		"unknown flag":          {f, "--sned"},
+		"nothing":               {"--send"},
+		"two reports":           {f, f},
+		"plain http":            {f, "--url=http://cloud.example.com", "--site=" + idA},
+		"send without address":  {f, "--site=" + idA, "--send"},
+		"send without site":     {f, u, "--send"},
+		"directory without map": {dir, u, "--send"},
+		"directory and --site":  {dir, u, "--site=" + idA},
+		"--site and --sites":    {f, u, "--site=" + idA, "--sites=" + sites},
+		"bad site id":           {f, u, "--site=../../x"},
+		"composer both ways":    {f, "--include-composer", "--remove-composer"},
+		"print and send":        {f, u, "--site=" + idA, "--send", "--print-body"},
+		"print a directory":     {dir, "--print-body"},
+		"template of a file":    {f, "--sites-template"},
+		"missing path":          {filepath.Join(dir, "none")},
+		"missing sites file":    {dir, "--sites=" + filepath.Join(dir, "none")},
+		"empty value":           {f, "--url="},
+		"swallowed flag":        {f, "--url", "--send"},
+	} {
+		o := exec(t, args...)
+		if o.code != exitUsage || o.stderr == "" || o.stdout != "" {
+			t.Errorf("%s: %s", name, o)
+		}
+		if strings.Contains(o.stderr, dir) {
+			t.Errorf("%s: names the full path: %s", name, o.stderr)
+		}
+	}
+}
+
+func TestHelpAndVersion(t *testing.T) {
+	want(t, exec(t, "--help"), 0, "Usage:", tokenEnv, "not publicly available")
+	want(t, exec(t, "--version"), 0, "fleetrune-upload ")
+	want(t, exec(t), 2, "Usage:")
+}
+
+// Removing plugins is not offered; asking for it explains why.
+func TestPluginsCannotBeRemoved(t *testing.T) {
+	want(t, exec(t, "x.json", "--remove-plugins"), 2, "cannot be left out")
+}
