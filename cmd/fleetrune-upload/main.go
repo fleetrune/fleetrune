@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"strings"
@@ -147,6 +148,9 @@ type hintError struct{ msg, hint string }
 func (e *hintError) Error() string { return e.msg }
 
 func run(args []string, e env) int {
+	// Go's HTTP code logs some of what a server sends. Everything this program
+	// prints goes through env.
+	log.SetOutput(io.Discard)
 	if len(args) == 0 {
 		fmt.Fprint(e.stderr, usage)
 		return fail(e, exitUsage, "a report or a directory of reports is required")

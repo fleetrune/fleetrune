@@ -3,13 +3,18 @@
 package upload
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -54,7 +59,7 @@ func TestSendRequestShape(t *testing.T) {
 			t.Errorf("%s %s %q", r.Method, r.URL, got)
 		}
 		want := map[string]string{"Authorization": "Bearer " + testToken, "Content-Type": "application/json", "Accept": "application/json",
-			"User-Agent": "fleetrune-upload/test", "Content-Length": fmt.Sprint(len(body))}
+			"User-Agent": "fleetrune-upload/test", "Connection": "close", "Content-Length": fmt.Sprint(len(body))}
 		for k, v := range r.Header {
 			if want[k] != strings.Join(v, ",") {
 				t.Errorf("header %s: %q", k, v)
@@ -73,34 +78,47 @@ func TestSendRequestShape(t *testing.T) {
 	}
 }
 
+const htmlPage = "<!DOCTYPE html><title>Please log in</title>"
+
+// What each answer means: what went wrong, whether the report may have been
+// stored, and whether it is worth another attempt.
 func TestSendAnswers(t *testing.T) {
 	for name, c := range map[string]struct {
 		status   int
 		body     string
 		header   string // Retry-After
 		kind     Kind   // "" = stored
+		maybe    bool
 		requests int32
 	}{
-		"stored":                   {201, stored, "", "", 1},
-		"already there":            {200, stored, "", "", 1},
-		"wrong token":              {401, `{"message":"Unauthenticated."}`, "", Unauthorized, 1},
-		"unknown site":             {404, `{"message":"Not found."}`, "", NotFound, 1},
-		"older than the last":      {409, `{"message":"x"}`, "", NotNewer, 1},
-		"too large":                {413, `x`, "", TooLarge, 1},
-		"invalid":                  {422, `{"message":"x","errors":{"plugins[3].version":["Invalid version."]}}`, "", Invalid, 1},
-		"forbidden":                {403, `<html>`, "", Unexpected, 1},
-		"teapot":                   {418, ``, "", Unexpected, 1},
-		"rate limited":             {429, `{}`, "7", RateLimited, MaxAttempts},
-		"rate limited, long":       {429, `{}`, "86400", RateLimited, 1},
-		"rate limited, no time":    {429, `{}`, "", RateLimited, MaxAttempts},
-		"server error":             {500, `oops`, "", ServerError, MaxAttempts},
-		"maintenance":              {503, `oops`, "3600", ServerError, 1},
-		"not implemented":          {501, `oops`, "", Unexpected, 1},
-		"201 from a portal":        {201, `<html>Please log in</html>`, "", BadReply, 1},
-		"200 without an id":        {200, `{"message":"ok"}`, "", BadReply, 1},
-		"201 with a hostile id":    {201, `{"id":"\u001b[2J"}`, "", BadReply, 1},
-		"201, reply over the size": {201, `{"id":"01jfz3k8r2x9q4m7v6c5b1n0tz","x":"` + strings.Repeat("a", maxReplyBytes) + `"}`, "", BadReply, 1},
-		"204":                      {204, ``, "", Unexpected, 1},
+		"stored":                   {201, stored, "", "", false, 1},
+		"already there":            {200, stored, "", "", false, 1},
+		"wrong token":              {401, `{"message":"Unauthenticated."}`, "", Unauthorized, false, 1},
+		"401 from something else":  {401, htmlPage, "", NotService, false, 1},
+		"unknown site":             {404, `{"message":"Not found."}`, "", NotFound, false, 1},
+		"404 from something else":  {404, `{"message":"Not Found"}`, "", NotService, false, 1},
+		"older than the last":      {409, `{"message":"x"}`, "", NotNewer, false, 1},
+		"too large":                {413, `{"message":"x"}`, "", TooLarge, false, 1},
+		"too large for a proxy":    {413, htmlPage, "", NotService, false, 1},
+		"invalid":                  {422, `{"message":"x","errors":{"plugins[3].version":["Invalid version."]}}`, "", Invalid, false, 1},
+		"forbidden":                {403, htmlPage, "", NotService, false, 1},
+		"teapot":                   {418, ``, "", NotService, false, 1},
+		"proxy login":              {407, ``, "", ProxyLogin, false, 1},
+		"request timeout":          {408, ``, "", Timeout, true, MaxAttempts},
+		"rate limited":             {429, `{}`, "7", RateLimited, false, MaxAttempts},
+		"rate limited, long":       {429, `{}`, "86400", RateLimited, false, 1},
+		"rate limited, no time":    {429, `{}`, "", RateLimited, false, MaxAttempts},
+		"server error":             {500, `oops`, "", ServerError, true, MaxAttempts},
+		"not implemented":          {501, `oops`, "", ServerError, true, MaxAttempts},
+		"maintenance":              {503, `oops`, "3600", ServerError, true, 1},
+		"524 of a proxy":           {524, htmlPage, "", ServerError, true, MaxAttempts},
+		"201 from a portal":        {201, htmlPage, "", BadReply, true, 1},
+		"200 without an id":        {200, `{"message":"ok"}`, "", BadReply, true, 1},
+		"201 with a hostile id":    {201, `{"id":"\u001b[2J"}`, "", BadReply, true, 1},
+		"201, reply over the size": {201, `{"id":"01jfz3k8r2x9q4m7v6c5b1n0tz","x":"` + strings.Repeat("a", maxReplyBytes) + `"}`, "", BadReply, true, 1},
+		"202":                      {202, stored, "", BadReply, true, 1},
+		"204":                      {204, ``, "", BadReply, true, 1},
+		"300":                      {300, ``, "", Redirect, false, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var n atomic.Int32
@@ -128,10 +146,105 @@ func TestSendAnswers(t *testing.T) {
 				return
 			}
 			var f *Failure
-			if !errors.As(err, &f) || f.Kind != c.kind || f.Status != c.status {
-				t.Errorf("got %+v, want %s", err, c.kind)
+			if !errors.As(err, &f) || f.Kind != c.kind || f.Status != c.status || f.MaybeStored != c.maybe {
+				t.Errorf("got %+v, want %s, maybe stored %v", err, c.kind, c.maybe)
 			}
 		})
+	}
+}
+
+// Go logs what a server sends after its answer, when the connection is kept
+// for reuse. A server can repeat the token there.
+func TestExtraBytesAfterTheAnswer(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	closed := make(chan bool, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		r, err := http.ReadRequest(bufio.NewReader(c))
+		if err != nil {
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		fmt.Fprintf(c, "HTTP/1.1 201 Created\r\nContent-Length: %d\r\n\r\n%s", len(stored), stored)
+		time.Sleep(50 * time.Millisecond)
+		fmt.Fprintf(c, "HTTP/1.1 200 %s\r\n\r\n", r.Header.Get("Authorization"))
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		_, err = c.Read(make([]byte, 1))
+		var ne net.Error
+		closed <- !errors.As(err, &ne) || !ne.Timeout()
+	}()
+	d, _ := ParseDestination("http://" + ln.Addr().String())
+	tok, _ := ParseToken(testToken)
+	if _, err := NewClient(d, tok, "test").Send(context.Background(), idA, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if !<-closed {
+		t.Error("the connection stays open after the answer")
+	}
+	if logged.Len() != 0 {
+		t.Errorf("logged %q", logged.String())
+	}
+}
+
+// Nothing is sent before the connection stands, so nothing can be stored.
+func TestFailuresBeforeSendingAreCertain(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() { // not TLS
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			io.WriteString(c, "HTTP/1.0 400 Bad Request\r\n\r\n")
+			c.Close()
+		}
+	}()
+	tok, _ := ParseToken(testToken)
+	fast := func(c *Client) *Client {
+		c.Timeout, c.Sleep = 5*time.Second, func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+		return c
+	}
+	d, _ := ParseDestination("https://" + ln.Addr().String())
+	var f *Failure
+	if _, err := fast(NewClient(d, tok, "test")).Send(context.Background(), idA, []byte("{}")); !errors.As(err, &f) || f.Kind != Unreachable || f.MaybeStored {
+		t.Errorf("no TLS: %+v", err)
+	}
+	// A proxy that wants a login refuses the tunnel: no point in asking again.
+	var asked atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(407)
+	}))
+	defer proxy.Close()
+	d, _ = ParseDestination("https://cloud.example.com")
+	c := fast(NewClient(d, tok, "test"))
+	u, _ := url.Parse(proxy.URL)
+	c.HTTP.Transport.(*http.Transport).Proxy = http.ProxyURL(u)
+	if _, err := c.Send(context.Background(), idA, []byte("{}")); !errors.As(err, &f) || f.Kind != ProxyLogin || f.MaybeStored || asked.Load() != 1 {
+		t.Errorf("proxy login: %+v, asked %d times", err, asked.Load())
+	}
+	// No connection in time.
+	c = fast(NewClient(d, tok, "test"))
+	c.Timeout = 20 * time.Millisecond
+	tr := c.HTTP.Transport.(*http.Transport)
+	tr.Proxy, tr.DialContext = nil, func(ctx context.Context, _, _ string) (net.Conn, error) { <-ctx.Done(); return nil, ctx.Err() }
+	if _, err := c.Send(context.Background(), idA, []byte("{}")); !errors.As(err, &f) || f.Kind != Timeout || f.MaybeStored {
+		t.Errorf("no connection: %+v", err)
 	}
 }
 
@@ -255,6 +368,88 @@ func TestInterrupted(t *testing.T) {
 	var f *Failure
 	if _, err := client(t, srv, nil).Send(ctx, idA, []byte("{}")); !errors.As(err, &f) || f.Kind != Interrupted || !f.MaybeStored {
 		t.Errorf("%+v", err)
+	}
+}
+
+// A later, certain refusal does not undo an earlier attempt that may have
+// arrived; and waiting can be interrupted.
+func TestEarlierAttemptsAreRemembered(t *testing.T) {
+	for name, c := range map[string]struct {
+		first     int
+		interrupt bool
+		kind      Kind
+		maybe     bool
+	}{
+		"error, then refused":          {500, false, Invalid, true},
+		"limit, then refused":          {429, false, Invalid, false},
+		"error, interrupted waiting":   {500, true, Interrupted, true},
+		"limit, interrupted waiting":   {429, true, Interrupted, false},
+		"timeout, interrupted waiting": {408, true, Interrupted, true},
+	} {
+		var n atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if n.Add(1) == 1 {
+				reply(w, c.first, "{}")
+				return
+			}
+			reply(w, 422, `{"message":"x","errors":{}}`)
+		}))
+		cl := client(t, srv, nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		if c.interrupt {
+			cl.Sleep = func(ctx context.Context, _ time.Duration) error { cancel(); return sleep(ctx, time.Hour) }
+		}
+		_, err := cl.Send(ctx, idA, []byte("{}"))
+		cancel()
+		srv.Close()
+		var f *Failure
+		if !errors.As(err, &f) || f.Kind != c.kind || f.MaybeStored != c.maybe {
+			t.Errorf("%s: %+v", name, err)
+		}
+		if c.interrupt && n.Load() != 1 {
+			t.Errorf("%s: sent again after the interruption", name)
+		}
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	for v, want := range map[string]time.Duration{
+		"": 0, "soon": 0, "-5": 0, "1.5": 0, "0": time.Second, "30": 30 * time.Second, "86401": LongWait,
+		"99999999999999999999999999": LongWait, "18446744073709551615": LongWait,
+		"Fri, 31 Dec 9999 23:59:59 GMT": LongWait, "Thu, 01 Jan 1970 00:00:00 GMT": time.Second,
+	} {
+		if got := retryAfter(v); got != want {
+			t.Errorf("%q: %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestSleep(t *testing.T) {
+	start := time.Now()
+	if err := sleep(context.Background(), 30*time.Millisecond); err != nil || time.Since(start) < 30*time.Millisecond {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
+// The limits of a real client, which the other tests replace.
+func TestTimeLimits(t *testing.T) {
+	c := NewClient(nil, Token{}, "x")
+	tr := c.HTTP.Transport.(*http.Transport)
+	if c.Timeout != RequestTimeout || RequestTimeout > time.Minute || MaxWait > 2*time.Minute || MaxAttempts != 3 {
+		t.Errorf("attempt %v, wait %v, %d attempts; docs/reference/cli/fleetrune-upload.md says otherwise", c.Timeout, MaxWait, MaxAttempts)
+	}
+	if tr.TLSHandshakeTimeout <= 0 || tr.TLSHandshakeTimeout > RequestTimeout || tr.MaxResponseHeaderBytes <= 0 || tr.MaxResponseHeaderBytes > 64<<10 {
+		t.Errorf("handshake %v, headers %d", tr.TLSHandshakeTimeout, tr.MaxResponseHeaderBytes)
+	}
+	// Really waits, unless a test replaces it.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if c.Sleep(ctx, time.Hour) == nil {
+		t.Error("the wait cannot be interrupted")
+	}
+	start := time.Now()
+	if c.Sleep(context.Background(), 20*time.Millisecond) != nil || time.Since(start) < 20*time.Millisecond {
+		t.Error("does not wait")
 	}
 }
 

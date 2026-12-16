@@ -47,6 +47,8 @@ func sendAll(e env, req request, items []*item) int {
 		case it.problem != "":
 			notSent++
 			worse(fail(e, exitNotSent, it.name+": not sent: "+it.problem, it.hint))
+		case it.note != "":
+			fmt.Fprintf(e.stderr, "fleetrune-upload: warning: %s: %s\n", it.name, it.note)
 		}
 	}
 	for _, it := range items {
@@ -80,7 +82,7 @@ func sendAll(e env, req request, items []*item) int {
 			continue
 		}
 		if !errors.As(err, &f) {
-			f = &upload.Failure{Kind: upload.Unexpected}
+			f = &upload.Failure{Kind: upload.BadReply, MaybeStored: true}
 		}
 		outcome, rc := "not sent", exitNotSent
 		if f.MaybeStored {
@@ -93,7 +95,9 @@ func sendAll(e env, req request, items []*item) int {
 		switch f.Kind {
 		case upload.Unauthorized:
 			rc, stopped = exitToken, "every other report would be refused too"
-		case upload.Redirect, upload.Certificate:
+		case upload.NotService, upload.BadReply:
+			rc, stopped = exitService, "the other reports would go to the same address"
+		case upload.Redirect, upload.Certificate, upload.ProxyLogin:
 			rc, stopped = exitService, "every other report would end the same way"
 		case upload.RateLimited:
 			rc, stopped = exitService, "the limit counts for every report"
@@ -148,8 +152,11 @@ func advice(f *upload.Failure) []string {
 		h = []string{"There is no way to turn this check off. Is --url right, and this computer's clock? A proxy may be intercepting the connection."}
 	case upload.Redirect:
 		h = []string{"Check --url. A proxy or a login page of the network may be answering instead."}
-	case upload.BadReply, upload.Unexpected:
-		h = []string{"Check --url. A proxy or another program may be answering instead of the service."}
+	case upload.NotService, upload.BadReply:
+		h = []string{"Check --url. A proxy or another web server may be answering instead of the service.",
+			"This report and the token went there. If it is not yours or FleetRune Cloud's, revoke the token."}
+	case upload.ProxyLogin:
+		h = []string{"Check HTTPS_PROXY. The service has not got the report."}
 	case upload.Unreachable, upload.Network, upload.Timeout:
 		h = []string{"Check --url, the connection and any proxy (HTTPS_PROXY)."}
 	}
@@ -161,6 +168,9 @@ func advice(f *upload.Failure) []string {
 
 // waitText rounds up to whole minutes or hours.
 func waitText(d time.Duration) string {
+	if d >= upload.LongWait {
+		return "a day or longer"
+	}
 	if d < time.Hour {
 		return plural(int((d+time.Minute-1)/time.Minute), "minute")
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -94,7 +95,7 @@ func newService(t *testing.T) *service {
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer "+testToken {
-			w.WriteHeader(401)
+			says(w, 401, "Unauthenticated.")
 			return
 		}
 		status := 201
@@ -107,6 +108,13 @@ func newService(t *testing.T) *service {
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// says answers in the service's own error format.
+func says(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `{"message":%q}`, message)
 }
 
 func (s *service) requests() int {
@@ -349,13 +357,55 @@ func TestSizeLimit(t *testing.T) {
 
 // ------------------------------------------------------------ the service
 
+// Every report goes to whoever answers, so the first answer that shows that
+// it is not the service ends the run.
+func TestWrongAddressStopsTheRun(t *testing.T) {
+	html := "<!DOCTYPE html><title>Not Found</title>"
+	for name, c := range map[string]struct {
+		status int
+		body   string
+	}{
+		"404 from a web server":  {404, html},
+		"404 without a body":     {404, ""},
+		"404 from another API":   {404, `{"message":"Not Found","documentation_url":"x"}`},
+		"404 from the framework": {404, `{"message":"The route api/v1/sites could not be found."}`},
+		"403":                    {403, `{"message":"Forbidden"}`},
+		"405":                    {405, `{"message":"Method not allowed."}`},
+		"415":                    {415, `{"message":"x"}`},
+		"418":                    {418, ""},
+		"401 web page":           {401, html},
+		"409 web page":           {409, html},
+		"413 web page":           {413, html},
+		"422 web page":           {422, html},
+		"200 web page":           {200, html},
+		"201 without an id":      {201, `{"message":"ok"}`},
+		"202":                    {202, ""},
+		"204":                    {204, ""},
+	} {
+		s := newService(t)
+		dir, sites := fleet(t)
+		s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+			w.WriteHeader(c.status)
+			if c.status != 204 {
+				io.WriteString(w, c.body)
+			}
+			return true
+		}
+		o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+		want(t, o, 4, "Stopped early", "Check --url", "revoke")
+		if s.requests() != 1 {
+			t.Errorf("%s: %d reports went to the wrong address: %s", name, s.requests(), o)
+		}
+	}
+}
+
 func TestOneFailureDoesNotHideTheOthers(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)
 	s.answer = func(site string, n int, w http.ResponseWriter, r *http.Request) bool {
 		switch site {
 		case idA:
-			w.WriteHeader(404)
+			says(w, 404, "Not found.")
 		case idB:
 			w.WriteHeader(422)
 			io.WriteString(w, `{"message":"x","errors":{"plugins[0].version":["Invalid version. \u001b]0;owned\u0007 `+testToken+`"]}}`)
@@ -374,7 +424,10 @@ func TestOneFailureDoesNotHideTheOthers(t *testing.T) {
 func TestRejectedTokenStopsTheRun(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)
-	s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(401); return true }
+	s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		says(w, 401, "Unauthenticated.")
+		return true
+	}
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 3, "did not accept the token", "3 not sent")
 	if s.requests() != 1 {
 		t.Errorf("%d requests with a rejected token", s.requests())
@@ -407,6 +460,19 @@ func TestRateLimit(t *testing.T) {
 	if s2.requests() != 2 {
 		t.Errorf("%d requests", s2.requests())
 	}
+	// Absurd waits are long waits, not no wait or a negative one.
+	for _, v := range []string{"Fri, 31 Dec 9999 23:59:59 GMT", "2147483647", "99999999999999999999999999"} {
+		s3 := newService(t)
+		s3.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+			w.Header().Set("Retry-After", v)
+			w.WriteHeader(429)
+			return true
+		}
+		want(t, exec(t, dir, "--url="+s3.URL, "--sites="+sites, "--send"), 4, "asked to wait a day or longer")
+		if s3.requests() != 1 {
+			t.Errorf("Retry-After %s: %d requests", v, s3.requests())
+		}
+	}
 }
 
 func TestRedirectStopsTheRun(t *testing.T) {
@@ -436,7 +502,7 @@ func TestServerErrors(t *testing.T) {
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "2 stored", "1 not confirmed", "safe")
 	// No service at all: give up after a few reports.
 	inventory(t, filepath.Join(dir, "d.json"), "D", 0)
-	write(t, sites, "acme.json "+idA+"\nblog.json "+idB+"\nclinic.json "+idC+"\nd.json "+storedID+"\n")
+	write(t, sites, "acme.json "+idA+" Acme\nblog.json "+idB+" Blog\nclinic.json "+idC+" Clinic\nd.json "+storedID+" D\n")
 	s.Close()
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "could not be reached", "4 not sent")
 }
@@ -537,6 +603,18 @@ func TestUsageErrors(t *testing.T) {
 		if strings.Contains(o.stderr, dir) {
 			t.Errorf("%s: names the full path: %s", name, o.stderr)
 		}
+	}
+}
+
+// Go's HTTP code writes some of what a server sends to the standard logger.
+func TestStandardLoggerIsSilent(t *testing.T) {
+	var b bytes.Buffer
+	log.SetOutput(&b)
+	defer log.SetOutput(os.Stderr)
+	exec(t, "--version")
+	log.Print("Unsolicited response")
+	if b.Len() != 0 {
+		t.Errorf("printed %q", b.String())
 	}
 }
 

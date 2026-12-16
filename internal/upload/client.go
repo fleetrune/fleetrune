@@ -17,11 +17,13 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -36,6 +38,9 @@ const (
 	// RequestTimeout covers one attempt, from connecting to the last byte of
 	// the answer.
 	RequestTimeout = time.Minute
+
+	// LongWait is what a longer Retry-After is taken for.
+	LongWait = 24 * time.Hour
 
 	maxReplyBytes = 64 << 10
 	maxDetails    = 5
@@ -91,9 +96,10 @@ const (
 	Invalid      Kind = "the service refused the report as invalid"
 	RateLimited  Kind = "the service asked to send less often"
 	ServerError  Kind = "the service reported an error of its own"
-	Unexpected   Kind = "the service gave an unexpected answer"
+	NotService   Kind = "the answer is not one that FleetRune Cloud gives"
 	BadReply     Kind = "the answer does not confirm that the report was stored"
 	Redirect     Kind = "the service redirected to another address, which is never followed"
+	ProxyLogin   Kind = "the proxy asks for a login"
 	Certificate  Kind = "the certificate of the service could not be verified"
 	Unreachable  Kind = "the service could not be reached"
 	Network      Kind = "the connection to the service was lost"
@@ -122,15 +128,6 @@ func (f *Failure) Error() string {
 		return fmt.Sprintf("%s (HTTP %d)", string(f.Kind), f.Status)
 	}
 	return string(f.Kind)
-}
-
-// unclear: the request may have arrived, but there is no clear answer.
-func (f *Failure) unclear() bool {
-	switch f.Kind {
-	case ServerError, BadReply, Network, Timeout, Interrupted:
-		return true
-	}
-	return false
 }
 
 // retryable: another attempt may succeed. Repeating is safe, because the
@@ -176,13 +173,24 @@ func NewClient(d *Destination, t Token, version string) *Client {
 				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
 				TLSHandshakeTimeout:    30 * time.Second,
 				MaxResponseHeaderBytes: 64 << 10,
-				DisableCompression:     true, // the limit on answers is then a limit on bytes received
+				// One connection per request. On a kept one, Go logs what the
+				// server sends after its answer, which can be the token.
+				DisableKeepAlives:  true,
+				DisableCompression: true, // the limit on answers is then a limit on bytes received
 				// HTTP/1.1 only: GODEBUG=http2debug=2 would print the token.
 				TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
+				OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, r *http.Response) error {
+					if r.StatusCode == http.StatusProxyAuthRequired {
+						return errProxyLogin
+					}
+					return nil
+				},
 			},
 		},
 	}
 }
+
+var errProxyLogin = errors.New("proxy login")
 
 func sleep(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
@@ -205,9 +213,10 @@ func (c *Client) Send(ctx context.Context, siteID string, body []byte) (Result, 
 			return res, nil
 		}
 		if ctx.Err() != nil {
-			f = &Failure{Kind: Interrupted}
+			f = &Failure{Kind: Interrupted, MaybeStored: f.MaybeStored}
 		}
-		maybe = maybe || f.unclear()
+		// An attempt that failed for certain says nothing about the ones before.
+		maybe = maybe || f.MaybeStored
 		f.MaybeStored = maybe
 		if wait > MaxWait {
 			f.Wait = wait
@@ -233,92 +242,123 @@ func (c *Client) once(ctx context.Context, siteID string, body []byte) (Result, 
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.dest.String()+"/api/v1/sites/"+siteID+"/inventories", bytes.NewReader(body))
 	if err != nil {
-		return Result{}, 0, &Failure{Kind: Unexpected}
+		return Result{}, 0, &Failure{Kind: Unreachable}
 	}
+	// Before there is a connection, with TLS checked, nothing is sent.
+	var sent atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }}))
 	req.Header.Set("Authorization", "Bearer "+c.token.secret)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return Result{}, 0, &Failure{Kind: netKind(ctx, err)}
+		return Result{}, 0, &Failure{Kind: netKind(ctx, err, sent.Load()), MaybeStored: sent.Load()}
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes+1))
 	if len(data) > maxReplyBytes {
 		data = nil // too much to be an answer of this service
 	} else if err != nil {
-		return Result{}, 0, &Failure{Kind: netKind(ctx, err)}
+		return Result{}, 0, &Failure{Kind: netKind(ctx, err, true), MaybeStored: true}
 	}
 
-	// Only the status, Retry-After and the id decide anything below.
+	// Only the status, Retry-After, the id and the form of an error decide
+	// anything below. Whatever else answers 2xx may have kept the report; a
+	// refusal (4xx) or a redirect has not stored it.
 	fail := func(k Kind) (Result, time.Duration, *Failure) {
 		return Result{}, 0, &Failure{Kind: k, Status: resp.StatusCode}
 	}
-	switch s := resp.StatusCode; s {
-	case http.StatusOK, http.StatusCreated:
+	msg, ours := errorMessage(data)
+	switch s := resp.StatusCode; {
+	case s == http.StatusOK, s == http.StatusCreated:
 		var reply struct {
 			ID string `json:"id"`
 		}
 		// A login page of a Wi-Fi network also answers 200.
-		if json.Unmarshal(data, &reply) != nil || !reULID.MatchString(reply.ID) {
-			return fail(BadReply)
+		if json.Unmarshal(data, &reply) == nil && reULID.MatchString(reply.ID) {
+			return Result{ID: strings.ToLower(reply.ID), AlreadyThere: s == http.StatusOK}, 0, nil
 		}
-		return Result{ID: strings.ToLower(reply.ID), AlreadyThere: s == http.StatusOK}, 0, nil
-	case http.StatusUnauthorized:
-		return fail(Unauthorized)
-	case http.StatusNotFound:
-		return fail(NotFound)
-	case http.StatusConflict:
-		return fail(NotNewer)
-	case http.StatusRequestEntityTooLarge:
-		return fail(TooLarge)
-	case http.StatusUnprocessableEntity:
-		return Result{}, 0, &Failure{Kind: Invalid, Status: s, Details: c.details(data)}
-	case http.StatusTooManyRequests:
+		fallthrough
+	case s < 300:
+		return Result{}, 0, &Failure{Kind: BadReply, Status: s, MaybeStored: true}
+	case s < 400:
+		return fail(Redirect)
+	case s == http.StatusProxyAuthRequired:
+		return fail(ProxyLogin)
+	case s == http.StatusRequestTimeout:
+		return Result{}, 0, &Failure{Kind: Timeout, Status: s, MaybeStored: true}
+	case s == http.StatusTooManyRequests: // also from something in front of the service
 		return Result{}, retryAfter(resp.Header.Get("Retry-After")), &Failure{Kind: RateLimited, Status: s}
-	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return Result{}, retryAfter(resp.Header.Get("Retry-After")), &Failure{Kind: ServerError, Status: s}
-	default:
-		if s >= 300 && s < 400 {
-			return fail(Redirect)
-		}
-		return fail(Unexpected)
+	case s >= 500:
+		return Result{}, retryAfter(resp.Header.Get("Retry-After")), &Failure{Kind: ServerError, Status: s, MaybeStored: true}
+	case !ours:
+		return fail(NotService)
+	case s == http.StatusUnauthorized:
+		return fail(Unauthorized)
+	case s == http.StatusNotFound && msg == unknownSite:
+		return fail(NotFound)
+	case s == http.StatusConflict:
+		return fail(NotNewer)
+	case s == http.StatusRequestEntityTooLarge:
+		return fail(TooLarge)
+	case s == http.StatusUnprocessableEntity:
+		return Result{}, 0, &Failure{Kind: Invalid, Status: s, Details: c.details(data)}
 	}
+	return fail(NotService)
 }
 
-func netKind(ctx context.Context, err error) Kind {
+// unknownSite is the service's message for a site that the token may not
+// send to. Any other 404 is about the address: many web services answer in
+// the same form, with other words.
+const unknownSite = "Not found."
+
+// errorMessage reads the form of the service's errors, {"message": "..."}.
+func errorMessage(data []byte) (string, bool) {
+	var reply struct {
+		Message *string `json:"message"`
+	}
+	if json.Unmarshal(data, &reply) != nil || reply.Message == nil {
+		return "", false
+	}
+	return *reply.Message, true
+}
+
+// netKind names a failure without an answer. sent: there was a connection.
+func netKind(ctx context.Context, err error, sent bool) Kind {
 	var (
 		cert      *tls.CertificateVerificationError
 		authority x509.UnknownAuthorityError
 		host      x509.HostnameError
 		invalid   x509.CertificateInvalidError
 		ne        net.Error
-		op        *net.OpError
 	)
 	switch {
+	case errors.Is(err, errProxyLogin):
+		return ProxyLogin
 	case errors.As(err, &cert), errors.As(err, &authority), errors.As(err, &host), errors.As(err, &invalid):
 		return Certificate
 	case errors.Is(err, context.DeadlineExceeded), ctx.Err() != nil, errors.As(err, &ne) && ne.Timeout():
 		return Timeout
-	case errors.As(err, &op) && (op.Op == "dial" || op.Op == "proxyconnect"):
-		return Unreachable // nothing was sent yet
+	case !sent:
+		return Unreachable
 	}
 	return Network
 }
 
 // retryAfter reads a Retry-After header, seconds or a date. It is at least a
-// second, or 0 when the header is missing or makes no sense.
+// second and at most LongWait, or 0 when the header is missing or makes no
+// sense.
 func retryAfter(v string) time.Duration {
 	var d time.Duration
-	if n, err := strconv.ParseUint(v, 10, 31); err == nil {
-		d = time.Duration(n) * time.Second
+	if n, err := strconv.ParseUint(v, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+		d = time.Duration(min(n, uint64(LongWait/time.Second))) * time.Second
 	} else if t, err := http.ParseTime(v); err == nil {
 		d = time.Until(t)
 	} else {
 		return 0
 	}
-	return max(d, time.Second)
+	return min(max(d, time.Second), LongWait)
 }
 
 // details turns {"errors": {"path": ["message"]}} into at most maxDetails
