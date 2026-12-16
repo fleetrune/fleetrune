@@ -112,6 +112,12 @@ The scripts copy `version.php`, the PHP files directly in each plugin's folder
 and the `style.css` of each theme. They do not copy `wp-config.php`, the database,
 uploads or backups.
 
+A hosting account often has more sites in folders of the first one, such as
+`public_html/blog`. They are separate WordPress sites with their own plugins,
+and the copy does not include them. The scripts name the ones directly under the
+folder you gave; add each to the list below. Old copies count too: a forgotten
+test site can be attacked like any other. Delete the ones nobody uses.
+
 ## Check all your sites
 
 Write the list `~/fleetrune/hosting.txt`, one site per line: a label, how to

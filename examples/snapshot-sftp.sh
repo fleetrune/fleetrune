@@ -22,6 +22,9 @@
 # A symbolic link in those folders is not followed. The snapshot gets a
 # link that leads nowhere, so the scan reports it as skipped.
 #
+# Other WordPress sites in folders directly under PATH are not copied. The
+# script names them, so that you can give each its own copy.
+#
 # If anything cannot be listed or copied, the script fails and an earlier
 # snapshot in DEST stays as it was.
 set -euo pipefail
@@ -135,6 +138,7 @@ take() {
 # starts with '-' may fail: most sites have no mu-plugins.
 cat > "$work/batch" <<BATCH
 cd "$path"
+-ls -ln
 ls -ln wp-includes
 ls -ln wp-content/plugins
 ls -ln wp-content/themes
@@ -158,9 +162,18 @@ while read -r type p; do
   esac
 done < "$work/top"
 
+# Ask also which folders next to wp-content are WordPress sites of their own.
+# The names are what follows the eight columns of the plain listing.
+sed -nE 's/^d([^ ]+ +){8}([^/]+)$/\2/p' "$work/listing" > "$work/folders"
+while IFS= read -r p; do
+  case "$p" in . | .. | wp-admin | wp-content | wp-includes) continue ;; esac
+  if ! unsafe "$p"; then printf -- '-ls -ln "%s/wp-includes"\n' "$p" >> "$work/batch"; fi
+done < "$work/folders"
+
 # Second connection: what is in each of those folders. One that cannot be read
 # is an error here, not an empty folder.
 list "$work/batch" > "$work/inside" || die "a plugin or theme folder cannot be listed; $dest was not changed"
+sed -nE 's/^[-l]([^ ]+ +){8}([^/]+)\/wp-includes\/version\.php$/\2/p' "$work/listing" > "$work/others"
 printf 'cd "%s"\n' "$path" > "$work/batch"
 grouped=0
 # shellcheck disable=SC2094 # the grep in the loop only reads the file
@@ -205,3 +218,7 @@ done
 rm -rf "$dest"
 mv "$new" "$dest"
 echo "snapshot-sftp.sh: ${#files[@]} files in $dest" >&2
+if [ -s "$work/others" ]; then
+  echo "snapshot-sftp.sh: note: these folders hold WordPress sites of their own, which are not in this copy:" >&2
+  sed 's/^/    /' "$work/others" >&2
+fi

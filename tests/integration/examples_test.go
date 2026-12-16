@@ -205,3 +205,45 @@ func TestSnapshotSFTPExample(t *testing.T) {
 		t.Errorf("temporary files left behind: %v", entries)
 	}
 }
+
+// Shared hosting often has a second site in a folder of the first. Neither
+// script copies it, so both must say that it is there.
+func TestSnapshotNamesOtherSites(t *testing.T) {
+	const note = "note: these folders hold WordPress sites of their own"
+	for _, tool := range []string{"rsync", "sftp"} {
+		t.Run(tool, func(t *testing.T) {
+			for _, name := range []string{tool, "bash"} {
+				if _, err := exec.LookPath(name); err != nil {
+					t.Skip(name + " not installed")
+				}
+			}
+			base := t.TempDir()
+			src := filepath.Join(base, "site")
+			copyTree(t, site("standard"), src)
+			run := func(dst string) string {
+				out, err := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-"+tool+".sh"), src+"/", filepath.Join(base, dst)).CombinedOutput()
+				if err != nil {
+					if strings.Contains(string(out), "no local sftp-server") {
+						t.Skip("no local sftp-server")
+					}
+					t.Fatalf("%v\n%s", err, out)
+				}
+				return string(out)
+			}
+			if out := run("alone"); strings.Contains(out, note) {
+				t.Errorf("a note without other sites:\n%s", out)
+			}
+			for _, d := range []string{"blog", "old shop"} {
+				writeFile(t, filepath.Join(src, d, "wp-includes", "version.php"), "<?php\n")
+			}
+			writeFile(t, filepath.Join(src, "photos", "index.php"), "<?php\n")
+			out := run("several")
+			if !strings.HasSuffix(out, "not in this copy:\n    blog\n    old shop\n") {
+				t.Errorf("the other sites are not named:\n%s", out)
+			}
+			if _, err := os.Stat(filepath.Join(base, "several", "blog")); err == nil {
+				t.Error("the other site was copied")
+			}
+		})
+	}
+}

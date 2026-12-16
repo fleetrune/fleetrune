@@ -14,6 +14,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
   without `rsync`. `examples/check-sites.sh` copies and scans every site on a
   list with one command.
+- Both copying scripts name WordPress sites they find in folders of the one they
+  copy, such as `public_html/blog`. Those need a copy of their own.
 
 ## [0.1.2] - 2026-12-16
 
