@@ -125,6 +125,7 @@ jobs:
           subject-path: |
             dist/fleetrune_*/fleetrune
             dist/fleetrune-advisories_*/fleetrune-advisories
+            dist/fleetrune-upload_*/fleetrune-upload
 
       - name: Resolve image digests
         if: ${{ !cancelled() && hashFiles('dist/digests.txt') != '' }}
