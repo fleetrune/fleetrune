@@ -11,7 +11,10 @@
 #   florist.example  sftp    florist:public_html
 #
 # DIR/advisories.json is the vulnerability data (fleetrune-advisories fetch).
+# DIR/cisa-kev.json, if it is there, is the list of known exploited
+# vulnerabilities (fetch --source=cisa-kev), and marks the findings on it.
 # DIR/accepted.json, if it is there, names the findings you have accepted.
+# Composer packages are not checked: the copies have no composer.lock.
 # Copies go to DIR/snapshots, results to DIR/inventories/DATE.
 #
 # The exit code is that of fleetrune scan-all. A site that could not be copied
@@ -55,6 +58,7 @@ while IFS=$'\t' read -r label how src; do
   printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt"
 done < "$base/scan-list.txt.new"
 
-accepted=()
-if [ -e "$base/accepted.json" ]; then accepted=(--accepted="$base/accepted.json"); fi
-fleetrune scan-all --out="$out" --advisories="$base/advisories.json" ${accepted[@]+"${accepted[@]}"} --sites-file="$base/scan-list.txt"
+options=()
+if [ -e "$base/cisa-kev.json" ]; then options+=(--exploited="$base/cisa-kev.json"); fi
+if [ -e "$base/accepted.json" ]; then options+=(--accepted="$base/accepted.json"); fi
+fleetrune scan-all --out="$out" --advisories="$base/advisories.json" ${options[@]+"${options[@]}"} --sites-file="$base/scan-list.txt"

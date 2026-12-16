@@ -249,9 +249,9 @@ func TestSnapshotNamesOtherSites(t *testing.T) {
 	}
 }
 
-// examples/check-sites.sh uses DIR/accepted.json when it is there, and stops
-// instead of going on without it when it is wrong.
-func TestCheckSitesExampleAccepted(t *testing.T) {
+// examples/check-sites.sh uses DIR/accepted.json and DIR/cisa-kev.json when they
+// are there, and stops instead of going on without one that is wrong.
+func TestCheckSitesExampleOptionalFiles(t *testing.T) {
 	needScan(t)
 	for _, name := range []string{"rsync", "bash"} {
 		if _, err := exec.LookPath(name); err != nil {
@@ -273,13 +273,27 @@ func TestCheckSitesExampleAccepted(t *testing.T) {
 		out, _ := cmd.CombinedOutput()
 		return string(out), cmd.ProcessState.ExitCode()
 	}
-	if out, code := run(); code != 1 || !strings.Contains(out, "6 possible known vulnerabilities") || strings.Contains(out, "accepted") {
-		t.Errorf("without an accepted file: exit %d\n%s", code, out)
+	if out, code := run(); code != 1 || !strings.Contains(out, "6 possible known vulnerabilities") || strings.Contains(out, "accepted") || strings.Contains(out, "exploited") {
+		t.Errorf("with neither file: exit %d\n%s", code, out)
 	}
+	list, err := os.ReadFile(filepath.Join(repoRoot, "testdata", "advisories", "sample-exploited.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exploited := filepath.Join(dir, "cisa-kev.json")
+	writeFile(t, exploited, string(list))
+	if out, code := run(); code != 1 || !strings.Contains(out, "known to be exploited") || strings.Contains(out, "accepted") {
+		t.Errorf("with the list of exploited vulnerabilities: exit %d\n%s", code, out)
+	}
+	writeFile(t, exploited, "{")
+	if out, code := run(); code != 2 {
+		t.Errorf("with a broken list: exit %d\n%s", code, out)
+	}
+	writeFile(t, exploited, string(list))
 	file := filepath.Join(dir, "accepted.json")
 	writeFile(t, file, `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"00000000-0000-4000-8000-000000000010","component_type":"plugin","slug":"agency-tools","reason":"Blocked at the server.","expires":"`+time.Now().AddDate(0, 1, 0).Format("2006-01-02")+`"}]}`)
-	if out, code := run(); code != 1 || !strings.Contains(out, "accepted") {
-		t.Errorf("with an accepted file: exit %d\n%s", code, out)
+	if out, code := run(); code != 1 || !strings.Contains(out, "accepted") || !strings.Contains(out, "known to be exploited") {
+		t.Errorf("with both files: exit %d\n%s", code, out)
 	}
 	writeFile(t, file, "{")
 	if out, code := run(); code != 2 {

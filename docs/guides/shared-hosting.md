@@ -165,6 +165,17 @@ Wrote 2 inventories to the output directory; 1 site was not scanned or not writt
 Read the line "not scanned" as "unknown", not as "fine". The script never scans
 an old copy in place of one it could not fetch.
 
+**To see which findings attackers are known to use**, save the [list of known exploited
+vulnerabilities](known-exploited.md) next to the vulnerability data. It needs no key:
+
+<!-- docs-check: skip (needs network) -->
+```sh
+fleetrune-advisories fetch --source=cisa-kev --out-dir="$HOME/fleetrune"
+```
+
+`check-sites.sh` uses the file `~/fleetrune/cisa-kev.json` when it exists, and the findings
+that are on the list come first. Deal with those today.
+
 The results are in `~/fleetrune/inventories`, in a folder for each day. To list
 only the serious findings of today, from all sites:
 
@@ -187,9 +198,10 @@ This is fine for a site or two each month. For more, ask the host about SFTP.
 
 **Once a week**
 
-1. [Fetch new vulnerability data](vulnerability-data.md#fetch-the-dataset).
+1. [Fetch new vulnerability data](vulnerability-data.md#fetch-the-dataset), and the list of
+   known exploited vulnerabilities if you use it.
 2. Run `check-sites.sh`.
-3. Look at critical and high findings first.
+3. Look at the findings that are known to be exploited, then at critical and high ones.
 
 **When there is a finding**
 
@@ -246,9 +258,9 @@ now only for people who have been given access. It needs a third program,
      --sites="$HOME/fleetrune/upload-list.txt" --token-file="$HOME/.config/fleetrune/cloud-token"
    ```
 
-If you have an `accepted.json`, the service refuses the results for now
-([why](upload-to-cloud.md#accepted-findings)). Scan the copies once more without it and
-give `fleetrune-upload` that folder instead. This does not connect to your hosts:
+If you have an `accepted.json` or a `cisa-kev.json`, the service refuses the results for now
+([why](upload-to-cloud.md#reports-that-the-service-does-not-take-yet)). Scan the copies once
+more without them and give `fleetrune-upload` that folder instead. This does not connect to your hosts:
 
 <!-- docs-check: skip (needs your own copies) -->
 ```sh
@@ -296,6 +308,11 @@ day. It does not prove that a site is secure.
 
 `snapshot-sftp.sh` supports the standard WordPress layout only. For Bedrock use
 `rsync`.
+
+`check-sites.sh` does not check [Composer packages](check-composer-packages.md). Most sites on
+shared hosting have no `composer.lock`, and the copies do not include it. For a site that
+has one, copy with `snapshot-rsync.sh --composer` and scan that copy by itself with
+`--include-composer` and the dataset for packages.
 
 ## Next
 
