@@ -17,8 +17,17 @@ You can do all of it now, without an API key or a server: the steps use made-up
 sites from the repository. Where real sites need something else, the command
 for them follows.
 
-First [build the two programs](install.md#build-from-source) and stay in the clone. Then make a
-working directory outside the repository and outside any site:
+First [install](install.md) the two programs; Homebrew or a download is enough.
+The made-up sites are in the repository, so clone it too and stay in the clone:
+
+<!-- docs-check: skip (clones from the network) -->
+```sh
+git clone https://github.com/fleetrune/fleetrune.git
+cd fleetrune
+```
+
+If you [built from source](install.md#build-from-source), you already have the
+clone. Then make a working directory outside the repository and outside any site:
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-tutorial" "$HOME/fleetrune-tutorial/inventories"

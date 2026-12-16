@@ -13,9 +13,10 @@ binaries and an uninstall is deleting them and your own files.
 Read [CHANGELOG.md](../../CHANGELOG.md) first; changes to the output format are
 listed there. With Homebrew, `brew upgrade fleetrune` replaces both programs on
 that machine; go on with step 3. A [download](install.md#download) is upgraded
-like a first install: unpack the new version and continue with step 2.
+like a first install: unpack the new version in a folder of its own and continue
+with step 2 in that folder.
 
-1. From source: note what you have, then build the new version:
+1. Only from source: note what you have, then build the new version:
 
    ```sh
    fleetrune --version
@@ -31,14 +32,18 @@ like a first install: unpack the new version and continue with step 2.
 2. Replace **both** binaries on every machine that uses them. The fetcher
    writes the dataset format that the scanner of the same version reads.
    `install` puts a new file in place of the old one, so a scan that is
-   running keeps the old binary:
+   running keeps the old binary. Run this in the folder that holds the new
+   programs: the one where you unpacked the download, or `bin` in your clone:
 
    <!-- docs-check: skip (installs into system directories) -->
    ```sh
-   sudo install -m 0755 bin/fleetrune bin/fleetrune-advisories /usr/local/bin/
-   scp bin/fleetrune deploy@web1.example.com:fleetrune.new   # servers that run the scanner only
+   sudo install -m 0755 fleetrune fleetrune-advisories /usr/local/bin/
+   scp fleetrune deploy@web1.example.com:fleetrune.new   # servers that run the scanner only
    ssh deploy@web1.example.com 'mv fleetrune.new fleetrune'
    ```
+
+   A server needs the program for its own system, usually the `linux_amd64`
+   download, not the one for your Mac.
 
 3. Fetch a fresh dataset with the new `fleetrune-advisories` and copy it to
    the machines that scan.
@@ -100,8 +105,10 @@ only where you told it to.
    ```sh
    sudo systemctl disable --now fleetrune-scan.timer
    sudo rm /etc/systemd/system/fleetrune-fetch.service /etc/systemd/system/fleetrune-scan.service /etc/systemd/system/fleetrune-scan.timer
+   sudo rm -rf /etc/systemd/system/fleetrune-scan.service.d /etc/systemd/system/fleetrune-fetch.service.d
+   sudo rm -f /etc/systemd/system/fleetrune-alert@.service
    sudo systemctl daemon-reload
-   sudo rm -f /etc/cron.d/fleetrune
+   sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
    ```
 
 2. **The API key.** Delete the environment file, and remove

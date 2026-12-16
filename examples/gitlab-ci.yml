@@ -11,6 +11,12 @@
 #   sees the key. The key belongs to your Wordfence account and may not be
 #   shared: use this in a project your organisation administers, not in a
 #   client's. There, supply the dataset file and drop the fetch job.
+# - The jobs run only on the default branch (pushes, merges, schedules and
+#   pipelines started by hand). A Protected variable reaches only protected
+#   branches and tags, and the default branch is protected unless you changed
+#   that. On any other branch the fetch would have no key and fail. Put your
+#   deploy job in a later stage, so that findings stop it. Add a schedule
+#   (Build > Pipeline schedules) to catch newly published advisories.
 # - The scan fails on findings at or above "high" (exit code 5); a partial
 #   scan (exit code 1) passes with a warning.
 # - The checkout is scanned in place. FleetRune refuses a dataset inside the
@@ -29,7 +35,12 @@ variables:
   FLEETRUNE_REF: v0.1.1   # a release of github.com/fleetrune/fleetrune
   FAIL_ON: high
 
+.fleetrune-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 fleetrune-build:
+  extends: .fleetrune-rules
   stage: prepare
   image: golang:1.27
   script:
@@ -39,6 +50,7 @@ fleetrune-build:
     expire_in: 1 day
 
 fleetrune-advisories:
+  extends: .fleetrune-rules
   stage: prepare
   image: golang:1.27
   needs: [fleetrune-build]
@@ -56,6 +68,7 @@ fleetrune-advisories:
     expire_in: 1 day
 
 fleetrune-scan:
+  extends: .fleetrune-rules
   stage: scan
   image: golang:1.27
   needs: [fleetrune-build, fleetrune-advisories]

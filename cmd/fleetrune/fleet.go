@@ -40,12 +40,18 @@ func cmdFleet(args []string, e env) int {
 	fs := newFlags("fleet " + sub)
 	format := fs.String("format", "text", "")
 	noColor := fs.Bool("no-color", false, "")
-	var typ, constraint, minSev, failOn *string
+	var typ, minSev, failOn *string
+	var constraint string
+	versions := 0 // how often --version was given
 	var drift *bool
 	switch sub {
 	case "find":
 		typ = fs.String("type", "", "")
-		constraint = fs.String("version", "", "")
+		fs.Func("version", "", func(s string) error {
+			constraint = s
+			versions++
+			return nil
+		})
 	case "components":
 		drift = fs.Bool("drift", false, "")
 	case "findings":
@@ -73,10 +79,14 @@ func cmdFleet(args []string, e env) int {
 		if fs.Lookup("type") != nil && *typ == "" && flagSet(fs, "type") {
 			return usageErr(e, "--type needs a value (--type=VALUE)", "fleet")
 		}
-		if *constraint == "" && flagSet(fs, "version") {
+		if versions > 1 {
+			// Keeping only the last one would silently answer another question.
+			return usageErr(e, "--version can be given only once; run one command per comparison and keep the sites in both results", "fleet")
+		}
+		if constraint == "" && versions == 1 {
 			return usageErr(e, "--version needs a value (--version=VALUE)", "fleet")
 		}
-		if query, err = fleet.ParseQuery(*typ, pos[0], *constraint); err != nil {
+		if query, err = fleet.ParseQuery(*typ, pos[0], constraint); err != nil {
 			return usageErr(e, "fleet find: "+err.Error(), "fleet")
 		}
 		pos = pos[1:]

@@ -94,7 +94,7 @@ stdout fails.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Success |
+| 0 | Success. Also when `inspect` prints `STALE`: the dataset is old but valid |
 | 2 | Invalid usage (also no command), or an input or output path that cannot be used (missing or read-only directory, a FIFO for `--in`) |
 | 3 | API key missing, malformed or rejected |
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |

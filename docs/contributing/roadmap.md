@@ -34,8 +34,8 @@ Fleet and tooling:
   Intelligence v3 feed (run against the live feed once, see
   [what was checked](../reference/advisory-dataset.md#tested-against-the-live-feed)).
 - Dockerfiles for scratch-based scanner and fetcher images; reproducible
-  builds (`make repro`); release tooling for signed archives, SBOMs,
-  provenance and images (not yet used for a release).
+  builds (`make repro`); releases with signed archives and images, SBOMs,
+  build provenance and a Homebrew cask (complete since 0.1.1).
 - Examples: sites file for `scan-all`, safe rsync snapshot, CI templates
   for GitHub Actions and GitLab CI, systemd units.
 
@@ -49,7 +49,7 @@ Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| Accepted vulnerabilities file | A file you pass explicitly that lists vulnerabilities you have reviewed and accepted, each with a reason and an expiry date. Accepted findings stop triggering `--fail-on` but stay visible in every report, in their own section | Aimed at 0.2. Never read from a scanned site; expired entries count again. Until then, use `--fail-on=high` (see [findings without a fix](../reference/matching.md#findings-without-a-fix)) |
+| Accepted vulnerabilities file | A file you pass explicitly that lists vulnerabilities you have reviewed and accepted, each with a reason and an expiry date. Accepted findings stop triggering `--fail-on` but stay visible in every report, in their own section | Aimed at 0.2. Never read from a scanned site; expired entries count again. Until then, use `--fail-on=high` (see [findings without a fix](../reference/matching.md#findings-without-a-fix)) and, in CI, a [list of accepted findings](../guides/ci.md#accept-a-finding-you-have-reviewed) |
 | Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
 | Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |

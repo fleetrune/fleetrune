@@ -37,9 +37,11 @@ site.
                                 /tmp are accepted above DIR); otherwise exit code 2.
                                 Use a directory under your home.
   --sites-file=FILE             one site per line: "LABEL<TAB>DIR", "LABEL DIR" or
-                                "DIR"; # starts a comment. With a tab the label may
-                                contain spaces; a directory with spaces needs a
-                                label before it. At most 1 MiB and 5,000 lines.
+                                "DIR". Blank lines and lines that start with # are
+                                ignored; a # later in a line is part of the label or
+                                directory. With a tab the label may contain spaces; a
+                                directory with spaces needs a label before it. At
+                                most 1 MiB and 5,000 lines.
   --advisories=FILE             as for scan; checked again for every site
   --include-composer            as for scan
   --fail-on=low|medium|high|critical
@@ -84,7 +86,8 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 
 - Directories on the command line and `--sites-file` can be combined; the
   arguments come first, then the sites from the file.
-- In the sites file blank lines are ignored. With a tab between label and
+- In the sites file blank lines and lines that start with `#` are ignored. A
+  `#` after a directory is not a comment: it becomes part of the path. With a tab between label and
   directory the label may contain spaces; otherwise the label is the first
   word and the rest of the line is the directory, so a directory containing
   spaces needs a label in front of it. Relative directories are relative to the

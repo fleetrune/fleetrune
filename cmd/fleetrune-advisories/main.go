@@ -66,8 +66,9 @@ Commands:
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
-            than 24 hours in the future; inspect says which. FILE may be a
-            symbolic link to the dataset.
+            than 24 hours in the future; inspect says which. A stale dataset
+            is still valid: the exit code is 0. FILE may be a symbolic link to
+            the dataset.
 
 Flags:
   --source=wordfence   Feed to use (only "wordfence" in this version).

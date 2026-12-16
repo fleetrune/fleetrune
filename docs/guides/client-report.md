@@ -74,6 +74,9 @@ _Attribution required by the advisory data source: Contains vulnerability data f
 "after" one (arguments swapped) and when the two have different labels
 (probably two different sites).
 
+`diff` compares one site. For all sites at once, see
+[compare two dates](scan-many-sites.md#compare-two-dates).
+
 Before sending either file to a client:
 
 - The Markdown scan report ends with the advisory source's attribution
@@ -85,6 +88,10 @@ Before sending either file to a client:
   `fleet diff` an `attribution` column.
 - Read it once for anything you would not show the client (internal plugin
   names, Composer packages); see [what to check first](../security/data-collection.md#reviewing-a-report-before-sharing-it).
+
+FleetRune makes no PDF. Markdown is plain text: any Markdown editor or converter
+can turn the two files into a PDF or a web page. Check that the attribution
+paragraph and the links are still there.
 
 Clients who want to know what the report means can read
 [how to read a report](../start/read-a-report.md).

@@ -202,7 +202,8 @@ installed. It says nothing about vulnerabilities.
 
 ## What the report does not cover
 
-Every report ends with its limits. In plain words:
+Every report ends with its limits. In plain words, and with one more that the
+report does not name (drop-ins):
 
 - **Whether a plugin is switched on.** Deactivated plugins are listed and
   checked too, because their files are still on the server and can sometimes
@@ -210,6 +211,9 @@ Every report ends with its limits. In plain words:
 - **Custom code and most paid plugins.** The vulnerability list covers
   published plugins; nobody publishes findings for code only you have.
 - **Plugins in a renamed folder**, such as `woocommerce-old`.
+- **Drop-ins**: single files in `wp-content`, such as `object-cache.php`, that
+  caching plugins or the host put there. They are not scanned, and the report
+  does not say whether the site has any.
 - **Attacks that already happened.** It does not look for malware, changed
   files or unknown administrators.
 - **Passwords, server settings, backups**: not looked at.

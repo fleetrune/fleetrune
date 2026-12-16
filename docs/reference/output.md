@@ -25,11 +25,14 @@ What a scan prints and where, and what it means when a scan is not complete.
   success.
 - stderr carries warnings and errors, in the form `fleetrune: error:
   MESSAGE` or `fleetrune: warning: SITE: MESSAGE`, followed by indented
-  hints. SITE is the `--label`, else the directory's base name (never a full
-  path). For `json` and `markdown`, a warning is printed for each check that
-  is `partial`, `failed` or `stale`, even when stderr is not a terminal, so
-  CI logs show them. A partial check's warning says how many entries were
-  refused and why.
+  hints. SITE is the `--label`. Without a label, `scan` names no site and the
+  warning is `fleetrune: warning: MESSAGE`; `scan-all` uses the directory's base
+  name (never a full path).
+- For `json` and `markdown`, and always in `scan-all`, a warning is printed for
+  each check that is `partial`, `failed` or `stale`, even when stderr is not a
+  terminal, so CI logs show them. A partial check's warning says how many
+  entries were refused and why. The text report says it in the report itself,
+  and no such warning is printed.
 - When stderr is a terminal, a "scanning DIR (read-only, offline)..." line is
   printed first, and for `json`/`markdown` a one-line summary at the end.
 - Colour is used only for `text`, only when stdout is a terminal, and never
@@ -73,8 +76,8 @@ partial inventory is a valid, usable document: the observations in it are
 real, the lists may just be missing items.
 
 When the advisories check is both stale and partial, the status is
-`partial` and the reason `multiple`. Staleness is not lost: the report and
-the stderr warning still say the data is stale, and the JSON has
+`partial` and the reason `multiple`. Staleness is not lost: the report, and
+the stderr warning where there is one, still say the data is stale, and the JSON has
 `advisories.stale: true` whatever the check status.
 
 Each check also has a `skipped` array: how many entries it refused, by

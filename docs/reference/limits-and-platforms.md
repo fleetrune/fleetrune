@@ -39,7 +39,7 @@ When a limit is hit the affected check becomes `partial` with reason
 | --- | --- |
 | Linux amd64, arm64 | Supported. Confinement uses `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)`, with an `O_NOFOLLOW` walk on kernels before 5.6. |
 | macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64; the amd64 build has not been run. |
-| Windows | Builds, and `fleet`, `validate` and `schema` work, but `scan` refuses to run (exit code 4) because equivalent confinement is not implemented. Use WSL or a Linux container. |
+| Windows | Not supported and not tested. `scan` refuses to run (exit code 4) because equivalent confinement is not implemented; use WSL or a Linux container. There is no Windows download. The programs build there, so [`go install`](../start/install.md#with-go) is the way to get `fleet`, `validate`, `schema` and the fetcher, but nobody has run them on Windows. |
 
 ## Tested platforms
 
@@ -50,7 +50,7 @@ When a limit is hit the affected check becomes `partial` with reason
 | macOS 26.7 arm64 | all tests with the race detector, documentation checks | the same |
 | macOS 27.0 arm64 | everything in `make check`, the real-software test below | development machine |
 | macOS amd64 | built, not run | |
-| Windows | built and checked with `go vet`, not run; `scan` refuses to run there | |
+| Windows | checked with `go vet`, not run; no release is built for it | GitHub Actions |
 
 On Linux kernels before 5.6, which lack `openat2`, FleetRune uses a slower
 fallback. The tests run that fallback on newer kernels; it has not been run

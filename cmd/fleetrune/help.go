@@ -125,9 +125,11 @@ site.
                                 /tmp are accepted above DIR); otherwise exit code 2.
                                 Use a directory under your home.
   --sites-file=FILE             one site per line: "LABEL<TAB>DIR", "LABEL DIR" or
-                                "DIR"; # starts a comment. With a tab the label may
-                                contain spaces; a directory with spaces needs a
-                                label before it. At most 1 MiB and 5,000 lines.
+                                "DIR". Blank lines and lines that start with # are
+                                ignored; a # later in a line is part of the label or
+                                directory. With a tab the label may contain spaces; a
+                                directory with spaces needs a label before it. At
+                                most 1 MiB and 5,000 lines.
   --advisories=FILE             as for scan; checked again for every site
   --include-composer            as for scan
   --fail-on=low|medium|high|critical
@@ -175,7 +177,9 @@ Commands:
                --type=plugin|theme|composer|core|any   (default: plugin, or
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
-                                      a bare version such as 8.2 means =8.2
+                                      a bare version such as 8.2 means =8.2.
+                                      Give it once; for a range, run one command
+                                      per comparison
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability, worst first

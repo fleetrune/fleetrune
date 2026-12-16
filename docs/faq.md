@@ -131,6 +131,18 @@ plugin, a fix backported without a version change, or an inactive plugin
 pointing away from WordPress.org have confidence `low`. FleetRune reports
 "possible known vulnerabilities", not proven ones.
 
+If such a finding blocks your pipeline, use a list of accepted advisories with a
+reason and an end date: [accept a finding](guides/ci.md#accept-a-finding-you-have-reviewed).
+FleetRune itself has no ignore list yet; one is
+[planned](contributing/roadmap.md#planned).
+
+### Are drop-ins such as `object-cache.php` scanned?
+
+No. Files directly in `wp-content/`, such as `object-cache.php`,
+`advanced-cache.php` and `db.php`, are neither read nor listed, and the report
+does not mention them. The plugin that installed the file is scanned if it is in
+`plugins/`. Check drop-ins by hand.
+
 ### It says "no known vulnerabilities". Is the site secure?
 
 No. It means no installed version matched any advisory in your dataset.
@@ -218,6 +230,26 @@ and scan them as if they were live. Keep an explicit list of sites
 and pass it to `fleetrune scan-all --sites-file`
 ([Scan many sites](guides/scan-many-sites.md)).
 
+### My sites are on many servers. How do I scan them all?
+
+Copy a small snapshot of each site to your machine with a loop and scan the
+snapshots together ([sites on many servers](guides/scan-many-sites.md#sites-on-many-servers)).
+Or scan on each server and
+[bring the results back](guides/schedule.md#bring-results-back-from-client-servers).
+
+### Can I compare all sites between two dates?
+
+Yes, with a loop: `fleetrune fleet diff` compares two files, so run it once per
+site ([compare two dates](guides/scan-many-sites.md#compare-two-dates)).
+
+### Can it alert me when something new is found?
+
+Not by itself: FleetRune sends nothing. Use the exit code of a scheduled scan
+with `--fail-on=high`, and let systemd, cron or your monitoring send the message
+([get an alert](guides/schedule.md#get-an-alert)). That reports every high or
+critical finding each time. For new ones only,
+[compare two dates](guides/scan-many-sites.md#compare-two-dates).
+
 ### Why does it refuse my home directory?
 
 To stop `fleetrune scan ~` or `fleetrune scan /` from walking into
@@ -231,8 +263,12 @@ not a security boundary.
 Not for scanning. FleetRune only scans where the operating system lets it
 confine every read to the site directory and refuse symlinks (Linux and
 macOS). On Windows `fleetrune scan` exits with code 4 instead of scanning
-with weaker guarantees. `fleet`, `validate`, `schema` and the fetcher work.
-Use WSL or a Linux container to scan. Windows support is on the roadmap.
+with weaker guarantees. Use WSL or a Linux container to scan.
+
+Both programs build on Windows, but nobody has tested `fleet`, `validate`,
+`schema` or the fetcher there. There is no Windows download; build them with
+[`go install`](start/install.md#with-go). Windows support is on the
+[roadmap](contributing/roadmap.md#planned).
 
 ### Why doesn't it follow symlinks?
 
@@ -276,6 +312,12 @@ paragraph at the end and the links: the licence of the data allows copies
 only with its notice. `fleet` output carries it too (in CSV, the last column
 of `findings` and `diff`). Review the component list for anything internal
 ([what to check first](security/data-collection.md#reviewing-a-report-before-sharing-it)).
+
+### Can I get the client report as a PDF?
+
+FleetRune makes no PDF. Write the report with `--format=markdown` and convert it
+with any Markdown tool you like. Keep the attribution paragraph and the links
+([client maintenance report](guides/client-report.md)).
 
 ### Has it been audited?
 

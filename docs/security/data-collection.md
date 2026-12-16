@@ -135,8 +135,9 @@ And it does not produce, at any point:
 
 - hostnames, domains, IP addresses, URLs of the site
 - absolute paths (error messages show relative paths as you typed them, and
-  absolute paths by their last element only; warnings name a site by its
-  label or the directory's base name)
+  absolute paths by their last element only; warnings of `scan` name a site by
+  its label, or not at all without one; `scan-all` uses the directory's base
+  name when a site has no label)
 - user accounts, email addresses, customer records
 - environment variables, credentials, API keys
 - file hashes, raw file content, raw OS error messages

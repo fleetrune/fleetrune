@@ -16,6 +16,12 @@
 # may not be shared: use this in a repository your organisation administers,
 # not in a client's. There, supply the dataset file and drop the fetch step.
 #
+# GitHub does not give the secret to pull requests from forks, nor to
+# Dependabot, which has its own secrets (Settings > Secrets and variables >
+# Dependabot): add the key there too. A run without the key fails at "Fetch
+# advisories", unless the dataset of the day is already in the cache. Do not
+# switch to pull_request_target to get round that.
+#
 # Bedrock/Composer sites: the checkout has no web/wp and no plugins until
 # Composer has run. Uncomment the "Install Composer dependencies" step (it
 # needs credentials for private packages), or scan the build artifact you
@@ -52,6 +58,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          cache: false   # the site has no go.sum to key a cache on
 
       - name: Build FleetRune
         run: |
@@ -66,7 +73,7 @@ jobs:
 
       - name: Restore today's advisory dataset
         id: dataset
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/advisories
           key: fleetrune-advisories-${{ steps.day.outputs.day }}
@@ -82,6 +89,15 @@ jobs:
 
       - name: Inspect advisories
         run: fleetrune-advisories inspect "$RUNNER_TEMP/advisories/advisories.json"
+
+      # Saved here, not at the end of the job: a job that fails on findings
+      # would not save it, and every run would fetch again.
+      - name: Keep today's advisory dataset
+        if: steps.dataset.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/advisories
+          key: ${{ steps.dataset.outputs.cache-primary-key }}
 
       - name: Scan
         run: |

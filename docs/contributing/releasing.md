@@ -128,10 +128,10 @@ bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/ad
 - [ ] `make check`, `make strace`, `make schema-check` and
       `make release-check` pass on the commit to be tagged, and CI is green.
 - [ ] `CHANGELOG.md`: move Unreleased to `0.1.0` with the date.
-- [ ] The README, `docs/start/install.md`, `docs/security/verify-a-release.md`,
-      the FAQ, `SECURITY.md` and the examples say "planned", "no release yet"
-      or "not available yet" in several places. Prepare that
-      change, to be merged once the release is verified.
+- [ ] The commands in `docs/start/install.md`,
+      `docs/security/verify-a-release.md` and the CI examples name the latest
+      release. Prepare the change to the new version, to be merged once the
+      release is verified.
 
 **4. Release candidate**
 

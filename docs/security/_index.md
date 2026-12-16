@@ -213,6 +213,6 @@ then the site's own user. Never root.
   and check both.
 - [Threat model](threat-model.md): threats, mitigations, the test behind each,
   and what is left.
-- [Verify a release](verify-a-release.md): what will be signed, and how to build
-  it yourself until then.
+- [Verify a release](verify-a-release.md): check the signature and build
+  provenance of a download or image, or build it yourself and compare.
 - [Report a vulnerability](report-a-vulnerability.md).

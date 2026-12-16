@@ -26,7 +26,9 @@ Commands:
                --type=plugin|theme|composer|core|any   (default: plugin, or
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
-                                      a bare version such as 8.2 means =8.2
+                                      a bare version such as 8.2 means =8.2.
+                                      Give it once; for a range, run one command
+                                      per comparison
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability, worst first
@@ -116,7 +118,9 @@ not reveal your home directory.
   version; no operator means `=` (`--version=8.2` is exactly 8.2). The
   version must start with a digit (or `v` and a digit) and have no empty
   parts; anything else (`~8.2`, `8..2`, `-1`) is a usage error, exit 2.
-  Quote it in the shell (`--version='<6.0.2'`).
+  Quote it in the shell (`--version='<6.0.2'`). A second `--version` is a usage
+  error too: for a range, run one command per comparison and keep the sites that
+  are in both results.
 - The version filter uses display ordering (numeric parts as numbers,
   `dev < alpha < beta < RC < release < pl`), not the advisory matcher.
   Components whose version is unknown are always shown, with a note, because

@@ -132,6 +132,7 @@ and has no fix, so with Wordfence data:
 
 FleetRune does not hide such findings and has no ignore list. A file of
 accepted vulnerabilities is planned; see [roadmap](../contributing/roadmap.md#planned).
+Until then, a CI job can [accept findings you have reviewed](../guides/ci.md#accept-a-finding-you-have-reviewed).
 
 ## False positives and false negatives
 
@@ -160,6 +161,9 @@ False negatives (vulnerable, not reported):
 - **Plugins deeper than the scan patterns**, symlinked plugins, unreadable
   or oddly named entries: not in the inventory; the check is `partial` so
   you can tell something is missing.
+- **Drop-ins.** Files directly in `wp-content/` that WordPress loads by name,
+  such as `object-cache.php`, `advanced-cache.php` and `db.php`, are not read or
+  listed. No check becomes `partial` and the report does not mention them.
 - **Not in the feed.** Many premium plugins and most custom code have no
   advisories anywhere.
 - **Published after the fetch**, or the dataset is old.

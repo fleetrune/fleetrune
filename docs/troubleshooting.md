@@ -19,8 +19,9 @@ not print the exit code; `echo $?` shows it.
 - **Other errors** have hints about the cause: the command was understood
   but could not complete. Nothing was written to stdout.
 
-Warnings (`fleetrune: warning: ...`) go to stderr while a scan still
-produces an inventory; see [partial results](#partial-results-and-warnings).
+Warnings (`fleetrune: warning: ...`) go to stderr while the command still
+produces a result. The text report of `scan` says the same in the report
+itself instead; see [partial results](#partial-results-and-warnings).
 Scan warnings name the site (`fleetrune: warning: Acme Ltd: ...`) when it
 has a `--label`, and in `scan-all` always.
 
@@ -60,7 +61,7 @@ All exit 2.
 | `the scan directory path is longer than the operating system accepts` | 4 | a path component over 255 bytes or a path over the OS limit; usually a pasted value or a missing quote | check the path |
 | `the scan directory could not be opened (permission denied)` | 4 | your user cannot read it | run as the site's user (`sudo -u www-data fleetrune scan ...`) or scan a snapshot ([Permissions](security/permissions.md)) |
 | `the scan directory could not be opened` | 4 | other I/O error (network filesystem, removed during start) | retry; scan a local snapshot |
-| `scanning is not supported on this operating system` | 4 | Windows or another OS without confined opens | use a Linux container or WSL; `fleet`, `validate` and `schema` work on any OS |
+| `scanning is not supported on this operating system` | 4 | Windows or another OS without confined opens | use a Linux container or WSL; `fleet`, `validate` and `schema` do not have this limit, but are [not tested on Windows](reference/limits-and-platforms.md#supported-platforms) |
 | `the inventory is larger than the 8 MiB output limit; nothing was written` | 4 | thousands of components with long names, or a huge number of findings | scan a snapshot without unrelated directories; report it if it happens on a real site |
 | `could not render the report; nothing was written` / `could not write the output` | 4 | stdout closed or disk full (for example `> /full/disk/file`), or a pipe whose reader stopped early (`\| head` on a long output) | check the redirect target; in a pipeline, let the reader consume everything (`\| sed -n 1,20p` instead of `head`) |
 | `internal error: the inventory failed validation (...); please report this` | 4 | a bug | please open an issue with a synthetic reproduction ([CONTRIBUTING.md](../CONTRIBUTING.md#reporting-bugs)) |
@@ -163,9 +164,10 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
 ## Partial results and warnings
 
-A partial scan exits 1 and still writes a complete, valid inventory. Each
-incomplete check gets one stderr line, which says how many entries were
-not inspected and why:
+A partial scan exits 1 and still writes a complete, valid inventory. The text
+report names each incomplete check at the top, under `PARTIAL SCAN`. With
+`--format=json` or `--format=markdown`, and in `scan-all`, each incomplete check
+gets one line on stderr, which says how many entries were not inspected and why:
 
 ```text
 fleetrune: warning: Acme Ltd: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
@@ -182,8 +184,8 @@ What each reason means, its usual cause and what to do is in one table:
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
 An old dataset on a site that also has an undetermined version gives `partial`
-with reason `multiple`. The stderr warning and the report still say the data is
-stale, and so does the JSON. (`false` here: the sample dataset is current until
+with reason `multiple`. The text and Markdown reports, the stderr warning (where
+there is one) and the JSON still say the data is stale. (`false` here: the sample dataset is current until
 21 December 2026.)
 
 ```console
@@ -232,6 +234,7 @@ Usage errors (exit 2):
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
 | `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)` | one comparison per `--version`, a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
+| `--version can be given only once; run one command per comparison and keep the sites in both results` | for a range, run `fleet find` twice, for example with `--version='>=4.0'` and with `--version='<5.3.2'`; the sites in both results are in the range |
 
 Files that cannot be loaded are skipped with a line each, and the view is
 built from the rest:
@@ -250,6 +253,7 @@ fleetrune: warning: skipped nope.json: file not found
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
+| `directory could not be read` | you may not list that directory, usually because the inventories belong to another user: a scheduled scan creates its directory for its own user only. Run `fleet` as that user ([schedule nightly scans](guides/schedule.md)). Exit 4 when nothing else loads, else 1 |
 | `file changed while it was being opened` | the file was replaced during loading (a scan writing into the same directory) |
 | `inventory is larger than the 8 MiB limit` | not produced by `fleetrune scan` |
 | `too many inventory files (limit 5000)` | more than 5,000 files in one call |
@@ -305,7 +309,7 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `the download timed out` | 4 | slow connection; default limit 5 minutes | `--timeout=15m`; check `HTTPS_PROXY` |
 | `the feed redirected to another location; refused` | 4 | proxy or captive portal | fix the network path |
 | `the feed server reported an error` / `the feed answered with an unexpected HTTP status` | 4 | 5xx or another status | try later |
-| `network error while downloading the feed` | 4 | no connection, DNS, TLS failure, proxy | check connection, DNS, `HTTPS_PROXY`/`NO_PROXY` |
+| `network error while downloading the feed` | 4 | no connection, DNS, TLS failure, proxy | check connection, DNS, `HTTPS_PROXY`/`NO_PROXY`, and on Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`: if set, they replace the system's CA certificates |
 | `reading --in failed` | 4 | I/O error on the input file | |
 | `interrupted; nothing was written` | 4 | Ctrl-C or SIGTERM during `fetch` or `convert` | run it again; the temporary file was removed and an existing dataset is unchanged |
 | `could not write the output` | 4 | stdout closed or disk full while printing | |

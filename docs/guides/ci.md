@@ -15,10 +15,12 @@ release:
 - GitHub Actions: [examples/github-actions.yml](../../examples/github-actions.yml)
 - GitLab CI: [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml)
 
-Every script step of both was run with v0.1.1 on a local machine, GitLab's in
-the image the template names, with test data in place of the Wordfence fetch.
-The GitHub file also passes `actionlint`. They have not been run on GitHub or
-GitLab, so the cache, artifact, secret and environment settings are untested.
+Both were tested with v0.1.1 and test data in place of the Wordfence fetch. The
+GitHub template was run on GitHub: push, pull request and manual runs, the daily
+cache, the secret and the stored inventory work. The daily schedule was not
+tested. The script steps of the GitLab template were run on a local machine in
+the image it names, but not on GitLab, so its artifact, variable, environment
+and `rules` settings are untested.
 
 `FLEETRUNE_REF` in the template is the release to use. Go checks it against its
 public checksum database, so a tag always gives the same code. You can also
@@ -59,6 +61,117 @@ Exit code 1 means the scan is partial, not that something is vulnerable, but a
 CI system fails the job on any code except 0. That is why the script handles
 it. Common causes in CI are a symlinked plugin and a version FleetRune could
 not compare with the advisory data ([reason codes](../reference/output.md#partial-results-and-reason-codes)).
+
+## Runs without the key
+
+Some runs do not get `WORDFENCE_API_KEY`. The fetch then stops with exit code 3,
+`WORDFENCE_API_KEY is not set`, and the job fails. It never passes without a
+scan.
+
+| Run | Why there is no key | What happens |
+| --- | --- | --- |
+| GitHub, pull request from a fork | GitHub gives forks no secrets | Fails at "Fetch advisories", unless a run on the base branch has already cached the dataset of that day (UTC) |
+| GitHub, run started by Dependabot | Dependabot has its own secrets | The same. Add the key under Settings > Secrets and variables > Dependabot |
+| GitLab, branch that is not protected | a Protected variable reaches only protected branches and tags | No FleetRune jobs: the template runs them only on the default branch |
+
+- **GitHub.** For a pull request from a fork, run the workflow once on the default
+  branch that day (the daily schedule does it), then run the failed job again. Do
+  not switch to `pull_request_target`: it gives the key to a job that works on
+  code from outside.
+- **GitLab.** `rules` in the template limit the jobs to the default branch, also
+  for scheduled pipelines. So a merge request gets no FleetRune result; the scan
+  runs after the merge and stops a deploy job in a later stage. To scan every
+  branch, remove the `rules` and the Protected flag. Anyone who can push a branch
+  can then read the key by changing the CI file.
+
+These rules come from the documentation of GitHub and GitLab. Runs without the
+key were not tested there.
+
+## Accept a finding you have reviewed
+
+A false positive, or a finding you have decided to live with, makes
+`--fail-on=high` fail on every run. FleetRune 0.1 has no ignore list; one is
+[planned](../contributing/roadmap.md#planned). Until then, let a small `jq` filter
+decide after the scan:
+[examples/accepted-gate.jq](../../examples/accepted-gate.jq). It passes only when
+every high or critical finding is on your list.
+
+The list says which advisory, why, and until when:
+
+```json
+[
+  {
+    "advisory_id": "00000000-0000-4000-8000-000000000010",
+    "reason": "Patched in our fork; reviewed by the security lead, ticket 123",
+    "until": "2027-03-31"
+  }
+]
+```
+
+All three fields are required. After the `until` date the finding fails the job
+again, so somebody has to look at it again. An entry counts for every component
+with that advisory. Print the advisory ids of a saved inventory:
+
+```sh
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high --format=json > "$HOME/inventory.json"
+jq -r '.findings[] | select(.severity == "high" or .severity == "critical") | [.advisory_id, .severity, .slug, .title] | @tsv' "$HOME/inventory.json"
+```
+
+Try it with a list that accepts only the findings of one plugin. The other one
+still fails:
+
+```sh
+jq '[.findings[] | select(.slug == "agency-tools") | {advisory_id, reason: "demo", until: "2099-12-31"}]' "$HOME/inventory.json" > "$HOME/accepted.json"
+```
+
+<!-- docs-check: exit 5 (one critical finding is not on the list) -->
+```console
+$ jq -e -r --slurpfile accepted "$HOME/accepted.json" -f examples/accepted-gate.jq "$HOME/inventory.json"
+jq: error (at inventory.json:275): high or critical findings that are not accepted:
+  critical acme-premium 3.1.0 00000000-0000-4000-8000-000000000011
+```
+
+With both on the list, the exit code is 0:
+
+```sh
+jq '[.findings[] | {advisory_id, reason: "demo", until: "2099-12-31"}]' "$HOME/inventory.json" > "$HOME/accepted.json"
+```
+
+```console
+$ jq -e -r --slurpfile accepted "$HOME/accepted.json" -f examples/accepted-gate.jq "$HOME/inventory.json"
+Every high or critical finding is on the accepted list. Scan status: partial.
+```
+
+To use it in the templates, copy the filter and your list into the repository
+and replace the `5)` line of the scan step. For GitHub:
+
+<!-- docs-check: skip (fragment for the case block of the template) -->
+```sh
+5) jq -e -r --slurpfile accepted .github/fleetrune-accepted.json -f .github/accepted-gate.jq "$RUNNER_TEMP/inventory.json" ||
+     { echo "::error::Findings at or above $FAIL_ON; see the job summary."; exit 5; } ;;
+```
+
+For GitLab, install `jq` first (`apt-get update && apt-get install -y jq` as the
+first script line; the image does not have it):
+
+<!-- docs-check: skip (fragment for the case block of the template) -->
+```sh
+5) jq -e -r --slurpfile accepted .gitlab/fleetrune-accepted.json -f .gitlab/accepted-gate.jq /tmp/inventory.json ||
+     { echo "FAILED: findings at or above $FAIL_ON; see the list above."; exit 5; } ;;
+```
+
+- **Keep `-e` and the `||`.** Then everything that goes wrong fails the job: a
+  missing or broken list, an entry without a reason or date, an empty inventory,
+  a scan without advisory data, no `jq`.
+- **A partial scan** passes, as in the templates, and the message says `partial`.
+  The gate knows only what the scan could see.
+- **The filter counts high and critical**, like `FAIL_ON: high`. If you change
+  one, change the other.
+- **Review changes to the list like code.** Whoever can change it can switch off
+  the gate. Keep it where the web server does not serve it: it names
+  vulnerabilities you have not fixed.
+- Accepted findings stay in every report, in the job summary and in the saved
+  inventory.
 
 ## Next
 

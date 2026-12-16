@@ -38,8 +38,9 @@ Commands:
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
-            than 24 hours in the future; inspect says which. FILE may be a
-            symbolic link to the dataset.
+            than 24 hours in the future; inspect says which. A stale dataset
+            is still valid: the exit code is 0. FILE may be a symbolic link to
+            the dataset.
 
 Flags:
   --source=wordfence   Feed to use (only "wordfence" in this version).
@@ -98,7 +99,9 @@ What it does on the network:
   with `Authorization: Bearer <key>`, `Accept` and `User-Agent` headers and
   nothing else: no site names, no inventory.
 - HTTPS only, TLS 1.2 or newer, system certificate roots. Redirects to
-  another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured.
+  another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured, and on
+  Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`
+  ([environment variables](_index.md#environment-variables)).
 - Default overall timeout 5 minutes (`--timeout`, 1s to 1h); 30 s to
   connect, 2 minutes to the first response byte.
 
@@ -159,6 +162,9 @@ the same rule as `scan` ([staleness](../../guides/vulnerability-data.md#stalenes
 which part triggered: fetched too long ago, feed not updated for too long,
 both, or a date more than 24 hours in the future. `--max-age` may come before
 or after the file.
+
+A stale dataset is still a valid one, so `inspect` prints `STALE` and exits 0. A
+script that must stop on old data has to read the `Status:` line.
 
 ## Output and interrupts
 

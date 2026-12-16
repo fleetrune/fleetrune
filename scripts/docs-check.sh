@@ -52,7 +52,7 @@
 # docs/, at any depth, must be reachable by following links from
 # docs/README.md or README.md.
 #
-# Needs: bash (3.2 or newer), git, go, python3, jq, tar. No network after the
+# Needs: bash (3.2 or newer), git, go, python3, jq, rsync, tar. No network after the
 # Go module cache has golang.org/x/sys. Writes only below a temporary
 # directory, which it removes.
 #
@@ -73,6 +73,7 @@ need git "to list the Markdown files"
 need "$GO" "to build the two binaries"
 need "$PYTHON" "to read the Markdown files; set PYTHON=... for another interpreter"
 need jq "the documented examples pipe JSON into jq"
+need rsync "the snapshot guide copies local test sites with it"
 need tar "to copy the repository into the sandbox"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
 	echo "docs-check: run it in a Git checkout of FleetRune" >&2

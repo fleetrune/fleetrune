@@ -422,7 +422,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 	case scanner.KindPlatform:
 		return f(exitFatal, "scanning is not supported on this operating system",
 			"FleetRune only scans where it can confine every file read to the site directory and refuse symlinks: Linux and macOS.",
-			"On Windows, run it in a Linux container or WSL; see 'fleetrune help snapshots'. The fleet, validate and schema commands work here.")
+			"On Windows, run it in a Linux container or WSL; see 'fleetrune help snapshots'. The fleet, validate and schema commands do not have this limit.")
 	}
 	return f(exitFatal, se.Reason)
 }

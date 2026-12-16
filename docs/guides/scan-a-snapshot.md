@@ -8,7 +8,12 @@ weight: 50
 
 The scanner needs only a few files. Copying just those to your machine
 keeps `wp-config.php`, `.env`, uploads and logs where they are, and lets you
-scan without running anything on the server.
+scan without running FleetRune on the server.
+
+The script, [examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh), is not
+in the release archives. Run the commands from a clone, or download that one
+file, make it executable (`chmod +x snapshot-rsync.sh`) and change its path below.
+You need `rsync` on both sides.
 
 <!-- docs-check: skip (real server) -->
 ```sh
@@ -24,10 +29,17 @@ Use an SSH key that is restricted on the server, for example with rsync's
 `authorized_keys`. An unrestricted SSH key is not read-only just because this
 script only reads.
 
+With `rrsync` the path in the command starts at the directory you allowed, not
+at the root of the server. With `command="rrsync -ro /var/www"`, write
+`deploy@web1.example.com:/example.com/` instead of
+`deploy@web1.example.com:/var/www/example.com/`.
+
+For sites on many servers, use a list and a loop:
+[sites on many servers](scan-many-sites.md#sites-on-many-servers).
+
 ## What is copied
 
-[examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh) builds its
-rsync include list from the same patterns `fleetrune scan DIR --dry-run`
+The script builds its rsync include list from the same patterns `fleetrune scan DIR --dry-run`
 prints:
 
 | `--dry-run` line | rsync rule |

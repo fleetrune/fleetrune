@@ -127,6 +127,8 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"fleet", "summary", fleetDir, "--format=xml"}, "--format must be text, markdown, csv or json", "help fleet"},
 		{[]string{"fleet", "findings", fleetDir, "--min-severity=" + secret}, "--min-severity must be", "help fleet"},
 		{[]string{"fleet", "find", "woo*", fleetDir, "--type=" + secret}, "fleet find:", "help fleet"},
+		{[]string{"fleet", "find", "woo*", fleetDir, "--version=>=1.0", "--version=" + secret}, "run one command per comparison", "help fleet"},
+		{[]string{"fleet", "find", "woo*", "--version", "8.2", fleetDir, "--version=8.2"}, "run one command per comparison", "help fleet"},
 		{[]string{"validate"}, "at least one inventory file or directory", "help validate"},
 		{[]string{"schema", secret}, "unknown schema", "help schema"},
 		{[]string{"help", secret}, "no help for", "fleetrune help'"},

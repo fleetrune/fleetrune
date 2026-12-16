@@ -17,7 +17,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What it gets you |
 | --- | --- |
-| [Install](start/install.md) | Both programs, built from source |
+| [Install](start/install.md) | Both programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
 | [Upgrade](start/upgrade.md) | Replace an older version, or remove FleetRune |
@@ -60,7 +60,7 @@ This is the index for readers on GitHub. Start with
 | [Permissions](security/permissions.md) | What access a scan needs |
 | [Isolation](security/isolation.md) | Run it without network, read-only, and check both |
 | [Threat model](security/threat-model.md) | Threats, mitigations, tests, residual risk |
-| [Verify a release](security/verify-a-release.md) | Reproducible builds now, signatures later |
+| [Verify a release](security/verify-a-release.md) | Check the signature and build provenance of a download or image |
 | [Report a vulnerability](security/report-a-vulnerability.md) | Where to write |
 
 ## Help

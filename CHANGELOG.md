@@ -7,6 +7,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- `examples/accepted-gate.jq`: a CI job can pass when every high or critical
+  finding is on a list you have reviewed, each with a reason and an end date.
+- Guides for sites on many servers, comparing the whole fleet between two dates,
+  reading scheduled results and getting an alert.
+
 ### Changed
 
 - `fleet summary` and `fleet find` write a site name that does not fit its
@@ -14,6 +21,16 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   short lines.
 - The GitLab CI example says why the job failed, and neither CI example keeps an
   empty inventory file after a scan that could not run.
+- The GitHub Actions example keeps the advisory dataset for the day also when
+  the job fails on findings. It used to fetch it again on every such run. If you
+  copied the example, copy it again.
+- The GitLab CI example runs its jobs only on the default branch, because a
+  protected variable reaches no other branch. If you copied the example, copy it
+  again.
+- `fleet find` refuses a second `--version` (exit code 2) and says to run one
+  command per comparison. It used to keep only the last one without a word.
+- The help says that only lines starting with `#` are comments in a sites file,
+  and that `fleetrune-advisories inspect` exits 0 on a stale dataset.
 - Programs built from source report `0.2.0-dev` instead of `0.1.0-dev`.
 
 ### Fixed
