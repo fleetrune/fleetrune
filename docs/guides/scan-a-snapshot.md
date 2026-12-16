@@ -13,7 +13,9 @@ scan without running FleetRune on the server.
 The script, [examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh), is not
 in the release archives. Run the commands from a clone, or download that one
 file, make it executable (`chmod +x snapshot-rsync.sh`) and change its path below.
-You need `rsync` on both sides.
+You need `rsync` on both sides. Where the server has only SFTP, use
+[examples/snapshot-sftp.sh](../../examples/snapshot-sftp.sh) with the same two
+arguments; [Sites on shared hosting](shared-hosting.md) shows how.
 
 <!-- docs-check: skip (real server) -->
 ```sh

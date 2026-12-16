@@ -7,6 +7,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
+  freelancers and small agencies without a server of their own.
+- `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
+  without `rsync`. `examples/check-sites.sh` copies and scans every site on a
+  list with one command.
+
 ## [0.1.2] - 2026-12-16
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,

@@ -78,3 +78,130 @@ func TestSnapshotRsyncExample(t *testing.T) {
 		t.Errorf("no symlink warning:\n%s", out)
 	}
 }
+
+// examples/snapshot-sftp.sh gives the same scan as the site, copies nothing
+// else, and never replaces a good snapshot with an incomplete one.
+func TestSnapshotSFTPExample(t *testing.T) {
+	needScan(t)
+	for _, name := range []string{"sftp", "bash"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name + " not installed")
+		}
+	}
+	found := false
+	for _, p := range []string{"/usr/libexec/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server", "/usr/lib/ssh/sftp-server"} {
+		if _, err := os.Stat(p); err == nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Skip("no local sftp-server")
+	}
+	script := filepath.Join(repoRoot, "examples", "snapshot-sftp.sh")
+	run := func(src, dst string) (string, error) {
+		out, err := exec.Command("bash", script, src, dst).CombinedOutput()
+		return string(out), err
+	}
+
+	base := t.TempDir()
+	src := filepath.Join(base, "site")
+	copyTree(t, site("standard"), src)
+	content := filepath.Join(src, "wp-content")
+	header := "<?php\n/*\nPlugin Name: X\nVersion: 1.2\n*/\n"
+	writeFile(t, filepath.Join(content, "plugins", "with space", "a b.php"), header)
+	writeFile(t, filepath.Join(content, "plugins", "big", "includes", "deep.php"), header)
+	writeFile(t, filepath.Join(content, "plugins", "big", "backup.sql"), "customer data")
+	writeFile(t, filepath.Join(content, "plugins", "old.zip"), "leftover")
+	writeFile(t, filepath.Join(content, "uploads", "secret.txt"), "customer data")
+	writeFile(t, filepath.Join(content, "themes", "group", "inner", "style.css"), "/*\nTheme Name: Inner\nVersion: 3.1\n*/\n")
+	writeFile(t, filepath.Join(src, "wp-config.php"), "<?php // SECRET-IN-CONFIG\n")
+	// Links must not be followed: one of them leads to the configuration.
+	for _, l := range [][2]string{
+		{"../../../wp-config.php", filepath.Join(content, "plugins", "akismet", "linked.php")},
+		{"../../wp-config.php", filepath.Join(content, "plugins", "linked.php")},
+		{"../..", filepath.Join(content, "plugins", "linked-folder")},
+		{"../../../wp-config.php", filepath.Join(content, "themes", "linked-style", "style.css")},
+	} {
+		if err := os.MkdirAll(filepath.Dir(l[1]), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(l[0], l[1]); err != nil {
+			t.Skip("symlinks not supported")
+		}
+	}
+
+	snap := filepath.Join(base, "snap")
+	for i := 0; i < 2; i++ { // the second run replaces the first
+		if out, err := run(src, snap); err != nil {
+			t.Fatalf("run %d: %v\n%s", i+1, err, out)
+		}
+	}
+	a, b := scan(t, src, "--format=json", "--label=x"), scan(t, snap, "--format=json", "--label=x")
+	ia, ib := decodeOne(t, a.stdout), decodeOne(t, b.stdout)
+	delete(ia, "collected_at")
+	delete(ib, "collected_at")
+	if mustJSON(ia) != mustJSON(ib) {
+		t.Errorf("the snapshot scan differs from the site scan:\n%s\n%s", mustJSON(ia), mustJSON(ib))
+	}
+	err := filepath.Walk(snap, func(p string, info os.FileInfo, err error) error {
+		if err != nil || !info.Mode().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if strings.Contains(string(data), "SECRET-IN-CONFIG") {
+			t.Errorf("%s holds the configuration of the site", p)
+		}
+		if ext := filepath.Ext(p); ext != ".php" && filepath.Base(p) != "style.css" {
+			t.Errorf("copied %s", p)
+		}
+		if strings.Contains(p, "includes/deep.php") || strings.Contains(p, "uploads") {
+			t.Errorf("copied %s", p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Failures keep the earlier snapshot and leave nothing behind.
+	before := scan(t, snap, "--format=json").stdout
+	fails := func(name, src, dst, want string) {
+		t.Helper()
+		out, err := run(src, dst)
+		if err == nil || !strings.Contains(out, want) {
+			t.Errorf("%s: err=%v, want %q in:\n%s", name, err, want, out)
+		}
+	}
+	fails("no WordPress", base, snap, "no WordPress in")
+	fails("a site as DEST", src, src, "is not a snapshot")
+	fails("other files in DEST", src, filepath.Join(content, "uploads"), "is not a snapshot")
+	if os.Getuid() != 0 {
+		locked := filepath.Join(content, "plugins", "big")
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		fails("unreadable folder", src, snap, "cannot be listed")
+		if err := os.Chmod(locked, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(content, "plugins", "with space", "a b.php")
+		if err := os.Chmod(file, 0); err != nil {
+			t.Fatal(err)
+		}
+		fails("unreadable file", src, snap, "not everything could be copied")
+	}
+	after := decodeOne(t, scan(t, snap, "--format=json").stdout)
+	old := decodeOne(t, before)
+	delete(after, "collected_at")
+	delete(old, "collected_at")
+	if mustJSON(after) != mustJSON(old) {
+		t.Error("a failed run changed the earlier snapshot")
+	}
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("temporary files left behind: %v", entries)
+	}
+}
