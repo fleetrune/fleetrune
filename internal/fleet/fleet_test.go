@@ -667,3 +667,44 @@ func TestSummaryLongNames(t *testing.T) {
 		}
 	}
 }
+
+// TestFindLongNames: as in the summary, a site name that does not fit its
+// column stands in one piece above its row.
+func TestFindLongNames(t *testing.T) {
+	const (
+		prod    = "northwind-traders-international-shop-production"
+		staging = "northwind-traders-international-shop-staging"
+	)
+	var sites []Site
+	for name, wp := range map[string]string{"acme": "6.0.1", prod: "6.0.2", staging: "6.0.3"} {
+		sites = append(sites, Site{Path: "x.json", Name: name, Inv: inv(name, "2026-12-15T09:00:00Z", wp)})
+	}
+	q, err := ParseQuery("core", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Search(sites, q)
+	if len(res.Hits) != 3 {
+		t.Fatalf("hits = %d, want 3", len(res.Hits))
+	}
+	for _, width := range []int{200, 100, 80, 60} {
+		var b bytes.Buffer
+		if err := Render(&b, res, FormatText, report.Options{Now: testNow, Width: width}); err != nil {
+			t.Fatal(err)
+		}
+		out := b.String()
+		lines := strings.Split(out, "\n")
+		for name, wp := range map[string]string{prod: "6.0.2", staging: "6.0.3"} {
+			ok := false
+			for i, l := range lines[:len(lines)-1] {
+				ok = ok || l == "  "+name && strings.Contains(lines[i+1], wp)
+			}
+			if !ok {
+				t.Errorf("width %d: %q is not in one piece above its row:\n%s", width, name, out)
+			}
+		}
+		if !strings.Contains(out, "\n  acme  ") {
+			t.Errorf("width %d: a short name left its row:\n%s", width, out)
+		}
+	}
+}

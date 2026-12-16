@@ -13,9 +13,12 @@ Complete templates. Both build FleetRune with `go install` from a pinned
 release:
 
 - GitHub Actions: [examples/github-actions.yml](../../examples/github-actions.yml)
-  (passes `actionlint`)
-- GitLab CI: [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml) (valid YAML;
-  not run on a GitLab instance)
+- GitLab CI: [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml)
+
+Every script step of both was run with v0.1.1 on a local machine, GitLab's in
+the image the template names, with test data in place of the Wordfence fetch.
+The GitHub file also passes `actionlint`. They have not been run on GitHub or
+GitLab, so the cache, artifact, secret and environment settings are untested.
 
 `FLEETRUNE_REF` in the template is the release to use. Go checks it against its
 public checksum database, so a tag always gives the same code. You can also
@@ -37,9 +40,7 @@ What they do, and why:
   the job would fail for every site, also a fully updated one
   ([more](../reference/matching.md#findings-without-a-fix)).
 - Exit codes: 5 fails the job; 1 (partial) passes with a warning; 2, 3, 4
-  fail the job because there is no inventory. This logic, extracted from both
-  templates, was run locally against the standard fixture: both exit 5 with
-  `FAIL_ON=high`.
+  fail the job because there is no inventory.
 - Bedrock and other Composer sites have no core or plugins in the checkout
   until `composer install` has run; both templates carry a commented step.
 

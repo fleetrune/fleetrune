@@ -411,6 +411,7 @@ func (o *textOut) find(r FindResult) {
 		o.b.WriteString("\n")
 		t := tfTable(2, colK("SITE", 32, 10), colK("COMPONENT", 50, 14), col("ENTRY", 50, 10, true),
 			colK("VERSION", 20, 7), col("KIND", 0, 0, false), col("FINDINGS", 0, 0, false), col("NOTE", 0, 0, false))
+		t.Columns[0].OwnLine = true
 		t.Columns[2].OmitEmpty, t.Columns[4].OmitEmpty, t.Columns[6].OmitEmpty = true, true, true
 		dups := map[string]int{}
 		for _, h := range r.Hits {

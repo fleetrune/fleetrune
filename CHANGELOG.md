@@ -9,8 +9,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
-- `fleet summary` writes a site name that does not fit its column on a line of
-  its own above the row. It used to be broken over several short lines.
+- `fleet summary` and `fleet find` write a site name that does not fit its
+  column on a line of its own above the row. It used to be broken over several
+  short lines.
+- The GitLab CI example says why the job failed, and neither CI example keeps an
+  empty inventory file after a scan that could not run.
 - Programs built from source report `0.2.0-dev` instead of `0.1.0-dev`.
 
 ### Fixed

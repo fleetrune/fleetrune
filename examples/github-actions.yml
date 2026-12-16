@@ -103,7 +103,8 @@ jobs:
             0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
             1) echo "::warning::FleetRune scan is partial; see the warnings above." ;;
             5) echo "::error::Findings at or above $FAIL_ON; see the job summary."; exit 5 ;;
-            *) echo "::error::FleetRune could not scan (exit code $code)."; exit "$code" ;;
+            *) echo "::error::FleetRune could not scan (exit code $code)."
+               rm -f "$RUNNER_TEMP/inventory.json"; exit "$code" ;;
           esac
 
       - name: Keep the inventory

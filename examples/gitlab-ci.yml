@@ -68,14 +68,15 @@ fleetrune-scan:
       /tmp/fleetrune-bin/fleetrune scan . --label="$CI_PROJECT_NAME" \
         --advisories=/tmp/advisories.json --fail-on="$FAIL_ON" \
         --format=json > /tmp/inventory.json || code=$?
-      cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json" 2>/dev/null || true
       if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
+        cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json"
         /tmp/fleetrune-bin/fleetrune fleet findings /tmp/inventory.json --min-severity="$FAIL_ON"
       fi
       case "$code" in
         0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
         1) echo "WARNING: FleetRune scan is partial; see the warnings above." ;;
-        *) exit "$code" ;;
+        5) echo "FAILED: findings at or above $FAIL_ON; see the list above."; exit 5 ;;
+        *) echo "FAILED: FleetRune could not scan (exit code $code)."; exit "$code" ;;
       esac
   artifacts:
     when: always
