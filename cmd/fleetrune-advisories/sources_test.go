@@ -14,6 +14,8 @@ import (
 	"github.com/fleetrune/fleetrune/internal/feed"
 )
 
+const kevSample = "../../testdata/advisories/cisa-kev-sample.json"
+
 // osvSample returns the synthetic OSV records as the ZIP file OSV serves.
 func osvSample(t *testing.T) []byte {
 	t.Helper()
@@ -50,7 +52,11 @@ func everySource(t *testing.T, broken map[string]int) *feed.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bodies := map[string][]byte{"/wordfence": wordfence, "/osv": osvSample(t)}
+	kev, err := os.ReadFile(kevSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := map[string][]byte{"/wordfence": wordfence, "/osv": osvSample(t), "/kev": kev}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if auth := r.Header.Get("Authorization"); (auth != "") != (r.URL.Path == "/wordfence") {
 			t.Errorf("%s: Authorization %q", r.URL.Path, auth)
@@ -63,7 +69,7 @@ func everySource(t *testing.T, broken map[string]int) *feed.Client {
 	}))
 	t.Cleanup(srv.Close)
 	return &feed.Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{
-		"wordfence": {srv.URL + "/wordfence"}, "osv-packagist": {srv.URL + "/osv"},
+		"wordfence": {srv.URL + "/wordfence"}, "osv-packagist": {srv.URL + "/osv"}, "cisa-kev": {srv.URL + "/kev"},
 	}}
 }
 
@@ -83,15 +89,16 @@ func names(t *testing.T, dir string) string {
 func TestFetchEverySource(t *testing.T) {
 	dir := t.TempDir()
 	r := runCLI(t, everySource(t, nil), secretKey, "fetch", "--source=all", "--out-dir="+dir)
-	if r.code != exitOK || names(t, dir) != "osv-packagist.json wordfence.json" {
+	if r.code != exitOK || names(t, dir) != "cisa-kev.json osv-packagist.json wordfence.json" {
 		t.Fatalf("%+v, files %s", r, names(t, dir))
 	}
-	for _, want := range []string{"Wrote wordfence.json: 15 records from 15 advisories", "Wrote osv-packagist.json: 8 records from 9 advisories; 1 withdrawn left out"} {
+	for _, want := range []string{"Wrote wordfence.json: 15 records from 15 advisories", "Wrote osv-packagist.json: 8 records from 9 advisories; 1 withdrawn left out",
+		"Wrote cisa-kev.json: 5 vulnerabilities known to be exploited\nSource: cisa-kev, released 2026-12-14T15:00:00Z, fetched 2026-12-15T10:00:00Z"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, r.stdout)
 		}
 	}
-	for file, want := range map[string]string{"wordfence.json": sampleData, "osv-packagist.json": "../../testdata/advisories/sample-composer-advisories.json"} {
+	for file, want := range map[string]string{"wordfence.json": sampleData, "osv-packagist.json": "../../testdata/advisories/sample-composer-advisories.json", "cisa-kev.json": "../../testdata/advisories/sample-exploited.json"} {
 		got, err := os.ReadFile(filepath.Join(dir, file))
 		if err != nil {
 			t.Fatal(err)
@@ -173,7 +180,7 @@ func TestFetchSourceUsage(t *testing.T) {
 		{[]string{"fetch", "--source=wordfence"}, "--out is required"},
 		{[]string{"fetch", "--source=wordfence", "--out=a.json", "--out-dir=" + dir}, "cannot be used together"},
 		{[]string{"fetch", "--source=wordfence,wordfence", "--out-dir=" + dir}, "names wordfence twice"},
-		{[]string{"fetch", "--source=wordfence,", "--out-dir=" + dir}, "supported: wordfence, osv-packagist"},
+		{[]string{"fetch", "--source=wordfence,", "--out-dir=" + dir}, "supported: wordfence, osv-packagist, cisa-kev"},
 		{[]string{"fetch", "--source=all", "--out-dir=" + dir + "/none"}, "output directory does not exist"},
 		{[]string{"fetch", "--source=all", "--out-dir=" + dir}, "osv-packagist.json: output path exists and is not a regular file"},
 		{[]string{"convert", "--source=all", "--in=" + sampleFeed, "--out=" + dir + "/a.json"}, "unsupported --source"},
@@ -217,5 +224,37 @@ func TestConvertAndInspectComposer(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "none.json")); err == nil {
 		t.Error("a file was written")
+	}
+}
+
+func TestInspectExploited(t *testing.T) {
+	const list = "../../testdata/advisories/sample-exploited.json"
+	r := runCLI(t, nil, "", "inspect", list)
+	want := `File:          sample-exploited.json
+Format:        fleetrune-exploited 1.0
+Source:        cisa-kev
+Released:      2026-12-14T15:00:00Z
+Fetched:       2026-12-15T00:00:00Z (age 10h 0m)
+Status:        current (fetched within 7 days, released within 30 days)
+Entries:       5 vulnerabilities known to be exploited, 2 of them in ransomware campaigns
+Newest entry:  added 2026-12-12
+Valid:         yes
+`
+	if r.code != exitOK || r.stdout != want {
+		t.Errorf("%+v", r)
+	}
+	if r := runCLI(t, nil, "", "inspect", "--max-age=1h", list); r.code != exitOK || !strings.Contains(r.stdout, "STALE: fetched more than 1 hour ago") {
+		t.Errorf("%+v", r)
+	}
+	b, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := filepath.Join(t.TempDir(), "cisa-kev.json")
+	if err := os.WriteFile(damaged, b[:len(b)-20], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, nil, "", "inspect", damaged); r.code != exitInvalid || r.stdout != "" || !strings.Contains(r.stderr, "cisa-kev.json: the list of known exploited vulnerabilities is not valid JSON, or incomplete") {
+		t.Errorf("%+v", r)
 	}
 }

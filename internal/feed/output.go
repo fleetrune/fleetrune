@@ -41,13 +41,13 @@ func (c ctxWriter) Write(p []byte) (int, error) {
 // previous file intact. An existing path must be a regular file. Dataset
 // validation errors from advisory.Write are returned unchanged.
 func WriteDatasetFile(path string, ds *model.AdvisoryDataset) error {
-	return WriteDatasetFileContext(context.Background(), path, ds)
+	return WriteFile(context.Background(), path, Document{Advisories: ds})
 }
 
-// WriteDatasetFileContext is WriteDatasetFile that gives up, removes its
+// WriteFile is WriteDatasetFile for any document. It gives up, removes its
 // temporary file and returns ErrInterrupted when ctx is cancelled before the
 // rename.
-func WriteDatasetFileContext(ctx context.Context, path string, ds *model.AdvisoryDataset) (err error) {
+func WriteFile(ctx context.Context, path string, doc Document) (err error) {
 	if fi, err := os.Lstat(path); err == nil {
 		if !fi.Mode().IsRegular() {
 			return ErrOutputNotRegular
@@ -72,7 +72,7 @@ func WriteDatasetFileContext(ctx context.Context, path string, ds *model.Advisor
 	if err := tmp.Chmod(0o600); err != nil {
 		return ErrOutputWrite
 	}
-	if err := advisory.Write(ctxWriter{ctx, tmp}, ds); err != nil {
+	if err := doc.Write(ctxWriter{ctx, tmp}); err != nil {
 		if ctx.Err() != nil {
 			return ErrInterrupted
 		}

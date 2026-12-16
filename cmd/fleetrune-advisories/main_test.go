@@ -17,7 +17,6 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/feed"
-	"github.com/fleetrune/fleetrune/internal/model"
 )
 
 const (
@@ -352,7 +351,7 @@ func TestStdoutWriteFailure(t *testing.T) {
 func TestDiskWriteFailureExit6(t *testing.T) {
 	old := writeDataset
 	t.Cleanup(func() { writeDataset = old })
-	writeDataset = func(context.Context, string, *model.AdvisoryDataset) error { return feed.ErrOutputWrite }
+	writeDataset = func(context.Context, string, feed.Document) error { return feed.ErrOutputWrite }
 	out := filepath.Join(t.TempDir(), "a.json")
 	r := runCLI(t, nil, "", "convert", "--source=wordfence", "--in="+sampleFeed, "--out="+out)
 	if r.code != exitWrite || !strings.Contains(r.stderr, "free disk space") || !strings.Contains(r.stderr, "previous dataset, if any, is unchanged") {

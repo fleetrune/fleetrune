@@ -24,6 +24,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/feed"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
@@ -61,6 +62,10 @@ Sources:
                  Intelligence. Needs a free API key.
   osv-packagist  Composer packages, from the GitHub Advisory Database and the
                  OpenSSF list of malicious packages, as exported by OSV. No key.
+  cisa-kev       Which vulnerabilities are known to be exploited, from the
+                 catalogue that CISA, a US government agency, publishes. No
+                 key. Not a dataset of its own: scan --exploited marks findings
+                 with it.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -72,16 +77,18 @@ Commands:
             printed, never written to a dataset and never sent to another
             source.
   convert   Make a dataset from a file you downloaded yourself, for air-gapped
-            use: the Wordfence production feed (JSON), or OSV's all.zip for
-            Packagist. fetched_at is taken from the file's modification time,
-            so staleness reflects when it was downloaded.
+            use: the Wordfence production feed (JSON), OSV's all.zip for
+            Packagist, or CISA's known_exploited_vulnerabilities.json.
+            fetched_at is taken from the file's modification time, so
+            staleness reflects when it was downloaded.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
             than 24 hours in the future; inspect says which. A stale dataset
             is still valid: the exit code is 0. FILE may be a symbolic link to
-            the dataset.
+            the dataset. A list from cisa-kev is stale when it was fetched
+            more than --max-age ago or released more than 30 days ago.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -97,8 +104,8 @@ Flags:
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
-for osv-packagist, which may unpack to 512 MiB. Ctrl-C (or SIGTERM) stops
-cleanly: no partial dataset or temporary file is left behind.
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
+(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -117,7 +124,8 @@ Examples:
 
   # A site managed with Composer, such as Bedrock: both datasets
   fleetrune scan ./bedrock --include-composer \
-    --advisories=data/wordfence.json --advisories=data/osv-packagist.json
+    --advisories=data/wordfence.json --advisories=data/osv-packagist.json \\
+    --exploited=data/cisa-kev.json
 
   # Air-gapped: download the feed on another machine, then
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
@@ -362,14 +370,14 @@ func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
 	ctx, cancel := context.WithTimeout(e.ctx, timeout)
 	defer cancel()
 	fmt.Fprintf(e.stderr, "Downloading %s...\n", src.Title)
-	ds, st, err := c.Fetch(ctx, src, key)
+	doc, st, err := c.Fetch(ctx, src, key)
 	if err != nil {
 		if e.ctx.Err() != nil {
 			return fail(e, exitNetwork, "interrupted; nothing was written", "")
 		}
 		return fetchFail(e, err)
 	}
-	return writeOut(e, out, ds, st)
+	return writeOut(e, out, doc, st)
 }
 
 func cmdConvert(args []string, e env) int {
@@ -403,22 +411,22 @@ func cmdConvert(args []string, e env) int {
 	if now := e.now(); fetched.After(now) {
 		fetched = now
 	}
-	ds, st, err := srcs[0].Convert(bufio.NewReaderSize(f, 1<<20), feed.ConvertOptions{FetchedAt: fetched})
+	doc, st, err := srcs[0].Convert(bufio.NewReaderSize(f, 1<<20), feed.ConvertOptions{FetchedAt: fetched})
 	if err != nil {
 		if errors.Is(err, feed.ErrFeedRead) {
 			return fail(e, exitNetwork, "reading --in failed", "")
 		}
 		return fetchFail(e, err)
 	}
-	return writeOut(e, *out, ds, st)
+	return writeOut(e, *out, doc, st)
 }
 
-// writeDataset is feed.WriteDatasetFileContext; tests replace it to
+// writeDataset is feed.WriteFile; tests replace it to
 // simulate a full disk.
-var writeDataset = feed.WriteDatasetFileContext
+var writeDataset = feed.WriteFile
 
-func writeOut(e env, out string, ds *model.AdvisoryDataset, st feed.Stats) int {
-	if err := writeDataset(e.ctx, out, ds); err != nil {
+func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
+	if err := writeDataset(e.ctx, out, doc); err != nil {
 		switch {
 		case errors.Is(err, feed.ErrInterrupted):
 			return fail(e, exitNetwork, err.Error(), "")
@@ -431,6 +439,10 @@ func writeOut(e env, out string, ds *model.AdvisoryDataset, st feed.Stats) int {
 		}
 		return fail(e, exitWrite, err.Error()+"; the previous dataset, if any, is unchanged", "Check free disk space and the permissions of the output directory.")
 	}
+	if l := doc.Exploited; l != nil {
+		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt))
+	}
+	ds := doc.Advisories
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "Wrote %s: %d records from %d advisories", displayName(out), st.Records, st.Advisories)
 	if st.Skipped > 0 {
@@ -528,6 +540,9 @@ func cmdInspect(args []string, e env) int {
 	if err != nil {
 		return inspectOpenErr(e, displayName(path), err)
 	}
+	if isExploited(resolved) {
+		return inspectExploited(e, resolved, displayName(path), maxAge)
+	}
 	n, err := advisory.ReadFile(resolved, advisory.Limits{}, func(h advisory.Header) error { hdr = h; return nil },
 		func(r *model.AdvisoryRecord) error {
 			byType[r.Type]++
@@ -613,6 +628,58 @@ func cmdInspect(args []string, e env) int {
 	for _, line := range wrap(hdr.Attribution, 76) {
 		fmt.Fprintf(&w, "  %s\n", line)
 	}
+	fmt.Fprintln(&w, "Valid:         yes")
+	return e.write(w.String())
+}
+
+// isExploited reports whether the file says it is a list of known exploited
+// vulnerabilities. Anything else is read, and refused, as a dataset.
+func isExploited(path string) bool {
+	f, _, err := safeopen.Open(path, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	start := make([]byte, 256)
+	n, _ := io.ReadFull(f, start)
+	return exploited.Recognise(start[:n])
+}
+
+func inspectExploited(e env, path, name string, maxAge time.Duration) int {
+	f, err := exploited.Load(path, nil)
+	if err != nil {
+		return fail(e, exitInvalid, name+": "+err.Error(), "Recreate it with fleetrune-advisories fetch (or convert).")
+	}
+	now := e.now()
+	ransomware, newest := 0, ""
+	for _, x := range f.Entries {
+		if x.Ransomware {
+			ransomware++
+		}
+		newest = max(newest, x.DateAdded)
+	}
+	fetched, _ := time.Parse(time.RFC3339, f.FetchedAt)
+	released := ageText(max(maxAge, policy.MaxExploitedReleaseAge))
+	var status string
+	switch exploited.Staleness(&f.ExploitedList, now, maxAge) {
+	case advisory.StaleFetch, advisory.StaleBoth:
+		status = "STALE: fetched more than " + ageText(maxAge) + " ago; fetch a new list"
+	case advisory.StaleFeed:
+		status = "STALE: released more than " + released + " ago, although the file was fetched recently; the source may have stopped updating"
+	case advisory.StaleFuture:
+		status = "STALE: dated more than 24 hours in the future, so its age is unknown; check the clock, or recreate the list"
+	default:
+		status = "current (fetched within " + ageText(maxAge) + ", released within " + released + ")"
+	}
+	var w bytes.Buffer
+	fmt.Fprintf(&w, "File:          %s\n", name)
+	fmt.Fprintf(&w, "Format:        %s %s\n", f.Format, f.Version)
+	fmt.Fprintf(&w, "Source:        %s\n", f.Source)
+	fmt.Fprintf(&w, "Released:      %s\n", f.ReleasedAt)
+	fmt.Fprintf(&w, "Fetched:       %s (age %s)\n", f.FetchedAt, humanAge(now.Sub(fetched)))
+	fmt.Fprintf(&w, "Status:        %s\n", status)
+	fmt.Fprintf(&w, "Entries:       %d vulnerabilities known to be exploited, %d of them in ransomware campaigns\n", len(f.Entries), ransomware)
+	fmt.Fprintf(&w, "Newest entry:  added %s\n", newest)
 	fmt.Fprintln(&w, "Valid:         yes")
 	return e.write(w.String())
 }

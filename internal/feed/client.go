@@ -123,7 +123,8 @@ func checkEndpoint(raw string) (*url.URL, error) {
 // FetchWordfence downloads the Wordfence feed and converts it.
 func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.AdvisoryDataset, Stats, error) {
 	src, _ := SourceByName(SourceWordfence)
-	return c.Fetch(ctx, src, apiKey)
+	doc, st, err := c.Fetch(ctx, src, apiKey)
+	return doc.Advisories, st, err
 }
 
 // Fetch downloads one source and converts it. The request carries only a
@@ -131,11 +132,11 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 // (Authorization header); nothing about any website (S-13 in
 // docs/security/threat-model.md). When a source has a mirror, it is asked
 // after the first location failed or sent something unusable.
-func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (ds *model.AdvisoryDataset, st Stats, err error) {
+func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (doc Document, st Stats, err error) {
 	if !src.NeedsKey {
 		apiKey = ""
 	} else if err := ValidateKey(apiKey); err != nil {
-		return nil, Stats{}, err
+		return Document{}, Stats{}, err
 	}
 	endpoints := src.URLs
 	if e, ok := c.Endpoints[src.Name]; ok {
@@ -144,18 +145,25 @@ func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (ds *mode
 		endpoints = []string{c.Endpoint}
 	}
 	err = ErrEndpoint
-	for _, endpoint := range endpoints {
-		if ds, st, err = c.fetch(ctx, src, endpoint, apiKey); err == nil || ctx.Err() != nil {
+	for i, endpoint := range endpoints {
+		// A first location that hangs must leave time for the mirror.
+		one, cancel := ctx, context.CancelFunc(func() {})
+		if end, ok := ctx.Deadline(); ok && i+1 < len(endpoints) {
+			one, cancel = context.WithTimeout(ctx, time.Until(end)/2)
+		}
+		doc, st, err = c.fetch(one, src, endpoint, apiKey)
+		cancel()
+		if err == nil || ctx.Err() != nil {
 			break
 		}
 	}
-	return ds, st, err
+	return doc, st, err
 }
 
-func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string) (*model.AdvisoryDataset, Stats, error) {
+func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string) (Document, Stats, error) {
 	u, err := checkEndpoint(endpoint)
 	if err != nil {
-		return nil, Stats{}, err
+		return Document{}, Stats{}, err
 	}
 	base := c.HTTPClient
 	if base == nil {
@@ -174,7 +182,7 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, Stats{}, ErrEndpoint
+		return Document{}, Stats{}, ErrEndpoint
 	}
 	if src.NeedsKey {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
@@ -188,23 +196,23 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, Stats{}, classifyNetErr(ctx, err)
+		return Document{}, Stats{}, classifyNetErr(ctx, err)
 	}
 	defer resp.Body.Close()
 
 	switch {
 	case resp.StatusCode == http.StatusOK:
 	case src.NeedsKey && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden):
-		return nil, Stats{}, &HTTPError{Kind: ErrAuth, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrAuth, Status: resp.StatusCode}
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return nil, Stats{}, &HTTPError{Kind: ErrRateLimited, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrRateLimited, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		// A redirect we refused, or one without a Location.
-		return nil, Stats{}, &HTTPError{Kind: ErrRedirect, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrRedirect, Status: resp.StatusCode}
 	case resp.StatusCode >= 500:
-		return nil, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode}
 	default:
-		return nil, Stats{}, &HTTPError{Kind: ErrHTTPStatus, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrHTTPStatus, Status: resp.StatusCode}
 	}
 
 	now := time.Now
@@ -212,20 +220,20 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 		now = c.Now
 	}
 	body := &bodyReader{r: resp.Body}
-	ds, st, err := src.Convert(body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
+	doc, st, err := src.Convert(body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
 	if err != nil {
 		// A connection cut or timed out inside the body can surface as an
 		// unexpected EOF, which the converter cannot tell from truncated JSON.
 		// When the context ends, net/http may even report a plain EOF.
 		if errors.Is(err, ErrFeedInvalid) && (body.cut || (body.ended && ctx.Err() != nil)) {
-			return nil, st, classifyNetErr(ctx, body.err)
+			return Document{}, st, classifyNetErr(ctx, body.err)
 		}
 		if errors.Is(err, ErrFeedRead) {
-			return nil, st, classifyNetErr(ctx, err)
+			return Document{}, st, classifyNetErr(ctx, err)
 		}
-		return nil, st, err
+		return Document{}, st, err
 	}
-	return ds, st, nil
+	return doc, st, nil
 }
 
 // bodyReader remembers whether the transfer itself broke off: the timeout or

@@ -322,8 +322,8 @@ func TestFetchWithoutAKey(t *testing.T) {
 	defer srv.Close()
 	src, _ := SourceByName(SourceOSV)
 	c := &Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{SourceOSV: {srv.URL}}, Now: func() time.Time { return sampleFetched }}
-	ds, st, err := c.Fetch(context.Background(), src, testKey)
-	if err != nil || st.Records != 8 || ds.Source != SourceOSV {
+	doc, st, err := c.Fetch(context.Background(), src, testKey)
+	if err != nil || st.Records != 8 || doc.Advisories.Source != SourceOSV {
 		t.Fatalf("%+v %v", st, err)
 	}
 	c.MaxBytes = 100
@@ -354,5 +354,29 @@ func TestFetchMirror(t *testing.T) {
 	asked, first = nil, http.StatusForbidden
 	if _, _, err := c.Fetch(context.Background(), src, ""); err != nil || strings.Join(asked, " ") != "/first /mirror" {
 		t.Errorf("asked %v, %v", asked, err)
+	}
+}
+
+// TestFetchMirrorAfterTimeout: a first location that never answers leaves
+// time for the mirror.
+func TestFetchMirrorAfterTimeout(t *testing.T) {
+	body, err := os.ReadFile(kevSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/first" {
+			<-r.Context().Done()
+			return
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	src, _ := SourceByName(SourceKEV)
+	c := &Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{SourceKEV: {srv.URL + "/first", srv.URL + "/mirror"}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if doc, _, err := c.Fetch(ctx, src, ""); err != nil || len(doc.Exploited.Entries) != 5 {
+		t.Errorf("%v", err)
 	}
 }

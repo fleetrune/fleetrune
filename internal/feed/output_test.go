@@ -20,7 +20,7 @@ func TestWriteInterrupted(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := WriteDatasetFileContext(ctx, out, ds); !errors.Is(err, ErrInterrupted) {
+	if err := WriteFile(ctx, out, Document{Advisories: ds}); !errors.Is(err, ErrInterrupted) {
 		t.Fatalf("err = %v, want ErrInterrupted", err)
 	}
 	entries, _ := os.ReadDir(dir)
