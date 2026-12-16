@@ -7,7 +7,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-15
+## [0.1.1] - 2026-12-16
 
 The programs are the same as in 0.1.0. Use this version: its release is
 complete.
