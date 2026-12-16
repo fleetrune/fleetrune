@@ -283,6 +283,9 @@ func TestSameLabelTwice(t *testing.T) {
 	inventory(t, filepath.Join(dir, "shop-2.json"), "shop", 0)
 	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\t"+idB+"\tshop\n")
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "same label")
+	// skip keeps one here; it does not say which site the other one is.
+	write(t, sites, "shop.json\tskip\nshop-2.json\t"+idB+"\tshop\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "same label", "1 not sent, 1 skipped")
 	if s.requests() != 0 {
 		t.Error("sent a report that may belong to another site")
 	}

@@ -136,6 +136,10 @@ func prepare(req request) ([]*item, error) {
 		it := &item{name: displayName(n), path: filepath.Join(dir, n), siteID: req.site + line.ID, skip: line.Skip}
 		items = append(items, it)
 		if it.skip {
+			// Only its label matters, for refuseSameLabel.
+			if l, err := load(it.path, upload.Removal{}); err == nil {
+				it.label = l.label
+			}
 			continue
 		}
 		it.read(req)
@@ -173,14 +177,15 @@ func prepare(req request) ([]*item, error) {
 
 // refuseSameLabel refuses reports that share a label. scan-all numbers the
 // files of such sites in the order it scans them (shop.json, shop-2.json), so
-// a name can mean another site after the list of sites has changed.
+// a name can mean another site after the list of sites has changed. Marking
+// one of them skip does not help: next time it may be the other one.
 func refuseSameLabel(items []*item) {
 	count := map[string]int{}
 	for _, it := range items {
 		count[it.label]++
 	}
 	for _, it := range items {
-		if it.label != "" && count[it.label] > 1 {
+		if !it.skip && it.label != "" && count[it.label] > 1 {
 			it.refuse("another report has the same label, so it is not certain which site this is", "Give every site its own label and scan again.")
 		}
 	}
