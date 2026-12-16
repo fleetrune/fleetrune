@@ -177,3 +177,25 @@ func TestTableWrapsInsteadOfTruncating(t *testing.T) {
 		t.Errorf("Render(30) truncated a cell:\n%s", b.String())
 	}
 }
+
+// TestTableOwnLine: a cell wider than its OwnLine column goes above its row,
+// sanitized, and does not widen the column past Max.
+func TestTableOwnLine(t *testing.T) {
+	tbl := Table{Indent: 2, Columns: []Column{{Header: "NAME", Max: 10, Min: 4, Keep: true, OwnLine: true}, {Header: "N", Align: Right}}}
+	tbl.Add(C("short"), C("1"))
+	tbl.Add(C("a-name-of-20-\x1b\u202eletters"), C("2"))
+	tbl.Add(S("one two three four five six seven", Dim), C("3"))
+	var b strings.Builder
+	tbl.Render(&b, 26, false)
+	want := "" +
+		"  NAME   N\n" +
+		"  short  1\n" +
+		"  a-name-of-20-letters\n" +
+		"         2\n" +
+		"  one two three four\n" +
+		"    five six seven\n" +
+		"         3\n"
+	if b.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", b.String(), want)
+	}
+}

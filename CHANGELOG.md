@@ -7,6 +7,20 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Changed
+
+- `fleet summary` writes a site name that does not fit its column on a line of
+  its own above the row. It used to be broken over several short lines.
+- Programs built from source report `0.2.0-dev` instead of `0.1.0-dev`.
+
+### Fixed
+
+- All counts in text and Markdown output have thousands separators (`1,234`).
+  Some did not, such as the severity counts in the headline and every number in
+  the fleet tables. JSON and CSV are unchanged.
+- Three integration tests failed on a slow machine because they measured
+  elapsed time.
+
 ## [0.1.1] - 2026-12-16
 
 The programs are the same as in 0.1.0. Use this version: its release is

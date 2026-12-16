@@ -160,7 +160,7 @@ func (c SeverityCounts) Breakdown() string {
 	var parts []string
 	for _, s := range severityOrder[:len(severityOrder)-1] {
 		if n := c.Get(s); n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, severityLabel(s)))
+			parts = append(parts, FormatInt(n)+" "+severityLabel(s))
 		}
 	}
 	return strings.Join(parts, ", ")
@@ -356,7 +356,8 @@ func ShortTitle(title string) string {
 	return title
 }
 
-// FormatInt renders n with thousands separators.
+// FormatInt renders n with thousands separators. Every count in text and
+// Markdown goes through it; JSON and CSV hold plain digits.
 func FormatInt(n int) string {
 	s := strconv.Itoa(n)
 	neg := strings.HasPrefix(s, "-")

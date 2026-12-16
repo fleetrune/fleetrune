@@ -606,3 +606,64 @@ func TestFindingsBranchFixes(t *testing.T) {
 		t.Errorf("exposure = %+v", e)
 	}
 }
+
+// TestSummaryLongNames: a site name that does not fit its column stands in one
+// piece on its own line above its row, at every width, so that two names that
+// differ only at the end stay apart; nothing is cut and hostile characters
+// stay out.
+func TestSummaryLongNames(t *testing.T) {
+	const (
+		prod    = "northwind-traders-international-shop-production"
+		staging = "northwind-traders-international-shop-staging"
+		longest = "Example Bakery and Coffee Roastery of the Old Town, Second Branch on the Harbour Street, test site"
+		hostile = "evil\x1b[2J\u202eshop\nnorthwind-traders-international-shop"
+	)
+	mk := func(name, wp string) Site {
+		return Site{Path: "x.json", Name: name, Inv: inv(name, "2026-12-15T09:00:00Z", wp)}
+	}
+	s := Summary([]Site{mk("acme", "6.0.1"), mk(prod, "6.0.2"), mk(staging, "6.0.3"), mk(longest, "6.0.4"), mk(hostile, "6.0.5")})
+	for _, width := range []int{200, 100, 80, 60} {
+		var b bytes.Buffer
+		if err := Render(&b, s, FormatText, report.Options{Now: testNow, Width: width}); err != nil {
+			t.Fatal(err)
+		}
+		out := b.String()
+		checkClean(t, "summary", out)
+		lines := strings.Split(out, "\n")
+		for _, l := range lines {
+			if textfmt.Width(l) > width {
+				t.Errorf("width %d: line too long: %q", width, l)
+			}
+		}
+		// rowAfter returns the line after the one that is exactly name.
+		rowAfter := func(name string) string {
+			for i, l := range lines {
+				if l == "  "+name {
+					return lines[i+1]
+				}
+			}
+			return ""
+		}
+		for name, wp := range map[string]string{prod: "6.0.2", staging: "6.0.3", "evil[2Jshop northwind-traders-international-shop": "6.0.5"} {
+			if f := strings.Fields(rowAfter(name)); len(f) == 0 || f[0] != wp {
+				t.Errorf("width %d: %q is not in one piece above its row:\n%s", width, name, out)
+			}
+		}
+		if !strings.Contains(out, "\n  acme  ") {
+			t.Errorf("width %d: a short name left its row:\n%s", width, out)
+		}
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), longest+" 6.0.4 ") {
+			t.Errorf("width %d: the longest name is not complete:\n%s", width, out)
+		}
+	}
+	var b bytes.Buffer
+	if err := Render(&b, s, FormatMarkdown, opts); err != nil {
+		t.Fatal(err)
+	}
+	checkClean(t, "markdown", b.String())
+	for _, name := range []string{prod, staging, longest} {
+		if !strings.Contains(b.String(), "| "+name+" |") {
+			t.Errorf("markdown lacks %q", name)
+		}
+	}
+}

@@ -85,11 +85,17 @@ func TestMain(m *testing.M) {
 type result struct {
 	code           int
 	stdout, stderr string
-	elapsed        time.Duration
+	elapsed        time.Duration // wall clock; only for logs, never asserted on
+	cpu            time.Duration // user and system time of the program itself
 }
 
 // out is stdout and stderr together, for "never appears anywhere" checks.
 func (r result) out() string { return r.stdout + "\n" + r.stderr }
+
+// hangGuard is the timeout for a run that must end by the scanner's own
+// limits. It only tells "blocked forever" from "finished": it is far above the
+// 30 s scan deadline, so a slow or busy machine cannot trip it.
+const hangGuard = 5 * time.Minute
 
 type runOpts struct {
 	env     []string // nil: the test process environment
@@ -119,6 +125,9 @@ func runBin(t *testing.T, bin string, o runOpts, args ...string) result {
 	start := time.Now()
 	err := cmd.Run()
 	r := result{stdout: stdout.String(), stderr: stderr.String(), elapsed: time.Since(start)}
+	if cmd.ProcessState != nil {
+		r.cpu = cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	}
 	if ctx.Err() != nil {
 		t.Fatalf("%s %q did not finish within %s", filepath.Base(bin), args, o.timeout)
 	}

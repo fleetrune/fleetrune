@@ -490,31 +490,38 @@ func TestA10Limits(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		r := runBin(t, scanBin, runOpts{timeout: 30 * time.Second}, "scan", dir, "--format=json")
+		// The work is bounded by the program's own limits: it must stop at the
+		// entry limit, and not because it ran into its 30 s deadline, which
+		// gives another reason. hangGuard is above that deadline, so the
+		// program gets to say which limit it was.
+		r := runBin(t, scanBin, runOpts{timeout: hangGuard}, "scan", dir, "--format=json")
 		inv := decodeOne(t, r.stdout)
 		if st, rs := check(inv, "plugins"); r.code != 1 || st != "partial" || rs != "limit_reached" {
 			t.Errorf("exit %d, plugins %s/%s", r.code, st, rs)
 		}
-		t.Logf("12,000 plugin directories: %s", r.elapsed.Round(time.Millisecond))
-		if r.elapsed > 10*time.Second {
-			t.Errorf("took %s", r.elapsed)
+		if strings.Contains(r.out(), "deadline") {
+			t.Errorf("hit the scan deadline: %s", r.stderr)
 		}
+		t.Logf("12,000 plugin directories: %s", r.elapsed.Round(time.Millisecond))
 	})
-	t.Run("50 MB plugin file", func(t *testing.T) {
+	// Only the header may be read. The file is sparse and takes no disk
+	// space, but no machine reads 4 TiB within the 30 s scan deadline, so a
+	// scanner that read it all would report deadline_exceeded.
+	t.Run("4 TiB plugin file", func(t *testing.T) {
 		dir := copySite(t, "standard")
 		p := filepath.Join(dir, "wp-content", "plugins", "big", "big.php")
 		writeFile(t, p, "<?php\n/*\nPlugin Name: Big\nVersion: 1.2.3\n*/\n")
-		if err := os.Truncate(p, 50<<20); err != nil {
+		if err := os.Truncate(p, 4<<40); err != nil {
 			t.Fatal(err)
 		}
-		r := scan(t, dir, "--format=json")
+		r := runBin(t, scanBin, runOpts{timeout: hangGuard}, "scan", dir, "--format=json")
 		if r.code != 0 || !strings.Contains(r.stdout, `"entry_id": "big/big.php"`) && !strings.Contains(r.stdout, `"entry_id":"big/big.php"`) {
 			t.Errorf("exit %d; big plugin not listed", r.code)
 		}
-		t.Logf("50 MB plugin file: %s", r.elapsed.Round(time.Millisecond))
-		if r.elapsed > 5*time.Second {
-			t.Errorf("took %s", r.elapsed)
+		if strings.Contains(r.out(), "deadline") {
+			t.Errorf("hit the scan deadline: %s", r.stderr)
 		}
+		t.Logf("4 TiB plugin file: %s", r.elapsed.Round(time.Millisecond))
 	})
 	t.Run("oversized composer.lock", func(t *testing.T) {
 		dir := copySite(t, "bedrock")
@@ -876,8 +883,13 @@ func TestPerformance(t *testing.T) {
 	if r.code != 0 || len(inv["plugins"].([]any)) != 100 || len(inv["themes"].([]any)) != 20 {
 		t.Fatalf("exit %d %s", r.code, r.stderr)
 	}
-	t.Logf("scan of 100 plugins + 20 themes with the sample dataset: %s (process start to exit)", r.elapsed.Round(time.Millisecond))
-	if r.elapsed > 5*time.Second {
-		t.Errorf("scan took %s, want well under 5s", r.elapsed)
+	t.Logf("scan of 100 plugins + 20 themes with the sample dataset: %s from start to exit, %s of CPU time", r.elapsed.Round(time.Millisecond), r.cpu.Round(time.Millisecond))
+	// This one needs a time limit: a scan that gets many times slower is still
+	// correct and inside every limit the program reports. It is the CPU time
+	// of the program, not the wall clock, so waiting for a busy machine or a
+	// slow disk does not count. A scan uses about 0.01 s; 5 s leaves room for
+	// a machine hundreds of times slower.
+	if r.cpu > 5*time.Second {
+		t.Errorf("scan used %s of CPU time, want well under 5s", r.cpu)
 	}
 }

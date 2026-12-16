@@ -113,12 +113,12 @@ export PATH="$PWD/bin:$PATH"
 
 ```console
 $ fleetrune --version
-fleetrune 0.1.0-dev (go1.27.5 darwin/arm64)
+fleetrune 0.2.0-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
-fleetrune-advisories 0.1.0-dev
+fleetrune-advisories 0.2.0-dev
 ```
 
-Every plain source build says `0.1.0-dev`. `make build` does the same and adds
+Every plain source build says `0.2.0-dev`. `make build` does the same and adds
 the version from Git; [building and testing](../contributing/build.md#build) has the details.
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.

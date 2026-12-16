@@ -33,6 +33,12 @@ type Column struct {
 	// the width even with every column at its minimum; the highest Drop
 	// goes first. Render records the left-out headers in Table.Dropped.
 	Drop int
+	// OwnLine puts a cell that is wider than the column on a line of its
+	// own above the rest of its row, across the whole width, instead of
+	// wrapping it inside the column. For the first column, when it names
+	// the row: a long name stays in one piece. Cells wider than Max do not
+	// widen the column.
+	OwnLine bool
 }
 
 // Cell is one table cell.
@@ -49,7 +55,7 @@ func S(s string, st Style) Cell { return Cell{Text: s, Style: st} }
 
 // Table renders aligned columns. No cell is ever truncated: text wider than
 // its column wraps onto continuation lines of the same row, at spaces where
-// possible, else mid-word.
+// possible, else mid-word, or goes on its own line (Column.OwnLine).
 type Table struct {
 	Columns []Column
 	Indent  int
@@ -107,24 +113,7 @@ func (t *Table) Render(b *strings.Builder, width int, color bool) {
 	widths := make([]int, len(cols))
 	mins := make([]int, len(cols))
 	for k, j := range cols {
-		c := t.Columns[j]
-		w := Width(Sanitize(c.Header))
-		for _, r := range rows {
-			if r != nil {
-				if cw := Width(r[j].Text); cw > w {
-					w = cw
-				}
-			}
-		}
-		if c.Max > 0 && w > c.Max {
-			w = c.Max
-		}
-		widths[k] = w
-		mins[k] = c.Min
-		if mins[k] == 0 {
-			mins[k] = min(w, 8)
-		}
-		mins[k] = min(mins[k], w)
+		widths[k], mins[k] = t.natural(j, rows)
 	}
 	total := func() int {
 		n := t.Indent + gap*(len(cols)-1)
@@ -230,6 +219,16 @@ func (t *Table) Render(b *strings.Builder, width int, color bool) {
 		cells := make([]Cell, len(cols))
 		for k, j := range cols {
 			cells[k] = r[j]
+			if t.Columns[j].OwnLine && Width(r[j].Text) > widths[k] {
+				for i, l := range wrapOwnLine(r[j].Text, width-t.Indent) {
+					lead := indent
+					if i > 0 {
+						lead += "  "
+					}
+					b.WriteString(lead + Paint(l, r[j].Style, color) + "\n")
+				}
+				cells[k] = Cell{}
+			}
 		}
 		line(cells, false)
 	}
@@ -241,7 +240,7 @@ func (t *Table) natural(j int, rows [][]Cell) (w, m int) {
 	w = Width(Sanitize(c.Header))
 	for _, r := range rows {
 		if r != nil {
-			if cw := Width(r[j].Text); cw > w {
+			if cw := Width(r[j].Text); cw > w && !(c.OwnLine && c.Max > 0 && cw > c.Max) {
 				w = cw
 			}
 		}
@@ -281,6 +280,16 @@ func (t *Table) dropForWidth(cols []int, rows [][]Cell, width int) []int {
 		t.Dropped = append(t.Dropped, t.Columns[cols[best]].Header)
 		cols = append(cols[:best:best], cols[best+1:]...)
 	}
+}
+
+// wrapOwnLine breaks an own-line cell into lines for w cells, leaving room to
+// indent the lines after the first by two, so that they do not look like
+// another row's name.
+func wrapOwnLine(s string, w int) []string {
+	if Width(s) <= w {
+		return []string{s}
+	}
+	return wrapCell(s, max(w-2, 1))
 }
 
 // wrapCell breaks s into lines of at most w cells: at spaces where it can,

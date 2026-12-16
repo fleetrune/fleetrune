@@ -93,7 +93,7 @@ func countCell(n *int) tf.Cell {
 	if n == nil {
 		return tf.S("-", tf.Dim)
 	}
-	return tf.C(strconv.Itoa(*n))
+	return tf.C(report.FormatInt(*n))
 }
 
 func sevCell(c *report.SeverityCounts, sev string) tf.Cell {
@@ -104,13 +104,13 @@ func sevCell(c *report.SeverityCounts, sev string) tf.Cell {
 	if n == 0 {
 		return tf.S("0", tf.Dim)
 	}
-	return tf.S(strconv.Itoa(n), report.SeverityStyle(sev))
+	return tf.S(report.FormatInt(n), report.SeverityStyle(sev))
 }
 
 func versionList(vs []VersionCount) string {
 	parts := make([]string, len(vs))
 	for i, v := range vs {
-		parts[i] = fmt.Sprintf("%s (%d)", verText(v.Version), v.Count)
+		parts[i] = fmt.Sprintf("%s (%s)", verText(v.Version), report.FormatInt(v.Count))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -138,7 +138,7 @@ func hitFindings(h Hit) string {
 	case *h.Findings == 0:
 		return "0"
 	}
-	return fmt.Sprintf("%d (%s)", *h.Findings, report.SeverityLabel(h.Worst))
+	return fmt.Sprintf("%s (%s)", report.FormatInt(*h.Findings), report.SeverityLabel(h.Worst))
 }
 
 func scanAge(collected string, now time.Time) string {
@@ -256,8 +256,8 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 		o.para("No inventories loaded.", "  ", "  ", plain)
 		return
 	}
-	line := fmt.Sprintf("%s: %d with possible known vulnerabilities, %d partial, %d not checked for vulnerabilities.",
-		plural(t.Sites, "site", "sites"), t.SitesWithFindings, t.Partial, t.NoDataset)
+	line := fmt.Sprintf("%s: %s with possible known vulnerabilities, %s partial, %s not checked for vulnerabilities.",
+		plural(t.Sites, "site", "sites"), report.FormatInt(t.SitesWithFindings), report.FormatInt(t.Partial), report.FormatInt(t.NoDataset))
 	var infoSites []string
 	for _, r := range s.Sites {
 		if r.Findings != nil && r.Findings.Unknown > 0 {
@@ -275,7 +275,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	o.b.WriteString("\n")
 	tbl := tf.Table{Indent: 2, Columns: []tf.Column{
-		{Header: "SITE", Max: 32, Min: 8, Keep: true},
+		{Header: "SITE", Max: 32, Min: 8, Keep: true, OwnLine: true},
 		{Header: "WP", Max: 12, Keep: true},
 		{Header: "PLUGINS", Align: tf.Right, Drop: 1},
 		{Header: "THEMES", Align: tf.Right, Drop: 2},
@@ -308,8 +308,8 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	tbl.Rule()
 	fc := t.Findings
-	tbl.Add(tf2("TOTAL"), tf2(""), tf2(strconv.Itoa(t.Plugins)), tf2(strconv.Itoa(t.Themes)),
-		tf2(strconv.Itoa(fc.Critical)), tf2(strconv.Itoa(fc.High)), tf2(strconv.Itoa(fc.Medium)), tf2(strconv.Itoa(fc.Low)),
+	tbl.Add(tf2("TOTAL"), tf2(""), tf2(report.FormatInt(t.Plugins)), tf2(report.FormatInt(t.Themes)),
+		tf2(report.FormatInt(fc.Critical)), tf2(report.FormatInt(fc.High)), tf2(report.FormatInt(fc.Medium)), tf2(report.FormatInt(fc.Low)),
 		tf2(""), tf2(""), tf2(""))
 	tbl.Render(&o.b, o.width, o.color)
 	o.b.WriteString("\n")
@@ -332,12 +332,12 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 			if i == maxTop {
 				break
 			}
-			top.Add(tf2(report.ComponentLabel(e.ComponentType, e.Slug)), tf2(strconv.Itoa(len(e.Sites))),
-				sevStyled(e.Worst), tf2(strconv.Itoa(e.Findings)), tf2(fixedText(e)))
+			top.Add(tf2(report.ComponentLabel(e.ComponentType, e.Slug)), tf2(report.FormatInt(len(e.Sites))),
+				sevStyled(e.Worst), tf2(report.FormatInt(e.Findings)), tf2(fixedText(e)))
 		}
 		top.Render(&o.b, o.width, o.color)
 		if len(s.TopComponents) > maxTop {
-			o.para(fmt.Sprintf("%d more; use the findings view for the full list.", len(s.TopComponents)-maxTop), "  ", "  ", dim)
+			o.para(fmt.Sprintf("%s more; use the findings view for the full list.", report.FormatInt(len(s.TopComponents)-maxTop)), "  ", "  ", dim)
 		}
 	}
 
@@ -348,7 +348,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 		if v.Version == nil {
 			c.Style = dim
 		}
-		vt.Add(c, tf2(strconv.Itoa(v.Count)))
+		vt.Add(c, tf2(report.FormatInt(v.Count)))
 	}
 	vt.Render(&o.b, o.width, o.color)
 	o.attribution(s.Attribution)
@@ -473,7 +473,7 @@ func notCheckedLines(nc []NotChecked) []string {
 		if len(sites) == 1 {
 			verb = "site could not answer because its"
 		}
-		out = append(out, fmt.Sprintf("%d %s %s list is missing: %s.", len(sites), verb, what, strings.Join(sites, ", ")))
+		out = append(out, fmt.Sprintf("%s %s %s list is missing: %s.", report.FormatInt(len(sites)), verb, what, strings.Join(sites, ", ")))
 	}
 	return out
 }
@@ -494,8 +494,8 @@ func (o *textOut) components(m ComponentMatrix) {
 		o.para(fmt.Sprintf("%s with version drift (more than one version in use) on %s.",
 			plural(len(m.Components), "plugin or theme", "plugins and themes"), plural(m.SiteCount, "site", "sites")), "  ", "  ", plain)
 	} else {
-		o.para(fmt.Sprintf("%s on %s; %d with version drift.",
-			plural(len(m.Components), "distinct plugin or theme", "distinct plugins and themes"), plural(m.SiteCount, "site", "sites"), driftCount(m)), "  ", "  ", plain)
+		o.para(fmt.Sprintf("%s on %s; %s with version drift.",
+			plural(len(m.Components), "distinct plugin or theme", "distinct plugins and themes"), plural(m.SiteCount, "site", "sites"), report.FormatInt(driftCount(m))), "  ", "  ", plain)
 	}
 	if len(m.Components) == 0 {
 		return
@@ -507,7 +507,7 @@ func (o *textOut) components(m ComponentMatrix) {
 		if c.Drift() {
 			vc.Style = tf.Yellow
 		}
-		t.Add(tf2(report.ComponentLabel(c.ComponentType, c.Slug)), tf2(strconv.Itoa(c.Sites)), vc)
+		t.Add(tf2(report.ComponentLabel(c.ComponentType, c.Slug)), tf2(report.FormatInt(c.Sites)), vc)
 	}
 	t.Render(&o.b, o.width, o.color)
 }
@@ -702,7 +702,7 @@ func (o *textOut) diff(d DiffResult) {
 		return
 	}
 	o.heading("VULNERABILITIES")
-	o.para(fmt.Sprintf("%d resolved, %d new.", len(d.Resolved), len(d.New)), "  ", "  ", plain)
+	o.para(fmt.Sprintf("%s resolved, %s new.", report.FormatInt(len(d.Resolved)), report.FormatInt(len(d.New))), "  ", "  ", plain)
 	if len(d.Resolved)+len(d.New) == 0 {
 		return
 	}
@@ -731,9 +731,10 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case FleetSummary:
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
-		p("- **Sites:** %d\n- **With possible known vulnerabilities:** %d\n- **Partial scans:** %d\n- **Not checked for vulnerabilities:** %d\n- **Possible known vulnerabilities:** %d", t.Sites, t.SitesWithFindings, t.Partial, t.NoDataset, t.Findings.Total()-t.Findings.Unknown)
+		p("- **Sites:** %s\n- **With possible known vulnerabilities:** %s\n- **Partial scans:** %s\n- **Not checked for vulnerabilities:** %s\n- **Possible known vulnerabilities:** %s", report.FormatInt(t.Sites),
+			report.FormatInt(t.SitesWithFindings), report.FormatInt(t.Partial), report.FormatInt(t.NoDataset), report.FormatInt(t.Findings.Total()-t.Findings.Unknown))
 		if t.Findings.Total()-t.Findings.Unknown > 0 {
-			p(" (%s; %d without a fix)", t.Findings.Breakdown(), t.WithoutFix)
+			p(" (%s; %s without a fix)", t.Findings.Breakdown(), report.FormatInt(t.WithoutFix))
 		}
 		if t.Findings.Unknown > 0 {
 			p(", plus %s (no severity rating)", plural(t.Findings.Unknown, "informational notice", "informational notices"))
@@ -752,14 +753,14 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			if n == nil {
 				return "-"
 			}
-			return strconv.Itoa(*n)
+			return report.FormatInt(*n)
 		}
 		for _, r := range x.Sites {
 			sev := func(s string) string {
 				if r.Findings == nil {
 					return "-"
 				}
-				return strconv.Itoa(r.Findings.Get(s))
+				return report.FormatInt(r.Findings.Get(s))
 			}
 			un := ""
 			if unrated {
@@ -770,11 +771,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		un := ""
 		if unrated {
-			un = "**" + strconv.Itoa(t.Findings.Unknown) + "**"
+			un = "**" + report.FormatInt(t.Findings.Unknown) + "**"
 		}
-		bold := func(n int) string { return "**" + strconv.Itoa(n) + "**" }
+		bold := func(n int) string { return "**" + report.FormatInt(n) + "**" }
 		tbl.Add("**Total**", "", bold(t.Plugins), bold(t.Themes), bold(t.Findings.Critical), bold(t.Findings.High), bold(t.Findings.Medium), bold(t.Findings.Low), un,
-			fmt.Sprintf("%d partial", t.Partial), "", "")
+			report.FormatInt(t.Partial)+" partial", "", "")
 		tbl.Render(&b)
 		p("\n\"-\" means not available: the list could not be read, or the site was scanned without an advisory dataset.\n\n")
 		p("### Top vulnerable components\n\n")
@@ -783,7 +784,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		} else {
 			tt := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Worst", "Findings", "Fixed in"}, Right: []bool{false, true, false, true}}
 			for _, e := range x.TopComponents {
-				tt.Add(md(report.ComponentLabel(e.ComponentType, e.Slug)), strconv.Itoa(len(e.Sites)), tf.Capitalize(report.SeverityLabel(e.Worst)), strconv.Itoa(e.Findings), md(fixedText(e)))
+				tt.Add(md(report.ComponentLabel(e.ComponentType, e.Slug)), report.FormatInt(len(e.Sites)), tf.Capitalize(report.SeverityLabel(e.Worst)), report.FormatInt(e.Findings), md(fixedText(e)))
 			}
 			tt.Render(&b)
 			p("\n")
@@ -791,7 +792,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		p("### WordPress versions\n\n")
 		vt := tf.MarkdownTable{Headers: []string{"Version", "Sites"}, Right: []bool{false, true}}
 		for _, v := range x.CoreVersions {
-			vt.Add(md(verText(v.Version)), strconv.Itoa(v.Count))
+			vt.Add(md(verText(v.Version)), report.FormatInt(v.Count))
 		}
 		vt.Render(&b)
 		mdAttribution(&b, x.Attribution)
@@ -823,11 +824,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		mdAttribution(&b, x.Attribution)
 	case ComponentMatrix:
 		p("## Components across %s\n\n", plural(x.SiteCount, "site", "sites"))
-		p("%d components listed; %d with version drift.\n\n", len(x.Components), driftCount(x))
+		p("%s components listed; %s with version drift.\n\n", report.FormatInt(len(x.Components)), report.FormatInt(driftCount(x)))
 		if len(x.Components) > 0 {
 			t := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Versions (sites)"}, Right: []bool{false, true}}
 			for _, c := range x.Components {
-				t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), strconv.Itoa(c.Sites), md(versionList(c.Versions)))
+				t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), report.FormatInt(c.Sites), md(versionList(c.Versions)))
 			}
 			t.Render(&b)
 		}
@@ -907,7 +908,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		section("Added", x.Added, false, true)
 		section("Removed", x.Removed, true, false)
 		if x.FindingsCompared {
-			p("### Vulnerabilities\n\n%d resolved, %d new.\n\n", len(x.Resolved), len(x.New))
+			p("### Vulnerabilities\n\n%s resolved, %s new.\n\n", report.FormatInt(len(x.Resolved)), report.FormatInt(len(x.New)))
 			if len(x.Resolved)+len(x.New) > 0 {
 				t := tf.MarkdownTable{Headers: []string{"Change", "Severity", "Component", "Advisory", "Title"}}
 				for _, f := range x.Resolved {

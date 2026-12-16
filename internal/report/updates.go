@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -125,7 +124,7 @@ func hiddenText(comp string, hidden SeverityCounts) string {
 	var parts []string
 	for _, s := range severityOrder {
 		if n := hidden.Get(s); n > 0 {
-			parts = append(parts, strconv.Itoa(n)+" "+severityLabel(s))
+			parts = append(parts, FormatInt(n)+" "+severityLabel(s))
 		}
 	}
 	return fmt.Sprintf("… and %s more for %s: %s; use --all-findings or --format=json", FormatInt(hidden.Total()), comp, strings.Join(parts, ", "))

@@ -140,10 +140,10 @@ func (r *textReport) vulnerabilities() {
 		}
 		list := strings.Join(names, ", ")
 		if n > maxListedUndetermined {
-			list += fmt.Sprintf(" and %d more (see --format=json)", n-maxListedUndetermined)
+			list += " and " + FormatInt(n-maxListedUndetermined) + " more (see --format=json)"
 		}
 		r.b.WriteString("\n")
-		msg := fmt.Sprintf("Could not be checked (%d): %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.", n, list)
+		msg := fmt.Sprintf("Could not be checked (%s): %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.", FormatInt(n), list)
 		if n == 1 {
 			msg = fmt.Sprintf("Could not be checked: %s. Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.", list)
 		}
@@ -317,7 +317,7 @@ func (r *textReport) skipped(check string) {
 }
 
 func (r *textReport) sectionTitle(name string, n int, check string) string {
-	s := fmt.Sprintf("%s (%d)", name, n)
+	s := fmt.Sprintf("%s (%s)", name, FormatInt(n))
 	if c := findCheck(r.inv, check); c != nil && (c.Status == model.CheckPartial || c.Status == model.CheckFailed) {
 		s += " " + r.paint("may be incomplete", tf.Yellow)
 	}
@@ -447,7 +447,7 @@ func (r *textReport) composer() {
 		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
 		return
 	}
-	r.para(fmt.Sprintf("%d runtime, %d development. Composer packages are listed but not checked for vulnerabilities in this version.", rt, dev), "  ", "  ", tf.Dim)
+	r.para(fmt.Sprintf("%s runtime, %s development. Composer packages are listed but not checked for vulnerabilities in this version.", FormatInt(rt), FormatInt(dev)), "  ", "  ", tf.Dim)
 	if len(inv.Composer) > maxListedComposer {
 		r.para(fmt.Sprintf("%s packages; use --format=json for the full list.", FormatInt(len(inv.Composer))), "  ", "  ", tf.Plain)
 		return

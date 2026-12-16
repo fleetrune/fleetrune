@@ -43,8 +43,9 @@ What a scan prints and where, and what it means when a scan is not complete.
   boundaries; a value such as `8 KiB` is never split; command examples are
   never broken (they may run past the width). Table cells are never cut:
   a cell wider than its column continues on the next line, and names and
-  versions give up width last. The fleet summary leaves out optional
-  columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
+  versions give up width last. In the fleet summary a site name wider than
+  its column stands on a line of its own above its row. The summary leaves
+  out optional columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
   small.
 - Text and Markdown strip control and bidirectional-override characters from
   every string that came from the site or the dataset. JSON escapes them.

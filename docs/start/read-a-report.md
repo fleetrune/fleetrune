@@ -25,7 +25,7 @@ same parts as tables.
 ```console
 $ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json
 FleetRune report: Example client
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.1.0-dev
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.1.1
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.

@@ -2,7 +2,6 @@ package report
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -62,7 +61,7 @@ func (r *mdReport) header() {
 		rated, info := SplitInformational(inv.Findings)
 		s := "none matched"
 		if len(rated) > 0 {
-			s = fmt.Sprintf("%d in %s (%s)", len(rated), plural(distinctComponents(rated), "component", "components"), CountFindings(rated).Breakdown())
+			s = fmt.Sprintf("%s in %s (%s)", FormatInt(len(rated)), plural(distinctComponents(rated), "component", "components"), CountFindings(rated).Breakdown())
 		}
 		if len(info) > 0 {
 			s += ", plus " + plural(len(info), "informational notice", "informational notices")
@@ -95,7 +94,7 @@ func mustUseNote(ps []model.Plugin) string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d must-use", n)
+	return FormatInt(n) + " must-use"
 }
 
 func (r *mdReport) countText(n int, missing bool, check, extra string) string {
@@ -163,8 +162,8 @@ func (r *mdReport) vulnerabilities() {
 		if len(names) == 1 {
 			r.p("**Could not be checked:** %s. Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.\n\n", names[0])
 		} else {
-			r.p("**Could not be checked (%d):** %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.\n\n",
-				len(names), strings.Join(names, ", "))
+			r.p("**Could not be checked (%s):** %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.\n\n",
+				FormatInt(len(names)), strings.Join(names, ", "))
 		}
 	}
 	r.p("%s\n\n", md(datasetLine(inv)))
@@ -182,8 +181,8 @@ func (r *mdReport) updateTable(us []componentUpdate) {
 		if u.entry != nil && dups[u.slug] {
 			name += " (" + *u.entry + ")"
 		}
-		t.Add(md(name), md(u.installed), strconv.Itoa(u.counts.Critical), strconv.Itoa(u.counts.High),
-			strconv.Itoa(u.counts.Medium), strconv.Itoa(u.counts.Low), strconv.Itoa(u.unfixed), md(u.to()))
+		t.Add(md(name), md(u.installed), FormatInt(u.counts.Critical), FormatInt(u.counts.High),
+			FormatInt(u.counts.Medium), FormatInt(u.counts.Low), FormatInt(u.unfixed), md(u.to()))
 	}
 	t.Render(&r.b)
 	r.p("\n%s\n\n", md(updateNote(us)))
@@ -289,7 +288,7 @@ func (r *mdReport) composer() {
 	}
 	r.p("### Composer packages\n\n")
 	rt, dev := composerCounts(inv.Composer)
-	r.p("%d runtime, %d development. Composer packages are listed but not checked for vulnerabilities.\n\n", rt, dev)
+	r.p("%s runtime, %s development. Composer packages are listed but not checked for vulnerabilities.\n\n", FormatInt(rt), FormatInt(dev))
 	if len(inv.Composer) == 0 || len(inv.Composer) > maxListedComposer {
 		return
 	}

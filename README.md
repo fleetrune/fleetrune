@@ -90,7 +90,7 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 ```text
 FleetRune report
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.1.0-dev
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.1.1
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.

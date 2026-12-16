@@ -36,7 +36,7 @@ make build
 ```
 
 builds both binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
-with the version from `git describe`, or `0.1.0-dev` outside a Git clone. Without make:
+with the version from `git describe`, or `0.2.0-dev` outside a Git clone. Without make:
 
 <!-- docs-check: skip (builds into the repository) -->
 ```sh
@@ -47,13 +47,13 @@ CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-adv
 Both programs take their version from one variable,
 `internal/buildinfo.Version`. To embed a version:
 `-ldflags "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.0"`.
-Without it, `fleetrune --version` prints `fleetrune 0.1.0-dev (go1.27.5 darwin/arm64)`
-and `fleetrune-advisories --version` prints `fleetrune-advisories 0.1.0-dev`.
+Without it, `fleetrune --version` prints `fleetrune 0.2.0-dev (go1.27.5 darwin/arm64)`
+and `fleetrune-advisories --version` prints `fleetrune-advisories 0.2.0-dev`.
 
 `make help` lists every target:
 
 ```text
-FleetRune make targets (VERSION=0.1.0-dev):
+FleetRune make targets (VERSION=0.2.0-dev):
   help              Show this list of targets
   build             Build both binaries into ./bin (static, -trimpath, stripped)
   test              Run all tests (unit and integration) once, without the race detector
@@ -108,8 +108,9 @@ Results for 0.1.0:
   permission tests are skipped as root).
 - `TestA18FetcherSeparation` runs `go tool nm`; if the Go build cache is
   cleaned while it runs it fails with `go tool nm: exit status 1`. Rerun it.
-- `TestPerformance` in tests/integration times a scan of a generated large
-  site as a guard against regressions. Measured times are in
+- `TestPerformance` in tests/integration limits the CPU time of a scan of a
+  generated large site, as a guard against regressions; a busy machine does
+  not affect it. Measured times are in
   [Performance](../reference/performance.md).
 
 Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each

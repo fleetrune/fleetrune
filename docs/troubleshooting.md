@@ -346,7 +346,7 @@ A failed `fetch` never replaces an existing dataset at `--out`.
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A source build reports version `0.1.0-dev`** for both programs. `make
+- **A source build reports version `0.2.0-dev`** for both programs. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

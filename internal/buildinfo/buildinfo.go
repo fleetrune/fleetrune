@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const development = "0.1.0-dev"
+const development = "0.2.0-dev"
 
 // Version is the release version, without a leading "v".
 var Version = development
