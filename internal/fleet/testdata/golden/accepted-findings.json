@@ -37,7 +37,7 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
-      "other_cves": null,
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "3.6.3",
@@ -48,7 +48,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     },
@@ -88,7 +88,7 @@
       "advisory_id": "wf-core-0001",
       "title": "WordPress Core < 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API",
       "cve": "CVE-2024-6307",
-      "other_cves": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "6.5.5",
@@ -99,7 +99,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     },
@@ -112,7 +112,7 @@
       "advisory_id": "wf-gf-0001",
       "title": "Gravity Forms <= 2.7.3 - Unauthenticated PHP Object Injection",
       "cve": null,
-      "other_cves": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "2.7.4",
@@ -123,7 +123,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     },
@@ -136,7 +136,7 @@
       "advisory_id": "wf-astra-0001",
       "title": "Astra <= 4.1.0 - Reflected Cross-Site Scripting",
       "cve": null,
-      "other_cves": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "4.1.1",
@@ -147,7 +147,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     },
@@ -178,6 +178,14 @@
   ],
   "not_checked": [
     "dental"
+  ],
+  "composer_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."

@@ -22,7 +22,9 @@
       "low": 0,
       "unknown": 0
     },
-    "expired_acceptances": 0
+    "expired_acceptances": 0,
+    "composer_checked": 0,
+    "composer_only": 0
   },
   "top_components": [],
   "core_versions": [],

@@ -1,0 +1,16 @@
+[1mCHANGES: bedrock[0m
+  2026-12-15 09:00 UTC -> 2026-12-15 12:00 UTC
+  [33m! At least one scan is partial, so some added or removed components may only reflect what could be[0m
+    [33mread.[0m
+
+  [1mCHANGE[0m   [1mCOMPONENT[0m           [1mFROM[0m    [1mTO[0m
+  [36mupdated[0m  composer twig/twig  3.14.0  3.14.1  upgrade
+
+[1mVULNERABILITIES[0m
+  1 resolved, 0 new.
+
+  [1mCHANGE[0m    [1mSEVERITY[0m  [1mCOMPONENT[0m           [1mADVISORY[0m        [1mTITLE[0m
+  [32mresolved[0m  [31mhigh[0m      composer twig/twig  CVE-2026-20001  Sandbox bypass in an example function
+
+Attribution required by the advisory data source: Contains data from an example advisory database
+  (synthetic test attribution).

@@ -1,0 +1,22 @@
+## Possible known vulnerabilities across the fleet
+
+| Severity | Site | Component | Installed | Fixed in | Advisory | Related | Title |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Critical | bedrock | composer evil/pack (development) | 5.0.2 | malicious package: remove it | [MAL-2026-0001](<https://example.test/advisories/MAL-2026-0001>) | The package itself is malware. Remove it, do not update it, and treat what it could reach (files, database, keys) as exposed. | Malicious code in evil/pack |
+| Critical | acme-shop | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| High | bedrock | composer twig/twig | 3.14.0 | 3.14.1 | [CVE-2026-20001](<https://example.test/advisories/GHSA-aaaa-0001-aaaa>) |  | Sandbox bypass in an example function |
+| High | packages | composer twig/twig | 3.13.0 | 3.14.1 | [CVE-2026-20001](<https://example.test/advisories/GHSA-aaaa-0001-aaaa>) |  | Sandbox bypass in an example function |
+| High | packages | composer woocommerce/woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/GHSA-aaaa-0002-aaaa>) |  | SQL injection by shop managers |
+| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) |  | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+| High | bedrock | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | Same vulnerability as GHSA-aaaa-0002-aaaa (high, osv-packagist) in the Composer package woocommerce/woocommerce 8.2.0, fixed in 8.2.1. Update it with Composer. | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+| Low | acme-shop | plugin woocommerce | 8.2.0 | no fix listed | [wf-woo-0002](<https://example.test/advisories/wf-woo-0002>) |  | WooCommerce \<= 8.2.0 - Information Exposure |
+
+Not checked (no advisory dataset): dental.
+
+Only Composer packages checked, not core, plugins and themes: packages.
+
+Composer packages not checked: acme-shop.
+
+_Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._
+
+_Attribution required by the advisory data source: Contains data from an example advisory database (synthetic test attribution)._

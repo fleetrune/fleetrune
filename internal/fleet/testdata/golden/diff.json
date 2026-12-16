@@ -66,7 +66,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
-      "other_cves": null,
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -77,7 +77,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     }
@@ -91,7 +91,7 @@
       "advisory_id": "wf-redir-0001",
       "title": "Redirection <= 5.4.2 - Missing Authorization",
       "cve": null,
-      "other_cves": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": "5.4.3",
@@ -102,7 +102,7 @@
       "composer_group": null,
       "malicious": false,
       "installed_as": null,
-      "also_reported": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     }

@@ -1,0 +1,36 @@
+[1mFLEET SUMMARY[0m
+  4 sites: 3 with possible known vulnerabilities, 2 partial, 1 not checked for vulnerabilities. 8
+  findings in all, 1 without a fix. Composer packages were checked on 2 of 4 sites; on 1 of them
+  nothing else was, so plugins, themes and core are unknown there.
+
+  [1mSITE[0m       [1mWP[0m     [1mPLUGINS[0m  [1mTHEMES[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mSTATUS[0m    [1mSCANNED[0m          [1mDATA[0m
+  bedrock    6.7.1        1       0     [1;31m1[0m     [31m2[0m    [2m0[0m    [2m0[0m  [33mpartial[0m   2026-12-15 (3h)  47h
+  acme-shop  6.7.1        4       1     [1;31m1[0m     [31m1[0m    [2m0[0m    [36m1[0m  complete  2026-12-15 (3h)  23h
+  packages   6.7.1        1       0     [2m0[0m     [31m2[0m    [2m0[0m    [2m0[0m  [33mpartial[0m   2026-12-15 (3h)  47h
+  dental     6.4.3        2       1     [2m-[0m     [2m-[0m    [2m-[0m    [2m-[0m  complete  2026-12-10 (4d)  [33mnone[0m
+  [2m----------------------------------------------------------------------------------------[0m
+  TOTAL                   8       2     2     5    0    1
+
+  [2m- means not available: the list could not be read, or the site was scanned without an advisory[0m
+  [2mdataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site[0m
+  [2mwas scanned. STATUS partial: some checks were incomplete; open that site's report for details.[0m
+  [2mWith a Composer dataset as well, DATA is the age of the older one.[0m
+
+[1mTOP VULNERABLE COMPONENTS[0m
+  [1mCOMPONENT[0m                         [1mSITES[0m  [1mWORST[0m     [1mFINDINGS[0m  [1mFIXED IN[0m
+  composer evil/pack                    1  [1;31mcritical[0m         1  remove it
+  plugin contact-form-7                 1  [1;31mcritical[0m         1  5.3.2
+  plugin woocommerce                    2  [31mhigh[0m             3  8.2.1 (some unfixed)
+  composer twig/twig                    2  [31mhigh[0m             2  3.14.1
+  composer woocommerce/woocommerce      1  [31mhigh[0m             1  8.2.1
+
+[1mWORDPRESS VERSIONS[0m
+  [1mVERSION[0m  [1mSITES[0m
+  6.7.1        3
+  6.4.3        1
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).
+
+Attribution required by the advisory data source: Contains data from an example advisory database
+  (synthetic test attribution).

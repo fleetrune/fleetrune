@@ -132,6 +132,7 @@ func displayOrder(v any) any {
 		x.Accepted = slices.Clone(x.Accepted)
 		sortFleetFindings(x.Accepted, nat)
 		x.NotChecked = sortedNames(x.NotChecked)
+		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
 		return x
 	case DiffResult:
 		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {

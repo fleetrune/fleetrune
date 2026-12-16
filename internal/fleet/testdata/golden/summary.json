@@ -27,7 +27,8 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     },
     {
       "name": "clinic",
@@ -59,7 +60,8 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     },
     {
       "name": "events",
@@ -88,7 +90,8 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     },
     {
       "name": "Bäckerei Müller",
@@ -117,7 +120,8 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     },
     {
       "name": "dental",
@@ -134,7 +138,8 @@
       "dataset_fetched_at": null,
       "dataset_stale": false,
       "accepted_findings": null,
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     },
     {
       "name": "florist",
@@ -163,7 +168,8 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null
     }
   ],
   "totals": {
@@ -188,7 +194,9 @@
       "low": 0,
       "unknown": 0
     },
-    "expired_acceptances": 0
+    "expired_acceptances": 0,
+    "composer_checked": 0,
+    "composer_only": 0
   },
   "top_components": [
     {
@@ -202,7 +210,8 @@
       "worst_severity": "critical",
       "fixed_in": "5.3.2",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false
     },
     {
       "component_type": "plugin",
@@ -215,7 +224,8 @@
       "worst_severity": "high",
       "fixed_in": "3.6.3",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false
     },
     {
       "component_type": "plugin",
@@ -227,7 +237,8 @@
       "worst_severity": "high",
       "fixed_in": "8.2.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": true
+      "some_unfixed": true,
+      "malicious": false
     },
     {
       "component_type": "core",
@@ -239,7 +250,8 @@
       "worst_severity": "medium",
       "fixed_in": "6.5.5",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false
     },
     {
       "component_type": "plugin",
@@ -251,7 +263,8 @@
       "worst_severity": "medium",
       "fixed_in": "2.7.4",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false
     },
     {
       "component_type": "theme",
@@ -263,7 +276,8 @@
       "worst_severity": "medium",
       "fixed_in": "4.1.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false
     }
   ],
   "core_versions": [

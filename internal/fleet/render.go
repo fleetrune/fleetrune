@@ -117,6 +117,8 @@ func versionList(vs []VersionCount) string {
 
 func fixedText(e ComponentExposure) string {
 	switch {
+	case e.Malicious:
+		return "remove it"
 	case e.FixedIn == nil:
 		return "no fix listed"
 	case e.SomeUnfixed && e.FixedInBranchDependent:
@@ -154,11 +156,17 @@ func scanAge(collected string, now time.Time) string {
 	return report.ShortAge(t, now)
 }
 
+// datasetAge is the age of the site's advisory data when it was scanned: of
+// the older dataset when there are two.
 func datasetAge(s SiteSummary) string {
-	if s.DatasetFetchedAt == nil {
+	oldest := s.DatasetFetchedAt
+	if c := s.ComposerDatasetFetchedAt; c != nil && (oldest == nil || *c < *oldest) {
+		oldest = c
+	}
+	if oldest == nil {
 		return "none"
 	}
-	ft, ok1 := report.ParseTime(*s.DatasetFetchedAt)
+	ft, ok1 := report.ParseTime(*oldest)
 	ct, ok2 := report.ParseTime(s.CollectedAt)
 	if !ok1 || !ok2 {
 		return ""
@@ -169,6 +177,21 @@ func datasetAge(s SiteSummary) string {
 	}
 	return a
 }
+
+// composerText says how many sites had their Composer packages checked; ""
+// when none had.
+func composerText(t Totals) string {
+	if t.ComposerChecked == 0 {
+		return ""
+	}
+	s := fmt.Sprintf(" Composer packages were checked on %s of %s", report.FormatInt(t.ComposerChecked), plural(t.Sites, "site", "sites"))
+	if t.ComposerOnly > 0 {
+		s += fmt.Sprintf("; on %s of them nothing else was, so plugins, themes and core are unknown there", report.FormatInt(t.ComposerOnly))
+	}
+	return s + "."
+}
+
+const composerDataNote = " With a Composer dataset as well, DATA is the age of the older one."
 
 func hasInformational(s FleetSummary) bool {
 	return s.Totals.Findings.Unknown > 0
@@ -277,6 +300,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if t.AcceptedFindings.Total() > 0 {
 		line += fmt.Sprintf(" Accepted, not counted here: %s (%s).", report.FormatInt(t.AcceptedFindings.Total()), t.AcceptedFindings.FullBreakdown())
 	}
+	line += composerText(t)
 	o.para(line, "  ", "  ", tf.Plain)
 	if s := expiredSites(s); s != "" {
 		o.para(s, "  ! ", "    ", tf.Yellow)
@@ -332,7 +356,11 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if len(tbl.Dropped) > 0 {
 		o.para("Columns left out to fit the terminal width: "+strings.Join(tbl.Dropped, ", ")+". Widen the terminal (COLUMNS) or use --format=csv for every column.", "  ", "  ", tf.Yellow)
 	}
-	o.para("- means not available: the list could not be read, or the site was scanned without an advisory dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; open that site's report for details.", "  ", "  ", dim)
+	legend := "- means not available: the list could not be read, or the site was scanned without an advisory dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; open that site's report for details."
+	if t.ComposerChecked > 0 {
+		legend += composerDataNote
+	}
+	o.para(legend, "  ", "  ", dim)
 
 	o.heading("TOP VULNERABLE COMPONENTS")
 	if len(s.TopComponents) == 0 {
@@ -470,10 +498,7 @@ func (o *textOut) find(r FindResult) {
 			if h.Version == nil {
 				v.Style = dim
 			}
-			note := tf2("")
-			if h.VersionUnknown || h.Undetermined {
-				note = tf.S("version unknown: check by hand", tf.Yellow)
-			}
+			note := tf.S(hitNote(h), tf.Yellow)
 			fc := tf2(hitFindings(h))
 			if h.Worst != "" {
 				fc.Style = report.SeverityStyle(h.Worst)
@@ -491,6 +516,19 @@ func (o *textOut) find(r FindResult) {
 		o.para(displayOrderNote, "  ", "  ", dim)
 	}
 	o.attribution(r.Attribution)
+}
+
+// hitNote says why a hit has no answer, or where to find it.
+func hitNote(h Hit) string {
+	switch {
+	case h.Undetermined && h.ComponentType == TypeComposer:
+		return "could not be compared: check by hand"
+	case h.VersionUnknown || h.Undetermined:
+		return "version unknown: check by hand"
+	case h.corePackage:
+		return "checked as WordPress core, not as a package"
+	}
+	return ""
 }
 
 // notCheckedLines groups the unanswered sites by list: "2 sites could not
@@ -594,11 +632,40 @@ func (o *textOut) findings(l FindingList) {
 		o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
 		o.findingBlocks(l.Accepted)
 	}
-	if len(l.NotChecked) > 0 {
+	for _, s := range notCheckedText(l) {
 		o.b.WriteString("\n")
-		o.para("Not checked (no advisory dataset): "+strings.Join(l.NotChecked, ", ")+".", "  ", "  ", tf.Yellow)
+		o.para(s, "  ", "  ", tf.Yellow)
 	}
 	o.attribution(l.Attribution)
+}
+
+// notCheckedText names the sites the list says nothing, or not everything,
+// about. Sites without a Composer dataset are named only when another site of
+// the list has one: else it is how the fleet is scanned.
+func notCheckedText(l FindingList) []string {
+	var none, composerOnly, noComposer, out []string
+	for _, s := range l.NotChecked {
+		if slices.Contains(l.ComposerNotChecked, s) {
+			none = append(none, s)
+		} else {
+			composerOnly = append(composerOnly, s)
+		}
+	}
+	for _, s := range l.ComposerNotChecked {
+		if !slices.Contains(l.NotChecked, s) {
+			noComposer = append(noComposer, s)
+		}
+	}
+	if len(none) > 0 {
+		out = append(out, "Not checked (no advisory dataset): "+strings.Join(none, ", ")+".")
+	}
+	if len(composerOnly) > 0 {
+		out = append(out, "Only Composer packages checked, not core, plugins and themes: "+strings.Join(composerOnly, ", ")+".")
+	}
+	if len(noComposer) > 0 && len(l.ComposerNotChecked) < len(l.sites) {
+		out = append(out, "Composer packages not checked: "+strings.Join(noComposer, ", ")+".")
+	}
+	return out
 }
 
 // ratedFindings counts all findings and those with a severity rating.
@@ -645,7 +712,8 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 	for _, f := range fs {
 		// Sites on different branches can have different fixes of one
 		// advisory: each fix gets its own block.
-		key := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + report.FixedVersionText(f.Finding)
+		key := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + report.FixedVersionText(f.Finding) +
+			"\x00" + deref(f.ComposerGroup) + "\x00" + strings.Join(report.RelatedFleetText(f.Finding), "\x00")
 		if a := f.Accepted; a != nil {
 			key += "\x00" + a.Expires + "\x00" + a.Reason
 		}
@@ -690,7 +758,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		sev := report.SeverityLabel(f.Severity)
 		fix := tf.Paint("no fix listed", dim, o.color)
 		note := ""
-		if f.FixedVersion != nil {
+		if f.Malicious {
+			fix = tf.Paint(report.MaliciousAdvice, tf.BoldRed, o.color)
+		} else if f.FixedVersion != nil {
 			fix = "fixed in " + tf.Sanitize(*f.FixedVersion)
 			if f.FixedVersionBranchDependent {
 				note = report.BranchFixNote
@@ -699,6 +769,8 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		comp := tf.Sanitize(f.Slug) + " (" + f.ComponentType + ")"
 		if f.ComponentType == model.ComponentCore {
 			comp = "WordPress core"
+		} else if report.IsDevelopment(f.Finding) {
+			comp = tf.Sanitize(f.Slug) + " (composer, development)"
 		}
 		head := strings.Repeat(" ", max(1, len(indent)-2-len(sev))) + comp + " · "
 		if note != "" && tf.Width("  "+sev+head+"fixed in "+*f.FixedVersion+" "+note) <= o.width {
@@ -722,6 +794,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		}
 		if id := report.AdvisoryIDNote(f.Finding); id != "" {
 			o.para("advisory ID: "+id, indent, indent, plain)
+		}
+		for _, s := range report.RelatedFleetText(f.Finding) {
+			o.para(s, indent, indent, plain)
 		}
 		if a := f.Accepted; a != nil {
 			o.para("accepted until "+a.Expires+": "+a.Reason, indent, indent, plain)
@@ -813,7 +888,7 @@ func (o *textOut) diff(d DiffResult) {
 		"acceptance_expired": tf.BoldYellow, "acceptance_withdrawn": tf.BoldYellow}
 	for _, c := range changes {
 		f := c.f
-		ft.Add(tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.ComponentLabel(f.ComponentType, f.Slug)), tf2(report.AdvisoryLabel(f)),
+		ft.Add(tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.FindingLabel(f)), tf2(report.AdvisoryLabel(f)),
 			tf2(report.ShortTitle(tf.Sanitize(f.Title))))
 	}
 	ft.Render(&o.b, o.width, o.color)
@@ -852,6 +927,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		if t.Findings.Unknown > 0 {
 			p(", plus %s (no severity rating)", plural(t.Findings.Unknown, "informational notice", "informational notices"))
+		}
+		if s := composerText(t); s != "" {
+			p("\n- **Composer packages:**%s", strings.TrimPrefix(s, " Composer packages were"))
 		}
 		if n := t.AcceptedFindings.Total(); n > 0 {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
@@ -901,7 +979,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		tbl.Add("**Total**", "", bold(t.Plugins), bold(t.Themes), bold(t.Findings.Critical), bold(t.Findings.High), bold(t.Findings.Medium), bold(t.Findings.Low), un, accepted,
 			report.FormatInt(t.Partial)+" partial", "", "")
 		tbl.Render(&b)
-		p("\n\"-\" means not available: the list could not be read, or the site was scanned without an advisory dataset.\n\n")
+		p("\n\"-\" means not available: the list could not be read, or the site was scanned without an advisory dataset.")
+		if t.ComposerChecked > 0 {
+			p("%s", strings.Replace(composerDataNote, "DATA", "\"Advisory data\"", 1))
+		}
+		p("\n\n")
 		p("### Top vulnerable components\n\n")
 		if len(x.TopComponents) == 0 {
 			p("%s\n\n", noTopText(t))
@@ -926,15 +1008,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.Hits) > 0 {
 			t := tf.MarkdownTable{Headers: []string{"Site", "Component", "Entry", "Version", "Findings", "Note"}, OmitEmpty: []bool{false, false, true, false, false, true}}
 			for _, h := range x.Hits {
-				note := ""
-				if h.VersionUnknown || h.Undetermined {
-					note = "version unknown: check by hand"
-				}
 				entry := ""
 				if h.EntryID != nil && h.Kind == model.PluginMustUse {
 					entry = md(*h.EntryID)
 				}
-				t.Add(md(h.Site), md(report.ComponentLabel(h.ComponentType, h.Slug)), entry, md(verText(h.Version)), md(hitFindings(h)), note)
+				t.Add(md(h.Site), md(report.ComponentLabel(h.ComponentType, h.Slug)), entry, md(verText(h.Version)), md(hitFindings(h)), hitNote(h))
 			}
 			t.Render(&b)
 			p("\n")
@@ -968,16 +1046,16 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			if n := expiredIn(x.Findings); n > 0 {
 				p("%s.\n\n", expiredCount(n))
 			}
-			mdFindings(&b, x.Findings, []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Title"},
+			mdFindings(&b, x.Findings, []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 		}
 		if len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
-			mdFindings(&b, x.Accepted, []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Title"},
+			mdFindings(&b, x.Accepted, []string{"Severity", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string { return []string{md(f.Accepted.Expires), md(f.Accepted.Reason)} })
 		}
-		if len(x.NotChecked) > 0 {
-			p("Not checked (no advisory dataset): %s.\n", md(strings.Join(x.NotChecked, ", ")))
+		for i, s := range notCheckedText(x) {
+			p("%s%s\n", map[bool]string{true: "\n"}[i > 0], md(s))
 		}
 		mdAttribution(&b, x.Attribution)
 	case DiffResult:
@@ -1039,7 +1117,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 					if !c.before {
 						state = acceptanceText(c.f)
 					}
-					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.ComponentLabel(f.ComponentType, f.Slug)),
+					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.FindingLabel(f)),
 						tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(state), md(f.Title))
 				}
 				t.Render(&b)
@@ -1053,12 +1131,14 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 }
 
 // mdFindings writes a table of findings. state fills the columns between
-// Confidence and Title.
+// Related and Title.
 func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
-	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, false, false, false, false, false, true, true}}
+	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, false, false, false, false, false, true, true, true}}
 	for _, f := range fs {
 		fixed := "no fix listed"
-		if s := report.FixedVersionText(f.Finding); s != "" {
+		if f.Malicious {
+			fixed = report.MaliciousAdvice
+		} else if s := report.FixedVersionText(f.Finding); s != "" {
 			fixed = md(s)
 		}
 		conf := ""
@@ -1069,8 +1149,8 @@ func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state f
 		if id := report.AdvisoryIDNote(f.Finding); id != "" {
 			advisory += " (ID " + md(id) + ")"
 		}
-		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(f.Site), md(report.ComponentLabel(f.ComponentType, f.Slug)),
-			md(f.InstalledVersion), fixed, advisory, conf}
+		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(f.Site), md(report.FindingLabel(f.Finding)),
+			md(f.InstalledVersion), fixed, advisory, conf, md(strings.Join(report.RelatedText(f.Finding), " "))}
 		t.Add(append(append(cells, state(f)...), md(f.Title))...)
 	}
 	t.Render(b)
@@ -1105,6 +1185,16 @@ func optInt(p *int) string {
 	return strconv.Itoa(*p)
 }
 
+// alsoReportedCell lists the reports merged into a finding: "composer
+// vendor/package 1.2.3 GHSA-...", separated by "; ".
+func alsoReportedCell(f model.Finding) string {
+	var out []string
+	for _, r := range f.AlsoReported {
+		out = append(out, r.ComponentType+" "+r.Slug+" "+r.InstalledVersion+" "+r.AdvisoryID)
+	}
+	return strings.Join(out, "; ")
+}
+
 func renderCSV(v any, opts report.Options) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
@@ -1119,19 +1209,23 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	// after that. The data licence wants the notice in every copy, so the
 	// views that show advisory content carry it in their last column.
 	placed := map[string]bool{}
-	once := func(text string) string {
-		if placed[text] {
-			return ""
+	once := func(texts []string) string {
+		var out []string
+		for _, t := range texts {
+			if !placed[t] {
+				placed[t] = true
+				out = append(out, t)
+			}
 		}
-		placed[text] = true
-		return text
+		return strings.Join(out, " ")
 	}
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case FleetSummary:
 		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
-			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances")
+			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
+			"composer_dataset_fetched_at")
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1149,7 +1243,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				sev(model.SeverityMedium), sev(model.SeverityLow), sev(model.SeverityUnknown), r.Status, strings.Join(r.IncompleteChecks, " "),
 				r.CollectedAt, age, optStr(r.DatasetFetchedAt), strconv.FormatBool(r.DatasetStale), strconv.Itoa(r.Undetermined), optInt(r.WithoutFix),
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
-				strconv.Itoa(r.ExpiredAcceptances))
+				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt))
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings")
@@ -1166,7 +1260,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		}
 	case FindingList:
 		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
-			"acceptance", "acceptance_expires", "acceptance_reason", "attribution")
+			"acceptance", "acceptance_expires", "acceptance_reason", "composer_group", "malicious", "other_cves", "also_reported", "attribution")
 		for _, f := range slices.Concat(x.Findings, x.Accepted) {
 			cvss := ""
 			if f.CVSS != nil {
@@ -1174,7 +1268,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			}
 			state, expires, reason := acceptanceCells(f.Finding)
 			row(f.Severity, f.Site, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, optStr(f.FixedVersion), optStr(f.CVE), f.AdvisoryID,
-				cvss, f.Title, f.Confidence, f.Source, f.Reference, strconv.FormatBool(f.FixedVersionBranchDependent), state, expires, reason, once(x.attributionBySite[f.Site]))
+				cvss, f.Title, f.Confidence, f.Source, f.Reference, strconv.FormatBool(f.FixedVersionBranchDependent), state, expires, reason,
+				optStr(f.ComposerGroup), strconv.FormatBool(f.Malicious), strings.Join(f.OtherCVEs, " "), alsoReportedCell(f.Finding), once(attributions(x.sites[f.Site], f.Finding)))
 		}
 	case DiffResult:
 		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title",
@@ -1197,12 +1292,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		for _, c := range findingChanges(x) {
 			f := c.f
 			_, expires, reason := acceptanceCells(f)
-			attribution := x.afterAttribution
-			if c.before {
-				attribution = x.beforeAttribution
-			}
 			row(c.kind, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, "", "", f.Severity, f.AdvisoryID, optStr(f.CVE), f.Title,
-				expires, reason, once(attribution))
+				expires, reason, once(x.attributions(c)))
 		}
 	default:
 		return nil, fmt.Errorf("unsupported view")
