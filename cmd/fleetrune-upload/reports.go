@@ -31,15 +31,26 @@ type item struct {
 	skip    bool
 	problem string // why the report cannot be sent; "" = ready
 	hint    string
-	listed  string            // the label in the sites file
-	note    string            // worth knowing, but no reason to stop
-	inv     *model.Inventory  // what would be sent; nil if unreadable
-	label   string            // before any removal
-	scanner string            // version that wrote the report
-	hadList bool              // of Composer packages, before any removal
+	listed  string           // the label in the sites file
+	note    string           // worth knowing, but no reason to stop
+	inv     *model.Inventory // what would be sent; nil if unreadable
+	label   string           // before any removal
+	scanner string           // version that wrote the report
+	hadList bool             // of Composer packages, before any removal
+	reasons reasonState
 	sum     [sha256.Size]byte // of the bytes that would be sent
 	size    int
 }
+
+// reasonState says what happens to what you wrote about accepted findings.
+type reasonState int
+
+const (
+	noReasons reasonState = iota
+	reasonsUndecided
+	reasonsSent
+	reasonsRemoved
+)
 
 func (it *item) refuse(problem, hint string) {
 	if it.problem == "" {
@@ -53,6 +64,7 @@ type loaded struct {
 	inv      *model.Inventory // what body holds
 	label    string           // the label before any removal; "" = none
 	composer bool             // there was a list of Composer packages
+	reasons  bool             // there were reasons of accepted findings
 }
 
 // load reads a report and leaves out what r says.
@@ -70,7 +82,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if err != nil {
 		return loaded{}, err
 	}
-	l := loaded{composer: before.Composer != nil}
+	l := loaded{composer: before.Composer != nil, reasons: upload.HasReasons(before)}
 	if before.Label != nil {
 		l.label = *before.Label
 	}
@@ -275,8 +287,24 @@ func (it *item) read(req request) {
 	}
 	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
-	if l.composer && !req.composer && !req.remove.Composer {
-		it.refuse("has a list of Composer packages, and nobody has decided whether to send it", "Add --include-composer or --remove-composer.")
+	switch {
+	case !l.reasons:
+	case req.remove.Reasons:
+		it.reasons = reasonsRemoved
+	case req.reasons:
+		it.reasons = reasonsSent
+	default:
+		it.reasons = reasonsUndecided
+	}
+	composer := l.composer && !req.composer && !req.remove.Composer
+	const addComposer, addReasons = "--include-composer or --remove-composer", "--include-reasons or --remove-reasons"
+	switch undecided := it.reasons == reasonsUndecided; {
+	case composer && undecided:
+		it.refuse("has a list of Composer packages and reasons of accepted findings, and nobody has decided whether to send them", "Add "+addComposer+", and "+addReasons+".")
+	case composer:
+		it.refuse("has a list of Composer packages, and nobody has decided whether to send it", "Add "+addComposer+".")
+	case undecided:
+		it.refuse("has reasons of accepted findings, and nobody has decided whether to send them", "Add "+addReasons+".")
 	}
 }
 

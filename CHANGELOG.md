@@ -46,8 +46,8 @@ service; the scanner still has no network code.
 - `fleetrune-upload`: sends inventories to FleetRune Cloud, a hosted service that
   is **not publicly available yet**. It shows what would be sent and sends
   nothing without `--send`. A sites file says which report belongs to which site.
-  The preview shows the label and the reasons of accepted findings, which are sent
-  too. The label and the Composer packages can be left out of a report
+  The label, the Composer packages and the reasons of accepted findings can be left
+  out; a report with one of the last two is not sent before you decide
   ([guide](docs/guides/upload-to-cloud.md)).
 
 ### Changed

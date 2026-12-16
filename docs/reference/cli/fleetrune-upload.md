@@ -52,12 +52,16 @@ What to send:
                        says that they were not checked.
   --include-composer   Send the list of Composer packages. A report that has
                        one is not sent until you choose one of the two.
+  --remove-reasons     Leave out the reasons of accepted findings. The report
+                       still says which findings are accepted and until when,
+                       and in place of each reason that it was left out.
+  --include-reasons    Send the reasons as you wrote them in the accepted file.
+                       A report that has any, also of an acceptance that has
+                       expired, is not sent until you choose one of the two.
   --print-body         Print exactly what would be sent for REPORT.json.
 
   Plugins, themes and findings cannot be left out: the report format cannot
   say that something was removed, so the site would look safer than it is.
-  A report of a scan with --accepted holds the reasons you wrote. They are
-  sent, and the preview shows them.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -98,8 +102,10 @@ The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
 valid inventory in format 1.0 or 1.1, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
-preview. Format 1.1, from scans with `--accepted`, holds the reasons of accepted
-findings: the preview shows each of them. FleetRune Cloud does not take 1.1 yet
+preview. Format 1.1, from scans with `--accepted`, can hold the reasons of accepted
+findings. Such a report needs `--include-reasons` or `--remove-reasons`; it keeps
+format 1.1 with both, because 1.0 cannot say that a finding is accepted and would show
+it as open. FleetRune Cloud does not take 1.1 yet
 ([what to do](../../guides/upload-to-cloud.md#accepted-findings)).
 
 Some labels do not say for certain which site a report is about. Their reports are

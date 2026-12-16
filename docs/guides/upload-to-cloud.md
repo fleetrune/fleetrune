@@ -149,18 +149,32 @@ leave your machine, mark its report `skip`.
 ### Accepted findings
 
 A report of a scan with [`--accepted`](accept-findings.md) also holds the **reasons
-you wrote**, word for word. They can say how a site is protected. The preview shows
-each one, and there is no flag to leave them out:
+you wrote**, word for word. They can say how a site is protected. A report that has any
+is not sent until you choose:
+
+| Flag | What the service gets |
+| --- | --- |
+| `--include-reasons` | the reasons as you wrote them |
+| `--remove-reasons` | "The reason was left out of this upload." in place of each. It still gets which findings are accepted and until when |
+
+This also holds for an acceptance that has expired: the report keeps its reason. The
+preview shows every reason once:
 
 ```text
+bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
+  WOULD NOT BE SENT: has reasons of accepted findings, and nobody has decided whether to send them
+    Add --include-reasons or --remove-reasons.
+[...]
   6 findings from the advisory source wordfence, 3 of them accepted
-  these reasons from your accepted file are sent:
+  these reasons from your accepted file are in the report:
     The settings page is blocked at the web server. Reviewed by the web team. (2 findings, accepted until 2027-06-30)
 ```
 
-**FleetRune Cloud does not take these reports yet.** Every report of a scan with
-`--accepted` has format 1.1, also when nothing in it is accepted, and the service knows
-only 1.0. It answers `the service refused the report as invalid` for each and stores
+`--include-reasons` in a nightly job also covers the reasons you write later.
+
+**FleetRune Cloud does not take these reports yet**, with either flag. Every report of
+a scan with `--accepted` has format 1.1, also when nothing in it is accepted, and the
+service knows only 1.0. It answers `the service refused the report as invalid` for each and stores
 nothing. For the upload, scan without `--accepted` into a directory of its own. The
 findings are then open in FleetRune Cloud.
 
@@ -244,11 +258,19 @@ is 1:
   not name;
 - a report with Composer packages, when the command has neither
   `--include-composer` nor `--remove-composer`;
+- a report with reasons of accepted findings, when the command has neither
+  `--include-reasons` nor `--remove-reasons`. So if you add `--accepted` to the
+  nightly scan, the upload stops until you have decided;
 - a report in a format newer than this version of the program can show you.
 
-A new plugin on a site you have approved is sent with the next report, and so are
-the reasons in an accepted file if you add `--accepted` to the scan. The first is the
-point of the upload, but know both before you turn it on.
+A new plugin on a site you have approved is sent with the next report. That is
+the point of the upload, but know it before you turn it on.
+
+Two texts are not held back. With `--site`, for one report, there is no list that
+says which label you expect, so a label that you add to the scan later is sent: add
+`--remove-label` if that matters. And findings carry the titles and links of the
+vulnerability data you scan with. If you write such a file yourself, its texts are
+sent too.
 
 | Exit code | What to do |
 | --- | --- |

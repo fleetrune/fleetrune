@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +25,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/upload"
 )
 
 const (
@@ -541,8 +543,8 @@ func TestPreviewShowsAcceptedReasons(t *testing.T) {
 	s := newService(t)
 	f := filepath.Join(t.TempDir(), "acme.json")
 	acceptedReport(t, f)
-	args := []string{f, "--url=" + s.URL, "--site=" + idA}
-	want(t, exec(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "reasons", "are sent",
+	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
+	want(t, exec(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "these reasons from your accepted file are sent:\n",
 		"    Blocked at the <web> server (2 findings, accepted until 2027-03-31)\n",
 		"    Waiting for the vendor (1 finding, acceptance expired 2026-11-30)\n", "format 1.1", "may refuse")
 	// What was shown is in the body, also after a removal.
@@ -555,6 +557,87 @@ func TestPreviewShowsAcceptedReasons(t *testing.T) {
 	inventory(t, f, "Acme", 0)
 	if o := exec(t, args...); strings.Contains(o.stdout, "format 1.1") || strings.Contains(o.stdout, "are sent:") {
 		t.Errorf("speaks of reasons without any: %s", o)
+	}
+}
+
+// A nightly upload that was approved without reasons stops when --accepted is
+// added to the scan, and the other sites still go.
+func TestReasonsNeedADecision(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	nightly := []string{dir, "--url=" + s.URL, "--sites=" + sites, "--send"}
+	want(t, exec(t, nightly...), 0, "3 stored")
+	acme := filepath.Join(dir, "acme.json")
+	acceptedReport(t, acme)
+	inventory(t, filepath.Join(dir, "clinic.json"), "Clinic", 1)
+	const problem = "acme.json: not sent: has reasons of accepted findings, and nobody has decided whether to send them"
+	want(t, exec(t, append(nightly, "--include-composer")...), 1, problem, "Add --include-reasons or --remove-reasons.", "1 already there, 1 not sent")
+	want(t, exec(t, append(nightly[:3:3], "--include-composer")...), 1, "WOULD NOT BE SENT: has reasons", "reasons from your accepted file are in the report:\n", "    Waiting for the vendor (1 finding")
+	if len(s.got[idA]) != 1 {
+		t.Fatal("sent reasons that nobody agreed to")
+	}
+	// One whose acceptance has expired has its reason in the report too.
+	edit := func(f func(*model.Inventory)) {
+		acceptedReport(t, acme)
+		b, _ := os.ReadFile(acme)
+		inv, err := report.Decode(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f(inv)
+		if b, err = report.MarshalJSON(inv); err != nil {
+			t.Fatal(err)
+		}
+		write(t, acme, string(b))
+	}
+	one := []string{acme, "--url=" + s.URL, "--site=" + idA}
+	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[2:] })
+	want(t, exec(t, one...), 1, "2 findings from", "has reasons of accepted findings")
+	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[:1] })
+	want(t, exec(t, one...), 1, "has reasons of accepted findings")
+	// Without any reason there is nothing to decide.
+	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[3:] })
+	want(t, exec(t, one...), 0, "1 report ready")
+	// Two open questions are asked at once.
+	edit(func(inv *model.Inventory) {
+		inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}}
+		inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: []model.SkippedCount{}}
+	})
+	want(t, exec(t, one...), 1, "Composer packages and reasons", "Add --include-composer or --remove-composer, and --include-reasons or --remove-reasons.")
+	want(t, exec(t, append(one, "--remove-composer")...), 1, "has reasons of accepted findings", "Add --include-reasons or --remove-reasons.")
+	want(t, exec(t, append(one, "--remove-reasons")...), 1, "has a list of Composer packages", "Add --include-composer or --remove-composer.")
+	want(t, exec(t, append(one, "--include-reasons", "--remove-reasons")...), 2, "not both")
+}
+
+// With --remove-reasons the service still learns which findings are accepted
+// and until when, in a valid report, but not why.
+func TestReasonsIncludedOrRemoved(t *testing.T) {
+	dir, sites := fleet(t)
+	acceptedReport(t, filepath.Join(dir, "acme.json"))
+	for flag, texts := range map[string][]string{
+		"--include-reasons": {"Blocked at the <web> server", "Waiting for the vendor"},
+		"--remove-reasons":  {upload.ReasonRemoved, upload.ReasonRemoved},
+	} {
+		s := newService(t)
+		args := []string{dir, "--url=" + s.URL, "--sites=" + sites, flag}
+		o := exec(t, args...)
+		want(t, o, 0, "3 reports ready", "2 of them accepted")
+		if removed := flag == "--remove-reasons"; removed != strings.Contains(o.stdout, "reasons of accepted findings: removed; the report says \""+upload.ReasonRemoved+"\"") || removed == strings.Contains(o.stdout, "Waiting") {
+			t.Errorf("%s: preview: %s", flag, o)
+		}
+		want(t, exec(t, append(args, "--send")...), 0, "3 stored")
+		inv, err := report.Decode(strings.NewReader(s.got[idA][0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(inv.Findings) != 4 || inv.SchemaVersion != "1.1" {
+			t.Fatalf("%s: %d findings, format %s", flag, len(inv.Findings), inv.SchemaVersion)
+		}
+		for i, w := range [][2]*model.Acceptance{{{Reason: texts[0], Expires: "2027-03-31"}}, {{Reason: texts[0], Expires: "2027-03-31"}}, {nil, {Reason: texts[1], Expires: "2026-11-30"}}, {}} {
+			if f := inv.Findings[i]; !reflect.DeepEqual(f.Accepted, w[0]) || !reflect.DeepEqual(f.ExpiredAcceptance, w[1]) {
+				t.Errorf("%s: finding %d: %+v %+v", flag, i, f.Accepted, f.ExpiredAcceptance)
+			}
+		}
 	}
 }
 
@@ -572,7 +655,7 @@ func TestServiceRefusesFormat11(t *testing.T) {
 		io.WriteString(w, `{"message":"Invalid.","errors":{"schema_version":["This report format is newer than accepted. Nothing was stored."]}}`)
 		return true
 	}
-	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send", "--include-reasons")
 	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted", "without it", "2 stored")
 }
 
@@ -981,6 +1064,7 @@ func TestUsageErrors(t *testing.T) {
 		"directory and --site":  {dir, u, "--site=" + idA},
 		"--site and --sites":    {f, u, "--site=" + idA, "--sites=" + sites},
 		"bad site id":           {f, u, "--site=../../x"},
+		"reasons both ways":     {f, "--include-reasons", "--remove-reasons"},
 		"composer both ways":    {f, "--include-composer", "--remove-composer"},
 		"print and send":        {f, u, "--site=" + idA, "--send", "--print-body"},
 		"print a directory":     {dir, "--print-body"},

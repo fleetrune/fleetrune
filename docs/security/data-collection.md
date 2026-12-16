@@ -449,8 +449,9 @@ service that is not publicly available yet, sends nothing either until you add
 
 - one inventory, with the fields [listed above](#output-field-by-field) and
   nothing else. That includes the label, which can be the name of a client or an
-  account, and the reasons of accepted findings. The label and the Composer packages
-  can be left out; the preview shows the label and every reason;
+  account. The label, the Composer packages and the reasons of accepted findings
+  can be left out. The last two are not sent before you decide. The titles and links
+  of findings come from the vulnerability data that you scanned with;
 - the site id that your sites file gives for it, in the address;
 - your token, and the program's name and version.
 

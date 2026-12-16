@@ -191,20 +191,42 @@ func TestUploadDefaultLabels(t *testing.T) {
 	}
 }
 
-// What a scan with --accepted adds, the preview shows.
+// What a scan with --accepted adds waits for a decision, and what is left
+// without the reasons is a report that fleetrune accepts and reads the same way.
 func TestUploadAcceptedReasons(t *testing.T) {
 	needScan(t)
-	f := filepath.Join(privateDir(t), "acme.json")
+	work := privateDir(t)
+	f := filepath.Join(work, "acme.json")
 	r := fleetrune(t, "scan", site("standard"), "--label=acme", "--format=json", "--advisories="+sampleDS, "--max-advisory-age=3650d", "--accepted="+filepath.Join(repoRoot, "examples", "accepted.json"))
 	if r.code > 1 {
 		t.Fatalf("scan: exit %d: %s", r.code, r.stderr)
 	}
 	writeFile(t, f, r.stdout)
-	r = runBin(t, uploadBin, runOpts{env: cleanEnv()}, f, "--url=https://cloud.example.com", "--site=01jfz3k8r2x9q4m7v6c5b1n0ta")
-	for _, want := range []string{"3 of them accepted", "The settings page is blocked at the web server. Reviewed by the web team. (2 findings,", "Our licensed copy has the vendor's patch", "format 1.1"} {
-		if r.code != 0 || !strings.Contains(r.stdout, want) {
-			t.Errorf("exit %d, lacks %q\n%s%s", r.code, want, r.stdout, r.stderr)
-		}
+	const reason = "The settings page is blocked at the web server. Reviewed by the web team."
+	up := func(args ...string) result {
+		return runBin(t, uploadBin, runOpts{env: cleanEnv()}, append([]string{f, "--url=https://cloud.example.com", "--site=01jfz3k8r2x9q4m7v6c5b1n0ta"}, args...)...)
+	}
+	if r := up(); r.code != 1 || !strings.Contains(r.stdout, "--include-reasons or --remove-reasons") || !strings.Contains(r.stdout, reason) {
+		t.Errorf("no decision: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	if r := up("--include-reasons"); r.code != 0 || !strings.Contains(r.stdout, "3 of them accepted") || !strings.Contains(r.stdout, reason+" (2 findings, accepted until 2027-06-30)") {
+		t.Errorf("included: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	if r := up("--remove-reasons"); r.code != 0 || !strings.Contains(r.stdout, "3 of them accepted") || strings.Contains(r.stdout, reason) {
+		t.Errorf("removed: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	body := up("--remove-reasons", "--print-body").stdout
+	if strings.Contains(body, "blocked") || strings.Contains(body, "licensed copy") || strings.Count(body, `"expires": "2027-`) != 3 {
+		t.Errorf("the body has a reason, or lacks an acceptance:\n%s", body)
+	}
+	left := filepath.Join(work, "left.json")
+	writeFile(t, left, body)
+	if r := fleetrune(t, "validate", left); r.code != 0 {
+		t.Errorf("validate: exit %d: %s", r.code, r.stderr)
+	}
+	one, two := fleetrune(t, "fleet", "summary", f, "--format=csv"), fleetrune(t, "fleet", "summary", left, "--format=csv")
+	if strings.ReplaceAll(two.stdout, "left.json", "acme.json") != one.stdout || one.code != 0 {
+		t.Errorf("summary differs:\n%s\n%s", one.stdout, two.stdout)
 	}
 }
 

@@ -155,8 +155,16 @@ func describe(b *strings.Builder, it *item) {
 			more = fmt.Sprintf(", %s of them accepted", report.FormatInt(accepted))
 		}
 		line("%s from the advisory source %s%s", plural(len(inv.Findings), "finding"), report.Sanitize(inv.Advisories.Source), more)
-		if len(reasons) > 0 {
+		switch it.reasons {
+		case reasonsRemoved:
+			line("reasons of accepted findings: removed; the report says %q instead", upload.ReasonRemoved)
+			line("which findings are accepted, and until when, is sent")
+		case reasonsSent:
 			line("these reasons from your accepted file are sent:")
+		case reasonsUndecided:
+			line("these reasons from your accepted file are in the report:")
+		}
+		if it.reasons == reasonsSent || it.reasons == reasonsUndecided {
 			for _, r := range reasons {
 				line("  %s", r)
 			}

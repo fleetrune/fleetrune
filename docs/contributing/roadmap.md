@@ -52,7 +52,8 @@ Merged, not released yet:
   stay in every report ([guide](../guides/accept-findings.md)). Inventories made
   with it have schema version 1.1.
 - `fleetrune-upload`: a separate program that shows what an inventory holds, can
-  leave out the label and the Composer packages, and sends only approved reports to
+  leave out the label, the Composer packages and the reasons of accepted findings,
+  and sends only approved reports to
   FleetRune Cloud ([guide](../guides/upload-to-cloud.md)). The hosted service is not
   publicly available yet. The scanner gains no network access.
 

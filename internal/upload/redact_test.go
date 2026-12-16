@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
@@ -156,6 +157,49 @@ func TestRedactFormat11(t *testing.T) {
 	}
 }
 
+func TestRedactReasons(t *testing.T) {
+	in := sample(t, func(inv *model.Inventory) {
+		inv.SchemaVersion = "1.1"
+		f := inv.Findings[0]
+		for i := range 4 {
+			f.AdvisoryID = "made-up-" + string(rune('a'+i))
+			inv.Findings = append(inv.Findings, f)
+		}
+		inv.Findings[0].Accepted = &model.Acceptance{Reason: "Ask \"Maija\" \\ the <admin>", Expires: "2027-03-31"}
+		inv.Findings[2].ExpiredAcceptance = &model.Acceptance{Reason: "accepted", Expires: "2026-12-14"}
+		inv.Findings[4].Accepted = &model.Acceptance{Reason: "x", Expires: "2026-12-15"}
+	})
+	want := decode(t, in)
+	for _, a := range []*model.Acceptance{want.Findings[0].Accepted, want.Findings[2].ExpiredAcceptance, want.Findings[4].Accepted} {
+		a.Reason = ReasonRemoved
+	}
+	out, inv, err := Redact(in, Removal{Reasons: true})
+	if err != nil || !reflect.DeepEqual(inv, want) || !reflect.DeepEqual(decode(t, out), want) || bytes.Contains(out, []byte("Maija")) {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if again, _, err := Redact(out, Removal{Reasons: true}); err != nil || !bytes.Equal(again, out) {
+		t.Errorf("a second time gives something else (err %v)", err)
+	}
+	// Together with the others, whose places in the file are before and after.
+	all, inv, err := Redact(in, Removal{Label: true, Composer: true, Reasons: true})
+	if err != nil || inv.Label != nil || inv.Composer != nil || !reflect.DeepEqual(inv.Findings, want.Findings) {
+		t.Errorf("err %v\n%s", err, all)
+	}
+	if out, _, err := Redact(sample(t, nil), Removal{Reasons: true}); err != nil || !bytes.Equal(out, sample(t, nil)) {
+		t.Errorf("changed a report without reasons (err %v)", err)
+	}
+	// The sentence can be longer than the reason was.
+	in = append(in, bytes.Repeat([]byte(" "), policy.MaxOutputBytes-len(in))...)
+	if _, _, err := Redact(in, Removal{}); err != nil {
+		t.Fatal(err)
+	}
+	short := bytes.Replace(in, []byte(`"Ask \"Maija\" \\ the <admin>"`), []byte(`"x"`), 1)
+	short = append(short, bytes.Repeat([]byte(" "), policy.MaxOutputBytes-len(short))...)
+	if _, _, err := Redact(short, Removal{Reasons: true}); !errors.Is(err, report.ErrTooLarge) {
+		t.Errorf("over the limit: %v", err)
+	}
+}
+
 // A format that the decoder learns is not sent before the preview describes it.
 func TestRedactUnknownFormat(t *testing.T) {
 	defer func(k []string) { knownSchemas = k }(knownSchemas)
@@ -180,15 +224,22 @@ func TestRedactChecksItsOwnResult(t *testing.T) {
 }
 
 func FuzzRedact(f *testing.F) {
-	f.Add([]byte(`{"label":"x"}`), true, true)
-	f.Fuzz(func(t *testing.T, in []byte, label, composer bool) {
-		out, inv, err := Redact(in, Removal{Label: label, Composer: composer})
+	f.Add([]byte(`{"label":"x"}`), true, true, true)
+	f.Fuzz(func(t *testing.T, in []byte, label, composer, reasons bool) {
+		out, inv, err := Redact(in, Removal{Label: label, Composer: composer, Reasons: reasons})
 		if err != nil {
 			return
 		}
 		got := decode(t, out)
 		if !reflect.DeepEqual(got, inv) || label && got.Label != nil || composer && got.Composer != nil {
 			t.Fatal("redaction incomplete")
+		}
+		for _, f := range got.Findings {
+			for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance} {
+				if reasons && a != nil && a.Reason != ReasonRemoved {
+					t.Fatal("a reason is left")
+				}
+			}
 		}
 	})
 }

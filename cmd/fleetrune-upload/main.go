@@ -74,12 +74,16 @@ What to send:
                        says that they were not checked.
   --include-composer   Send the list of Composer packages. A report that has
                        one is not sent until you choose one of the two.
+  --remove-reasons     Leave out the reasons of accepted findings. The report
+                       still says which findings are accepted and until when,
+                       and in place of each reason that it was left out.
+  --include-reasons    Send the reasons as you wrote them in the accepted file.
+                       A report that has any, also of an acceptance that has
+                       expired, is not sent until you choose one of the two.
   --print-body         Print exactly what would be sent for REPORT.json.
 
   Plugins, themes and findings cannot be left out: the report format cannot
   say that something was removed, so the site would look safer than it is.
-  A report of a scan with --accepted holds the reasons you wrote. They are
-  sent, and the preview shows them.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -143,6 +147,7 @@ type request struct {
 	hasSites    bool
 	remove      upload.Removal
 	composer    bool // --include-composer
+	reasons     bool // --include-reasons
 	send        bool
 	printBody   bool
 	template    bool
@@ -206,6 +211,7 @@ func parse(args []string) (request, error) {
 	}
 	var noPlugins, noThemes, noFindings bool
 	for name, p := range map[string]*bool{"remove-label": &req.remove.Label, "remove-composer": &req.remove.Composer, "include-composer": &req.composer,
+		"remove-reasons": &req.remove.Reasons, "include-reasons": &req.reasons,
 		"send": &req.send, "print-body": &req.printBody, "sites-template": &req.template, "version": &req.showVersion,
 		"remove-plugins": &noPlugins, "remove-themes": &noThemes, "remove-findings": &noFindings} {
 		fs.BoolVar(p, name, false, "")
@@ -243,6 +249,8 @@ func parse(args []string) (request, error) {
 		return req, errors.New("give one report or one directory")
 	case req.composer && req.remove.Composer:
 		return req, errors.New("choose --include-composer or --remove-composer, not both")
+	case req.reasons && req.remove.Reasons:
+		return req, errors.New("choose --include-reasons or --remove-reasons, not both")
 	case set["site"] && set["sites"]:
 		return req, errors.New("choose --site or --sites, not both")
 	}

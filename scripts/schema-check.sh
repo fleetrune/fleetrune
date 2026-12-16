@@ -47,6 +47,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/docs" "$work/data" "$work/accepted"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
+CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-upload" ./cmd/fleetrune-upload
 ds=testdata/advisories/sample-advisories.json
 # One entry that is current for the next 30 days and one that has expired.
 "$PYTHON" -c '
@@ -101,6 +102,10 @@ if ((code > 1)); then
 	exit 1
 fi
 for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; done
+# What fleetrune-upload would send after leaving things out.
+"$work/fleetrune-upload" "$work/docs/standard-accepted.json" --remove-label --remove-reasons --print-body >"$work/docs/upload-without-reasons.json"
+grep -q "left out of this upload" "$work/docs/upload-without-reasons.json"
+"$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
 cp "$ds" "$work/data/sample-advisories.json"
 "$work/fleetrune-advisories" convert --source=wordfence \
