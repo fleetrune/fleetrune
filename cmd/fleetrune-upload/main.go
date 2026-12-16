@@ -59,9 +59,10 @@ Where to:
   --site=ID            The site's id in FleetRune Cloud, for one report.
   --sites=FILE         Which report belongs to which site, one per line:
                          REPORT.json  SITE-ID  LABEL
-                         REPORT.json  skip
-                       separated by tabs (or spaces). A report whose label is
-                       not LABEL is not sent; without LABEL it is not checked.
+                         REPORT.json  skip     LABEL
+                       separated by tabs (or spaces). LABEL is the label in the
+                       report: with another one, or with none here, the report
+                       is not sent. Two lines may not have the same label.
                        Reports that are not in the file are never sent.
   --sites-template     Print such a file for DIR, to fill in the site ids.
 
@@ -85,13 +86,15 @@ Sending:
                        It is never accepted as a flag and never printed.
 
 Sending a report again is safe: the service recognises it and stores it once.
-A report is tried up to 3 times; redirects are never followed.
+A report is tried up to 3 times; redirects are never followed. The run ends at
+the first answer that FleetRune Cloud would not give, so that a wrong address
+does not get every report.
 
 Examples:
-  fleetrune-upload reports --sites-template > sites.txt   # then add the ids
-  fleetrune-upload reports --url=https://cloud.example.com --sites=sites.txt
-  fleetrune-upload reports --url=https://cloud.example.com --sites=sites.txt \
-    --token-file="$HOME/.config/fleetrune/token" --send
+  fleetrune-upload reports --sites-template > upload-list.txt   # then add the ids
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt \
+    --token-file="$HOME/.config/fleetrune/cloud-token" --send
 
 Exit codes:
   0  every report was stored, was there already or is marked skip; in a
@@ -101,7 +104,8 @@ Exit codes:
   2  invalid usage, or a path or the sites file cannot be used; nothing sent
   3  the token is missing, malformed or not accepted
   4  the service could not be reached, reported an error or asked to wait too
-     long; or interrupted; or writing to stdout failed. Run it again later
+     long, or something else answered at this address; or interrupted; or
+     writing to stdout failed. Read the message, then run it again
 `
 
 // env is the process environment, injectable for tests.

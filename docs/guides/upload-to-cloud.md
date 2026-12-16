@@ -20,42 +20,72 @@ there.
 It is not in the 0.1.2 release. Until the next one,
 [build it from source](../start/install.md#build-from-source).
 
-## 1. Make a list of reports and sites
+## 1. Set up FleetRune Cloud
 
-Start with a directory of inventories:
+You need to be an admin of your workspace. In this order:
+
+1. **Clients**, *Add client*: one for each client.
+2. **Collectors**, *Add collector*: one for the machine that will upload. Then open
+   it and choose *Issue token*. The token is shown only once.
+3. **Sites**, *Add site*: choose its client and the collector. A token can send only
+   to the sites of its own collector.
+4. Open the site and choose *Edit site*. The **Site ID** is under *Upload endpoint*:
+   26 letters and digits. You need it in the next step.
+
+Put the token into a file that only you can read:
+
+<!-- docs-check: skip (asks for a token) -->
+```sh
+mkdir -p -m 700 "$HOME/.config/fleetrune"
+read -rs TOKEN          # paste the token, press Enter; it is not shown
+(umask 077; printf '%s\n' "$TOKEN" > "$HOME/.config/fleetrune/cloud-token"); unset TOKEN
+```
+
+## 2. Make two lists
+
+They look alike, so give them different names:
+
+| File | Read by | One line |
+| --- | --- | --- |
+| `scan-list.txt` | `fleetrune scan-all --sites-file=` | `LABEL DIR`: which directory to scan |
+| `upload-list.txt` | `fleetrune-upload --sites=` | `REPORT.json SITE-ID LABEL`: which report goes where |
+
+**Give every site a label of its own in `scan-list.txt`**, such as `bakery` and
+`florist`. Without labels, FleetRune up to 0.1 names the sites after their folders,
+and folders with the same name get numbers: `wordpress`, `wordpress-2`. The numbers
+follow the order of the list, so after you add or remove a site they mean other
+sites. `fleetrune-upload` does not send such reports, nor reports that share a
+label.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
-fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --include-composer \
-  --advisories=testdata/advisories/sample-advisories.json \
-  testdata/sites/standard testdata/sites/bedrock
+printf '%s\t%s\n' bakery testdata/sites/standard florist testdata/sites/bedrock > "$HOME/fleetrune-demo/scan-list.txt"
+fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --sites-file="$HOME/fleetrune-demo/scan-list.txt" \
+  --include-composer --advisories=testdata/advisories/sample-advisories.json
+fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/upload-list.txt"
 ```
 
-You say which report belongs to which site in FleetRune Cloud. The program never
-guesses it from a name. It can write a list for you to fill in:
-
-```sh
-fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/sites.txt"
-```
-
-Replace each `SITE-ID` with the site's id from FleetRune Cloud, or with `skip`
-and nothing after it for a report that must stay with you:
+The last command writes the second list for you to fill in. The program never
+guesses which site a report belongs to. Replace each `SITE-ID` with the site's id,
+or with `skip` for a report that must stay with you. The columns are separated by
+tabs:
 
 ```text
-bedrock.json	01jfz3k8r2x9q4m7v6c5b1n0tb	bedrock
-standard.json	01jfz3k8r2x9q4m7v6c5b1n0ta	standard
+bakery.json	01jfz3k8r2x9q4m7v6c5b1n0ta	bakery
+florist.json	01jfz3k8r2x9q4m7v6c5b1n0tb	florist
 ```
 
-The third column is the label in the report. If a file later holds a report with
-another label, it is not sent. So a mixed-up file does not end up under the
-wrong client. Keep the list in version control and review changes to it.
+The third column is the label in the report. If the file later holds a report with
+another label, it is not sent, so a mixed-up file does not end up under the wrong
+client. Keep both lists in version control and review changes to them. A label that
+you give to another site later is the one mix-up that the program cannot see.
 
-## 2. Look at what would be sent
+## 3. Look at what would be sent
 
-<!-- docs-check: skip (the sites file must be filled in first) -->
+<!-- docs-check: skip (the upload list must be filled in first) -->
 ```sh
 fleetrune-upload "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
-  --sites="$HOME/fleetrune-demo/sites.txt"
+  --sites="$HOME/fleetrune-demo/upload-list.txt"
 ```
 
 ```text
@@ -63,10 +93,14 @@ Preview. Nothing has been sent.
 
 Address: https://cloud.example.com
 
-bedrock.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
+bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
+  label: bakery
+[...]
+
+florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WOULD NOT BE SENT: has a list of Composer packages, and nobody has decided whether to send it
     Add --include-composer or --remove-composer.
-  label: bedrock
+  label: florist
   scanned 2026-12-16 21:51 UTC by fleetrune 0.2.0-dev, complete
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
@@ -81,10 +115,10 @@ The preview needs no token and opens no connection. To read every byte that
 would be sent for one report, use `--print-body`:
 
 ```sh
-fleetrune-upload "$HOME/fleetrune-demo/reports/bedrock.json" --remove-label --remove-composer --print-body
+fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --remove-composer --print-body
 ```
 
-## 3. Leave things out
+## 4. Leave things out
 
 | Flag | What the service gets |
 | --- | --- |
@@ -102,47 +136,84 @@ too, and the site would look safer than it is. Renaming a plugin would break the
 vulnerability check in the same way. If a site has a plugin whose name must not
 leave your machine, mark its report `skip`.
 
-## 4. Send
-
-The token comes from a file that only you can read, or from the environment
-variable `FLEETRUNE_CLOUD_TOKEN`. There is no flag for it.
+## 5. Send
 
 <!-- docs-check: skip (needs a token and sends) -->
 ```sh
-mkdir -p -m 700 "$HOME/.config/fleetrune"
-(umask 077 && cat > "$HOME/.config/fleetrune/cloud-token")   # paste the token, press Enter, then Ctrl-D
-
 fleetrune-upload "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
-  --sites="$HOME/fleetrune-demo/sites.txt" --remove-composer \
+  --sites="$HOME/fleetrune-demo/upload-list.txt" --remove-composer \
   --token-file="$HOME/.config/fleetrune/cloud-token" --send
 ```
 
+Instead of `--token-file`, the token can be in the environment variable
+`FLEETRUNE_CLOUD_TOKEN`. There is no flag for the token itself.
+
 Each report gets one line with what happened, and the run ends with a summary. A
-report that fails does not stop the others. When the token, the certificate or
-the address is wrong, or the service is down, the run stops instead of trying
-every site.
+report that fails does not stop the others, with these exceptions, after which the
+rest would fail too or go astray:
+
+- the token, the certificate or a redirect is refused;
+- something answers that is not FleetRune Cloud, such as a web page or a 404 of
+  another server. That one report and the token went to that address: if you do not
+  know it, revoke the token;
+- the service fails for three reports in a row, or asks you to wait longer than two
+  minutes.
 
 Sending a report again is safe. The service recognises the same bytes and keeps
 one copy, so after an interrupted run you run the same command again. Use the
 same flags: with other ones the bytes differ, and the service answers that it
 already has a scan from that time.
 
-## 5. Run it every night
+## 6. Run it every night
 
-Put the same command, with `--send`, after the scan in your cron job, systemd
-timer or CI job ([schedule](schedule.md)). `--send` on the command line is the
-only switch: no variable or file turns sending on.
+This script scans into a new directory each day and uploads from it. Save it as
+`~/fleetrune/nightly.sh`, next to the two lists, and change the address:
 
-Scan into a new directory each night. `scan-all` also exits 1 when a scan was
-only partial, so do not join the two commands with `&&`: a partial report says
-that it is partial, and can be sent. A site that could not be scanned has no file
-in the new directory, and the upload reports it.
+<!-- docs-check: skip (needs real sites, a token and the service) -->
+```sh
+#!/bin/sh
+PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin
+umask 077
+cd "$HOME/fleetrune" || exit 2
+out="reports/$(date +%F)"          # one directory for each day
+mkdir -p reports
+
+fleetrune scan-all --out="$out" --sites-file=scan-list.txt --advisories=advisories.json
+scan=$?
+
+fleetrune-upload "$out" --url=https://cloud.example.com --sites=upload-list.txt \
+  --remove-composer --token-file="$HOME/.config/fleetrune/cloud-token" --send
+upload=$?
+
+[ "$upload" -ne 0 ] && exit "$upload"
+[ "$scan" -gt 1 ] && exit "$scan"  # 1: a scan was partial; its report says so
+exit 0
+```
+
+Run it once by hand, then every night with cron (`crontab -e`). Cron mails you the
+output if mail is set up on the machine; [schedule](schedule.md) has other ways to
+get an alert.
+
+<!-- docs-check: skip (crontab entry) -->
+```text
+30 4 * * *  sh "$HOME/fleetrune/nightly.sh"
+```
+
+**Do not upload from a directory that you use again every night.** If a site cannot
+be scanned, its old report is still there. It is sent again, the service says
+"already there", and the upload looks successful although nobody has scanned the
+site. In a new directory the report is missing, and the upload says so with exit
+code 1.
+
+`--send` on the command line is the only switch: no variable or file turns sending
+on.
 
 What you approved does not grow by itself. These wait for you, and the exit code
 is 1:
 
 - a report that is not in the list, such as a new site;
-- a report with another label than in the list;
+- a report with another label than in the list, or one whose label is numbered or
+  not in the list;
 - a report with Composer packages, when the command has neither
   `--include-composer` nor `--remove-composer`;
 - a report in a format newer than this version of the program can show you.
@@ -156,7 +227,7 @@ the point of the upload, but know it before you turn it on.
 | 1 | read the output: at least one report needs you |
 | 2 | fix the command or the list; nothing was sent |
 | 3 | replace the token |
-| 4 | run it again later |
+| 4 | read the message: run it again later, or correct the address |
 
 In CI, store the token as a protected secret, pass it to this step only, and do
 not run the step for pull requests from others.
@@ -168,6 +239,8 @@ not run the step for pull requests from others.
 | `the service has no such site for this token` | the id is wrong, or the site is not assigned to this token's collector. The service does not say which |
 | `the service already has a report of this site that is as new or newer` | you sent an older report, or the same scan with other flags. Scan again |
 | `the service refused the report as invalid` | the service's reasons follow, marked as its words |
+| `the answer is not one that FleetRune Cloud gives` | `--url` is wrong, or a proxy, login page or web server in front of the service answers |
+| `has a label that scan-all may have numbered` | give every site a label in `scan-list.txt`, scan again, and change the labels in `upload-list.txt` |
 | `not confirmed` | there was no clear answer, so the service may have stored the report. Run the same command again |
 
 All flags, limits and rules: [fleetrune-upload](../reference/cli/fleetrune-upload.md).

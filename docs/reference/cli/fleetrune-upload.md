@@ -37,9 +37,10 @@ Where to:
   --site=ID            The site's id in FleetRune Cloud, for one report.
   --sites=FILE         Which report belongs to which site, one per line:
                          REPORT.json  SITE-ID  LABEL
-                         REPORT.json  skip
-                       separated by tabs (or spaces). A report whose label is
-                       not LABEL is not sent; without LABEL it is not checked.
+                         REPORT.json  skip     LABEL
+                       separated by tabs (or spaces). LABEL is the label in the
+                       report: with another one, or with none here, the report
+                       is not sent. Two lines may not have the same label.
                        Reports that are not in the file are never sent.
   --sites-template     Print such a file for DIR, to fill in the site ids.
 
@@ -63,13 +64,15 @@ Sending:
                        It is never accepted as a flag and never printed.
 
 Sending a report again is safe: the service recognises it and stores it once.
-A report is tried up to 3 times; redirects are never followed.
+A report is tried up to 3 times; redirects are never followed. The run ends at
+the first answer that FleetRune Cloud would not give, so that a wrong address
+does not get every report.
 
 Examples:
-  fleetrune-upload reports --sites-template > sites.txt   # then add the ids
-  fleetrune-upload reports --url=https://cloud.example.com --sites=sites.txt
-  fleetrune-upload reports --url=https://cloud.example.com --sites=sites.txt \
-    --token-file="$HOME/.config/fleetrune/token" --send
+  fleetrune-upload reports --sites-template > upload-list.txt   # then add the ids
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt
+  fleetrune-upload reports --url=https://cloud.example.com --sites=upload-list.txt \
+    --token-file="$HOME/.config/fleetrune/cloud-token" --send
 
 Exit codes:
   0  every report was stored, was there already or is marked skip; in a
@@ -79,7 +82,8 @@ Exit codes:
   2  invalid usage, or a path or the sites file cannot be used; nothing sent
   3  the token is missing, malformed or not accepted
   4  the service could not be reached, reported an error or asked to wait too
-     long; or interrupted; or writing to stdout failed. Run it again later
+     long, or something else answered at this address; or interrupted; or
+     writing to stdout failed. Read the message, then run it again
 ```
 
 <!-- END GENERATED -->
@@ -92,10 +96,19 @@ valid inventory in format 1.0, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
 preview.
 
-In a directory, reports that share a label are not sent, also when one of them is
-marked `skip`: `scan-all` numbers such files in the order of its arguments, so the
-file name does not say for certain which site it is. Give every site its own
-label.
+Some labels do not say for certain which site a report is about. Their reports are
+not sent, and `--sites-template` leaves them out:
+
+- **The same label twice** in a directory, also when one of the two is marked
+  `skip`. `scan-all` numbers such files (`shop.json`, `shop-2.json`) in the order of
+  its arguments.
+- **Numbered labels:** `wordpress-2` and higher, when there is also a `wordpress` in
+  the directory or in the sites file. All of them are held back. Up to 0.1,
+  `scan-all` made such labels from folders with the same name, also in the order of
+  its arguments.
+
+Give every site a label of its own in the `--sites-file` of `scan-all`, and scan
+again.
 
 ## The sites file
 
@@ -107,9 +120,9 @@ has no tab.
 | --- | --- |
 | file name | as in the directory, without a path |
 | site id | 26 characters, from FleetRune Cloud, or `skip` |
-| label | optional; the report's label must be exactly this |
+| label | the report's label, letter for letter. A report that has a label is not sent without it. A report that has none can only be sent with a warning |
 
-One line that cannot be read, or the same file or site twice, refuses the whole
+One line that cannot be read, or the same file, site or label twice, refuses the whole
 file with exit code 2, and nothing is sent.
 
 ## What is sent
@@ -134,13 +147,36 @@ The service also sees the IP address of the connection.
   `SSL_CERT_DIR` ([environment variables](_index.md#environment-variables)).
 - A redirect is never followed, not even on the same host, because the request
   carries the token. It stops the run.
-- One minute per attempt, at most 3 attempts per report. It tries again after a
-  network failure, a server error (5xx) or 429, and waits as long as `Retry-After`
-  asks, up to 2 minutes; a longer wait ends the run with exit code 4.
-- The run stops at a rejected token, a redirect, a certificate that does not
-  verify, a rate limit that does not end, Ctrl-C, or 3 reports in a row that
-  failed because of the service or the network. The summary counts what was not
-  tried.
+- A new connection for each request, one minute per attempt, at most 3 attempts per
+  report. Between them it waits as long as `Retry-After` asks, up to 2 minutes, or
+  2 and then 8 seconds; a longer wait ends the run with exit code 4.
+- Ctrl-C and SIGTERM end the run with a summary.
+
+What each answer means:
+
+| Answer | Tried again | May have been stored | The run |
+| --- | --- | --- | --- |
+| 201, 200 with an id | | stored, already there | goes on |
+| any other 2xx | no | yes | stops |
+| 3xx | no | no | stops |
+| 401 | no | no | stops, exit code 3 |
+| 404 with the service's message for an unknown site | no | no | goes on |
+| 409, 413, 422 in the service's error format | no | no | goes on |
+| 407, also when a proxy refuses the connection | no | no | stops |
+| 408 | yes | yes | stops after 3 such reports in a row |
+| 429 | yes | no | stops if it does not end |
+| 5xx, such as 500, 503 or 524 | yes | yes | stops after 3 such reports in a row |
+| every other 4xx, or a web page | no | no | stops |
+| no connection, or TLS fails | yes | no | stops after 3 such reports in a row |
+| the certificate does not verify | no | no | stops |
+| the connection breaks, or no answer in time | yes | yes | stops after 3 such reports in a row |
+
+Where several attempts differ, one that may have been stored counts. Such a report is
+"not confirmed" in the summary; sending it again is safe. The summary also counts
+what was not tried.
+
+Other rules:
+
 - At most 64 KiB of an answer is read. Its text is data: control characters are
   removed, it is cut to a few short lines and marked as the service's words, and
   nothing in it changes what the program does. A report counts as stored only
@@ -151,9 +187,14 @@ The service also sees the IP address of the connection.
 `--token-file` names a regular file, not a symbolic link, that belongs to you or
 root and that nobody else can read (`chmod 600`). On Windows the program cannot
 check that and refuses `--token-file`. Without the flag, the token comes from
-`FLEETRUNE_CLOUD_TOKEN`. A `--token` flag is refused, because other users can
-see command lines and shells keep them. The token is never printed. A preview does
-not read it.
+`FLEETRUNE_CLOUD_TOKEN`; both together are an error.
+
+On macOS, access can also be given by an access control list, which the program does
+not see. `ls -le FILE` shows it, `chmod -N FILE` removes it. On Linux such access
+shows in the group part of the mode, and the file is refused.
+
+A `--token` flag is refused, because other users can see command lines and shells
+keep them. The token is never printed. A preview does not read it.
 
 ## Output
 
