@@ -396,7 +396,7 @@ Finding the advisory ID: the text and Markdown reports link to it (in a
 Wordfence link it is the part after /id/), and print it when the link does not
 hold it. Or list what to copy from a saved inventory:
 
-  jq '.findings[] | {advisory_id, component_type, slug, title}' example.com.json
+  jq '.findings | map({advisory_id, component_type, slug, title}) | unique' example.com.json
 
 What happens when
   - the entry has expired: it has no effect. The finding counts again, and the

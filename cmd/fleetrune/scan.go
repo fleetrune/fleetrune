@@ -356,16 +356,23 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	}
 	if ex := report.WithExpired(inv.Findings); len(ex) > 0 {
 		var names []string
-		for i, f := range report.SortFindingsDisplay(ex) {
-			if i == maxWarned {
-				names = append(names, report.FormatInt(len(ex)-maxWarned)+" more")
-				break
+		seen := map[string]bool{}
+		for _, f := range report.SortFindingsDisplay(ex) {
+			// A plugin with several entry files has the same finding for each.
+			name := fmt.Sprintf("%s, %s (%s)", report.ComponentLabel(f.ComponentType, f.Slug), report.Sanitize(f.AdvisoryID), f.ExpiredAcceptance.Expires)
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
 			}
-			names = append(names, fmt.Sprintf("%s, %s (%s)", report.ComponentLabel(f.ComponentType, f.Slug), report.Sanitize(f.AdvisoryID), f.ExpiredAcceptance.Expires))
 		}
 		what := "an acceptance has expired, so its finding counts again"
-		if len(ex) > 1 {
-			what = report.FormatInt(len(ex)) + " acceptances have expired, so their findings count again"
+		if len(names) > 1 {
+			what = report.FormatInt(len(names)) + " acceptances have expired, so their findings count again"
+		} else if len(ex) > 1 {
+			what = "an acceptance has expired, so its " + report.FormatInt(len(ex)) + " findings count again"
+		}
+		if more := len(names) - maxWarned; more > 0 {
+			names = append(names[:maxWarned], report.FormatInt(more)+" more")
 		}
 		warn(e, subject, what+": "+strings.Join(names, "; "))
 	}

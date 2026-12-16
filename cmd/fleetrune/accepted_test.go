@@ -328,6 +328,34 @@ func TestHelpExampleIsValid(t *testing.T) {
 	}
 }
 
+// TestExampleFile: examples/accepted.json accepts two advisories of the sample
+// dataset on the standard fixture, and the site label matters for one entry.
+func TestExampleFile(t *testing.T) {
+	scanSupported(t)
+	args := []string{"scan", sites + "/standard", "--advisories=" + sample, "--accepted=../../examples/accepted.json", "--fail-on=high"}
+	if r := runCmd(append(args, "--label=acme")...); r.code != exitPartial || !strings.Contains(r.stderr, "none open at or above high; 3 accepted and not counted") {
+		t.Errorf("with the label: %+v", r)
+	}
+	if r := runCmd(append(args, "--label=other")...); r.code != exitThreshold || !strings.Contains(r.stderr, "limited to other site labels") {
+		t.Errorf("with another label: %+v", r)
+	}
+}
+
+// TestExpiredNamedOnce: agency-tools has two entry files in the standard
+// fixture, so one entry covers two findings.
+func TestExpiredNamedOnce(t *testing.T) {
+	scanSupported(t)
+	file := acceptedFile(t, entry("00000000-0000-4000-8000-000000000010", "plugin", "agency-tools", "2026-12-14", ""))
+	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file, "--format=json")
+	want := "an acceptance has expired, so its 2 findings count again: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (2026-12-14)\n"
+	if r.code != exitPartial || !strings.Contains(r.stderr, want) {
+		t.Errorf("%+v", r)
+	}
+	if r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file); !strings.Contains(r.stdout, "2 findings count again, as their acceptance has expired") {
+		t.Errorf("text: %+v", r)
+	}
+}
+
 func TestFailOnText(t *testing.T) {
 	for _, c := range []struct {
 		open, accepted int

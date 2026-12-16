@@ -278,7 +278,7 @@
           ]
         },
         "active": {
-          "description": "Always null in schema 1.0: activation is not determined.",
+          "description": "Always null in schema 1.0 and 1.1: activation is not determined.",
           "type": "null"
         }
       }
@@ -338,7 +338,7 @@
           "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
         },
         "active": {
-          "description": "Always null in schema 1.0.",
+          "description": "Always null in schema 1.0 and 1.1.",
           "type": "null"
         }
       }
@@ -597,7 +597,7 @@
           ]
         }
       },
-      "$comment": "Code-only rules as for componentRef."
+      "$comment": "Code-only rules as for componentRef; never both accepted and expired_acceptance; which one follows from its last day and the day of collected_at."
     },
     "acceptance": {
       "description": "An entry of the accepted vulnerabilities file.",

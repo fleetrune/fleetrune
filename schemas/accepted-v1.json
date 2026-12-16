@@ -63,7 +63,7 @@
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
         },
         "reason": {
-          "description": "Why the finding is accepted, and who decided. One line. It appears in reports, also those for clients.",
+          "description": "Why the finding is accepted. One line. It appears in reports, also those for clients.",
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
