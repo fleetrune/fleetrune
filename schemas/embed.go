@@ -9,6 +9,11 @@ import _ "embed"
 //go:embed inventory-v1.json
 var Inventory []byte
 
+// Accepted is schemas/accepted-v1.json.
+//
+//go:embed accepted-v1.json
+var Accepted []byte
+
 // Advisories is schemas/advisories-v1.json.
 //
 //go:embed advisories-v1.json
