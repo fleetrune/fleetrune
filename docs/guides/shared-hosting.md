@@ -217,6 +217,46 @@ anything: [search the results you already have](find-affected-sites.md).
 **Once a month**, the same results make a
 [maintenance report for the client](client-report.md).
 
+## Send the results to FleetRune Cloud
+
+Optional, and **not publicly available yet**: FleetRune Cloud is a hosted service, for
+now only for people who have been given access. It needs a third program,
+[`fleetrune-upload`](upload-to-cloud.md), which sends the results you already have.
+
+1. Add your clients, the sites and a token in the service:
+   [step by step](upload-to-cloud.md#1-set-up-fleetrune-cloud).
+2. Once, make the list that says which result belongs to which site. The labels are
+   those of `hosting.txt`. With the sample sites from above:
+
+   ```console
+   $ fleetrune-upload "$demo/inventories/$(date +%F)" --sites-template > "$demo/upload-list.txt"
+   $ grep -v '^#' "$demo/upload-list.txt"
+   bakery.example.json	SITE-ID	bakery.example
+   shop.example.json	SITE-ID	shop.example
+   ```
+
+   Replace each `SITE-ID`. A site that could not be copied that day is missing: add
+   its line by hand. For your own sites the list is `~/fleetrune/upload-list.txt`.
+3. After each check, look at what would be sent. Nothing leaves your computer before
+   you add `--send`:
+
+   <!-- docs-check: skip (needs your own results and the service) -->
+   ```sh
+   fleetrune-upload "$HOME/fleetrune/inventories/$(date +%F)" --url=https://cloud.example.com \
+     --sites="$HOME/fleetrune/upload-list.txt" --token-file="$HOME/.config/fleetrune/cloud-token"
+   ```
+
+If you have an `accepted.json`, the service refuses the results for now
+([why](upload-to-cloud.md#accepted-findings)). Scan the copies once more without it and
+give `fleetrune-upload` that folder instead. This does not connect to your hosts:
+
+<!-- docs-check: skip (needs your own copies) -->
+```sh
+mkdir -p -m 700 "$HOME/fleetrune/for-cloud"
+fleetrune scan-all --out="$HOME/fleetrune/for-cloud/$(date +%F)" \
+  --sites-file="$HOME/fleetrune/scan-list.txt" --advisories="$HOME/fleetrune/advisories.json"
+```
+
 ## What this does not cover
 
 Cheap hosting leaves work to you that managed WordPress hosting often includes.

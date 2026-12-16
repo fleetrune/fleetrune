@@ -47,20 +47,20 @@ They look alike, so give them different names:
 
 | File | Read by | One line |
 | --- | --- | --- |
-| `scan-list.txt` | `fleetrune scan-all --sites-file=` | `LABEL DIR`: which directory to scan |
+| `sites.txt` | `fleetrune scan-all --sites-file=` | `LABEL DIR`: which directory to scan |
 | `upload-list.txt` | `fleetrune-upload --sites=` | `REPORT.json SITE-ID LABEL`: which report goes where |
 
-**Give every site a label of its own in `scan-list.txt`**, such as `bakery` and
-`florist`. Without labels, FleetRune up to 0.1 names the sites after their folders,
-and folders with the same name get numbers: `wordpress`, `wordpress-2`. The numbers
-follow the order of the list, so after you add or remove a site they mean other
-sites. `fleetrune-upload` does not send such reports, nor reports that share a
-label.
+**Give every site a label of its own in `sites.txt`**, such as `bakery` and
+`florist`. Labels of your own never change, and you decide what name the service
+gets. Without one, `scan-all` [makes the label from the
+path](../reference/cli/scan-all.md#labels-and-file-names): `/home/bakery/public_html`
+becomes `bakery-public_html`, with the name of the client or the account in it, and it
+can change when you add a site.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
-printf '%s\t%s\n' bakery testdata/sites/standard florist testdata/sites/bedrock > "$HOME/fleetrune-demo/scan-list.txt"
-fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --sites-file="$HOME/fleetrune-demo/scan-list.txt" \
+printf '%s\t%s\n' bakery testdata/sites/standard florist testdata/sites/bedrock > "$HOME/fleetrune-demo/sites.txt"
+fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --sites-file="$HOME/fleetrune-demo/sites.txt" \
   --include-composer --advisories=testdata/advisories/sample-advisories.json
 fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/upload-list.txt"
 ```
@@ -78,7 +78,13 @@ florist.json	01jfz3k8r2x9q4m7v6c5b1n0tb	florist
 The third column is the label in the report. If the file later holds a report with
 another label, it is not sent, so a mixed-up file does not end up under the wrong
 client. Keep both lists in version control and review changes to them. A label that
-you give to another site later is the one mix-up that the program cannot see.
+later belongs to another site is the one mix-up that the program cannot see: do not
+give an old label to a new site.
+
+**Reports made by FleetRune 0.1** can have labels with numbers, `wordpress` and
+`wordpress-2`, that follow the order of the list: after you add or remove a site, they
+mean other sites. `fleetrune-upload` holds such reports back. Scan again with 0.2 or
+newer. It also holds back reports that share a label.
 
 ## 3. Look at what would be sent
 
@@ -94,19 +100,23 @@ Preview. Nothing has been sent.
 Address: https://cloud.example.com
 
 bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
-  label: bakery
+  label: bakery (sent with the report)
 [...]
 
 florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WOULD NOT BE SENT: has a list of Composer packages, and nobody has decided whether to send it
     Add --include-composer or --remove-composer.
-  label: florist
+  label: florist (sent with the report)
   scanned 2026-12-16 21:51 UTC by fleetrune 0.2.0-dev, complete
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
   1 finding from the advisory source wordfence
   5,787 bytes
 [...]
+Labels are sent. If you gave a site none, scan-all made it from directory names
+(bakery-public_html), so it can be the name of a client or an account.
+--remove-label leaves it out.
+
 1 report ready to be sent, 1 not ready.
 To send, run the same command with --send.
 ```
@@ -122,7 +132,7 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 
 | Flag | What the service gets |
 | --- | --- |
-| `--remove-label` | no label (`null`) |
+| `--remove-label` | no label (`null`). Your upload list still checks the label in the file |
 | `--remove-composer` | no Composer packages, and a Composer check that says "skipped, not enabled", as if you had scanned without `--include-composer` |
 
 Everything else in the report is sent as the scanner wrote it, and your file is
@@ -135,6 +145,24 @@ without a plugin would look like a site without it, its findings would be gone
 too, and the site would look safer than it is. Renaming a plugin would break the
 vulnerability check in the same way. If a site has a plugin whose name must not
 leave your machine, mark its report `skip`.
+
+### Accepted findings
+
+A report of a scan with [`--accepted`](accept-findings.md) also holds the **reasons
+you wrote**, word for word. They can say how a site is protected. The preview shows
+each one, and there is no flag to leave them out:
+
+```text
+  6 findings from the advisory source wordfence, 3 of them accepted
+  these reasons from your accepted file are sent:
+    The settings page is blocked at the web server. Reviewed by the web team. (2 findings, accepted until 2027-06-30)
+```
+
+**FleetRune Cloud does not take these reports yet.** Every report of a scan with
+`--accepted` has format 1.1, also when nothing in it is accepted, and the service knows
+only 1.0. It answers `the service refused the report as invalid` for each and stores
+nothing. For the upload, scan without `--accepted` into a directory of its own. The
+findings are then open in FleetRune Cloud.
 
 ## 5. Send
 
@@ -178,7 +206,7 @@ cd "$HOME/fleetrune" || exit 2
 out="reports/$(date +%F)"          # one directory for each day
 mkdir -p reports
 
-fleetrune scan-all --out="$out" --sites-file=scan-list.txt --advisories=advisories.json
+fleetrune scan-all --out="$out" --sites-file=sites.txt --advisories=advisories.json
 scan=$?
 
 fleetrune-upload "$out" --url=https://cloud.example.com --sites=upload-list.txt \
@@ -212,14 +240,15 @@ What you approved does not grow by itself. These wait for you, and the exit code
 is 1:
 
 - a report that is not in the list, such as a new site;
-- a report with another label than in the list, or one whose label is numbered or
-  not in the list;
+- a report with another label than in the list, or with a label that the list does
+  not name;
 - a report with Composer packages, when the command has neither
   `--include-composer` nor `--remove-composer`;
 - a report in a format newer than this version of the program can show you.
 
-A new plugin on a site you have approved is sent with the next report. That is
-the point of the upload, but know it before you turn it on.
+A new plugin on a site you have approved is sent with the next report, and so are
+the reasons in an accepted file if you add `--accepted` to the scan. The first is the
+point of the upload, but know both before you turn it on.
 
 | Exit code | What to do |
 | --- | --- |
@@ -238,9 +267,9 @@ not run the step for pull requests from others.
 | --- | --- |
 | `the service has no such site for this token` | the id is wrong, or the site is not assigned to this token's collector. The service does not say which |
 | `the service already has a report of this site that is as new or newer` | you sent an older report, or the same scan with other flags. Scan again |
-| `the service refused the report as invalid` | the service's reasons follow, marked as its words |
+| `the service refused the report as invalid` | the service's reasons follow, marked as its words. If they are about the format: [accepted findings](#accepted-findings) |
 | `the answer is not one that FleetRune Cloud gives` | `--url` is wrong, or a proxy, login page or web server in front of the service answers |
-| `has a label that scan-all may have numbered` | give every site a label in `scan-list.txt`, scan again, and change the labels in `upload-list.txt` |
+| `has a label that scan-all may have numbered` | reports of `shop` and `shop-2` are only sent if both are there and made by FleetRune 0.2 or newer. Scan both again, or give them other labels |
 | `not confirmed` | there was no clear answer, so the service may have stored the report. Run the same command again |
 
 All flags, limits and rules: [fleetrune-upload](../reference/cli/fleetrune-upload.md).

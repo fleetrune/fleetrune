@@ -448,7 +448,9 @@ service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 
 - one inventory, with the fields [listed above](#output-field-by-field) and
-  nothing else. The label and the Composer packages can be left out;
+  nothing else. That includes the label, which can be the name of a client or an
+  account, and the reasons of accepted findings. The label and the Composer packages
+  can be left out; the preview shows the label and every reason;
 - the site id that your sites file gives for it, in the address;
 - your token, and the program's name and version.
 

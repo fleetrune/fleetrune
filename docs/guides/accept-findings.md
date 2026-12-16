@@ -200,6 +200,10 @@ that reader: no names, no internal hosts, and no description of how the problem
 could be used. The file itself names problems you have not fixed, so keep it as
 private as the reports.
 
+`fleetrune-upload` sends the reasons with the report, and its preview shows them.
+FleetRune Cloud does not take such reports yet
+([more](upload-to-cloud.md#accepted-findings)).
+
 ## Who may change the file
 
 Whoever can change the file can stop a finding from failing a pipeline. They
