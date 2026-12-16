@@ -92,6 +92,11 @@ const (
 	ComponentTheme  = "theme"
 )
 
+// ComponentComposer is the type of a Composer package; its slug is the package
+// name, vendor/package. Inventories have it since schema 1.1, advisory
+// datasets since format 1.1.
+const ComponentComposer = "composer"
+
 // Severity values, ordered low to high. "unknown" sorts lowest.
 const (
 	SeverityUnknown  = "unknown"
