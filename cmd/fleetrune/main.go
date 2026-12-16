@@ -160,7 +160,8 @@ func literalLine(t string) bool {
 		"code=", "out=", "advisories=", "for site in", "done", "name=", "--mount ",
 		"ghcr.io/", "scan /site", "user@", "> ", "- name:", "- uses:", "- fleetrune", "- >", "run:", "env:", "with:", "script:",
 		"artifacts:", "when:", "paths:", "wordpress-vulns:", "go ", "strace ", "Binary:", "Source:", "/srv/", "$HOME", "\"$",
-		"jq ", "{", "}", "]", `"format"`, `"version"`, `"accepted"`, `"advisory_id"`, `"component_type"`, `"slug"`, `"reason"`, `"expires"`} {
+		"jq ", "{", "}", "]", `"format"`, `"version"`, `"accepted"`, `"advisory_id"`, `"component_type"`, `"slug"`, `"reason"`, `"expires"`, `"accept_exploited"`,
+		"--advisories=\"", "--advisories=$", "--exploited=\"", "--exploited=$", "--accepted=\"", "--fail-on=exploited", "--fail-on=high,exploited"} {
 		if strings.HasPrefix(t, p) {
 			return true
 		}

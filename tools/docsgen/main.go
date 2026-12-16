@@ -11,7 +11,7 @@
 //	help [COMMAND|TOPIC]                                 fleetrune help ...
 //	advisories-help                                      fleetrune-advisories --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
-//	schema-fields inventory|advisories|accepted          tables from schemas/*-v1.json
+//	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
 // help of fleetrune-advisories, or one of the schemas has no block in docs/.

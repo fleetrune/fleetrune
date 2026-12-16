@@ -77,7 +77,10 @@ source = "../schemas/accepted-v1.json"
 target = "static/schemas/accepted-v1.0.json"
 [[module.mounts]]
 source = "../schemas/advisories-v1.json"
-target = "static/schemas/advisories-v1.0.json"
+target = "static/schemas/advisories-v1.1.json"
+[[module.mounts]]
+source = "../schemas/exploited-v1.json"
+target = "static/schemas/exploited-v1.0.json"
 
 # Not published: lets the link hook check that a linked repository file exists.
 [[module.mounts]]

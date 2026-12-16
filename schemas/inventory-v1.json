@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), otherwise 1.0.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0.",
       "type": "string",
       "enum": [
         "1.0",

@@ -28,11 +28,12 @@ Quick start:
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
   fleetrune-advisories fetch --source=wordfence --out=advisories.json
   fleetrune scan /var/www/example.com --advisories=advisories.json
-  fleetrune help advisories        (how to get the free key, and what findings mean)
+  fleetrune help advisories        (how to get the free key, what findings mean, and
+                                    how to check Composer packages)
 
 Commands: scan, scan-all, fleet, validate, schema, version, help
 Help:     fleetrune help scan | scan-all | fleet | validate | schema
-Topics:   fleetrune help advisories | accepted | exit-codes | security | snapshots | ci
+Topics:   fleetrune help advisories | exploited | accepted | exit-codes | security | snapshots | ci
 `
 
 var helpScan = `Usage: fleetrune scan DIR [flags]
@@ -41,8 +42,8 @@ var helpScan = `Usage: fleetrune scan DIR [flags]
 Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
-searches for installations and never reads outside DIR except the dataset and
-the accepted file.
+searches for installations and never reads outside DIR except the datasets,
+the list of exploited vulnerabilities and the accepted file.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -61,26 +62,39 @@ Vulnerability check:
                                 outside DIR. May be a symbolic link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
-                                vulnerability check runs.
-  --fail-on=low|medium|high|critical
+                                vulnerability check runs. Give it twice to check
+                                WordPress components with one dataset and Composer
+                                packages (needs --include-composer) with another
+  --exploited=FILE              list of vulnerabilities known to be exploited, also
+                                written by fleetrune-advisories (needs --advisories;
+                                must be outside DIR). Findings on it are marked and
+                                come first. See 'fleetrune help exploited'
+  --fail-on=low|medium|high|critical|exploited
                                 exit with code 5 when a finding is at or above this
                                 severity (needs --advisories; informational notices,
-                                which have no severity rating, never count). With
-                                Wordfence data 'medium' and 'low' are hit on every
-                                site: see 'fleetrune help ci'
+                                which have no severity rating, never count), or with
+                                'exploited' when one is known to be exploited,
+                                whatever its severity (needs --exploited). Both:
+                                --fail-on=high,exploited. Development packages count
+                                like the others. With Wordfence data 'medium' and
+                                'low' are hit on every site: see 'fleetrune help ci'
   --accepted=FILE               findings you have reviewed and accepted, each with a
                                 reason and an expiry date (needs --advisories). They
                                 stay in every report, marked, but do not count for
-                                --fail-on. Must be outside DIR; an invalid file is an
+                                --fail-on, unless they are known to be exploited and
+                                the entry does not allow for that. Must be outside DIR; an invalid file is an
                                 error. See 'fleetrune help accepted'
   --max-advisory-age=AGE        warn and mark the dataset stale when it was fetched,
                                 or the feed was last updated, longer than this before
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
-                                more than 24 hours after the scan counts as stale too
+                                more than 24 hours after the scan counts as stale too.
+                                Applies to each dataset and to the --exploited list
 
 What to read:
   --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `). Off by default:
-                                package names can reveal private code.
+                                package names can reveal private code. To check them
+                                for vulnerabilities, add a Composer dataset: see
+                                'fleetrune help advisories'
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
@@ -98,13 +112,18 @@ Examples:
   fleetrune scan ./example.com
   fleetrune scan ./example.com --advisories=$HOME/fleetrune/advisories.json --fail-on=high
   fleetrune scan ./bedrock-site --include-composer --format=markdown > report.md
+  fleetrune scan ./bedrock-site --include-composer \
+    --advisories=$HOME/fleetrune/data/wordfence.json \
+    --advisories=$HOME/fleetrune/data/osv-packagist.json \
+    --exploited=$HOME/fleetrune/data/cisa-kev.json
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
 redirect into the site tree would. To save many inventories, use scan-all.
 
-Exit codes: 0 complete, 1 partial, 2 usage, dataset or accepted file error, 3 no or ambiguous
-WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
+Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
+accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
+cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 `
 
 const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
@@ -136,14 +155,16 @@ site.
                                 directory. With a tab the label may contain spaces; a
                                 directory with spaces needs a label before it. At
                                 most 1 MiB and 5,000 lines.
-  --advisories=FILE             as for scan; checked again for every site
+  --advisories=FILE             as for scan, also twice; checked again for every site
+  --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
-  --fail-on=low|medium|high|critical
+  --fail-on=low|medium|high|critical|exploited
                                 exit with code 5 when any site has a finding at or
-                                above this severity
+                                above this severity, or one known to be exploited;
+                                both as for scan
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -167,7 +188,7 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file stops it before the first scan.
+invalid accepted file or --exploited list stops it before the first scan.
 
 Examples:
   fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
@@ -180,7 +201,7 @@ Examples:
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset or accepted file.
+dataset, --exploited list or accepted file.
 `
 
 const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
@@ -202,16 +223,22 @@ Commands:
                                       per comparison
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
-  findings   FILES...                 every possible known vulnerability, worst first
+  findings   FILES...                 every possible known vulnerability: those
+                                      known to be exploited first, then the worst
                --min-severity=low|medium|high|critical  (or informational:
-                                      also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit;
-                                      counts every open finding, also those that
-                                      --min-severity leaves out of the list
-                                      (informational notices never count).
-                                      Exit code 1 when a site has no advisory
-                                      result or its scan was partial; stderr
-                                      names the sites
+                                      also list informational notices). What is
+                                      known to be exploited is always listed
+               --fail-on=low|medium|high|critical|exploited
+                                      exit code 5 when hit; high,exploited means
+                                      either. Counts every open finding, also
+                                      those that --min-severity leaves out of the
+                                      list (informational notices count only for
+                                      exploited). Exit code 1 when a site was
+                                      not, or only partly, checked: no advisory
+                                      result, a partial scan, Composer packages
+                                      listed but not checked, or, for exploited,
+                                      a scan without --exploited. stderr names
+                                      the sites
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
 Common flags: --format=text|markdown|csv|json  --no-color
@@ -219,12 +246,13 @@ Common flags: --format=text|markdown|csv|json  --no-color
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
 expired since the scan no longer counts here. diff reports findings that were
-accepted, and acceptances that expired or were withdrawn, between the scans.
+accepted, acceptances that expired or were withdrawn, and findings that are
+now known to be exploited, between the scans.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
-findings and diff (once per text, on the first row it covers), and on stderr. fleet diff warns on stderr when BEFORE is
-newer than AFTER or the labels differ.
+findings and diff (once per text, on the first row it covers), and on stderr.
+fleet diff warns on stderr when BEFORE is newer than AFTER or the labels differ.
 
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
@@ -250,7 +278,7 @@ const helpValidate = `Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
 Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
-when advisories are). A directory stands for the *.json files directly in it,
+when a dataset was given). A directory stands for the *.json files directly in it,
 as in the fleet views.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
@@ -269,11 +297,12 @@ Examples:
   fleetrune validate "$HOME/fleetrune/accepted.json"
 `
 
-const helpSchema = `Usage: fleetrune schema inventory|advisories|accepted
+const helpSchema = `Usage: fleetrune schema inventory|advisories|exploited|accepted
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
   inventory    the output of fleetrune scan --format=json
-  advisories   the dataset written by fleetrune-advisories
+  advisories   a dataset written by fleetrune-advisories
+  exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
 `
 
@@ -283,7 +312,7 @@ const exampleExpiry = "2027-06-30"
 var topics = map[string]string{
 	"advisories": `Vulnerability check: advisories
 
-FleetRune ships no vulnerability data. You download a dataset with the
+FleetRune ships no vulnerability data. You download it with the
 separate fleetrune-advisories program (the only FleetRune program that uses
 the network; it never reads website files), then scans match against that
 file offline.
@@ -323,6 +352,30 @@ file offline.
      fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
    An unreadable, invalid or oversized dataset is an error (exit code 2): the
    scan never quietly continues without the check.
+
+Composer packages (Bedrock and other sites with a composer.lock)
+   A second dataset covers them. It needs no key:
+     fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
+     fleetrune scan ./bedrock --include-composer \
+       --advisories="$HOME/fleetrune/advisories.json" \
+       --advisories="$HOME/fleetrune/data/osv-packagist.json"
+   With the Wordfence key in the environment, --source=all fetches every source
+   in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one
+   fails, its old file stays, the others are still written, and the exit code
+   says that something went wrong.
+   Either dataset can be used alone; the report then says what was not checked.
+   Only packages in composer.lock are checked, at the version locked there.
+   Development packages are checked too and marked; they count for --fail-on.
+   A package locked to a branch, such as dev-main, has no version to compare:
+   when it has advisories it is listed as could not be checked.
+   WordPress core installed as a package (roots/wordpress, for example) is
+   checked by its version with the Wordfence data, never as a package.
+   A plugin installed through Composer can be in both datasets. The same
+   vulnerability (by CVE number) is then one finding, under the plugin, that
+   also names the package; update it with Composer. Reports without a CVE number
+   in common stay two findings that name each other.
+   "Malicious package" means that the package itself is malware: remove it, do
+   not update it.
 
 Staleness: the dataset is stale when it was fetched, or the feed itself was
 last updated, more than 7 days before the scan (either one is enough: a
@@ -367,8 +420,49 @@ vulnerability check, and so the scan, partial (exit code 1).
 
 What no finding does NOT mean: that the site is secure. Premium plugins,
 custom code, themes from marketplaces and anything disclosed after the fetch
-may be absent from the dataset, and nothing outside core, plugins and themes
-(server, PHP, Composer packages) is checked.
+may be absent from the dataset. The server, PHP and code bundled inside plugins
+are not checked, and Composer packages only with a dataset for them.
+`,
+	"exploited": `Known exploited vulnerabilities
+
+A few of the vulnerabilities in the datasets are known to be used in attacks.
+Deal with those first. CISA, a US government agency, publishes a catalogue of
+them, which is free and needs no key:
+
+  fleetrune-advisories fetch --source=cisa-kev --out-dir="$HOME/fleetrune/data"
+  fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json" \
+    --exploited="$HOME/fleetrune/data/cisa-kev.json"
+
+Findings whose CVE number is in the list are marked "known to be exploited",
+with the date they were added to it and whether ransomware campaigns use them.
+They come first in every report and fleet view, and a severity filter never
+hides them. The list adds no findings of its own.
+
+To fail a job on those alone, or on those and on high and critical ones:
+  --fail-on=exploited
+  --fail-on=high,exploited
+
+No mark means "not on the list". It never means "not exploited":
+  - the list covers all kinds of software and has few WordPress plugins;
+  - an attack can be under way before it is added;
+  - a finding without a CVE number cannot be looked up;
+  - a scan without --exploited knows nothing about it, and says nothing.
+
+Accepted findings: an entry of the --accepted file does not cover a finding that
+is known to be exploited. The finding counts, and the report says why. If you
+knew that and accept it all the same, add this line to the entry:
+  "accept_exploited": true
+The entry has no date on which you wrote it, so FleetRune cannot tell whether
+you knew; therefore you have to say so.
+
+Staleness: the list is stale when it was fetched more than 7 days before the
+scan (--max-advisory-age changes that), or when the catalogue was released more
+than 30 days before it. The report then warns; the marks stay. A list that is
+missing, damaged or inside the site directory stops the scan (exit code 2).
+
+The catalogue also has due dates. They bind US federal agencies only, so they
+are not shown. The mark does not mean that CISA has reviewed your site or
+endorses FleetRune.
 `,
 	"accepted": `Accepted findings
 
@@ -399,16 +493,21 @@ The file (schema: fleetrune schema accepted):
   }
 
   advisory_id     the finding's advisory ID, not its CVE number
-  component_type  core, plugin or theme
-  slug            the component's folder name; wordpress for core
+  component_type  core, plugin, theme or composer
+  slug            the component's folder name; wordpress for core; the package
+                  name, such as acme/library, for composer
   reason          one line, at most ` + fmt.Sprint(policy.MaxReasonLen) + ` characters. It is printed in reports, also
                   in Markdown ones that clients may read
   expires         the last day the entry counts (UTC), at most ` + fmt.Sprint(policy.MaxAcceptedMonths) + ` months ahead
   labels          optional list, such as ["acme", "bakery"]: only for sites
                   scanned with one of these labels. Without it the entry counts
                   for every site scanned with the file
+  accept_exploited
+                  optional: true accepts the finding although it is known to be
+                  exploited. Without it such a finding counts (see 'fleetrune
+                  help exploited')
 
-Every field except labels is required. An entry covers one advisory for one
+Every field except the last two is required. An entry covers one advisory for one
 component, in every installed version the advisory applies to. Components with
 the same type and slug share it, such as a plugin folder and a must-use plugin
 of the same name; a warning lists them. There are no wildcards and no rules by
@@ -426,6 +525,9 @@ What happens when
   - the entry has expired: it has no effect. The finding counts again, and the
     report says when the acceptance expired. To renew it, review the finding
     and set a new date.
+  - the vulnerability is, or later becomes, known to be exploited, and the scan
+    has the --exploited list: the finding counts again, unless the entry says
+    accept_exploited.
   - an entry matches nothing: a warning on stderr names it. Remove it when the
     finding was fixed.
   - an entry has labels and the scan has no --label: the entry is not used,
@@ -440,7 +542,8 @@ directory it scans, because a site could then accept its own findings. The
 file is used only when you name it with --accepted; it is never searched for.
 
 Accepting changes no check, no exit code other than 5, and nothing about
-components that could not be checked.
+components that could not be checked. A finding that two datasets report can be
+accepted under the plugin or under the package.
 `,
 	"exit-codes": `Exit codes
 
@@ -452,8 +555,8 @@ fleetrune scan
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset or accepted file inside DIR, or
-     an unreadable, invalid or oversized advisory dataset or accepted file.
+     unsafe --core-dir/--content-dir, dataset, --exploited list or accepted
+     file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
@@ -462,23 +565,25 @@ fleetrune scan
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
   5  --fail-on was given and at least one open finding is at or above that
-     severity. Findings accepted with --accepted do not count until the
-     acceptance expires. The full report is still written. When the scan is also
+     severity or, with exploited, known to be exploited. Findings accepted with
+     --accepted do not count until the acceptance expires, or the vulnerability
+     is known to be exploited and the entry does not allow for that. The full report is still written. When the scan is also
      partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
 
 fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial.
-  2  Invalid usage, --out inside a site, or an invalid advisory dataset or
-     accepted file.
+  2  Invalid usage, --out inside a site, or an invalid advisory dataset,
+     --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
   0  All inputs loaded.
   1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
-     a site has no advisory result, or its scan was partial. Nothing at or above
-     the severity was found, but not everything was checked.
+     a site has no advisory result, its scan was partial, its Composer packages
+     were listed but not checked, or, for exploited, it was scanned without
+     --exploited. Nothing that counts was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  fleet findings --fail-on hit (wins over 1).
@@ -524,7 +629,8 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
-  - A tampered dataset can hide or invent findings.
+  - A tampered dataset can hide or invent findings, and a tampered --exploited
+    list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for
     --fail-on. They stay visible in every report.
 
@@ -602,6 +708,11 @@ WordPress versions and has no fix. The report's headline says how many findings
 have no fix. To use a stricter limit, accept such a finding with a reason and
 an expiry date in a file outside the checkout, and add --accepted=FILE: see
 'fleetrune help accepted'.
+
+A site with a composer.lock: fetch with --source=all --out-dir=DIR, and scan
+with --include-composer and --advisories given twice (see 'fleetrune help
+advisories'). To fail on what attackers are known to use as well, add
+--exploited=FILE and --fail-on=high,exploited (see 'fleetrune help exploited').
 
 GitHub Actions:
   - name: Fetch advisories
@@ -731,7 +842,11 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
-   The --advisories file             outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
+   The --advisories files            outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
+                                     each; at most one for WordPress and one for
+                                     Composer packages
+   The --exploited file              outside DIR, whole file up to ` + mibText(policy.MaxExploitedBytes) + `: CVE
+                                     numbers known to be exploited
    The --accepted file               outside DIR, whole file up to ` + mibText(policy.MaxAcceptedBytes) + `: the
                                      findings you accept, with reason and expiry
    From headers only Version, Requires PHP, Requires at least, Template and
@@ -750,7 +865,8 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the dataset and the accepted file), and anything behind a symbolic link below DIR.
+   (except the files you name: datasets, --exploited and --accepted), and
+   anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
 4. What is output (to stdout only; scan creates no files. scan-all writes
@@ -760,7 +876,8 @@ opens a network connection and never asks a question.
    version, requirements and update-source hint; each theme's slug, version,
    parent and requirements; Composer packages when asked; dataset metadata,
    possible known vulnerabilities and components that could not be checked
-   when --advisories is given; with --accepted, your reason and expiry date
+   when --advisories is given; with --exploited, which findings are on that
+   list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept; and the status of each check with a stable
    reason code. No paths, hostnames, contents, secrets or telemetry.
    Fields: fleetrune scan --list-data-fields
@@ -774,6 +891,8 @@ opens a network connection and never asks a question.
      declare their own update source).
    - Vulnerabilities missing from the dataset or published after it was
      fetched, and anything about the server, PHP or database.
+   - Whether a vulnerability is exploited when it is not on the --exploited
+     list, and whether code bundled inside plugins is vulnerable.
    - Plugins installed under a renamed folder: advisories are matched by
      folder name, so such a plugin is not matched.
    - Must-use code loaded by custom loaders beyond one subfolder level, and
@@ -804,7 +923,7 @@ func listChecksText(width int) string {
 			kibText(policy.MaxHeaderBytes) + " each. Shares the limits above.", "ok, partial, failed"},
 		{model.CheckComposer, "DIR/composer.lock, only with --include-composer; refused above " + mibText(policy.MaxComposerLockBytes) +
 			". Shares the component limit.", "ok, partial, failed; skipped when not requested"},
-		{model.CheckAdvisories, "The --advisories dataset, outside DIR; refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
+		{model.CheckAdvisories, "The --advisories datasets, outside DIR; each refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
 			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
 			"ok, partial, stale; skipped without --advisories"},
 	}
@@ -840,7 +959,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {

@@ -15,7 +15,7 @@ type generator struct {
 }
 
 // schemaNames are the arguments of `fleetrune schema`.
-var schemaNames = []string{"inventory", "advisories", "accepted"}
+var schemaNames = []string{"inventory", "advisories", "exploited", "accepted"}
 
 // generate returns the lines between the markers for one block name.
 func (g *generator) generate(name string) (string, error) {

@@ -89,6 +89,10 @@ func (t threshold) phrase() string {
 // accepted; "" when there is nothing to say.
 func (t threshold) text(open, accepted int, one, many string) string {
 	s := ""
+	if t.exploited {
+		// "possible known vulnerabilities known to be exploited" reads badly.
+		one, many = "finding", "findings"
+	}
 	switch {
 	case open > 0:
 		s = fmt.Sprintf("--fail-on=%s: %s %s", t, plural(open, one, many), t.phrase())

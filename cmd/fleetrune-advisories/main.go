@@ -124,7 +124,7 @@ Examples:
 
   # A site managed with Composer, such as Bedrock: both datasets
   fleetrune scan ./bedrock --include-composer \
-    --advisories=data/wordfence.json --advisories=data/osv-packagist.json \\
+    --advisories=data/wordfence.json --advisories=data/osv-packagist.json \
     --exploited=data/cisa-kev.json
 
   # Air-gapped: download the feed on another machine, then
