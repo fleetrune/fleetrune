@@ -228,3 +228,45 @@ func TestScanAllSharedGivenLabel(t *testing.T) {
 		}
 	}
 }
+
+// TestAcceptedThroughDefaultLabel: a label made by scan-all can belong to
+// another site when the list changes, so relying on one is never silent.
+func TestAcceptedThroughDefaultLabel(t *testing.T) {
+	scanSupported(t)
+	dirs := copySites(t, "a/shop", "b/blog", "c/acme")
+	ds := "--advisories=" + manyFindings(t, 2)
+	const text = "made by scan-all and not given by you: "
+	run := func(list string, entries ...string) result {
+		t.Helper()
+		r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "out"), ds, "--sites-file="+writeFile(t, "sites.txt", list), "--accepted="+acceptedFile(t, entries...))
+		if r.code != exitOK {
+			t.Errorf("exit %d: %s", r.code, r.stderr)
+		}
+		return r
+	}
+	labelled := func(id, expires, labels string) string {
+		return entry(id, "core", "wordpress", expires, `,"labels":[`+labels+`]`)
+	}
+	plain := strings.Join(dirs, "\n") + "\n"
+	given := "shop\t" + dirs[0] + "\nblog\t" + dirs[1] + "\n" + dirs[2] + "\n"
+
+	r := run(plain, labelled("id-00", "2027-01-01", `"shop","blog"`), labelled("id-01", "2027-01-01", `"shop"`))
+	if strings.Count(r.stderr, text) != 1 || !strings.Contains(r.stderr, text+"shop, blog. ") || !strings.Contains(r.stderr, "--sites-file") {
+		t.Errorf("default labels: %q", r.stderr)
+	}
+	for name, r := range map[string]result{
+		"given labels":           run(given, labelled("id-00", "2027-01-01", `"shop","blog"`)),
+		"entry without labels":   run(plain, entry("id-00", "core", "wordpress", "2027-01-01", "")),
+		"no site has the label":  run(plain, labelled("id-00", "2027-01-01", `"other"`)),
+		"expired, so no effect":  run(plain, labelled("id-00", "2026-12-14", `"shop"`)),
+		"no such finding at all": run(plain, labelled("id-77", "2027-01-01", `"shop"`)),
+	} {
+		if strings.Contains(r.stderr, text) {
+			t.Errorf("%s: %q", name, r.stderr)
+		}
+	}
+	// Only the site without a label of its own is named.
+	if r := run(given, labelled("id-00", "2027-01-01", `"shop","acme"`)); !strings.Contains(r.stderr, text+"acme. ") {
+		t.Errorf("mixed: %q", r.stderr)
+	}
+}

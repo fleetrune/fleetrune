@@ -194,6 +194,7 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
 | `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
 | `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
+| `accepted file: entries were used for site labels made by scan-all and not given by you: shop` | [such a label](reference/cli/scan-all.md#labels-and-file-names) can belong to another site when the list changes; write it into `--sites-file` |
 | `entry 2 (...) not used: limited to site labels, and this scan has no --label` | add `--label`, or remove `labels` from the entry |
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 

@@ -21,7 +21,8 @@ contain it. `scan-all` names some sites differently: see Changed.
   expiry date (UTC) they count again and the report says so
   ([guide](docs/guides/accept-findings.md)).
 - A warning names entries of that file that matched nothing, and entries that cover
-  more than one installed component of a site. A file that is
+  more than one installed component of a site. `scan-all` also warns when an entry was
+  used because it names a label that `scan-all` made itself. A file that is
   invalid, unreadable, too large or inside a scanned directory stops the scan with
   exit code 2.
 - `fleet summary`, `find` and `findings` show accepted findings apart from the open

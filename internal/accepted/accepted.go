@@ -93,6 +93,7 @@ type File struct {
 	missed  []bool          // an entry's finding was seen on a site with another label, or none
 	idForCV map[int]string  // entry that names a CVE -> the advisory ID it should have
 	labels  map[string]bool // labels of the sites seen
+	byLabel map[string]bool // labels that made an entry accept a finding
 	partial bool            // some site was not, or not fully, looked at
 	several []string        // entries that cover several components of the last site
 }
@@ -193,7 +194,7 @@ func Parse(data []byte, now time.Time) (*File, error) {
 	f := &File{
 		entries: doc.Accepted, scopes: make(map[key]*scope, len(doc.Accepted)),
 		matched: make([]bool, len(doc.Accepted)), missed: make([]bool, len(doc.Accepted)),
-		idForCV: map[int]string{}, labels: map[string]bool{},
+		idForCV: map[int]string{}, labels: map[string]bool{}, byLabel: map[string]bool{},
 	}
 	latest := report.LatestExpiry(now)
 	for i := range f.entries {
@@ -483,6 +484,10 @@ func (f *File) Names(label string) string {
 	return ""
 }
 
+// UsedLabel reports whether an entry accepted a finding of a site because it
+// names the site's label.
+func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
+
 // Apply marks the findings of inv that an entry covers: accepted through the
 // entry's last day, judged by the day of the scan in UTC, and as expired
 // after it. It sets the schema version that carries the marks, also when
@@ -528,6 +533,9 @@ func (f *File) Apply(inv *model.Inventory) {
 		a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
 		if a.Expires >= day {
 			fd.Accepted = a
+			if i != s.all {
+				f.byLabel[*inv.Label] = true
+			}
 			if fd.EntryID != nil {
 				c := installed{fd.Slug, *fd.EntryID, fd.InstalledVersion}
 				if !slices.Contains(covered[c], i) {

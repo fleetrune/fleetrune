@@ -405,6 +405,17 @@ func cmdScanAll(args []string, e env) int {
 		for _, w := range f.Warnings(false) {
 			warn(e, "", w)
 		}
+		// A default label never equals a given one, so the label is enough.
+		var made []string
+		for _, j := range jobs {
+			if j.siteArg.label == "" && f.UsedLabel(j.label) {
+				made = append(made, siteSubject(j.label, ""))
+			}
+		}
+		if len(made) > 0 {
+			warn(e, "", "accepted file: entries were used for site labels made by scan-all and not given by you: "+firstFew(made)+
+				". Another site can get such a label when the list changes; set them in --sites-file")
+		}
 	}
 
 	var status bytes.Buffer

@@ -54,8 +54,10 @@ An entry covers a finding when all of these are true:
    in the status line: the one in `--sites-file`, else one
    [made from the directory's path](cli/scan-all.md#labels-and-file-names), such as
    `bakery-public_html`. The order of the sites does not change it, but a second
-   site with the same directory name does. Give a site that you name in `labels` a
-   label of its own.
+   site with the same directory name does, and if the first site leaves the list, the
+   second one can get its old label. Give a site that you name in `labels` a label of
+   its own. When an entry accepts a finding through a label that `scan-all` made, a
+   warning names the label.
 3. The day of the scan, in UTC, is not after `expires`.
 
 The installed version, the severity and the plugin's entry file play no part, so
@@ -85,6 +87,7 @@ for `--fail-on`, accepted or not.
 | An entry has expired | valid, without effect; the report and a warning say so |
 | An entry has `labels`, the scan has no `--label` | valid, not used; a warning says so |
 | An entry covers findings of more than one installed component of a site | valid; a warning lists them |
+| `scan-all`: an entry with `labels` accepts a finding of a site whose label `scan-all` made from the path | valid; one warning per run names those labels. Set them in `--sites-file` |
 | An entry matched no finding | valid; a warning on stderr. After `scan-all`, only when it matched on no site |
 | `--accepted` without `--advisories` | exit 2: there would be no findings to accept |
 

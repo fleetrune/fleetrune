@@ -135,7 +135,8 @@ label is made from the path you gave:
   does change the first one from `shop` to `acme-shop`, and a site that takes the
   place of another can get its old label: with `/home/bakery/shop` alone in the list,
   the label is `shop` again. Labels of your own never change, so use them for every
-  list that lives longer than one scan.
+  list that lives longer than one scan. A warning says so when an entry of the
+  accepted file was used because it names a label made this way.
 - A relative path gives the same label as the absolute one. A symbolic link is
   named as you wrote it, not after its target.
 - Sites that still have the same label stop the run with exit code 2 before
