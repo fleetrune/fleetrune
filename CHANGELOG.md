@@ -7,6 +7,21 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+A new, separate program. The scanner finds the same and still has no network code.
+
+### Added
+
+- `fleetrune-upload`: sends inventories to FleetRune Cloud, a hosted service that
+  is **not publicly available yet**. It shows what would be sent and sends
+  nothing without `--send`. A sites file says which report belongs to which site.
+  The label and the Composer packages can be left out of a report
+  ([guide](docs/guides/upload-to-cloud.md)).
+
+### Changed
+
+- The release archives and the Homebrew cask will hold three programs instead of
+  two. `scripts/verify-release.sh` accepts the old and the new contents.
+
 ## [0.1.2] - 2026-12-16
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,

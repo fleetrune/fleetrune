@@ -29,6 +29,7 @@ where the name alone is ambiguous.
 | The host running the scan | your laptop, CI runner or server | the scanner inherits its user's access |
 | The inventory and report | stdout, then wherever you store it | a map of what is vulnerable where |
 | The Wordfence API key | fetcher environment | quota, account abuse |
+| The upload token | environment or a private file on the uploading machine | storing false reports for the sites of its collector |
 | Correctness of findings | report | false "no known vulnerabilities" leads to inaction |
 | Whoever reads the output | terminal, spreadsheet, Markdown renderer, your scripts | escape sequences, formula and link injection |
 
@@ -50,7 +51,14 @@ where the name alone is ambiguous.
   │ never sees a site        │
   └──────────────────────────┘
 
-  future (not in 0.1): uploader ──> hosted service; SSH/snapshot adapter
+  ┌──────────────────────────┐          ┌──────────────────────────┐
+  │ fleetrune-upload         │──TLS──>  │ hosted service (HTTPS)   │
+  │ network, token; reads    │<─answer─ │ its answers: untrusted   │
+  │ saved inventories only;  │          └──────────────────────────┘
+  │ sends only with --send   │
+  └──────────────────────────┘
+
+  future: SSH/snapshot adapter
 ```
 
 1. **Site ↔ scanner.** Everything in the site is attacker-controlled: file
@@ -65,9 +73,12 @@ where the name alone is ambiguous.
 4. **Scanner ↔ output consumer.** Terminal, Markdown renderer, spreadsheet,
    `jq`. The scanner escapes what it emits; consumers must still handle it
    as data.
-5. **Future uploader and SSH adapter** (planned, not in 0.1): each will be a
-   separate boundary with its own credentials. The scanner itself will not
-   gain network access for them.
+5. **Your machine ↔ hosted service.** `fleetrune-upload` is a third binary with
+   its own credential, the token. Only reports you approved cross, and only with
+   `--send`. What comes back is untrusted: it is bounded, cleaned and shown, and
+   never decides what is sent or where. The service is not publicly available yet.
+6. **Future SSH adapter** (planned): a separate boundary with its own
+   credentials. The scanner itself will not gain network access for it.
 
 ## Attacker models
 
@@ -92,6 +103,11 @@ image, Go toolchain or dependency (`golang.org/x/sys`). Goals: everything.
 terminal, a Markdown viewer, a spreadsheet or a script, aiming to run
 commands, rewrite the screen, plant links or formulas.
 
+**A6. Hostile or wrong upload target.** Someone who answers in place of the
+hosted service: a proxy, a network attacker, a mistyped address, or the service
+itself after a break-in. Goals: get the token or more reports than you approved,
+inject into your terminal, or make you believe that something was stored.
+
 ## Security requirements
 
 What the code must hold to. Comments in the code and tests use these IDs.
@@ -111,6 +127,8 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-11 | The fetcher is a separate program: it has network access, takes no site path and reads no site | `TestA18FetcherSeparation`, `TestFetcherTakesNoSitePath` |
 | S-12 | The advisory dataset is untrusted input: validated, bounded, streamed, never printed unescaped. A hostile one can cause wrong findings, not a crash, a write or an escape | `TestHostileDatasets`, `TestHostileDatasetOutput`, `FuzzDatasetRead` |
 | S-13 | The fetcher sends only the API key and the feed request: no inventory, site name or component list | `TestFetchSuccessAndRequestShape`, `TestFetcherTakesNoSitePath` |
+| S-14 | The uploader is a separate program: it reads no site, sends nothing without `--send`, and then only reports mapped to a site id by you, exactly as the preview describes them | `TestUploaderSeparation`, `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestPrintBodyIsWhatIsSent` |
+| S-15 | The upload token never appears in output and goes only to the address you gave; the service's answers are untrusted input | `TestToken`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestHostileDetails`, `TestSlowReplies` |
 
 ## Threats, mitigations, tests, residual risk
 
@@ -163,11 +181,27 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Spreadsheet formula injection | CSV cells starting with `=`, `+`, `-`, `@`, tab or CR (after spaces) are prefixed with `'` | `TestCSVInjection` | other formats (`jq ... @csv`) are not defused |
 | JSON consumers | Valid UTF-8 JSON, strict schema, `fleetrune validate` | `TestDecodeStrict`, `TestDecodeSizeLimit`, `FuzzDecode` | your own tools must treat strings as data (no `eval`, no unescaped HTML) |
 
+### Uploading reports
+
+A6, and your own mistakes. `fleetrune-upload` only.
+
+| Threat | Mitigation | Tests | Residual risk |
+| --- | --- | --- | --- |
+| Sending without wanting to | A preview is the default. `--send` on the command line is the only switch; no variable or file sets it. New sites, changed labels, Composer packages nobody decided on and newer report formats are held back | `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestComposerNeedsADecision`, `TestRedactRefuses` | a scheduled run sends whatever the next report of an approved site holds, such as a new custom plugin |
+| One client's report under another client's site | Ids come only from you. The sites file pins the label of each report; one doubtful line refuses the whole file; reports that share a label are not sent | `TestParseSitesRefuses`, `TestSameLabelTwice`, `TestScanThenUpload` (tests/integration) | an id that you typed wrong but that exists; a site that later gets the name and label of another one |
+| Redaction that makes a site look safer | Only the label and the Composer packages can be left out, and the Composer check then says it was skipped. Every other byte stays, which is checked after each redaction. Leaving out plugins, themes or findings is refused | `TestRedact`, `TestRedactKeepsProblems`, `TestPluginsCannotBeRemoved`, `FuzzRedact` | the service cannot tell "left out" from "not asked for"; you can edit a JSON file by hand before sending |
+| Token leaking | Never a flag; from the environment or a file with no access for others (owner and mode are checked on the open file); one address per run; no redirect followed; HTTP/2 is off because Go's debug output for it prints headers; every test run of the program searches its output for the token | `TestToken`, `TestReadTokenFile`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestNoHTTP2` | the same user and root can read it; an ACL on the file is not seen; a mistyped https address with a valid certificate gets the token |
+| Network attacker | HTTPS only (TLS 1.2+, system roots), no flag to turn the check off; plain http only to loopback | `TestParseDestination`, `TestUnreachableAndCertificate` | like the fetcher it trusts `HTTPS_PROXY` and, on Linux, `SSL_CERT_FILE` and `SSL_CERT_DIR` |
+| Hostile answers | At most 64 KiB read, one minute per attempt, 3 attempts, waits of at most 2 minutes; text is cleaned, cut short and marked as the service's words; a success needs the expected status and an id | `TestSendAnswers`, `TestRetryWaits`, `TestSlowReplies`, `TestHostileDetails` | a service that lies about having stored a report is believed |
+| Interrupted or repeated runs | The same bytes are sent each time and the service keeps one copy; an unclear result is reported as "not confirmed"; one failing site does not hide the others | `TestInterruptedRunCanBeRepeated`, `TestRepeatAfterLostAnswer`, `TestOneFailureDoesNotHideTheOthers` | after Ctrl-C the report being sent may or may not be stored |
+
+What the service does with the reports it stores is outside this threat model.
+
 ### Robustness
 
 | Problem | What FleetRune does |
 | --- | --- |
-| A full disk or closed pipe on stdout | every command of both programs exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security) |
+| A full disk or closed pipe on stdout | every command exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security; `TestStdoutFailureStopsSending` for the uploader, which also stops sending) |
 | A scan path longer than the operating system accepts | its own message, "the path is longer than the operating system accepts" (`TestNameTooLong`, internal/fsread) |
 | `composer.lock` with `"packages": null` | a null list counts as missing; both null is `failed malformed` (`TestScan` cases "null lists" and "null packages, dev present", internal/composer) |
 | A forgotten flag value (`--content-dir --format=json`), huge directories given to `fleet`, Go runtime variables | values starting with `-` are refused (`TestUsageErrors`); listings are read 256 entries at a time and stop past the limit (`TestJSONNamesStopsAtLimit`); `/System/Volumes/Data` is refused like `/` (`TestUnsafeRoots`); runtime variables are documented in [environment variables](../reference/cli/_index.md#environment-variables) and accepted |

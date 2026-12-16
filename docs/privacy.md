@@ -24,6 +24,11 @@ The scanner, `fleetrune`, has no network code and sends nothing to anyone. The
 fetcher, `fleetrune-advisories`, connects only to Wordfence and sends your API
 key and nothing about your sites. The project receives no data from either.
 
+A third program, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
+service that is not publicly available yet. It shows what it would send and sends
+nothing without `--send`
+([what leaves your machine](security/data-collection.md#what-fleetrune-upload-sends)).
+
 - [What FleetRune reads and reports](security/data-collection.md)
 - [What can still be sensitive in a report](security/data-collection.md#what-can-still-be-sensitive)
 

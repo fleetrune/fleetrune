@@ -17,7 +17,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What it gets you |
 | --- | --- |
-| [Install](start/install.md) | Both programs, with Homebrew, a signed download, Go, Docker or from source |
+| [Install](start/install.md) | The programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
 | [Upgrade](start/upgrade.md) | Replace an older version, or remove FleetRune |
@@ -36,12 +36,13 @@ This is the index for readers on GitHub. Start with
 | [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
 | [Export data](guides/export-data.md) | CSV and `jq` |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
+| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Send approved reports to the hosted service (not publicly available yet) |
 
 ## Reference
 
 | Page | What is in it |
 | --- | --- |
-| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md) |
+| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md), [fleetrune-upload](reference/cli/fleetrune-upload.md) |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |
 | [Output](reference/output.md) | Formats, streams, partial results and reason codes |
 | [Exit codes](reference/exit-codes.md) | Every command |

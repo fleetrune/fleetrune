@@ -325,6 +325,12 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 
 A failed `fetch` never replaces an existing dataset at `--out`.
 
+## fleetrune-upload
+
+Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
+After `--send`, the message starts with the name of the report. The common ones are
+in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-goes-wrong).
+
 ## Surprises that are not errors
 
 - **"check the clocks"** next to the dataset date: the dataset's

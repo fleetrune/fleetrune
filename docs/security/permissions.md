@@ -58,6 +58,11 @@ It needs: outbound HTTPS to `www.wordfence.com`, the
 of `--out` (it writes a temporary file there and renames it). It never needs
 access to any site.
 
+`fleetrune-upload`, if you use it, also runs on a machine you control. It needs
+read access to the inventories, the sites file and the token file, and outbound
+HTTPS to the address you give. It writes no files and needs no access to any
+site.
+
 ## What the scanner inherits
 
 FleetRune is an ordinary process. It runs with the user ID, groups,

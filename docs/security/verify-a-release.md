@@ -113,7 +113,7 @@ remove the mark:
 
 <!-- docs-check: skip (needs a downloaded release on macOS) -->
 ```sh
-xattr -d com.apple.quarantine fleetrune fleetrune-advisories
+xattr -d com.apple.quarantine fleetrune fleetrune-advisories   # and fleetrune-upload, after 0.1.2
 ```
 
 Files downloaded with `curl` or `gh` have no mark. The Homebrew cask removes
