@@ -50,18 +50,19 @@ func (e *HTTPError) Error() string {
 
 func (e *HTTPError) Unwrap() error { return e.Kind }
 
-// Client downloads a feed. The zero value fetches the Wordfence production
-// feed with default timeouts.
+// Client downloads feeds. The zero value uses the published locations and
+// default timeouts.
 //
-// Endpoint and HTTPClient exist for tests (httptest servers). They are not
+// Endpoint, Endpoints and HTTPClient exist for tests (httptest servers). They are not
 // reachable from the command line or the environment: a configurable
-// endpoint would be a way to send the API key somewhere else. Endpoint must
+// endpoint would be a way to send the API key somewhere else. An endpoint must
 // be https, except plain http to a loopback address.
 type Client struct {
-	Endpoint   string       // "" = WordfenceProductionURL
-	HTTPClient *http.Client // nil = NewHTTPClient()
-	UserAgent  string       // "fleetrune-advisories/<version>"
-	MaxBytes   int64        // 0 = MaxFeedBytes
+	Endpoint   string              // Wordfence; "" = WordfenceProductionURL
+	Endpoints  map[string][]string // by source name, in place of Source.URLs
+	HTTPClient *http.Client        // nil = NewHTTPClient()
+	UserAgent  string              // "fleetrune-advisories/<version>"
+	MaxBytes   int64               // 0 = the source's limit
 	Now        func() time.Time
 }
 
@@ -119,17 +120,39 @@ func checkEndpoint(raw string) (*url.URL, error) {
 	return nil, ErrEndpoint
 }
 
-// FetchWordfence downloads the feed and converts it. The request carries
-// only the API key (Authorization header), a User-Agent and Accept; nothing
-// about any website (S-13 in docs/security/threat-model.md).
+// FetchWordfence downloads the Wordfence feed and converts it.
 func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.AdvisoryDataset, Stats, error) {
-	if err := ValidateKey(apiKey); err != nil {
+	src, _ := SourceByName(SourceWordfence)
+	return c.Fetch(ctx, src, apiKey)
+}
+
+// Fetch downloads one source and converts it. The request carries only a
+// User-Agent, Accept and, for the source that needs it, the API key
+// (Authorization header); nothing about any website (S-13 in
+// docs/security/threat-model.md). When a source has a mirror, it is asked
+// after the first location failed or sent something unusable.
+func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (ds *model.AdvisoryDataset, st Stats, err error) {
+	if !src.NeedsKey {
+		apiKey = ""
+	} else if err := ValidateKey(apiKey); err != nil {
 		return nil, Stats{}, err
 	}
-	endpoint := c.Endpoint
-	if endpoint == "" {
-		endpoint = WordfenceProductionURL
+	endpoints := src.URLs
+	if e, ok := c.Endpoints[src.Name]; ok {
+		endpoints = e
+	} else if src.Name == SourceWordfence && c.Endpoint != "" {
+		endpoints = []string{c.Endpoint}
 	}
+	err = ErrEndpoint
+	for _, endpoint := range endpoints {
+		if ds, st, err = c.fetch(ctx, src, endpoint, apiKey); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	return ds, st, err
+}
+
+func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string) (*model.AdvisoryDataset, Stats, error) {
 	u, err := checkEndpoint(endpoint)
 	if err != nil {
 		return nil, Stats{}, err
@@ -153,8 +176,10 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 	if err != nil {
 		return nil, Stats{}, ErrEndpoint
 	}
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("Accept", "application/json")
+	if src.NeedsKey {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	req.Header.Set("Accept", src.accept)
 	ua := c.UserAgent
 	if ua == "" {
 		ua = "fleetrune-advisories"
@@ -169,7 +194,7 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 
 	switch {
 	case resp.StatusCode == http.StatusOK:
-	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+	case src.NeedsKey && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden):
 		return nil, Stats{}, &HTTPError{Kind: ErrAuth, Status: resp.StatusCode}
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return nil, Stats{}, &HTTPError{Kind: ErrRateLimited, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
@@ -187,7 +212,7 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 		now = c.Now
 	}
 	body := &bodyReader{r: resp.Body}
-	ds, st, err := ConvertWordfence(body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
+	ds, st, err := src.Convert(body, ConvertOptions{FetchedAt: now(), MaxBytes: c.MaxBytes})
 	if err != nil {
 		// A connection cut or timed out inside the body can surface as an
 		// unexpected EOF, which the converter cannot tell from truncated JSON.

@@ -602,6 +602,13 @@ func coversAll(r *model.AdvisoryRecord) bool {
 	return false
 }
 
+// InRanges reports whether v, a version of component type typ, lies in one of
+// the ranges. It is false for a version that cannot be compared.
+func InRanges(typ, v string, ranges []model.AffectedRange) bool {
+	in, ok := inRanges(typ, v, ranges)
+	return in && ok
+}
+
 // inRanges reports whether v lies in any range. An empty bound is open; a
 // range with both bounds empty covers every version.
 func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {

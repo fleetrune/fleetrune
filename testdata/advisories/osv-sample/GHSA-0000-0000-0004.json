@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.9.0",
+  "id": "GHSA-0000-0000-0004",
+  "summary": "Composer installers: path traversal in a package name",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [
+    "CVE-2026-91004"
+  ],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "severity": "LOW"
+  },
+  "severity": [],
+  "affected": [
+    {
+      "package": {
+        "name": "composer/installers",
+        "ecosystem": "Packagist"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "2.0.0"
+            },
+            {
+              "last_affected": "2.2.0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/GHSA-0000-0000-0004"
+    }
+  ]
+}

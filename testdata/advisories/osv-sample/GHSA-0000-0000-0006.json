@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.9.0",
+  "id": "GHSA-0000-0000-0006",
+  "summary": "Acme Mailer: no fix is known",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true
+  },
+  "severity": [
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "acme/mailer",
+        "ecosystem": "Packagist"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/GHSA-0000-0000-0006"
+    }
+  ]
+}

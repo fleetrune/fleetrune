@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.9.0",
+  "id": "MAL-0000-1",
+  "summary": "Malicious code in acme/tracker (Packagist)",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true
+  },
+  "severity": [],
+  "affected": [
+    {
+      "package": {
+        "name": "acme/tracker",
+        "ecosystem": "Packagist"
+      },
+      "versions": [
+        "1.0.7"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/MAL-0000-1"
+    }
+  ]
+}
