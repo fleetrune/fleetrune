@@ -126,8 +126,8 @@ func TestParseRejects(t *testing.T) {
 		{"long reason", doc(with("reason", `"`+long+`"`)), "reason: must be 1 to 500"},
 		{"two lines", doc(with("reason", `"a\nb"`)), "reason: must be 1 to 500"},
 		{"escape", doc(with("reason", `"a\u001b[2Jb"`)), "reason: must be 1 to 500"},
-		{"right-to-left override", doc(with("reason", `"a‮b"`)), "reason: must be 1 to 500"},
-		{"zero width", doc(with("reason", `"a​b"`)), "reason: must be 1 to 500"},
+		{"right-to-left override", doc(with("reason", "\"a\u202eb\"")), "reason: must be 1 to 500"},
+		{"zero width", doc(with("reason", "\"a\u200bb\"")), "reason: must be 1 to 500"},
 		{"date order", doc(with("expires", `"30-06-2027"`)), "expires: must be a calendar date written YYYY-MM-DD"},
 		{"date with time", doc(with("expires", `"2027-06-30T00:00:00Z"`)), "expires: must be a calendar date"},
 		{"no such day", doc(with("expires", `"2027-02-30"`)), "expires: must be a calendar date"},
@@ -381,7 +381,7 @@ func TestLoad(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		"", "{}", "[]", doc(), doc(good), doc(good, with("labels", `["a"]`, "advisory_id", `"b"`)),
-		doc(with("reason", `"\u001b[31m‮"`)), doc(with("expires", `"9999-99-99"`)), doc(with("labels", "[[[]]]")),
+		doc(with("reason", "\"\\u001b[31m\u202e\"")), doc(with("expires", `"9999-99-99"`)), doc(with("labels", "[[[]]]")),
 		doc(good, good), strings.Repeat("[", 20000), `{"format": "fleetrune-accepted", "version": "1.0", "accepted": [{"\u001b[2J": 1}]}`,
 	} {
 		f.Add([]byte(s))
