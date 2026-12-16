@@ -659,7 +659,7 @@ func TestServiceRefusesFormat11(t *testing.T) {
 		return true
 	}
 	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send", "--include-reasons")
-	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted", "without it", "2 stored")
+	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted. A scan with none of", "2 stored")
 }
 
 func TestFileNamesArePrintedSafely(t *testing.T) {
@@ -719,6 +719,102 @@ func TestComposerNeedsADecision(t *testing.T) {
 		t.Error("Composer packages were sent without a decision")
 	}
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send", "--remove-composer"), 0, "1 stored", "2 already there")
+}
+
+// packageReport writes a report that can hold everything format 1.1 has: two
+// findings about packages, a plugin finding that names its package, marks of
+// known exploited vulnerabilities and a suspended acceptance.
+func packageReport(t *testing.T, path string, edit func(*model.Inventory)) {
+	t.Helper()
+	acceptedReport(t, path)
+	b, _ := os.ReadFile(path)
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := model.Str
+	inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}, {Name: "example/akismet", Version: "5.3", Group: model.ComposerRuntime}}
+	inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: []model.SkippedCount{}}
+	inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
+	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T12:00:00Z", FetchedAt: "2026-12-15T06:00:00Z", Entries: 5}
+	inv.Findings[3].AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "example/akismet", ComposerGroup: s("runtime"), InstalledVersion: "5.3",
+		AdvisoryID: "GHSA-made-up", Severity: "high", Source: "osv-packagist"}}
+	pkg := model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up-2", Title: "Made-up problem",
+		Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: s("runtime")}
+	marked := pkg
+	marked.CVE, marked.KnownExploited = s("CVE-2026-10001"), &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-12-01"}
+	marked.SuspendedAcceptance = &model.Acceptance{Reason: "Not reachable from outside", Expires: "2027-03-31"}
+	inv.Findings = append([]model.Finding{marked, pkg}, inv.Findings...)
+	inv.Findings[2].CVE, inv.Findings[2].KnownExploited = s("CVE-2026-10002"), &model.Exploited{CVE: "CVE-2026-10002", DateAdded: "2026-12-02"}
+	if edit != nil {
+		edit(inv)
+	}
+	inv.Extend()
+	if b, err = report.MarshalJSON(inv); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+}
+
+// Nobody learns only from the service's page what a report holds about
+// packages, or that findings about them were left out.
+func TestPreviewOfPackageFindings(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	packageReport(t, f, nil)
+	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
+	want(t, exec(t, args...), 1, "nobody has decided", "Add --include-composer or --remove-composer.")
+	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages; the service may refuse it"
+	want(t, exec(t, append(args, "--include-composer")...), 0, "  2 Composer packages\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
+		"  2 findings about Composer packages: included\n", "  names of Composer packages in 1 finding about plugins and themes: included\n",
+		"  2 findings marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10001, CVE-2026-10002\n",
+		"    Not reachable from outside (1 finding, acceptance until 2027-03-31 suspended: known to be exploited)\n", why)
+	o := exec(t, append(args, "--remove-composer")...)
+	want(t, o, 0, "Composer packages: removed; the report does not claim to have checked them\n", "  2 findings about Composer packages: removed; the service will not know of them\n",
+		"  names of Composer packages in 1 finding about plugins and themes: removed\n", "  4 findings from the advisory source wordfence, 2 of them accepted\n",
+		"  1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10002\n", why)
+	if strings.Contains(o.stdout, "included") || strings.Contains(o.stdout, "Not reachable") || strings.Contains(o.stdout, "osv-packagist") {
+		t.Errorf("shows what is left out as sent: %s", o)
+	}
+	want(t, exec(t, append(args, "--remove-composer", "--send")...), 0, "1 stored")
+	inv, err := report.Decode(strings.NewReader(s.got[idA][0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := inv.Checks[3]; c.Status != "skipped" || *c.Reason != "not_enabled" || inv.ComposerAdvisories != nil || len(inv.Findings) != 4 || strings.Contains(s.got[idA][0], "example/") {
+		t.Errorf("sent %s", s.got[idA][0])
+	}
+	// A reason that only a suspended acceptance has is asked about too.
+	packageReport(t, f, func(inv *model.Inventory) { inv.Findings = inv.Findings[:1] })
+	want(t, exec(t, f, "--url="+s.URL, "--site="+idA, "--include-composer"), 1, "has reasons of accepted findings")
+}
+
+// Without its packages, a report whose plugins were never checked must not
+// look clear.
+func TestPreviewOnlyPackagesChecked(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	packageReport(t, f, func(inv *model.Inventory) {
+		inv.Advisories, inv.KnownExploited, inv.AcceptedFile = nil, nil, false
+		inv.Findings = inv.Findings[1:2]
+		inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "partial", model.Str("no_dataset"), "partial"
+	})
+	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
+	want(t, exec(t, append(args, "--include-composer")...), 0, "  1 finding from the advisory source osv-packagist\n", "  WordPress, plugins and themes were not checked for vulnerabilities\n",
+		"because it was scanned with a dataset for Composer packages;")
+	o := exec(t, append(args, "--remove-composer")...)
+	want(t, o, 0, "  1 finding about Composer packages: removed", "  not checked for vulnerabilities\n")
+	if strings.Contains(o.stdout, "0 findings") {
+		t.Errorf("looks clear: %s", o)
+	}
+	want(t, exec(t, append(args[:1:1], "--remove-composer", "--print-body")...), 0, `"findings": null`, `"advisories": null`)
+}
+
+// No mark means that a finding is not on the list, and the preview says so.
+func TestPreviewWithoutMarks(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	packageReport(t, f, func(inv *model.Inventory) { inv.Findings = inv.Findings[3:] })
+	want(t, exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer", "--remove-reasons"), 0,
+		"  no finding is on the public list cisa-kev of 2026-12-14 of known exploited vulnerabilities\n")
 }
 
 func TestInvalidReportsStayHere(t *testing.T) {

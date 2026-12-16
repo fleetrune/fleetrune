@@ -70,20 +70,23 @@ What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
-  --remove-composer    Leave out the list of Composer packages. The report then
-                       says that they were not checked.
-  --include-composer   Send the list of Composer packages. A report that has
-                       one is not sent until you choose one of the two.
+  --remove-composer    Leave out the Composer packages: the list, the findings
+                       about them and their names in other findings. The report
+                       then says that they were not checked.
+  --include-composer   Send all of that. A report with a list of Composer
+                       packages is not sent until you choose one of the two.
   --remove-reasons     Leave out the reasons of accepted findings. The report
                        still says which findings are accepted and until when,
                        and in place of each reason that it was left out.
   --include-reasons    Send the reasons as you wrote them in the accepted file.
                        A report that has any, also of an acceptance that has
-                       expired, is not sent until you choose one of the two.
+                       expired or is suspended, is not sent until you choose
+                       one of the two.
   --print-body         Print exactly what would be sent for REPORT.json.
 
-  Plugins, themes and findings cannot be left out: the report format cannot
-  say that something was removed, so the site would look safer than it is.
+  Plugins, themes and the findings about them cannot be left out: the report
+  format cannot say that something was removed, so the site would look safer
+  than it is.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -241,7 +244,7 @@ func parse(args []string) (request, error) {
 	case set["token"]:
 		return req, &hintError{"the token is never accepted as a flag", "Put it into " + tokenEnv + " or a --token-file."}
 	case noPlugins, noThemes, noFindings:
-		return req, &hintError{"plugins, themes and findings cannot be left out",
+		return req, &hintError{"plugins, themes and the findings about them cannot be left out",
 			"The report format cannot say that something was removed, so the site would look safer than it is. Keep the whole report here instead: mark it skip in the --sites file."}
 	case len(pos) == 0:
 		return req, errors.New("a report or a directory of reports is required")

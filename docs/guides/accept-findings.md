@@ -222,8 +222,8 @@ could be used. The file itself names problems you have not fixed, so keep it as
 private as the reports.
 
 `fleetrune-upload` holds a report with reasons back until you choose to send them or
-to leave them out. FleetRune Cloud does not take such reports yet
-([more](upload-to-cloud.md#accepted-findings)).
+to leave them out ([how](upload-to-cloud.md#accepted-findings)). FleetRune Cloud [does not
+take such reports yet](upload-to-cloud.md#reports-that-the-service-does-not-take-yet).
 
 ## Who may change the file
 

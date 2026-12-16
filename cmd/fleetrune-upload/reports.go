@@ -37,9 +37,13 @@ type item struct {
 	label   string           // before any removal
 	scanner string           // version that wrote the report
 	hadList bool             // of Composer packages, before any removal
-	reasons reasonState
-	sum     [sha256.Size]byte // of the bytes that would be sent
-	size    int
+	// How many findings were about a Composer package, and how many others
+	// named one, before any removal.
+	aboutPackages, namePackages int
+	because                     string // why the report has format 1.1; "" = 1.0
+	reasons                     reasonState
+	sum                         [sha256.Size]byte // of the bytes that would be sent
+	size                        int
 }
 
 // reasonState says what happens to what you wrote about accepted findings.
@@ -65,6 +69,9 @@ type loaded struct {
 	label    string           // the label before any removal; "" = none
 	composer bool             // there was a list of Composer packages
 	reasons  bool             // there were reasons of accepted findings
+	// As in item.
+	aboutPackages, namePackages int
+	because                     string
 }
 
 // load reads a report and leaves out what r says.
@@ -86,8 +93,47 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if before.Label != nil {
 		l.label = *before.Label
 	}
+	l.aboutPackages, l.namePackages = packageFindings(before)
+	l.because = whyExtended(before)
 	l.body, l.inv, err = upload.Redact(data, r)
 	return l, err
+}
+
+// packageFindings counts the findings about Composer packages, and those about
+// a plugin or theme that name the package it came from.
+func packageFindings(inv *model.Inventory) (about, name int) {
+	for _, f := range inv.Findings {
+		if f.ComponentType == model.ComponentComposer {
+			about++
+		} else if len(f.AlsoReported) > 0 {
+			name++
+		}
+	}
+	return about, name
+}
+
+// whyExtended says which options of the scan gave the report format 1.1.
+func whyExtended(inv *model.Inventory) string {
+	var with []string
+	if inv.AcceptedFile {
+		with = append(with, "--accepted")
+	}
+	if inv.KnownExploited != nil {
+		with = append(with, "--exploited")
+	}
+	if inv.ComposerAdvisories != nil {
+		with = append(with, "a dataset for Composer packages")
+	}
+	switch n := len(with); {
+	case !inv.Extended():
+		return ""
+	case n == 0:
+		return "its findings hold details that format 1.0 does not have"
+	case n == 1:
+		return "it was scanned with " + with[0]
+	default:
+		return "it was scanned with " + strings.Join(with[:n-1], ", ") + " and " + with[n-1]
+	}
 }
 
 // loadError words an error of load.
@@ -286,6 +332,7 @@ func (it *item) read(req request) {
 		return
 	}
 	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
+	it.aboutPackages, it.namePackages, it.because = l.aboutPackages, l.namePackages, l.because
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	switch {
 	case !l.reasons:

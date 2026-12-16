@@ -48,20 +48,23 @@ What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
-  --remove-composer    Leave out the list of Composer packages. The report then
-                       says that they were not checked.
-  --include-composer   Send the list of Composer packages. A report that has
-                       one is not sent until you choose one of the two.
+  --remove-composer    Leave out the Composer packages: the list, the findings
+                       about them and their names in other findings. The report
+                       then says that they were not checked.
+  --include-composer   Send all of that. A report with a list of Composer
+                       packages is not sent until you choose one of the two.
   --remove-reasons     Leave out the reasons of accepted findings. The report
                        still says which findings are accepted and until when,
                        and in place of each reason that it was left out.
   --include-reasons    Send the reasons as you wrote them in the accepted file.
                        A report that has any, also of an acceptance that has
-                       expired, is not sent until you choose one of the two.
+                       expired or is suspended, is not sent until you choose
+                       one of the two.
   --print-body         Print exactly what would be sent for REPORT.json.
 
-  Plugins, themes and findings cannot be left out: the report format cannot
-  say that something was removed, so the site would look safer than it is.
+  Plugins, themes and the findings about them cannot be left out: the report
+  format cannot say that something was removed, so the site would look safer
+  than it is.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -102,11 +105,19 @@ The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
 valid inventory in format 1.0 or 1.1, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
-preview. Format 1.1, from scans with `--accepted`, can hold the reasons of accepted
-findings. Such a report needs `--include-reasons` or `--remove-reasons`; it keeps
-format 1.1 with both, because 1.0 cannot say that a finding is accepted and would show
-it as open. FleetRune Cloud does not take 1.1 yet
-([what to do](../../guides/upload-to-cloud.md#accepted-findings)).
+preview. Format 1.1 comes from scans with `--accepted`, `--exploited` or a dataset for
+Composer packages. A report that has reasons of accepted findings needs
+`--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
+needs `--include-composer` or `--remove-composer`. It keeps format 1.1 whatever is removed:
+1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud does
+not take 1.1 yet
+([what to do](../../guides/upload-to-cloud.md#reports-that-the-service-does-not-take-yet)).
+
+What `--remove-composer` leaves behind is the report of a scan without `--include-composer`
+and without the dataset for packages: the check of the packages is skipped, and the check
+against the vulnerability data says only how the other components went. If packages were the
+only thing that was checked, the report says that nothing was. Two things stay: a problem with
+`composer.lock` itself, and the severity of a finding that a package's advisory raised.
 
 Some labels do not say for certain which site a report is about. Their reports are
 not sent, and `--sites-template` leaves them out:

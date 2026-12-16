@@ -597,9 +597,10 @@ service that is not publicly available yet, sends nothing either until you add
 
 - one inventory, with the fields [listed above](#output-field-by-field) and
   nothing else. That includes the label, which can be the name of a client or an
-  account. The label, the Composer packages and the reasons of accepted findings
-  can be left out. The last two are not sent before you decide. The titles and links
-  of findings come from the vulnerability data that you scanned with;
+  account. The label, the Composer packages with the findings about them, and the
+  reasons of accepted findings can be left out. The last two are not sent before you
+  decide. The titles and links of findings come from the vulnerability data that you
+  scanned with, and the marks of known exploited vulnerabilities from CISA's public list;
 - the site id that your sites file gives for it, in the address;
 - your token, and the program's name and version.
 

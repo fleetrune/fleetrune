@@ -133,13 +133,26 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 | Flag | What the service gets |
 | --- | --- |
 | `--remove-label` | no label (`null`). Your upload list still checks the label in the file |
-| `--remove-composer` | no Composer packages, and a Composer check that says "skipped, not enabled", as if you had scanned without `--include-composer` |
+| `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. The Composer check says "skipped, not enabled", as if you had scanned without `--include-composer` |
 
 Everything else in the report is sent as the scanner wrote it, and your file is
-not changed. If a Composer check could not finish, the report still says so and
+not changed. If `composer.lock` could not be read completely, the report still says so and
 stays partial.
 
-**Plugins, themes and findings cannot be left out**, not even custom or unknown
+With `--remove-composer` the service does not learn that there were findings about
+packages. The preview says how many:
+
+```text
+  Composer packages: removed; the report does not claim to have checked them
+  2 findings about Composer packages: removed; the service will not know of them
+  1 finding from the advisory source wordfence
+```
+
+A finding that both datasets had stays, without the package's name. It keeps its
+severity, which can be the one from the package's advisory. With `--include-composer`
+the preview counts the findings that name packages, and all of it is sent.
+
+**Plugins, themes and the findings about them cannot be left out**, not even custom or unknown
 ones. The report format has no way to say "something was removed here". A report
 without a plugin would look like a site without it, its findings would be gone
 too, and the site would look safer than it is. Renaming a plugin would break the
@@ -157,8 +170,9 @@ is not sent until you choose:
 | `--include-reasons` | the reasons as you wrote them |
 | `--remove-reasons` | "The reason was left out of this upload." in place of each. It still gets which findings are accepted and until when |
 
-This also holds for an acceptance that has expired: the report keeps its reason. The
-preview shows every reason once:
+This also holds for an acceptance that has expired, or that is
+[suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the
+report keeps its reason. The preview shows every reason once:
 
 ```text
 bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
@@ -172,11 +186,26 @@ bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
 
 `--include-reasons` in a nightly job also covers the reasons you write later.
 
-**FleetRune Cloud does not take these reports yet**, with either flag. Every report of
-a scan with `--accepted` has format 1.1, also when nothing in it is accepted, and the
-service knows only 1.0. It answers `the service refused the report as invalid` for each and stores
-nothing. For the upload, scan without `--accepted` into a directory of its own. The
-findings are then open in FleetRune Cloud.
+### Known exploited vulnerabilities
+
+After a scan with [`--exploited`](known-exploited.md) the report says which findings are on
+the public list, and when the list was released. Those are public facts, so there is
+nothing to decide. The preview names the CVE numbers:
+
+```text
+  1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
+```
+
+### Reports that the service does not take yet
+
+FleetRune Cloud knows only report format 1.0. A scan with `--accepted`, `--exploited` or a
+dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
+marked, and no `--remove-` flag changes that. The service
+answers `the service refused the report as invalid` for each and stores nothing.
+
+For the upload, scan without these options into a directory of its own. The service then
+does not know what you have accepted, which findings are known to be exploited or
+what was found in Composer packages: keep your own reports for that.
 
 ## 5. Send
 

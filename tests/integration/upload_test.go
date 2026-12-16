@@ -311,3 +311,72 @@ func TestScanThenUpload(t *testing.T) {
 		t.Errorf("the program changed files: %v", d)
 	}
 }
+
+// With --remove-composer, what is sent is what a scan without
+// --include-composer and without the Composer dataset says, whatever was wrong
+// with the packages, the plugins or the datasets.
+func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
+	needScan(t)
+	sample := func(name string) string { return filepath.Join(repoRoot, "testdata", "advisories", name) }
+	wp, packages := "--advisories="+sample("sample-advisories.json"), "--advisories="+sample("sample-composer-advisories.json")
+	noVersion := func(t *testing.T, dir string) {
+		matches, _ := filepath.Glob(filepath.Join(dir, "web", "app", "plugins", "*", "akismet.php"))
+		if len(matches) != 1 {
+			t.Fatalf("plugin files: %q", matches)
+		}
+		writeFile(t, matches[0], "<?php\n/* Plugin Name: Akismet */\n")
+	}
+	for name, c := range map[string]struct {
+		change func(*testing.T, string)
+		args   []string // for both scans
+		only   bool     // only packages are checked
+		keeps  bool     // a problem with composer.lock itself is still reported
+	}{
+		"as it is":               {},
+		"no version":             {change: noVersion},
+		"old data":               {args: []string{"--max-advisory-age=1m"}},
+		"old data, no version":   {change: noVersion, args: []string{"--max-advisory-age=1m"}},
+		"only packages":          {only: true},
+		"only packages, too old": {only: true, args: []string{"--max-advisory-age=1m"}},
+		"no composer.lock":       {change: func(t *testing.T, dir string) { os.Remove(filepath.Join(dir, "composer.lock")) }, keeps: true},
+		"damaged composer.lock":  {change: func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, "composer.lock"), "{") }, keeps: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copySite(t, "bedrock")
+			if c.change != nil {
+				c.change(t, dir)
+			}
+			args := append([]string{dir, "--format=json", "--label=x"}, c.args...)
+			if !c.only {
+				args = append(args, wp, "--exploited="+sample("sample-exploited.json"))
+			}
+			without := decodeOne(t, scan(t, args...).stdout)
+			full := scan(t, append(args, "--include-composer", packages)...)
+			work := privateDir(t)
+			writeFile(t, filepath.Join(work, "r.json"), full.stdout)
+			r := runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: work}, "r.json", "--remove-composer", "--print-body")
+			if r.code != 0 {
+				t.Fatalf("exit %d: %s", r.code, r.stderr)
+			}
+			got := decodeOne(t, r.stdout)
+			same := []string{"collected_at"}
+			if c.only { // the other scan has no dataset at all, so format 1.0
+				same = append(same, "schema_version", "composer_advisories", "known_exploited", "accepted_file")
+			}
+			for _, k := range same {
+				delete(got, k)
+				delete(without, k)
+			}
+			if c.keeps {
+				// Nothing was removed: the report names no package.
+				if r.stdout != full.stdout {
+					t.Error("changed a report that names no package")
+				}
+				return
+			}
+			if g, w := mustJSON(got), mustJSON(without); g != w {
+				t.Errorf("sent:\n%s\na scan without packages:\n%s", g, w)
+			}
+		})
+	}
+}

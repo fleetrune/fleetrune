@@ -14,7 +14,7 @@ import (
 
 // sample returns a synthetic report with a label, a custom plugin, Composer
 // packages and one finding, as `fleetrune scan --format=json` writes it.
-func sample(t *testing.T, edit func(*model.Inventory)) []byte {
+func sample(t testing.TB, edit func(*model.Inventory)) []byte {
 	t.Helper()
 	s := model.Str
 	none := []model.SkippedCount{}
@@ -202,6 +202,201 @@ func TestRedactReasons(t *testing.T) {
 	}
 }
 
+// composerSample is the report of a scan with a dataset for each kind of
+// component, the list of known exploited vulnerabilities and an accepted file:
+// findings about packages first, in the middle and last, one that names a
+// package beside the plugin, and an acceptance of each kind.
+func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
+	return sample(t, func(inv *model.Inventory) {
+		s := model.Str
+		inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "made-up source",
+			Undetermined: []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib"}}}
+		inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T12:00:00Z", FetchedAt: "2026-12-15T06:00:00Z", Entries: 5}
+		inv.AcceptedFile, inv.Status = true, model.StatusPartial
+		inv.Checks[4].Status, inv.Checks[4].Reason = "partial", s("undetermined")
+		inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "example/branch-lib", Version: "dev-main", Group: model.ComposerDevelopment},
+			model.ComposerPackage{Name: "example/contact-form-7", Version: "5.3.1", Group: model.ComposerRuntime})
+		plugin := inv.Findings[0]
+		pkg := model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up", Title: "Problem in private-lib",
+			Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: s("runtime")}
+		keep := &model.Acceptance{Reason: "About private-lib: \"],[\" }", Expires: "2027-03-31"}
+		old := &model.Acceptance{Reason: "Waiting", Expires: "2026-11-30"}
+		marked := &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-12-01"}
+		a, b, c, d := pkg, pkg, pkg, pkg
+		a.Accepted, b.ExpiredAcceptance = keep, old
+		c.CVE, c.KnownExploited, c.SuspendedAcceptance = s("CVE-2026-10001"), marked, keep
+		merged, suspended := plugin, plugin
+		merged.AdvisoryID, merged.Accepted = "made-up-2", keep
+		merged.AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "example/contact-form-7", ComposerGroup: s("runtime"), InstalledVersion: "5.3.1",
+			AdvisoryID: "GHSA-made-up-2", Severity: "high", Source: "osv-packagist"}}
+		suspended.AdvisoryID, suspended.CVE, suspended.KnownExploited, suspended.SuspendedAcceptance = "made-up-3", s("CVE-2026-10001"), marked, keep
+		inv.Findings = []model.Finding{a, b, plugin, c, merged, suspended, d}
+		inv.Extend()
+		if edit != nil {
+			edit(inv)
+		}
+	})
+}
+
+// Without Composer packages, nothing in the report names one, and the rest is
+// as it was.
+func TestRedactComposerFindings(t *testing.T) {
+	in := composerSample(t, nil)
+	out, inv, err := Redact(in, Removal{Composer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"example/", "osv-packagist", "GHSA-", "dev-main", `"composer_group": "`} {
+		if bytes.Contains(out, []byte(gone)) {
+			t.Errorf("%q is still in the report", gone)
+		}
+	}
+	want := decode(t, in)
+	want.Composer, want.ComposerAdvisories = nil, nil
+	want.Findings = []model.Finding{want.Findings[2], want.Findings[4], want.Findings[5]}
+	want.Findings[1].AlsoReported = []model.OtherReport{}
+	// The only problem was a package without a comparable version.
+	want.Checks[3].Status, want.Checks[3].Reason = "skipped", model.Str("not_enabled")
+	want.Checks[4].Status, want.Checks[4].Reason = "ok", nil
+	want.Status = "complete"
+	if got := decode(t, out); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(inv, want) {
+		t.Errorf("got\n%s", out)
+	}
+	if again, _, err := Redact(out, Removal{Composer: true}); err != nil || !bytes.Equal(again, out) {
+		t.Errorf("a second time gives something else (err %v)", err)
+	}
+	// Every combination of findings to leave out gives valid JSON.
+	all := decode(t, in).Findings
+	for mask := range 1 << len(all) {
+		in := composerSample(t, func(inv *model.Inventory) {
+			inv.Findings = []model.Finding{}
+			for i, f := range all {
+				if mask>>i&1 == 1 {
+					inv.Findings = append(inv.Findings, f)
+				}
+			}
+		})
+		kept := 0
+		for _, i := range []int{2, 4, 5} {
+			kept += mask >> i & 1
+		}
+		for _, r := range []Removal{{Composer: true}, {Composer: true, Reasons: true, Label: true}} {
+			if _, inv, err := Redact(in, r); err != nil || inv.Findings == nil || len(inv.Findings) != kept {
+				t.Fatalf("findings %b: err %v", mask, err)
+			}
+		}
+	}
+}
+
+// The advisories check says what a scan without Composer packages would say.
+// What the report cannot tell apart stays a problem.
+func TestRedactComposerCheck(t *testing.T) {
+	type M = model.Inventory
+	core := model.ComponentRef{ComponentType: "core", Slug: "wordpress"}
+	check := func(inv *M, status, reason string) {
+		inv.Checks[4].Status, inv.Checks[4].Reason = status, model.Str(reason)
+		if inv.Status = "complete"; status != "stale" {
+			inv.Status = "partial"
+		}
+	}
+	for name, c := range map[string]struct {
+		edit                   func(*M)
+		status, reason, report string
+	}{
+		"stale packages": {func(inv *M) {
+			inv.ComposerAdvisories.Stale, inv.ComposerAdvisories.Undetermined = true, []model.ComponentRef{}
+			check(inv, "stale", "stale_dataset")
+		}, "ok", "", "complete"},
+		"stale plugins": {func(inv *M) {
+			inv.Advisories.Stale, inv.ComposerAdvisories.Undetermined = true, []model.ComponentRef{}
+			check(inv, "stale", "stale_dataset")
+		}, "stale", "stale_dataset", "complete"},
+		"stale plugins, unknown package": {func(inv *M) { inv.Advisories.Stale = true; check(inv, "partial", "multiple") }, "stale", "stale_dataset", "complete"},
+		"unknown core":                   {func(inv *M) { inv.Advisories.Undetermined = []model.ComponentRef{core} }, "partial", "undetermined", "partial"},
+		"unknown core, stale packages": {func(inv *M) {
+			inv.Advisories.Undetermined, inv.ComposerAdvisories.Stale = []model.ComponentRef{core}, true
+			check(inv, "partial", "multiple")
+		}, "partial", "undetermined", "partial"},
+		"stale plugins, unknown core": {func(inv *M) {
+			inv.Advisories.Undetermined, inv.Advisories.Stale = []model.ComponentRef{core}, true
+			check(inv, "partial", "multiple")
+		}, "partial", "multiple", "partial"},
+		"no themes": {func(inv *M) {
+			inv.Themes = nil
+			inv.Checks[2].Status, inv.Checks[2].Reason = "failed", model.Str("unreadable")
+		}, "partial", "undetermined", "partial"},
+		// Findings were cut off, and nobody knows which.
+		"too many findings":       {func(inv *M) { check(inv, "partial", "limit_reached") }, "partial", "limit_reached", "partial"},
+		"a reason from elsewhere": {func(inv *M) { check(inv, "partial", "malformed") }, "partial", "malformed", "partial"},
+	} {
+		_, inv, err := Redact(composerSample(t, c.edit), Removal{Composer: true})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		got := ""
+		if r := inv.Checks[4].Reason; r != nil {
+			got = *r
+		}
+		if inv.Checks[4].Status != c.status || got != c.reason || inv.Status != c.report || inv.Advisories == nil {
+			t.Errorf("%s: %s report, check %s %s; want %s, %s %s", name, inv.Status, inv.Checks[4].Status, got, c.report, c.status, c.reason)
+		}
+	}
+	// "multiple" can hide that findings were cut off. FleetRune writes no file
+	// as large as this one would be, so it is not a whole report.
+	reason := model.Str("multiple")
+	c := advisoriesWithoutComposer(&M{Advisories: &model.AdvisoryMeta{}, Plugins: []model.Plugin{}, Themes: []model.Theme{}, Findings: make([]model.Finding, policy.MaxFindings)},
+		model.Check{ID: "advisories", Status: "partial", Reason: reason})
+	if c.Status != "partial" || *c.Reason != "limit_reached" || *reason != "multiple" {
+		t.Errorf("as many findings as fit: %s %s", c.Status, *c.Reason)
+	}
+}
+
+// When only Composer packages were checked, the report without them was not
+// checked at all. An empty list of findings would say that it is clear.
+func TestRedactOnlyComposerChecked(t *testing.T) {
+	for _, reason := range []string{"no_dataset", "multiple"} {
+		in := composerSample(t, func(inv *model.Inventory) {
+			inv.Advisories = nil
+			fs := inv.Findings
+			inv.Findings = []model.Finding{fs[0], fs[1], fs[3], fs[6]}
+			inv.Checks[4].Reason = model.Str(reason)
+		})
+		out, inv, err := Redact(in, Removal{Composer: true, Reasons: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := inv.Checks[4]; inv.Findings != nil || inv.Advisories != nil || inv.ComposerAdvisories != nil || c.Status != "skipped" || *c.Reason != "no_dataset" || inv.Status != "complete" {
+			t.Errorf("%s: %s", reason, out)
+		}
+	}
+}
+
+// A site without a composer.lock has no package to leave out.
+func TestRedactNoComposerLock(t *testing.T) {
+	in := composerSample(t, func(inv *model.Inventory) {
+		inv.Composer, inv.ComposerAdvisories.Undetermined = nil, []model.ComponentRef{}
+		inv.Checks[3].Status, inv.Checks[3].Reason = "skipped", model.Str("not_found")
+		inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "ok", nil, "complete"
+		inv.Findings = inv.Findings[2:3]
+	})
+	if out, _, err := Redact(in, Removal{Composer: true}); err != nil || !bytes.Equal(in, out) {
+		t.Errorf("changed a report without packages (err %v)", err)
+	}
+}
+
+// An acceptance that is suspended keeps its reason in the report too.
+func TestRedactSuspendedReason(t *testing.T) {
+	in := composerSample(t, func(inv *model.Inventory) { inv.Findings = inv.Findings[5:6] })
+	if !HasReasons(decode(t, in)) {
+		t.Fatal("the reason is not seen")
+	}
+	out, inv, err := Redact(in, Removal{Reasons: true})
+	if err != nil || bytes.Contains(out, []byte("private-lib:")) || inv.Findings[0].SuspendedAcceptance.Reason != ReasonRemoved || inv.Findings[0].KnownExploited == nil {
+		t.Errorf("err %v\n%s", err, out)
+	}
+}
+
 // A format that the decoder learns is not sent before the preview describes it.
 func TestRedactUnknownFormat(t *testing.T) {
 	defer func(k []string) { knownSchemas = k }(knownSchemas)
@@ -227,9 +422,13 @@ func TestRedactChecksItsOwnResult(t *testing.T) {
 
 func FuzzRedact(f *testing.F) {
 	f.Add([]byte(`{"label":"x"}`), true, true, true)
+	f.Add(composerSample(f, nil), true, true, true)
 	f.Fuzz(func(t *testing.T, in []byte, label, composer, reasons bool) {
 		out, inv, err := Redact(in, Removal{Label: label, Composer: composer, Reasons: reasons})
 		if err != nil {
+			if errors.Is(err, errRedact) {
+				t.Fatal("a valid report that cannot be redacted")
+			}
 			return
 		}
 		got := decode(t, out)
@@ -237,7 +436,10 @@ func FuzzRedact(f *testing.F) {
 			t.Fatal("redaction incomplete")
 		}
 		for _, f := range got.Findings {
-			for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance} {
+			if composer && (f.ComponentType == model.ComponentComposer || len(f.AlsoReported) > 0) {
+				t.Fatal("a package is left")
+			}
+			for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance} {
 				if reasons && a != nil && a.Reason != ReasonRemoved {
 					t.Fatal("a reason is left")
 				}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -143,10 +144,11 @@ func describe(b *strings.Builder, it *item) {
 		line("%s", plural(len(inv.Composer), "Composer package"))
 	case it.hadList:
 		line("Composer packages: removed; the report does not claim to have checked them")
+		describePackages(line, it, "removed; the service will not know of them", "removed")
 	default:
 		line("Composer packages: none")
 	}
-	if inv.Advisories == nil {
+	if inv.Findings == nil {
 		line("not checked for vulnerabilities")
 	} else {
 		accepted, reasons := acceptances(inv)
@@ -154,7 +156,23 @@ func describe(b *strings.Builder, it *item) {
 		if accepted > 0 {
 			more = fmt.Sprintf(", %s of them accepted", report.FormatInt(accepted))
 		}
-		line("%s from the advisory source %s%s", plural(len(inv.Findings), "finding"), report.Sanitize(inv.Advisories.Source), more)
+		from := ""
+		switch wp, packages := inv.Advisories, inv.ComposerAdvisories; {
+		case wp == nil:
+			from = "source " + report.Sanitize(packages.Source)
+		case packages == nil:
+			from = "source " + report.Sanitize(wp.Source)
+		default:
+			from = "sources " + report.Sanitize(wp.Source) + " and " + report.Sanitize(packages.Source)
+		}
+		line("%s from the advisory %s%s", plural(len(inv.Findings), "finding"), from, more)
+		if inv.Advisories == nil {
+			line("WordPress, plugins and themes were not checked for vulnerabilities")
+		}
+		if inv.Composer != nil {
+			describePackages(line, it, "included", "included")
+		}
+		describeExploited(line, inv)
 		switch it.reasons {
 		case reasonsRemoved:
 			line("reasons of accepted findings: removed; the report says %q instead", upload.ReasonRemoved)
@@ -170,8 +188,8 @@ func describe(b *strings.Builder, it *item) {
 			}
 		}
 	}
-	if inv.Extended() {
-		line("report format %s, because it was scanned with --accepted; the service may refuse it, and then stores nothing", inv.SchemaVersion)
+	if it.because != "" {
+		line("report format %s, because %s; the service may refuse it, and then stores nothing", inv.SchemaVersion, it.because)
 	}
 	line("%s bytes", report.FormatInt(it.size))
 	if it.note != "" {
@@ -179,35 +197,74 @@ func describe(b *strings.Builder, it *item) {
 	}
 }
 
+// describePackages says what happens to the findings that name Composer
+// packages.
+func describePackages(line func(string, ...any), it *item, about, names string) {
+	if it.aboutPackages > 0 {
+		line("%s about Composer packages: %s", plural(it.aboutPackages, "finding"), about)
+	}
+	if it.namePackages > 0 {
+		line("names of Composer packages in %s about plugins and themes: %s", plural(it.namePackages, "finding"), names)
+	}
+}
+
+// describeExploited says which findings are marked as known to be exploited.
+func describeExploited(line func(string, ...any), inv *model.Inventory) {
+	m := inv.KnownExploited
+	if m == nil {
+		return
+	}
+	list := fmt.Sprintf("the public list %s of %s", report.Sanitize(m.Source), report.FormatDate(m.ReleasedAt))
+	n := 0
+	var cves []string
+	for _, f := range inv.Findings {
+		if f.KnownExploited != nil {
+			n++
+			if !slices.Contains(cves, f.KnownExploited.CVE) {
+				cves = append(cves, f.KnownExploited.CVE)
+			}
+		}
+	}
+	if n == 0 {
+		line("no finding is on %s of known exploited vulnerabilities", list)
+		return
+	}
+	const show = 10
+	if more := len(cves) - show; more > 0 {
+		cves = append(cves[:show], fmt.Sprintf("and %d more", more))
+	}
+	line("%s marked as known to be exploited, by %s: %s", plural(n, "finding"), list, strings.Join(cves, ", "))
+}
+
 // acceptances counts the accepted findings and lists every reason in the
 // report once, in the order of the findings.
 func acceptances(inv *model.Inventory) (accepted int, reasons []string) {
+	const until, expired, suspended = "accepted until %s", "acceptance expired %s", "acceptance until %s suspended: known to be exploited"
 	type key struct {
 		model.Acceptance
-		expired bool
+		state string
 	}
 	count := map[key]int{}
 	var order []key
 	for _, f := range inv.Findings {
-		for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance} {
-			if a == nil {
-				continue
-			}
-			k := key{*a, a == f.ExpiredAcceptance}
-			if count[k]++; count[k] == 1 {
-				order = append(order, k)
-			}
-			if !k.expired {
-				accepted++
-			}
+		var k key
+		switch {
+		case f.Accepted != nil:
+			k = key{*f.Accepted, until}
+			accepted++
+		case f.ExpiredAcceptance != nil:
+			k = key{*f.ExpiredAcceptance, expired}
+		case f.SuspendedAcceptance != nil:
+			k = key{*f.SuspendedAcceptance, suspended}
+		default:
+			continue
+		}
+		if count[k]++; count[k] == 1 {
+			order = append(order, k)
 		}
 	}
 	for _, k := range order {
-		state := "accepted until"
-		if k.expired {
-			state = "acceptance expired"
-		}
-		reasons = append(reasons, fmt.Sprintf("%s (%s, %s %s)", report.Sanitize(k.Reason), plural(count[k], "finding"), state, k.Expires))
+		reasons = append(reasons, fmt.Sprintf("%s (%s, %s)", report.Sanitize(k.Reason), plural(count[k], "finding"), fmt.Sprintf(k.state, k.Expires)))
 	}
 	return accepted, reasons
 }
