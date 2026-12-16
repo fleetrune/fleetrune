@@ -2,8 +2,8 @@
 # strace-test.sh: syscall-level proof of S-01, S-02 and S-04
 # (docs/security/threat-model.md) and A-06 and A-07 (tests/README.md) on
 # Linux. It builds the scanner, scans copies of the fixtures in every output
-# format with and without --advisories and --include-composer, and once with
-# --accepted, traces every
+# format with and without --advisories and --include-composer, once with
+# --accepted and once with a Composer dataset and --exploited, traces every
 # syscall of every thread with strace, and fails (exit 1) on:
 #   - any socket, connect, bind, listen, accept, sendto, sendmsg, recvfrom,
 #     recvmsg or socketpair call;
@@ -70,6 +70,8 @@ for s in standard bedrock hostile subdir; do
 	cp -a "$SRC/testdata/sites/$s" "$WORK/sites/$s"
 done
 cp "$SRC/testdata/advisories/sample-advisories.json" "$WORK/advisories.json"
+cp "$SRC/testdata/advisories/sample-composer-advisories.json" "$WORK/composer-advisories.json"
+cp "$SRC/testdata/advisories/sample-exploited.json" "$WORK/exploited.json"
 cat >"$WORK/accepted.json" <<'ACC'
 {"format": "fleetrune-accepted", "version": "1.0", "accepted": [
  {"advisory_id": "00000000-0000-4000-8000-000000000010", "component_type": "plugin",
@@ -108,6 +110,8 @@ for fmt in text json markdown; do
 done
 run "subdir-json" subdir --format=json --core-dir=wp --content-dir=content
 run "standard-json-accepted" standard --format=json --advisories="$WORK/advisories.json" --accepted="$WORK/accepted.json"
+run "bedrock-json-exploited" bedrock --format=json --include-composer --advisories="$WORK/advisories.json" \
+	--advisories="$WORK/composer-advisories.json" --exploited="$WORK/exploited.json"
 run "standard-json-composer-missing" standard --format=json --include-composer
 
 # scan-all: three sites from a sites file plus one argument, with the
@@ -116,13 +120,14 @@ run "standard-json-composer-missing" standard --format=json --include-composer
 printf 'standard\t%s\nhostile %s\n# comment\n' "$WORK/sites/standard" "$WORK/sites/hostile" >"$WORK/sites.txt"
 strace -ff -qq -yy -s 256 -o "$WORK/traces/scan-all" -- \
 	"$WORK/fleetrune" scan-all --out="$WORK/inventories" --sites-file="$WORK/sites.txt" \
-	--advisories="$WORK/advisories.json" --accepted="$WORK/accepted.json" --include-composer "$WORK/sites/bedrock" \
+	--advisories="$WORK/advisories.json" --advisories="$WORK/composer-advisories.json" --exploited="$WORK/exploited.json" \
+	--accepted="$WORK/accepted.json" --include-composer "$WORK/sites/bedrock" \
 	>"$WORK/out/scan-all.stdout" 2>"$WORK/out/scan-all.stderr" </dev/null || true
 : >"$WORK/out/scan-all.plan"
 for s in standard hostile bedrock; do
 	"$WORK/fleetrune" scan "$WORK/sites/$s" --include-composer --dry-run >>"$WORK/out/scan-all.plan" 2>/dev/null || true
 done
-echo "scan-all * --advisories --accepted --sites-file" >>"$WORK/runs.txt"
+echo "scan-all * --advisories composer-advisories.json --exploited --accepted --sites-file" >>"$WORK/runs.txt"
 for s in standard hostile bedrock; do
 	if [ ! -s "$WORK/inventories/$s.json" ]; then
 		echo "FAIL: scan-all wrote no $s.json" >&2
@@ -260,6 +265,10 @@ for name, site, args in runs:
                 if not allowed_in_root(rel, pats):
                     fail.append(f"{name}: opened {rel} which is not in the scan plan")
             elif target == os.path.join(work, "advisories.json") and "--advisories" in args:
+                pass
+            elif target == os.path.join(work, "composer-advisories.json") and "composer-advisories.json" in args:
+                pass
+            elif target == os.path.join(work, "exploited.json") and "--exploited" in args:
                 pass
             elif target == os.path.join(work, "accepted.json") and "--accepted" in args:
                 pass

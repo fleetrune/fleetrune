@@ -260,7 +260,8 @@ The test suite uses made-up records in the OSV format and never downloads the ex
 - 6 records are `incomplete`. 1,053 list no fixed version.
 - A separate program in Python read the original records and compared 138,482 combinations of a
   package and a version with the result of `fleetrune scan`. One was different: a version with
-  build metadata (`+build`). That is fixed.
+  build metadata (`+build`). That is fixed and has a test; the whole comparison was not
+  repeated after the fix.
 - For five widely used packages (Guzzle, PHPMailer, Twig, Dompdf and Symfony HttpFoundation),
   the versions just below and at real fixes were checked by hand against the records.
 

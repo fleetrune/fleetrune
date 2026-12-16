@@ -283,7 +283,7 @@ docker run --rm --cap-add=SYS_PTRACE --security-opt seccomp=unconfined -v "$PWD"
 Its last lines on this run:
 
 ```text
-OK: 21 traced scans, no network, exec, out-of-plan open, or write outside the scan-all --out directory.
+OK: 23 traced scans, no network, exec, out-of-plan open, or write outside the scan-all --out directory.
 atime of hello.php after a scan (was 2001-01-01): 2001-01-01 00:00:00.000000000 +0000
 ```
 

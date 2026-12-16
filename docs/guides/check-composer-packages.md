@@ -93,8 +93,8 @@ update to. Remove it, and treat what it could reach (files, database, keys) as e
 `woocommerce/woocommerce` or `wpackagist-plugin/NAME`, can be in both datasets. When both
 report the same CVE number, you see one finding under the plugin. It names the package
 and says to update it with Composer. Reports without a CVE number in common stay two
-findings, because nothing proves that they are the same, and each names the other
-component. [The exact rule](../reference/matching.md#composer-packages).
+findings, because nothing proves that they are the same; the one about the package names the
+plugin. [The exact rule](../reference/matching.md#composer-packages).
 
 ## What is not checked
 
