@@ -6,7 +6,7 @@ import (
 
 // UpdateTarget says that updating Component to Version clears every matched
 // finding that lists a fix: Version is the highest of their fixed versions
-// (PHP ordering) and lies outside the affected ranges of all of them. Only
+// (in the component type's order) and lies outside the affected ranges of all of them. Only
 // confirmed targets are reported; informational notices are left out.
 type UpdateTarget struct {
 	Component model.ComponentRef
@@ -44,7 +44,7 @@ func (m *matcher) keepForUpdate(ref model.ComponentRef, fixed string, ranges []m
 		u = &fixedRanges{ref: ref, max: fixed}
 		m.updates[k] = u
 	}
-	u.max = HigherVersion(u.max, fixed)
+	u.max = HigherVersion(ref.ComponentType, u.max, fixed)
 	u.ranges = append(u.ranges, ranges)
 }
 
@@ -54,7 +54,7 @@ func (m *matcher) confirmedUpdates() []UpdateTarget {
 next:
 	for _, u := range m.updates {
 		for _, rs := range u.ranges {
-			if affected, ok := inRanges(u.max, rs); affected || !ok {
+			if affected, ok := inRanges(u.ref.ComponentType, u.max, rs); affected || !ok {
 				continue next
 			}
 		}
@@ -63,10 +63,10 @@ next:
 	return out
 }
 
-// HigherVersion returns the higher of two versions by PHP ordering, a when
-// they are equal or cannot be compared.
-func HigherVersion(a, b string) string {
-	if c, ok := CompareVersions(b, a); ok && c > 0 {
+// HigherVersion returns the higher of two versions of a component of type
+// typ, a when they are equal or cannot be compared.
+func HigherVersion(typ, a, b string) string {
+	if c, ok := compareFor(typ)(b, a); ok && c > 0 {
 		return b
 	}
 	return a

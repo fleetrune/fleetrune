@@ -67,7 +67,7 @@ func TestSchemaMatchesCode(t *testing.T) {
 	if s.Properties["format"].Const != Format || s.Properties["version"].Const != Version {
 		t.Error("format or version differ")
 	}
-	if !slices.Equal(p["component_type"].Enum, []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme}) {
+	if !slices.Equal(p["component_type"].Enum, []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer}) {
 		t.Errorf("component types %v", p["component_type"].Enum)
 	}
 	for name, v := range map[string][2]int{

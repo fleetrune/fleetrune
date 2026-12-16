@@ -21,8 +21,9 @@ Links to GitHub and Wordfence lead to sites with their own policies.
 ## The programs
 
 The scanner, `fleetrune`, has no network code and sends nothing to anyone. The
-fetcher, `fleetrune-advisories`, connects only to Wordfence and sends your API
-key and nothing about your sites. The project receives no data from either.
+fetcher, `fleetrune-advisories`, connects to the sources you ask it for: Wordfence, which
+gets your API key, and the public files of OSV and CISA. It sends nothing about your
+sites. The project receives no data from either.
 
 A third program, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
 service that is not publicly available yet. It shows what it would send and sends

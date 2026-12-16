@@ -23,9 +23,10 @@ root, with their group (`runtime` for `packages`, `development` for
 fleetrune scan testdata/sites/bedrock --include-composer --format=markdown
 ```
 
-- Composer packages are listed, not checked for vulnerabilities, in 0.1
-  (planned via OSV; see [roadmap](../contributing/roadmap.md)). WordPress plugins installed
-  through `wpackagist-plugin/*` are still checked, as plugins in `web/app`.
+- The packages are listed, not checked, until you add a dataset for them:
+  [check Composer packages](check-composer-packages.md). WordPress plugins installed
+  through `wpackagist-plugin/*` are checked as plugins in `web/app`, with the Wordfence
+  data.
 - Only `name` and `version` are read from each package; URLs, `dist`,
   `source`, `notification-url`, scripts and descriptions are never output.
   `composer.json`, `auth.json` and `vendor/` are never opened.

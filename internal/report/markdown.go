@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -54,7 +55,7 @@ func (r *mdReport) header() {
 		r.p("- **Composer packages:** %s\n", r.countText(len(inv.Composer), false, model.CheckComposer, ""))
 	}
 	switch {
-	case inv.Advisories == nil:
+	case inv.Findings == nil:
 		r.p("- **Possible known vulnerabilities:** not checked (no advisory dataset)\n")
 	case len(inv.Findings) == 0:
 		r.p("- **Possible known vulnerabilities:** none matched\n")
@@ -72,6 +73,10 @@ func (r *mdReport) header() {
 			s += ", plus " + plural(len(info), "informational notice", "informational notices")
 		}
 		r.p("- **Possible known vulnerabilities:** %s\n", s)
+		if inv.KnownExploited != nil {
+			n := len(WithExploited(open))
+			r.p("- **Known to be exploited:** %s\n", pick(n > 0, FormatInt(n)+" of them; deal with "+pick(n == 1, "it", "them")+" first", "none of them is on the list that was used"))
+		}
 		if len(accepted) > 0 {
 			r.p("- **Accepted vulnerabilities:** %s (%s)\n", FormatInt(len(accepted)), CountFindings(accepted).FullBreakdown())
 		}
@@ -84,7 +89,7 @@ func (r *mdReport) header() {
 	r.p("- **Scan status:** partial\n\n")
 	r.p("> **Partial scan.** %s incomplete, so the results below may be missing items.\n>\n", tf.Capitalize(plural(len(inc), "check is", "checks are")))
 	for _, c := range inc {
-		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(ReasonText(deref(c.Reason))))
+		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckText(c)))
 		if sk := SkippedText(c); sk != "" {
 			r.p(">   %s\n", md(sk))
 		}
@@ -122,9 +127,12 @@ func (r *mdReport) countText(n int, missing bool, check, extra string) string {
 func (r *mdReport) vulnerabilities() {
 	inv := r.inv
 	r.p("### Possible known vulnerabilities\n\n")
-	if inv.Advisories == nil {
+	if inv.Findings == nil {
 		r.p("%s\n\n", md(textNoDataset))
 		return
+	}
+	if inv.Advisories == nil {
+		r.p("> **Not checked:** %s\n\n", md(textComposerOnly))
 	}
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
@@ -135,6 +143,13 @@ func (r *mdReport) vulnerabilities() {
 	if len(all) > 0 {
 		r.p("%s.\n\n", md(Headline(all)))
 	}
+	if inv.KnownExploited != nil && len(all) > 0 {
+		s, attention := exploitedText(fs, accepted)
+		r.p("%s\n\n", pick(attention, "> **Known to be exploited:** "+md(s), md(s)))
+	}
+	if n := len(WithSuspended(fs)); n > 0 {
+		r.p("%s.\n\n", md(suspendedText(n)))
+	}
 	if n := len(WithExpired(fs)); n > 0 {
 		r.p("%s.\n\n", md(expiredText(n)))
 	}
@@ -143,16 +158,18 @@ func (r *mdReport) vulnerabilities() {
 			r.updateTable(componentUpdates(fs, r.updates))
 		}
 		t := tf.MarkdownTable{
-			Headers:   []string{"Severity", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Title"},
-			OmitEmpty: []bool{false, false, false, false, false, true, true, false},
+			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
+			OmitEmpty: []bool{false, true, false, false, false, false, true, true, true, false},
 		}
 		for _, f := range fs {
 			expired := ""
 			if a := f.ExpiredAcceptance; a != nil {
 				expired = "expired " + md(a.Expires)
+			} else if f.SuspendedAcceptance != nil {
+				expired = "does not cover it"
 			}
-			t.Add(tf.Capitalize(severityLabel(f.Severity)), md(ComponentLabel(f.ComponentType, f.Slug)), md(f.InstalledVersion),
-				mdFixed(f), mdAdvisory(f), mdConfidence(f), expired, md(f.Title))
+			t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(FindingLabel(f)), md(f.InstalledVersion),
+				mdFixed(f), mdAdvisory(f), mdConfidence(f), expired, md(strings.Join(RelatedText(f), " ")), md(f.Title))
 		}
 		t.Render(&r.b)
 		r.p("\n")
@@ -160,29 +177,53 @@ func (r *mdReport) vulnerabilities() {
 			r.p("%s\n\n", md(textLowConfidence))
 		}
 		if len(info) > 0 {
-			r.p("%s\n\n", md(textInformational))
+			r.p("%s\n\n", md(informationalText(inv)))
+		}
+		if slices.ContainsFunc(fs, IsDevelopment) {
+			r.p("%s\n\n", md(strings.Replace(textDevelopment, "(composer, development)", `marked "development"`, 1)))
 		}
 	}
-	a := inv.Advisories
-	if len(a.Undetermined) > 0 {
+	for _, a := range Datasets(inv) {
+		if len(a.Undetermined) == 0 {
+			continue
+		}
 		names := make([]string, len(a.Undetermined))
 		for i, u := range displayUndetermined(a.Undetermined) {
 			names[i] = md(ComponentLabel(u.ComponentType, u.Slug))
 		}
-		if len(names) == 1 {
-			r.p("**Could not be checked:** %s. Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.\n\n", names[0])
-		} else {
-			r.p("**Could not be checked (%s):** %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.\n\n",
-				FormatInt(len(names)), strings.Join(names, ", "))
+		head := "Could not be checked"
+		if len(names) > 1 {
+			head += " (" + FormatInt(len(names)) + ")"
 		}
+		r.p("**%s:** %s. %s\n\n", head, strings.Join(names, ", "), undeterminedText(a.Composer, len(names)))
 	}
-	r.p("%s\n\n", md(datasetLine(inv)))
-	if IsStale(inv) {
-		r.p("> **Warning:** %s\n\n", md(StaleText(inv)))
+	for _, d := range Datasets(inv) {
+		r.p("%s\n\n", md(datasetLine(inv, d)))
+	}
+	if inv.KnownExploited != nil {
+		r.p("%s\n\n", md(exploitedLine(inv)))
+	}
+	for _, d := range StaleDatasets(inv) {
+		r.p("> **Warning:** %s\n\n", md(StaleText(inv, d)))
+	}
+	if s := ExploitedStaleText(inv); s != "" {
+		r.p("> **Warning:** %s\n\n", md(s))
 	}
 }
 
+// mdExploited is the cell of a finding on the list of known exploited
+// vulnerabilities.
+func mdExploited(f model.Finding) string {
+	if f.KnownExploited == nil {
+		return ""
+	}
+	return "**yes**, " + md(exploitedSince(f))
+}
+
 func mdFixed(f model.Finding) string {
+	if f.Malicious {
+		return MaliciousAdvice
+	}
 	if s := FixedVersionText(f); s != "" {
 		return md(s)
 	}
@@ -213,12 +254,12 @@ func (r *mdReport) accepted() {
 	}
 	r.p("### Accepted vulnerabilities\n\n%s\n\n", md(mdAccepted))
 	t := tf.MarkdownTable{
-		Headers:   []string{"Severity", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Title"},
-		OmitEmpty: []bool{false, false, false, false, false, true, false, false, false},
+		Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Related", "Title"},
+		OmitEmpty: []bool{false, true, false, false, false, false, true, false, false, true, false},
 	}
 	for _, f := range fs {
-		t.Add(tf.Capitalize(severityLabel(f.Severity)), md(ComponentLabel(f.ComponentType, f.Slug)), md(f.InstalledVersion),
-			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(f.Accepted.Reason), md(f.Title))
+		t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(FindingLabel(f)), md(f.InstalledVersion),
+			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(f.Accepted.Reason), md(strings.Join(RelatedText(f), " ")), md(f.Title))
 	}
 	t.Render(&r.b)
 	r.p("\n")
@@ -230,13 +271,19 @@ func (r *mdReport) accepted() {
 // updateTable writes the action table: what to update, to which version.
 func (r *mdReport) updateTable(us []componentUpdate) {
 	dups := duplicateSlugs(r.inv.Plugins)
-	t := tf.MarkdownTable{Headers: []string{"Component", "Installed", "Critical", "High", "Medium", "Low", "No fix", "Update to"}}
+	t := tf.MarkdownTable{
+		Headers:   []string{"Component", "Installed", "Known to be exploited", "Critical", "High", "Medium", "Low", "No fix", "Update to"},
+		OmitEmpty: []bool{false, false, true, false, false, false, false, false, false},
+	}
 	for _, u := range us {
 		name := ComponentLabel(u.typ, u.slug)
 		if u.entry != nil && dups[u.slug] {
 			name += " (" + *u.entry + ")"
 		}
-		t.Add(md(name), md(u.installed), FormatInt(u.counts.Critical), FormatInt(u.counts.High),
+		if u.group == model.ComposerDevelopment {
+			name += " (development)"
+		}
+		t.Add(md(name), md(u.installed), pick(u.exploited > 0, FormatInt(u.exploited), ""), FormatInt(u.counts.Critical), FormatInt(u.counts.High),
 			FormatInt(u.counts.Medium), FormatInt(u.counts.Low), FormatInt(u.unfixed), md(u.to()))
 	}
 	t.Render(&r.b)
@@ -343,13 +390,17 @@ func (r *mdReport) composer() {
 	}
 	r.p("### Composer packages\n\n")
 	rt, dev := composerCounts(inv.Composer)
-	r.p("%s runtime, %s development. Composer packages are listed but not checked for vulnerabilities.\n\n", FormatInt(rt), FormatInt(dev))
+	checked := "Composer packages are listed but not checked for vulnerabilities."
+	if inv.ComposerAdvisories != nil {
+		checked = "Checked by name and locked version."
+	}
+	r.p("%s runtime, %s development. %s\n\n", FormatInt(rt), FormatInt(dev), checked)
 	if len(inv.Composer) == 0 || len(inv.Composer) > maxListedComposer {
 		return
 	}
-	t := tf.MarkdownTable{Headers: []string{"Package", "Version", "Group"}}
+	t := tf.MarkdownTable{Headers: []string{"Package", "Version", "Group", "Notes"}, OmitEmpty: []bool{false, false, false, true}}
 	for _, p := range displayComposer(inv.Composer) {
-		t.Add(md(p.Name), md(p.Version), p.Group)
+		t.Add(md(p.Name), md(p.Version), p.Group, md(packageNote(inv, p, PackageFindings(inv.Findings, p))))
 	}
 	t.Render(&r.b)
 	r.p("\n")
@@ -357,11 +408,13 @@ func (r *mdReport) composer() {
 
 func (r *mdReport) footer() {
 	r.p("### About this report\n\n")
-	for _, l := range textLimits {
+	for _, l := range limitsText(r.inv) {
 		r.p("- %s\n", md(l))
 	}
 	r.p("\n")
-	if a := r.inv.Advisories; a != nil && a.Attribution != "" {
-		r.p("Attribution required by the advisory data source: %s\n", md(a.Attribution))
+	for i, a := range Datasets(r.inv) {
+		if a.Attribution != "" {
+			r.p("%sAttribution required by the %s source: %s\n", pick(i > 0, "\n", ""), a.Name(), md(a.Attribution))
+		}
 	}
 }

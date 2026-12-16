@@ -1,7 +1,8 @@
 [1mFLEET SUMMARY[0m
   6 sites: 4 with possible known vulnerabilities, 1 partial, 1 not checked for vulnerabilities. 9
   findings in all, 1 without a fix. Not counted as vulnerabilities: 1 informational notice (no
-  severity rating) on Bäckerei Müller.
+  severity rating) on Bäckerei Müller. Composer packages listed but not checked for vulnerabilities:
+  events.
 
   [1mSITE[0m           [1mWP[0m     [1mPLUGINS[0m  [1mTHEMES[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mSTATUS[0m    [1mSCANNED[0m           [1mDATA[0m
   acme-shop      6.7.1        4       1     [1;31m1[0m     [31m1[0m    [2m0[0m    [36m1[0m  complete  2026-12-15 (3h)   23h

@@ -1,0 +1,148 @@
+---
+title: "Check Composer packages"
+description: "Check the packages in composer.lock of a Bedrock site for known vulnerabilities, with a second dataset that needs no key."
+weight: 15
+---
+
+# Check Composer packages
+
+A Bedrock site, or any site with a `composer.lock`, also runs PHP packages:
+`guzzlehttp/guzzle`, `twig/twig`, `phpmailer/phpmailer`. The Wordfence data does not
+cover them. A second dataset does, and needs no key.
+
+Needs FleetRune 0.2 or newer.
+
+## Fetch the data
+
+Without a Wordfence key you can fetch only the Composer data:
+
+<!-- docs-check: skip (needs network) -->
+```sh
+mkdir -p -m 700 ~/fleetrune/data
+fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
+```
+
+With the key in the environment, `all` fetches every source in one step:
+
+<!-- docs-check: skip (needs a real Wordfence API key and network) -->
+```sh
+read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
+unset WORDFENCE_API_KEY
+```
+
+That writes `wordfence.json`, `osv-packagist.json` and `cisa-kev.json`, the list of
+[known exploited vulnerabilities](known-exploited.md). When one source fails, its old
+file stays as it was, the others are still written, and the exit code says that
+something went wrong. A dataset that stays old is reported as stale by every scan.
+
+The key is sent to Wordfence only. The other sources get a plain request for a public
+file.
+
+## Scan
+
+`--include-composer` reads `composer.lock`, and `--advisories` is given once per
+dataset, in any order. Here with the fixtures of the repository:
+
+<!-- docs-check: exit 1 (a package is locked to a branch) -->
+```console
+$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --advisories=testdata/advisories/sample-composer-advisories.json
+[...]
+VULNERABILITIES
+  3 possible known vulnerabilities in 3 components: 1 high, 2 medium.
+
+  COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
+  vlucas/phpdotenv (composer)                     v5.6.1        0     1    0    0       0  5.6.2
+  WordPress core                                  6.6.2         0     0    1    0       0  6.7.2
+  squizlabs/php_codesniffer (composer,            3.11.2        0     0    1    0       0  3.11.3
+  development)
+[...]
+  Could not be checked: composer acme/private-toolkit. It is locked to a branch such as dev-main, or
+  its advisory could not be read completely, so it was not found safe; check it by hand.
+[...]
+```
+
+Each dataset says what it covers, so FleetRune knows which is which. Two datasets for
+the same kind of component, or a Composer dataset without `--include-composer`, stop
+the scan with exit code 2.
+
+The findings work like all others: `--fail-on`, the
+[accepted file](accept-findings.md) (with `"component_type": "composer"` and the package
+name as `slug`), every output format, and the [fleet views](../reference/cli/fleet.md).
+
+Update a package with Composer (`composer update vlucas/phpdotenv`), deploy, and scan
+again.
+
+## What the report means
+
+**Development packages.** Packages from `require-dev` are checked too and marked
+`development`. They count for `--fail-on` like the others: they are on the server
+unless the deploy runs `composer install --no-dev`, and FleetRune cannot see how you
+deploy. If you know that they never reach the server, [accept](accept-findings.md) the
+finding with that reason.
+
+**"Could not be checked".** A package locked to a branch, such as `dev-main`, has no
+version number to compare. When it has advisories, it is listed here, never as safe, and
+the scan is partial (exit code 1). Compare the commit in `composer.lock` with the
+advisory by hand, or lock a release.
+
+**"Malicious package: remove it".** The package itself is malware. There is no version to
+update to. Remove it, and treat what it could reach (files, database, keys) as exposed.
+
+**One vulnerability, one finding.** A plugin installed through Composer, such as
+`woocommerce/woocommerce` or `wpackagist-plugin/NAME`, can be in both datasets. When both
+report the same CVE number, you see one finding under the plugin. It names the package
+and says to update it with Composer. Reports without a CVE number in common stay two
+findings, because nothing proves that they are the same; the one about the package names the
+plugin. [The exact rule](../reference/matching.md#composer-packages).
+
+## What is not checked
+
+- **WordPress core as a package.** `roots/wordpress` and similar packages have no
+  advisories under their own name. Core is checked by its installed version, with the
+  Wordfence data. With the Composer dataset alone it is not checked, and the report says
+  so.
+- **Plugins that the data does not know as packages.** `wpackagist-plugin/*` has no
+  entries in the data. Those plugins are checked as plugins, with the Wordfence data.
+- **Code inside plugins.** Many plugins carry their own `vendor/` folder. FleetRune does
+  not read it.
+- **Packages installed differently from the lock file.** `composer.lock` says what
+  should be installed. `vendor/` is not read.
+
+A scan with `--include-composer` but without the Composer dataset lists the packages and
+says that they were not checked. The fleet views name such sites, and
+`fleet findings --fail-on` exits 1 for them instead of passing.
+
+## Where the data comes from
+
+The [GitHub Advisory Database](https://github.com/advisories) (licence CC BY 4.0) and the
+OpenSSF list of
+[malicious packages](https://github.com/ossf/malicious-packages) (Apache 2.0), both as
+exported by [OSV](https://osv.dev). The licence asks for credit. FleetRune puts it into
+every report, like the Wordfence notice: keep it in copies you pass on.
+
+The download is about 12 MB, the dataset about 4 MB. Records from other databases in the
+export, such as Drupal's, are left out, as are withdrawn ones.
+[How the data is converted](../reference/advisory-dataset.md#how-the-osv-export-is-converted).
+
+## Without a network
+
+Download <https://storage.googleapis.com/osv-vulnerabilities/Packagist/all.zip> on
+another machine, carry it over, and convert it. Do not unpack it. Here with a small
+archive made from the test data:
+
+```console
+$ python3 -m zipfile -c "$HOME/all.zip" testdata/advisories/osv-sample/*.json
+$ fleetrune-advisories convert --source=osv-packagist --in="$HOME/all.zip" --out="$HOME/osv-packagist.json"
+Wrote osv-packagist.json: 8 records from 9 advisories; 1 withdrawn left out
+[...]
+```
+
+The fetch time is the modification time of the file, so keep it when you copy
+(`cp -p`, `rsync -t`).
+
+## Next
+
+- [Know which findings are exploited](known-exploited.md).
+- [Accept findings you cannot fix](accept-findings.md).
+- [Bedrock and symlinked deploys](bedrock-and-symlinks.md): what to scan.

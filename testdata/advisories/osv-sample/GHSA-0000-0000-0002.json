@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.9.0",
+  "id": "GHSA-0000-0000-0002",
+  "summary": "PHP_CodeSniffer: command injection through a file name",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [
+    "CVE-2026-91002"
+  ],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "severity": "MODERATE"
+  },
+  "severity": [],
+  "affected": [
+    {
+      "package": {
+        "name": "squizlabs/php_codesniffer",
+        "ecosystem": "Packagist"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "3.0.0"
+            },
+            {
+              "fixed": "3.11.3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "package": {
+        "name": "squizlabs/php_codesniffer",
+        "ecosystem": "Packagist"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "4.0.0-beta1"
+            },
+            {
+              "fixed": "4.0.1"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/GHSA-0000-0000-0002"
+    }
+  ]
+}

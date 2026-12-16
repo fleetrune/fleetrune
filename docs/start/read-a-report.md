@@ -163,6 +163,28 @@ the project's test data
 - **Informational notice**: the source lists it but gives it no severity.
   It is not counted as a vulnerability. Worth reading, not urgent.
 
+## Known to be exploited
+
+A finding can be marked "Known to be exploited", with a date. Attackers are known to use
+this vulnerability. Deal with it before all others, also when another finding has a higher
+severity. "Used by ransomware" means that it is also used for extortion.
+
+The mark comes from a public list that covers all kinds of software. The date is the day the
+vulnerability was added to it. A finding **without** the mark is not on the list; that does not
+mean that nobody exploits it. If the report says nothing about a list, nobody compared the
+findings with one.
+
+## Composer packages
+
+Some sites are built with Composer, a tool that installs PHP packages. The report can list
+those packages, and with the right data also their vulnerabilities.
+
+- **Development** marks a package that is meant for the developers' machines. It is a risk
+  only if it was installed on the server. Ask whether it was.
+- **Malicious package: remove it** means that the package itself is malware. Do not update
+  it. Remove it, and find out what it had access to.
+- **Not checked** next to the packages means that the scan had no data about them.
+
 ## Accepted vulnerabilities
 
 A report can have a section "Accepted vulnerabilities". Somebody has looked at
@@ -172,7 +194,8 @@ exists. Each has the reason and the last day the decision counts.
 They are still there: the code is installed, and the finding is as serious as its
 rating says. They are only left out of the number at the top ("3 possible known
 vulnerabilities [...]; 1 accepted"). After that last day the finding is counted
-with the others again, and the report says that the acceptance has expired.
+with the others again, and the report says that the acceptance has expired. The same happens
+when the vulnerability is known to be exploited, unless the decision was made knowing that.
 
 If a reason does not convince you, ask. FleetRune prints what was written and cannot
 tell whether it is true.
@@ -253,7 +276,7 @@ Before acting on a report, or forwarding it:
 1. Is the scan newer than the last round of updates?
 2. How old is the vulnerability data? More than a week: scan again.
 3. Is it partial? If so, what is missing, and does it matter?
-4. Which rows have critical or high findings? When can they be updated?
+4. Is anything known to be exploited? That comes first. Then: which rows have critical or high findings? When can they be updated?
 5. Which have no fix? Accept, replace or remove, and who decides?
 6. Which are accepted? Is each reason still true?
 

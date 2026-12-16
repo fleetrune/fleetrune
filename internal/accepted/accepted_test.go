@@ -26,7 +26,7 @@ func doc(entries ...string) string {
 
 // with changes fields of good: "reason", `"x"` sets one, "" removes it.
 func with(pairs ...string) string {
-	order := []string{"advisory_id", "component_type", "slug", "reason", "expires", "labels"}
+	order := []string{"advisory_id", "component_type", "slug", "reason", "expires", "labels", "accept_exploited"}
 	v := map[string]string{"advisory_id": `"adv-1"`, "component_type": `"plugin"`, "slug": `"forms"`, "reason": `"No fix exists"`, "expires": `"2027-06-30"`}
 	for i := 0; i < len(pairs); i += 2 {
 		v[pairs[i]] = pairs[i+1]
@@ -55,6 +55,7 @@ func TestParseAccepts(t *testing.T) {
 		"one entry":           doc(good),
 		"whitespace after":    doc(good) + "\n\n",
 		"core":                doc(with("component_type", `"core"`, "slug", `"wordpress"`)),
+		"composer":            doc(with("component_type", `"composer"`, "slug", `"acme/forms"`, "advisory_id", `"GHSA-aaaa-bbbb-cccc"`)),
 		"nested theme":        doc(with("component_type", `"theme"`, "slug", `"group/theme"`)),
 		"expired long ago":    doc(with("expires", `"2020-01-01"`)),
 		"exactly 12 months":   doc(with("expires", `"2027-12-15"`)),
@@ -110,6 +111,8 @@ func TestParseRejects(t *testing.T) {
 		{"no reason", doc(with("reason", "")), "entry 1: reason: missing required field"},
 		{"no expiry", doc(with("expires", "")), "entry 1: expires: missing required field"},
 		{"null expiry", doc(with("expires", "null")), "entry 1: expires: must not be null"},
+		{"exploited as text", doc(with("accept_exploited", `"yes"`)), "entry 1: accept_exploited: must be"},
+		{"null exploited", doc(with("accept_exploited", "null")), "entry 1: accept_exploited: must not be null"},
 		{"null labels", doc(with("labels", "null")), "entry 1: labels: must not be null; leave the field out"},
 		{"empty labels", doc(with("labels", "[]")), "labels: is empty"},
 		{"label is text", doc(with("labels", `"acme"`)), "entry 1: labels: must be an array"},
@@ -117,7 +120,9 @@ func TestParseRejects(t *testing.T) {
 		{"label with escape", doc(with("labels", `["a\u001b[31m"]`)), "labels: label 1 must be"},
 		{"empty label", doc(with("labels", `["a", ""]`)), "labels: label 2 must be"},
 		{"label twice", doc(with("labels", `["a", "a"]`)), "labels: names the same label twice"},
-		{"composer", doc(with("component_type", `"composer"`)), "component_type: must be core, plugin or theme"},
+		{"other type", doc(with("component_type", `"library"`)), "component_type: must be core, plugin, theme or composer"},
+		{"composer name", doc(with("component_type", `"composer"`)), "entry 1: slug: is not a valid slug"},
+		{"package twice", doc(with("component_type", `"composer"`, "slug", `"acme/forms"`), with("component_type", `"composer"`, "slug", `"Acme/Forms"`)), "entries 1 and 2 are for the same advisory"},
 		{"core slug", doc(with("component_type", `"core"`)), `entry 1: slug: must be "wordpress"`},
 		{"slug wildcard", doc(with("slug", `"forms*"`)), "entry 1: slug: wildcards are not supported"},
 		{"slug traversal", doc(with("slug", `"../etc"`)), "entry 1: slug: is not a valid slug"},
@@ -250,8 +255,54 @@ func TestApplyMatch(t *testing.T) {
 		if (f.Accepted != nil) != tc.want || f.ExpiredAcceptance != nil {
 			t.Errorf("%s: accepted %+v, expired %+v", name, f.Accepted, f.ExpiredAcceptance)
 		}
-		if !inv.WithAcceptance() {
+		if !inv.Extended() || !inv.AcceptedFile {
 			t.Errorf("%s: schema version %s", name, inv.SchemaVersion)
+		}
+	}
+}
+
+// TestApplyComposer: package names are case-insensitive, and a vulnerability
+// both datasets report is accepted under either name.
+func TestApplyComposer(t *testing.T) {
+	entry := func(typ, slug, id, reason, expires string) string {
+		return with("component_type", `"`+typ+`"`, "slug", `"`+slug+`"`, "advisory_id", `"`+id+`"`, "reason", `"`+reason+`"`, "expires", `"`+expires+`"`)
+	}
+	ownOld, own := entry("plugin", "forms", "adv-1", "own", "2026-01-01"), entry("plugin", "forms", "adv-1", "own", "2027-01-01")
+	pkgOld, pkg := entry("composer", "Acme/forms", "GHSA-1", "package", "2026-01-01"), entry("composer", "acme/forms", "GHSA-1", "package", "2027-01-01")
+	merged := func() model.Finding {
+		f := finding("plugin", "forms", "adv-1")
+		f.AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "acme/Forms", AdvisoryID: "GHSA-1"}}
+		return f
+	}
+	for _, tc := range []struct {
+		name, file        string
+		f                 model.Finding
+		accepted, expired string
+	}{
+		{"package", doc(pkg), finding("composer", "Acme/Forms", "GHSA-1"), "package", ""},
+		{"package, other advisory", doc(pkg), finding("composer", "acme/forms", "GHSA-2"), "", ""},
+		{"plugin with the advisory", doc(pkg), finding("plugin", "forms", "GHSA-1"), "", ""},
+		{"merged, own entry", doc(own), merged(), "own", ""},
+		{"merged, package entry", doc(pkg), merged(), "package", ""},
+		{"merged, both", doc(pkg, own), merged(), "own", ""},
+		{"merged, own expired", doc(ownOld, pkg), merged(), "package", ""},
+		{"merged, package expired", doc(own, pkgOld), merged(), "own", ""},
+		{"merged, both expired", doc(pkgOld, ownOld), merged(), "", "own"},
+	} {
+		inv := inventory("", tc.f)
+		file := mustParse(t, tc.file)
+		file.Apply(inv)
+		reason := func(a *model.Acceptance) string {
+			if a == nil {
+				return ""
+			}
+			return a.Reason
+		}
+		if a, x := reason(inv.Findings[0].Accepted), reason(inv.Findings[0].ExpiredAcceptance); a != tc.accepted || x != tc.expired {
+			t.Errorf("%s: accepted %q, expired %q", tc.name, a, x)
+		}
+		if w := file.Warnings(true); (len(w) == 0) != (tc.accepted+tc.expired != "") {
+			t.Errorf("%s: warnings %q", tc.name, w)
 		}
 	}
 }
@@ -295,7 +346,8 @@ func TestApplyChangesNothingElse(t *testing.T) {
 		t.Fatal("not accepted")
 	}
 	got.Findings[0].Accepted = nil
-	want.SchemaVersion = model.SchemaVersionAccepted
+	want.Extend()
+	want.AcceptedFile = true
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
 	}

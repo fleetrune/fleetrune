@@ -14,7 +14,13 @@ import (
 // in the same order, so a field added to the model cannot get lost there.
 func TestInventoryV10InStep(t *testing.T) {
 	v10, inv := reflect.TypeFor[inventoryV10](), reflect.TypeFor[model.Inventory]()
-	if a, b := fieldOrder(v10), fieldOrder(inv); !slices.Equal(a, b) {
+	var since10 []string
+	for i := range inv.NumField() {
+		if inv.Field(i).Tag.Get("since") == "" {
+			since10 = append(since10, jsonName(inv.Field(i)))
+		}
+	}
+	if a, b := fieldOrder(v10), since10; !slices.Equal(a, b) {
 		t.Errorf("inventoryV10 = %v\nmodel.Inventory = %v", a, b)
 	}
 	// The order of a finding, from the bytes it writes.
@@ -25,7 +31,7 @@ func TestInventoryV10InStep(t *testing.T) {
 			want = append(want, jsonName(ft.Field(i)))
 		}
 	}
-	b, err := json.Marshal(findingV10{Finding: model.Finding{Accepted: &model.Acceptance{}, ExpiredAcceptance: &model.Acceptance{}}})
+	b, err := json.Marshal(findingV10{Finding: model.Finding{OtherCVEs: []string{}, ComposerGroup: new(string), Malicious: true, InstalledAs: &model.ComponentRef{}, AlsoReported: []model.OtherReport{}, Accepted: &model.Acceptance{}, ExpiredAcceptance: &model.Acceptance{}, SuspendedAcceptance: &model.Acceptance{}, KnownExploited: &model.Exploited{}}})
 	if err != nil {
 		t.Fatal(err)
 	}

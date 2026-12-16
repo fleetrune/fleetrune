@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories is null; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file; format 1.0 alone is in inventory-v1.0.json. In 1.1 a finding has at most one of accepted and expired_acceptance: accepted.expires is on or after the day of collected_at, expired_acceptance.expires before it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages; format 1.0 alone is in inventory-v1.0.json. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), otherwise 1.0.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0.",
       "type": "string",
       "enum": [
         "1.0",
@@ -89,6 +89,7 @@
       }
     },
     "advisories": {
+      "description": "The dataset that core, plugins and themes were matched against; null when none was given.",
       "anyOf": [
         {
           "$ref": "#/$defs/advisories"
@@ -97,6 +98,32 @@
           "type": "null"
         }
       ]
+    },
+    "composer_advisories": {
+      "description": "Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/advisories"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "known_exploited": {
+      "description": "Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/exploitedList"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "accepted_file": {
+      "description": "Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched.",
+      "type": "boolean"
     },
     "findings": {
       "type": [
@@ -131,26 +158,55 @@
     }
   },
   "then": {
-    "description": "every finding has accepted and expired_acceptance",
+    "description": "the fields of format 1.1 are there",
+    "required": [
+      "composer_advisories",
+      "known_exploited",
+      "accepted_file"
+    ],
     "properties": {
       "findings": {
         "items": {
           "required": [
+            "other_cves",
+            "composer_group",
+            "malicious",
+            "installed_as",
+            "also_reported",
+            "known_exploited",
             "accepted",
-            "expired_acceptance"
+            "expired_acceptance",
+            "suspended_acceptance"
           ]
         }
       }
     }
   },
   "else": {
-    "description": "no finding has them",
+    "description": "none of them is, and no finding is about a Composer package",
     "properties": {
+      "composer_advisories": false,
+      "known_exploited": false,
+      "accepted_file": false,
       "findings": {
         "items": {
           "properties": {
+            "component_type": {
+              "enum": [
+                "core",
+                "plugin",
+                "theme"
+              ]
+            },
+            "other_cves": false,
+            "composer_group": false,
+            "malicious": false,
+            "installed_as": false,
+            "also_reported": false,
+            "known_exploited": false,
             "accepted": false,
-            "expired_acceptance": false
+            "expired_acceptance": false,
+            "suspended_acceptance": false
           }
         }
       }
@@ -343,6 +399,19 @@
         }
       }
     },
+    "composerName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$"
+    },
+    "composerVersion": {
+      "description": "The version grammar, or a branch version dev-<branch> whose branch may lack a digit and may contain '/' (dev-main, dev-feature/login).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$"
+    },
     "composerPackage": {
       "description": "One package from composer.lock.",
       "type": "object",
@@ -354,17 +423,10 @@
       ],
       "properties": {
         "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$"
+          "$ref": "#/$defs/composerName"
         },
         "version": {
-          "description": "The version grammar, or a branch version dev-<branch> whose branch may lack a digit and may contain '/' (dev-main, dev-feature/login).",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$"
+          "$ref": "#/$defs/composerVersion"
         },
         "group": {
           "type": "string",
@@ -390,7 +452,8 @@
           "enum": [
             "core",
             "plugin",
-            "theme"
+            "theme",
+            "composer"
           ]
         },
         "slug": {
@@ -490,7 +553,8 @@
           "enum": [
             "core",
             "plugin",
-            "theme"
+            "theme",
+            "composer"
           ]
         },
         "slug": {
@@ -506,7 +570,8 @@
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
         },
         "installed_version": {
-          "$ref": "#/$defs/version"
+          "description": "The version grammar; only a Composer package can have a branch version such as dev-main.",
+          "$ref": "#/$defs/composerVersion"
         },
         "advisory_id": {
           "type": "string",
@@ -527,6 +592,16 @@
           "minLength": 1,
           "maxLength": 32,
           "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+        },
+        "other_cves": {
+          "description": "Format 1.1 only. Further CVE numbers of the same vulnerability, ascending; [] when there is at most one.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+          }
         },
         "severity": {
           "type": "string",
@@ -574,6 +649,52 @@
             "low"
           ]
         },
+        "composer_group": {
+          "description": "Format 1.1 only. For a Composer package, the group it is locked in; null for anything else.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "runtime",
+            "development",
+            null
+          ]
+        },
+        "malicious": {
+          "description": "Format 1.1 only. true when the installed package is itself malware: remove it, do not update it.",
+          "type": "boolean"
+        },
+        "installed_as": {
+          "description": "Format 1.1 only. For a Composer package, the installed plugin or theme it probably provides (the folder has the package's name); entry_id is null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/componentRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "also_reported": {
+          "description": "Format 1.1 only. Reports of the same vulnerability (a common CVE number) about the Composer package that provides this plugin or theme. They are part of this finding.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/otherReport"
+          }
+        },
+        "known_exploited": {
+          "description": "Format 1.1 only. The list's entry for one of this finding's CVE numbers. null when none is on the list, when the finding has no CVE number, or when the scan was given no list: it never means \"not exploited\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/exploited"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "accepted": {
           "description": "Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does.",
           "anyOf": [
@@ -595,9 +716,166 @@
               "type": "null"
             }
           ]
+        },
+        "suspended_acceptance": {
+          "description": "Format 1.1 only. The entry for this finding when the vulnerability is known to be exploited and the entry does not say accept_exploited; otherwise null. The finding counts.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/acceptance"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
-      "$comment": "Code-only rules as for componentRef; never both accepted and expired_acceptance; which one follows from its last day and the day of collected_at."
+      "$comment": "Code-only rules as for componentRef; known_exploited.cve is one of the finding's CVE numbers; at most one of accepted, expired_acceptance and suspended_acceptance, the last only with known_exploited; the last day and the day of collected_at decide about expired_acceptance."
+    },
+    "otherReport": {
+      "description": "Another dataset's report of a finding's vulnerability.",
+      "$comment": "Code-only rule: the package is in composer, with this version and group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_type",
+        "slug",
+        "composer_group",
+        "installed_version",
+        "advisory_id",
+        "severity",
+        "cvss",
+        "fixed_version",
+        "source",
+        "reference"
+      ],
+      "properties": {
+        "component_type": {
+          "type": "string",
+          "enum": [
+            "composer"
+          ]
+        },
+        "slug": {
+          "$ref": "#/$defs/composerName"
+        },
+        "composer_group": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "development"
+          ]
+        },
+        "installed_version": {
+          "description": "The version grammar; only a Composer package can have a branch version such as dev-main.",
+          "$ref": "#/$defs/composerVersion"
+        },
+        "advisory_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[!-~]+$"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "cvss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "fixed_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
+        "source": {
+          "$ref": "#/$defs/identifier"
+        },
+        "reference": {
+          "description": "Empty, or an https URL.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]*)?)?$"
+        }
+      }
+    },
+    "exploitedList": {
+      "description": "A list of vulnerabilities known to be exploited.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "released_at",
+        "fetched_at",
+        "stale",
+        "entries"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/identifier"
+        },
+        "released_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "stale": {
+          "description": "true when the list was too old at scan time: fetched longer ago than the allowed age, or released more than 30 days ago.",
+          "type": "boolean"
+        },
+        "entries": {
+          "description": "CVE numbers on the list.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      }
+    },
+    "exploited": {
+      "description": "One entry of the list of vulnerabilities known to be exploited.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cve",
+        "date_added",
+        "ransomware"
+      ],
+      "properties": {
+        "cve": {
+          "description": "The CVE number on the list. Of several, the one with ransomware true, else the one added first.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+        },
+        "date_added": {
+          "description": "When the publisher added it to the list.",
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "ransomware": {
+          "description": "true when the list says that ransomware campaigns use it; false when it does not know of any.",
+          "type": "boolean"
+        }
+      }
     },
     "acceptance": {
       "description": "An entry of the accepted vulnerabilities file.",

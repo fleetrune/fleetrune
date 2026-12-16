@@ -42,14 +42,16 @@ site.
                                 directory. With a tab the label may contain spaces; a
                                 directory with spaces needs a label before it. At
                                 most 1 MiB and 5,000 lines.
-  --advisories=FILE             as for scan; checked again for every site
+  --advisories=FILE             as for scan, also twice; checked again for every site
+  --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
-  --fail-on=low|medium|high|critical
+  --fail-on=low|medium|high|critical|exploited
                                 exit with code 5 when any site has a finding at or
-                                above this severity
+                                above this severity, or one known to be exploited;
+                                both as for scan
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -73,7 +75,7 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file stops it before the first scan.
+invalid accepted file or --exploited list stops it before the first scan.
 
 Examples:
   fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
@@ -86,7 +88,7 @@ Examples:
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset or accepted file.
+dataset, --exploited list or accepted file.
 ```
 
 <!-- END GENERATED -->

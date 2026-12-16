@@ -7,7 +7,7 @@ them refer to.
 | --- | --- |
 | next to the code (`internal/*`, `cmd/*`) | unit, golden-file and fuzz tests |
 | [`tests/integration`](integration) | acceptance tests: the built binaries as black boxes, against the fixtures in `testdata/` |
-| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-16 in the [threat model](../docs/security/threat-model.md#security-requirements) |
+| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-17 in the [threat model](../docs/security/threat-model.md#security-requirements) |
 | [`tests/realworld`](realworld/README.md) | comparison with real plugins, themes and WordPress's own code (downloads packages; not part of `go test`) |
 
 ## Acceptance criteria
@@ -34,3 +34,6 @@ them refer to.
 | A-18 | The scanner binary has no network or subprocess code; the fetcher takes no site path and never outputs the key | `TestA18FetcherSeparation`, `scripts/guard.sh` |
 | A-19 | `--fail-on` gives exit 5 at the right threshold; attribution and dataset details are in every report with findings | `TestA19FindingOutput` |
 | A-20 | `--accepted`: an accepted finding stays in every report with its reason and date, does not count for `--fail-on`, and counts again from the day after its expiry date (UTC). An unusable file, or one inside a site, gives exit 2 | `TestA20AcceptedFindings`, `TestAcceptedGate`, `TestAcceptedPath`, `TestHostileAcceptedFiles`, `TestHostileReasonOutput` |
+| A-21 | Composer packages are matched at the exact boundaries of each separate range; a branch is `undetermined`, never safe; a vulnerability that both datasets report is one finding | `TestMatchSeparateRanges`, `TestMergeBounded`, `TestFleetGateOneDataset` |
+| A-22 | `--exploited` marks findings by CVE number and never hides or adds one; an acceptance does not cover a marked finding unless it says so; an unusable list gives exit 2 | `TestScanExploited`, `TestExploitedRefused`, `TestExploitedNeverHidden`, `TestAcceptExploited` |
+| A-23 | The sources without a key are converted strictly: hostile ZIP files and catalogues with a wrong entry are refused, and one failing source leaves the others alone | `TestOSVHostile`, `TestOSVUnpackedTotal`, `TestKEVRefused`, `TestFetchWithoutAKey` |

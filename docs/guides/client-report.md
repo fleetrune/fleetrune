@@ -91,6 +91,8 @@ Before sending either file to a client:
   word. Clients read it, so write the reasons for them: what protects the site, and
   nothing internal. Give all three scans the same accepted file. Then `diff` also
   lists what was accepted since the last scan, and which acceptances expired.
+- With [`--exploited`](known-exploited.md) the report marks findings that attackers are known to
+  use. Tell the client that a finding without the mark can be dangerous too.
 - Read it once for anything you would not show the client (internal plugin
   names, Composer packages); see [what to check first](../security/data-collection.md#reviewing-a-report-before-sharing-it).
 

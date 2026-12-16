@@ -14,6 +14,11 @@ var Inventory []byte
 //go:embed accepted-v1.json
 var Accepted []byte
 
+// Exploited is schemas/exploited-v1.json.
+//
+//go:embed exploited-v1.json
+var Exploited []byte
+
 // Advisories is schemas/advisories-v1.json.
 //
 //go:embed advisories-v1.json

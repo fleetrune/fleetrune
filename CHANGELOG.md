@@ -7,8 +7,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-Findings you cannot fix can be accepted, with a reason and an end date. Without
-the new flag, scans find the same as in 0.1.2, and their JSON is the same. Text and
+Composer packages are checked for known vulnerabilities, findings that attackers are
+known to use are marked, and findings you cannot fix can be accepted, with a reason
+and an end date. Without the new flags, scans find the same as in 0.1.2, and their
+JSON is the same. Text and
 Markdown reports now also print the advisory ID of a finding whose link does not
 contain it. `scan-all` names some sites differently: see Changed.
 A new, separate program, `fleetrune-upload`, can send inventories to a hosted
@@ -16,6 +18,24 @@ service; the scanner still has no network code.
 
 ### Added
 
+- **Known vulnerabilities of Composer packages.** `--advisories` can be given twice: with
+  the Wordfence dataset, and with one made from the OSV export for Packagist (GitHub
+  Advisory Database and OpenSSF malicious packages). With `--include-composer`,
+  vulnerable packages then appear next to plugin findings in every format, for
+  `--fail-on`, the accepted file and the fleet views. Development packages are included
+  and marked. A package locked to a branch is listed as not checked. A vulnerability
+  that both datasets report, with the same CVE number, for a plugin installed through
+  Composer is one finding ([guide](docs/guides/check-composer-packages.md)).
+- **Known exploited vulnerabilities.** `--exploited=FILE` for `scan` and `scan-all` marks
+  findings that are in CISA's catalogue and puts them first, in every format and fleet
+  view. `--fail-on=exploited` stops a pipeline on those alone,
+  `--fail-on=high,exploited` on both. An accepted finding that is known to be exploited
+  counts again, unless its entry has `"accept_exploited": true`
+  ([guide](docs/guides/known-exploited.md)).
+- `fleetrune-advisories` has the sources `osv-packagist` and `cisa-kev`, which need no
+  key, and `fetch --source=all --out-dir=DIR` gets every source in one step. When one
+  fails, its old file and the other sources are not affected.
+- `fleetrune help exploited` and `fleetrune schema exploited`.
 - `--accepted=FILE` for `scan` and `scan-all`: a file of findings you have reviewed
   and accepted, each with a reason and an expiry date at most 12 months ahead,
   optionally for named sites only. Accepted findings stay in every report, in a
@@ -69,20 +89,32 @@ service; the scanner still has no network code.
   ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
 - When two sites are given the same label, the warning of `scan-all` says that the
   order of the list decides which file is which.
-- **Inventory schema 1.1**, written only by scans with `--accepted`. Each finding
-  gains `accepted` and `expired_acceptance`. Other scans still write 1.0. This
-  version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines that run
-  `fleet` and `validate` before you use the flag.
+- **Inventory schema 1.1**, written only by scans with `--accepted`, `--exploited` or a
+  dataset about Composer packages. It adds three fields at the top and nine in each
+  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Other scans still
+  write 1.0. This version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines
+  that run `fleet` and `validate` before you use the flags.
+- **Dataset format 1.1**, written only for Composer packages. Wordfence datasets are
+  still 1.0, and existing ones work as before.
+- **`fleet findings --fail-on` ends with exit code 1 when Composer packages of a site were
+  listed but not checked**, and names the sites. Until now it passed. This concerns you if
+  you scan with `--include-composer`: add the Composer dataset, or leave the flag out.
+  `scan --fail-on` still ends with 0 for such a site, and its report says that the
+  packages were not checked.
 - JSON of the fleet views gains fields: `accepted_findings` and
   `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
   `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
-  and the two fields above in every finding.
+  and the new inventory fields in every finding. For Composer packages and exploited
+  vulnerabilities there are more, such as `composer_checked`,
+  `composer_listed_not_checked`, `known_exploited` and, in `diff`,
+  `findings_now_exploited` and `acceptances_suspended`.
 - CSV of the fleet views gains columns: at the end in `summary` and `find`, and
   before `attribution`, which stays last, in `findings` and `diff`. Read columns by
   name, not by position.
-- `scan --dry-run` also says whether an accepted file would be read.
+- `scan --dry-run` also says whether an accepted file and a list of exploited
+  vulnerabilities would be read.
 - The fixed copy `inventory-v1.0.json` on the documentation site is joined by
-  `inventory-v1.1.json`.
+  `inventory-v1.1.json`, `advisories-v1.1.json` and `exploited-v1.0.json`.
 - The release archives and the Homebrew cask will hold three programs instead of
   two. `scripts/verify-release.sh` accepts the old and the new contents.
 

@@ -49,13 +49,21 @@ Merged, not released yet:
 
 - `--accepted=FILE` for `scan` and `scan-all`: findings you have reviewed and
   accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
-  stay in every report ([guide](../guides/accept-findings.md)). Inventories made
-  with it have schema version 1.1.
+  stay in every report ([guide](../guides/accept-findings.md)).
+- [Composer packages](../guides/check-composer-packages.md) in `composer.lock` are checked
+  against the OSV export of the GitHub Advisory Database, which needs no key.
+- `--exploited=FILE`: findings that are in CISA's catalogue of
+  [known exploited vulnerabilities](../guides/known-exploited.md) are marked and come first, and
+  `--fail-on=exploited` stops a pipeline on those alone.
+- `fleetrune-advisories fetch --source=all` fetches all of it in one step.
 - `fleetrune-upload`: a separate program that shows what an inventory holds, can
   leave out the label, the Composer packages and the reasons of accepted findings,
   and sends only approved reports to
   FleetRune Cloud ([guide](../guides/upload-to-cloud.md)). The hosted service is not
   publicly available yet. The scanner gains no network access.
+
+Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
+version 1.1.
 
 ## Planned
 
@@ -63,7 +71,6 @@ Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | 0.2 or later |

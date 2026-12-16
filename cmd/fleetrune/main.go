@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -159,7 +160,8 @@ func literalLine(t string) bool {
 		"code=", "out=", "advisories=", "for site in", "done", "name=", "--mount ",
 		"ghcr.io/", "scan /site", "user@", "> ", "- name:", "- uses:", "- fleetrune", "- >", "run:", "env:", "with:", "script:",
 		"artifacts:", "when:", "paths:", "wordpress-vulns:", "go ", "strace ", "Binary:", "Source:", "/srv/", "$HOME", "\"$",
-		"jq ", "{", "}", "]", `"format"`, `"version"`, `"accepted"`, `"advisory_id"`, `"component_type"`, `"slug"`, `"reason"`, `"expires"`} {
+		"jq ", "{", "}", "]", `"format"`, `"version"`, `"accepted"`, `"advisory_id"`, `"component_type"`, `"slug"`, `"reason"`, `"expires"`, `"accept_exploited"`,
+		"--advisories=\"", "--advisories=$", "--exploited=\"", "--exploited=$", "--accepted=\"", "--fail-on=exploited", "--fail-on=high,exploited"} {
 		if strings.HasPrefix(t, p) {
 			return true
 		}
@@ -214,6 +216,22 @@ func newFlags(name string) *flag.FlagSet {
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
 	return fs
+}
+
+// listFlag is a flag that may be given more than once. An empty value is
+// kept, so that the command can refuse it.
+type listFlag []string
+
+func (l *listFlag) String() string { return "" }
+
+func (l *listFlag) Set(s string) error {
+	*l = append(*l, s)
+	return nil
+}
+
+// blank reports whether a value was left empty.
+func (l listFlag) blank() bool {
+	return slices.ContainsFunc(l, func(s string) bool { return strings.TrimSpace(s) == "" })
 }
 
 // parseArgs parses flags that may appear before, between or after

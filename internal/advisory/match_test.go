@@ -56,7 +56,7 @@ func inventory(core *string, plugins []model.Plugin, themes []model.Theme) *mode
 
 func matchNow(t *testing.T, path string, inv *model.Inventory) model.Check {
 	t.Helper()
-	c, err := Match(path, inv, Options{Now: fetched.Add(time.Hour)})
+	c, err := Match([]string{path}, inv, Options{Now: fetched.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestMatchStale(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := newInv(tc.ver)
-			c, err := Match(path, inv, Options{Now: tc.now, MaxAge: tc.maxAge})
+			c, err := Match([]string{path}, inv, Options{Now: tc.now, MaxAge: tc.maxAge})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +294,7 @@ func TestMatchErrorsLeaveInventoryUntouched(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := inventory(model.Str("6.7"), []model.Plugin{plugin("acme-forms", "acme-forms/a.php", model.Str("1"))}, nil)
-			c, err := match(tc.path, inv, Options{Now: fetched}, tc.lim)
+			c, err := match([]string{tc.path}, inv, Options{Now: fetched}, tc.lim)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v", err)
 			}
@@ -314,7 +314,7 @@ func TestMatchErrorsLeaveInventoryUntouched(t *testing.T) {
 		rec("B", model.ComponentPlugin, "acme-forms", model.AffectedRange{}),
 	})
 	inv := inventory(nil, nil, nil)
-	if _, err := match(two, inv, Options{}, Limits{MaxRecords: 1}); !errors.Is(err, ErrDatasetTooLarge) || inv.Advisories != nil {
+	if _, err := match([]string{two}, inv, Options{}, Limits{MaxRecords: 1}); !errors.Is(err, ErrDatasetTooLarge) || inv.Advisories != nil {
 		t.Fatalf("too many records: %v", err)
 	}
 }
@@ -352,7 +352,7 @@ func TestMatchFindingCap(t *testing.T) {
 	}
 	// Limit plus stale: partial wins, reason multiple.
 	inv = inventory(model.Str("6.7"), plugins, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched.Add(30 * 24 * time.Hour)})
+	c, err := Match([]string{path}, inv, Options{Now: fetched.Add(30 * 24 * time.Hour)})
 	if err != nil || c.Status != model.CheckPartial || *c.Reason != model.ReasonMultipleReasons {
 		t.Fatalf("limit+stale: %+v %v", c, err)
 	}
@@ -386,7 +386,7 @@ func TestMatchMissingInventoryParts(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := inventory(tc.core, tc.plugins, tc.themes)
-			c, err := Match(path, inv, Options{Now: tc.now})
+			c, err := Match([]string{path}, inv, Options{Now: tc.now})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -507,7 +507,7 @@ func TestMatchNestedThemes(t *testing.T) {
 func TestMatchDeadline(t *testing.T) {
 	path := writeDataset(t, []model.AdvisoryRecord{rec("AF-1", model.ComponentPlugin, "acme-forms", model.AffectedRange{})})
 	inv := inventory(model.Str("6.4.3"), []model.Plugin{plugin("acme-forms", "acme-forms/acme-forms.php", model.Str("1.0"))}, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched, Deadline: time.Now().Add(-time.Second)})
+	c, err := Match([]string{path}, inv, Options{Now: fetched, Deadline: time.Now().Add(-time.Second)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,12 +533,12 @@ func TestMatchComparisonBudget(t *testing.T) {
 		distinct = append(distinct, plugin("multi", fmt.Sprintf("multi/e%03d.php", i), model.Str(fmt.Sprintf("1.%d", i))))
 	}
 	inv := inventory(model.Str("6.4.3"), same, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched, MaxComparisons: 1000})
+	c, err := Match([]string{path}, inv, Options{Now: fetched, MaxComparisons: 1000})
 	if err != nil || c.Status != model.CheckOK || len(inv.Findings) != 500 {
 		t.Fatalf("shared version: check %+v err %v findings %d", c, err, len(inv.Findings))
 	}
 	inv = inventory(model.Str("6.4.3"), distinct, []model.Theme{})
-	c, err = Match(path, inv, Options{Now: fetched, MaxComparisons: 1000})
+	c, err = Match([]string{path}, inv, Options{Now: fetched, MaxComparisons: 1000})
 	if err != nil || c.Status != model.CheckFailed || *c.Reason != model.ReasonLimitReached || inv.Findings != nil || inv.Advisories != nil {
 		t.Fatalf("distinct versions: check %+v err %v", c, err)
 	}
@@ -578,7 +578,7 @@ func TestMatchStaleRule(t *testing.T) {
 		{"old feed and partial", model.Str(old), recent, nil, model.CheckPartial, model.ReasonMultipleReasons, true},
 	} {
 		inv := inventory(tc.core, []model.Plugin{}, []model.Theme{})
-		c, err := Match(write(tc.feed, tc.fetchedAt), inv, Options{Now: fetched.Add(time.Hour)})
+		c, err := Match([]string{write(tc.feed, tc.fetchedAt)}, inv, Options{Now: fetched.Add(time.Hour)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -621,7 +621,7 @@ func TestStalenessFuture(t *testing.T) {
 	// Through Match: stale check, findings still produced.
 	path := writeDatasetAt(t, at(3*24*time.Hour), []model.AdvisoryRecord{rec("AF-1", model.ComponentPlugin, "acme-forms", model.AffectedRange{})})
 	inv := inventory(model.Str("6.4.3"), []model.Plugin{plugin("acme-forms", "acme-forms/acme-forms.php", model.Str("1.0"))}, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: now})
+	c, err := Match([]string{path}, inv, Options{Now: now})
 	if err != nil || c.Status != model.CheckStale || *c.Reason != model.ReasonStaleDataset || !inv.Advisories.Stale || len(inv.Findings) != 1 {
 		t.Fatalf("future dataset: check %+v err %v advisories %+v", c, err, inv.Advisories)
 	}

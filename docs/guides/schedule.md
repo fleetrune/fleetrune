@@ -104,6 +104,31 @@ The override and the alert below have not been run on a real systemd. In a
 container, a scan as the `fleetrune` user worked with an empty `/home` and one
 site mounted read-only in it, which is what these two settings set up.
 
+### Composer packages and known exploited vulnerabilities
+
+The fetch unit gets the Wordfence dataset only. To fetch every source in the same step, for
+[Composer packages](check-composer-packages.md) and for
+[known exploited vulnerabilities](known-exploited.md), add this with `sudo systemctl edit
+fleetrune-fetch.service`. The empty `ExecStart=` removes the original commands:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/fleetrune-advisories fetch --source=all --out-dir=/var/lib/fleetrune --timeout=15m
+```
+
+And this with `sudo systemctl edit fleetrune-scan.service`:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/bin/sh -c 'exec /usr/local/bin/fleetrune scan-all --include-composer --out=/var/lib/fleetrune/inventories/$$(date +%%F) --advisories=/var/lib/fleetrune/wordfence.json --advisories=/var/lib/fleetrune/osv-packagist.json --exploited=/var/lib/fleetrune/cisa-kev.json --sites-file=/etc/fleetrune/sites.txt'
+```
+
+When one source cannot be fetched, the unit fails, the other files are still renewed, and
+the scan goes on with the old file. After 7 days every report calls that file stale. These
+two overrides have not been run on a real systemd.
+
 Old inventory directories are not deleted automatically; keep as many months as
 your contracts require.
 
@@ -117,6 +142,10 @@ No sandboxing; the key file is sourced only for the fetch line:
 0 3 * * *  fleetrune  sh -c '. /etc/fleetrune/wordfence.env && export WORDFENCE_API_KEY && exec /usr/local/bin/fleetrune-advisories fetch --source=wordfence --out=/var/lib/fleetrune/advisories.json --timeout=15m'
 30 3 * * * fleetrune  mkdir -p -m 700 /var/lib/fleetrune/inventories && /usr/local/bin/fleetrune scan-all --out=/var/lib/fleetrune/inventories/$(date +\%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt
 ```
+
+For Composer packages and known exploited vulnerabilities, use `--source=all
+--out-dir=/var/lib/fleetrune` in the first line, and the options of the scan unit
+[above](#composer-packages-and-known-exploited-vulnerabilities) in the second.
 
 The key file must be readable by the `fleetrune` user (`chown root:fleetrune`,
 mode 0640), and so must the directory, as created above. `%` must be written `\%` in a crontab.
@@ -168,9 +197,9 @@ decides:
 | --- | --- | --- |
 | 0 | every site scanned completely | succeeds |
 | 1 | some scan was partial | succeeds (`SuccessExitStatus=1`) |
-| 2 | wrong options, or the dataset or the accepted file is missing or invalid | fails |
+| 2 | wrong options, or a dataset, the exploited list or the accepted file is missing or invalid | fails |
 | 4 | a site could not be scanned, or its inventory not written | fails |
-| 5 | a finding at or above `--fail-on` | fails |
+| 5 | a finding that `--fail-on` counts | fails |
 
 Neither the unit nor the cron line has `--fail-on`, so findings alone do not make
 them fail. With `--fail-on=high` they fail every night until the last high or

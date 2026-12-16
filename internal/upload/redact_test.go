@@ -148,7 +148,8 @@ func TestRedactRefuses(t *testing.T) {
 // The reasons of accepted findings stay when something else is removed.
 func TestRedactFormat11(t *testing.T) {
 	in := sample(t, func(inv *model.Inventory) {
-		inv.SchemaVersion = "1.1"
+		inv.Extend()
+		inv.AcceptedFile = true
 		inv.Findings[0].Accepted = &model.Acceptance{Reason: `"label": "composer"`, Expires: "2027-03-31"}
 	})
 	out, inv, err := Redact(in, Removal{Label: true, Composer: true})
@@ -159,7 +160,8 @@ func TestRedactFormat11(t *testing.T) {
 
 func TestRedactReasons(t *testing.T) {
 	in := sample(t, func(inv *model.Inventory) {
-		inv.SchemaVersion = "1.1"
+		inv.Extend()
+		inv.AcceptedFile = true
 		f := inv.Findings[0]
 		for i := range 4 {
 			f.AdvisoryID = "made-up-" + string(rune('a'+i))

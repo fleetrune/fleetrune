@@ -1,0 +1,53 @@
+[1mFINDINGS[0m
+  [1;31m8 possible known vulnerabilities on 3 sites: 2 critical, 5 high, 1 low.[0m
+
+  [1;31mcritical[0m      evil/pack (composer, development) · [1;31mmalicious package: remove it[0m
+                Malicious code in evil/pack
+                MAL-2026-0001  https://example.test/advisories/MAL-2026-0001
+                The package itself is malware. Remove it, do not update it, and treat what it could
+                reach (files, database, keys) as exposed.
+                1 site: bedrock 5.0.2
+
+  [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/wf-cf7-0001
+                1 site: acme-shop 5.3.1
+
+  [31mhigh[0m          twig/twig (composer) · fixed in 3.14.1
+                Sandbox bypass in an example function
+                CVE-2026-20001  https://example.test/advisories/GHSA-aaaa-0001-aaaa
+                2 sites: bedrock 3.14.0, packages 3.13.0
+
+  [31mhigh[0m          woocommerce/woocommerce (composer) · fixed in 8.2.1
+                SQL injection by shop managers
+                CVE-2023-52222  https://example.test/advisories/GHSA-aaaa-0002-aaaa
+                1 site: packages 8.2.0
+
+  [31mhigh[0m          woocommerce (plugin) · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection
+                CVE-2023-52222  https://example.test/advisories/wf-woo-0001
+                1 site: acme-shop 8.2.0
+
+  [31mhigh[0m          woocommerce (plugin) · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection
+                CVE-2023-52222  https://example.test/advisories/wf-woo-0001
+                Same vulnerability as GHSA-aaaa-0002-aaaa (high, osv-packagist) in the Composer
+                package woocommerce/woocommerce. Update it with Composer.
+                1 site: bedrock 8.2.0
+
+  [36mlow[0m           woocommerce (plugin) · [2mno fix listed[0m
+                Information Exposure
+                wf-woo-0002  https://example.test/advisories/wf-woo-0002
+                1 site: acme-shop 8.2.0
+
+  [33mNot checked (no advisory dataset): dental.[0m
+
+  [33mOnly Composer packages checked, not core, plugins and themes: packages.[0m
+
+  [33mComposer packages not listed or checked: acme-shop.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).
+
+Attribution required by the advisory data source: Contains data from an example advisory database
+  (synthetic test attribution).

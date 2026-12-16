@@ -15,8 +15,9 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
 There are two versions. A scan writes **1.0**, and **1.1** when it is given
-`--accepted`. 1.1 adds two fields to each finding
-([below](#accepted-findings)) and changes nothing else. `schemas/inventory-v1.json`
+`--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
+with the same meaning, and adds three at the top and nine in each finding
+([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. `schemas/inventory-v1.json`
 covers both; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
 1.0 schema as FleetRune 0.1 published it.
 
@@ -34,8 +35,10 @@ The inventories on this page were checked against the schema with Python's
   an inventory partial.
 - `checks` always has exactly five entries, in this order: `core`,
   `plugins`, `themes`, `composer`, `advisories`.
-- `findings` and `advisories` are both `null` (no dataset given) or both
-  non-null.
+- `findings` is `null` when the scan had no dataset, else a list. `advisories` is
+  `null` when it had none for core, plugins and themes, and in 1.1 `composer_advisories` is
+  `null` when it had none for Composer packages. So in 1.0 `findings` and `advisories` are both
+  `null` or both not.
 - Strings that come from the site (slugs, versions) match strict ASCII
   grammars. Strings that come from the dataset (titles, attribution) and the
   label contain no control characters and no Unicode format (Cf)
@@ -56,7 +59,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), otherwise 1.0. |
+| `schema_version` | string | yes | one of `1.0`, `1.1` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -65,11 +68,14 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `plugins` | array of object | yes, nullable | at most 5000 items |  |
 | `themes` | array of object | yes, nullable | at most 5000 items |  |
 | `composer` | array of object | yes, nullable | at most 5000 items |  |
-| `advisories` | object | yes, nullable |  |  |
+| `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
+| `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
+| `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
+| `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched. |
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
 | `checks` | array of object | yes | exactly 5 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories` | Exactly five checks, always in this order: core, plugins, themes, composer, advisories. |
 
-When `schema_version` is `1.1`, every finding has accepted and expired\_acceptance; otherwise no finding has them.
+When `schema_version` is `1.1`, the fields of format 1.1 are there; otherwise none of them is, and no finding is about a Composer package.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -126,21 +132,52 @@ Fields of `advisories.undetermined[]`. A component in the inventory. No other fi
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `advisories.undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme` |  |
+| `advisories.undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
 | `advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
 | `advisories.undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+
+Fields of `composer_advisories`. The advisory dataset the scan was matched against. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `composer_advisories.source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `composer_advisories.feed_updated_at` | string | yes, nullable | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `composer_advisories.fetched_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `composer_advisories.stale` | boolean | yes |  | True when fetched\_at or feed\_updated\_at was older than the allowed age at scan time. Kept even when the advisories check is partial for another reason. |
+| `composer_advisories.records` | integer | yes | 0 to 500000 |  |
+| `composer_advisories.attribution` | string | yes | at most 8192 characters | Attribution text required by the source. Free text: display only after escaping. |
+| `composer_advisories.undetermined` | array of object | yes | at most 5001 items | Components whose version could not be compared; \[\] if none. |
+
+Fields of `composer_advisories.undetermined[]`. A component in the inventory. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `composer_advisories.undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
+| `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
+| `composer_advisories.undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+
+Fields of `known_exploited`. A list of vulnerabilities known to be exploited. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `known_exploited.source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `known_exploited.released_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `known_exploited.fetched_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `known_exploited.stale` | boolean | yes |  | true when the list was too old at scan time: fetched longer ago than the allowed age, or released more than 30 days ago. |
+| `known_exploited.entries` | integer | yes | 1 to 50000 | CVE numbers on the list. |
 
 Fields of `findings[]`. One possible known vulnerability. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].component_type` | string | yes | one of `core`, `plugin`, `theme` |  |
+| `findings[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
 | `findings[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | One identifier, or two joined by a single '/'. Used for theme slugs, theme parents and plugin entry IDs. |
 | `findings[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` |  |
-| `findings[].installed_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `findings[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar; only a Composer package can have a branch version such as dev-main. |
 | `findings[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
 | `findings[].title` | string | yes | at most 300 characters | Free text from the advisory dataset: display only after escaping. |
 | `findings[].cve` | string | yes, nullable | 1 to 32 characters; pattern `^CVE-[0-9]{4}-[0-9]{4,}$` |  |
+| `findings[].other_cves` | array of string | no | at most 32 items; each item: at most 32 characters, pattern `^CVE-[0-9]{4}-[0-9]{4,}$` | Format 1.1 only. Further CVE numbers of the same vulnerability, ascending; \[\] when there is at most one. |
 | `findings[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
 | `findings[].cvss` | number | yes, nullable | 0 to 10 |  |
 | `findings[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
@@ -148,8 +185,45 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
 | `findings[].confidence` | string | yes | one of `slug_and_version`, `low` |  |
+| `findings[].composer_group` | string | no, nullable | one of `runtime`, `development` | Format 1.1 only. For a Composer package, the group it is locked in; null for anything else. |
+| `findings[].malicious` | boolean | no |  | Format 1.1 only. true when the installed package is itself malware: remove it, do not update it. |
+| `findings[].installed_as` | object | no, nullable |  | Format 1.1 only. For a Composer package, the installed plugin or theme it probably provides (the folder has the package's name); entry\_id is null. |
+| `findings[].also_reported` | array of object | no | at most 20 items | Format 1.1 only. Reports of the same vulnerability (a common CVE number) about the Composer package that provides this plugin or theme. They are part of this finding. |
+| `findings[].known_exploited` | object | no, nullable |  | Format 1.1 only. The list's entry for one of this finding's CVE numbers. null when none is on the list, when the finding has no CVE number, or when the scan was given no list: it never means "not exploited". |
 | `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does. |
 | `findings[].expired_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when its last day was before the day of the scan; otherwise null. The finding counts again. |
+| `findings[].suspended_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when the vulnerability is known to be exploited and the entry does not say accept\_exploited; otherwise null. The finding counts. |
+
+Fields of `findings[].installed_as`. A component in the inventory. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].installed_as.component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
+| `findings[].installed_as.slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
+| `findings[].installed_as.entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+
+Fields of `findings[].also_reported[]`. Another dataset's report of a finding's vulnerability. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].also_reported[].component_type` | string | yes | one of `composer` |  |
+| `findings[].also_reported[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
+| `findings[].also_reported[].composer_group` | string | yes | one of `runtime`, `development` |  |
+| `findings[].also_reported[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar; only a Composer package can have a branch version such as dev-main. |
+| `findings[].also_reported[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
+| `findings[].also_reported[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
+| `findings[].also_reported[].cvss` | number | yes, nullable | 0 to 10 |  |
+| `findings[].also_reported[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+| `findings[].also_reported[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `findings[].also_reported[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
+
+Fields of `findings[].known_exploited`. One entry of the list of vulnerabilities known to be exploited. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].known_exploited.cve` | string | yes | 1 to 32 characters; pattern `^CVE-[0-9]{4}-[0-9]{4,}$` | The CVE number on the list. Of several, the one with ransomware true, else the one added first. |
+| `findings[].known_exploited.date_added` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | When the publisher added it to the list. |
+| `findings[].known_exploited.ransomware` | boolean | yes |  | true when the list says that ransomware campaigns use it; false when it does not know of any. |
 
 Fields of `findings[].accepted`. An entry of the accepted vulnerabilities file. No other fields are allowed.
 
@@ -164,6 +238,13 @@ Fields of `findings[].expired_acceptance`. An entry of the accepted vulnerabilit
 | --- | --- | --- | --- | --- |
 | `findings[].expired_acceptance.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
 | `findings[].expired_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
+
+Fields of `findings[].suspended_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].suspended_acceptance.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].suspended_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
 
 Fields of `checks[]`. No other fields are allowed.
 
@@ -193,11 +274,12 @@ Not visible in the tables:
 - `checks[].skipped` has each reason at most once, sorted by reason.
 - `findings[].fixed_version` is not used for matching
   ([how it is chosen](matching.md#which-fix-is-shown)).
-- `findings[].source` is the same as `advisories.source`.
+- `findings[].source` is the same as `advisories.source`, or as
+  `composer_advisories.source` for a finding about a Composer package.
 - `advisories.stale` is also `true` when a dataset date is more than 24 hours
   after the scan. It does not depend on the status of the check.
 - An `entry_id` is `dir/file.php` or `file.php`, relative to `plugins/` or
-  `mu-plugins/`; it is `null` in findings for core and themes.
+  `mu-plugins/`; it is `null` in findings for core, themes and Composer packages.
 
 The patterns have names that other pages and error messages use:
 
@@ -220,31 +302,72 @@ The distinction is the point of the format. Never collapse them.
 | `"composer": []` | the lockfile was read and lists no packages | `"packages": []`, or one of `packages`/`packages-dev` `null` or missing and the other empty |
 | `"version": null` on a plugin | the plugin has no `Version` header, or one that is not a valid version | `register-theme-directory` in the example below |
 | `"findings": null` | no vulnerability check was done | no `--advisories` |
+| `"composer_advisories": null` (1.1) | Composer packages were not checked, whatever `findings` has | no dataset about them |
+| `"known_exploited": null` at the top (1.1) | nothing is known about exploitation | no `--exploited` |
+| `"known_exploited": null` in a finding (1.1) | not on the list, or no list, or no CVE number. Never "not exploited" | |
 | `"findings": []` | checked; nothing matched | |
-| `"active": null` | not known (always, in 1.0) | |
+| `"active": null` | not known (always, in 1.0 and 1.1) | |
 | `"label": null` | no `--label` given | |
 
 How to tell "no `Version` header" from "an invalid one": the first is
 normal and leaves the check `ok`; the second makes the check `partial
 unknown_version` (`malformed` for a theme's `parent`). Neither tells
 you the plugin is safe: a component with advisories and an unknown version
-is listed in `advisories.undetermined`.
+is listed in `advisories.undetermined` (a Composer package in
+`composer_advisories.undetermined`).
 
 A `partial` or `failed` check means its list may be incomplete. The entries
 that are there are still correct observations.
 
+## What 1.1 adds
+
+| Field | With which option | Where it is described |
+| --- | --- | --- |
+| `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
+| `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
+| `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
+
+Without the option they are `null`, `false` or `[]`. `component_type` can also be `composer`
+in 1.1.
+
+## Findings about Composer packages
+
+From scans with [a dataset for them](../guides/check-composer-packages.md):
+
+- `component_type` is `composer`, `slug` the package name as in `composer`, and
+  `composer_group` `runtime` or `development`.
+- `malicious` is `true` when the package itself is malware. Do not show `fixed_version` as
+  the remedy then: it has to be removed.
+- `installed_as` names the plugin or theme that the package probably provides.
+- `also_reported` lists reports of the same vulnerability from the other dataset. They are part
+  of this finding: do not count them. The finding's `severity` is the highest of them
+  ([the rule](matching.md#composer-packages)).
+- `cve` and `other_cves` together are all CVE numbers of the vulnerability.
+
+## Known exploited vulnerabilities
+
+From scans with [`--exploited`](../guides/known-exploited.md). The top-level `known_exploited`
+describes the list: its source and dates, whether it was stale, and its number of entries. In a
+finding, `known_exploited` is the entry of the list for one of its CVE numbers. `date_added` is
+the day its publisher added it, not the day of the first attack. `ransomware` `false` means that
+the list knows of no such use.
+
+```sh
+jq '[.findings[]? | select(.known_exploited != null)] | length' testdata/inventories/acme-shop.json
+```
+
 ## Accepted findings
 
-Only in version 1.1, from scans with
-[`--accepted`](../guides/accept-findings.md). Each finding has both fields:
+From scans with [`--accepted`](../guides/accept-findings.md):
 
-| `accepted` | `expired_acceptance` | The finding |
-| --- | --- | --- |
-| `null` | `null` | is open |
-| `{"reason": "...", "expires": "2027-06-30"}` | `null` | is accepted; not counted for `--fail-on` |
-| `null` | `{"reason": "...", "expires": "2026-01-31"}` | is open again: the acceptance had run out on the day of the scan |
+| `accepted` | `expired_acceptance` | `suspended_acceptance` | The finding |
+| --- | --- | --- | --- |
+| `null` | `null` | `null` | is open |
+| `{"reason": "...", "expires": "2027-06-30"}` | `null` | `null` | is accepted; not counted for `--fail-on` |
+| `null` | `{"reason": "...", "expires": "2026-01-31"}` | `null` | is open again: the acceptance had run out on the day of the scan |
+| `null` | `null` | `{"reason": "...", "expires": "2027-06-30"}` | is open: it is known to be exploited, and the entry does not [cover that](../guides/known-exploited.md#accepted-findings) |
 
-They are never both set. `expires` is the last day the acceptance counts, compared
+At most one of them is set. `expires` is the last day the acceptance counts, compared
 with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
 which the two disagree, or in which `expires` is more than 12 months after the
 scan. A file
@@ -271,8 +394,8 @@ build and dataset differ only in `collected_at`. Order:
 | `plugins` | `kind` (`standard` before `must_use`), then `slug`, then `entry_id` |
 | `themes` | `slug` |
 | `composer` | `name`, then `group` |
-| `findings` | component type (`core`, `plugin`, `theme`), `slug`, `entry_id` (null first), `advisory_id` |
-| `advisories.undetermined` | same as findings, without the advisory ID |
+| `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id` |
+| `advisories.undetermined`, `composer_advisories.undetermined` | same as findings, without the advisory ID |
 | `checks` | fixed order (see above) |
 
 String comparison is byte-wise: `Zeta` sorts before `alpha`. Findings are
@@ -301,7 +424,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   earlier pre-release builds fail `validate`; re-scan. From 0.1.0
   on, these rules apply.
 - **A scan writes the oldest version that can hold its result**, so 1.0 without
-  `--accepted`. Nothing changes for your readers until you use the flag.
+  the options above. Nothing changes for your readers until you use one.
 - **Readers in FleetRune** (`validate`, `fleet`) are strict: 0.1 accepts
   exactly `"1.0"`, later versions also `"1.1"`, and both reject unknown fields. A newer inventory will be
   refused by an older FleetRune with "unsupported schema version" or

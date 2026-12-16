@@ -145,7 +145,7 @@ func TestGenerate(t *testing.T) {
 
 func TestRequired(t *testing.T) {
 	tests := []struct{ name, overview, want, err string }{
-		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields accepted", ""},
+		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted", ""},
 		{"no commands line", "Topics:   fleetrune help ci\n", "", "no longer lists"},
 		{"no topics line", "Commands: scan\n", "", "no longer lists"},
 		{"unreadable list", "Commands: scan, and more\nTopics:   fleetrune help ci\n", "", `cannot read "and more"`},
@@ -170,7 +170,7 @@ func TestRequired(t *testing.T) {
 // allBlocks is a document that satisfies the coverage check.
 func allBlocks(skip string) string {
 	var b strings.Builder
-	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields accepted"} {
+	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
 		if n != skip {
 			b.WriteString(begin(n) + end + "\n")
 		}
@@ -255,7 +255,7 @@ func TestProcess(t *testing.T) {
 		}
 	})
 
-	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields accepted"} {
+	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			dir, _ := write(t, allBlocks(missing))
 			for _, check := range []bool{false, true} {
@@ -342,6 +342,12 @@ func TestSchemaFields(t *testing.T) {
 			[]string{"When `a` is `x`, `b` is `y`."}, ""},
 		{"if then else", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is short","properties":{"b":{"maxLength":1}}},"else":{"properties":{"b":{"const":"y"}}}}`,
 			[]string{"When `a` is `x`, b is short; otherwise `b` is `y`."}, ""},
+		{"then with required fields", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is there","required":["b"],"properties":{"b":true}}}`,
+			[]string{"When `a` is `x`, b is there."}, ""},
+		{"then with another keyword", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b","minProperties":1,"properties":{"b":true}}}`, nil, `unsupported "then"`},
+		{"allOf", `{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"description":"b is there when a is x.","if":{"properties":{"a":{"const":"x"}}},"then":{"required":["b"]}},{"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"c":{"const":"y"}}}}]}`,
+			[]string{"b is there when a is x.", "When `a` is `x`, `c` is `y`."}, ""},
+		{"allOf that is not shown", `{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"properties":{"a":{"maxLength":1}}}]}`, nil, `unsupported "allOf"`},
 		{"then that is not shown", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"a":{"maxLength":1}}}}`, nil, `unsupported "then"`},
 		{"escaping", doc(`"f":{"type":"string","description":"<b>|*x* [y] --label\nand `+"`z`"+`"}`, ""),
 			[]string{"| \\<b\\>\\|\\*x\\* \\[y\\] `--label` and \\`z\\` |"}, ""},
@@ -386,6 +392,7 @@ func TestSchemaFields(t *testing.T) {
 func TestRealSchemas(t *testing.T) {
 	for name, fields := range map[string][]string{
 		"inventory":  {"schema_version", "plugins[].entry_id", "findings[].accepted.reason", "advisories.undetermined[].slug", "checks[].skipped[].count"},
+		"exploited":  {"format", "released_at", "entries[].cve"},
 		"accepted":   {"format", "accepted[].advisory_id", "accepted[].labels"},
 		"advisories": {"format", "records[].affected[].to_inclusive", "records[].fixed_versions"},
 	} {

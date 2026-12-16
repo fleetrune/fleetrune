@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,7 +18,13 @@ import (
 // changed; Diff compares scans and must get them as they were loaded.
 func AsOf(sites []Site, now time.Time) []Site {
 	day := now.UTC().Format(time.DateOnly)
-	lapsed := func(f model.Finding) bool { return f.Accepted != nil && f.Accepted.Expires < day }
+	lapsed := func(f model.Finding) bool {
+		a := f.Accepted
+		if a == nil {
+			a = f.SuspendedAcceptance
+		}
+		return a != nil && a.Expires < day
+	}
 	out := slices.Clone(sites)
 	for i := range out {
 		if !slices.ContainsFunc(out[i].Inv.Findings, lapsed) {
@@ -27,7 +34,8 @@ func AsOf(sites []Site, now time.Time) []Site {
 		inv.Findings = slices.Clone(inv.Findings)
 		for j, f := range inv.Findings {
 			if lapsed(f) {
-				inv.Findings[j].Accepted, inv.Findings[j].ExpiredAcceptance = nil, f.Accepted
+				inv.Findings[j].ExpiredAcceptance = cmp.Or(f.Accepted, f.SuspendedAcceptance)
+				inv.Findings[j].Accepted, inv.Findings[j].SuspendedAcceptance = nil, nil
 			}
 		}
 		out[i].Inv = &inv
@@ -62,14 +70,28 @@ func expiredSites(s FleetSummary) string {
 func diffHeadline(d DiffResult) string {
 	s := fmt.Sprintf("%s resolved, %s new", report.FormatInt(len(d.Resolved)), report.FormatInt(len(d.New)))
 	_, newAccepted := report.SplitAccepted(d.New)
+	var of []string
+	if n := len(report.WithExploited(d.New)); n > 0 {
+		of = append(of, report.FormatInt(n)+" of them known to be exploited")
+	}
 	if n := len(newAccepted); n > 0 {
-		s += fmt.Sprintf(" (%s of them accepted)", report.FormatInt(n))
+		of = append(of, report.FormatInt(n)+" of them accepted")
+	}
+	if len(of) > 0 {
+		s += " (" + strings.Join(of, ", ") + ")"
+	}
+	if n := len(d.Exploited) + len(d.Suspended); n > 0 {
+		s += ", " + report.FormatInt(n) + " now known to be exploited"
 	}
 	if n := len(d.Accepted); n > 0 {
 		s += ", " + report.FormatInt(n) + " now accepted"
 	}
-	if e, w := len(d.Expired), len(d.Withdrawn); e+w > 0 {
-		s += fmt.Sprintf(", %s no longer accepted (%s expired, %s withdrawn)", report.FormatInt(e+w), report.FormatInt(e), report.FormatInt(w))
+	if e, w, u := len(d.Expired), len(d.Withdrawn), len(d.Suspended); e+w+u > 0 {
+		s += fmt.Sprintf(", %s no longer accepted (%s expired, %s withdrawn", report.FormatInt(e+w+u), report.FormatInt(e), report.FormatInt(w))
+		if u > 0 {
+			s += ", " + report.FormatInt(u) + " suspended"
+		}
+		s += ")"
 	}
 	return s + "."
 }
@@ -94,6 +116,8 @@ func findingChanges(d DiffResult) []findingChange {
 	}
 	add("resolved", "finding_resolved", true, d.Resolved)
 	add("new", "finding_new", false, d.New)
+	add("now exploited", "finding_now_exploited", false, d.Exploited)
+	add("suspended", "acceptance_suspended", false, d.Suspended)
 	add("accepted", "finding_accepted", false, d.Accepted)
 	add("expired", "acceptance_expired", false, d.Expired)
 	add("withdrawn", "acceptance_withdrawn", false, d.Withdrawn)
@@ -101,18 +125,21 @@ func findingChanges(d DiffResult) []findingChange {
 }
 
 // acceptanceText is the state of an acceptance in a table cell: "until
-// 2027-01-31", "expired 2026-12-14" or "".
+// 2027-01-31", "expired 2026-12-14", "suspended" or "".
 func acceptanceText(f model.Finding) string {
 	switch {
 	case f.Accepted != nil:
 		return "until " + f.Accepted.Expires
 	case f.ExpiredAcceptance != nil:
 		return "expired " + f.ExpiredAcceptance.Expires
+	case f.SuspendedAcceptance != nil:
+		return "suspended"
 	}
 	return ""
 }
 
-// acceptanceCells are the CSV cells acceptance ("", accepted or expired),
+// acceptanceCells are the CSV cells acceptance ("", accepted, expired or
+// suspended),
 // acceptance_expires and acceptance_reason.
 func acceptanceCells(f model.Finding) (state, expires, reason string) {
 	switch {
@@ -120,6 +147,8 @@ func acceptanceCells(f model.Finding) (state, expires, reason string) {
 		return "accepted", f.Accepted.Expires, f.Accepted.Reason
 	case f.ExpiredAcceptance != nil:
 		return "expired", f.ExpiredAcceptance.Expires, f.ExpiredAcceptance.Reason
+	case f.SuspendedAcceptance != nil:
+		return "suspended", f.SuspendedAcceptance.Expires, f.SuspendedAcceptance.Reason
 	}
 	return "", "", ""
 }

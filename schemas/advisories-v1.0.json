@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetrune.com/schemas/advisories-v1.json",
+  "title": "FleetRune advisory dataset, format version 1",
+  "description": "Normalized vulnerability advisories written by fleetrune-advisories and read, as a stream, by the offline scanner. Header fields come before \"records\", and \"records\" is the last member. Field limits and grammars are the inventory's (schemas/inventory-v1.json), so every value the reader accepts can be copied into an inventory; free-text lengths are counted in Unicode code points in both the reader and this schema. Readers also remove control and bidi characters from title and attribution and replace a reference that is not a valid https URL by \"\"; files written by fleetrune-advisories already satisfy this schema. A file over 256 MiB (policy.MaxAdvisoryBytes) is refused regardless of content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "source", "feed_updated_at", "fetched_at", "attribution", "records"],
+  "properties": {
+    "format": { "const": "fleetrune-advisories" },
+    "version": {
+      "description": "Format version. Readers accept major version 1 only.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]{1,6}$"
+    },
+    "source": {
+      "description": "Feed the records came from, e.g. \"wordfence\".",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "feed_updated_at": {
+      "description": "Newest update time reported by the feed (RFC 3339, UTC with a literal Z); null when the feed reports none.",
+      "type": ["string", "null"],
+      "format": "date-time",
+      "maxLength": 64,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "fetched_at": {
+      "description": "When the feed was downloaded (RFC 3339, UTC with a literal Z). The scanner marks the dataset stale from this time.",
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 64,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "attribution": {
+      "description": "Copyright notices and licence text the source requires every copy and report to carry.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]*$"
+    },
+    "records": {
+      "type": "array",
+      "maxItems": 500000,
+      "items": { "$ref": "#/$defs/record" }
+    }
+  },
+  "$defs": {
+    "version": {
+      "description": "Version grammar shared with the inventory: 1 to 64 bytes of [A-Za-z0-9.+_~-] containing a digit. Compared like PHP's version_compare().",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+    },
+    "bound": {
+      "description": "A range bound; \"\" means unbounded.",
+      "anyOf": [
+        { "const": "" },
+        { "$ref": "#/$defs/version" }
+      ]
+    },
+    "range": {
+      "description": "One affected version range. A range with both bounds empty covers every version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "from_inclusive", "to", "to_inclusive"],
+      "properties": {
+        "from": { "$ref": "#/$defs/bound" },
+        "from_inclusive": { "type": "boolean" },
+        "to": { "$ref": "#/$defs/bound" },
+        "to_inclusive": { "type": "boolean" }
+      }
+    },
+    "record": {
+      "description": "One advisory for one piece of software.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "slug", "title", "cve", "cvss", "severity", "affected", "fixed_versions", "reference"],
+      "properties": {
+        "id": {
+          "description": "Advisory identifier assigned by the source.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[!-~]{1,200}$"
+        },
+        "type": {
+          "enum": ["core", "plugin", "theme"]
+        },
+        "slug": {
+          "description": "Identifier grammar; \"wordpress\" for core.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,199}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]*$"
+        },
+        "cve": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+        },
+        "cvss": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "severity": {
+          "enum": ["unknown", "low", "medium", "high", "critical"]
+        },
+        "affected": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/range" }
+        },
+        "fixed_versions": {
+          "description": "Every patched version the source lists, ascending (PHP version_compare) without duplicates; [] when none is listed. Software with several maintained branches has one fix per branch. A finding reports the lowest one above the installed version.",
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/version" }
+        },
+        "reference": {
+          "description": "https URL of the source's advisory page, or \"\". Same grammar as the inventory's finding reference: RFC 3986 characters only, a host name, no userinfo.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(|https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]*)?)$"
+        }
+      },
+      "if": {
+        "properties": {
+          "type": { "const": "core" }
+        }
+      },
+      "then": {
+        "properties": {
+          "slug": { "const": "wordpress" }
+        }
+      }
+    }
+  }
+}

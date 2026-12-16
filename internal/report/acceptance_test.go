@@ -22,7 +22,8 @@ func acceptanceCases() []acceptanceCase {
 		return func(i *model.Inventory) { i.Findings[0].Accepted = &model.Acceptance{Reason: reason, Expires: expires} }
 	}
 	return []acceptanceCase{
-		{"1.0 with an acceptance", "findings[0]", false, func(i *model.Inventory) { i.SchemaVersion = model.SchemaVersion }},
+		{"1.0 with an acceptance", "findings[0]", false, func(i *model.Inventory) { i.SchemaVersion, i.AcceptedFile = model.SchemaVersion, false }},
+		{"1.1 without an accepted file", "findings[0]", true, func(i *model.Inventory) { i.AcceptedFile = false }},
 		{"both", "findings[0]", true, func(i *model.Inventory) { i.Findings[0].ExpiredAcceptance = i.Findings[1].ExpiredAcceptance }},
 		{"empty reason", "findings[0].accepted.reason", false, acc("", "2027-01-31")},
 		{"blank reason", "findings[0].accepted.reason", true, acc("   ", "2027-01-31")},

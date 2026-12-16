@@ -122,6 +122,9 @@
       }
     ]
   },
+  "composer_advisories": null,
+  "known_exploited": null,
+  "accepted_file": true,
   "findings": [
     {
       "component_type": "plugin",
@@ -131,6 +134,7 @@
       "advisory_id": "6c1f0a2e-0002",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": 10,
       "fixed_version": "5.3.2",
@@ -138,11 +142,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0002",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Uploads are switched off in the form. Checked by the | web <b>team</b>.",
         "expires": "2027-01-31"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -152,6 +162,7 @@
       "advisory_id": "6c1f0a2e-0001",
       "title": "Gravity Forms <= 2.7.3 - Unauthenticated PHP Object Injection",
       "cve": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "2.7.4",
@@ -159,11 +170,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0001",
       "confidence": "low",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Waiting for the licence renewal",
         "expires": "2026-12-14"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -173,6 +190,7 @@
       "advisory_id": "6c1f0a2e-0003",
       "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection via order search parameter in the admin dashboard",
       "cve": "CVE-2023-52222",
+      "other_cves": [],
       "severity": "high",
       "cvss": 7.5,
       "fixed_version": "8.2.1",
@@ -180,8 +198,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0003",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -191,6 +215,7 @@
       "advisory_id": "6c1f0a2e-0004",
       "title": "WooCommerce <= 8.2.0 - Information Exposure",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": null,
@@ -198,11 +223,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0004",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists. Only administrators see the page.",
         "expires": "2026-12-15"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "theme",
@@ -212,6 +243,7 @@
       "advisory_id": "6c1f0a2e-0005",
       "title": "Storefront <= 4.1.0 - Reflected Cross-Site Scripting",
       "cve": null,
+      "other_cves": [],
       "severity": "unknown",
       "cvss": null,
       "fixed_version": "4.1.1",
@@ -219,8 +251,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0005",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "checks": [

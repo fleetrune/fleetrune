@@ -10,6 +10,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -17,11 +18,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Uploads are off",
         "expires": "2026-12-14"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -32,6 +39,7 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "3.6.3",
@@ -39,8 +47,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -51,6 +65,7 @@
       "advisory_id": "wf-woo-0001",
       "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
       "cve": "CVE-2023-52222",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "8.2.1",
@@ -58,11 +73,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Update planned",
         "expires": "2026-12-01"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -73,6 +94,7 @@
       "advisory_id": "wf-core-0001",
       "title": "WordPress Core < 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API",
       "cve": "CVE-2024-6307",
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "6.5.5",
@@ -80,8 +102,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-core-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -92,6 +120,7 @@
       "advisory_id": "wf-gf-0001",
       "title": "Gravity Forms <= 2.7.3 - Unauthenticated PHP Object Injection",
       "cve": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "2.7.4",
@@ -99,8 +128,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-gf-0001",
       "confidence": "low",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -111,6 +146,7 @@
       "advisory_id": "wf-astra-0001",
       "title": "Astra <= 4.1.0 - Reflected Cross-Site Scripting",
       "cve": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": "4.1.1",
@@ -118,8 +154,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-astra-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -130,6 +172,7 @@
       "advisory_id": "wf-woo-0002",
       "title": "WooCommerce <= 8.2.0 - Information Exposure",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": null,
@@ -137,12 +180,37 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0002",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
     "dental"
+  ],
+  "composer_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "exploited_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "composer_listed_not_checked": [
+    "events"
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
@@ -157,6 +225,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -164,11 +233,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Uploads are off",
         "expires": "2027-01-31"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bakery",
@@ -179,6 +254,7 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "3.6.3",
@@ -186,11 +262,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Only admins log in",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bakery",
@@ -201,6 +283,7 @@
       "advisory_id": "wf-hello-0001",
       "title": "Hello Elementor <= 2.8.1 - Missing Security Headers (informational)",
       "cve": null,
+      "other_cves": [],
       "severity": "unknown",
       "cvss": null,
       "fixed_version": "2.8.2",
@@ -208,11 +291,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-hello-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Headers are set by the proxy",
         "expires": "2026-12-15"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ]
 }

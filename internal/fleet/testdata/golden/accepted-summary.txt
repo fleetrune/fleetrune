@@ -1,7 +1,7 @@
 FLEET SUMMARY
   6 sites: 3 with possible known vulnerabilities, 1 partial, 1 not checked for vulnerabilities. 7
   findings in all, 1 without a fix. Accepted, not counted here: 3 (1 critical, 1 high, 1
-  informational).
+  informational). Composer packages listed but not checked for vulnerabilities: events.
   ! 2 findings count again, as their acceptance has expired: clinic, acme-shop.
 
   SITE       WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  ACCEPTED  STATUS    DATA

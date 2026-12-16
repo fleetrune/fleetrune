@@ -30,7 +30,13 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 1
+      "expired_acceptances": 1,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "events",
@@ -59,7 +65,13 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": true,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "acme-shop",
@@ -88,7 +100,13 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 1
+      "expired_acceptances": 1,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "dental",
@@ -105,7 +123,13 @@
       "dataset_fetched_at": null,
       "dataset_stale": false,
       "accepted_findings": null,
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "bakery",
@@ -134,7 +158,13 @@
         "low": 0,
         "unknown": 1
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "florist",
@@ -163,7 +193,13 @@
         "low": 0,
         "unknown": 0
       },
-      "expired_acceptances": 0
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     }
   ],
   "totals": {
@@ -188,7 +224,12 @@
       "low": 0,
       "unknown": 1
     },
-    "expired_acceptances": 2
+    "expired_acceptances": 2,
+    "composer_checked": 0,
+    "composer_only": 0,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0
   },
   "top_components": [
     {
@@ -201,7 +242,9 @@
       "worst_severity": "critical",
       "fixed_in": "5.3.2",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "plugin",
@@ -213,7 +256,9 @@
       "worst_severity": "high",
       "fixed_in": "8.2.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": true
+      "some_unfixed": true,
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "plugin",
@@ -225,7 +270,9 @@
       "worst_severity": "high",
       "fixed_in": "3.6.3",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "core",
@@ -237,7 +284,9 @@
       "worst_severity": "medium",
       "fixed_in": "6.5.5",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "plugin",
@@ -249,7 +298,9 @@
       "worst_severity": "medium",
       "fixed_in": "2.7.4",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "theme",
@@ -261,7 +312,9 @@
       "worst_severity": "medium",
       "fixed_in": "4.1.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0
     }
   ],
   "core_versions": [

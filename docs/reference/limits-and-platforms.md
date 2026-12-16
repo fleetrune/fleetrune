@@ -20,7 +20,8 @@ Fixed when the program is built; no flag or environment variable raises them.
 | `composer.lock` | 16 MiB (larger files are refused, not truncated) |
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
-| Advisory dataset | 256 MiB, 500,000 records |
+| Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |
+| List of known exploited vulnerabilities | 8 MiB, 50,000 entries |
 | Accepted vulnerabilities file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
 | Version comparisons per scan | 50,000,000 |
 | Findings per inventory | 20,000 |
@@ -29,6 +30,9 @@ Fixed when the program is built; no flag or environment variable raises them.
 | `--label` | 100 characters |
 | Inventories per `fleet` command | 5,000 files |
 | `scan-all --sites-file` | 1 MiB, 5,000 lines |
+
+The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 512 MiB
+unpacked, for OSV; 32 MiB for CISA.
 
 When a limit is hit the affected check becomes `partial` with reason
 `limit_reached`, or the run stops with an error; results are never silently cut

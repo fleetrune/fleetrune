@@ -19,7 +19,7 @@ Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
 Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
-when advisories are). A directory stands for the *.json files directly in it,
+when a dataset was given). A directory stands for the *.json files directly in it,
 as in the fleet views.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
@@ -79,23 +79,25 @@ inside the site, or that an entry matches no finding.
 <!-- BEGIN GENERATED: help schema -->
 
 ```text
-Usage: fleetrune schema inventory|advisories|accepted
+Usage: fleetrune schema inventory|advisories|exploited|accepted
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
   inventory    the output of fleetrune scan --format=json
-  advisories   the dataset written by fleetrune-advisories
+  advisories   a dataset written by fleetrune-advisories
+  exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
 ```
 
 <!-- END GENERATED -->
 
 The output is identical to the files in `schemas/`. The fields are described in
-[inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md)
-and [accepted vulnerabilities file](../accepted-file.md).
+[inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md),
+[known exploited vulnerabilities list](../exploited-list.md) and [accepted vulnerabilities file](../accepted-file.md).
 
 ```sh
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 fleetrune schema advisories
+fleetrune schema exploited
 fleetrune schema accepted
 ```
 

@@ -12,7 +12,7 @@
 //	advisories-help                                      fleetrune-advisories --help
 //	upload-help                                          fleetrune-upload --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
-//	schema-fields inventory|advisories|accepted          tables from schemas/*-v1.json
+//	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
 // help of the other two programs, or one of the schemas has no block in docs/.

@@ -20,6 +20,9 @@
     "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
     "undetermined": []
   },
+  "composer_advisories": null,
+  "known_exploited": null,
+  "accepted_file": true,
   "findings": [
     {
       "component_type": "core",
@@ -29,6 +32,7 @@
       "advisory_id": "6c1f0a2e-0006",
       "title": "WordPress Core - Informational - All known Versions - Weak Hashing Algorithm",
       "cve": "CVE-2012-6707",
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": null,
@@ -36,11 +40,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0006",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fixed version exists.",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "checks": [

@@ -23,16 +23,24 @@ const (
 	MaxReferenceLen       = 2048      // advisory reference URL
 	MaxCVELen             = 32        // CVE identifier
 	MaxAdvisoryIDLen      = 200       // advisory ID
+	MaxOtherCVEs          = 32        // further CVE numbers of one advisory or finding
+	MaxOtherReports       = 20        // reports of one vulnerability merged into a finding
 	MaxFixedVersions      = 1024      // patched versions per advisory record (real ones reach 102: one per branch)
 	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
 	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file
 	MaxSitesFileLines     = 5000      // scan-all --sites-file
 	MaxAcceptedBytes      = 1 << 20   // --accepted file
 	MaxAcceptedEntries    = 5000      // entries in an accepted file, and labels in one entry
+	MaxExploitedBytes     = 8 << 20   // --exploited file (the real list makes about 130 KiB)
+	MaxExploitedEntries   = 50000     // entries in a list of known exploited vulnerabilities
 	MaxAcceptedMonths     = 12        // longest time an entry's expiry date may lie ahead
 	MaxReasonLen          = 500       // reason of an accepted finding
 	ScanDeadline          = 30 * time.Second
 	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
+	// MaxExploitedReleaseAge: a list of known exploited vulnerabilities whose
+	// publisher released it longer ago than this is stale, however recently
+	// it was fetched. CISA's gaps since 2022 were 18 days at most.
+	MaxExploitedReleaseAge = 30 * 24 * time.Hour
 	// MaxClockSkew: a dataset timestamp up to this far after the scan's
 	// time is clock skew (noted); further ahead, the dataset counts as stale.
 	MaxClockSkew = 24 * time.Hour

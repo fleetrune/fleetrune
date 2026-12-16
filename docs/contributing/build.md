@@ -88,7 +88,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-20, builds the binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds the binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
@@ -116,7 +116,7 @@ Results for 0.1.0:
 
 Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each
 described in `testdata/sites/README.md`), `testdata/advisories/` (sample
-dataset and sample Wordfence feed), `testdata/inventories/` (inventory files
+datasets, a sample list of exploited vulnerabilities and a sample of each feed), `testdata/inventories/` (inventory files
 for the fleet views). All synthetic; never add real customer data.
 
 ## Fuzzing
@@ -126,20 +126,25 @@ smoke run, not a campaign). A run with `FUZZTIME=3s`:
 
 ```text
 fuzz: ./internal/accepted FuzzParse (3s)
+fuzz: ./internal/advisory FuzzCompareComposer (3s)
 fuzz: ./internal/advisory FuzzDatasetRead (3s)
 fuzz: ./internal/advisory FuzzCompareVersions (3s)
 fuzz: ./internal/composer FuzzComposerLock (3s)
+fuzz: ./internal/exploited FuzzParse (3s)
 fuzz: ./internal/feed FuzzConvertWordfence (3s)
+fuzz: ./internal/feed FuzzConvertOSV (3s)
+fuzz: ./internal/feed FuzzConvertKEV (3s)
 fuzz: ./internal/fleet FuzzCompareDisplay (3s)
 fuzz: ./internal/fsread FuzzOpenRel (3s)
 fuzz: ./internal/report FuzzSanitize (3s)
 fuzz: ./internal/report FuzzDecode (3s)
+fuzz: ./internal/upload FuzzRedact (3s)
 fuzz: ./internal/wordpress FuzzCoreVersion (3s)
 fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
 fuzz: ./tests/security FuzzPipeline (3s)
 fuzz: ./tests/security FuzzFleetDecode (3s)
-fuzz: all 14 targets passed (3s each)
+fuzz: all 19 targets passed (3s each)
 ```
 
 One target by hand, for longer:
@@ -259,9 +264,9 @@ make release-check   # goreleaser, syft; Docker for the images
   check the schemas with a small validator written for them; this one uses
   Python's `jsonschema`, which shares no code with FleetRune. It validates
   the JSON of a scan of every fixture site (without a dataset, with one, with
-  accepted findings, and with `--include-composer`), the files `scan-all` writes,
-  the saved inventories in `testdata/`, the sample dataset and a converted one, and
-  `examples/accepted.json`, and it checks that 15 deliberately broken documents are
+  accepted findings, with `--include-composer`, and with a Composer dataset and an exploited list), the files `scan-all` writes,
+  the saved inventories in `testdata/`, the sample files and a converted one of each source, and
+  `examples/accepted.json`, and it checks that 23 deliberately broken documents are
   rejected. The fleet
   views have no published schema and are skipped. The packages are wheels
   pinned by SHA-256 in `scripts/schema-check-requirements.txt`, installed

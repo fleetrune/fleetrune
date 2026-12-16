@@ -19,6 +19,9 @@
 #   The site's label is the repository name without the owner: an entry with
 #   "labels" must name exactly that. Most files need no labels.
 #
+# - Optional: Composer packages and known exploited vulnerabilities (FleetRune 0.2
+#   or newer). What to change: docs/guides/ci.md.
+#
 # Repository secret needed: WORDFENCE_API_KEY (a free Wordfence Intelligence
 # Vulnerability Data Feed key). The key belongs to your Wordfence account and
 # may not be shared: use this in a repository your organisation administers,

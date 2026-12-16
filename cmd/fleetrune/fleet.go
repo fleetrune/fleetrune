@@ -73,6 +73,7 @@ func cmdFleet(args []string, e env) int {
 	}
 
 	var query fleet.Query
+	var limit threshold // --fail-on
 	switch sub {
 	case "find":
 		if len(pos) == 0 {
@@ -99,10 +100,9 @@ func cmdFleet(args []string, e env) int {
 			}
 		}
 		if *failOn != "" {
-			switch *failOn {
-			case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-			default:
-				return usageErr(e, "--fail-on must be low, medium, high or critical", "fleet")
+			var ok bool
+			if limit, ok = parseThreshold(*failOn); !ok {
+				return usageErr(e, failOnValues, "fleet")
 			}
 		}
 	case "diff":
@@ -187,11 +187,11 @@ func cmdFleet(args []string, e env) int {
 	if failed > 0 {
 		code = exitPartial
 	}
-	if sub == "findings" && *failOn != "" {
+	if sub == "findings" && limit != (threshold{}) {
 		count := func(fs []fleet.FleetFinding) int {
 			n := 0
 			for _, ff := range fs {
-				if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
+				if limit.met(ff.Finding) {
 					n++
 				}
 			}
@@ -200,10 +200,10 @@ func cmdFleet(args []string, e env) int {
 		// Everything counts, also what --min-severity leaves out of the view.
 		l := fleet.Findings(sites, "")
 		n := count(l.Findings)
-		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
+		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
-		if warnNotChecked(e, sites, *failOn) {
+		if warnNotChecked(e, sites, limit) {
 			code = exitPartial
 		}
 		if n > 0 {
@@ -214,28 +214,51 @@ func cmdFleet(args []string, e env) int {
 }
 
 // warnNotChecked names the sites that --fail-on cannot answer for: those
-// without an advisory result, and those whose scan was partial, for which scan
-// exits 1 too. It reports whether there is one.
-func warnNotChecked(e env, sites []fleet.Site, failOn string) bool {
-	var not, partly []string
+// without an advisory result, those where only one of the two datasets was
+// used although there was something for the other, those whose scan was
+// partial, for which scan exits 1 too, and for exploited those scanned without
+// that list. It reports whether there is one.
+func warnNotChecked(e env, sites []fleet.Site, limit threshold) bool {
+	var not, packagesOnly, packagesNot, partly, noList []string
 	for _, s := range sites {
 		failed := slices.ContainsFunc(s.Inv.Checks, func(c model.Check) bool {
 			return c.ID == model.CheckAdvisories && c.Status == model.CheckFailed
 		})
+		name := siteSubject(s.Name, "")
+		if s.Inv.Findings == nil || failed {
+			not = append(not, name)
+			continue
+		}
 		switch {
-		case s.Inv.Findings == nil || failed:
-			not = append(not, siteSubject(s.Name, ""))
+		case s.Inv.Advisories == nil:
+			packagesOnly = append(packagesOnly, name)
 		case s.Inv.Status == model.StatusPartial:
-			partly = append(partly, siteSubject(s.Name, ""))
+			partly = append(partly, name)
+		}
+		if fleet.ComposerUnchecked(s.Inv) {
+			packagesNot = append(packagesNot, name)
+		}
+		if limit.exploited && s.Inv.KnownExploited == nil {
+			noList = append(noList, name)
 		}
 	}
-	if len(not) > 0 {
-		warn(e, "", "--fail-on="+failOn+": not checked for vulnerabilities: "+firstFew(not)+". Scan with --advisories=FILE")
+	found := false
+	for _, x := range []struct {
+		names      []string
+		what, hint string
+	}{
+		{not, "not checked for vulnerabilities", ". Scan with --advisories=FILE"},
+		{packagesOnly, "only Composer packages checked, not core, plugins and themes", ". Scan with the WordPress dataset as well: --advisories can be given twice"},
+		{packagesNot, "Composer packages listed but not checked", ". Scan with the Composer dataset as well: --advisories can be given twice"},
+		{partly, "only partly checked", ""},
+		{noList, "scanned without --exploited, so nothing is known about exploited findings there", ""},
+	} {
+		if len(x.names) > 0 {
+			warn(e, "", "--fail-on="+limit.String()+": "+x.what+": "+firstFew(x.names)+x.hint)
+			found = true
+		}
 	}
-	if len(partly) > 0 {
-		warn(e, "", "--fail-on="+failOn+": only partly checked: "+firstFew(partly))
-	}
-	return len(not)+len(partly) > 0
+	return found
 }
 
 // attributionOf returns a view's attribution texts.
@@ -433,7 +456,7 @@ func cmdSchema(args []string, e env) int {
 		return e.text(helpSchema)
 	}
 	if len(args) != 1 {
-		return usageErr(e, "schema takes one name: inventory, advisories or accepted", "schema")
+		return usageErr(e, "schema takes one name: inventory, advisories, accepted or exploited", "schema")
 	}
 	switch args[0] {
 	case "inventory":
@@ -442,6 +465,8 @@ func cmdSchema(args []string, e env) int {
 		return e.write(schemas.Advisories)
 	case "accepted":
 		return e.write(schemas.Accepted)
+	case "exploited":
+		return e.write(schemas.Exploited)
 	}
-	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories or accepted)", "schema")
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories, accepted or exploited)", "schema")
 }

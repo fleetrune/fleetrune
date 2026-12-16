@@ -110,8 +110,8 @@ be merged, however useful the feature.
 The inventory format is an interface other people's scripts depend on.
 
 - Any change to the types in `internal/model`, to
-  `schemas/inventory-v1.json`, `schemas/advisories-v1.json` or
-  `schemas/accepted-v1.json`, or to the
+  `schemas/inventory-v1.json`, `schemas/advisories-v1.json`,
+  `schemas/accepted-v1.json` or `schemas/exploited-v1.json`, or to the
   meaning of a field needs a **version decision** in the pull request:
   no change, minor (additions only) or major, following the
   [compatibility policy](docs/reference/inventory-schema.md#compatibility-policy).

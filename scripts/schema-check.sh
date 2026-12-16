@@ -3,9 +3,11 @@
 # JSON Schema implementation (Python's jsonschema), not FleetRune's own code.
 #
 # Checked: the scan JSON of every fixture site in testdata/sites (without and
-# with the sample advisory dataset, with accepted findings, and with
-# --include-composer), the files scan-all writes, examples/accepted.json, the saved inventories in testdata/inventories, the sample
-# dataset, and a dataset written by `fleetrune-advisories convert`.
+# with the sample advisory dataset, with accepted findings, with
+# --include-composer, and with both datasets and the list of known exploited
+# vulnerabilities), the files scan-all writes, examples/accepted.json, the saved
+# inventories in testdata/inventories, the sample datasets and list, and what
+# `fleetrune-advisories convert` writes for every source.
 # The fleet views have no published schema and are skipped.
 # Negative controls: changed documents must be rejected.
 #
@@ -44,11 +46,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # scan-all refuses an output directory that others could rename, so keep it
 # inside the mode 0700 directory mktemp made.
-mkdir "$work/docs" "$work/data" "$work/accepted"
+mkdir "$work/docs" "$work/data" "$work/accepted" "$work/exploited"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-upload" ./cmd/fleetrune-upload
 ds=testdata/advisories/sample-advisories.json
+packages=testdata/advisories/sample-composer-advisories.json
+list=testdata/advisories/sample-exploited.json
 # One entry that is current for the next 30 days and one that has expired.
 "$PYTHON" -c '
 import datetime, json
@@ -57,7 +61,8 @@ entry = lambda n, typ, slug, expires, **more: dict(advisory_id="00000000-0000-40
     component_type=typ, slug=slug, reason="Reviewed for the schema check.", expires=str(expires), **more)
 print(json.dumps({"format": "fleetrune-accepted", "version": "1.0", "accepted": [
     entry(11, "plugin", "acme-premium", soon), entry(9, "core", "wordpress", "2026-01-01"),
-    entry(1, "plugin", "not-installed", soon, labels=["acme"])]}))' >"$work/accepted/scan.json"
+    entry(1, "plugin", "not-installed", soon, labels=["acme"]),
+    dict(entry(0, "composer", "vlucas/phpdotenv", soon, accept_exploited=True), advisory_id="GHSA-0000-0000-0001")]}))' >"$work/accepted/scan.json"
 cp examples/accepted.json "$work/accepted/example.json"
 
 # scan NAME EXPECTED-CODES ARGS...
@@ -91,6 +96,9 @@ for dir in testdata/sites/*/; do
 	scan "$site-advisories" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --advisories="$ds" --max-advisory-age=3650d
 	scan "$site-accepted" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --advisories="$ds" --max-advisory-age=3650d --accepted="$work/accepted/scan.json"
 	scan "$site-composer" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --include-composer --label="Schema check: $site"
+	scan "$site-packages" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --include-composer --advisories="$packages" --max-advisory-age=3650d
+	scan "$site-exploited" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --include-composer --advisories="$ds" --advisories="$packages" \
+		--exploited="$list" --accepted="$work/accepted/scan.json" --max-advisory-age=3650d
 done
 
 code=0
@@ -107,13 +115,18 @@ for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; 
 grep -q "left out of this upload" "$work/docs/upload-without-reasons.json"
 "$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
-cp "$ds" "$work/data/sample-advisories.json"
+cp "$ds" "$packages" "$work/data/"
+cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=wordfence \
 	--in=testdata/advisories/wordfence-sample-feed.json --out="$work/data/converted.json" >/dev/null
+"$PYTHON" -I -m zipfile -c "$work/all.zip" testdata/advisories/osv-sample/*.json
+"$work/fleetrune-advisories" convert --source=osv-packagist --in="$work/all.zip" --out="$work/data/converted-packages.json" >/dev/null
+"$work/fleetrune-advisories" convert --source=cisa-kev \
+	--in=testdata/advisories/cisa-kev-sample.json --out="$work/exploited/converted.json" >/dev/null
 echo "skip  fleet views (summary, findings, components, find, diff): no published schema"
 
 "$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" \
-	schemas/accepted-v1.json "$work/accepted" <<'PY'
+	schemas/accepted-v1.json "$work/accepted" schemas/exploited-v1.json "$work/exploited" <<'PY'
 import copy, json, pathlib, sys
 from importlib.metadata import version
 from jsonschema import Draft202012Validator, FormatChecker
@@ -141,7 +154,7 @@ def control(v, name, doc, change):
         print(f"FAIL  control: {name} was accepted")
 
 validators = {}
-for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7]):
+for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.argv[7:9]):
     schema = load(schema_path)
     Draft202012Validator.check_schema(schema)
     v = validators[schema_path] = Draft202012Validator(schema, format_checker=checker)
@@ -153,7 +166,7 @@ for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7]):
             print(f"      {e.json_path}: {e.message[:200]}")
         bad += bool(errs)
 
-inv, adv, acc = (validators[sys.argv[i]] for i in (1, 3, 5))
+inv, adv, acc, kev = (validators[sys.argv[i]] for i in (1, 3, 5, 7))
 doc = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 if not doc["findings"]:
     sys.exit("schema-check: the control document has no findings")
@@ -181,6 +194,21 @@ control(acc, "accepted entry with a date that does not exist", entries, lambda d
 control(acc, "accepted entry with a wildcard", entries, lambda d: d["accepted"][0].update(slug="*"))
 control(acc, "accepted entry with a severity", entries, lambda d: d["accepted"][0].update(severity="medium"))
 control(acc, "accepted entry with an empty label list", entries, lambda d: d["accepted"][0].update(labels=[]))
+control(acc, "accepted entry that accepts exploitation with a word", entries, lambda d: d["accepted"][0].update(accept_exploited="yes"))
+
+both = load(pathlib.Path(sys.argv[2]) / "bedrock-exploited.json")
+marked = next((i for i, f in enumerate(both["findings"]) if f["known_exploited"]), None)
+if marked is None or not both["composer_advisories"]:
+    sys.exit("schema-check: the control document has no known exploited finding or no Composer dataset")
+control(inv, "1.0 inventory with a Composer dataset", both, lambda d: d.update(schema_version="1.0"))
+control(inv, "known exploited finding without a CVE number", both, lambda d: d["findings"][marked]["known_exploited"].pop("cve"))
+control(inv, "known exploited finding with a due date", both, lambda d: d["findings"][marked]["known_exploited"].update(due_date="2026-12-31"))
+packages = load(pathlib.Path(sys.argv[4]) / "sample-composer-advisories.json")
+control(adv, "1.1 dataset that does not say what it covers", packages, lambda d: d.pop("covers"))
+control(adv, "1.0 dataset that says what it covers", ds, lambda d: d.update(covers="composer"))
+kl = load(pathlib.Path(sys.argv[8]) / "sample-exploited.json")
+control(kev, "exploited list with a bad CVE number", kl, lambda d: d["entries"][0].update(cve="CVE-1"))
+control(kev, "exploited list without a release date", kl, lambda d: d.pop("released_at"))
 
 print(f"schema-check: {docs} documents checked, {bad} failure(s)")
 sys.exit(1 if bad else 0)

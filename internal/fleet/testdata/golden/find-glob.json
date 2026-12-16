@@ -19,7 +19,8 @@
       "worst_severity": "",
       "undetermined": true,
       "version_unknown": true,
-      "accepted_findings": null
+      "accepted_findings": null,
+      "known_exploited": null
     }
   ],
   "not_checked": [],

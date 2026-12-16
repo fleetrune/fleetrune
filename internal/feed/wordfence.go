@@ -1,8 +1,8 @@
 // Package feed downloads and normalizes vulnerability feeds into the FleetRune
 // advisory dataset (schemas/advisories-v1.json).
 //
-// Together with cmd/fleetrune-advisories this is the only network code in
-// FleetRune. It takes no website path and never reads scan targets; the
+// This is network code, as are cmd/fleetrune-advisories and the two upload
+// packages. It takes no website path and never reads scan targets; the
 // scanner never imports it (internal/advisory's import test enforces that).
 //
 // # Wordfence Intelligence feed: verified vs assumed
@@ -88,7 +88,7 @@ const (
 
 // Errors from conversion. They never contain feed content.
 var (
-	ErrFeedInvalid  = errors.New("feed content is not valid Wordfence feed JSON")
+	ErrFeedInvalid  = errors.New("feed content is not in the format of this source")
 	ErrFeedTooLarge = errors.New("feed exceeds size limits")
 	// ErrFeedRead means the input stream failed (network or disk), not that
 	// the content was bad.
@@ -139,7 +139,7 @@ type wfCopyright struct {
 // ConvertOptions configures a conversion.
 type ConvertOptions struct {
 	FetchedAt time.Time // recorded as fetched_at; required
-	MaxBytes  int64     // 0 = MaxFeedBytes; tests lower it
+	MaxBytes  int64     // 0 = the source's limit; tests lower it
 }
 
 // Stats describes what a conversion kept and dropped.
@@ -157,6 +157,12 @@ type Stats struct {
 	// branch would otherwise be told a later fix than its own.
 	FixesDropped            int
 	RecordsWithDroppedFixes int
+
+	// The rest is for the Composer source. Withdrawn advisories and those of
+	// OtherSources (not GHSA or MAL) are left out on purpose. Incomplete is the
+	// number of records with an affected range that could not be represented;
+	// a scan reports such a package as undetermined unless it matches.
+	Withdrawn, OtherSources, Incomplete int
 }
 
 // ConvertWordfence streams a Wordfence production (or scanner) feed from r
@@ -457,7 +463,7 @@ func patchedVersions(vs []string) ([]string, int) {
 	for _, v := range vs {
 		trimmed = append(trimmed, strings.TrimSpace(v))
 	}
-	out := advisory.SortVersions(trimmed)
+	out := advisory.SortVersions(model.ComponentPlugin, trimmed)
 	if over := len(out) - advisory.MaxFixedVersions; over > 0 {
 		return out[over:], over
 	}

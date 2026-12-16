@@ -22,6 +22,13 @@ func sortSites(s []SiteSummary, name nameCmp) {
 		if c := cmp.Compare(exposureGroup(a), exposureGroup(b)); c != 0 {
 			return c
 		}
+		exploited := func(s SiteSummary) bool { return s.KnownExploited != nil && *s.KnownExploited > 0 }
+		if x, y := exploited(a), exploited(b); x != y {
+			if x {
+				return -1
+			}
+			return 1
+		}
 		if a.Findings != nil && b.Findings != nil {
 			for _, sev := range []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
 				if c := cmp.Compare(b.Findings.Get(sev), a.Findings.Get(sev)); c != 0 {
@@ -37,8 +44,16 @@ func sortExposures(x []ComponentExposure, name nameCmp) {
 	for i := range x {
 		slices.SortFunc(x[i].Sites, name)
 	}
+	// What attackers use comes first, as in report.CompareUrgent.
+	rank := func(e ComponentExposure) int {
+		if e.KnownExploited > 0 || e.Malicious {
+			return 0
+		}
+		return 1
+	}
 	slices.SortFunc(x, func(a, b ComponentExposure) int {
 		return cmp.Or(
+			cmp.Compare(rank(a), rank(b)),
 			cmp.Compare(model.SeverityRank(b.Worst), model.SeverityRank(a.Worst)),
 			cmp.Compare(len(b.Sites), len(a.Sites)),
 			cmp.Compare(b.Findings, a.Findings),
@@ -64,6 +79,7 @@ func sortUsage(u []ComponentUsage, name nameCmp) {
 func sortFleetFindings(f []FleetFinding, name nameCmp) {
 	slices.SortStableFunc(f, func(a, b FleetFinding) int {
 		return cmp.Or(
+			report.CompareUrgent(a.Finding, b.Finding),
 			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
 			name(a.ComponentType, b.ComponentType),
 			name(a.Slug, b.Slug),
@@ -132,13 +148,16 @@ func displayOrder(v any) any {
 		x.Accepted = slices.Clone(x.Accepted)
 		sortFleetFindings(x.Accepted, nat)
 		x.NotChecked = sortedNames(x.NotChecked)
+		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
+		x.ExploitedNotChecked = sortedNames(x.ExploitedNotChecked)
+		x.ComposerUnchecked = sortedNames(x.ComposerUnchecked)
 		return x
 	case DiffResult:
 		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {
 			*l = slices.Clone(*l)
 			sortChanges(*l, nat)
 		}
-		for _, l := range []*[]model.Finding{&x.Resolved, &x.New, &x.Accepted, &x.Expired, &x.Withdrawn} {
+		for _, l := range []*[]model.Finding{&x.Resolved, &x.New, &x.Exploited, &x.Suspended, &x.Accepted, &x.Expired, &x.Withdrawn} {
 			*l = report.SortFindingsDisplay(*l)
 		}
 		return x

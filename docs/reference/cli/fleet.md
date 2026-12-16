@@ -31,16 +31,22 @@ Commands:
                                       per comparison
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
-  findings   FILES...                 every possible known vulnerability, worst first
+  findings   FILES...                 every possible known vulnerability: those
+                                      known to be exploited first, then the worst
                --min-severity=low|medium|high|critical  (or informational:
-                                      also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit;
-                                      counts every open finding, also those that
-                                      --min-severity leaves out of the list
-                                      (informational notices never count).
-                                      Exit code 1 when a site has no advisory
-                                      result or its scan was partial; stderr
-                                      names the sites
+                                      also list informational notices). What is
+                                      known to be exploited is always listed
+               --fail-on=low|medium|high|critical|exploited
+                                      exit code 5 when hit; high,exploited means
+                                      either. Counts every open finding, also
+                                      those that --min-severity leaves out of the
+                                      list (informational notices count only for
+                                      exploited). Exit code 1 when a site was
+                                      not, or only partly, checked: no advisory
+                                      result, a partial scan, Composer packages
+                                      listed but not checked, or, for exploited,
+                                      a scan without --exploited. stderr names
+                                      the sites
   diff       BEFORE.json AFTER.json   what changed between two scans of one site
 
 Common flags: --format=text|markdown|csv|json  --no-color
@@ -48,12 +54,13 @@ Common flags: --format=text|markdown|csv|json  --no-color
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
 expired since the scan no longer counts here. diff reports findings that were
-accepted, and acceptances that expired or were withdrawn, between the scans.
+accepted, acceptances that expired or were withdrawn, and findings that are
+now known to be exploited, between the scans.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
-findings and diff (once per text, on the first row it covers), and on stderr. fleet diff warns on
-stderr when BEFORE is newer than AFTER or the labels differ.
+findings and diff (once per text, on the first row it covers), and on stderr.
+fleet diff warns on stderr when BEFORE is newer than AFTER or the labels differ.
 
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
@@ -92,8 +99,12 @@ fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventori
 $ fleetrune fleet findings testdata/inventories --fail-on=critical > /dev/null
 fleetrune: --fail-on=critical: 3 findings at or above critical
 fleetrune: warning: --fail-on=critical: not checked for vulnerabilities: dental. Scan with --advisories=FILE
+fleetrune: warning: --fail-on=critical: Composer packages listed but not checked: events. Scan with the Composer dataset as well: --advisories can be given twice
 fleetrune: warning: --fail-on=critical: only partly checked: clinic
 ```
+
+Sites whose Composer packages were listed but not checked are named too, as are those where
+only the packages were checked, and with `exploited` those scanned without the list.
 
 The two warnings alone would give exit code 1: a site that was not checked is not a
 pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
@@ -117,6 +128,11 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 One row per site: WordPress version, component counts, findings by severity,
 status, scan date and age, dataset age. Below that, the top vulnerable
 components and the WordPress versions in use.
+
+With `--exploited` at scan time, an EXPLOITED column counts the findings that are
+[known to be exploited](../../guides/known-exploited.md), and those sites come first. `-` (`null` in
+JSON) means that the site was scanned without the list, so nothing is known. A line says on how
+many sites Composer packages were checked, and names the sites where they were only listed.
 
 The status is the inventory's own, `complete` or `partial`, with a line
 explaining `partial`. The `file` field (JSON and CSV) is the path as you gave
@@ -146,7 +162,8 @@ not reveal your home directory.
 
 ## findings
 
-Findings are grouped by advisory, worst first.
+Findings are grouped by advisory: known to be exploited and malicious packages first, then by
+severity. `--min-severity` never hides what is known to be exploited.
 
 Informational notices (advisories with no severity rating) are never
 counted as vulnerabilities: the summary and findings totals leave them out
@@ -166,6 +183,11 @@ Shows updated, added and removed components, and resolved and new findings.
 With accepted findings it also shows which findings were accepted between the two
 scans, whose acceptance expired, and which are still found but no longer accepted.
 It compares the scans as they were, whatever today's date is.
+
+Findings in both scans that are known to be exploited only in the second are listed as
+`now exploited`, or as `suspended` when an acceptance no longer counts for that reason. Only
+what both scans checked is compared: when one of them had no Composer dataset, findings about
+packages are left out and a note says so.
 
 `diff` notes when the two inventories used different advisory data (then
 some finding changes come from the data, not the site). It warns on stderr

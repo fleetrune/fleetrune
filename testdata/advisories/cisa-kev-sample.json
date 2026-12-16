@@ -1,0 +1,73 @@
+{
+  "title": "CISA Catalog of Known Exploited Vulnerabilities",
+  "catalogVersion": "2026.12.14",
+  "dateReleased": "2026-12-14T15:00:00.1234Z",
+  "count": 5,
+  "vulnerabilities": [
+    {
+      "cveID": "CVE-2026-90009",
+      "vendorProject": "Example",
+      "product": "Example",
+      "vulnerabilityName": "Synthetic entry for FleetRune tests",
+      "dateAdded": "2026-12-10",
+      "shortDescription": "Not a real vulnerability.",
+      "requiredAction": "None.",
+      "dueDate": "2027-01-01",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": "",
+      "cwes": []
+    },
+    {
+      "cveID": "CVE-2026-90010",
+      "vendorProject": "Example",
+      "product": "Example",
+      "vulnerabilityName": "Synthetic entry for FleetRune tests",
+      "dateAdded": "2026-11-20",
+      "shortDescription": "Not a real vulnerability.",
+      "requiredAction": "None.",
+      "dueDate": "2027-01-01",
+      "knownRansomwareCampaignUse": "Known",
+      "notes": "",
+      "cwes": []
+    },
+    {
+      "cveID": "CVE-2026-91001",
+      "vendorProject": "Example",
+      "product": "Example",
+      "vulnerabilityName": "Synthetic entry for FleetRune tests",
+      "dateAdded": "2026-12-12",
+      "shortDescription": "Not a real vulnerability.",
+      "requiredAction": "None.",
+      "dueDate": "2027-01-01",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": "",
+      "cwes": []
+    },
+    {
+      "cveID": "CVE-2026-80001",
+      "vendorProject": "Example",
+      "product": "Example",
+      "vulnerabilityName": "Synthetic entry for FleetRune tests",
+      "dateAdded": "2026-06-01",
+      "shortDescription": "Not a real vulnerability.",
+      "requiredAction": "None.",
+      "dueDate": "2027-01-01",
+      "knownRansomwareCampaignUse": "Known",
+      "notes": "",
+      "cwes": []
+    },
+    {
+      "cveID": "CVE-2026-80002",
+      "vendorProject": "Example",
+      "product": "Example",
+      "vulnerabilityName": "Synthetic entry for FleetRune tests",
+      "dateAdded": "2026-12-01",
+      "shortDescription": "Not a real vulnerability.",
+      "requiredAction": "None.",
+      "dueDate": "2027-01-01",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": "",
+      "cwes": []
+    }
+  ]
+}

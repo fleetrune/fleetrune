@@ -10,6 +10,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -17,11 +18,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Uploads are off",
         "expires": "2026-12-14"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -32,6 +39,7 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "3.6.3",
@@ -39,8 +47,14 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -51,6 +65,7 @@
       "advisory_id": "wf-woo-0001",
       "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
       "cve": "CVE-2023-52222",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "8.2.1",
@@ -58,15 +73,40 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Update planned",
         "expires": "2026-12-01"
-      }
+      },
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
     "dental"
+  ],
+  "composer_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "exploited_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "composer_listed_not_checked": [
+    "events"
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
@@ -81,6 +121,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -88,11 +129,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Uploads are off",
         "expires": "2027-01-31"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bakery",
@@ -103,6 +150,7 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "3.6.3",
@@ -110,11 +158,17 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Only admins log in",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ]
 }

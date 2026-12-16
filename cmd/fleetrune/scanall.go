@@ -12,8 +12,10 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -33,7 +35,7 @@ type siteArg struct {
 type scanAllRequest struct {
 	out      string
 	sites    []siteArg
-	failOn   string
+	failOn   threshold
 	opts     scanner.Options // shared options; Root and Label are set per site
 	composer bool
 	dryRun   bool
@@ -43,8 +45,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var req scanAllRequest
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
-	advisories := fs.String("advisories", "", "")
+	var advisories listFlag
+	fs.Var(&advisories, "advisories", "")
 	acceptedPath := fs.String("accepted", "", "")
+	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	sitesFile := fs.String("sites-file", "", "")
@@ -61,26 +65,33 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "accepted": *acceptedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if advisories.blank() {
+		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
 	}
 	if *out == "" {
 		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
 	}
 	if *failOn != "" {
-		switch *failOn {
-		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-		default:
-			return req, false, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
-		}
-		if *advisories == "" {
-			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
+		var ok bool
+		switch req.failOn, ok = parseThreshold(*failOn); {
+		case !ok:
+			return req, false, errors.New(failOnValues)
+		case len(advisories) == 0:
+			return req, false, errors.New(failOnNeedsDataset)
+		case req.failOn.exploited && *exploitedPath == "":
+			return req, false, errors.New(failOnNeedsList)
 		}
 	}
-	if *acceptedPath != "" && *advisories == "" {
+	if *acceptedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(acceptedNeedsDataset)
+	}
+	if *exploitedPath != "" && len(advisories) == 0 {
+		return req, false, errors.New(exploitedNeedsDataset)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -105,8 +116,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if len(req.sites) > policy.MaxSitesFileLines {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
-	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, AcceptedPath: *acceptedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.out, req.composer, req.dryRun = *out, *composer, *dryRun
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -220,8 +231,8 @@ func outDirFailure(e env, err error) int {
 	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
 }
 
-func insideSite(s siteArg) string {
-	return siteSubject(s.label, s.dir) + ": the accepted file is inside this site directory"
+func insideSite(s siteArg, what string) string {
+	return siteSubject(s.label, s.dir) + ": " + what + " is inside this site directory"
 }
 
 // checkGivenLabels refuses a run in which an entry of the accepted file names
@@ -262,29 +273,45 @@ func cmdScanAll(args []string, e env) int {
 	roots := make([]string, len(req.sites))
 	for i, s := range req.sites {
 		roots[i] = s.dir
-		if req.opts.AdvisoriesPath != "" {
-			if in, ok := pathid.Inside(req.opts.AdvisoriesPath, s.dir); ok && in {
+		for _, path := range req.opts.AdvisoryPaths {
+			if in, ok := pathid.Inside(path, s.dir); ok && in {
 				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
 					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
 			}
 		}
 	}
-	// The accepted file is read once, before anything is created: a mistake in
-	// it must not leave half a run behind. A dry run only checks its place.
+	// The accepted file and the list of known exploited vulnerabilities are read
+	// once, before anything is created: a mistake in one must not leave half a
+	// run behind. A dry run only checks their place.
 	if req.opts.AcceptedPath != "" {
 		if req.dryRun {
 			for i, r := range roots {
 				if in, ok := pathid.Inside(req.opts.AcceptedPath, r); ok && in {
-					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i]))
+					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i], "the accepted file"))
 				}
 			}
 		} else if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, roots, e.now()); err != nil {
 			inside := ""
 			var ie *accepted.InsideError
 			if errors.As(err, &ie) {
-				inside = insideSite(req.sites[ie.Root])
+				inside = insideSite(req.sites[ie.Root], "the accepted file")
 			}
 			return acceptedFailure(e, err, inside)
+		}
+	}
+	if path := req.opts.ExploitedPath; path != "" {
+		if req.dryRun {
+			err = optionfile.CheckOutside(path, roots)
+		} else {
+			req.opts.Exploited, err = exploited.Load(path, roots)
+		}
+		if err != nil {
+			inside := ""
+			var ie *optionfile.InsideError
+			if errors.As(err, &ie) {
+				inside = insideSite(req.sites[ie.Root], "the list of known exploited vulnerabilities")
+			}
+			return exploitedFailure(e, err, inside)
 		}
 	}
 	names, labelWarnings, problem := nameSites(req.sites)
@@ -353,8 +380,8 @@ func cmdScanAll(args []string, e env) int {
 		inv, err := scanner.Run(opts)
 		if err != nil {
 			var se *scanner.Error
-			if errors.As(err, &se) && se.Kind == scanner.KindDataset {
-				// The same dataset would fail every site: stop here.
+			if errors.As(err, &se) && (se.Kind == scanner.KindDataset || se.Kind == scanner.KindDatasets) {
+				// The same datasets would fail every site: stop here.
 				scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, "")
 				if len(sites) > 0 {
 					fmt.Fprintf(e.stderr, "fleetrune: %s written before the dataset error are still in the output directory\n",
@@ -454,6 +481,10 @@ func siteLine(inv *model.Inventory) string {
 	if len(info) > 0 {
 		s += " (+" + plural(len(info), "informational notice", "informational notices") + ")"
 	}
+	if inv.Advisories == nil {
+		s += " (only Composer packages checked)"
+	}
+	s += exploitedCount(inv, open)
 	if len(acc) > 0 {
 		s += ", " + report.FormatInt(len(acc)) + " accepted"
 	}

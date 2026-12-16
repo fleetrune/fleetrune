@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -239,8 +238,11 @@ func TestPrintBodyToTerminal(t *testing.T) {
 	inv, _ := report.Decode(bytes.NewReader(b))
 	ds := &model.AdvisoryMeta{Source: "x", FetchedAt: "2026-12-15T06:00:00Z", Attribution: "a\u202eb", Undetermined: []model.ComponentRef{}}
 	inv.Advisories, inv.Findings, inv.Checks[4] = ds, []model.Finding{}, model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
-	raw, _ := json.Marshal(inv) // unlike FleetRune, leaves U+202E as it is
-	toTerminal(t, f, string(raw))
+	raw, _ := report.MarshalJSON(inv)
+	if !bytes.Contains(raw, []byte(`\u202e`)) {
+		t.Fatal("U+202E is not escaped")
+	}
+	toTerminal(t, f, strings.Replace(string(raw), `\u202e`, "\u202e", 1)) // as an editor could leave it
 	// A carriage return between two values can overwrite what stands before it.
 	toTerminal(t, f, strings.Replace(string(b), "{", "{\r", 1))
 }
@@ -523,7 +525,7 @@ func acceptedReport(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv.SchemaVersion, inv.ScannerVersion = "1.1", "0.2.0"
+	inv.ScannerVersion, inv.AcceptedFile = "0.2.0", true
 	inv.Advisories = &model.AdvisoryMeta{Source: "wordfence", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
 	inv.Checks[4] = model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
 	ok := &model.Acceptance{Reason: "Blocked at the <web> server", Expires: "2027-03-31"}
@@ -532,6 +534,7 @@ func acceptedReport(t *testing.T, path string) {
 		inv.Findings = append(inv.Findings, model.Finding{ComponentType: "plugin", Slug: "akismet", EntryID: model.Str("akismet/akismet.php"), InstalledVersion: "5.3",
 			AdvisoryID: fmt.Sprint("made-up-", i), Title: "Made-up problem", Severity: "high", Source: "wordfence", Confidence: "slug_and_version", Accepted: a[0], ExpiredAcceptance: a[1]})
 	}
+	inv.Extend()
 	if b, err = report.MarshalJSON(inv); err != nil {
 		t.Fatal(err)
 	}

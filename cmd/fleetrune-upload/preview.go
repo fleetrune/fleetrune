@@ -170,7 +170,7 @@ func describe(b *strings.Builder, it *item) {
 			}
 		}
 	}
-	if inv.WithAcceptance() {
+	if inv.Extended() {
 		line("report format %s, because it was scanned with --accepted; the service may refuse it, and then stores nothing", inv.SchemaVersion)
 	}
 	line("%s bytes", report.FormatInt(it.size))

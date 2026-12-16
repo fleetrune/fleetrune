@@ -25,7 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/model"
-	"github.com/fleetrune/fleetrune/internal/pathid"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
@@ -55,6 +55,10 @@ type entry struct {
 	Reason        string   `json:"reason"`
 	Expires       string   `json:"expires"`
 	Labels        []string `json:"labels" optional:"true"`
+	// AcceptExploited says that the entry was written knowing that the
+	// vulnerability is exploited. Without it the entry does not cover one
+	// that is, or later becomes, known to be.
+	AcceptExploited bool `json:"accept_exploited" optional:"true"`
 }
 
 // Error is a problem with the file. Its texts are safe to print.
@@ -75,6 +79,14 @@ func (*InsideError) Error() string { return "the accepted file must be outside t
 // key is what an entry is matched by. Versions and severity are left out on
 // purpose: see docs/guides/accept-findings.md.
 type key struct{ typ, slug, advisoryID string }
+
+// keyOf makes a key. The names of Composer packages are case-insensitive.
+func keyOf(typ, slug, advisoryID string) key {
+	if typ == model.ComponentComposer {
+		slug = strings.ToLower(slug)
+	}
+	return key{typ, slug, advisoryID}
+}
 
 // scope holds the entries for one key: one for every site, or one per label.
 type scope struct {
@@ -102,29 +114,13 @@ type File struct {
 // every root, by file identity and for the file at the end of any symbolic
 // links, like the advisory dataset. Errors are *Error or *InsideError.
 func Load(path string, roots []string, now time.Time) (*File, error) {
-	resolved, err := safeopen.Resolve(path)
+	data, resolved, err := optionfile.Read(path, roots, policy.MaxAcceptedBytes)
 	if err != nil {
-		// A path that cannot be resolved may still be inside a site by its
-		// directory; say that first.
-		if ierr := checkOutside(path, roots); ierr != nil {
-			return nil, ierr
+		var ie *optionfile.InsideError
+		if errors.As(err, &ie) {
+			return nil, &InsideError{Root: ie.Root}
 		}
 		return nil, openError(err)
-	}
-	if err := checkOutside(resolved, roots); err != nil {
-		return nil, err
-	}
-	f, _, err := safeopen.Open(resolved, policy.MaxAcceptedBytes)
-	if err != nil {
-		return nil, openError(err)
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, policy.MaxAcceptedBytes+1))
-	if err != nil {
-		return nil, openError(safeopen.ErrUnreadable)
-	}
-	if len(data) > policy.MaxAcceptedBytes {
-		return nil, openError(safeopen.ErrTooLarge)
 	}
 	file, err := Parse(data, now)
 	if err != nil {
@@ -134,22 +130,16 @@ func Load(path string, roots []string, now time.Time) (*File, error) {
 	return file, nil
 }
 
-func checkOutside(path string, roots []string) error {
-	for i, root := range roots {
-		if inside, ok := pathid.Inside(path, root); ok && inside {
-			return &InsideError{Root: i}
-		}
-	}
-	return nil
-}
-
 // CheckOutside reports an *InsideError when the file that was read lies
 // inside root. The scanner repeats the check for the root it scans.
 func (f *File) CheckOutside(root string) error {
 	if f.path == "" {
 		return nil
 	}
-	return checkOutside(f.path, []string{root})
+	if optionfile.CheckOutside(f.path, []string{root}) != nil {
+		return &InsideError{}
+	}
+	return nil
 }
 
 func openError(err error) error {
@@ -318,15 +308,16 @@ func Recognise(path string) bool {
 
 // renamed explains field names people are likely to try.
 var renamed = map[string]string{
-	"until":    "The expiry date goes into expires.",
-	"expiry":   "The expiry date goes into expires.",
-	"cve":      "An entry names the advisory with advisory_id, not with the CVE number.",
-	"type":     "The kind of component goes into component_type.",
-	"plugin":   "Write component_type and slug.",
-	"theme":    "Write component_type and slug.",
-	"label":    `Limit an entry to sites with labels, a list: "labels": ["acme"].`,
-	"severity": "There are no rules by severity: write one entry per finding.",
-	"version":  "An entry covers every installed version the advisory applies to; leave the version out.",
+	"until":     "The expiry date goes into expires.",
+	"expiry":    "The expiry date goes into expires.",
+	"cve":       "An entry names the advisory with advisory_id, not with the CVE number.",
+	"type":      "The kind of component goes into component_type.",
+	"plugin":    "Write component_type and slug.",
+	"theme":     "Write component_type and slug.",
+	"label":     `Limit an entry to sites with labels, a list: "labels": ["acme"].`,
+	"exploited": "To accept a finding that is known to be exploited, write \"accept_exploited\": true.",
+	"severity":  "There are no rules by severity: write one entry per finding.",
+	"version":   "An entry covers every installed version the advisory applies to; leave the version out.",
 }
 
 // decodeError turns the decoder's error, which names accepted[2].slug, into
@@ -368,9 +359,9 @@ func (f *File) add(i int, latest string) error {
 	}
 	const once = "Write one entry per advisory and component."
 	switch e.ComponentType {
-	case model.ComponentCore, model.ComponentPlugin, model.ComponentTheme:
+	case model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer:
 	default:
-		return fail("component_type", "must be core, plugin or theme")
+		return fail("component_type", "must be core, plugin, theme or composer")
 	}
 	switch {
 	case strings.Contains(e.Slug, "*"):
@@ -413,7 +404,7 @@ func (f *File) add(i int, latest string) error {
 			other+1, i+1, report.ComponentLabel(e.ComponentType, e.Slug)),
 			"Keep one of them, or limit both to different labels.")
 	}
-	k := key{e.ComponentType, e.Slug, e.AdvisoryID}
+	k := keyOf(e.ComponentType, e.Slug, e.AdvisoryID)
 	s := f.scopes[k]
 	if s == nil {
 		s = &scope{all: -1, byLabel: map[string]int{}}
@@ -490,10 +481,13 @@ func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
 
 // Apply marks the findings of inv that an entry covers: accepted through the
 // entry's last day, judged by the day of the scan in UTC, and as expired
-// after it. It sets the schema version that carries the marks, also when
+// after it. The acceptance of a finding marked as known to be exploited is
+// suspended unless the entry says accept_exploited, so package exploited has
+// to run first. It sets the schema version that carries the marks, also when
 // nothing matched, and remembers which entries were used.
 func (f *File) Apply(inv *model.Inventory) {
-	inv.SchemaVersion = model.SchemaVersionAccepted
+	inv.Extend()
+	inv.AcceptedFile = true
 	if inv.Findings == nil || inv.Status != model.StatusComplete {
 		f.partial = true
 	}
@@ -504,46 +498,50 @@ func (f *File) Apply(inv *model.Inventory) {
 	covered := map[installed][]int{}
 	for n := range inv.Findings {
 		fd := &inv.Findings[n]
+		// A finding two datasets report can be accepted under either name. An
+		// acceptance that still counts wins over one that has expired, and
+		// else the finding's own name comes first.
+		keys := []key{keyOf(fd.ComponentType, fd.Slug, fd.AdvisoryID)}
+		for _, r := range fd.AlsoReported {
+			keys = append(keys, keyOf(r.ComponentType, r.Slug, r.AdvisoryID))
+		}
 		if fd.CVE != nil && *fd.CVE != fd.AdvisoryID {
 			// An entry with the CVE number where the advisory ID belongs
 			// accepts nothing; remember what it should say.
-			if s := f.scopes[key{fd.ComponentType, fd.Slug, *fd.CVE}]; s != nil {
+			if s := f.scopes[keyOf(fd.ComponentType, fd.Slug, *fd.CVE)]; s != nil {
 				for _, i := range s.entries() {
 					f.idForCV[i] = fd.AdvisoryID
 				}
 			}
 		}
-		s := f.scopes[key{fd.ComponentType, fd.Slug, fd.AdvisoryID}]
-		if s == nil {
-			continue
-		}
-		i := s.all
-		if i < 0 && inv.Label != nil {
-			if j, ok := s.byLabel[*inv.Label]; ok {
-				i = j
+		for _, k := range keys {
+			i := f.entryFor(k, inv.Label)
+			if i < 0 {
+				continue
 			}
-		}
-		if i < 0 {
-			for _, j := range s.byLabel {
-				f.missed[j] = true
-			}
-			continue
-		}
-		f.matched[i] = true
-		a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
-		if a.Expires >= day {
-			fd.Accepted = a
-			if i != s.all {
-				f.byLabel[*inv.Label] = true
-			}
-			if fd.EntryID != nil {
-				c := installed{fd.Slug, *fd.EntryID, fd.InstalledVersion}
-				if !slices.Contains(covered[c], i) {
-					covered[c] = append(covered[c], i)
+			f.matched[i] = true
+			a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
+			switch {
+			case a.Expires < day:
+				if fd.Accepted == nil && fd.SuspendedAcceptance == nil && fd.ExpiredAcceptance == nil {
+					fd.ExpiredAcceptance = a
+				}
+			case fd.KnownExploited != nil && !f.entries[i].AcceptExploited:
+				if fd.Accepted == nil && fd.SuspendedAcceptance == nil {
+					fd.SuspendedAcceptance, fd.ExpiredAcceptance = a, nil
+				}
+			case fd.Accepted == nil:
+				fd.Accepted, fd.SuspendedAcceptance, fd.ExpiredAcceptance = a, nil, nil
+				if len(f.entries[i].Labels) > 0 {
+					f.byLabel[*inv.Label] = true
+				}
+				if fd.EntryID != nil {
+					c := installed{fd.Slug, *fd.EntryID, fd.InstalledVersion}
+					if !slices.Contains(covered[c], i) {
+						covered[c] = append(covered[c], i)
+					}
 				}
 			}
-		} else {
-			fd.ExpiredAcceptance = a
 		}
 	}
 	f.several = f.severalOf(inv, covered)
@@ -597,6 +595,26 @@ func (f *File) Several() string {
 		s = append(s[:maxListed:maxListed], report.FormatInt(more)+" more entries")
 	}
 	return "accepted file: " + strings.Join(s, "; ")
+}
+
+// entryFor returns the entry for k that applies to a site with label, or -1.
+func (f *File) entryFor(k key, label *string) int {
+	s := f.scopes[k]
+	if s == nil {
+		return -1
+	}
+	if s.all >= 0 {
+		return s.all
+	}
+	if label != nil {
+		if i, ok := s.byLabel[*label]; ok {
+			return i
+		}
+	}
+	for _, i := range s.byLabel {
+		f.missed[i] = true
+	}
+	return -1
 }
 
 func (s *scope) entries() []int {

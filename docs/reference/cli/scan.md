@@ -18,8 +18,8 @@ Usage: fleetrune scan DIR [flags]
 Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
-searches for installations and never reads outside DIR except the dataset and
-the accepted file.
+searches for installations and never reads outside DIR except the datasets,
+the list of exploited vulnerabilities and the accepted file.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -38,26 +38,39 @@ Vulnerability check:
                                 outside DIR. May be a symbolic link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
-                                vulnerability check runs.
-  --fail-on=low|medium|high|critical
+                                vulnerability check runs. Give it twice to check
+                                WordPress components with one dataset and Composer
+                                packages (needs --include-composer) with another
+  --exploited=FILE              list of vulnerabilities known to be exploited, also
+                                written by fleetrune-advisories (needs --advisories;
+                                must be outside DIR). Findings on it are marked and
+                                come first. See 'fleetrune help exploited'
+  --fail-on=low|medium|high|critical|exploited
                                 exit with code 5 when a finding is at or above this
                                 severity (needs --advisories; informational notices,
-                                which have no severity rating, never count). With
-                                Wordfence data 'medium' and 'low' are hit on every
-                                site: see 'fleetrune help ci'
+                                which have no severity rating, never count), or with
+                                'exploited' when one is known to be exploited,
+                                whatever its severity (needs --exploited). Both:
+                                --fail-on=high,exploited. Development packages count
+                                like the others. With Wordfence data 'medium' and
+                                'low' are hit on every site: see 'fleetrune help ci'
   --accepted=FILE               findings you have reviewed and accepted, each with a
                                 reason and an expiry date (needs --advisories). They
                                 stay in every report, marked, but do not count for
-                                --fail-on. Must be outside DIR; an invalid file is an
-                                error. See 'fleetrune help accepted'
+                                --fail-on, unless they are known to be exploited and
+                                the entry does not allow for that. Must be outside DIR; an invalid
+                                file is an error. See 'fleetrune help accepted'
   --max-advisory-age=AGE        warn and mark the dataset stale when it was fetched,
                                 or the feed was last updated, longer than this before
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
-                                more than 24 hours after the scan counts as stale too
+                                more than 24 hours after the scan counts as stale too.
+                                Applies to each dataset and to the --exploited list
 
 What to read:
   --include-composer            also read DIR/composer.lock (up to 16 MiB). Off by default:
-                                package names can reveal private code.
+                                package names can reveal private code. To check them
+                                for vulnerabilities, add a Composer dataset: see
+                                'fleetrune help advisories'
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
@@ -75,13 +88,18 @@ Examples:
   fleetrune scan ./example.com
   fleetrune scan ./example.com --advisories=$HOME/fleetrune/advisories.json --fail-on=high
   fleetrune scan ./bedrock-site --include-composer --format=markdown > report.md
+  fleetrune scan ./bedrock-site --include-composer \
+    --advisories=$HOME/fleetrune/data/wordfence.json \
+    --advisories=$HOME/fleetrune/data/osv-packagist.json \
+    --exploited=$HOME/fleetrune/data/cisa-kev.json
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
 redirect into the site tree would. To save many inventories, use scan-all.
 
-Exit codes: 0 complete, 1 partial, 2 usage, dataset or accepted file error, 3 no or ambiguous
-WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
+Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
+accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
+cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 ```
 
 <!-- END GENERATED -->
@@ -96,16 +114,24 @@ WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes
 - **`--label`** takes 1 to 100 printable characters, without control or
   invisible formatting characters. Without it the label is `null`.
 - **`--advisories`**: without it the vulnerability check is `skipped` with
-  reason `no_dataset`.
-- **`--fail-on`**: with Wordfence data use `high`.
+  reason `no_dataset`. Give it twice, in any order, to check WordPress components with one
+  dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
+  Composer dataset needs `--include-composer`. A scan with only that one is partial, because
+  core, plugins and themes were not checked.
+- **`--exploited`**: marks findings that attackers are
+  [known to use](../../guides/known-exploited.md). It needs `--advisories`.
+- **`--fail-on`**: a severity, `exploited`, or both with a comma, such as
+  `high,exploited`. With Wordfence data use `high`.
   [Why lower levels hit on every site](../matching.md#findings-without-a-fix).
 - **`--accepted`**: findings you have reviewed, with a reason and an expiry date.
-  It needs `--advisories` and changes the JSON to schema 1.1.
+  It needs `--advisories`.
   [How to write the file](../../guides/accept-findings.md),
   [every rule](../accepted-file.md).
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
+- The JSON has schema 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
+  without them ([schema](../inventory-schema.md)).
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
 
@@ -133,6 +159,14 @@ high or above):
 ```console
 $ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high > /dev/null
 fleetrune: --fail-on=high: 3 possible known vulnerabilities at or above high
+```
+
+Two datasets, and the list of known exploited vulnerabilities:
+
+<!-- docs-check: exit 5 -->
+```console
+$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --advisories=testdata/advisories/sample-composer-advisories.json --exploited=testdata/advisories/sample-exploited.json --fail-on=high,exploited > /dev/null
+fleetrune: --fail-on=high,exploited: 2 findings at or above high or known to be exploited
 ```
 
 `--accepted` with the same limit. The three findings are accepted until a date in

@@ -341,7 +341,7 @@ func TestManyBranchesKeepEveryFix(t *testing.T) {
 	if len(r.Affected) != 102 || len(r.FixedVersions) != 102 || st.FixesDropped != 0 {
 		t.Fatalf("%d ranges, %d fixes, %d dropped; want 102, 102, 0", len(r.Affected), len(r.FixedVersions), st.FixesDropped)
 	}
-	if got := advisory.FixedAbove("1.3.2", r.FixedVersions); got == nil || *got != "1.3.6" {
+	if got := advisory.FixedAbove("plugin", "1.3.2", r.FixedVersions); got == nil || *got != "1.3.6" {
 		t.Errorf("fix for 1.3.2 = %v, want its own branch's 1.3.6", got)
 	}
 	// The file round-trips through the scanner's reader.
