@@ -236,14 +236,21 @@ func TestPrintBodyToTerminal(t *testing.T) {
 	ds := &model.AdvisoryMeta{Source: "x", FetchedAt: "2026-12-15T06:00:00Z", Attribution: "a\u202eb", Undetermined: []model.ComponentRef{}}
 	inv.Advisories, inv.Findings, inv.Checks[4] = ds, []model.Finding{}, model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
 	raw, _ := json.Marshal(inv) // unlike FleetRune, leaves U+202E as it is
-	write(t, f, string(raw))
+	toTerminal(t, f, string(raw))
+	// A carriage return between two values can overwrite what stands before it.
+	toTerminal(t, f, strings.Replace(string(b), "{", "{\r", 1))
+}
+
+func toTerminal(t *testing.T, f, raw string) {
+	t.Helper()
+	write(t, f, raw)
 	var so, se bytes.Buffer
 	e := env{stdout: &so, stderr: &se, getenv: func(string) string { return "" }, ctx: context.Background(), stdoutTTY: true}
 	if code := run([]string{f, "--print-body"}, e); code != exitUsage || so.Len() != 0 {
 		t.Errorf("exit %d, %d bytes on the terminal", code, so.Len())
 	}
 	e.stdoutTTY = false
-	if code := run([]string{f, "--print-body"}, e); code != 0 || !bytes.Equal(so.Bytes(), raw) {
+	if code := run([]string{f, "--print-body"}, e); code != 0 || so.String() != raw {
 		t.Errorf("exit %d into a file", code)
 	}
 }
@@ -278,8 +285,18 @@ func TestMappingIsNeverGuessed(t *testing.T) {
 		t.Errorf("sent %v", s.got)
 	}
 	// "skip" is the way to say that a report stays here.
-	write(t, sites, "acme.json "+idA+"\nnew.json skip\nclinic.json skip\n")
+	write(t, sites, "acme.json "+idA+" Acme\nnew.json skip\nclinic.json skip\n")
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 0, "1 already there", "2 skipped")
+}
+
+// reportsWith writes one report per label, named label.json.
+func reportsWith(t *testing.T, labels ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, l := range labels {
+		inventory(t, filepath.Join(dir, l+".json"), l, 0)
+	}
+	return dir
 }
 
 // scan-all numbers the files of sites with the same label (shop.json,
@@ -289,13 +306,92 @@ func TestSameLabelTwice(t *testing.T) {
 	dir, sites := t.TempDir(), filepath.Join(t.TempDir(), "sites.txt")
 	inventory(t, filepath.Join(dir, "shop.json"), "shop", 0)
 	inventory(t, filepath.Join(dir, "shop-2.json"), "shop", 0)
-	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\t"+idB+"\tshop\n")
-	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "same label")
+	args := []string{dir, "--url=" + s.URL, "--sites=" + sites, "--send"}
 	// skip keeps one here; it does not say which site the other one is.
 	write(t, sites, "shop.json\tskip\nshop-2.json\t"+idB+"\tshop\n")
-	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "same label", "1 not sent, 1 skipped")
+	want(t, exec(t, args...), 1, "same label", "1 not sent, 1 skipped")
+	write(t, sites, "shop.json\tskip\tshop\nshop-2.json\t"+idB+"\tshop\n")
+	want(t, exec(t, args...), 2, "line 2", "same label")
+	// The list is refused also on a night when one of the two is missing.
+	write(t, sites, "shop.json\t"+idA+"\tshop\nshop-2.json\t"+idB+"\tshop\n")
+	want(t, exec(t, args...), 2, "line 2", "same label")
+	os.Remove(filepath.Join(dir, "shop-2.json"))
+	want(t, exec(t, args...), 2, "line 2", "same label")
 	if s.requests() != 0 {
 		t.Error("sent a report that may belong to another site")
+	}
+}
+
+// Without labels, scan-all up to 0.1 calls the second folder with the same
+// name wordpress-2, in the order of its arguments, also in the label.
+func TestNumberedLabelsAreHeldBack(t *testing.T) {
+	s := newService(t)
+	sites := filepath.Join(t.TempDir(), "sites.txt")
+	list := "Acme.json\t" + storedID + "\tAcme\nwordpress.json\t" + idA + "\twordpress\nwordpress-2.json\t" + idB + "\twordpress-2\nwordpress-3.json\t" + idC + "\twordpress-3\n"
+	for name, c := range map[string]struct {
+		labels []string
+		list   string
+		held   string
+	}{
+		"all there":               {[]string{"Acme", "wordpress", "wordpress-2", "wordpress-3"}, list, "3 not sent"},
+		"the first was not read":  {[]string{"Acme", "wordpress-2"}, list, "3 not sent"},
+		"only the first is there": {[]string{"Acme", "wordpress"}, list, "3 not sent"},
+		"the second is not listed": {[]string{"Acme", "wordpress", "wordpress-2"},
+			"Acme.json " + storedID + " Acme\nwordpress.json " + idA + " wordpress\n", "2 not sent"},
+		"the first is skipped": {[]string{"Acme", "wordpress", "wordpress-2"},
+			"Acme.json " + storedID + " Acme\nwordpress.json skip\nwordpress-2.json " + idB + " wordpress-2\n", "1 not sent, 1 skipped"},
+		"other letter case": {[]string{"Acme", "WordPress", "wordpress-2"},
+			"Acme.json " + storedID + " Acme\nWordPress.json " + idA + " WordPress\nwordpress-2.json " + idB + " wordpress-2\n", "2 not sent"},
+	} {
+		dir := reportsWith(t, c.labels...)
+		write(t, sites, c.list)
+		o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+		want(t, o, 1, "wordpress", "numbered", "label of its own", c.held)
+		if len(s.got[idA])+len(s.got[idB])+len(s.got[idC]) != 0 {
+			t.Fatalf("%s: sent a report that may belong to another site: %s", name, o)
+		}
+		want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites), 1, "numbered") // the preview says the same
+		if name == "all there" {                                               // a single report is checked against the list
+			want(t, exec(t, filepath.Join(dir, "wordpress.json"), "--url="+s.URL, "--sites="+sites, "--send"), 1, "numbered")
+		}
+	}
+	if len(s.got[storedID]) == 0 {
+		t.Error("a site with a label of its own was held back too")
+	}
+	// Numbers that people give are fine.
+	dir := reportsWith(t, "branch-1", "branch-2", "Shop", "Shop 2", "site-2024")
+	write(t, sites, "branch-1.json\t"+idA+"\tbranch-1\nbranch-2.json\t"+idB+"\tbranch-2\nShop.json\t"+idC+"\tShop\nShop 2.json\t"+storedID+"\tShop 2\nsite-2024.json\tskip\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites), 0, "4 reports ready")
+}
+
+func TestSitesTemplateChecksLabels(t *testing.T) {
+	dir := reportsWith(t, "Acme", "wordpress", "wordpress-2")
+	inventory(t, filepath.Join(dir, "shop.json"), "shop", 0)
+	inventory(t, filepath.Join(dir, "other.json"), "shop", 0)
+	o := exec(t, dir, "--sites-template")
+	want(t, o, 1, "Acme.json\tSITE-ID\tAcme\n", "numbered", "same label")
+	if n := strings.Count(o.stdout, "SITE-ID\t"); n != 1 {
+		t.Errorf("%d lines in the template, want 1: %s", n, o)
+	}
+}
+
+// A line without a label cannot notice a mixed-up file.
+func TestLineWithoutLabel(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	write(t, sites, "acme.json "+idA+"\nblog.json "+idB+" Blog\nclinic.json "+idC+" Clinic\n")
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "acme.json", "names no label", "2 stored", "1 not sent")
+	want(t, exec(t, filepath.Join(dir, "acme.json"), "--url="+s.URL, "--sites="+sites, "--send"), 1, "names no label")
+	if len(s.got[idA]) != 0 {
+		t.Error("sent a report whose label nobody checked")
+	}
+	// A report without a label can only be warned about, every time.
+	inventory(t, filepath.Join(dir, "acme.json"), "", 0)
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites), 0, "has no label")
+	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
+	want(t, o, 0, "1 stored")
+	if !strings.Contains(o.stderr, "warning: acme.json: the report has no label") {
+		t.Errorf("no warning: %s", o)
 	}
 }
 

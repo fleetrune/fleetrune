@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -29,6 +30,7 @@ type item struct {
 	skip    bool
 	problem string // why the report cannot be sent; "" = ready
 	hint    string
+	listed  string            // the label in the sites file
 	note    string            // worth knowing, but no reason to stop
 	inv     *model.Inventory  // what would be sent; nil if unreadable
 	label   string            // before any removal
@@ -143,6 +145,7 @@ func prepare(req request) ([]*item, error) {
 			continue
 		}
 		it.read(req)
+		it.listed = line.Label
 		switch {
 		case req.hasSites && !listed:
 			it.refuse("not in the sites file", "Add a line for it, or mark it skip.")
@@ -154,7 +157,9 @@ func prepare(req request) ([]*item, error) {
 		}
 		switch {
 		case line.Label == "" && it.label != "":
-			it.note = "the sites file names no label for it, so a mixed-up file would not be noticed"
+			it.refuse("the sites file names no label for it, so a mixed-up file would not be noticed", "Add the label to its line, after the site id.")
+		case line.Label == "":
+			it.note = "the report has no label, so a mixed-up file would not be noticed; scan with a label"
 		case line.Label != "" && line.Label != strings.TrimSpace(it.label):
 			it.refuse("has another label than the sites file says", "Does this report belong to this site? If it does, correct the label in the sites file.")
 		}
@@ -162,12 +167,13 @@ func prepare(req request) ([]*item, error) {
 	if req.isDir {
 		for _, s := range req.sites {
 			if _, left := lines[s.File]; left && !s.Skip {
-				items = append(items, &item{name: displayName(s.File), siteID: s.ID, problem: "in the sites file, but not in the directory",
+				items = append(items, &item{name: displayName(s.File), siteID: s.ID, listed: s.Label, problem: "in the sites file, but not in the directory",
 					hint: "Was this site scanned? Letter case matters in file names."})
 			}
 		}
 		refuseSameLabel(items)
 	}
+	refuseNumberedLabels(items, req.sites)
 	if len(items) == 0 {
 		return nil, errors.New("there are no reports (*.json) in the directory")
 	}
@@ -186,10 +192,54 @@ func refuseSameLabel(items []*item) {
 	}
 	for _, it := range items {
 		if !it.skip && it.label != "" && count[it.label] > 1 {
-			it.refuse("another report has the same label, so it is not certain which site this is", "Give every site its own label and scan again.")
+			it.refuse("another report has the same label, so it is not certain which site this is", "Give every site a label of its own and scan again.")
 		}
 	}
 }
+
+// refuseNumberedLabels refuses a report labelled wordpress-2 and the ones
+// labelled wordpress and wordpress-3, if there is a wordpress. Up to FleetRune
+// 0.1, scan-all made such labels from folder names, in the order of its
+// arguments: after a site is added or removed, they mean other sites. The
+// labels in the sites file count too, because a site may be missing today.
+func refuseNumberedLabels(items []*item, sites []upload.Site) {
+	stems := map[string][]string{} // as in file names -> labels
+	add := func(label string) {
+		if label = strings.TrimSpace(label); label != "" {
+			stem := strings.ToLower(strings.Trim(notInStem.ReplaceAllString(label, "-"), ".-"))
+			stems[stem] = append(stems[stem], label)
+		}
+	}
+	for _, it := range items {
+		add(it.label)
+	}
+	for _, s := range sites {
+		add(s.Label)
+	}
+	doubtful := map[string]bool{}
+	for _, labels := range stems {
+		for _, l := range labels {
+			if m := numbered.FindStringSubmatch(l); m != nil {
+				for _, first := range stems[strings.ToLower(m[1])] {
+					doubtful[first], doubtful[l] = true, true
+				}
+			}
+		}
+	}
+	for _, it := range items {
+		if !it.skip && (doubtful[strings.TrimSpace(it.label)] || doubtful[it.listed]) {
+			it.refuse("has a label that scan-all may have numbered (such as wordpress and wordpress-2), so it is not certain which site this is",
+				"Give every site a label of its own (LABEL DIR in the --sites-file of scan-all), scan again and put the new labels into the sites file.")
+		}
+	}
+}
+
+var (
+	// notInStem is what scan-all replaces in a file name.
+	notInStem = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+	// numbered is the form of a label that scan-all has numbered.
+	numbered = regexp.MustCompile(`^([A-Za-z0-9._-]+)-(?:[2-9]|[1-9][0-9]+)$`)
+)
 
 // read fills in what would be sent.
 func (it *item) read(req request) {

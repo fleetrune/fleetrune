@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -162,10 +163,11 @@ func printBody(e env, req request) int {
 }
 
 // hasInvisible finds control and format characters that JSON allows
-// unescaped. Reports written by fleetrune have them escaped.
+// unescaped, among them a carriage return between two values. Reports written by
+// fleetrune have them escaped.
 func hasInvisible(b []byte) bool {
 	return bytes.ContainsFunc(b, func(r rune) bool {
-		return r == utf8.RuneError || r >= 0x7f && r <= 0x9f || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029
+		return r < 0x20 && r != '\n' && r != '\t' || r == utf8.RuneError || r >= 0x7f && r <= 0x9f || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029
 	})
 }
 
@@ -178,23 +180,34 @@ func sitesTemplate(e env, req request) int {
 	}
 	var b strings.Builder
 	b.WriteString("# Which report belongs to which site in FleetRune Cloud.\n" +
-		"# Replace SITE-ID with the id of the site, or with skip and nothing after it\n" +
-		"# for a report that must stay here. Columns are separated by tabs.\n")
+		"# Replace SITE-ID with the id of the site, or with skip for a report that must\n" +
+		"# stay here. Keep the label. Columns are separated by tabs.\n")
+	var items []*item
+	for _, name := range names {
+		it := &item{name: displayName(name)}
+		l, err := load(filepath.Join(req.path, name), upload.Removal{})
+		if err != nil {
+			it.refuse(loadError(err), "")
+		} else if !upload.UsableName(name) {
+			it.refuse("a file with this name cannot be in a sites file; rename it", "")
+		}
+		it.label = l.label
+		items = append(items, it)
+	}
+	// What a sites file could not tell apart is not offered.
+	refuseSameLabel(items)
+	refuseNumberedLabels(items, nil)
 	code := exitOK
 	n := 0
-	for _, name := range names {
-		l, err := load(req.path+"/"+name, upload.Removal{})
-		if err == nil && !upload.UsableName(name) {
-			code = fail(e, exitNotSent, displayName(name)+": a file with this name cannot be in a sites file; rename it")
-			continue
-		} else if err != nil {
-			code = fail(e, exitNotSent, displayName(name)+": "+loadError(err))
+	for i, it := range items {
+		if it.problem != "" {
+			code = fail(e, exitNotSent, it.name+": "+it.problem, it.hint)
 			continue
 		}
 		n++
-		b.WriteString(name + "\tSITE-ID")
-		if l.label != "" {
-			b.WriteString("\t" + l.label)
+		b.WriteString(names[i] + "\tSITE-ID")
+		if it.label != "" {
+			b.WriteString("\t" + it.label)
 		}
 		b.WriteString("\n")
 	}

@@ -16,7 +16,7 @@ func TestParseSites(t *testing.T) {
 		"shop.json\t" + strings.ToUpper(idA) + "\tExample Shop\r\n" +
 		"blog.json   " + idB + "  Example blog, two words \n" +
 		"internal.json skip\n" +
-		"my site.json\tskip\n"
+		"my site.json\tskip\tMy site\n"
 	got, err := ParseSites([]byte(in))
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +25,7 @@ func TestParseSites(t *testing.T) {
 		{File: "shop.json", ID: idA, Label: "Example Shop", Line: 3},
 		{File: "blog.json", ID: idB, Label: "Example blog, two words", Line: 4},
 		{File: "internal.json", Skip: true, Line: 5},
-		{File: "my site.json", Skip: true, Line: 6},
+		{File: "my site.json", Skip: true, Label: "My site", Line: 6},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -49,7 +49,8 @@ func TestParseSitesRefuses(t *testing.T) {
 		"escape in the name":  {"a\x1b[2Jb.json " + idA, "line 1"},
 		"bidi in the label":   {"a.json " + idA + " x\u202ey", "line 1"},
 		"not UTF-8":           {"a.json " + idA + " \xff", "line 1"},
-		"text after skip":     {"a.json skip because", "line 1"},
+		"same label twice":    {"a.json " + idA + " Acme\nb.json " + idB + " Acme", "line 2"},
+		"same label, skipped": {"a.json skip Acme\nb.json " + idB + " Acme", "line 2"},
 		"columns swapped":     {idA + " shop.json", "line 1"},
 		"nothing but comment": {"# nothing\n", "no site"},
 	} {

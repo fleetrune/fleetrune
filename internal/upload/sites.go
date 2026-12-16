@@ -34,14 +34,14 @@ func UsableName(s string) bool {
 		strings.TrimSpace(s) == s && !strings.HasPrefix(s, "#") && !strings.HasPrefix(s, ".") && !strings.ContainsAny(s, `/\`)
 }
 
-// ParseSites reads "FILE SITE-ID [LABEL]" and "FILE skip" lines. Columns are
+// ParseSites reads "FILE SITE-ID [LABEL]" and "FILE skip [LABEL]" lines. Columns are
 // separated by tabs, or by spaces in a line without a tab. Blank lines and
 // lines starting with # are ignored. Any doubtful line refuses the whole
 // file: a wrong line would show one client's report under another site.
 // Messages name the line, never its content.
 func ParseSites(data []byte) ([]Site, error) {
 	var out []Site
-	files, ids := map[string]int{}, map[string]int{}
+	files, ids, labels := map[string]int{}, map[string]int{}, map[string]int{}
 	for i, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -67,10 +67,13 @@ func ParseSites(data []byte) ([]Site, error) {
 			return nil, fmt.Errorf("line %d: the same report as line %d", n, first)
 		}
 		files[strings.ToLower(s.File)] = n
-		if id == "skip" {
-			if s.Label != "" {
-				return nil, fmt.Errorf("line %d: nothing may follow skip", n)
+		if s.Label != "" {
+			if first := labels[s.Label]; first != 0 {
+				return nil, fmt.Errorf("line %d: the same label as line %d, so a mixed-up file would not be noticed; give every site a label of its own and scan again", n, first)
 			}
+			labels[s.Label] = n
+		}
+		if id == "skip" {
 			s.Skip = true
 			out = append(out, s)
 			continue
