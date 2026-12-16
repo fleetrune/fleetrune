@@ -22,8 +22,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "clinic",
@@ -46,8 +48,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "Bäckerei Müller",
@@ -70,8 +74,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -94,8 +100,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -118,14 +126,24 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
     "dental"
   ],
   "composer_not_checked": [
+    "Bäckerei Müller",
+    "acme-shop",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "exploited_not_checked": [
     "Bäckerei Müller",
     "acme-shop",
     "clinic",

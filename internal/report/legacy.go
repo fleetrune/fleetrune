@@ -24,13 +24,15 @@ type inventoryV10 struct {
 // ones of the same JSON name, and omitempty then drops them.
 type findingV10 struct {
 	model.Finding
-	OtherCVEs         []string            `json:"other_cves,omitempty"`
-	ComposerGroup     *string             `json:"composer_group,omitempty"`
-	Malicious         bool                `json:"malicious,omitempty"`
-	InstalledAs       *model.ComponentRef `json:"installed_as,omitempty"`
-	AlsoReported      []model.OtherReport `json:"also_reported,omitempty"`
-	Accepted          *model.Acceptance   `json:"accepted,omitempty"`
-	ExpiredAcceptance *model.Acceptance   `json:"expired_acceptance,omitempty"`
+	OtherCVEs           []string            `json:"other_cves,omitempty"`
+	ComposerGroup       *string             `json:"composer_group,omitempty"`
+	Malicious           bool                `json:"malicious,omitempty"`
+	InstalledAs         *model.ComponentRef `json:"installed_as,omitempty"`
+	AlsoReported        []model.OtherReport `json:"also_reported,omitempty"`
+	KnownExploited      *model.Exploited    `json:"known_exploited,omitempty"`
+	Accepted            *model.Acceptance   `json:"accepted,omitempty"`
+	SuspendedAcceptance *model.Acceptance   `json:"suspended_acceptance,omitempty"`
+	ExpiredAcceptance   *model.Acceptance   `json:"expired_acceptance,omitempty"`
 }
 
 // asV10 converts a schema 1.0 inventory for writing. Validate has

@@ -78,11 +78,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "findings_new": [
@@ -106,8 +108,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -129,11 +133,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "notes": [
@@ -164,11 +170,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -190,11 +198,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "acceptances_expired": [
@@ -218,11 +228,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Until the update",
         "expires": "2026-11-30"
-      }
+      },
+      "suspended_acceptance": null
     }
   ],
   "acceptances_withdrawn": [
@@ -246,8 +258,12 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
-  ]
+  ],
+  "findings_now_exploited": [],
+  "acceptances_suspended": []
 }

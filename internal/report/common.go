@@ -28,7 +28,8 @@ func typeRank(t string) int {
 	return 3
 }
 
-// SortFindings returns a copy of fs ordered worst severity first, then by
+// SortFindings returns a copy of fs ordered with the urgent ones first (see
+// CompareUrgent), then worst severity first, then by
 // component type (core, plugin, theme, composer), slug, entry ID and advisory ID, in
 // byte order (for data formats).
 func SortFindings(fs []model.Finding) []model.Finding { return sortFindings(fs, strings.Compare) }
@@ -43,6 +44,7 @@ func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Findin
 	out := slices.Clone(fs)
 	slices.SortStableFunc(out, func(a, b model.Finding) int {
 		return cmp.Or(
+			CompareUrgent(a, b),
 			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
 			cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
 			name(a.Slug, b.Slug),
@@ -51,6 +53,18 @@ func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Findin
 		)
 	})
 	return out
+}
+
+// CompareUrgent orders what attackers use before everything else, whatever its
+// severity: findings known to be exploited and malicious packages.
+func CompareUrgent(a, b model.Finding) int {
+	rank := func(f model.Finding) int {
+		if f.KnownExploited != nil || f.Malicious {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Compare(rank(a), rank(b))
 }
 
 // displayPlugins, displayThemes, displayComposer and displayUndetermined
@@ -493,10 +507,11 @@ func vulnNote(fs []model.Finding) string {
 	// Short on purpose: it sits in a table column next to other notes. The
 	// vulnerability section above spells out "possible known vulnerability".
 	rated, info := SplitInformational(fs)
+	exploited := pick(len(WithExploited(fs)) > 0, ", known to be exploited", "")
 	if len(rated) == 0 {
-		return plural(len(info), "informational notice", "informational notices")
+		return plural(len(info), "informational notice", "informational notices") + exploited
 	}
-	return fmt.Sprintf("%s (%s)", plural(len(rated), "advisory", "advisories"), severityLabel(CountFindings(rated).Worst()))
+	return fmt.Sprintf("%s (%s%s)", plural(len(rated), "advisory", "advisories"), severityLabel(CountFindings(rated).Worst()), exploited)
 }
 
 // Headline summarises findings: "5 possible known vulnerabilities in 3

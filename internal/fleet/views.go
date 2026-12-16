@@ -40,6 +40,17 @@ type SiteSummary struct {
 	// about core, plugins and themes, and DatasetStale and Undetermined are
 	// about both.
 	ComposerDatasetFetchedAt *string `json:"composer_dataset_fetched_at"`
+	// KnownExploited is how many of Findings are on the list of known
+	// exploited vulnerabilities; null when the site was scanned without one,
+	// so that nothing is known.
+	KnownExploited *int `json:"known_exploited"`
+	// SuspendedAcceptances is how many of Findings count in spite of an
+	// acceptance, because they are known to be exploited.
+	SuspendedAcceptances int `json:"suspended_acceptances"`
+	// ExploitedListFetchedAt is when that list was fetched, null without one;
+	// ExploitedListStale says that it was too old at scan time.
+	ExploitedListFetchedAt *string `json:"exploited_list_fetched_at"`
+	ExploitedListStale     bool    `json:"exploited_list_stale"`
 }
 
 // Totals sums the summary rows.
@@ -59,6 +70,11 @@ type Totals struct {
 	// ComposerOnly how many of those had nothing else checked.
 	ComposerChecked int `json:"composer_checked"`
 	ComposerOnly    int `json:"composer_only"`
+	// ExploitedChecked is how many sites were compared with the list of known
+	// exploited vulnerabilities. KnownExploited counts those sites only.
+	ExploitedChecked     int `json:"exploited_checked"`
+	KnownExploited       int `json:"known_exploited"`
+	SuspendedAcceptances int `json:"suspended_acceptances"`
 }
 
 // ComponentExposure is one vulnerable component across the fleet.
@@ -79,6 +95,9 @@ type ComponentExposure struct {
 	// Malicious is true for a package that is malware: the answer is to remove
 	// it, not to update it.
 	Malicious bool `json:"malicious"`
+	// KnownExploited is how many of Findings are known to be exploited, on the
+	// sites that were compared with the list.
+	KnownExploited int `json:"known_exploited"`
 }
 
 // VersionCount is one version and the sites that run it.
@@ -201,6 +220,14 @@ func Summary(sites []Site) FleetSummary {
 			row.ExpiredAcceptances = len(report.WithExpired(open))
 			s.Totals.WithoutFix += *row.WithoutFix
 			s.Totals.ExpiredAcceptances += row.ExpiredAcceptances
+			if l := inv.KnownExploited; l != nil {
+				row.KnownExploited = intp(len(report.WithExploited(open)))
+				row.SuspendedAcceptances = len(report.WithSuspended(open))
+				row.ExploitedListFetchedAt, row.ExploitedListStale = &l.FetchedAt, l.Stale
+				s.Totals.ExploitedChecked++
+				s.Totals.KnownExploited += *row.KnownExploited
+				s.Totals.SuspendedAcceptances += row.SuspendedAcceptances
+			}
 			for _, d := range report.Datasets(inv) {
 				row.Undetermined += len(d.Undetermined)
 			}
@@ -273,6 +300,9 @@ func exposures(sites []Site) []ComponentExposure {
 				e.Worst = f.Severity
 			}
 			e.Malicious = e.Malicious || f.Malicious
+			if f.KnownExploited != nil {
+				e.KnownExploited++
+			}
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
@@ -403,6 +433,9 @@ type Hit struct {
 	// AcceptedFindings counts the accepted findings, which Findings and
 	// Worst leave out; null whenever Findings is.
 	AcceptedFindings *int `json:"accepted_findings"`
+	// KnownExploited is how many of Findings are known to be exploited; null
+	// when Findings is, or when the site was scanned without the list.
+	KnownExploited *int `json:"known_exploited"`
 
 	corePackage bool // installs WordPress core, on a site whose packages were checked
 }
@@ -476,6 +509,9 @@ func Search(sites []Site, q Query) FindResult {
 				open, accepted := report.SplitAccepted(fs)
 				h.Findings, h.AcceptedFindings = intp(len(open)), intp(len(accepted))
 				h.Worst = report.CountFindings(open).Worst()
+				if inv.KnownExploited != nil {
+					h.KnownExploited = intp(len(report.WithExploited(open)))
+				}
 				matched = append(matched, fs...)
 			}
 			res.Hits = append(res.Hits, h)
@@ -620,7 +656,8 @@ type FleetFinding struct {
 	model.Finding
 }
 
-// FindingList is every finding across the fleet at or above a severity.
+// FindingList is every finding across the fleet at or above a severity, and
+// those known to be exploited whatever their severity.
 type FindingList struct {
 	MinSeverity string         `json:"min_severity"`
 	Findings    []FleetFinding `json:"findings"`
@@ -628,9 +665,12 @@ type FindingList struct {
 	// ComposerNotChecked those whose Composer packages were not.
 	NotChecked         []string `json:"not_checked"`
 	ComposerNotChecked []string `json:"composer_not_checked"`
+	// ExploitedNotChecked are the sites scanned without the list of known
+	// exploited vulnerabilities.
+	ExploitedNotChecked []string `json:"exploited_not_checked"`
 	// Attribution: see FleetSummary.
 	Attribution []string `json:"attribution"`
-	// Accepted are the accepted findings at or above the severity. They are
+	// Accepted are the accepted findings, chosen by the same rule. They are
 	// not in Findings.
 	Accepted []FleetFinding `json:"accepted_findings"`
 
@@ -655,10 +695,16 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		minSeverity = model.SeverityUnknown
 	}
 	min := model.SeverityRank(minSeverity)
-	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, Accepted: []FleetFinding{},
+	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, Accepted: []FleetFinding{},
 		sites: map[string]*model.Inventory{}}
+	shown := func(f model.Finding) bool {
+		return model.SeverityRank(f.Severity) >= min || f.KnownExploited != nil
+	}
 	for _, s := range sites {
 		l.sites[s.Name] = s.Inv
+		if s.Inv.KnownExploited == nil {
+			l.ExploitedNotChecked = append(l.ExploitedNotChecked, s.Name)
+		}
 		if s.Inv.Advisories == nil {
 			l.NotChecked = append(l.NotChecked, s.Name)
 		}
@@ -666,7 +712,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 			l.ComposerNotChecked = append(l.ComposerNotChecked, s.Name)
 		}
 		for _, f := range s.Inv.Findings {
-			if model.SeverityRank(f.Severity) >= min {
+			if shown(f) {
 				list := &l.Findings
 				if f.Accepted != nil {
 					list = &l.Accepted
@@ -677,9 +723,10 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	}
 	slices.Sort(l.NotChecked)
 	slices.Sort(l.ComposerNotChecked)
+	slices.Sort(l.ExploitedNotChecked)
 	sortFleetFindings(l.Findings, strings.Compare)
 	sortFleetFindings(l.Accepted, strings.Compare)
-	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return model.SeverityRank(f.Severity) >= min })
+	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })
 	return l
 }
 
@@ -726,6 +773,11 @@ type DiffResult struct {
 	Accepted  []model.Finding `json:"findings_accepted"`
 	Expired   []model.Finding `json:"acceptances_expired"`
 	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
+	// Findings in both scans that are known to be exploited only in the second.
+	// Suspended are those whose acceptance no longer counts for that reason;
+	// Exploited are the others.
+	Exploited []model.Finding `json:"findings_now_exploited"`
+	Suspended []model.Finding `json:"acceptances_suspended"`
 
 	before, after *model.Inventory // for the attribution of CSV rows
 }
@@ -807,6 +859,7 @@ func Diff(before, after Site) DiffResult {
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
 		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},
+		Exploited: []model.Finding{}, Suspended: []model.Finding{},
 		before: b, after: a,
 	}
 	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
@@ -873,8 +926,14 @@ func Diff(before, after Site) DiffResult {
 				d.Accepted = append(d.Accepted, f)
 			case old.Accepted != nil && f.Accepted == nil && f.ExpiredAcceptance != nil:
 				d.Expired = append(d.Expired, f)
+			case old.Accepted != nil && f.SuspendedAcceptance != nil:
+				d.Suspended = append(d.Suspended, f)
+				continue
 			case old.Accepted != nil && f.Accepted == nil:
 				d.Withdrawn = append(d.Withdrawn, f)
+			}
+			if known && old.KnownExploited == nil && f.KnownExploited != nil {
+				d.Exploited = append(d.Exploited, f)
 			}
 		}
 		for _, f := range b.Findings {
@@ -883,11 +942,17 @@ func Diff(before, after Site) DiffResult {
 				d.Resolved = append(d.Resolved, complete(f))
 			}
 		}
-		for _, l := range []*[]model.Finding{&d.Resolved, &d.New, &d.Accepted, &d.Expired, &d.Withdrawn} {
+		for _, l := range []*[]model.Finding{&d.Resolved, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
 			*l = report.SortFindings(*l)
 		}
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
+		}
+		switch {
+		case b.KnownExploited == nil && a.KnownExploited != nil:
+			d.Notes = append(d.Notes, "The \"before\" scan ran without --exploited, so findings shown as now known to be exploited may have been exploited before.")
+		case b.KnownExploited != nil && a.KnownExploited == nil:
+			d.Notes = append(d.Notes, "The \"after\" scan ran without --exploited, so it does not say which findings are known to be exploited.")
 		}
 		if wp && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")

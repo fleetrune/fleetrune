@@ -123,6 +123,7 @@
     ]
   },
   "composer_advisories": null,
+  "known_exploited": null,
   "accepted_file": true,
   "findings": [
     {
@@ -145,11 +146,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Uploads are switched off in the form. Checked by the | web <b>team</b>.",
         "expires": "2027-01-31"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -171,11 +174,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Waiting for the licence renewal",
         "expires": "2026-12-14"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -197,8 +202,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "plugin",
@@ -220,11 +227,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fix exists. Only administrators see the page.",
         "expires": "2026-12-15"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "component_type": "theme",
@@ -246,8 +255,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "checks": [

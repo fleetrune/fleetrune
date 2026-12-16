@@ -345,6 +345,26 @@ func composerOnly() *model.Inventory {
 	return inv
 }
 
+// exploitedSite is composerSite compared with a list of known exploited
+// vulnerabilities and an accepted file: the merged finding of woocommerce and
+// the one of guzzle are on the list, the latter by its second CVE number and
+// in spite of an acceptance; that of akismet is accepted knowing it.
+func exploitedSite() *model.Inventory {
+	inv := composerSite()
+	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T15:00:00Z", FetchedAt: "2026-12-15T05:00:00Z", Entries: 1850}
+	inv.AcceptedFile = true
+	inv.Findings[0].KnownExploited = &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-11-20", Ransomware: true}
+	inv.Findings[2].KnownExploited = &model.Exploited{CVE: "CVE-2026-10003", DateAdded: "2026-12-01"}
+	inv.Findings[2].SuspendedAcceptance = &model.Acceptance{Reason: "Requests go to one known host.", Expires: "2027-01-31"}
+	ak := finding(model.ComponentPlugin, "akismet", "5.3", "6c1f0a2e-0102", model.SeverityHigh, "5.3.1", "Akismet <= 5.3 - Unauthenticated Stored Cross-Site Scripting")
+	ak.CVE = ptr("CVE-2026-10004")
+	ak.KnownExploited = &model.Exploited{CVE: "CVE-2026-10004", DateAdded: "2026-12-05"}
+	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31"}
+	inv.Findings = append(inv.Findings, ak)
+	inv.Extend()
+	return inv
+}
+
 var cases = []struct {
 	name string
 	inv  func() *model.Inventory
@@ -359,4 +379,5 @@ var cases = []struct {
 	{"all-accepted", allAccepted},
 	{"composer", composerSite},
 	{"composer-only", composerOnly},
+	{"exploited", exploitedSite},
 }

@@ -24,7 +24,10 @@
     },
     "expired_acceptances": 0,
     "composer_checked": 0,
-    "composer_only": 0
+    "composer_only": 0,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0
   },
   "top_components": [],
   "core_versions": [],

@@ -22,6 +22,7 @@ type componentUpdate struct {
 	entry     *string
 	installed string
 	counts    SeverityCounts
+	exploited int    // findings known to be exploited
 	group     string // of a Composer package
 	malicious bool   // the installed package is malware
 	packages  bool   // updating means updating a Composer package
@@ -29,6 +30,8 @@ type componentUpdate struct {
 	target    string // highest fixed version, "" when nothing has a fix
 	confirmed bool   // the matcher checked target against the affected ranges
 }
+
+func (u componentUpdate) urgent() bool { return u.exploited > 0 || u.malicious }
 
 // to renders the "update to" cell.
 func (u componentUpdate) to() string {
@@ -55,7 +58,8 @@ func WithoutFix(fs []model.Finding) int {
 	return n
 }
 
-// componentUpdates groups the rated findings by component, worst first.
+// componentUpdates groups the rated findings by component: those
+// with an urgent one first (see CompareUrgent), then worst first.
 func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []componentUpdate {
 	ok := map[string]string{}
 	for _, t := range confirmed {
@@ -76,6 +80,9 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		}
 		u := &out[i]
 		u.counts.Add(f.Severity)
+		if f.KnownExploited != nil {
+			u.exploited++
+		}
 		u.malicious = u.malicious || f.Malicious
 		u.packages = u.packages || f.ComponentType == model.ComponentComposer || len(f.AlsoReported) > 0
 		switch {
@@ -93,6 +100,9 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		u.confirmed = u.target != "" && ok[componentKey(u.typ, u.slug, u.entry)] == u.target
 	}
 	slices.SortStableFunc(out, func(a, b componentUpdate) int {
+		if a.urgent() != b.urgent() {
+			return pick(a.urgent(), -1, 1)
+		}
 		for _, s := range severityOrder {
 			if c := cmp.Compare(b.counts.Get(s), a.counts.Get(s)); c != 0 {
 				return c

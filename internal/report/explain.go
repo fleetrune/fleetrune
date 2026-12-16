@@ -176,7 +176,7 @@ func SkippedText(c model.Check) string {
 		pick(total == 1, "It is", "They are"), pick(total == 1, "was", "were"), pick(total == 1, "it", "them"), pick(total == 1, "it", "them"))
 }
 
-func pick(cond bool, a, b string) string {
+func pick[T any](cond bool, a, b T) T {
 	if cond {
 		return a
 	}

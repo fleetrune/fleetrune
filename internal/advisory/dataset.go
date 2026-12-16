@@ -355,6 +355,11 @@ func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*mode
 		switch k {
 		case "format":
 			h.Format, err = d.str(k)
+			if err == nil && h.Format != model.AdvisoryDatasetFormat {
+				// Another kind of file: say so rather than complain about the
+				// first field a dataset does not have.
+				err = invalid(-1, k)
+			}
 		case "version":
 			h.Version, err = d.str(k)
 		case "covers":

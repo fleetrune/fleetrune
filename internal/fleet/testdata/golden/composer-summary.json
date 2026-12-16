@@ -30,7 +30,11 @@
         "unknown": 0
       },
       "expired_acceptances": 0,
-      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z"
+      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z",
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "acme-shop",
@@ -60,7 +64,11 @@
         "unknown": 0
       },
       "expired_acceptances": 0,
-      "composer_dataset_fetched_at": null
+      "composer_dataset_fetched_at": null,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "packages",
@@ -92,7 +100,11 @@
         "unknown": 0
       },
       "expired_acceptances": 0,
-      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z"
+      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z",
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     },
     {
       "name": "dental",
@@ -110,7 +122,11 @@
       "dataset_stale": false,
       "accepted_findings": null,
       "expired_acceptances": 0,
-      "composer_dataset_fetched_at": null
+      "composer_dataset_fetched_at": null,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false
     }
   ],
   "totals": {
@@ -137,7 +153,10 @@
     },
     "expired_acceptances": 0,
     "composer_checked": 2,
-    "composer_only": 1
+    "composer_only": 1,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0
   },
   "top_components": [
     {
@@ -151,7 +170,8 @@
       "fixed_in": null,
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
-      "malicious": true
+      "malicious": true,
+      "known_exploited": 0
     },
     {
       "component_type": "plugin",
@@ -164,7 +184,8 @@
       "fixed_in": "5.3.2",
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
-      "malicious": false
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "plugin",
@@ -178,7 +199,8 @@
       "fixed_in": "8.2.1",
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
-      "malicious": false
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "composer",
@@ -192,7 +214,8 @@
       "fixed_in": "3.14.1",
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
-      "malicious": false
+      "malicious": false,
+      "known_exploited": 0
     },
     {
       "component_type": "composer",
@@ -205,7 +228,8 @@
       "fixed_in": "8.2.1",
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
-      "malicious": false
+      "malicious": false,
+      "known_exploited": 0
     }
   ],
   "core_versions": [

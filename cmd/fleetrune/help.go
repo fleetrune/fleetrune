@@ -919,6 +919,14 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 			para("Advisory dataset: "+displayPath(a.Path)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
 		}
 	}
+	switch x := p.Exploited; {
+	case x == nil:
+		para("List of known exploited vulnerabilities: none (add --exploited=FILE).", "", "  ")
+	case x.InsideRoot:
+		para("List of known exploited vulnerabilities: "+displayPath(x.Path)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
+	default:
+		para("List of known exploited vulnerabilities: "+displayPath(x.Path)+", whole file, refused above "+mibText(policy.MaxExploitedBytes)+". A damaged list stops the scan (exit code 2).", "", "  ")
+	}
 	switch {
 	case p.Accepted == "":
 		para("Accepted vulnerabilities file: none (add --accepted=FILE).", "", "  ")

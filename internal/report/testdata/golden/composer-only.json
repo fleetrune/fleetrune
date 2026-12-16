@@ -82,6 +82,7 @@
     "attribution": "Contains data from an example advisory database under an example licence (synthetic test attribution).",
     "undetermined": []
   },
+  "known_exploited": null,
   "accepted_file": false,
   "findings": [
     {
@@ -106,8 +107,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "checks": [

@@ -107,11 +107,12 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 		t.Errorf("schema_version %v", b["schema_version"])
 	}
 	b["schema_version"] = "1.0"
-	if b["accepted_file"] != true || b["composer_advisories"] != nil {
+	if b["accepted_file"] != true || b["composer_advisories"] != nil || b["known_exploited"] != nil {
 		t.Errorf("accepted_file %v, composer_advisories %v", b["accepted_file"], b["composer_advisories"])
 	}
 	delete(b, "accepted_file")
 	delete(b, "composer_advisories")
+	delete(b, "known_exploited")
 	var marks []string
 	for _, f := range b["findings"].([]any) {
 		f := f.(map[string]any)
@@ -125,7 +126,7 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 			}
 			delete(f, k)
 		}
-		for _, k := range []string{"other_cves", "composer_group", "malicious", "installed_as", "also_reported"} {
+		for _, k := range []string{"other_cves", "composer_group", "malicious", "installed_as", "also_reported", "known_exploited", "suspended_acceptance"} {
 			if _, present := f[k]; !present {
 				t.Errorf("%s missing", k)
 			}
@@ -377,7 +378,7 @@ func TestFailOnText(t *testing.T) {
 		{1, 3, "--fail-on=high: 1 finding at or above high; 3 accepted and not counted"},
 		{0, 1, "--fail-on=high: none open at or above high; 1 accepted and not counted"},
 	} {
-		if got := failOnText("high", c.open, c.accepted, "finding", "findings"); got != c.want {
+		if got := (threshold{severity: "high"}).text(c.open, c.accepted, "finding", "findings"); got != c.want {
 			t.Errorf("%d, %d: %q, want %q", c.open, c.accepted, got, c.want)
 		}
 	}

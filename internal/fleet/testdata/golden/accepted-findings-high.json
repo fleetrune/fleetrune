@@ -22,11 +22,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Uploads are off",
         "expires": "2026-12-14"
-      }
+      },
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -49,8 +51,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -73,17 +77,27 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
       "expired_acceptance": {
         "reason": "Update planned",
         "expires": "2026-12-01"
-      }
+      },
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
     "dental"
   ],
   "composer_not_checked": [
+    "acme-shop",
+    "bakery",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "exploited_not_checked": [
     "acme-shop",
     "bakery",
     "clinic",
@@ -116,11 +130,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Uploads are off",
         "expires": "2027-01-31"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bakery",
@@ -143,11 +159,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "Only admins log in",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ]
 }

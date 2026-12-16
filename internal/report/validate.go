@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -178,6 +179,9 @@ func ValidDate(s string) bool {
 	_, err := time.Parse(time.DateOnly, s)
 	return err == nil
 }
+
+// ValidTimestamp reports whether s is an RFC 3339 time in UTC.
+func ValidTimestamp(s string) bool { return validTimestamp(s) }
 
 // ValidLabel reports whether s can be a site label.
 func ValidLabel(s string) bool { return validLabel(s) }
@@ -428,8 +432,11 @@ func validateRef(typ, slug string, entryID *string, path string) error {
 }
 
 func validateAdvisories(inv *model.Inventory) error {
-	if !inv.Extended() && (inv.ComposerAdvisories != nil || inv.AcceptedFile) {
-		return bad("", "composer_advisories and accepted_file need schema version "+model.SchemaVersionExtended)
+	if !inv.Extended() && (inv.ComposerAdvisories != nil || inv.AcceptedFile || inv.KnownExploited != nil) {
+		return bad("", "composer_advisories, known_exploited and accepted_file need schema version "+model.SchemaVersionExtended)
+	}
+	if err := validateExploitedMeta(inv.KnownExploited); err != nil {
+		return err
 	}
 	if inv.Advisories == nil && inv.ComposerAdvisories == nil {
 		if inv.Findings != nil {
@@ -462,6 +469,9 @@ func validateAdvisories(inv *model.Inventory) error {
 			return bad(p+".component_type", "no dataset of this inventory covers it")
 		}
 		if err := validateExtended(inv, f, p); err != nil {
+			return err
+		}
+		if err := validateExploited(inv, f, p); err != nil {
 			return err
 		}
 		if err := validateAcceptance(inv, f, p); err != nil {
@@ -597,25 +607,68 @@ func validateFinding(f *model.Finding, path string) error {
 	return nil
 }
 
+func validateExploitedMeta(m *model.ExploitedMeta) error {
+	switch {
+	case m == nil:
+	case !matchLen(reIdentifier, m.Source, policy.MaxIdentifierLen):
+		return bad("known_exploited.source", "invalid identifier")
+	case !validTimestamp(m.ReleasedAt):
+		return bad("known_exploited.released_at", "invalid timestamp (RFC 3339 UTC)")
+	case !validTimestamp(m.FetchedAt):
+		return bad("known_exploited.fetched_at", "invalid timestamp (RFC 3339 UTC)")
+	case m.Entries < 1 || m.Entries > policy.MaxExploitedEntries:
+		return bad("known_exploited.entries", fmt.Sprintf("out of range (1 to %d)", policy.MaxExploitedEntries))
+	}
+	return nil
+}
+
+// validateExploited checks a finding's mark: it names one of the finding's own
+// CVE numbers.
+func validateExploited(inv *model.Inventory, f *model.Finding, path string) error {
+	e := f.KnownExploited
+	path += ".known_exploited"
+	switch {
+	case e == nil:
+	case !inv.Extended():
+		return bad(path, "needs schema version "+model.SchemaVersionExtended)
+	case inv.KnownExploited == nil:
+		return bad(path, "must be null when the inventory's known_exploited is null")
+	case f.CVE == nil || e.CVE != *f.CVE && !slices.Contains(f.OtherCVEs, e.CVE):
+		return bad(path+".cve", "is not a CVE number of this finding")
+	case !ValidDate(e.DateAdded):
+		return bad(path+".date_added", "invalid date (YYYY-MM-DD)")
+	}
+	return nil
+}
+
 // validateAcceptance checks the fields of schema 1.1. The day of the scan
-// decides between the two, so an inventory cannot call a lapsed acceptance
-// valid.
+// decides between accepted and expired, so an inventory cannot call a lapsed
+// acceptance valid.
 func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) error {
-	a, e := f.Accepted, f.ExpiredAcceptance
-	if (a != nil || e != nil) && !inv.AcceptedFile && inv.Extended() {
-		return bad(path, "accepted and expired_acceptance need accepted_file to be true")
+	a, e, s := f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance
+	n := 0
+	for _, x := range []*model.Acceptance{a, e, s} {
+		if x != nil {
+			n++
+		}
 	}
-	if (a != nil || e != nil) && !inv.Extended() {
-		return bad(path, "accepted and expired_acceptance need schema version "+model.SchemaVersionExtended)
-	}
-	if a != nil && e != nil {
-		return bad(path, "accepted and expired_acceptance cannot both be set")
+	switch {
+	case n == 0:
+		return nil
+	case !inv.Extended():
+		return bad(path, "accepted, expired_acceptance and suspended_acceptance need schema version "+model.SchemaVersionExtended)
+	case !inv.AcceptedFile:
+		return bad(path, "accepted, expired_acceptance and suspended_acceptance need accepted_file to be true")
+	case n > 1:
+		return bad(path, "only one of accepted, expired_acceptance and suspended_acceptance can be set")
+	case s != nil && f.KnownExploited == nil:
+		return bad(path+".suspended_acceptance", "must be null when known_exploited is null")
 	}
 	day := FormatDate(inv.CollectedAt)
 	for _, x := range []struct {
 		name string
 		acc  *model.Acceptance
-	}{{"accepted", a}, {"expired_acceptance", e}} {
+	}{{"accepted", a}, {"expired_acceptance", e}, {"suspended_acceptance", s}} {
 		p := path + "." + x.name
 		switch {
 		case x.acc == nil:
@@ -623,7 +676,7 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 			return bad(p+".reason", fmt.Sprintf("invalid text (one line, 1 to %d printable characters)", policy.MaxReasonLen))
 		case !ValidDate(x.acc.Expires):
 			return bad(p+".expires", "invalid date (YYYY-MM-DD)")
-		case x.acc == a && x.acc.Expires < day:
+		case x.acc != e && x.acc.Expires < day:
 			return bad(p+".expires", "is before the day of the scan")
 		case x.acc == e && x.acc.Expires >= day:
 			return bad(p+".expires", "is not before the day of the scan")

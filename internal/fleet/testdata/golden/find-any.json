@@ -19,7 +19,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "acme-shop",
@@ -32,7 +33,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "acme-shop",
@@ -45,7 +47,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "clinic",
@@ -58,7 +61,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "dental",
@@ -71,7 +75,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": null
+      "accepted_findings": null,
+      "known_exploited": null
     },
     {
       "site": "events",
@@ -84,7 +89,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": null
+      "accepted_findings": null,
+      "known_exploited": null
     },
     {
       "site": "events",
@@ -97,7 +103,8 @@
       "worst_severity": "medium",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "florist",
@@ -110,7 +117,8 @@
       "worst_severity": "",
       "undetermined": false,
       "version_unknown": false,
-      "accepted_findings": 0
+      "accepted_findings": 0,
+      "known_exploited": null
     }
   ],
   "not_checked": [

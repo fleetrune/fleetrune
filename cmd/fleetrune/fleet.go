@@ -71,6 +71,7 @@ func cmdFleet(args []string, e env) int {
 	}
 
 	var query fleet.Query
+	var limit threshold // --fail-on
 	switch sub {
 	case "find":
 		if len(pos) == 0 {
@@ -97,10 +98,9 @@ func cmdFleet(args []string, e env) int {
 			}
 		}
 		if *failOn != "" {
-			switch *failOn {
-			case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-			default:
-				return usageErr(e, "--fail-on must be low, medium, high or critical", "fleet")
+			var ok bool
+			if limit, ok = parseThreshold(*failOn); !ok {
+				return usageErr(e, failOnValues, "fleet")
 			}
 		}
 	case "diff":
@@ -185,11 +185,11 @@ func cmdFleet(args []string, e env) int {
 	if failed > 0 {
 		code = exitPartial
 	}
-	if sub == "findings" && *failOn != "" {
+	if sub == "findings" && limit != (threshold{}) {
 		count := func(fs []fleet.FleetFinding) int {
 			n := 0
 			for _, ff := range fs {
-				if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
+				if limit.met(ff.Finding) {
 					n++
 				}
 			}
@@ -197,8 +197,13 @@ func cmdFleet(args []string, e env) int {
 		}
 		l := view.(fleet.FindingList)
 		n := count(l.Findings)
-		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
+		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
+		}
+		if limit.exploited && len(l.ExploitedNotChecked) > 0 {
+			// Nothing is known about these: a clean result would be a guess.
+			warn(e, "", plural(len(l.ExploitedNotChecked), "site was", "sites were")+" scanned without --exploited, so --fail-on cannot tell whether a finding there is known to be exploited")
+			code = exitPartial
 		}
 		if n > 0 {
 			code = exitThreshold
@@ -372,7 +377,7 @@ func cmdSchema(args []string, e env) int {
 		return e.text(helpSchema)
 	}
 	if len(args) != 1 {
-		return usageErr(e, "schema takes one name: inventory, advisories or accepted", "schema")
+		return usageErr(e, "schema takes one name: inventory, advisories, accepted or exploited", "schema")
 	}
 	switch args[0] {
 	case "inventory":
@@ -381,6 +386,8 @@ func cmdSchema(args []string, e env) int {
 		return e.write(schemas.Advisories)
 	case "accepted":
 		return e.write(schemas.Accepted)
+	case "exploited":
+		return e.write(schemas.Exploited)
 	}
-	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories or accepted)", "schema")
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories, accepted or exploited)", "schema")
 }

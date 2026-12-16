@@ -26,7 +26,7 @@ func doc(entries ...string) string {
 
 // with changes fields of good: "reason", `"x"` sets one, "" removes it.
 func with(pairs ...string) string {
-	order := []string{"advisory_id", "component_type", "slug", "reason", "expires", "labels"}
+	order := []string{"advisory_id", "component_type", "slug", "reason", "expires", "labels", "accept_exploited"}
 	v := map[string]string{"advisory_id": `"adv-1"`, "component_type": `"plugin"`, "slug": `"forms"`, "reason": `"No fix exists"`, "expires": `"2027-06-30"`}
 	for i := 0; i < len(pairs); i += 2 {
 		v[pairs[i]] = pairs[i+1]
@@ -108,6 +108,8 @@ func TestParseRejects(t *testing.T) {
 		{"no reason", doc(with("reason", "")), "entry 1: reason: missing required field"},
 		{"no expiry", doc(with("expires", "")), "entry 1: expires: missing required field"},
 		{"null expiry", doc(with("expires", "null")), "entry 1: expires: must not be null"},
+		{"exploited as text", doc(with("accept_exploited", `"yes"`)), "entry 1: accept_exploited: must be"},
+		{"null exploited", doc(with("accept_exploited", "null")), "entry 1: accept_exploited: must not be null"},
 		{"null labels", doc(with("labels", "null")), "entry 1: labels: must not be null; leave the field out"},
 		{"empty labels", doc(with("labels", "[]")), "labels: is empty"},
 		{"label is text", doc(with("labels", `"acme"`)), "entry 1: labels: must be an array"},

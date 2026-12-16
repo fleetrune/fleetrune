@@ -13,8 +13,10 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -34,7 +36,7 @@ type siteArg struct {
 type scanAllRequest struct {
 	out      string
 	sites    []siteArg
-	failOn   string
+	failOn   threshold
 	opts     scanner.Options // shared options; Root and Label are set per site
 	composer bool
 	dryRun   bool
@@ -47,6 +49,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var advisories listFlag
 	fs.Var(&advisories, "advisories", "")
 	acceptedPath := fs.String("accepted", "", "")
+	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	sitesFile := fs.String("sites-file", "", "")
@@ -63,7 +66,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
@@ -75,17 +78,21 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
 	}
 	if *failOn != "" {
-		switch *failOn {
-		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-		default:
-			return req, false, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
-		}
-		if len(advisories) == 0 {
-			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
+		var ok bool
+		switch req.failOn, ok = parseThreshold(*failOn); {
+		case !ok:
+			return req, false, errors.New(failOnValues)
+		case len(advisories) == 0:
+			return req, false, errors.New(failOnNeedsDataset)
+		case req.failOn.exploited && *exploitedPath == "":
+			return req, false, errors.New(failOnNeedsList)
 		}
 	}
 	if *acceptedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(acceptedNeedsDataset)
+	}
+	if *exploitedPath != "" && len(advisories) == 0 {
+		return req, false, errors.New(exploitedNeedsDataset)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -110,8 +117,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if len(req.sites) > policy.MaxSitesFileLines {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
-	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.out, req.composer, req.dryRun = *out, *composer, *dryRun
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -238,8 +245,8 @@ func outDirFailure(e env, err error) int {
 	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
 }
 
-func insideSite(s siteArg) string {
-	return siteSubject(s.label, s.dir) + ": the accepted file is inside this site directory"
+func insideSite(s siteArg, what string) string {
+	return siteSubject(s.label, s.dir) + ": " + what + " is inside this site directory"
 }
 
 func cmdScanAll(args []string, e env) int {
@@ -260,22 +267,38 @@ func cmdScanAll(args []string, e env) int {
 			}
 		}
 	}
-	// The accepted file is read once, before anything is created: a mistake in
-	// it must not leave half a run behind. A dry run only checks its place.
+	// The accepted file and the list of known exploited vulnerabilities are read
+	// once, before anything is created: a mistake in one must not leave half a
+	// run behind. A dry run only checks their place.
 	if req.opts.AcceptedPath != "" {
 		if req.dryRun {
 			for i, r := range roots {
 				if in, ok := pathid.Inside(req.opts.AcceptedPath, r); ok && in {
-					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i]))
+					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i], "the accepted file"))
 				}
 			}
 		} else if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, roots, e.now()); err != nil {
 			inside := ""
 			var ie *accepted.InsideError
 			if errors.As(err, &ie) {
-				inside = insideSite(req.sites[ie.Root])
+				inside = insideSite(req.sites[ie.Root], "the accepted file")
 			}
 			return acceptedFailure(e, err, inside)
+		}
+	}
+	if path := req.opts.ExploitedPath; path != "" {
+		if req.dryRun {
+			err = optionfile.CheckOutside(path, roots)
+		} else {
+			req.opts.Exploited, err = exploited.Load(path, roots)
+		}
+		if err != nil {
+			inside := ""
+			var ie *optionfile.InsideError
+			if errors.As(err, &ie) {
+				inside = insideSite(req.sites[ie.Root], "the list of known exploited vulnerabilities")
+			}
+			return exploitedFailure(e, err, inside)
 		}
 	}
 	var dir *outdir.Dir
@@ -441,6 +464,7 @@ func siteLine(inv *model.Inventory) string {
 	if inv.Advisories == nil {
 		s += " (only Composer packages checked)"
 	}
+	s += exploitedCount(inv, open)
 	if len(acc) > 0 {
 		s += ", " + report.FormatInt(len(acc)) + " accepted"
 	}

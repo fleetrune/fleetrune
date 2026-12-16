@@ -120,8 +120,17 @@ func (r *textReport) vulnerabilities() {
 		if len(rated) == 0 {
 			r.para(noneOpenText(accepted), "  ", "  ", tf.Plain)
 		}
+		if inv.KnownExploited != nil {
+			r.b.WriteString("\n")
+			if s, attention := exploitedText(fs, accepted); attention {
+				r.para(s, "  ! ", "    ", tf.BoldRed)
+			} else {
+				r.para(s, "  ", "  ", tf.Plain)
+			}
+		}
 		dups := duplicateSlugs(inv.Plugins)
-		r.expired(WithExpired(fs), dups)
+		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
+		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
 			r.updateTable(componentUpdates(fs, r.updates), dups)
 		}
@@ -133,7 +142,7 @@ func (r *textReport) vulnerabilities() {
 			r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
 		}
 		if len(info) > 0 {
-			r.para(textInformational, "  ", "  ", tf.Plain)
+			r.para(informationalText(inv), "  ", "  ", tf.Plain)
 		}
 		if slices.ContainsFunc(fs, IsDevelopment) {
 			r.b.WriteString("\n")
@@ -168,8 +177,14 @@ func (r *textReport) vulnerabilities() {
 	for _, d := range Datasets(inv) {
 		r.para(datasetLine(inv, d), "  ", "  ", tf.Dim)
 	}
+	if inv.KnownExploited != nil {
+		r.para(exploitedLine(inv), "  ", "  ", tf.Dim)
+	}
 	for _, d := range StaleDatasets(inv) {
 		r.para(StaleText(inv, d), "  ! ", "    ", tf.Yellow)
+	}
+	if s := ExploitedStaleText(inv); s != "" {
+		r.para(s, "  ! ", "    ", tf.Yellow)
 	}
 }
 
@@ -184,16 +199,16 @@ func undeterminedText(composer bool, n int) string {
 	return why + "; check " + pick(n == 1, "it", "them") + " by hand."
 }
 
-// expired lists every acceptance that ran out, also those of findings the
-// details below leave out.
-func (r *textReport) expired(fs []model.Finding, dups map[string]bool) {
+// counted lists every finding that counts although the accepted file has an
+// entry for it, also those the details below leave out.
+func (r *textReport) counted(fs []model.Finding, dups map[string]bool, head func(int) string, when string, acc func(model.Finding) *model.Acceptance) {
 	if len(fs) == 0 {
 		return
 	}
 	r.b.WriteString("\n")
-	r.para(expiredText(len(fs))+":", "  ! ", "    ", tf.Yellow)
+	r.para(head(len(fs))+":", "  ! ", "    ", tf.Yellow)
 	for _, f := range fs {
-		r.para(fmt.Sprintf("%s, advisory %s: expired on %s", findingName(f, dups), f.AdvisoryID, f.ExpiredAcceptance.Expires),
+		r.para(fmt.Sprintf("%s, advisory %s: %s", findingName(f, dups), f.AdvisoryID, when+acc(f).Expires),
 			"    - ", "      ", tf.Plain)
 	}
 }
@@ -223,6 +238,7 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 	t := tf.Table{Indent: 2, Columns: []tf.Column{
 		{Header: "COMPONENT", Max: 60, Min: 14, Keep: true},
 		{Header: "INSTALLED", Max: 20, Keep: true},
+		{Header: "EXPLOITED", Align: tf.Right, OmitEmpty: true, Min: 9},
 		{Header: "CRIT", Align: tf.Right},
 		{Header: "HIGH", Align: tf.Right},
 		{Header: "MED", Align: tf.Right},
@@ -247,7 +263,11 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 		if u.group == model.ComposerDevelopment {
 			name = developmentName(u.slug)
 		}
-		t.Add(tf.C(name), tf.C(u.installed),
+		exploited := tf.C("")
+		if u.exploited > 0 {
+			exploited = tf.S(FormatInt(u.exploited), tf.BoldRed)
+		}
+		t.Add(tf.C(name), tf.C(u.installed), exploited,
 			count(u.counts.Critical, SeverityStyle(model.SeverityCritical)), count(u.counts.High, SeverityStyle(model.SeverityHigh)),
 			count(u.counts.Medium, SeverityStyle(model.SeverityMedium)), count(u.counts.Low, SeverityStyle(model.SeverityLow)),
 			count(u.unfixed, tf.Plain), to)
@@ -258,31 +278,32 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 }
 
 // findings writes the details, worst first. Without AllFindings each
-// component gets its worst few, then a line counting what is left out.
+// component gets its worst few and every one known to be exploited, then a
+// line counting what is left out.
 func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 	hidden := map[string]*SeverityCounts{}
 	shown := map[string]int{}
-	if !r.allFindings {
-		for _, f := range fs {
-			k := componentKey(f.ComponentType, f.Slug, f.EntryID)
-			if shown[k]++; shown[k] > maxShownPerComponent {
-				if hidden[k] == nil {
-					hidden[k] = &SeverityCounts{}
-				}
-				hidden[k].Add(f.Severity)
-			}
-		}
-		clear(shown)
-	}
-	for _, f := range fs {
+	last := map[string]int{}
+	hide := make([]bool, len(fs))
+	for i, f := range fs {
 		k := componentKey(f.ComponentType, f.Slug, f.EntryID)
-		shown[k]++
-		if hidden[k] != nil && shown[k] > maxShownPerComponent {
+		if shown[k]++; r.allFindings || shown[k] <= maxShownPerComponent || f.KnownExploited != nil {
+			last[k] = i
+			continue
+		}
+		hide[i] = true
+		if hidden[k] == nil {
+			hidden[k] = &SeverityCounts{}
+		}
+		hidden[k].Add(f.Severity)
+	}
+	for i, f := range fs {
+		if hide[i] {
 			continue
 		}
 		r.b.WriteString("\n")
 		r.finding(f, dups)
-		if hidden[k] != nil && shown[k] == maxShownPerComponent {
+		if k := componentKey(f.ComponentType, f.Slug, f.EntryID); hidden[k] != nil && last[k] == i {
 			r.b.WriteString("\n")
 			r.para(hiddenText(findingName(f, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
 		}
@@ -343,6 +364,9 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 	if note != "" {
 		r.para(note, findingIndent, findingIndent, tf.Plain)
 	}
+	if s := ExploitedText(f); s != "" {
+		r.para(strings.ToUpper(s[:1])+s[1:], findingIndent, findingIndent, tf.BoldRed)
+	}
 	if title := ShortTitle(tf.Sanitize(f.Title)); title != "" {
 		r.para(title, findingIndent, findingIndent, tf.Plain)
 	}
@@ -368,6 +392,9 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 	}
 	if a := f.Accepted; a != nil {
 		r.para("accepted until "+a.Expires+": "+a.Reason, findingIndent, findingIndent, tf.Plain)
+	}
+	if a := f.SuspendedAcceptance; a != nil {
+		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
 	}
 	if a := f.ExpiredAcceptance; a != nil {
 		r.para("acceptance expired on "+a.Expires+"; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
@@ -575,8 +602,12 @@ func (r *textReport) footer() {
 
 // limitsText lists what the report does not cover.
 func limitsText(inv *model.Inventory) []string {
-	if inv.ComposerAdvisories == nil {
-		return textLimits
+	out := slices.Clone(textLimits)
+	if inv.KnownExploited != nil {
+		out = slices.Insert(out, len(out)-1, textExploitedLimit)
 	}
-	return slices.Insert(slices.Clone(textLimits), len(textLimits)-1, textComposerCoverage)
+	if inv.ComposerAdvisories != nil {
+		out = slices.Insert(out, len(textLimits)-1, textComposerCoverage)
+	}
+	return out
 }

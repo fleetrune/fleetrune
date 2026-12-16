@@ -37,8 +37,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "findings_new": [],
@@ -51,5 +53,7 @@
   ],
   "findings_accepted": [],
   "acceptances_expired": [],
-  "acceptances_withdrawn": []
+  "acceptances_withdrawn": [],
+  "findings_now_exploited": [],
+  "acceptances_suspended": []
 }

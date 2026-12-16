@@ -22,8 +22,10 @@
       "malicious": true,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -46,8 +48,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bedrock",
@@ -70,8 +74,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "packages",
@@ -94,8 +100,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "packages",
@@ -118,8 +126,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -142,8 +152,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "bedrock",
@@ -179,8 +191,10 @@
           "reference": "https://example.test/advisories/GHSA-aaaa-0002-aaaa"
         }
       ],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -203,8 +217,10 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": null,
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
@@ -214,6 +230,12 @@
   "composer_not_checked": [
     "acme-shop",
     "dental"
+  ],
+  "exploited_not_checked": [
+    "acme-shop",
+    "bedrock",
+    "dental",
+    "packages"
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",

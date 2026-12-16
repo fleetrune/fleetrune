@@ -32,6 +32,7 @@ type PlanInfo struct {
 	// vulnerabilities file.
 	Accepted           string
 	AcceptedInsideRoot bool
+	Exploited          *PlanFile // the list of known exploited vulnerabilities; nil = none
 	NeverRead          []string
 	Limits             []string
 }
@@ -64,6 +65,9 @@ func Plan(opts Options) PlanInfo {
 	}
 	for _, d := range opts.AdvisoryPaths {
 		p.Advisories = append(p.Advisories, PlanFile{Path: d, InsideRoot: looksInside(d, opts.Root)})
+	}
+	if opts.ExploitedPath != "" {
+		p.Exploited = &PlanFile{Path: opts.ExploitedPath, InsideRoot: looksInside(opts.ExploitedPath, opts.Root)}
 	}
 	switch {
 	case opts.CoreDir != "":
@@ -145,7 +149,7 @@ func NeverRead() []string {
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"PHP files other than the plugin entry candidates above, and anything deeper than shown",
-		"anything outside the scan directory, except the --advisories dataset files and the --accepted file",
+		"anything outside the scan directory, except the --advisories dataset files, the --exploited list and the --accepted file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }
@@ -160,6 +164,7 @@ func Limits() []string {
 		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
 		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),
 		"accepted vulnerabilities file: " + mib(policy.MaxAcceptedBytes) + ", " + itoa(policy.MaxAcceptedEntries) + " entries, expiry at most " + itoa(policy.MaxAcceptedMonths) + " months ahead",
+		"list of known exploited vulnerabilities: " + mib(policy.MaxExploitedBytes) + ", " + itoa(policy.MaxExploitedEntries) + " entries",
 		"JSON output: " + mib(policy.MaxOutputBytes),
 		"advisory matching: " + itoa(policy.MaxMatchComparisons) + " version comparisons, within the scan deadline",
 		"scan deadline: " + policy.ScanDeadline.Round(time.Second).String(),

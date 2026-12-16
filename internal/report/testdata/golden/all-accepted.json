@@ -21,6 +21,7 @@
     "undetermined": []
   },
   "composer_advisories": null,
+  "known_exploited": null,
   "accepted_file": true,
   "findings": [
     {
@@ -43,11 +44,13 @@
       "malicious": false,
       "installed_as": null,
       "also_reported": [],
+      "known_exploited": null,
       "accepted": {
         "reason": "No fixed version exists.",
         "expires": "2027-06-30"
       },
-      "expired_acceptance": null
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "checks": [

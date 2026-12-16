@@ -5,10 +5,11 @@
 //
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
-// readlink only) and the file-identity location check of the dataset and the
-// accepted vulnerabilities file (internal/pathid, which only stats the path,
-// its ancestors and the root). The caller reads the accepted file
-// (internal/accepted). It never writes, and it has no network or subprocess
+// readlink only) and the file-identity location check of the dataset, the
+// accepted vulnerabilities file and the list of known exploited ones
+// (internal/pathid, which only stats the path, its ancestors and the root).
+// The caller reads the last two (internal/accepted, internal/exploited). It
+// never writes, and it has no network or subprocess
 // code.
 package scanner
 
@@ -25,6 +26,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/composer"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
@@ -54,6 +56,10 @@ type Options struct {
 	// path that was not read.
 	AcceptedPath string
 	Accepted     *acceptedfile.File
+	// ExploitedPath and Exploited are the same for the list of known exploited
+	// vulnerabilities, read by exploited.Load.
+	ExploitedPath string
+	Exploited     *exploited.File
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -62,7 +68,7 @@ type Kind int
 
 // Error kinds.
 const (
-	KindUsage          Kind = iota + 1 // invalid option: label, override, dataset or accepted file location, age
+	KindUsage          Kind = iota + 1 // invalid option: label, override, location of a file outside the site, age
 	KindRootNotFound                   // the scan directory does not exist or is not a directory
 	KindDataset                        // the advisory dataset is unreadable, invalid or over limits
 	KindUnsupported                    // no supported WordPress layout found
@@ -82,6 +88,7 @@ const (
 	FieldAdvisories = "advisories"
 	FieldMaxAge     = "max-advisory-age"
 	FieldAccepted   = "accepted"
+	FieldExploited  = "exploited"
 	FieldRoot       = "root"
 )
 
@@ -132,6 +139,9 @@ func ValidateOptions(opts Options) error {
 	if (opts.AcceptedPath != "" || opts.Accepted != nil) && len(opts.AdvisoryPaths) == 0 {
 		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
 	}
+	if (opts.ExploitedPath != "" || opts.Exploited != nil) && len(opts.AdvisoryPaths) == 0 {
+		return usage(FieldExploited, "needs --advisories=FILE: without a dataset there are no findings to mark")
+	}
 	return nil
 }
 
@@ -180,6 +190,14 @@ func Run(opts Options) (*model.Inventory, error) {
 	if opts.Accepted != nil {
 		if err := opts.Accepted.CheckOutside(opts.Root); err != nil {
 			return nil, &Error{Kind: KindUsage, Field: FieldAccepted, Reason: err.Error(), Cause: err}
+		}
+	}
+	if (opts.ExploitedPath != "") != (opts.Exploited != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the list of known exploited vulnerabilities was not read; please report this"}
+	}
+	if opts.Exploited != nil {
+		if err := opts.Exploited.CheckOutside(opts.Root); err != nil {
+			return nil, &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
 		}
 	}
 	now := opts.Now
@@ -263,8 +281,12 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 
 	inv.Status = statusOf(inv.Checks)
+	if opts.Exploited != nil {
+		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)
+	}
 	if opts.Accepted != nil {
-		// Last, so that nothing above can depend on what is accepted.
+		// Last, so that nothing above can depend on what is accepted, and an
+		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
 	if err := report.Validate(inv); err != nil {
@@ -420,6 +442,9 @@ func datasetError(err error) *Error {
 		if errors.As(err, &de) {
 			if w := de.Where(); w != "" {
 				reason += " (" + w + ")"
+				if de.Field == "format" && de.Record < 0 {
+					hints = append([]string{"The list from fleetrune-advisories --source=cisa-kev is given with --exploited=FILE instead."}, recreateHint...)
+				}
 			}
 		}
 	}

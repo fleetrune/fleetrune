@@ -123,6 +123,10 @@ type Inventory struct {
 	// ComposerAdvisories is the dataset for Composer packages; null when none
 	// was given, which means that Composer packages were not checked.
 	ComposerAdvisories *AdvisoryMeta `json:"composer_advisories" since:"1.1"`
+	// KnownExploited is the list of vulnerabilities known to be exploited that
+	// the findings were compared with; null when none was given, which means
+	// that nothing is known about it.
+	KnownExploited *ExploitedMeta `json:"known_exploited" since:"1.1"`
 	// AcceptedFile is true when the scan was given an accepted
 	// vulnerabilities file, whether or not it matched anything.
 	AcceptedFile bool      `json:"accepted_file" since:"1.1"`
@@ -241,14 +245,57 @@ type Finding struct {
 	// that another dataset makes about the Composer package it came from.
 	// They are part of this finding and not findings of their own.
 	AlsoReported []OtherReport `json:"also_reported" since:"1.1"`
+	// KnownExploited is the entry of the list in Inventory.KnownExploited that
+	// has one of this finding's CVE numbers. Null means that none is on that
+	// list, or that there was no list or no CVE number: never "not exploited".
+	KnownExploited *Exploited `json:"known_exploited" since:"1.1"`
 	// Accepted is set when an entry of the accepted vulnerabilities file
 	// covers this finding on the day of the scan. ExpiredAcceptance is set
-	// instead when the entry's last day has passed: the finding counts again.
-	// Never both. Both fields exist only in schema 1.1 (see SchemaVersion);
-	// in a 1.0 inventory they are nil and not written.
-	Accepted          *Acceptance `json:"accepted" since:"1.1"`
-	ExpiredAcceptance *Acceptance `json:"expired_acceptance" since:"1.1"`
+	// instead when the entry's last day has passed, and SuspendedAcceptance
+	// when the vulnerability is known to be exploited and the entry does not
+	// say that it covers that: the finding counts. At most one of the three.
+	// They exist only in schema 1.1 (see SchemaVersion); in a 1.0 inventory
+	// they are nil and not written.
+	Accepted            *Acceptance `json:"accepted" since:"1.1"`
+	ExpiredAcceptance   *Acceptance `json:"expired_acceptance" since:"1.1"`
+	SuspendedAcceptance *Acceptance `json:"suspended_acceptance" since:"1.1"`
 }
+
+// ExploitedMeta describes the list of known exploited vulnerabilities a scan
+// used.
+type ExploitedMeta struct {
+	Source     string `json:"source"`
+	ReleasedAt string `json:"released_at"` // RFC 3339 UTC, as the list says
+	FetchedAt  string `json:"fetched_at"`  // RFC 3339 UTC
+	Stale      bool   `json:"stale"`       // at scan time; see exploited.Stale
+	Entries    int    `json:"entries"`
+}
+
+// Exploited is one entry of a list of known exploited vulnerabilities.
+type Exploited struct {
+	CVE       string `json:"cve"`
+	DateAdded string `json:"date_added"` // YYYY-MM-DD: when the list's publisher added it
+	// Ransomware: known to be used in ransomware campaigns. False means that
+	// the list does not know of any.
+	Ransomware bool `json:"ransomware"`
+}
+
+// ExploitedList is the file written by fleetrune-advisories for the list of
+// known exploited vulnerabilities (schemas/exploited-v1.json).
+type ExploitedList struct {
+	Format     string      `json:"format"`  // always "fleetrune-exploited"
+	Version    string      `json:"version"` // "1.0"
+	Source     string      `json:"source"`
+	ReleasedAt string      `json:"released_at"`
+	FetchedAt  string      `json:"fetched_at"`
+	Entries    []Exploited `json:"entries"`
+}
+
+// Format and version of ExploitedList.
+const (
+	ExploitedFormat  = "fleetrune-exploited"
+	ExploitedVersion = "1.0"
+)
 
 // OtherReport is another dataset's report of a finding's vulnerability.
 type OtherReport struct {
