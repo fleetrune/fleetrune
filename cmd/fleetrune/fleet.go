@@ -372,13 +372,15 @@ func cmdSchema(args []string, e env) int {
 		return e.text(helpSchema)
 	}
 	if len(args) != 1 {
-		return usageErr(e, "schema takes one name: inventory or advisories", "schema")
+		return usageErr(e, "schema takes one name: inventory, advisories or accepted", "schema")
 	}
 	switch args[0] {
 	case "inventory":
 		return e.write(schemas.Inventory)
 	case "advisories":
 		return e.write(schemas.Advisories)
+	case "accepted":
+		return e.write(schemas.Accepted)
 	}
-	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory or advisories)", "schema")
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories or accepted)", "schema")
 }

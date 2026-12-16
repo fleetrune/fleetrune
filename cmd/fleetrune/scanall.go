@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -44,6 +45,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
 	advisories := fs.String("advisories", "", "")
+	acceptedPath := fs.String("accepted", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	sitesFile := fs.String("sites-file", "", "")
@@ -60,7 +62,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "accepted": *acceptedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
@@ -77,6 +79,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		if *advisories == "" {
 			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
 		}
+	}
+	if *acceptedPath != "" && *advisories == "" {
+		return req, false, errors.New(acceptedNeedsDataset)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -102,7 +107,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, AcceptedPath: *acceptedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -229,6 +234,10 @@ func outDirFailure(e env, err error) int {
 	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
 }
 
+func insideSite(s siteArg) string {
+	return siteSubject(s.label, s.dir) + ": the accepted file is inside this site directory"
+}
+
 func cmdScanAll(args []string, e env) int {
 	req, help, err := parseScanAll(args)
 	if help {
@@ -245,6 +254,24 @@ func cmdScanAll(args []string, e env) int {
 				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
 					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
 			}
+		}
+	}
+	// The accepted file is read once, before anything is created: a mistake in
+	// it must not leave half a run behind. A dry run only checks its place.
+	if req.opts.AcceptedPath != "" {
+		if req.dryRun {
+			for i, r := range roots {
+				if in, ok := pathid.Inside(req.opts.AcceptedPath, r); ok && in {
+					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i]))
+				}
+			}
+		} else if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, roots, e.now()); err != nil {
+			inside := ""
+			var ie *accepted.InsideError
+			if errors.As(err, &ie) {
+				inside = insideSite(req.sites[ie.Root])
+			}
+			return acceptedFailure(e, err, inside)
 		}
 	}
 	var dir *outdir.Dir
@@ -362,6 +389,15 @@ func cmdScanAll(args []string, e env) int {
 		}
 	}
 
+	if f := req.opts.Accepted; f != nil {
+		if len(sites) < len(jobs) {
+			f.Incomplete()
+		}
+		for _, w := range f.Warnings(false) {
+			warn(e, "", w)
+		}
+	}
+
 	var status bytes.Buffer
 	fmt.Fprintf(&status, "\nWrote %s to the output directory", plural(len(sites), "inventory", "inventories"))
 	if n := len(jobs) - len(sites); n > 0 {
@@ -392,10 +428,14 @@ func siteLine(inv *model.Inventory) string {
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"
 	}
-	rated, info := report.SplitInformational(inv.Findings)
+	open, acc := report.SplitAccepted(inv.Findings)
+	rated, info := report.SplitInformational(open)
 	s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
 	if len(info) > 0 {
 		s += " (+" + plural(len(info), "informational notice", "informational notices") + ")"
+	}
+	if len(acc) > 0 {
+		s += ", " + report.FormatInt(len(acc)) + " accepted"
 	}
 	return s
 }

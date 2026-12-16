@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +143,15 @@ func fuzzHazard(b []byte) string {
 func FuzzFleetDecode(f *testing.F) {
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`{"schema_version":"1.0"}`))
+	// The one seed that decodes: findings with both marks.
+	marked, err := os.ReadFile(filepath.Join("..", "..", "internal", "report", "testdata", "golden", "accepted.json"))
+	if err != nil {
+		f.Fatal(err)
+	}
+	if _, err := report.Decode(bytes.NewReader(marked)); err != nil {
+		f.Fatalf("seed: %v", err)
+	}
+	f.Add(marked)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		inv, err := report.Decode(bytes.NewReader(b))
 		if err != nil {

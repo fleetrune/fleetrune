@@ -158,7 +158,8 @@ func literalLine(t string) bool {
 	for _, p := range []string{"fleetrune ", "fleetrune-advisories ", "rsync ", "docker ", "sudo ", "export ", "read -rs ", "unset ", "WORDFENCE_API_KEY",
 		"code=", "out=", "advisories=", "for site in", "done", "name=", "--mount ",
 		"ghcr.io/", "scan /site", "user@", "> ", "- name:", "- uses:", "- fleetrune", "- >", "run:", "env:", "with:", "script:",
-		"artifacts:", "when:", "paths:", "wordpress-vulns:", "go ", "strace ", "Binary:", "Source:", "/srv/", "$HOME", "\"$"} {
+		"artifacts:", "when:", "paths:", "wordpress-vulns:", "go ", "strace ", "Binary:", "Source:", "/srv/", "$HOME", "\"$",
+		"jq ", "{", "}", "]", `"format"`, `"version"`, `"accepted"`, `"advisory_id"`, `"component_type"`, `"slug"`, `"reason"`, `"expires"`} {
 		if strings.HasPrefix(t, p) {
 			return true
 		}

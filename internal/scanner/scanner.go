@@ -5,9 +5,11 @@
 //
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
-// readlink only) and the file-identity location check of the dataset
-// (internal/pathid, which only stats the path, its ancestors and the root). It never writes, and it
-// has no network or subprocess code.
+// readlink only) and the file-identity location check of the dataset and the
+// accepted vulnerabilities file (internal/pathid, which only stats the path,
+// its ancestors and the root). The caller reads the accepted file
+// (internal/accepted). It never writes, and it has no network or subprocess
+// code.
 package scanner
 
 import (
@@ -18,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/composer"
@@ -42,6 +45,12 @@ type Options struct {
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates *[]advisory.UpdateTarget
+	// AcceptedPath is the accepted vulnerabilities file as given, "" for
+	// none, and Accepted is what accepted.Load read from it. Both or neither:
+	// the caller reads the file once for all its scans, and Run refuses a
+	// path that was not read.
+	AcceptedPath string
+	Accepted     *acceptedfile.File
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -50,7 +59,7 @@ type Kind int
 
 // Error kinds.
 const (
-	KindUsage          Kind = iota + 1 // invalid option: label, override, dataset location, age
+	KindUsage          Kind = iota + 1 // invalid option: label, override, dataset or accepted file location, age
 	KindRootNotFound                   // the scan directory does not exist or is not a directory
 	KindDataset                        // the advisory dataset is unreadable, invalid or over limits
 	KindUnsupported                    // no supported WordPress layout found
@@ -68,6 +77,7 @@ const (
 	FieldContentDir = "content-dir"
 	FieldAdvisories = "advisories"
 	FieldMaxAge     = "max-advisory-age"
+	FieldAccepted   = "accepted"
 	FieldRoot       = "root"
 )
 
@@ -112,6 +122,9 @@ func ValidateOptions(opts Options) error {
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
 	}
+	if (opts.AcceptedPath != "" || opts.Accepted != nil) && opts.AdvisoriesPath == "" {
+		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
+	}
 	return nil
 }
 
@@ -153,6 +166,14 @@ var deadline = func() time.Time { return time.Now().Add(policy.ScanDeadline) }
 func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
+	}
+	if (opts.AcceptedPath != "") != (opts.Accepted != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the accepted file was not read; please report this"}
+	}
+	if opts.Accepted != nil {
+		if err := opts.Accepted.CheckOutside(opts.Root); err != nil {
+			return nil, &Error{Kind: KindUsage, Field: FieldAccepted, Reason: err.Error(), Cause: err}
+		}
 	}
 	now := opts.Now
 	if now.IsZero() {
@@ -226,6 +247,10 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 
 	inv.Status = statusOf(inv.Checks)
+	if opts.Accepted != nil {
+		// Last, so that nothing above can depend on what is accepted.
+		opts.Accepted.Apply(inv)
+	}
 	if err := report.Validate(inv); err != nil {
 		// Every part above produces schema-valid data; reaching this is a
 		// bug, and an invalid inventory is no usable result.

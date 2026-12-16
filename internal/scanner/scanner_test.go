@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -585,5 +586,39 @@ func copyTree(t *testing.T, src, dst string) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestAcceptedFailsClosed: Run never scans with a file that was named but not
+// read, or that lies inside the site.
+func TestAcceptedFailsClosed(t *testing.T) {
+	site := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(site, os.DirFS(filepath.Join(sites, "standard"))); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(site, "accepted.json")
+	if err := os.WriteFile(inside, []byte(`{"format":"fleetrune-accepted","version":"1.0","accepted":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := acceptedfile.Load(inside, nil, sampleNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		opts  Options
+		kind  Kind
+		field string
+	}{
+		"not read":        {Options{AdvisoriesPath: dataset, AcceptedPath: inside}, KindFatal, ""},
+		"no path":         {Options{AdvisoriesPath: dataset, Accepted: file}, KindFatal, ""},
+		"no dataset":      {Options{AcceptedPath: inside, Accepted: file}, KindUsage, FieldAccepted},
+		"inside the site": {Options{AdvisoriesPath: dataset, AcceptedPath: inside, Accepted: file}, KindUsage, FieldAccepted},
+	} {
+		c.opts.Root, c.opts.Now = site, sampleNow
+		inv, err := Run(c.opts)
+		var se *Error
+		if inv != nil || !errors.As(err, &se) || se.Kind != c.kind || se.Field != c.field {
+			t.Errorf("%s: %v, %v", name, inv != nil, err)
+		}
 	}
 }
