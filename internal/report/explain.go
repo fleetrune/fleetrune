@@ -36,6 +36,14 @@ func ReasonText(reason string) string {
 	return "Unrecognised reason code."
 }
 
+// CheckText explains why a check is not complete, in one sentence.
+func CheckText(c model.Check) string {
+	if c.ID == model.CheckAdvisories && c.Status == model.CheckPartial && deref(c.Reason) == model.ReasonNoDataset {
+		return textComposerOnly
+	}
+	return ReasonText(deref(c.Reason))
+}
+
 // checkHint adds check-specific advice for skipped checks.
 func checkHint(c model.Check) string {
 	if c.Reason == nil {
@@ -175,15 +183,52 @@ func pick(cond bool, a, b string) string {
 	return b
 }
 
+// Dataset is one of the advisory datasets of a scan.
+type Dataset struct {
+	*model.AdvisoryMeta
+	Composer bool // covers Composer packages, not core, plugins and themes
+}
+
+// Name is how messages call the data: "advisory data", "Composer advisory
+// data".
+func (d Dataset) Name() string {
+	if d.Composer {
+		return "Composer advisory data"
+	}
+	return "advisory data"
+}
+
+// Datasets returns the datasets inv was matched against, the one for
+// WordPress first.
+func Datasets(inv *model.Inventory) []Dataset {
+	var out []Dataset
+	if inv.Advisories != nil {
+		out = append(out, Dataset{inv.Advisories, false})
+	}
+	if inv.ComposerAdvisories != nil {
+		out = append(out, Dataset{inv.ComposerAdvisories, true})
+	}
+	return out
+}
+
+// StaleDatasets returns the datasets that were stale at scan time, whether or
+// not the advisories check is partial for another reason.
+func StaleDatasets(inv *model.Inventory) []Dataset {
+	var out []Dataset
+	all := Datasets(inv)
+	for _, d := range all {
+		if d.Stale || len(all) == 1 && IsStale(inv) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // DatasetAhead reports whether a dataset timestamp (fetched_at or
 // feed_updated_at) is more than policy.MaxClockSkew after the scan's
 // collected_at: the rule that makes such a dataset stale
 // (advisory.Staleness).
-func DatasetAhead(inv *model.Inventory) bool {
-	a := inv.Advisories
-	if a == nil {
-		return false
-	}
+func DatasetAhead(inv *model.Inventory, a Dataset) bool {
 	st, ok := ParseTime(inv.CollectedAt)
 	if !ok {
 		return false
@@ -203,18 +248,21 @@ func DatasetAhead(inv *model.Inventory) bool {
 
 // StaleText is the warning for stale advisory data: too old, or (see
 // DatasetAhead) stamped more than 24 hours in the future.
-func StaleText(inv *model.Inventory) string {
-	if DatasetAhead(inv) {
-		return textStaleFuture
+func StaleText(inv *model.Inventory, d Dataset) string {
+	s := textStale
+	if DatasetAhead(inv, d) {
+		s = textStaleFuture
 	}
-	return textStale
+	return strings.Replace(s, "advisory data", d.Name(), 1)
 }
 
-// IsStale reports whether the advisory data was stale at scan time, whether
+// IsStale reports whether any advisory data was stale at scan time, whether
 // or not the advisories check is partial for another reason.
 func IsStale(inv *model.Inventory) bool {
-	if inv.Advisories != nil && inv.Advisories.Stale {
-		return true
+	for _, d := range Datasets(inv) {
+		if d.Stale {
+			return true
+		}
 	}
 	c := findCheck(inv, model.CheckAdvisories)
 	return c != nil && c.Status == model.CheckStale

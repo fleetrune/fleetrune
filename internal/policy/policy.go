@@ -23,6 +23,8 @@ const (
 	MaxReferenceLen       = 2048      // advisory reference URL
 	MaxCVELen             = 32        // CVE identifier
 	MaxAdvisoryIDLen      = 200       // advisory ID
+	MaxOtherCVEs          = 32        // further CVE numbers of one advisory or finding
+	MaxOtherReports       = 20        // reports of one vulnerability merged into a finding
 	MaxFixedVersions      = 1024      // patched versions per advisory record (real ones reach 102: one per branch)
 	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
 	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file

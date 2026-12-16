@@ -252,21 +252,96 @@ func largeSite() *model.Inventory {
 // and the low finding are accepted, the medium one was until yesterday.
 func withAcceptances() *model.Inventory {
 	inv := completeWithFindings()
-	inv.SchemaVersion = model.SchemaVersionAccepted
+	inv.AcceptedFile = true
 	inv.Findings[0].Accepted = &model.Acceptance{Reason: "Uploads are switched off in the form. Checked by the | web <b>team</b>.", Expires: "2027-01-31"}
 	inv.Findings[1].ExpiredAcceptance = &model.Acceptance{Reason: "Waiting for the licence renewal", Expires: "2026-12-14"}
 	inv.Findings[3].Accepted = &model.Acceptance{Reason: "No fix exists. Only administrators see the page.", Expires: "2026-12-15"}
+	inv.Extend()
 	return inv
 }
 
 // allAccepted has one finding, for WordPress core, and it is accepted.
 func allAccepted() *model.Inventory {
 	inv := emptySite()
-	inv.SchemaVersion = model.SchemaVersionAccepted
+	inv.AcceptedFile = true
 	f := finding(model.ComponentCore, "wordpress", "6.7.1", "6c1f0a2e-0006", model.SeverityMedium, "", "WordPress Core - Informational - All known Versions - Weak Hashing Algorithm")
 	f.CVE = ptr("CVE-2012-6707")
 	f.Accepted = &model.Acceptance{Reason: "No fixed version exists.", Expires: "2027-06-30"}
 	inv.Findings = []model.Finding{f}
+	inv.Extend()
+	return inv
+}
+
+// composerMeta describes a Composer dataset.
+func composerMeta() *model.AdvisoryMeta {
+	return &model.AdvisoryMeta{
+		Source:        "osv-packagist",
+		FeedUpdatedAt: ptr("2026-12-15T04:00:00Z"),
+		FetchedAt:     "2026-12-15T05:30:00Z",
+		Records:       7376,
+		Attribution:   "Contains data from an example advisory database under an example licence (synthetic test attribution).",
+		Undetermined:  []model.ComponentRef{},
+	}
+}
+
+func composerFinding(name, installed, group, id, sev, fixed, title string) model.Finding {
+	f := finding(model.ComponentComposer, name, installed, id, sev, fixed, title)
+	f.Source, f.ComposerGroup = "osv-packagist", ptr(group)
+	return f
+}
+
+// composerSite is a Bedrock site scanned with both datasets. One WooCommerce
+// vulnerability is known to both and is one finding; another is only in the
+// Composer data. One package is malware, one is for development, one is
+// locked to a branch.
+func composerSite() *model.Inventory {
+	inv := baseInventory()
+	inv.WordPress.Layout = model.LayoutBedrock
+	inv.Plugins = []model.Plugin{plugin("akismet", "5.3"), plugin("woocommerce", "8.8.4")}
+	inv.Themes = []model.Theme{theme("storefront", "4.1.0")}
+	rt, dev := model.ComposerRuntime, model.ComposerDevelopment
+	inv.Composer = []model.ComposerPackage{
+		{Name: "acme/mailer", Version: "dev-main", Group: rt},
+		{Name: "evil/intercom", Version: "5.0.2", Group: rt},
+		{Name: "guzzlehttp/guzzle", Version: "7.4.4", Group: rt},
+		{Name: "phpunit/phpunit", Version: "9.5.0", Group: dev},
+		{Name: "roots/wordpress", Version: "6.7.1", Group: rt},
+		{Name: "woocommerce/woocommerce", Version: "8.8.4", Group: rt},
+	}
+	inv.Checks = checks(model.CheckCore, "ok", model.CheckPlugins, "ok", model.CheckThemes, "ok",
+		model.CheckComposer, "ok", model.CheckAdvisories, "partial:undetermined")
+	inv.Status = model.StatusPartial
+	inv.Advisories = advisoryMeta()
+	inv.ComposerAdvisories = composerMeta()
+	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentComposer, Slug: "acme/mailer"}}
+
+	woo := finding(model.ComponentPlugin, "woocommerce", "8.8.4", "6c1f0a2e-0101", model.SeverityMedium, "8.8.5", "WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting")
+	woo.CVE = ptr("CVE-2026-10001")
+	woo.AlsoReported = []model.OtherReport{{ComponentType: model.ComponentComposer, Slug: "woocommerce/woocommerce", ComposerGroup: ptr(rt), InstalledVersion: "8.8.4",
+		AdvisoryID: "GHSA-aaaa-0001-aaaa", Severity: model.SeverityMedium, CVSS: ptr(5.4), FixedVersion: ptr("8.8.5"), Source: "osv-packagist", Reference: "https://example.test/advisories/GHSA-aaaa-0001-aaaa"}}
+	guzzle := composerFinding("guzzlehttp/guzzle", "7.4.4", rt, "GHSA-aaaa-0002-aaaa", model.SeverityHigh, "7.4.5", "CURLOPT_HTTPAUTH option not cleared on change of origin")
+	guzzle.CVE, guzzle.OtherCVEs, guzzle.CVSS = ptr("CVE-2026-10002"), []string{"CVE-2026-10003"}, ptr(7.7)
+	unit := composerFinding("phpunit/phpunit", "9.5.0", dev, "GHSA-aaaa-0003-aaaa", model.SeverityCritical, "9.5.1", "Remote code execution through a file in the vendor folder")
+	evil := composerFinding("evil/intercom", "5.0.2", rt, "MAL-2026-0001", model.SeverityCritical, "", "Malicious code in evil/intercom (Packagist)")
+	evil.Malicious = true
+	second := composerFinding("woocommerce/woocommerce", "8.8.4", rt, "GHSA-aaaa-0004-aaaa", model.SeverityLow, "8.9.0", "Order notes shown to other customers")
+	second.InstalledAs = &model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: "woocommerce"}
+	inv.Findings = []model.Finding{woo, evil, guzzle, unit, second}
+	inv.Extend()
+	return inv
+}
+
+// composerOnly was scanned with a Composer dataset alone, which is stale.
+func composerOnly() *model.Inventory {
+	inv := composerSite()
+	inv.Advisories = nil
+	inv.ComposerAdvisories.FetchedAt = "2026-11-01T05:30:00Z"
+	inv.ComposerAdvisories.FeedUpdatedAt = nil
+	inv.ComposerAdvisories.Stale = true
+	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{}
+	inv.Composer[0].Version = "1.0.0"
+	inv.Findings = inv.Findings[2:3]
+	inv.Checks[4].Reason = ptr(model.ReasonMultipleReasons)
 	return inv
 }
 
@@ -282,4 +357,6 @@ var cases = []struct {
 	{"large", largeSite},
 	{"accepted", withAcceptances},
 	{"all-accepted", allAccepted},
+	{"composer", composerSite},
+	{"composer-only", composerOnly},
 }

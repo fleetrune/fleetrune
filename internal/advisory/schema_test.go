@@ -53,10 +53,15 @@ func strs(v any) []string {
 	return out
 }
 
-func jsonTags(v any) []string {
+// jsonTags lists the JSON fields of v, without those that need format 1.1
+// unless since11 is set.
+func jsonTags(v any, since11 bool) []string {
 	var out []string
 	rt := reflect.TypeOf(v)
 	for i := 0; i < rt.NumField(); i++ {
+		if rt.Field(i).Tag.Get("since") != "" && !since11 {
+			continue
+		}
 		out = append(out, strings.Split(rt.Field(i).Tag.Get("json"), ",")[0])
 	}
 	return out
@@ -86,20 +91,39 @@ func TestSchemaStructure(t *testing.T) {
 		"record":  {record, model.AdvisoryRecord{}},
 		"range":   {rng, model.AffectedRange{}},
 	} {
-		if got, want := strs(c.schema["required"]), jsonTags(c.model); !reflect.DeepEqual(got, want) {
+		if got, want := strs(c.schema["required"]), jsonTags(c.model, false); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s required = %v, model fields = %v", name, got, want)
 		}
 		props := c.schema["properties"].(map[string]any)
-		if len(props) != len(jsonTags(c.model)) {
-			t.Errorf("%s has %d properties, model has %d", name, len(props), len(jsonTags(c.model)))
+		all := jsonTags(c.model, true)
+		if len(props) != len(all) {
+			t.Errorf("%s has %d properties, model has %d", name, len(props), len(all))
+		}
+		for _, f := range all {
+			if props[f] == nil {
+				t.Errorf("%s: no property %s", name, f)
+			}
 		}
 	}
-	// Header field order in the schema is the order Write emits and Read expects.
-	if got := strs(s["required"]); !reflect.DeepEqual(got[:len(got)-1], headerFields) || got[len(got)-1] != "records" {
+	// The model's field order is the order Write emits.
+	if got := jsonTags(model.AdvisoryDataset{}, true); !reflect.DeepEqual(got[:len(got)-1], headerFields) || got[len(got)-1] != "records" {
 		t.Errorf("header order = %v", got)
 	}
-	if !reflect.DeepEqual(strs(record["required"]), recordFields) || !reflect.DeepEqual(strs(rng["required"]), rangeFields) {
+	if !reflect.DeepEqual(jsonTags(model.AdvisoryRecord{}, true), recordFields) || !reflect.DeepEqual(strs(rng["required"]), rangeFields) {
 		t.Errorf("record/range field lists differ from the reader")
+	}
+
+	// The fields of 1.1 are required there and refused in 1.0.
+	byVersion := s["allOf"].([]any)[0]
+	want := append(strs(obj(t, byVersion, "else")["required"]), strs(obj(t, byVersion, "else", "properties", "records", "items")["required"])...)
+	if len(want) != len(since11) {
+		t.Errorf("fields of 1.1: schema %v, reader %v", want, since11)
+	}
+	for _, f := range want {
+		header, rec := obj(t, byVersion, "then", "properties")[f], obj(t, byVersion, "then", "properties", "records", "items", "properties")[f]
+		if !since11[f] || (header != false && rec != false) {
+			t.Errorf("%s: not refused in 1.0 by the schema, or unknown to the reader", f)
+		}
 	}
 
 	// additionalProperties false on every object schema.
@@ -126,7 +150,7 @@ func TestSchemaStructure(t *testing.T) {
 		t.Error("format const")
 	}
 	rp := obj(t, record, "properties")
-	if got := strs(obj(t, rp, "type")["enum"]); !reflect.DeepEqual(got, []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme}) {
+	if got := strs(obj(t, rp, "type")["enum"]); !reflect.DeepEqual(got, []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer}) {
 		t.Errorf("type enum = %v", got)
 	}
 	if got := strs(obj(t, rp, "severity")["enum"]); !reflect.DeepEqual(got, []string{model.SeverityUnknown, model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}) {
@@ -149,7 +173,10 @@ func TestSchemaStructure(t *testing.T) {
 		{obj(t, rp, "cvss"), "maximum", 10},
 		{obj(t, rp, "cvss"), "minimum", 0},
 		{obj(t, rp, "affected"), "maxItems", MaxRangesPerRecord},
-		{obj(t, rp, "affected"), "minItems", 1},
+		{obj(t, byVersion, "then", "properties", "records", "items", "properties", "affected"), "minItems", 1},
+		{obj(t, rp, "affected_versions"), "maxItems", MaxAffectedVersions},
+		{obj(t, rp, "other_cves"), "maxItems", MaxOtherCVEs},
+		{obj(t, rp, "other_cves", "items"), "maxLength", MaxCVELen},
 		{obj(t, rp, "fixed_versions"), "maxItems", MaxFixedVersions},
 		{obj(t, rp, "reference"), "maxLength", MaxReferenceLen},
 		{obj(t, s, "$defs", "version"), "maxLength", policy.MaxVersionLen},
@@ -159,7 +186,10 @@ func TestSchemaStructure(t *testing.T) {
 			t.Errorf("%s = %d, code says %d", l.key, got, l.want)
 		}
 	}
-	then := obj(t, record, "then", "properties", "slug")
+	if got := strs(obj(t, props, "covers")["enum"]); !reflect.DeepEqual(got, []string{model.CoversWordPress, model.CoversComposer}) {
+		t.Errorf("covers enum = %v", got)
+	}
+	then := obj(t, record["allOf"].([]any)[0], "then", "properties", "slug")
 	if then["const"] != "wordpress" {
 		t.Errorf("core slug const = %v", then["const"])
 	}
@@ -180,11 +210,23 @@ func pattern(t *testing.T, m map[string]any) *regexp.Regexp {
 	return regexp.MustCompile(ecmaToRE2(p))
 }
 
+// slugRules returns the slug rules for Composer records (then) or the
+// others (else), with the length limit that is written once for both.
+func slugRules(t *testing.T, s map[string]any, branch string) map[string]any {
+	record := obj(t, s, "$defs", "record")
+	return map[string]any{
+		"pattern":   obj(t, record["allOf"].([]any)[1], branch, "properties", "slug")["pattern"],
+		"maxLength": obj(t, record, "properties", "slug")["maxLength"],
+	}
+}
+
 func TestSchemaPatternsAgreeWithCode(t *testing.T) {
 	s := loadSchema(t)
 	props := obj(t, s, "properties")
 	rp := obj(t, s, "$defs", "record", "properties")
+	packages := slugRules(t, s, "then")
 	samples := []string{
+		"acme/forms", "Acme/forms", "acme/", "/forms", "acme/forms/x", "_a/b.c-d", "../x", "acme/..", strings.Repeat("v", 150) + "/" + strings.Repeat("p", 60),
 		"", "1", "1.0", "a", "1.0-beta+build_7~x", "1 0", "-1", ".1", "1.0\n", strings.Repeat("9", 64), strings.Repeat("9", 65),
 		"acme-forms", "Acme_Forms.2", ".hidden", "-dash", "_under", "a/b", "a..b", strings.Repeat("s", 200), strings.Repeat("s", 201),
 		"wordfence", "Wordfence", "w0rd-fence_x", "1wordfence", strings.Repeat("w", 64), strings.Repeat("w", 65),
@@ -204,7 +246,9 @@ func TestSchemaPatternsAgreeWithCode(t *testing.T) {
 		code func(string) bool
 	}{
 		{"version", obj(t, s, "$defs", "version"), ValidVersion},
-		{"slug", obj(t, rp, "slug"), ValidIdentifier},
+		{"slug", slugRules(t, s, "else"), ValidIdentifier},
+		{"package", packages, func(s string) bool { return ValidPackageName(s) && s == asciiLower(s) }},
+		{"other cve", obj(t, rp, "other_cves", "items"), ValidCVE},
 		{"source", obj(t, props, "source"), ValidSource},
 		{"format version", obj(t, props, "version"), validFormatVersion},
 		{"id", obj(t, rp, "id"), func(s string) bool { return printableASCII(s, MaxIDLen) }},

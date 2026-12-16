@@ -766,7 +766,7 @@ func Diff(before, after Site) DiffResult {
 		for _, l := range []*[]model.Finding{&d.Resolved, &d.New, &d.Accepted, &d.Expired, &d.Withdrawn} {
 			*l = report.SortFindings(*l)
 		}
-		if len(d.Withdrawn) > 0 && !a.WithAcceptance() {
+		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
 		}
 		if b.Advisories.FetchedAt != a.Advisories.FetchedAt {

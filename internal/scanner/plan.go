@@ -10,6 +10,15 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
+// PlanFile is a file the scan reads from outside the scan directory.
+type PlanFile struct {
+	Path string // as given
+	// InsideRoot is a lexical (no I/O) warning that the path looks like it is
+	// inside the scan directory; Run checks again by file identity (symlinks,
+	// letter case and bind mounts included) and refuses.
+	InsideRoot bool
+}
+
 // PlanInfo describes what a scan with the given options would do. Plan
 // builds it from the options and the fixed policy alone: it opens nothing,
 // and it is an explanation, not a promise that detection will succeed.
@@ -18,12 +27,7 @@ type PlanInfo struct {
 	Detection  string       // how the layout is chosen, one sentence
 	Candidates []LayoutPlan // layouts that may be used, in detection order
 	Composer   *ReadRule    // nil when --include-composer is not given
-	Advisories string       // dataset path as given; "" when none
-	// AdvisoriesInsideRoot is a lexical (no I/O) warning that the dataset
-	// path looks like it is inside the scan directory; Run checks again by
-	// file identity (symlinks, letter case and bind mounts included) and
-	// refuses.
-	AdvisoriesInsideRoot bool
+	Advisories []PlanFile   // the datasets, as given
 	// Accepted and AcceptedInsideRoot are the same for the accepted
 	// vulnerabilities file.
 	Accepted           string
@@ -55,9 +59,11 @@ type ReadRule struct {
 // Plan returns the scan plan for opts. It performs no filesystem access.
 func Plan(opts Options) PlanInfo {
 	p := PlanInfo{
-		Root:       opts.Root,
-		Advisories: opts.AdvisoriesPath, AdvisoriesInsideRoot: looksInside(opts.AdvisoriesPath, opts.Root),
+		Root:     opts.Root,
 		Accepted: opts.AcceptedPath, AcceptedInsideRoot: looksInside(opts.AcceptedPath, opts.Root),
+	}
+	for _, d := range opts.AdvisoryPaths {
+		p.Advisories = append(p.Advisories, PlanFile{Path: d, InsideRoot: looksInside(d, opts.Root)})
 	}
 	switch {
 	case opts.CoreDir != "":
@@ -139,7 +145,7 @@ func NeverRead() []string {
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"PHP files other than the plugin entry candidates above, and anything deeper than shown",
-		"anything outside the scan directory, except the --advisories dataset file and the --accepted file",
+		"anything outside the scan directory, except the --advisories dataset files and the --accepted file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }

@@ -814,7 +814,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionAccepted+" with --accepted; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {
@@ -909,13 +909,15 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 	} else {
 		para("Composer: composer.lock is not read (add --include-composer).", "", "  ")
 	}
-	switch {
-	case p.Advisories == "":
+	if len(p.Advisories) == 0 {
 		para("Advisory dataset: none, so no vulnerability check (add --advisories=FILE).", "", "  ")
-	case p.AdvisoriesInsideRoot:
-		para("Advisory dataset: "+displayPath(p.Advisories)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
-	default:
-		para("Advisory dataset: "+displayPath(p.Advisories)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
+	}
+	for _, a := range p.Advisories {
+		if a.InsideRoot {
+			para("Advisory dataset: "+displayPath(a.Path)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
+		} else {
+			para("Advisory dataset: "+displayPath(a.Path)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
+		}
 	}
 	switch {
 	case p.Accepted == "":

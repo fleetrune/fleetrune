@@ -44,7 +44,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var req scanAllRequest
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
-	advisories := fs.String("advisories", "", "")
+	var advisories listFlag
+	fs.Var(&advisories, "advisories", "")
 	acceptedPath := fs.String("accepted", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
@@ -62,10 +63,13 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "accepted": *acceptedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if advisories.blank() {
+		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
 	}
 	if *out == "" {
 		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
@@ -76,11 +80,11 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		default:
 			return req, false, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
 		}
-		if *advisories == "" {
+		if len(advisories) == 0 {
 			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
 		}
 	}
-	if *acceptedPath != "" && *advisories == "" {
+	if *acceptedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(acceptedNeedsDataset)
 	}
 	age, err := parseAge(*maxAge)
@@ -107,7 +111,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, AcceptedPath: *acceptedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -249,8 +253,8 @@ func cmdScanAll(args []string, e env) int {
 	roots := make([]string, len(req.sites))
 	for i, s := range req.sites {
 		roots[i] = s.dir
-		if req.opts.AdvisoriesPath != "" {
-			if in, ok := pathid.Inside(req.opts.AdvisoriesPath, s.dir); ok && in {
+		for _, path := range req.opts.AdvisoryPaths {
+			if in, ok := pathid.Inside(path, s.dir); ok && in {
 				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
 					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
 			}
@@ -347,8 +351,8 @@ func cmdScanAll(args []string, e env) int {
 		inv, err := scanner.Run(opts)
 		if err != nil {
 			var se *scanner.Error
-			if errors.As(err, &se) && se.Kind == scanner.KindDataset {
-				// The same dataset would fail every site: stop here.
+			if errors.As(err, &se) && (se.Kind == scanner.KindDataset || se.Kind == scanner.KindDatasets) {
+				// The same datasets would fail every site: stop here.
 				scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, "")
 				if len(sites) > 0 {
 					fmt.Fprintf(e.stderr, "fleetrune: %s written before the dataset error are still in the output directory\n",
@@ -433,6 +437,9 @@ func siteLine(inv *model.Inventory) string {
 	s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
 	if len(info) > 0 {
 		s += " (+" + plural(len(info), "informational notice", "informational notices") + ")"
+	}
+	if inv.Advisories == nil {
+		s += " (only Composer packages checked)"
 	}
 	if len(acc) > 0 {
 		s += ", " + report.FormatInt(len(acc)) + " accepted"

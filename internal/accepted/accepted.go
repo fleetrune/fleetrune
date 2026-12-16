@@ -76,6 +76,14 @@ func (*InsideError) Error() string { return "the accepted file must be outside t
 // purpose: see docs/guides/accept-findings.md.
 type key struct{ typ, slug, advisoryID string }
 
+// keyOf makes a key. The names of Composer packages are case-insensitive.
+func keyOf(typ, slug, advisoryID string) key {
+	if typ == model.ComponentComposer {
+		slug = strings.ToLower(slug)
+	}
+	return key{typ, slug, advisoryID}
+}
+
 // scope holds the entries for one key: one for every site, or one per label.
 type scope struct {
 	all     int            // index of the entry without labels, or -1
@@ -287,9 +295,9 @@ func (f *File) add(i int, latest string) error {
 	}
 	const once = "Write one entry per advisory and component."
 	switch e.ComponentType {
-	case model.ComponentCore, model.ComponentPlugin, model.ComponentTheme:
+	case model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer:
 	default:
-		return fail("component_type", "must be core, plugin or theme")
+		return fail("component_type", "must be core, plugin, theme or composer")
 	}
 	switch {
 	case strings.Contains(e.Slug, "*"):
@@ -332,7 +340,7 @@ func (f *File) add(i int, latest string) error {
 			other+1, i+1, report.ComponentLabel(e.ComponentType, e.Slug)),
 			"Keep one of them, or limit both to different labels.")
 	}
-	k := key{e.ComponentType, e.Slug, e.AdvisoryID}
+	k := keyOf(e.ComponentType, e.Slug, e.AdvisoryID)
 	s := f.scopes[k]
 	if s == nil {
 		s = &scope{all: -1, byLabel: map[string]int{}}
@@ -377,7 +385,8 @@ func (f *File) Len() int { return len(f.entries) }
 // after it. It sets the schema version that carries the marks, also when
 // nothing matched, and remembers which entries were used.
 func (f *File) Apply(inv *model.Inventory) {
-	inv.SchemaVersion = model.SchemaVersionAccepted
+	inv.Extend()
+	inv.AcceptedFile = true
 	if inv.Findings == nil || inv.Status != model.StatusComplete {
 		f.partial = true
 	}
@@ -387,39 +396,59 @@ func (f *File) Apply(inv *model.Inventory) {
 	}
 	for n := range inv.Findings {
 		fd := &inv.Findings[n]
+		// A finding two datasets report can be accepted under either name. An
+		// acceptance that still counts wins over one that has expired, and
+		// else the finding's own name comes first.
+		keys := []key{keyOf(fd.ComponentType, fd.Slug, fd.AdvisoryID)}
+		for _, r := range fd.AlsoReported {
+			keys = append(keys, keyOf(r.ComponentType, r.Slug, r.AdvisoryID))
+		}
 		if fd.CVE != nil && *fd.CVE != fd.AdvisoryID {
 			// An entry with the CVE number where the advisory ID belongs
 			// accepts nothing; remember what it should say.
-			if s := f.scopes[key{fd.ComponentType, fd.Slug, *fd.CVE}]; s != nil {
+			if s := f.scopes[keyOf(fd.ComponentType, fd.Slug, *fd.CVE)]; s != nil {
 				for _, i := range s.entries() {
 					f.idForCV[i] = fd.AdvisoryID
 				}
 			}
 		}
-		s := f.scopes[key{fd.ComponentType, fd.Slug, fd.AdvisoryID}]
-		if s == nil {
-			continue
-		}
-		i := s.all
-		if i < 0 && inv.Label != nil {
-			if j, ok := s.byLabel[*inv.Label]; ok {
-				i = j
+		for _, k := range keys {
+			i := f.entryFor(k, inv.Label)
+			if i < 0 {
+				continue
 			}
-		}
-		if i < 0 {
-			for _, j := range s.byLabel {
-				f.missed[j] = true
+			f.matched[i] = true
+			a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
+			switch {
+			case a.Expires < day:
+				if fd.Accepted == nil && fd.ExpiredAcceptance == nil {
+					fd.ExpiredAcceptance = a
+				}
+			case fd.Accepted == nil:
+				fd.Accepted, fd.ExpiredAcceptance = a, nil
 			}
-			continue
-		}
-		f.matched[i] = true
-		a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
-		if a.Expires >= day {
-			fd.Accepted = a
-		} else {
-			fd.ExpiredAcceptance = a
 		}
 	}
+}
+
+// entryFor returns the entry for k that applies to a site with label, or -1.
+func (f *File) entryFor(k key, label *string) int {
+	s := f.scopes[k]
+	if s == nil {
+		return -1
+	}
+	if s.all >= 0 {
+		return s.all
+	}
+	if label != nil {
+		if i, ok := s.byLabel[*label]; ok {
+			return i
+		}
+	}
+	for _, i := range s.byLabel {
+		f.missed[i] = true
+	}
+	return -1
 }
 
 func (s *scope) entries() []int {

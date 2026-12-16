@@ -1,0 +1,268 @@
+{
+  "schema_version": "1.1",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": "acme-shop",
+  "status": "partial",
+  "wordpress": {
+    "layout": "bedrock",
+    "version": "6.7.1"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "kind": "standard",
+      "version": "8.8.4",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "storefront",
+      "version": "4.1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": [
+    {
+      "name": "acme/mailer",
+      "version": "dev-main",
+      "group": "runtime"
+    },
+    {
+      "name": "evil/intercom",
+      "version": "5.0.2",
+      "group": "runtime"
+    },
+    {
+      "name": "guzzlehttp/guzzle",
+      "version": "7.4.4",
+      "group": "runtime"
+    },
+    {
+      "name": "phpunit/phpunit",
+      "version": "9.5.0",
+      "group": "development"
+    },
+    {
+      "name": "roots/wordpress",
+      "version": "6.7.1",
+      "group": "runtime"
+    },
+    {
+      "name": "woocommerce/woocommerce",
+      "version": "8.8.4",
+      "group": "runtime"
+    }
+  ],
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": "2026-12-14T06:00:00Z",
+    "fetched_at": "2026-12-14T09:30:00Z",
+    "stale": false,
+    "records": 31842,
+    "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "undetermined": []
+  },
+  "composer_advisories": {
+    "source": "osv-packagist",
+    "feed_updated_at": "2026-12-15T04:00:00Z",
+    "fetched_at": "2026-12-15T05:30:00Z",
+    "stale": false,
+    "records": 7376,
+    "attribution": "Contains data from an example advisory database under an example licence (synthetic test attribution).",
+    "undetermined": [
+      {
+        "component_type": "composer",
+        "slug": "acme/mailer",
+        "entry_id": null
+      }
+    ]
+  },
+  "accepted_file": false,
+  "findings": [
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.8.4",
+      "advisory_id": "6c1f0a2e-0101",
+      "title": "WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting",
+      "cve": "CVE-2026-10001",
+      "other_cves": [],
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": "8.8.5",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0101",
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [
+        {
+          "component_type": "composer",
+          "slug": "woocommerce/woocommerce",
+          "composer_group": "runtime",
+          "installed_version": "8.8.4",
+          "advisory_id": "GHSA-aaaa-0001-aaaa",
+          "severity": "medium",
+          "cvss": 5.4,
+          "fixed_version": "8.8.5",
+          "source": "osv-packagist",
+          "reference": "https://example.test/advisories/GHSA-aaaa-0001-aaaa"
+        }
+      ],
+      "accepted": null,
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "composer",
+      "slug": "evil/intercom",
+      "entry_id": null,
+      "installed_version": "5.0.2",
+      "advisory_id": "MAL-2026-0001",
+      "title": "Malicious code in evil/intercom (Packagist)",
+      "cve": null,
+      "other_cves": [],
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/MAL-2026-0001",
+      "confidence": "slug_and_version",
+      "composer_group": "runtime",
+      "malicious": true,
+      "installed_as": null,
+      "also_reported": [],
+      "accepted": null,
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "composer",
+      "slug": "guzzlehttp/guzzle",
+      "entry_id": null,
+      "installed_version": "7.4.4",
+      "advisory_id": "GHSA-aaaa-0002-aaaa",
+      "title": "CURLOPT_HTTPAUTH option not cleared on change of origin",
+      "cve": "CVE-2026-10002",
+      "other_cves": [
+        "CVE-2026-10003"
+      ],
+      "severity": "high",
+      "cvss": 7.7,
+      "fixed_version": "7.4.5",
+      "fixed_version_branch_dependent": false,
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/GHSA-aaaa-0002-aaaa",
+      "confidence": "slug_and_version",
+      "composer_group": "runtime",
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "accepted": null,
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "composer",
+      "slug": "phpunit/phpunit",
+      "entry_id": null,
+      "installed_version": "9.5.0",
+      "advisory_id": "GHSA-aaaa-0003-aaaa",
+      "title": "Remote code execution through a file in the vendor folder",
+      "cve": null,
+      "other_cves": [],
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": "9.5.1",
+      "fixed_version_branch_dependent": false,
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/GHSA-aaaa-0003-aaaa",
+      "confidence": "slug_and_version",
+      "composer_group": "development",
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "accepted": null,
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "composer",
+      "slug": "woocommerce/woocommerce",
+      "entry_id": null,
+      "installed_version": "8.8.4",
+      "advisory_id": "GHSA-aaaa-0004-aaaa",
+      "title": "Order notes shown to other customers",
+      "cve": null,
+      "other_cves": [],
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": "8.9.0",
+      "fixed_version_branch_dependent": false,
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/GHSA-aaaa-0004-aaaa",
+      "confidence": "slug_and_version",
+      "composer_group": "runtime",
+      "malicious": false,
+      "installed_as": {
+        "component_type": "plugin",
+        "slug": "woocommerce",
+        "entry_id": null
+      },
+      "also_reported": [],
+      "accepted": null,
+      "expired_acceptance": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "partial",
+      "reason": "undetermined",
+      "skipped": []
+    }
+  ]
+}

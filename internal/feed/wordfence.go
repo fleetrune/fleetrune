@@ -457,7 +457,7 @@ func patchedVersions(vs []string) ([]string, int) {
 	for _, v := range vs {
 		trimmed = append(trimmed, strings.TrimSpace(v))
 	}
-	out := advisory.SortVersions(trimmed)
+	out := advisory.SortVersions(model.ComponentPlugin, trimmed)
 	if over := len(out) - advisory.MaxFixedVersions; over > 0 {
 		return out[over:], over
 	}

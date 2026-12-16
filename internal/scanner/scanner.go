@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,11 +38,13 @@ import (
 type Options struct {
 	Root, CoreDir, ContentDir string
 	IncludeComposer           bool
-	AdvisoriesPath            string        // "" = no vulnerability check
-	MaxAdvisoryAge            time.Duration // 0 = policy default
-	Label                     string        // "" = no label
-	Version                   string        // scanner version; "" = buildinfo.Version
-	Now                       time.Time     // collection time; zero = time.Now()
+	// AdvisoryPaths are the datasets to match against, at most one for
+	// WordPress and one for Composer packages; none = no vulnerability check.
+	AdvisoryPaths  []string
+	MaxAdvisoryAge time.Duration // 0 = policy default
+	Label          string        // "" = no label
+	Version        string        // scanner version; "" = buildinfo.Version
+	Now            time.Time     // collection time; zero = time.Now()
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates *[]advisory.UpdateTarget
@@ -67,6 +70,7 @@ const (
 	KindUnsafeRoot                     // the filesystem root, the home directory or above it
 	KindRootUnreadable                 // the scan directory could not be opened
 	KindPlatform                       // confined reads are not supported on this OS
+	KindDatasets                       // the datasets do not fit together, or not the options
 	KindFatal                          // no usable result (internal error)
 )
 
@@ -87,6 +91,9 @@ type Error struct {
 	Field string // for KindUsage: which option (Field* constants)
 	// Reason is a fixed, controlled description safe to print.
 	Reason string
+	// Dataset is, for an error about one of several datasets, its number in
+	// Options.AdvisoryPaths counted from 1; else 0.
+	Dataset int
 	// Hints are fixed follow-up lines safe to print; may be empty.
 	Hints []string
 	// Cause is the underlying sentinel (fsread, wordpress or advisory
@@ -122,7 +129,7 @@ func ValidateOptions(opts Options) error {
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
 	}
-	if (opts.AcceptedPath != "" || opts.Accepted != nil) && opts.AdvisoriesPath == "" {
+	if (opts.AcceptedPath != "" || opts.Accepted != nil) && len(opts.AdvisoryPaths) == 0 {
 		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
 	}
 	return nil
@@ -183,23 +190,27 @@ func Run(opts Options) (*model.Inventory, error) {
 	if version == "" {
 		version = buildinfo.Version
 	}
-	if opts.AdvisoriesPath != "" {
+	opts.AdvisoryPaths = slices.Clone(opts.AdvisoryPaths)
+	for i, path := range opts.AdvisoryPaths {
 		// The path may be a symbolic link; the location rule applies to the
 		// file it names, and Match opens exactly that file (a link swapped in
 		// later is refused, not followed).
-		resolved, err := advisory.ResolvePath(opts.AdvisoriesPath)
+		resolved, err := advisory.ResolvePath(path)
 		if err != nil {
 			// A path that cannot be resolved may still be inside the root by
 			// its directory; say that first, as before.
-			if lerr := checkDatasetLocation(opts.Root, opts.AdvisoriesPath); lerr != nil {
+			if lerr := checkDatasetLocation(opts.Root, path); lerr != nil {
 				return nil, lerr
 			}
-			return nil, datasetError(err)
+			return nil, datasetErrorOf(opts, i, err)
 		}
 		if err := checkDatasetLocation(opts.Root, resolved); err != nil {
 			return nil, err
 		}
-		opts.AdvisoriesPath = resolved
+		opts.AdvisoryPaths[i] = resolved
+	}
+	if err := checkCoverage(opts); err != nil {
+		return nil, err
 	}
 
 	dl := deadline()
@@ -234,14 +245,19 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
 
-	if opts.AdvisoriesPath == "" {
+	if len(opts.AdvisoryPaths) == 0 {
 		inv.Checks = append(inv.Checks, model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}})
 	} else {
 		// Matching shares the scan's deadline: a hostile site and
 		// dataset cannot make it run unbounded after the reads finished.
-		c, err := advisory.Match(opts.AdvisoriesPath, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: opts.Updates})
+		c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: opts.Updates})
 		if err != nil {
-			return nil, datasetError(err)
+			i := 0
+			var fe *advisory.FileError
+			if errors.As(err, &fe) {
+				i = fe.Index
+			}
+			return nil, datasetErrorOf(opts, i, err)
 		}
 		inv.Checks = append(inv.Checks, c)
 	}
@@ -308,6 +324,34 @@ func checkDatasetLocation(root, dataset string) error {
 	return nil
 }
 
+// checkCoverage reads what each dataset covers before the site is opened. Two
+// datasets about the same components are refused, and so is a Composer dataset
+// for a scan that does not read composer.lock: its result would say nothing
+// about the packages.
+func checkCoverage(opts Options) error {
+	seen := map[string]bool{}
+	for i, path := range opts.AdvisoryPaths {
+		h, err := advisory.ReadHeader(path)
+		if err != nil {
+			return datasetErrorOf(opts, i, err)
+		}
+		what := "core, plugins and themes"
+		if h.Covers == model.CoversComposer {
+			what = "Composer packages"
+		}
+		if seen[h.Covers] {
+			return &Error{Kind: KindDatasets, Reason: "two --advisories datasets cover the same components (" + what + ")",
+				Hints: []string{"Give one dataset for core, plugins and themes and one for Composer packages; 'fleetrune-advisories inspect FILE' says what a dataset covers."}}
+		}
+		seen[h.Covers] = true
+		if h.Covers == model.CoversComposer && !opts.IncludeComposer {
+			return &Error{Kind: KindDatasets, Reason: "an --advisories dataset covers Composer packages, but the scan does not read them",
+				Hints: []string{"Add --include-composer, so that the scan reads composer.lock."}}
+		}
+	}
+	return nil
+}
+
 func rootError(err error) *Error {
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):
@@ -343,6 +387,16 @@ func layoutError(err error, opts Options) *Error {
 // recreateHint tells how to get a good dataset again.
 var recreateHint = []string{
 	"Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).",
+}
+
+// datasetErrorOf is datasetError for dataset i, which it names when the scan
+// was given several.
+func datasetErrorOf(opts Options, i int, err error) *Error {
+	e := datasetError(err)
+	if len(opts.AdvisoryPaths) > 1 {
+		e.Dataset = i + 1
+	}
+	return e
 }
 
 func datasetError(err error) *Error {

@@ -19,7 +19,7 @@ func matchUpdates(t *testing.T, records ...string) []UpdateTarget {
 	}
 	inv := &model.Inventory{WordPress: model.WordPress{Version: model.Str("5.8")}, Plugins: []model.Plugin{}, Themes: []model.Theme{}}
 	var got []UpdateTarget
-	if c, err := Match(p, inv, Options{Updates: &got}); err != nil || c.Status == model.CheckFailed {
+	if c, err := Match([]string{p}, inv, Options{Updates: &got}); err != nil || c.Status == model.CheckFailed {
 		t.Fatalf("%+v %v", c, err)
 	}
 	return got

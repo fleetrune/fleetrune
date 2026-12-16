@@ -122,7 +122,7 @@ func BenchmarkMatch200k(b *testing.B) {
 	var findings int
 	for i := 0; i < b.N; i++ {
 		inv := benchInventory()
-		c, err := Match(path, inv, Options{Now: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)})
+		c, err := Match([]string{path}, inv, Options{Now: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)})
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func TestBenchDatasetFitsPolicy(t *testing.T) {
 	}
 	path, _ := writeBenchDataset(t, t.TempDir())
 	inv := benchInventory()
-	c, err := Match(path, inv, Options{Now: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)})
+	c, err := Match([]string{path}, inv, Options{Now: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
 	}

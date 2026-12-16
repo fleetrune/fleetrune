@@ -1,0 +1,145 @@
+{
+  "schema_version": "1.1",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": "acme-shop",
+  "status": "partial",
+  "wordpress": {
+    "layout": "bedrock",
+    "version": "6.7.1"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "kind": "standard",
+      "version": "8.8.4",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "storefront",
+      "version": "4.1.0",
+      "parent": null,
+      "requires_php": null,
+      "requires_wordpress": null,
+      "active": null
+    }
+  ],
+  "composer": [
+    {
+      "name": "acme/mailer",
+      "version": "1.0.0",
+      "group": "runtime"
+    },
+    {
+      "name": "evil/intercom",
+      "version": "5.0.2",
+      "group": "runtime"
+    },
+    {
+      "name": "guzzlehttp/guzzle",
+      "version": "7.4.4",
+      "group": "runtime"
+    },
+    {
+      "name": "phpunit/phpunit",
+      "version": "9.5.0",
+      "group": "development"
+    },
+    {
+      "name": "roots/wordpress",
+      "version": "6.7.1",
+      "group": "runtime"
+    },
+    {
+      "name": "woocommerce/woocommerce",
+      "version": "8.8.4",
+      "group": "runtime"
+    }
+  ],
+  "advisories": null,
+  "composer_advisories": {
+    "source": "osv-packagist",
+    "feed_updated_at": null,
+    "fetched_at": "2026-11-01T05:30:00Z",
+    "stale": true,
+    "records": 7376,
+    "attribution": "Contains data from an example advisory database under an example licence (synthetic test attribution).",
+    "undetermined": []
+  },
+  "accepted_file": false,
+  "findings": [
+    {
+      "component_type": "composer",
+      "slug": "guzzlehttp/guzzle",
+      "entry_id": null,
+      "installed_version": "7.4.4",
+      "advisory_id": "GHSA-aaaa-0002-aaaa",
+      "title": "CURLOPT_HTTPAUTH option not cleared on change of origin",
+      "cve": "CVE-2026-10002",
+      "other_cves": [
+        "CVE-2026-10003"
+      ],
+      "severity": "high",
+      "cvss": 7.7,
+      "fixed_version": "7.4.5",
+      "fixed_version_branch_dependent": false,
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/GHSA-aaaa-0002-aaaa",
+      "confidence": "slug_and_version",
+      "composer_group": "runtime",
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "accepted": null,
+      "expired_acceptance": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "partial",
+      "reason": "multiple",
+      "skipped": []
+    }
+  ]
+}

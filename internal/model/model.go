@@ -8,13 +8,13 @@
 //   - A nil *string means "unknown". Unknown is never "absent", "safe" or "inactive".
 package model
 
-// Inventory schema versions. A scan without an accepted vulnerabilities file
-// writes SchemaVersion, byte for byte as FleetRune 0.1 did, so that older
-// readers keep working. A scan with one (--accepted) writes
-// SchemaVersionAccepted, which adds the fields tagged since:"1.1" below.
+// Inventory schema versions. A scan that uses nothing newer than FleetRune 0.1
+// writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
+// working. A scan with an accepted vulnerabilities file or a Composer dataset
+// writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 const (
 	SchemaVersion         = "1.0"
-	SchemaVersionAccepted = "1.1"
+	SchemaVersionExtended = "1.1"
 )
 
 // Inventory status values.
@@ -87,15 +87,11 @@ const (
 
 // Component types used in findings and advisory records.
 const (
-	ComponentCore   = "core"
-	ComponentPlugin = "plugin"
-	ComponentTheme  = "theme"
+	ComponentCore     = "core"
+	ComponentPlugin   = "plugin"
+	ComponentTheme    = "theme"
+	ComponentComposer = "composer" // a Composer package; the slug is its name, vendor/package. Since 1.1.
 )
-
-// ComponentComposer is the type of a Composer package; its slug is the package
-// name, vendor/package. Inventories have it since schema 1.1, advisory
-// datasets since format 1.1.
-const ComponentComposer = "composer"
 
 // Severity values, ordered low to high. "unknown" sorts lowest.
 const (
@@ -123,9 +119,15 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
-	Advisories     *AdvisoryMeta     `json:"advisories"`
-	Findings       []Finding         `json:"findings"`
-	Checks         []Check           `json:"checks"`
+	Advisories     *AdvisoryMeta     `json:"advisories"` // the dataset for core, plugins and themes
+	// ComposerAdvisories is the dataset for Composer packages; null when none
+	// was given, which means that Composer packages were not checked.
+	ComposerAdvisories *AdvisoryMeta `json:"composer_advisories" since:"1.1"`
+	// AcceptedFile is true when the scan was given an accepted
+	// vulnerabilities file, whether or not it matched anything.
+	AcceptedFile bool      `json:"accepted_file" since:"1.1"`
+	Findings     []Finding `json:"findings"`
+	Checks       []Check   `json:"checks"`
 }
 
 // WordPress holds core metadata.
@@ -207,16 +209,18 @@ type ComponentRef struct {
 
 // Finding is one possible known vulnerability.
 type Finding struct {
-	ComponentType    string   `json:"component_type"`
-	Slug             string   `json:"slug"`
-	EntryID          *string  `json:"entry_id"`
-	InstalledVersion string   `json:"installed_version"`
-	AdvisoryID       string   `json:"advisory_id"`
-	Title            string   `json:"title"`
-	CVE              *string  `json:"cve"`
-	Severity         string   `json:"severity"`
-	CVSS             *float64 `json:"cvss"`
-	FixedVersion     *string  `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
+	ComponentType    string  `json:"component_type"`
+	Slug             string  `json:"slug"`
+	EntryID          *string `json:"entry_id"`
+	InstalledVersion string  `json:"installed_version"`
+	AdvisoryID       string  `json:"advisory_id"`
+	Title            string  `json:"title"`
+	CVE              *string `json:"cve"`
+	// OtherCVEs are further CVE numbers of the same vulnerability, ascending.
+	OtherCVEs    []string `json:"other_cves" since:"1.1"`
+	Severity     string   `json:"severity"`
+	CVSS         *float64 `json:"cvss"`
+	FixedVersion *string  `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
 	// FixedVersionBranchDependent: the advisory lists several fixes (one per
 	// maintained branch) and FixedVersion lies inside its affected ranges:
 	// it fixes its own branch only, newer branches need their own fix.
@@ -224,6 +228,19 @@ type Finding struct {
 	Source                      string `json:"source"`
 	Reference                   string `json:"reference"`
 	Confidence                  string `json:"confidence"`
+	// ComposerGroup is the package's group for a finding about a Composer
+	// package, else null.
+	ComposerGroup *string `json:"composer_group" since:"1.1"`
+	// Malicious: the installed package is itself malware. The advice is to
+	// remove it, whatever FixedVersion says.
+	Malicious bool `json:"malicious" since:"1.1"`
+	// InstalledAs names the plugin or theme that a Composer package provides,
+	// by its folder (entry_id is null), when the inventory lists one.
+	InstalledAs *ComponentRef `json:"installed_as" since:"1.1"`
+	// AlsoReported are reports of the same vulnerability in the same software
+	// that another dataset makes about the Composer package it came from.
+	// They are part of this finding and not findings of their own.
+	AlsoReported []OtherReport `json:"also_reported" since:"1.1"`
 	// Accepted is set when an entry of the accepted vulnerabilities file
 	// covers this finding on the day of the scan. ExpiredAcceptance is set
 	// instead when the entry's last day has passed: the finding counts again.
@@ -233,22 +250,55 @@ type Finding struct {
 	ExpiredAcceptance *Acceptance `json:"expired_acceptance" since:"1.1"`
 }
 
+// OtherReport is another dataset's report of a finding's vulnerability.
+type OtherReport struct {
+	ComponentType    string   `json:"component_type"`
+	Slug             string   `json:"slug"`
+	ComposerGroup    *string  `json:"composer_group"`
+	InstalledVersion string   `json:"installed_version"`
+	AdvisoryID       string   `json:"advisory_id"`
+	Severity         string   `json:"severity"`
+	CVSS             *float64 `json:"cvss"`
+	FixedVersion     *string  `json:"fixed_version"`
+	Source           string   `json:"source"`
+	Reference        string   `json:"reference"`
+}
+
 // Acceptance is what the accepted vulnerabilities file says about a finding.
 type Acceptance struct {
 	Reason  string `json:"reason"`  // untrusted free text, one line
 	Expires string `json:"expires"` // YYYY-MM-DD; the last day (UTC) it counts
 }
 
-// WithAcceptance reports whether inv was scanned with an accepted
-// vulnerabilities file.
-func (inv *Inventory) WithAcceptance() bool { return inv.SchemaVersion == SchemaVersionAccepted }
+// Extended reports whether inv has the fields tagged since:"1.1".
+func (inv *Inventory) Extended() bool { return inv.SchemaVersion == SchemaVersionExtended }
+
+// Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
+// nothing has filled become [], "none found". Calling it again is harmless.
+func (inv *Inventory) Extend() {
+	inv.SchemaVersion = SchemaVersionExtended
+	for i := range inv.Findings {
+		f := &inv.Findings[i]
+		if f.OtherCVEs == nil {
+			f.OtherCVEs = []string{}
+		}
+		if f.AlsoReported == nil {
+			f.AlsoReported = []OtherReport{}
+		}
+	}
+}
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and
 // read by the scanner (schemas/advisories-v1.json). Header fields come before
 // "records" in the file so a reader can stream the records.
+//
+// Fields tagged since:"1.1" exist only in files of format version 1.1. A
+// dataset about WordPress is still written as 1.0, so that older scanners
+// keep reading it.
 type AdvisoryDataset struct {
-	Format        string           `json:"format"`  // always "fleetrune-advisories"
-	Version       string           `json:"version"` // "1.0"
+	Format        string           `json:"format"`             // always "fleetrune-advisories"
+	Version       string           `json:"version"`            // "1.0" or "1.1"
+	Covers        string           `json:"covers" since:"1.1"` // what the records are about: CoversWordPress or CoversComposer
 	Source        string           `json:"source"`
 	FeedUpdatedAt *string          `json:"feed_updated_at"`
 	FetchedAt     string           `json:"fetched_at"`
@@ -256,23 +306,44 @@ type AdvisoryDataset struct {
 	Records       []AdvisoryRecord `json:"records"`
 }
 
-// AdvisoryDatasetFormat and AdvisoryDatasetVersion identify the dataset format.
+// AdvisoryDatasetFormat and AdvisoryDatasetVersion identify the dataset
+// format. Composer data needs AdvisoryDatasetVersionComposer.
 const (
-	AdvisoryDatasetFormat  = "fleetrune-advisories"
-	AdvisoryDatasetVersion = "1.0"
+	AdvisoryDatasetFormat          = "fleetrune-advisories"
+	AdvisoryDatasetVersion         = "1.0"
+	AdvisoryDatasetVersionComposer = "1.1"
+)
+
+// What a dataset covers. One dataset covers one of them, and a scan takes at
+// most one dataset for each, so a missing record means "no advisory known"
+// only for the components its dataset covers.
+const (
+	CoversWordPress = "wordpress" // core, plugins and themes; every 1.0 file
+	CoversComposer  = "composer"  // Composer packages
 )
 
 // AdvisoryRecord is one advisory for one piece of software. A feed advisory
 // that affects several plugins becomes several records.
 type AdvisoryRecord struct {
-	ID       string          `json:"id"`
-	Type     string          `json:"type"` // core | plugin | theme
-	Slug     string          `json:"slug"` // "wordpress" for core
-	Title    string          `json:"title"`
-	CVE      *string         `json:"cve"`
-	CVSS     *float64        `json:"cvss"`
-	Severity string          `json:"severity"`
-	Affected []AffectedRange `json:"affected"`
+	ID    string  `json:"id"`
+	Type  string  `json:"type"` // core | plugin | theme; composer since 1.1
+	Slug  string  `json:"slug"` // "wordpress" for core, vendor/package in lower case for composer
+	Title string  `json:"title"`
+	CVE   *string `json:"cve"`
+	// OtherCVEs are further CVE numbers of the same vulnerability, ascending.
+	OtherCVEs []string        `json:"other_cves" since:"1.1"`
+	CVSS      *float64        `json:"cvss"`
+	Severity  string          `json:"severity"`
+	Affected  []AffectedRange `json:"affected"`
+	// AffectedVersions are single affected versions outside all ranges of
+	// Affected. A version is affected when a range or this list has it.
+	AffectedVersions []string `json:"affected_versions" since:"1.1"`
+	// Incomplete: the source names affected versions that could not be
+	// written as ranges or versions. An installed version that does not match
+	// is then undetermined, not unaffected.
+	Incomplete bool `json:"incomplete" since:"1.1"`
+	// Malicious: the software itself is malware. Removing it is the fix.
+	Malicious bool `json:"malicious" since:"1.1"`
 	// FixedVersions lists every patched version the source names, ascending
 	// and without duplicates ([] when none is listed). Software with several
 	// maintained branches has one fix per branch (4.7.22, 5.8.3, 6.0.1); a

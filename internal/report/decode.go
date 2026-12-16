@@ -40,14 +40,14 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	var head struct {
 		SchemaVersion json.RawMessage `json:"schema_version"`
 	}
-	if json.Unmarshal(data, &head) == nil && string(head.SchemaVersion) == `"`+model.SchemaVersionAccepted+`"` {
-		version = model.SchemaVersionAccepted
+	if json.Unmarshal(data, &head) == nil && string(head.SchemaVersion) == `"`+model.SchemaVersionExtended+`"` {
+		version = model.SchemaVersionExtended
 	}
 	var inv model.Inventory
 	if err := decodeStrict(data, &inv, version, "inventory document"); err != nil {
 		return nil, err
 	}
-	if inv.WithAcceptance() != (version == model.SchemaVersionAccepted) {
+	if inv.Extended() != (version == model.SchemaVersionExtended) {
 		// The version was written with escapes, so the wrong set of fields
 		// was checked. No FleetRune writes it like that.
 		return nil, bad("schema_version", "unsupported schema version")

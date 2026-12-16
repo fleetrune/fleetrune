@@ -21,16 +21,17 @@ import (
 )
 
 type scanFlags struct {
-	format, advisories, accepted, failOn, maxAge, coreDir, contentDir, label string
-	includeComposer, offline, dryRun, noColor                                bool
-	explain, listChecks, listFields, allFindings                             bool
-	set                                                                      map[string]bool
+	format, accepted, failOn, maxAge, coreDir, contentDir, label string
+	advisories                                                   listFlag
+	includeComposer, offline, dryRun, noColor                    bool
+	explain, listChecks, listFields, allFindings                 bool
+	set                                                          map[string]bool
 }
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs := newFlags("scan")
 	fs.StringVar(&f.format, "format", "text", "")
-	fs.StringVar(&f.advisories, "advisories", "", "")
+	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
 	fs.StringVar(&f.failOn, "fail-on", "", "")
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
@@ -116,13 +117,16 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"advisories", "accepted", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"accepted", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
-			"advisories": f.advisories, "accepted": f.accepted, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"accepted": f.accepted, "core-dir": f.coreDir, "content-dir": f.contentDir,
 			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if f.advisories.blank() {
+		return req, errors.New("--advisories needs a value (--advisories=FILE)")
 	}
 	for name, v := range map[string]string{"core-dir": f.coreDir, "content-dir": f.contentDir} {
 		if strings.HasPrefix(v, "-") {
@@ -137,11 +141,11 @@ func parseScan(args []string) (scanRequest, error) {
 		default:
 			return req, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
 		}
-		if f.advisories == "" {
+		if len(f.advisories) == 0 {
 			return req, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')")
 		}
 	}
-	if f.accepted != "" && f.advisories == "" {
+	if f.accepted != "" && len(f.advisories) == 0 {
 		return req, errors.New(acceptedNeedsDataset)
 	}
 	if req.maxAge, err = parseAge(f.maxAge); err != nil {
@@ -151,7 +155,7 @@ func parseScan(args []string) (scanRequest, error) {
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
 		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
-		AdvisoriesPath: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
+		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
 		AcceptedPath: f.accepted,
 	}
 	return req, nil
@@ -347,7 +351,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			if c.Status == model.CheckFailed {
 				verb = "failed"
 			}
-			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.ReasonText(deref(c.Reason))))
+			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckText(c)))
 			if st := report.SkippedText(c); st != "" {
 				msg += " " + st
 			}
@@ -378,14 +382,16 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	}
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".
-	switch {
-	case report.IsStale(inv) && report.DatasetAhead(inv):
-		warn(e, subject, "the advisory dataset is dated more than 24 hours after this scan's time (fetched "+
-			report.FormatTime(inv.Advisories.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
-	case report.IsStale(inv):
+	for _, d := range report.StaleDatasets(inv) {
+		name := "the " + strings.TrimSuffix(d.Name(), "data") + "dataset"
+		if report.DatasetAhead(inv, d) {
+			warn(e, subject, name+" is dated more than 24 hours after this scan's time (fetched "+
+				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
+			continue
+		}
 		// Either date can be the old one, so name both.
-		msg := "the advisory dataset is older than the allowed age (fetched " + report.FormatTime(inv.Advisories.FetchedAt)
-		if f := inv.Advisories.FeedUpdatedAt; f != nil {
+		msg := name + " is older than the allowed age (fetched " + report.FormatTime(d.FetchedAt)
+		if f := d.FeedUpdatedAt; f != nil {
 			msg += ", feed updated " + report.FormatTime(*f)
 		}
 		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
@@ -466,13 +472,20 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		return u("--" + se.Field + " " + se.Reason)
 	case scanner.KindRootNotFound:
 		return f(exitUsage, se.Reason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
+	case scanner.KindDatasets:
+		return f(exitUsage, se.Reason, se.Hints...)
 	case scanner.KindDataset:
+		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json"
+		if n := se.Dataset; n > 0 && n <= len(req.opts.AdvisoryPaths) {
+			reason = "--advisories=" + displayPath(req.opts.AdvisoryPaths[n-1]) + ": " + reason
+			fetch = "Fetch fresh datasets: fleetrune-advisories fetch --source=all --out-dir=DIR"
+		}
 		hints := append([]string{}, se.Hints...)
 		hints = append(hints,
 			"FleetRune does not fall back to a scan without the vulnerability check.",
-			"Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json",
+			fetch,
 			"Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.")
-		return f(exitUsage, se.Reason, hints...)
+		return f(exitUsage, reason, hints...)
 	case scanner.KindUnsupported:
 		if req.opts.CoreDir != "" {
 			return f(exitLayout, fmt.Sprintf("no WordPress core found: --core-dir=%s has no wp-includes/version.php", report.Sanitize(req.opts.CoreDir)),

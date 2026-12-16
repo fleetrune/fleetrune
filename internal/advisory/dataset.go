@@ -56,6 +56,9 @@ const (
 	MaxTimestampLen    = 64                       // RFC 3339 timestamps
 	MaxRangesPerRecord = 1024
 	MaxFixedVersions   = policy.MaxFixedVersions // patched versions per record
+	// MaxAffectedVersions bounds the single versions of one record.
+	MaxAffectedVersions = 2048
+	MaxOtherCVEs        = policy.MaxOtherCVEs
 	// MaxSpace bounds a run of whitespace between tokens. Files
 	// written by Write contain single newlines only.
 	MaxSpace = 4096
@@ -64,8 +67,8 @@ const (
 	MaxRawString = 64 << 10
 	maxDepth     = 5 // root object > records array > record > affected array > range
 	maxScalar    = 64
-	// maxRecordBytes bounds one raw record. Ranges dominate: 1024 ranges of
-	// two 64-byte versions fit comfortably.
+	// maxRecordBytes bounds one raw record. A record at all its limits, with
+	// 1024 ranges of two 64-byte versions, fits (TestLargestRecordFits).
 	maxRecordBytes = 512 << 10
 )
 
@@ -119,6 +122,7 @@ func invalid(rec int, field string) error {
 type Header struct {
 	Format        string
 	Version       string
+	Covers        string // "wordpress" for a 1.0 file, which does not say
 	Source        string
 	FeedUpdatedAt *string
 	FetchedAt     string
@@ -320,7 +324,14 @@ func (d *decoder) nullableNumber(field string) (*float64, error) {
 	return nil, invalid(d.rec, field)
 }
 
-var headerFields = []string{"format", "version", "source", "feed_updated_at", "fetched_at", "attribution"}
+var headerFields = []string{"format", "version", "covers", "source", "feed_updated_at", "fetched_at", "attribution"}
+
+// extended reports whether a file of format version v has the fields added
+// in 1.1. Those fields are refused in a 1.0 file and required in later ones.
+func extended(v string) bool { return v != model.AdvisoryDatasetVersion }
+
+// since11 are the header and record fields that 1.0 files do not have.
+var since11 = map[string]bool{"covers": true, "other_cves": true, "affected_versions": true, "incomplete": true, "malicious": true}
 
 func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*model.AdvisoryRecord) error) (int, error) {
 	if err := d.delim('{', ""); err != nil {
@@ -346,6 +357,8 @@ func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*mode
 			h.Format, err = d.str(k)
 		case "version":
 			h.Version, err = d.str(k)
+		case "covers":
+			h.Covers, err = d.str(k)
 		case "source":
 			h.Source, err = d.str(k)
 		case "feed_updated_at":
@@ -356,7 +369,7 @@ func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*mode
 			h.Attribution, err = d.str(k)
 		case "records":
 			for _, f := range headerFields {
-				if !seen[f] {
+				if seen[f] == (since11[f] && !extended(h.Version)) {
 					return n, invalid(-1, f)
 				}
 			}
@@ -368,7 +381,7 @@ func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*mode
 					return n, err
 				}
 			}
-			n, err = d.records(lim, recFn)
+			n, err = d.records(h, lim, recFn)
 			recordsDone = true
 		default:
 			return n, invalid(-1, "")
@@ -408,7 +421,7 @@ func safeField(k string) string {
 	return ""
 }
 
-func (d *decoder) records(lim Limits, recFn func(*model.AdvisoryRecord) error) (int, error) {
+func (d *decoder) records(h Header, lim Limits, recFn func(*model.AdvisoryRecord) error) (int, error) {
 	if err := d.delim('[', "records"); err != nil {
 		return 0, err
 	}
@@ -418,11 +431,11 @@ func (d *decoder) records(lim Limits, recFn func(*model.AdvisoryRecord) error) (
 			return n, &DatasetError{Kind: ErrDatasetTooLarge, Record: n}
 		}
 		d.rec = n
-		r, err := d.record()
+		r, err := d.record(extended(h.Version))
 		if err != nil {
 			return n, err
 		}
-		v, err := ValidateRecord(r)
+		v, err := validateRecordOf(h, r)
 		if err != nil {
 			var de *DatasetError
 			if errors.As(err, &de) {
@@ -443,9 +456,10 @@ func (d *decoder) records(lim Limits, recFn func(*model.AdvisoryRecord) error) (
 	return n, nil
 }
 
-var recordFields = []string{"id", "type", "slug", "title", "cve", "cvss", "severity", "affected", "fixed_versions", "reference"}
+var recordFields = []string{"id", "type", "slug", "title", "cve", "other_cves", "cvss", "severity", "affected", "affected_versions",
+	"incomplete", "malicious", "fixed_versions", "reference"}
 
-func (d *decoder) record() (model.AdvisoryRecord, error) {
+func (d *decoder) record(ext bool) (model.AdvisoryRecord, error) {
 	var r model.AdvisoryRecord
 	if err := d.delim('{', ""); err != nil {
 		return r, err
@@ -471,14 +485,22 @@ func (d *decoder) record() (model.AdvisoryRecord, error) {
 			r.Title, err = d.str(k)
 		case "cve":
 			r.CVE, err = d.nullableStr(k)
+		case "other_cves":
+			r.OtherCVEs, err = d.strings(k, MaxOtherCVEs)
 		case "cvss":
 			r.CVSS, err = d.nullableNumber(k)
 		case "severity":
 			r.Severity, err = d.str(k)
 		case "affected":
 			r.Affected, err = d.ranges()
+		case "affected_versions":
+			r.AffectedVersions, err = d.strings(k, MaxAffectedVersions)
+		case "incomplete":
+			r.Incomplete, err = d.boolean(k)
+		case "malicious":
+			r.Malicious, err = d.boolean(k)
 		case "fixed_versions":
-			r.FixedVersions, err = d.versions(k)
+			r.FixedVersions, err = d.strings(k, MaxFixedVersions)
 		case "reference":
 			r.Reference, err = d.str(k)
 		default:
@@ -489,7 +511,7 @@ func (d *decoder) record() (model.AdvisoryRecord, error) {
 		}
 	}
 	for _, f := range recordFields {
-		if !seen[f] {
+		if seen[f] == (since11[f] && !ext) {
 			return r, invalid(d.rec, f)
 		}
 	}
@@ -505,14 +527,14 @@ func safeRecordField(k string) string {
 	return ""
 }
 
-// versions reads an array of at most MaxFixedVersions strings.
-func (d *decoder) versions(field string) ([]string, error) {
+// strings reads an array of at most max strings.
+func (d *decoder) strings(field string, max int) ([]string, error) {
 	if err := d.delim('[', field); err != nil {
 		return nil, err
 	}
 	out := []string{}
 	for d.dec.More() {
-		if len(out) >= MaxFixedVersions {
+		if len(out) >= max {
 			return nil, invalid(d.rec, field)
 		}
 		v, err := d.str(field)
@@ -589,6 +611,12 @@ func ValidateHeader(h Header) (Header, error) {
 	if !validFormatVersion(h.Version) {
 		return h, invalid(-1, "version")
 	}
+	switch {
+	case !extended(h.Version) && h.Covers == "":
+		h.Covers = model.CoversWordPress
+	case h.Covers != model.CoversWordPress && (h.Covers != model.CoversComposer || !extended(h.Version)):
+		return h, invalid(-1, "covers")
+	}
 	if !ValidSource(h.Source) {
 		return h, invalid(-1, "source")
 	}
@@ -610,6 +638,15 @@ func ValidateHeader(h Header) (Header, error) {
 	return h, nil
 }
 
+// validateRecordOf is ValidateRecord for a record of the dataset with header
+// h: the record must be about what the dataset covers.
+func validateRecordOf(h Header, r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
+	if (r.Type == model.ComponentComposer) != (h.Covers == model.CoversComposer) {
+		return r, invalid(-1, "type")
+	}
+	return ValidateRecord(r)
+}
+
 // ValidateRecord checks one record and returns it with free text sanitized:
 // control characters are removed from the title and a reference that is not a
 // bounded printable https URL is replaced by "". Errors are *DatasetError.
@@ -626,6 +663,10 @@ func ValidateRecord(r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
 		if !ValidIdentifier(r.Slug) {
 			return r, invalid(-1, "slug")
 		}
+	case model.ComponentComposer:
+		if !ValidPackageName(r.Slug) || asciiLower(r.Slug) != r.Slug {
+			return r, invalid(-1, "slug")
+		}
 	default:
 		return r, invalid(-1, "type")
 	}
@@ -636,6 +677,14 @@ func ValidateRecord(r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
 	if r.CVE != nil && !ValidCVE(*r.CVE) {
 		return r, invalid(-1, "cve")
 	}
+	if len(r.OtherCVEs) > MaxOtherCVEs || (len(r.OtherCVEs) > 0 && r.CVE == nil) {
+		return r, invalid(-1, "other_cves")
+	}
+	for _, c := range r.OtherCVEs {
+		if !ValidCVE(c) {
+			return r, invalid(-1, "other_cves")
+		}
+	}
 	if r.CVSS != nil && (*r.CVSS < 0 || *r.CVSS > 10 || math.IsNaN(*r.CVSS)) {
 		return r, invalid(-1, "cvss")
 	}
@@ -644,52 +693,63 @@ func ValidateRecord(r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
 	default:
 		return r, invalid(-1, "severity")
 	}
-	if len(r.Affected) == 0 || len(r.Affected) > MaxRangesPerRecord {
+	// A record that can match nothing and says nothing about that is a
+	// mistake: it would read as "not affected".
+	if len(r.Affected) > MaxRangesPerRecord || (len(r.Affected) == 0 && len(r.AffectedVersions) == 0 && !r.Incomplete) {
 		return r, invalid(-1, "affected")
 	}
 	for _, a := range r.Affected {
 		// A bound that cannot be compared would make the range meaningless;
 		// the fetcher never writes one, so it means corruption.
-		if a.From != "" && !ValidVersion(a.From) {
+		if a.From != "" && !comparable(r.Type, a.From) {
 			return r, invalid(-1, "affected")
 		}
-		if a.To != "" && !ValidVersion(a.To) {
+		if a.To != "" && !comparable(r.Type, a.To) {
 			return r, invalid(-1, "affected")
+		}
+	}
+	if len(r.AffectedVersions) > MaxAffectedVersions {
+		return r, invalid(-1, "affected_versions")
+	}
+	for _, v := range r.AffectedVersions {
+		if !comparable(r.Type, v) {
+			return r, invalid(-1, "affected_versions")
 		}
 	}
 	if r.FixedVersions == nil || len(r.FixedVersions) > MaxFixedVersions {
 		return r, invalid(-1, "fixed_versions")
 	}
 	for _, v := range r.FixedVersions {
-		if !ValidVersion(v) {
+		if !comparable(r.Type, v) {
 			return r, invalid(-1, "fixed_versions")
 		}
 	}
-	r.FixedVersions = SortVersions(r.FixedVersions)
+	r.FixedVersions = SortVersions(r.Type, r.FixedVersions)
 	if !ValidReference(r.Reference) {
 		r.Reference = ""
 	}
 	return r, nil
 }
 
-// SortVersions returns valid versions in ascending PHP version_compare
-// order without duplicates (versions that compare equal are kept once, the
-// first spelling wins). It does not modify vs.
-func SortVersions(vs []string) []string {
+// SortVersions returns the versions that have a place in the order of
+// component type typ, ascending and without duplicates (versions that compare
+// equal are kept once, the first spelling wins). It does not modify vs.
+func SortVersions(typ string, vs []string) []string {
+	compare := compareFor(typ)
 	out := make([]string, 0, len(vs))
 	for _, v := range vs {
-		if ValidVersion(v) {
+		if comparable(typ, v) {
 			out = append(out, v)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		c, _ := CompareVersions(out[i], out[j])
+		c, _ := compare(out[i], out[j])
 		return c < 0
 	})
 	uniq := out[:0]
 	for _, v := range out {
 		if len(uniq) > 0 {
-			if c, _ := CompareVersions(uniq[len(uniq)-1], v); c == 0 {
+			if c, _ := compare(uniq[len(uniq)-1], v); c == 0 {
 				continue
 			}
 		}
@@ -699,13 +759,14 @@ func SortVersions(vs []string) []string {
 }
 
 // FixedAbove returns the lowest version in fixed that is strictly greater
-// than installed, or nil when none is. fixed must be sorted ascending
-// (SortVersions). For software with several maintained branches this picks
+// than installed, or nil when none is, in the order of component type typ.
+// fixed must be sorted ascending (SortVersions). For software with several maintained branches this picks
 // the fix on the installed branch: 5.8 with fixes 4.7.22 and 5.8.3 gives
 // 5.8.3, never 4.7.22.
-func FixedAbove(installed string, fixed []string) *string {
+func FixedAbove(typ, installed string, fixed []string) *string {
+	compare := compareFor(typ)
 	for _, v := range fixed {
-		if c, ok := CompareVersions(v, installed); ok && c > 0 {
+		if c, ok := compare(v, installed); ok && c > 0 {
 			s := v
 			return &s
 		}
@@ -714,8 +775,8 @@ func FixedAbove(installed string, fixed []string) *string {
 }
 
 func validFormatVersion(v string) bool {
-	// Major version 1, any minor: a 1.x reader accepts additive minor changes
-	// only if they add no fields, which strict decoding already enforces.
+	// Major version 1, any minor. A later minor version that adds no field
+	// reads like 1.1; one that does is refused by the strict decoder.
 	if len(v) < 3 || len(v) > 8 || !strings.HasPrefix(v, "1.") {
 		return false
 	}
@@ -755,6 +816,13 @@ func ValidIdentifier(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidPackageName reports whether s is a Composer package name as
+// inventories hold it: two identifiers joined by one "/".
+func ValidPackageName(s string) bool {
+	vendor, name, ok := strings.Cut(s, "/")
+	return ok && len(s) <= policy.MaxIdentifierLen && ValidIdentifier(vendor) && ValidIdentifier(name)
 }
 
 // Grammars shared with the inventory (internal/report/validate.go and
@@ -842,7 +910,7 @@ func Write(w io.Writer, ds *model.AdvisoryDataset) error {
 		return invalid(-1, "")
 	}
 	h, err := ValidateHeader(Header{
-		Format: ds.Format, Version: ds.Version, Source: ds.Source,
+		Format: ds.Format, Version: ds.Version, Covers: ds.Covers, Source: ds.Source,
 		FeedUpdatedAt: ds.FeedUpdatedAt, FetchedAt: ds.FetchedAt, Attribution: ds.Attribution,
 	})
 	if err != nil {
@@ -867,25 +935,35 @@ func Write(w io.Writer, ds *model.AdvisoryDataset) error {
 		_, err := bw.Write(bytes.TrimSuffix(scratch.Bytes(), []byte("\n")))
 		return err
 	}
-	fields := []struct {
+	ext := extended(h.Version)
+	type field struct {
 		lit string
 		v   any
-	}{
+	}
+	fields := []field{
 		{`{"format":`, h.Format},
 		{`,"version":`, h.Version},
+		{`,"covers":`, h.Covers},
 		{`,"source":`, h.Source},
 		{`,"feed_updated_at":`, h.FeedUpdatedAt},
 		{`,"fetched_at":`, h.FetchedAt},
 		{`,"attribution":`, h.Attribution},
 	}
 	for _, f := range fields {
+		if f.lit == `,"covers":` && !ext {
+			continue
+		}
 		if err := put(f.lit, f.v); err != nil {
 			return writeErr(err)
 		}
 	}
 	_, _ = bw.WriteString(`,"records":[`)
 	for i := range ds.Records {
-		r, err := ValidateRecord(ds.Records[i])
+		r, err := validateRecordOf(h, ds.Records[i])
+		if err == nil && !ext && (len(r.OtherCVEs) > 0 || len(r.AffectedVersions) > 0 || r.Incomplete || r.Malicious) {
+			// Leaving these out would change what the record says.
+			err = invalid(-1, "version")
+		}
 		if err != nil {
 			var de *DatasetError
 			if errors.As(err, &de) {
@@ -897,7 +975,7 @@ func Write(w io.Writer, ds *model.AdvisoryDataset) error {
 		if i > 0 {
 			sep = ",\n"
 		}
-		if err := put(sep, &r); err != nil {
+		if err := put(sep, recordJSON(&r, ext)); err != nil {
 			return writeErr(err)
 		}
 	}
@@ -906,6 +984,32 @@ func Write(w io.Writer, ds *model.AdvisoryDataset) error {
 		return writeErr(err)
 	}
 	return nil
+}
+
+// recordV10 is a record as format 1.0 writes it: the nil fields hide the
+// embedded ones of the same JSON name, and omitempty then drops them.
+type recordV10 struct {
+	*model.AdvisoryRecord
+	OtherCVEs        []string `json:"other_cves,omitempty"`
+	AffectedVersions []string `json:"affected_versions,omitempty"`
+	Incomplete       bool     `json:"incomplete,omitempty"`
+	Malicious        bool     `json:"malicious,omitempty"`
+}
+
+func recordJSON(r *model.AdvisoryRecord, ext bool) any {
+	if !ext {
+		return recordV10{AdvisoryRecord: r}
+	}
+	if r.OtherCVEs == nil {
+		r.OtherCVEs = []string{}
+	}
+	if r.AffectedVersions == nil {
+		r.AffectedVersions = []string{}
+	}
+	if r.Affected == nil {
+		r.Affected = []model.AffectedRange{}
+	}
+	return r
 }
 
 func writeErr(err error) error {

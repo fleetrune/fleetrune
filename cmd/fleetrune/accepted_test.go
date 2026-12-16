@@ -107,6 +107,11 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 		t.Errorf("schema_version %v", b["schema_version"])
 	}
 	b["schema_version"] = "1.0"
+	if b["accepted_file"] != true || b["composer_advisories"] != nil {
+		t.Errorf("accepted_file %v, composer_advisories %v", b["accepted_file"], b["composer_advisories"])
+	}
+	delete(b, "accepted_file")
+	delete(b, "composer_advisories")
 	var marks []string
 	for _, f := range b["findings"].([]any) {
 		f := f.(map[string]any)
@@ -117,6 +122,12 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 			}
 			if v != nil {
 				marks = append(marks, fmt.Sprint(k, " ", f["slug"], " ", v.(map[string]any)["expires"]))
+			}
+			delete(f, k)
+		}
+		for _, k := range []string{"other_cves", "composer_group", "malicious", "installed_as", "also_reported"} {
+			if _, present := f[k]; !present {
+				t.Errorf("%s missing", k)
 			}
 			delete(f, k)
 		}

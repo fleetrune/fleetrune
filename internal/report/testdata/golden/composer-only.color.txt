@@ -1,0 +1,64 @@
+[1mFleetRune report: acme-shop[0m
+WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
+
+[1;33m! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as[0m
+  [1;33mcomplete.[0m
+  - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks,
+    special files or unsafe names, unreadable files, limits or unknown versions.
+
+[1mVULNERABILITIES[0m
+  [33m! No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages[0m
+    [33mwere checked. See: fleetrune help advisories[0m
+
+  [31m1 possible known vulnerability in 1 component: 1 high.[0m
+
+  [1mCOMPONENT[0m                     [1mINSTALLED[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mNO FIX[0m  [1mUPDATE TO[0m
+  guzzlehttp/guzzle (composer)  7.4.4         [2m0[0m     [31m1[0m    [2m0[0m    [2m0[0m       [2m0[0m  at least 7.4.5
+
+  Next step: update each component to the version under "Update to", or later, and scan again. That
+  clears every finding here that has a fix. Update Composer packages with Composer, so that
+  composer.lock changes too. Where it says "at least", one of the findings may still cover that
+  version, so a later one can be needed.
+
+  [31mhigh[0m          guzzlehttp/guzzle (composer) 7.4.4 · fixed in 7.4.5
+                CURLOPT_HTTPAUTH option not cleared on change of origin
+                CVE-2026-10002  https://example.test/advisories/GHSA-aaaa-0002-aaaa
+
+  [2mComposer advisory data: osv-packagist, 7,376 records, fetched 2026-11-01 05:30 UTC (44 days before[0m
+  [2mthis scan).[0m
+  [33m! The Composer advisory data was older than the allowed age when this scan ran. Advisories[0m
+    [33mpublished since it was fetched are missing. Refresh it with: fleetrune-advisories fetch[0m
+
+[1mPLUGINS (2)[0m
+  [1mPLUGIN[0m       [1mVERSION[0m
+  akismet      5.3
+  woocommerce  8.8.4
+
+[1mTHEMES (1)[0m
+  [1mTHEME[0m       [1mVERSION[0m
+  storefront  4.1.0
+
+[1mCOMPOSER (6)[0m
+  [2m5 runtime, 1 development. Checked by name and locked version.[0m
+  [1mPACKAGE[0m                  [1mVERSION[0m  [1mGROUP[0m        [1mNOTES[0m
+  acme/mailer              1.0.0    runtime
+  evil/intercom            5.0.2    runtime
+  guzzlehttp/guzzle        7.4.4    runtime      [31m1 advisory (high)[0m
+  phpunit/phpunit          9.5.0    development
+  roots/wordpress          6.7.1    runtime      [2mnot checked here: see WordPress core[0m
+  woocommerce/woocommerce  8.8.4    runtime
+
+[1mNOT COVERED BY THIS REPORT[0m
+  - Activation: whether each plugin or theme is active is not known. Inactive code can still be
+    reachable.
+  - Versions come from each component's own file headers and are not verified.
+  - Renamed plugin folders: advisories are matched by folder name, so a plugin installed under
+    another folder name is not matched.
+  - Composer packages: only those in composer.lock are checked, at the version locked there.
+    WordPress core is never checked as a package, only by its installed version, and code bundled
+    inside plugins is not checked.
+  - No finding is not proof of security: custom code, premium plugins and recently disclosed issues
+    may be missing from the advisory data.
+
+[2mAttribution required by the Composer advisory data source: Contains data from an example advisory[0m
+  [2mdatabase under an example licence (synthetic test attribution).[0m

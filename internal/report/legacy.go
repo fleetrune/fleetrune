@@ -20,17 +20,22 @@ type inventoryV10 struct {
 	Checks         []model.Check           `json:"checks"`
 }
 
-// findingV10 leaves out the 1.1 fields: the nil fields here hide the embedded
+// findingV10 leaves out the 1.1 fields: the empty fields here hide the embedded
 // ones of the same JSON name, and omitempty then drops them.
 type findingV10 struct {
 	model.Finding
-	Accepted          *model.Acceptance `json:"accepted,omitempty"`
-	ExpiredAcceptance *model.Acceptance `json:"expired_acceptance,omitempty"`
+	OtherCVEs         []string            `json:"other_cves,omitempty"`
+	ComposerGroup     *string             `json:"composer_group,omitempty"`
+	Malicious         bool                `json:"malicious,omitempty"`
+	InstalledAs       *model.ComponentRef `json:"installed_as,omitempty"`
+	AlsoReported      []model.OtherReport `json:"also_reported,omitempty"`
+	Accepted          *model.Acceptance   `json:"accepted,omitempty"`
+	ExpiredAcceptance *model.Acceptance   `json:"expired_acceptance,omitempty"`
 }
 
-// withoutAcceptance converts a schema 1.0 inventory for writing. Validate has
-// made sure that no finding of it carries an acceptance.
-func withoutAcceptance(inv *model.Inventory) *inventoryV10 {
+// asV10 converts a schema 1.0 inventory for writing. Validate has
+// made sure that nothing in it needs a 1.1 field.
+func asV10(inv *model.Inventory) *inventoryV10 {
 	out := &inventoryV10{
 		SchemaVersion: inv.SchemaVersion, ScannerVersion: inv.ScannerVersion, CollectedAt: inv.CollectedAt,
 		Label: inv.Label, Status: inv.Status, WordPress: inv.WordPress, Plugins: inv.Plugins, Themes: inv.Themes,

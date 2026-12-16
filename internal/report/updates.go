@@ -22,6 +22,9 @@ type componentUpdate struct {
 	entry     *string
 	installed string
 	counts    SeverityCounts
+	group     string // of a Composer package
+	malicious bool   // the installed package is malware
+	packages  bool   // updating means updating a Composer package
 	unfixed   int    // findings that list no fix above the installed version
 	target    string // highest fixed version, "" when nothing has a fix
 	confirmed bool   // the matcher checked target against the affected ranges
@@ -30,6 +33,8 @@ type componentUpdate struct {
 // to renders the "update to" cell.
 func (u componentUpdate) to() string {
 	switch {
+	case u.malicious:
+		return "remove it"
 	case u.target == "":
 		return "no fix listed"
 	case u.confirmed:
@@ -39,11 +44,11 @@ func (u componentUpdate) to() string {
 }
 
 // WithoutFix counts rated findings that list no fixed version above the
-// installed one.
+// installed one. A malicious package is left out: removing it is the fix.
 func WithoutFix(fs []model.Finding) int {
 	n := 0
 	for _, f := range fs {
-		if f.FixedVersion == nil && f.Severity != model.SeverityUnknown {
+		if f.FixedVersion == nil && f.Severity != model.SeverityUnknown && !f.Malicious {
 			n++
 		}
 	}
@@ -62,22 +67,25 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		if f.Severity == model.SeverityUnknown {
 			continue
 		}
-		k := componentKey(f.ComponentType, f.Slug, f.EntryID)
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID) + deref(f.ComposerGroup)
 		i, seen := idx[k]
 		if !seen {
 			i = len(out)
 			idx[k] = i
-			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion})
+			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion, group: deref(f.ComposerGroup)})
 		}
 		u := &out[i]
 		u.counts.Add(f.Severity)
+		u.malicious = u.malicious || f.Malicious
+		u.packages = u.packages || f.ComponentType == model.ComponentComposer || len(f.AlsoReported) > 0
 		switch {
+		case f.Malicious:
 		case f.FixedVersion == nil:
 			u.unfixed++
 		case u.target == "":
 			u.target = *f.FixedVersion
 		default:
-			u.target = advisory.HigherVersion(u.target, *f.FixedVersion)
+			u.target = advisory.HigherVersion(u.typ, u.target, *f.FixedVersion)
 		}
 	}
 	for i := range out {
@@ -99,15 +107,26 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 // updateNote explains the table's last columns, as far as this table uses
 // them.
 func updateNote(us []componentUpdate) string {
-	fixable, atLeast, unfixed := false, false, false
+	fixable, atLeast, unfixed, malicious, packages := false, false, false, false, false
 	for _, u := range us {
+		malicious = malicious || u.malicious
+		if u.malicious {
+			continue
+		}
 		fixable = fixable || u.target != ""
 		atLeast = atLeast || u.target != "" && !u.confirmed
 		unfixed = unfixed || u.unfixed > 0
+		packages = packages || u.packages && u.target != ""
 	}
 	var parts []string
+	if malicious {
+		parts = append(parts, "First remove the packages marked \"remove it\": they are malware, and no update makes them safe.")
+	}
 	if fixable {
 		parts = append(parts, "Next step: update each component to the version under \"Update to\", or later, and scan again. That clears every finding here that has a fix.")
+	}
+	if packages {
+		parts = append(parts, textComposerUpdate)
 	}
 	if atLeast {
 		parts = append(parts, "Where it says \"at least\", one of the findings may still cover that version, so a later one can be needed.")

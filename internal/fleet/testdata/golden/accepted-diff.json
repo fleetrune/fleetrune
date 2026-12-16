@@ -66,6 +66,7 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
       "fixed_version": "5.3.2",
@@ -73,6 +74,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
@@ -89,6 +94,7 @@
       "advisory_id": "wf-redir-0001",
       "title": "Redirection <= 5.4.2 - Missing Authorization",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": "5.4.3",
@@ -96,6 +102,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-redir-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     },
@@ -107,6 +117,7 @@
       "advisory_id": "wf-woo-0005",
       "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0005",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": null,
@@ -114,6 +125,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0005",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
@@ -137,6 +152,7 @@
       "advisory_id": "wf-woo-0004",
       "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0004",
       "cve": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": null,
@@ -144,6 +160,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0004",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
@@ -158,6 +178,7 @@
       "advisory_id": "wf-woo-0002",
       "title": "WooCommerce <= 8.2.0 - Information Exposure",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
       "fixed_version": null,
@@ -165,6 +186,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0002",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": {
         "reason": "No fix exists",
         "expires": "2027-06-30"
@@ -181,6 +206,7 @@
       "advisory_id": "wf-woo-0001",
       "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
       "cve": "CVE-2023-52222",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
       "fixed_version": "8.2.1",
@@ -188,6 +214,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": {
         "reason": "Until the update",
@@ -204,6 +234,7 @@
       "advisory_id": "wf-woo-0003",
       "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0003",
       "cve": null,
+      "other_cves": [],
       "severity": "medium",
       "cvss": null,
       "fixed_version": null,
@@ -211,6 +242,10 @@
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0003",
       "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
       "accepted": null,
       "expired_acceptance": null
     }

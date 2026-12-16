@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -214,6 +215,22 @@ func newFlags(name string) *flag.FlagSet {
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
 	return fs
+}
+
+// listFlag is a flag that may be given more than once. An empty value is
+// kept, so that the command can refuse it.
+type listFlag []string
+
+func (l *listFlag) String() string { return "" }
+
+func (l *listFlag) Set(s string) error {
+	*l = append(*l, s)
+	return nil
+}
+
+// blank reports whether a value was left empty.
+func (l listFlag) blank() bool {
+	return slices.ContainsFunc(l, func(s string) bool { return strings.TrimSpace(s) == "" })
 }
 
 // parseArgs parses flags that may appear before, between or after
