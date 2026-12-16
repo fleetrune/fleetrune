@@ -225,7 +225,7 @@ func TestPrintBodyToTerminal(t *testing.T) {
 	inventory(t, f, "Acme", 0)
 	b, _ := os.ReadFile(f)
 	inv, _ := report.Decode(bytes.NewReader(b))
-	ds := &model.AdvisoryMeta{Source: "x", FetchedAt: "2026-12-15T06:00:00Z", Attribution: "a‮b", Undetermined: []model.ComponentRef{}}
+	ds := &model.AdvisoryMeta{Source: "x", FetchedAt: "2026-12-15T06:00:00Z", Attribution: "a\u202eb", Undetermined: []model.ComponentRef{}}
 	inv.Advisories, inv.Findings, inv.Checks[4] = ds, []model.Finding{}, model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
 	raw, _ := json.Marshal(inv) // unlike FleetRune, leaves U+202E as it is
 	write(t, f, string(raw))
