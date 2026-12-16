@@ -15,6 +15,10 @@
 #      exec symbol is reachable, and filesystem-changing calls (mkdir,
 #      rename, remove, chmod, ...) are reachable only through
 #      internal/outdir, the one package that writes (scan-all --out).
+#
+# NOTICE, which is in every release archive, must name exactly the modules that
+# the programs link, with their versions.
+#
 # The two programs with network code are checked as a positive control: if the
 # nm check cannot see net/http and syscall.Socket in fleetrune-advisories and
 # fleetrune-upload, the check itself is broken. They in turn must not contain
@@ -100,6 +104,20 @@ if "$GO" test -count=1 -run '^TestScannerLinkGraph$' ./tests/security >"$tmp/lin
 else
 	echo "guard: FAIL: call-graph check (TestScannerLinkGraph):" >&2
 	sed 's/^/  /' "$tmp/linkgraph.out" | head -40 >&2
+	fail=1
+fi
+
+# 4. NOTICE against the modules recorded in the binaries.
+linked=$(for c in fleetrune $networked; do "$GO" version -m "$tmp/$c"; done | awk '$1 == "dep" { print $2 " (" $3 ")" }' | sort -u)
+named=$(grep -oE '[a-z0-9.-]+\.[a-z]+/[^ ]+ \(v[0-9][^)]*\)' NOTICE | sort -u)
+if [ -z "$linked" ]; then
+	echo "guard: no module found in the binaries; the NOTICE check is broken" >&2
+	exit 1
+elif [ "$linked" = "$named" ]; then
+	echo "guard: NOTICE ok: it names the linked modules and their versions"
+else
+	echo "guard: FAIL: NOTICE does not name the modules that are linked (compare the licence text too)" >&2
+	printf '  linked: %s\n  NOTICE: %s\n' "${linked//$'\n'/, }" "${named//$'\n'/, }" >&2
 	fail=1
 fi
 

@@ -92,7 +92,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
-| `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`) |
+| `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`), and the modules and versions in `NOTICE` |
 | `make docker-test` | the isolated container run of [Isolation](../security/isolation.md) |
 | `make strace` | syscall trace of 21 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see [isolation](../security/isolation.md#linux-strace)) |
 | `make schema-check` | real output against `schemas/` with an independent validator (needs Python 3.11 or newer, and network the first time) |

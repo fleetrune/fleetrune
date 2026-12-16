@@ -5,7 +5,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes software developed by The Go Authors:
 
-  golang.org/x/sys (v0.47.0), used for confined file access on Linux and
+  golang.org/x/sys (v0.51.0), used for confined file access on Linux and
   macOS, distributed under the following BSD 3-Clause licence. Binaries
   built from this product also contain the Go standard library and
   runtime, distributed by The Go Authors under the same licence.

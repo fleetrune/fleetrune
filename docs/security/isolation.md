@@ -176,17 +176,18 @@ check. `make guard` runs both checks for five platforms with a positive
 control:
 
 ```text
-guard: deps ok for linux/amd64 (137 packages, none forbidden)
-guard: deps ok for linux/arm64 (137 packages, none forbidden)
-guard: deps ok for darwin/amd64 (135 packages, none forbidden)
-guard: deps ok for darwin/arm64 (135 packages, none forbidden)
-guard: deps ok for windows/amd64 (138 packages, none forbidden)
+guard: deps ok for linux/amd64 (141 packages, none forbidden)
+guard: deps ok for linux/arm64 (141 packages, none forbidden)
+guard: deps ok for darwin/amd64 (139 packages, none forbidden)
+guard: deps ok for darwin/arm64 (139 packages, none forbidden)
+guard: deps ok for windows/amd64 (142 packages, none forbidden)
 guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
-guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5584 symbols checked)
+guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5782 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
 guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
 guard: call graph ok: no network or exec symbol reachable; filesystem writes reachable only through internal/outdir (linux, darwin)
+guard: NOTICE ok: it names the linked modules and their versions
 ```
 
 A macOS build still contains Go's own `syscall.execve`, which comes with the
