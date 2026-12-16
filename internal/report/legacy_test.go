@@ -1,0 +1,55 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+)
+
+// TestInventoryV10InStep: the 1.0 writer has every field of model.Inventory,
+// in the same order, so a field added to the model cannot get lost there.
+func TestInventoryV10InStep(t *testing.T) {
+	v10, inv := reflect.TypeFor[inventoryV10](), reflect.TypeFor[model.Inventory]()
+	if a, b := fieldOrder(v10), fieldOrder(inv); !slices.Equal(a, b) {
+		t.Errorf("inventoryV10 = %v\nmodel.Inventory = %v", a, b)
+	}
+	// The order of a finding, from the bytes it writes.
+	var want []string
+	ft := reflect.TypeFor[model.Finding]()
+	for i := range ft.NumField() {
+		if ft.Field(i).Tag.Get("since") == "" {
+			want = append(want, jsonName(ft.Field(i)))
+		}
+	}
+	b, err := json.Marshal(findingV10{Finding: model.Finding{Accepted: &model.Acceptance{}, ExpiredAcceptance: &model.Acceptance{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	dec := json.NewDecoder(bytes.NewReader(b))
+	for depth := 0; dec.More() || depth > 0; {
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, ok := tok.(json.Delim); ok {
+			if d == '{' {
+				depth++
+			} else {
+				depth--
+			}
+			continue
+		}
+		got = append(got, tok.(string))
+		if _, err := dec.Token(); err != nil { // the value, always a scalar here
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("a 1.0 finding writes %v, want %v", got, want)
+	}
+}

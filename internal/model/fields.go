@@ -12,7 +12,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `Inventory format version, "1.0".`},
+	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted was given.`},
 	{"scanner_version", "string", "FleetRune version that produced the file."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"label", "string|null", "Your --label text (for example a site name); null when not given. Never derived from the site."},
@@ -66,6 +66,12 @@ var Fields = []Field{
 	{"findings[].source", "string", "Same as advisories.source."},
 	{"findings[].reference", "string", `https URL of the advisory page, or "".`},
 	{"findings[].confidence", "string", `"slug_and_version", or "low" when the plugin has a custom update source and may be a different product with the same slug.`},
+	{"findings[].accepted", "object|null", "Only with --accepted: your entry that accepts this finding; null when it is not accepted. An accepted finding does not count for --fail-on."},
+	{"findings[].accepted.reason", "string", "The entry's reason. Untrusted free text: escape before display."},
+	{"findings[].accepted.expires", "string", "Last day the entry counts, YYYY-MM-DD in UTC."},
+	{"findings[].expired_acceptance", "object|null", "Only with --accepted: your entry for this finding when it had expired on the day of the scan, else null. The finding counts."},
+	{"findings[].expired_acceptance.reason", "string", "The entry's reason. Untrusted free text: escape before display."},
+	{"findings[].expired_acceptance.expires", "string", "Last day the entry counted, YYYY-MM-DD in UTC."},
 	{"checks", "array", "Exactly five entries, in the order core, plugins, themes, composer, advisories."},
 	{"checks[].id", "string", `"core", "plugins", "themes", "composer" or "advisories".`},
 	{"checks[].status", "string", `"ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than --max-advisory-age, still used).`},

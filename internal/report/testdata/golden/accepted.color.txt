@@ -1,0 +1,90 @@
+[1mFleetRune report: acme-shop[0m
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
+Status: complete
+
+[1mVULNERABILITIES[0m
+  [31m2 possible known vulnerabilities in 2 components: 1 high, 1 medium, plus 1 informational notice[0m
+  [31m(no severity rating); 2 accepted (1 critical, 1 low).[0m
+
+  [33m! 1 acceptance has expired, so its finding counts again. Fix it, or review it again and set a new[0m
+    [33mdate:[0m
+    - gravityforms (plugin), advisory 6c1f0a2e-0001: expired on 2026-12-14
+
+  [1mCOMPONENT[0m              [1mINSTALLED[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mNO FIX[0m  [1mUPDATE TO[0m
+  woocommerce (plugin)   8.2.0         [2m0[0m     [31m1[0m    [2m0[0m    [2m0[0m       [2m0[0m  8.2.1
+  gravityforms (plugin)  2.7.3         [2m0[0m     [2m0[0m    [33m1[0m    [2m0[0m       [2m0[0m  at least 2.7.4
+
+  Next step: update each component to the version under "Update to", or later, and scan again. That
+  clears every finding here that has a fix. Where it says "at least", one of the findings may still
+  cover that version, so a later one can be needed.
+
+  [31mhigh[0m          woocommerce (plugin) 8.2.0 · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection via order search parameter in the admin
+                dashboard
+                CVE-2023-52222  https://example.test/advisories/6c1f0a2e-0003
+
+  [33mmedium*[0m       gravityforms (plugin) 2.7.3 · fixed in 2.7.4
+                Unauthenticated PHP Object Injection
+                https://example.test/advisories/6c1f0a2e-0001
+                [33macceptance expired on 2026-12-14; its reason was: Waiting for the licence renewal[0m
+
+  [2minformational[0m storefront (theme) 4.1.0 · fixed in 4.1.1
+                Reflected Cross-Site Scripting
+                https://example.test/advisories/6c1f0a2e-0005
+
+  * Low confidence: the plugin declares its own update source (Update URI), so it may be a premium
+    or forked plugin that only shares its slug with the one the advisory covers.
+  Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are
+  listed last, are not counted as vulnerabilities and never trigger --fail-on.
+
+  Could not be checked: plugin legacy-gallery. Its installed version is unknown or could not be
+  compared, so it was not found safe; check it by hand.
+
+  [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
+  [2mfeed updated 2026-12-14 06:00 UTC.[0m
+
+[1mACCEPTED VULNERABILITIES (2)[0m
+  Reviewed and accepted in the file given with --accepted. These findings are not counted above and
+  never trigger --fail-on, but the affected code is still installed.
+
+  [1;31mcritical[0m      contact-form-7 (plugin) 5.3.1 · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/6c1f0a2e-0002
+                accepted until 2027-01-31: Uploads are switched off in the form. Checked by the |
+                web <b>team</b>.
+
+  [36mlow[0m           woocommerce (plugin) 8.2.0 · [2mno fix listed[0m
+                Information Exposure
+                https://example.test/advisories/6c1f0a2e-0004
+                accepted until 2026-12-15: No fix exists. Only administrators see the page.
+
+[1mPLUGINS (7)[0m
+  [1mPLUGIN[0m          [1mVERSION[0m  [1mREQUIRES[0m           [1mNOTES[0m
+  akismet         5.3
+  contact-form-7  5.3.1    PHP 7.4+, WP 6.2+  [1;31m1 accepted[0m
+  gravityforms    2.7.3                       [33m1 advisory (medium); custom update source[0m
+  legacy-gallery  [2munknown[0m
+  woocommerce     8.2.0                       [31m1 advisory (high), 1 accepted[0m
+  wordpress-seo   21.5
+  agency-loader   1.2.0                       must-use
+
+[1mTHEMES (3)[0m
+  [1mTHEME[0m             [1mVERSION[0m  [1mPARENT[0m      [1mNOTES[0m
+  storefront        4.1.0                [2m1 informational notice[0m
+  storefront-child  1.0.0    storefront
+  twentytwentyfour  1.0
+
+[1mCOMPOSER[0m
+  [2mNot requested. Add --include-composer to list Composer packages.[0m
+
+[1mNOT COVERED BY THIS REPORT[0m
+  - Activation: whether each plugin or theme is active is not known. Inactive code can still be
+    reachable.
+  - Versions come from each component's own file headers and are not verified.
+  - Renamed plugin folders: advisories are matched by folder name, so a plugin installed under
+    another folder name is not matched.
+  - No finding is not proof of security: custom code, premium plugins and recently disclosed issues
+    may be missing from the advisory data.
+
+[2mAttribution required by the advisory data source: Contains vulnerability data from Wordfence[0m
+  [2mIntelligence (synthetic test attribution).[0m

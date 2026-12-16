@@ -339,6 +339,9 @@ func TestSchemaFields(t *testing.T) {
 		{"either", doc(`"f":{"anyOf":[{"const":""},{"type":"string","maxLength":3}]}`, ""), []string{"| `f` | string | yes | `\"\"`, or at most 3 characters |"}, ""},
 		{"if then", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"b":{"const":"y"}}}}`,
 			[]string{"When `a` is `x`, `b` is `y`."}, ""},
+		{"if then else", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is short","properties":{"b":{"maxLength":1}}},"else":{"properties":{"b":{"const":"y"}}}}`,
+			[]string{"When `a` is `x`, b is short; otherwise `b` is `y`."}, ""},
+		{"then that is not shown", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"a":{"maxLength":1}}}}`, nil, `unsupported "then"`},
 		{"escaping", doc(`"f":{"type":"string","description":"<b>|*x* [y] --label\nand `+"`z`"+`"}`, ""),
 			[]string{"| \\<b\\>\\|\\*x\\* \\[y\\] `--label` and \\`z\\` |"}, ""},
 		{"invisible characters", doc(`"f":{"type":"string","pattern":"^[\u200b]$"}`, ""), []string{"pattern `^[\\u{200B}]$`"}, ""},
@@ -381,7 +384,7 @@ func TestSchemaFields(t *testing.T) {
 // The real schemas must render, down to their innermost objects.
 func TestRealSchemas(t *testing.T) {
 	for name, fields := range map[string][]string{
-		"inventory":  {"schema_version", "plugins[].entry_id", "advisories.undetermined[].slug", "checks[].skipped[].count"},
+		"inventory":  {"schema_version", "plugins[].entry_id", "findings[].accepted.reason", "advisories.undetermined[].slug", "checks[].skipped[].count"},
 		"advisories": {"format", "records[].affected[].to_inclusive", "records[].fixed_versions"},
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", name+"-v1.json"))

@@ -30,6 +30,7 @@ func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.Updates}
 	r.header()
 	r.vulnerabilities()
+	r.accepted()
 	r.plugins()
 	r.themes()
 	r.composer()
@@ -100,8 +101,9 @@ func (r *textReport) vulnerabilities() {
 		r.para(msg, "  ", "  ", tf.Plain)
 		return
 	}
-	fs := SortFindingsDisplay(inv.Findings)
-	if len(fs) == 0 {
+	all := SortFindingsDisplay(inv.Findings)
+	fs, accepted := SplitAccepted(all)
+	if len(all) == 0 {
 		r.para(textNoFindings, "  ", "  ", tf.Plain)
 	} else {
 		rated, info := SplitInformational(fs)
@@ -109,11 +111,12 @@ func (r *textReport) vulnerabilities() {
 		if len(rated) == 0 {
 			style = tf.Plain
 		}
-		r.para(Headline(fs)+".", "  ", "  ", style)
+		r.para(Headline(all)+".", "  ", "  ", style)
 		if len(rated) == 0 {
-			r.para(textNoFindings, "  ", "  ", tf.Plain)
+			r.para(noneOpenText(accepted), "  ", "  ", tf.Plain)
 		}
 		dups := duplicateSlugs(inv.Plugins)
+		r.expired(WithExpired(fs), dups)
 		if len(rated) > 0 {
 			r.updateTable(componentUpdates(fs, r.updates), dups)
 		}
@@ -153,6 +156,39 @@ func (r *textReport) vulnerabilities() {
 	r.para(datasetLine(inv), "  ", "  ", tf.Dim)
 	if IsStale(inv) {
 		r.para(StaleText(inv), "  ! ", "    ", tf.Yellow)
+	}
+}
+
+// expired lists every acceptance that ran out, also those of findings the
+// details below leave out.
+func (r *textReport) expired(fs []model.Finding, dups map[string]bool) {
+	if len(fs) == 0 {
+		return
+	}
+	r.b.WriteString("\n")
+	r.para(expiredText(len(fs))+":", "  ! ", "    ", tf.Yellow)
+	for _, f := range fs {
+		r.para(fmt.Sprintf("%s, advisory %s: expired on %s", componentName(f.ComponentType, f.Slug, f.EntryID, dups), f.AdvisoryID, f.ExpiredAcceptance.Expires),
+			"    - ", "      ", tf.Plain)
+	}
+}
+
+// accepted lists the accepted findings, worst first and never shortened.
+func (r *textReport) accepted() {
+	_, fs := SplitAccepted(SortFindingsDisplay(r.inv.Findings))
+	if len(fs) == 0 {
+		return
+	}
+	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(fs))))
+	r.para(textAccepted, "  ", "  ", tf.Plain)
+	dups := duplicateSlugs(r.inv.Plugins)
+	for _, f := range fs {
+		r.b.WriteString("\n")
+		r.finding(f, dups)
+	}
+	if hasLowConfidence(fs) {
+		r.b.WriteString("\n")
+		r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
 	}
 }
 
@@ -279,6 +315,15 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 		// A URL is never wrapped or cut, so it stays usable when copied; only
 		// a URL alone on its line may run past the width.
 		r.b.WriteString(findingIndent + label + "\n" + findingIndent + ref + "\n")
+	}
+	if id := AdvisoryIDNote(f); id != "" {
+		r.para("advisory ID: "+id, findingIndent, findingIndent, tf.Plain)
+	}
+	if a := f.Accepted; a != nil {
+		r.para("accepted until "+a.Expires+": "+a.Reason, findingIndent, findingIndent, tf.Plain)
+	}
+	if a := f.ExpiredAcceptance; a != nil {
+		r.para("acceptance expired on "+a.Expires+"; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
 	}
 }
 

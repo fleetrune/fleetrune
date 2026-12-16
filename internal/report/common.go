@@ -157,8 +157,14 @@ func (c SeverityCounts) Worst() string {
 // severities. Informational notices (unknown) are counted apart; see
 // Headline.
 func (c SeverityCounts) Breakdown() string {
+	c.Unknown = 0
+	return c.FullBreakdown()
+}
+
+// FullBreakdown is Breakdown with the informational notices.
+func (c SeverityCounts) FullBreakdown() string {
 	var parts []string
-	for _, s := range severityOrder[:len(severityOrder)-1] {
+	for _, s := range severityOrder {
 		if n := c.Get(s); n > 0 {
 			parts = append(parts, FormatInt(n)+" "+severityLabel(s))
 		}
@@ -387,6 +393,13 @@ func requiresText(php, wp *string) string {
 }
 
 func vulnNote(fs []model.Finding) string {
+	if open, accepted := SplitAccepted(fs); len(accepted) > 0 {
+		s := FormatInt(len(accepted)) + " accepted"
+		if len(open) > 0 {
+			s = vulnNote(open) + ", " + s
+		}
+		return s
+	}
 	if len(fs) == 0 {
 		return ""
 	}
@@ -404,11 +417,16 @@ func vulnNote(fs []model.Finding) string {
 // notices". The
 // informational notices (no severity rating) are not counted as
 // vulnerabilities. With only notices it reads "No known vulnerabilities
-// matched, plus 2 informational notices".
+// matched, plus 2 informational notices". Accepted findings are left out of
+// all these numbers and counted at the end: "; 2 accepted (1 high, 1 low)".
 func Headline(fs []model.Finding) string {
-	rated, info := SplitInformational(fs)
+	open, accepted := SplitAccepted(fs)
+	rated, info := SplitInformational(open)
+	acceptedRated, _ := SplitInformational(accepted)
 	var s string
-	if len(rated) == 0 {
+	if len(rated) == 0 && len(acceptedRated) > 0 {
+		s = "No open known vulnerabilities"
+	} else if len(rated) == 0 {
 		s = "No known vulnerabilities matched"
 	} else {
 		s = fmt.Sprintf("%s in %s: %s",
@@ -421,6 +439,9 @@ func Headline(fs []model.Finding) string {
 	}
 	if len(info) > 0 {
 		s += ", plus " + plural(len(info), "informational notice", "informational notices") + " (no severity rating)"
+	}
+	if len(accepted) > 0 {
+		s += "; " + acceptedPhrase(accepted)
 	}
 	return s
 }

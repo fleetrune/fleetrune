@@ -16,7 +16,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "clinic",
@@ -33,7 +35,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "Bäckerei Müller",
@@ -50,7 +54,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "events",
@@ -67,7 +73,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -84,7 +92,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "events",
@@ -101,7 +111,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-core-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "events",
@@ -118,7 +130,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-gf-0001",
-      "confidence": "low"
+      "confidence": "low",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "events",
@@ -135,7 +149,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-astra-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -152,7 +168,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0002",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     },
     {
       "site": "Bäckerei Müller",
@@ -169,7 +187,9 @@
       "fixed_version_branch_dependent": false,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-hello-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
     }
   ],
   "not_checked": [
