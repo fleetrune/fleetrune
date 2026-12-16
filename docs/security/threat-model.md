@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.1.0 is pre-release and has had **no external
+is left over. FleetRune 0.1 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -151,7 +151,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | --- | --- | --- | --- |
 | Network code smuggled into the scanner | Import rules enforced by test; `make guard` checks the package graph for five platforms, the linked symbols (including raw `socket`/`connect`/`exec` wrappers in `syscall` and `golang.org/x/sys/unix`), and the linker's reachability graph for socket, exec and file-writing calls, each with the fetcher as positive control | `TestNoNetworkImports`, `TestNoRawSocketOrExecReachable` (cmd/fleetrune), `TestA18FetcherSeparation`, `scripts/guard.sh`, tests/security `TestScannerLinkGraph` | a raw `syscall.Syscall(SYS_SOCKET, ...)` with a constant number is not a named symbol; review changes to `internal/fsread` and `internal/outdir`, the only packages allowed to use `golang.org/x/sys`. Applies to source you build; a tampered binary is not covered |
 | Malicious dependency | One dependency (`golang.org/x/sys`, used only by `internal/fsread` and `internal/outdir`), pinned in `go.sum` | `TestNoNetworkImports` (internal/advisory), review | Go toolchain and standard library are trusted |
-| Tampered binary | Reproducible builds (two builds from different paths and caches give identical SHA-256; see [reproducible builds](../contributing/build.md#reproducible-builds)); signed releases and provenance are **planned** | `make repro` | no releases exist yet; until they do, build from source you have reviewed |
+| Tampered binary | Reproducible builds (two builds from different paths and caches give identical SHA-256; see [reproducible builds](../contributing/build.md#reproducible-builds)); signed checksums and images, and build provenance, for every release ([verify a release](verify-a-release.md)) | `make repro`; each release is verified as a user would ([checklist](../contributing/releasing.md)) | whoever can approve a release in the GitHub repository can publish one; the macOS binaries are not notarized by Apple |
 | Tampered image | Image built from source with a pinned base digest; run by digest with `--pull=never` | `make docker-test` | no published image yet |
 
 ### A5: hostile output consumers

@@ -3,7 +3,7 @@
 What 0.1 contains, and what is planned. **Plans are plans:** nothing below
 "Planned" exists yet, dates are not promised, and priorities may change.
 
-## 0.1.0 (pre-release, in this repository)
+## 0.1 (released)
 
 Scanner (`fleetrune scan`):
 
@@ -55,7 +55,6 @@ Each item is a plan with no committed date.
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | 0.2 or later |
-| Published releases | Signed binaries, Homebrew cask, `ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories` images | Tooling exists in the repository; nothing published yet |
 
 ## Non-goals
 

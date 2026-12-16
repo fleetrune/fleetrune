@@ -255,10 +255,10 @@ measured. All numbers and how they were taken: [Performance](reference/performan
 
 ### Where are the binaries, the Homebrew tap, the Docker image?
 
-Not published yet. FleetRune 0.1.0 is pre-release; build from source
-([how](start/install.md)). Release tooling for signed binaries,
-a Homebrew cask and container images exists in the repository but has not
-produced a release.
+On the [releases page](https://github.com/fleetrune/fleetrune/releases), in the
+tap `fleetrune/tap` and on GHCR. [Install](start/install.md) has the command for
+each, and [verify a release](security/verify-a-release.md) shows how to check a
+download before you run it.
 
 ## Data and trust
 

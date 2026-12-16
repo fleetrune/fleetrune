@@ -2,9 +2,8 @@
 #
 # Copy to .github/workflows/fleetrune.yml in the site's repository.
 #
-# - Builds FleetRune from source at a pinned ref: no binaries are published
-#   yet. Replace FLEETRUNE_REF with a release tag once one exists, or with a
-#   commit SHA you have reviewed. Do not use a branch name.
+# - Builds FleetRune from source at a pinned release. FLEETRUNE_REF can also
+#   be the full SHA of a commit you have reviewed. Do not use a branch name.
 # - Fetches the advisory dataset at most once a day (cached), in its own
 #   step, so the API key is never in the scanner's environment.
 # - Fails the job on findings at or above "high" (exit code 5); a partial
@@ -36,7 +35,7 @@ permissions:
   contents: read
 
 env:
-  FLEETRUNE_REF: REPLACE_WITH_COMMIT_SHA   # a commit of github.com/fleetrune/fleetrune you have reviewed
+  FLEETRUNE_REF: v0.1.1   # a release of github.com/fleetrune/fleetrune
   FAIL_ON: high
 
 jobs:

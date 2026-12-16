@@ -2,9 +2,8 @@
 #
 # Copy into the site repository's .gitlab-ci.yml (or include it).
 #
-# - Builds FleetRune from source at a pinned ref: no binaries are published
-#   yet. Replace FLEETRUNE_REF with a release tag once one exists, or with a
-#   commit SHA you have reviewed.
+# - Builds FleetRune from source at a pinned release. FLEETRUNE_REF can also
+#   be the full SHA of a commit you have reviewed. Do not use a branch name.
 # - The fetch job is the only job that needs WORDFENCE_API_KEY. GitLab
 #   exposes a project variable to every job unless you scope it: create the
 #   variable as Masked and Protected with Environment scope "advisories";
@@ -27,7 +26,7 @@ stages:
   - scan
 
 variables:
-  FLEETRUNE_REF: REPLACE_WITH_COMMIT_SHA   # a commit of github.com/fleetrune/fleetrune you have reviewed
+  FLEETRUNE_REF: v0.1.1   # a release of github.com/fleetrune/fleetrune
   FAIL_ON: high
 
 fleetrune-build:

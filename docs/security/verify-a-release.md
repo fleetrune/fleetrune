@@ -1,65 +1,121 @@
 ---
 title: "Verify a release"
-description: "No release exists yet: build from source and check that the build is reproducible. Plus the planned signature checks."
+description: "Check that a download or container image was built from this repository by its release workflow, before you run it."
 weight: 50
 ---
 
 # Verify a release
 
-**No release has been published**, so there is nothing to download and verify
-yet. Any file that claims to be a FleetRune release is not from this project.
-Until the first release, build from source and compare two builds.
+Every release is built and signed by the
+[release workflow](https://github.com/fleetrune/fleetrune/blob/main/.github/workflows/release.yml)
+on GitHub, not on someone's computer. There is no signing key that could be
+stolen: the signature names the repository, the workflow and the tag, and is
+recorded in a public log. What you can check:
 
-## Now: build it and compare
+| Check | Shows |
+| --- | --- |
+| signature (cosign) | `checksums.txt` was signed by this project's release workflow for exactly this tag |
+| SHA-256 | the archive is the one that was signed |
+| build provenance (GitHub) | the archive was built by that workflow from this tag |
+| [your own build](#build-it-yourself-and-compare) | the program matches the source code |
 
-Build from a commit you have reviewed ([install](../start/install.md)). Two
-builds of the same source with the same Go version are byte-identical, so a
-second person, or a second machine, can confirm what you run:
+A signature shows where a file was built, not that it is safe. FleetRune has
+had no external security audit ([security overview](_index.md)).
+
+## With the script
+
+`scripts/verify-release.sh` does the first three checks, in that order, and
+unpacks or runs nothing before they pass. It needs
+[cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and the
+[GitHub CLI](https://cli.github.com/), logged in with `gh auth login`. Run it
+from a clone of the repository, with the folder that holds the archive,
+`checksums.txt` and `checksums.txt.sigstore.json`
+([download](../start/install.md#download)):
+
+<!-- docs-check: skip (needs a downloaded release, cosign and gh) -->
+```sh
+scripts/verify-release.sh v0.1.1 ~/Downloads/fleetrune
+```
+
+The last line starts with `VERIFIED`, and the exit code is 0. Do not use the
+file if anything else comes out: a changed file and another version's tag
+both make the script fail.
+
+Release 0.1.0 is rejected too: its files are signed, but the build provenance
+is missing. Use 0.1.1 or later.
+
+## By hand
+
+The same checks without the script, in the folder with the downloads:
+
+<!-- docs-check: skip (needs a downloaded release, cosign and gh) -->
+```sh
+VERSION=0.1.1
+PLATFORM=linux_amd64
+cosign verify-blob \
+  --certificate-identity "https://github.com/fleetrune/fleetrune/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --bundle checksums.txt.sigstore.json checksums.txt
+sha256sum --ignore-missing -c checksums.txt     # macOS: shasum -a 256 --ignore-missing -c checksums.txt
+gh attestation verify "fleetrune_${VERSION}_$PLATFORM.tar.gz" --repo fleetrune/fleetrune
+```
+
+Each archive also has a list of its contents in SPDX format, the file that
+ends in `.sbom.json`.
+
+## Container images
+
+Take the digest from `digests.txt` of the release
+([how](../start/install.md#container-image)) and write it after `sha256:`:
+
+<!-- docs-check: skip (needs a published image, cosign and gh) -->
+```sh
+scripts/verify-release.sh v0.1.1 --image ghcr.io/fleetrune/cli@sha256:DIGEST
+docker pull ghcr.io/fleetrune/cli@sha256:DIGEST
+```
+
+`ghcr.io/fleetrune/advisories` works the same way. Always run the digest you
+verified, not a tag.
+
+## Build it yourself and compare
+
+Two builds of the same source with the same Go version are byte-identical. You
+can confirm that the published program is the one in the source code, here for
+Linux on amd64:
+
+<!-- docs-check: skip (needs a downloaded release) -->
+```sh
+git clone --branch v0.1.1 https://github.com/fleetrune/fleetrune.git fleetrune-0.1.1
+cd fleetrune-0.1.1
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=go1.27.5 go build -trimpath \
+  -ldflags "-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.1" \
+  -o fleetrune-own ./cmd/fleetrune
+sha256sum fleetrune-own ~/Downloads/fleetrune/fleetrune     # macOS: shasum -a 256
+```
+
+Release 0.1.1 is built with Go 1.27.5; `go version -m` on a program shows the
+Go version and the one dependency. `make repro` checks in a clone that two
+builds are identical:
 
 <!-- docs-check: skip (builds everything twice; CI runs it) -->
 ```sh
 make repro
 ```
 
-How it works and what it covers: [reproducible builds](../contributing/build.md#reproducible-builds).
-The dependency list is one line, and `go version -m` shows it for any binary:
+How it works: [reproducible builds](../contributing/build.md#reproducible-builds).
 
+## macOS Gatekeeper
+
+The macOS programs are not signed with an Apple Developer ID or notarized.
+A copy downloaded with a browser gets a quarantine mark, unpacking keeps it,
+and macOS refuses to run the programs. After you have verified the archive,
+remove the mark:
+
+<!-- docs-check: skip (needs a downloaded release on macOS) -->
 ```sh
-go version -m "$(command -v fleetrune)"
+xattr -d com.apple.quarantine fleetrune fleetrune-advisories
 ```
 
-## Planned: signed releases
-
-> [!NOTE]
-> The steps in this section are written but **not tested**: the signature and
-> provenance checks cannot be run until the first release exists.
-
-The release tooling in the repository
-(`.goreleaser.yaml`, `.github/workflows/release.yml`) is designed to
-publish, per tag:
-
-- archives for linux and macOS (amd64, arm64) and `checksums.txt`;
-- a keyless cosign signature of `checksums.txt` (GitHub Actions OIDC
-  identity), SPDX SBOMs, and GitHub build-provenance attestations;
-- images `ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories`,
-  signed and attested, to be used by digest.
-
-`scripts/verify-release.sh TAG [DIR]` (and `--image REF@sha256:...`) is
-written to check, in order and before anything from the archive runs: the
-cosign signature on `checksums.txt` for exactly that tag, the SHA-256 of
-each archive, the provenance attestation, and then the embedded build info
-(`go version -m`). It needs `cosign`, `gh` and `sha256sum` or `shasum`.
-The signature and provenance steps cannot be run until the first release
-exists; the rest is rehearsed on unsigned snapshots with
-`scripts/verify-release.sh --snapshot`, which never vouches for a download.
-
-## Planned: macOS
-
-macOS release binaries will not be Developer ID signed or notarized, so
-Gatekeeper will block them when downloaded with a browser. The planned
-Homebrew cask removes the quarantine attribute from the two binaries after
-Homebrew has checked the archive's SHA-256 (see the comment in
-`.goreleaser.yaml`), so Gatekeeper does not check them. If you prefer not to rely on that, verify and install
-the archive by hand, or build from source. Maintainers: the alternative,
-Developer ID signing and notarization, is described in
-[Homebrew and macOS quarantine](../contributing/releasing.md#homebrew-and-macos-quarantine).
+Files downloaded with `curl` or `gh` have no mark. The Homebrew cask removes
+it for you, after Homebrew has checked the archive's SHA-256; the reasons are
+in [Homebrew and macOS quarantine](../contributing/releasing.md#homebrew-and-macos-quarantine).

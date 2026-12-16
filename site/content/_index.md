@@ -14,4 +14,4 @@ The core version file, the first 8 KiB of plugin files and theme stylesheets, an
 
 ## No external audit yet
 
-FleetRune is pre-release software, and no outside party has audited it. The threat model lists the protections, how each is tested and the risks that remain. [Threat model](../../docs/security/threat-model.md)
+FleetRune is new, and no outside party has audited it. The threat model lists the protections, how each is tested and the risks that remain. [Threat model](../../docs/security/threat-model.md)

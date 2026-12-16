@@ -63,8 +63,9 @@ did not change:
 
 ## Step 2: the image
 
-No image is published yet. The repository's `Dockerfile` builds one from
-source: a static binary on an empty `scratch` base, no shell, no CA
+Use the [published image](../start/install.md#container-image) by digest, after
+[verifying it](verify-a-release.md#container-images), or build one from source
+as here. The repository's `Dockerfile` gives a static binary on an empty `scratch` base, no shell, no CA
 certificates, running as `65534:65534` (5.3 MB on linux/arm64).
 
 <!-- docs-check: skip (needs Docker) -->
@@ -74,9 +75,8 @@ docker build -t fleetrune:dev .
 
 `make docker` builds both `fleetrune:dev` and the fetcher image
 `fleetrune-advisories:dev` (`Dockerfile.advisories`, scratch plus a CA
-bundle). Once releases exist, use the published image by digest
-(`ghcr.io/fleetrune/cli@sha256:...`, placeholder: not published), after
-verifying it as described in [Verify a release](verify-a-release.md).
+bundle). With the published image, write `ghcr.io/fleetrune/cli@sha256:DIGEST`
+instead of `fleetrune:dev` below.
 
 ## Step 3: the isolated run
 

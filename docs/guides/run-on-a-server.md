@@ -13,10 +13,13 @@ root.
 
 If you can avoid running anything on the server, [scan a snapshot](scan-a-snapshot.md) instead.
 
+[Download and verify](../start/install.md#download) the Linux program on your
+own machine, `linux_amd64` for most servers (`uname -m` on the server says
+`x86_64`) or `linux_arm64` (`aarch64`), and unpack it. In that folder:
+
 <!-- docs-check: skip (real server) -->
 ```sh
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-linux-amd64" ./cmd/fleetrune
-scp "$HOME/fleetrune-linux-amd64" deploy@web1.example.com:fleetrune
+scp fleetrune deploy@web1.example.com:fleetrune
 scp "$HOME/fleetrune/advisories.json" deploy@web1.example.com:advisories.json
 ssh deploy@web1.example.com 'sudo install -m 0755 fleetrune /usr/local/bin/fleetrune &&
   sudo install -d -m 0755 /usr/local/share/fleetrune &&

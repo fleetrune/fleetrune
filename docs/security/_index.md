@@ -8,7 +8,7 @@ weight: 40
 
 For the person who decides whether FleetRune may run on client servers.
 Every claim links to the code, test or document that backs it.
-FleetRune 0.1.0 is pre-release and has had **no external security audit**;
+FleetRune 0.1 is new and has had **no external security audit**;
 what follows is the project's own analysis, so there is a
 [15-minute trial](#a-15-minute-trial) to check the main claims yourself.
 
@@ -105,9 +105,10 @@ Read these before approving; details in
 - **Read-only and offline are properties of the code.** Only the operating
   system enforces them, through mounts, containers or systemd
   ([Isolation](isolation.md)).
-- **You trust the binary you run.** No signed release exists yet. Build from
-  a commit you have reviewed; two builds of the same source are
-  byte-identical ([reproducible builds](../contributing/build.md#reproducible-builds)).
+- **You trust the binary you run.** Releases are signed and have build
+  provenance, and you can rebuild them byte for byte
+  ([verify a release](verify-a-release.md)). That shows which source a program
+  was built from, not that the source is free of mistakes.
 - **Hard links and nested mounts** inside a site are read like ordinary
   files, wherever they lead. Only plugin and theme headers reach the output.
 - **Changes during a scan** can give inconsistent results.

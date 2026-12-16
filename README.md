@@ -200,6 +200,13 @@ opening anything in it.
 
 ## Install
 
+On a Mac with Homebrew:
+
+<!-- docs-check: skip (installs software) -->
+```sh
+brew install fleetrune/tap/fleetrune
+```
+
 Programs for Linux and macOS (amd64 and arm64) are on the
 [releases page](https://github.com/fleetrune/fleetrune/releases), with
 checksums, signatures and build provenance; container images are on GHCR.

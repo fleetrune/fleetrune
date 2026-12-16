@@ -10,11 +10,12 @@ FleetRune is two binaries. It has no installer, no configuration file, no
 database, no cache and no background process, so an upgrade is replacing the
 binaries and an uninstall is deleting them and your own files.
 
-Nothing has been released yet, so "upgrade" means building a newer commit.
 Read [CHANGELOG.md](../../CHANGELOG.md) first; changes to the output format are
-listed there.
+listed there. With Homebrew, `brew upgrade fleetrune` replaces both programs on
+that machine; go on with step 3. A [download](install.md#download) is upgraded
+like a first install: unpack the new version and continue with step 2.
 
-1. Note what you have, then build the new version:
+1. From source: note what you have, then build the new version:
 
    ```sh
    fleetrune --version
@@ -53,8 +54,8 @@ version may be refused by the older one (below).
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`, now `1.0`. A build reads exactly the version it writes; another version is refused with "unsupported schema version", never misread. From the first release on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
-| Inventories from 0.1 pre-release builds | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`, now `1.0`. A build reads exactly the version it writes; another version is refused with "unsupported schema version", never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`advisories.json`) | Format `fleetrune-advisories` 1.x. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
@@ -135,6 +136,9 @@ only where you told it to.
    sudo userdel fleetrune
    docker image rm fleetrune:dev fleetrune-advisories:dev
    ```
+
+   Installed with Homebrew: `brew uninstall fleetrune`. Published images:
+   `docker image ls ghcr.io/fleetrune/*` lists them.
 
    Also delete copies on client servers (the recipe puts them in the
    account's home directory) and the clone.

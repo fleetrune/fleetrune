@@ -1,6 +1,6 @@
 ---
 title: "Install"
-description: "Build FleetRune from source today, put it on your PATH, and what will change with the first release."
+description: "Install FleetRune with Homebrew, a signed download, Go, a container image or from source, and put it where you need it."
 weight: 10
 ---
 
@@ -11,11 +11,88 @@ code, and `fleetrune-advisories`, which downloads vulnerability data. Each is
 one static binary with no installer, no configuration file and no background
 process.
 
-> [!IMPORTANT]
-> **Nothing has been released yet.** FleetRune 0.1.0 is pre-release software,
-> and building from source is the only way to get it. Any download, container
-> image or Homebrew package that claims to be FleetRune is not from this
-> project.
+| You have | Use |
+| --- | --- |
+| a Mac with Homebrew | [Homebrew](#homebrew-macos) |
+| Linux, or a Mac without Homebrew | [a download](#download) |
+| Go 1.26 or newer | [`go install`](#with-go) |
+| Docker | [a container image](#container-image) |
+| a need to review the code first | [source](#build-from-source) |
+
+Releases are published only on the
+[releases page](https://github.com/fleetrune/fleetrune/releases), as
+`ghcr.io/fleetrune/cli` and `ghcr.io/fleetrune/advisories`, and in the
+Homebrew tap `fleetrune/tap`. A copy from anywhere else is not from this
+project.
+
+## Homebrew (macOS)
+
+<!-- docs-check: skip (installs software) -->
+```sh
+brew install fleetrune/tap/fleetrune
+```
+
+The programs are not signed with an Apple Developer ID. The cask therefore
+removes the quarantine mark from the two programs after Homebrew has checked
+the archive's SHA-256, and macOS Gatekeeper does not check them. If you do not
+want that, download and verify the archive by hand, or build from source. The
+reasons are in
+[Homebrew and macOS quarantine](../contributing/releasing.md#homebrew-and-macos-quarantine).
+
+## Download
+
+Set the version and your platform: `linux_amd64`, `linux_arm64`,
+`darwin_amd64` (Intel Mac) or `darwin_arm64` (Apple silicon).
+
+<!-- docs-check: skip (downloads a release) -->
+```sh
+VERSION=0.1.1
+PLATFORM=linux_amd64
+URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
+curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
+sha256sum --ignore-missing -c checksums.txt     # macOS: shasum -a 256 --ignore-missing -c checksums.txt
+```
+
+The checksum finds a damaged download. To check that the files come from this
+project, [verify the signature](../security/verify-a-release.md) before you go
+on. Then unpack the two programs and install them:
+
+<!-- docs-check: skip (installs into system directories) -->
+```sh
+tar -xzf "fleetrune_${VERSION}_$PLATFORM.tar.gz" fleetrune fleetrune-advisories
+sudo install -m 0755 fleetrune fleetrune-advisories /usr/local/bin/
+fleetrune --version
+```
+
+On a Mac, a file downloaded with a browser instead of `curl` is blocked by
+Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
+
+## With Go
+
+<!-- docs-check: skip (downloads modules) -->
+```sh
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.1.1
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.1.1
+```
+
+This builds both programs from source into `$(go env GOPATH)/bin`. Go checks
+the source against its public checksum database, so a version always gives the
+same code.
+
+## Container image
+
+Use an image by digest, not by tag: a tag can be moved. The digests of a
+release are in its `digests.txt`; this prints them in the form Docker uses:
+
+<!-- docs-check: skip (downloads a release) -->
+```sh
+curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.1.1/digests.txt |
+  sed -n 's/^\([0-9a-f]*\)  \(.*\):[^:]*$/\2@sha256:\1/p' | sort -u
+```
+
+[Verify](../security/verify-a-release.md#container-images) and `docker pull`
+the one you need. [Isolation](../security/isolation.md) has the command to run
+it with no network and no write access.
 
 ## Build from source
 
@@ -51,32 +128,15 @@ building and scanning work offline.
 
 ## Put it where you need it
 
-- **On this machine:** copy both files from `bin/` to a directory on your
-  `PATH`, such as `/usr/local/bin`.
+- **On this machine:** both programs in a directory on your `PATH`, such as
+  `/usr/local/bin`. Homebrew does this for you.
 - **On a web server:** copy only `fleetrune`, never the Wordfence API key.
-  [Run it on a server](../guides/run-on-a-server.md) shows how to build for Linux on
-  another machine.
-- **In a container:** `docker build -t fleetrune:dev .` builds an image from
-  the same source. [Isolation](../security/isolation.md) has the command to run it with no network
-  and no write access.
+  [Run it on a server](../guides/run-on-a-server.md) has the steps.
+- **In a container:** the [published image](#container-image), or one built
+  from source with `docker build -t fleetrune:dev .`.
 
 Linux and macOS are supported. On Windows `scan` refuses to run; use WSL or a
 Linux container ([platforms](../reference/limits-and-platforms.md#supported-platforms)).
-
-## What the first release is planned to add
-
-None of this exists yet:
-
-- archives for Linux and macOS (amd64 and arm64) on GitHub Releases, with
-  checksums, signatures and build provenance
-  ([how they will be checked](../security/verify-a-release.md));
-- container images on GHCR;
-- a Homebrew cask. The macOS binaries will not be signed with an Apple
-  Developer ID, so the cask will remove the quarantine mark from the two
-  binaries after Homebrew has checked the archive's SHA-256. macOS Gatekeeper
-  then does not check them. If you do not want that, verify and install the
-  archive by hand, or build from source. The reasons are in
-  [Homebrew and macOS quarantine](../contributing/releasing.md#homebrew-and-macos-quarantine).
 
 ## Next
 

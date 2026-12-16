@@ -1,7 +1,7 @@
 # FleetRune documentation
 
-This is the index for readers on GitHub. FleetRune is pre-release: build it from
-source first ([install](start/install.md)).
+This is the index for readers on GitHub. Start with
+[install](start/install.md).
 
 ## Two ways in
 

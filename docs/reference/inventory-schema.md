@@ -232,8 +232,7 @@ reports and fleet views show the same rows in natural order instead
 
 ## Compatibility policy
 
-As of FleetRune 0.1 (pre-release; this policy may still change before
-FleetRune 1.0):
+As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 
 - **`schema_version` changes only when the format changes**, not with every
   FleetRune release. `scanner_version` tells you which build wrote it.
@@ -243,11 +242,11 @@ FleetRune 1.0):
 - **Major version (2.0)**: anything else, including new values for `status`,
   `checks[].status`, `checks[].id`, `severity` or `kind`, tighter
   constraints, or a changed sort order.
-- **Until the first release**, schema 1.0 is not frozen: pre-release
+- **Before 0.1.0**, schema 1.0 was not frozen: pre-release
   builds added the required fields `advisories.stale`, `checks[].skipped`
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from
-  earlier pre-release builds fail `validate`; re-scan. From the first
-  release on, the rules below apply.
+  earlier pre-release builds fail `validate`; re-scan. From 0.1.0
+  on, these rules apply.
 - **Readers in FleetRune** (`validate`, `fleet`) are strict: 0.1 accepts
   exactly `"1.0"` and rejects unknown fields. A newer inventory will be
   refused by an older FleetRune with "unsupported schema version" or

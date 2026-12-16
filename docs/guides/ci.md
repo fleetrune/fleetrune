@@ -9,16 +9,17 @@ weight: 80
 `--fail-on=high` makes a scan exit with code 5 when it finds a possible
 vulnerability rated high or critical, so a pipeline can stop a deploy.
 
-Complete templates, both building FleetRune from a pinned source ref because
-no binaries are published yet:
+Complete templates. Both build FleetRune with `go install` from a pinned
+release:
 
 - GitHub Actions: [examples/github-actions.yml](../../examples/github-actions.yml)
   (passes `actionlint`)
 - GitLab CI: [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml) (valid YAML;
   not run on a GitLab instance)
 
-Before the first run, set `FLEETRUNE_REF` in the template to the full SHA of
-the FleetRune commit you reviewed. There is no release tag to pin yet.
+`FLEETRUNE_REF` in the template is the release to use. Go checks it against its
+public checksum database, so a tag always gives the same code. You can also
+set the full SHA of a commit you have reviewed. Do not use a branch name.
 
 What they do, and why:
 
