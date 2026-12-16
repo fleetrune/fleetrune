@@ -24,6 +24,12 @@
 #   directory, so the scan job moves the dataset (and the binaries) to /tmp
 #   before scanning and copies the inventory back afterwards.
 #
+# - Optional: accepts findings you have reviewed (--accepted, FleetRune 0.2 or
+#   newer). Create a CI/CD variable FLEETRUNE_ACCEPTED of type File with the
+#   JSON file as its value, and set FLEETRUNE_REF to a release that has the
+#   flag. GitLab keeps the file outside the project directory, as FleetRune
+#   requires. See docs/guides/accept-findings.md and docs/guides/ci.md.
+#
 # Bedrock/Composer sites: run `composer install` before the scan (see the
 # commented line), or scan the build artifact you deploy instead.
 
@@ -80,13 +86,14 @@ fleetrune-scan:
       code=0
       /tmp/fleetrune-bin/fleetrune scan . --label="$CI_PROJECT_NAME" \
         --advisories=/tmp/advisories.json --fail-on="$FAIL_ON" \
+        ${FLEETRUNE_ACCEPTED:+--accepted="$FLEETRUNE_ACCEPTED"} \
         --format=json > /tmp/inventory.json || code=$?
       if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
         cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json"
         /tmp/fleetrune-bin/fleetrune fleet findings /tmp/inventory.json --min-severity="$FAIL_ON"
       fi
       case "$code" in
-        0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
+        0) echo "Scan complete, no open findings at or above $FAIL_ON." ;;
         1) echo "WARNING: FleetRune scan is partial; see the warnings above." ;;
         5) echo "FAILED: findings at or above $FAIL_ON; see the list above."; exit 5 ;;
         *) echo "FAILED: FleetRune could not scan (exit code $code)."; exit "$code" ;;
