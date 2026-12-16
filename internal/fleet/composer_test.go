@@ -136,6 +136,20 @@ func TestSummaryComposer(t *testing.T) {
 	}
 }
 
+// A site without a composer.lock had no packages to check, so the summary must
+// not count it as one where they were checked.
+func TestSummaryComposerNoList(t *testing.T) {
+	inv := packagesOnly("shop", "2026-12-15T09:00:00Z")
+	inv.Composer, inv.Findings = nil, []model.Finding{}
+	s := Summary(append(composerFleet(t), Site{Name: "shop", Inv: inv}))
+	if tt := s.Totals; tt.ComposerChecked != 2 || tt.ComposerOnly != 1 {
+		t.Errorf("totals %+v", tt)
+	}
+	if got := composerText(s); !strings.Contains(got, "No list of Composer packages on: shop.") {
+		t.Errorf("text %q", got)
+	}
+}
+
 func TestFindComposer(t *testing.T) {
 	sites := composerFleet(t)
 	find := func(typ, slug, version string) map[string]Hit {

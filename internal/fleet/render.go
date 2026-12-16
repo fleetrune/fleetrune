@@ -184,8 +184,11 @@ func datasetAge(s SiteSummary) string {
 // composerText says how many sites had their Composer packages checked, and
 // which had them listed only; "" when no site had either.
 func composerText(s FleetSummary) string {
-	var unchecked []string
+	var unchecked, noList []string
 	for _, r := range s.Sites {
+		if r.ComposerDatasetFetchedAt != nil && !r.composerListed {
+			noList = append(noList, r.Name)
+		}
 		if r.ComposerUnchecked && r.Findings != nil {
 			unchecked = append(unchecked, r.Name)
 		}
@@ -193,6 +196,9 @@ func composerText(s FleetSummary) string {
 	rest := ""
 	if len(unchecked) > 0 {
 		rest = " " + composerUncheckedText(unchecked)
+	}
+	if len(noList) > 0 {
+		rest += " No list of Composer packages on: " + strings.Join(noList, ", ") + "."
 	}
 	t := s.Totals
 	if t.ComposerChecked == 0 {

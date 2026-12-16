@@ -36,7 +36,7 @@ type SiteSummary struct {
 	// acceptance has expired.
 	ExpiredAcceptances int `json:"expired_acceptances"`
 	// ComposerDatasetFetchedAt is when the advisory data for Composer packages
-	// was fetched; null when the packages were not checked. DatasetFetchedAt is
+	// was fetched; null without such data. DatasetFetchedAt is
 	// about core, plugins and themes, and DatasetStale and Undetermined are
 	// about both.
 	ComposerDatasetFetchedAt *string `json:"composer_dataset_fetched_at"`
@@ -54,6 +54,8 @@ type SiteSummary struct {
 	// ExploitedListStale says that it was too old at scan time.
 	ExploitedListFetchedAt *string `json:"exploited_list_fetched_at"`
 	ExploitedListStale     bool    `json:"exploited_list_stale"`
+
+	composerListed bool // the site has a list of Composer packages
 }
 
 // Totals sums the summary rows.
@@ -69,7 +71,8 @@ type Totals struct {
 	// See SiteSummary.
 	AcceptedFindings   report.SeverityCounts `json:"accepted_findings"`
 	ExpiredAcceptances int                   `json:"expired_acceptances"`
-	// ComposerChecked is how many sites had their Composer packages checked,
+	// ComposerChecked is how many sites had their Composer packages checked
+	// (a site without a list of them had none to check and is not counted),
 	// ComposerOnly how many of those had nothing else checked.
 	ComposerChecked int `json:"composer_checked"`
 	ComposerOnly    int `json:"composer_only"`
@@ -205,6 +208,7 @@ func Summary(sites []Site) FleetSummary {
 			DatasetStale:     report.IsStale(inv),
 
 			ComposerUnchecked: ComposerUnchecked(inv),
+			composerListed:    inv.Composer != nil,
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -241,9 +245,11 @@ func Summary(sites []Site) FleetSummary {
 			}
 			if inv.ComposerAdvisories != nil {
 				row.ComposerDatasetFetchedAt = &inv.ComposerAdvisories.FetchedAt
-				s.Totals.ComposerChecked++
-				if inv.Advisories == nil {
-					s.Totals.ComposerOnly++
+				if inv.Composer != nil {
+					s.Totals.ComposerChecked++
+					if inv.Advisories == nil {
+						s.Totals.ComposerOnly++
+					}
 				}
 			}
 			addCounts(&s.Totals.Findings, c)
