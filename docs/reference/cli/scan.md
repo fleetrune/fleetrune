@@ -18,7 +18,8 @@ Usage: fleetrune scan DIR [flags]
 Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
-searches for installations and never reads outside DIR except the dataset.
+searches for installations and never reads outside DIR except the dataset and
+the accepted file.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -44,6 +45,11 @@ Vulnerability check:
                                 which have no severity rating, never count). With
                                 Wordfence data 'medium' and 'low' are hit on every
                                 site: see 'fleetrune help ci'
+  --accepted=FILE               findings you have reviewed and accepted, each with a
+                                reason and an expiry date (needs --advisories). They
+                                stay in every report, marked, but do not count for
+                                --fail-on. Must be outside DIR; an invalid file is an
+                                error. See 'fleetrune help accepted'
   --max-advisory-age=AGE        warn and mark the dataset stale when it was fetched,
                                 or the feed was last updated, longer than this before
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
@@ -74,7 +80,7 @@ Examples:
 Write output files outside DIR: scan itself writes nothing, but a shell
 redirect into the site tree would. To save many inventories, use scan-all.
 
-Exit codes: 0 complete, 1 partial, 2 usage or dataset error, 3 no or ambiguous
+Exit codes: 0 complete, 1 partial, 2 usage, dataset or accepted file error, 3 no or ambiguous
 WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 ```
 
@@ -93,6 +99,10 @@ WordPress layout, 4 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes
   reason `no_dataset`.
 - **`--fail-on`**: with Wordfence data use `high`.
   [Why lower levels hit on every site](../matching.md#findings-without-a-fix).
+- **`--accepted`**: findings you have reviewed, with a reason and an expiry date.
+  It needs `--advisories` and changes the JSON to schema 1.1.
+  [How to write the file](../../guides/accept-findings.md),
+  [every rule](../accepted-file.md).
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
@@ -123,6 +133,14 @@ high or above):
 ```console
 $ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high > /dev/null
 fleetrune: --fail-on=high: 3 possible known vulnerabilities at or above high
+```
+
+`--accepted` with the same limit. The three findings are accepted until a date in
+2027 (after it, the exit code is 5 again):
+
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high > /dev/null
+fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counted
 ```
 
 Error and warning messages never print the exit code; the shell's `$?`

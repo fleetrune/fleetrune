@@ -43,6 +43,9 @@ site.
                                 directory with spaces needs a label before it. At
                                 most 1 MiB and 5,000 lines.
   --advisories=FILE             as for scan; checked again for every site
+  --accepted=FILE               as for scan; one file for the whole run, and it must
+                                be outside every site. An entry is reported as unused
+                                only when it matched on no site of the run
   --include-composer            as for scan
   --fail-on=low|medium|high|critical
                                 exit with code 5 when any site has a finding at or
@@ -60,7 +63,8 @@ directory's base name. The file name is the label reduced to letters, digits,
 
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
-invalid advisory dataset stops the run, as it would fail every site.
+invalid advisory dataset stops the run, as it would fail every site. An
+invalid accepted file stops it before the first scan.
 
 Examples:
   fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
@@ -72,7 +76,8 @@ Examples:
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
-usage, an --out that is refused, or an invalid advisory dataset.
+usage, an --out that is refused, or an invalid advisory dataset or accepted
+file.
 ```
 
 <!-- END GENERATED -->
@@ -163,7 +168,11 @@ errors go to stderr, each prefixed with the site's label.
 
 Each site has its own 30-second deadline. A site that cannot be scanned is
 reported and the run continues; an invalid advisory dataset stops the run
-(exit 2), because it would fail every site.
+(exit 2), because it would fail every site. An accepted file that cannot be used
+stops it before `--out` is created.
+
+With `--accepted`, the status line also counts the accepted findings, and one
+warning at the end names the entries that matched on no site of the run.
 
 The exit code is the most serious outcome over all sites
 ([exit codes](../exit-codes.md#fleetrune-scan-all)).

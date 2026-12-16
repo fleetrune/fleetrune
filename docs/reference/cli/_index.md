@@ -14,13 +14,13 @@ of a clone, against the made-up sites in `testdata/`.
 
 | Command | What it does | Touches |
 | --- | --- | --- |
-| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset file |
+| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset file, the accepted file |
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
-| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset, the sites file; writes only into `OUT` |
+| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files | those files |
-| [`fleetrune schema inventory\|advisories`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
+| [`fleetrune schema inventory\|advisories\|accepted`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
 | [`fleetrune version`](validate-and-schema.md#fleetrune-version), `fleetrune help` | Version, help pages | nothing |
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download the Wordfence feed, write a dataset | network, the `--out` file |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
@@ -52,7 +52,7 @@ Quick start:
 
 Commands: scan, scan-all, fleet, validate, schema, version, help
 Help:     fleetrune help scan | scan-all | fleet | validate | schema
-Topics:   fleetrune help advisories | exit-codes | security | snapshots | ci
+Topics:   fleetrune help advisories | accepted | exit-codes | security | snapshots | ci
 ```
 
 <!-- END GENERATED -->
@@ -97,7 +97,8 @@ and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 ## Help topics
 
 `fleetrune help TOPIC` prints background that belongs to no single command.
-The topic `exit-codes` is on the page [exit codes](../exit-codes.md).
+The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
+`accepted` on the page [accepted vulnerabilities file](../accepted-file.md).
 
 ### fleetrune help advisories
 
@@ -212,7 +213,9 @@ refuses a dataset inside the directory it scans. Fetch at most once a day
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
 WordPress versions and has no fix. The report's headline says how many findings
-have no fix; FleetRune does not hide them and has no ignore list.
+have no fix. To use a stricter limit, accept such a finding with a reason and
+an expiry date in a file outside the checkout, and add --accepted=FILE: see
+'fleetrune help accepted'.
 
 GitHub Actions:
   - name: Fetch advisories
@@ -290,6 +293,7 @@ The boundary
       - directory entries listed per scan: 10,000
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
+      - accepted vulnerabilities file: 1 MiB, 5,000 entries, expiry at most 12 months ahead
       - JSON output: 8 MiB
       - advisory matching: 50,000,000 version comparisons, within the scan deadline
       - scan deadline: 30s
@@ -308,6 +312,8 @@ Residual risks (not prevented by FleetRune)
     reports before sharing; JSON with --include-composer may name private
     packages.
   - A tampered dataset can hide or invent findings.
+  - Whoever can edit the --accepted file decides which findings count for
+    --fail-on. They stay visible in every report.
 
 Strongest setup: scan a sanitized snapshot (no secrets, no symlinks) in a
 read-only container without network, as a non-root user. See

@@ -87,7 +87,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-19, builds both binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-20, builds both binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
@@ -124,6 +124,7 @@ for the fleet views). All synthetic; never add real customer data.
 smoke run, not a campaign). A run with `FUZZTIME=3s`:
 
 ```text
+fuzz: ./internal/accepted FuzzParse (3s)
 fuzz: ./internal/advisory FuzzDatasetRead (3s)
 fuzz: ./internal/advisory FuzzCompareVersions (3s)
 fuzz: ./internal/composer FuzzComposerLock (3s)
@@ -137,7 +138,7 @@ fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
 fuzz: ./tests/security FuzzPipeline (3s)
 fuzz: ./tests/security FuzzFleetDecode (3s)
-fuzz: all 13 targets passed (3s each)
+fuzz: all 14 targets passed (3s each)
 ```
 
 One target by hand, for longer:
@@ -256,10 +257,11 @@ make release-check   # goreleaser, syft; Docker for the images
 - `make schema-check` runs `scripts/schema-check.sh`. FleetRune's own tests
   check the schemas with a small validator written for them; this one uses
   Python's `jsonschema`, which shares no code with FleetRune. It validates
-  the JSON of a scan of every fixture site (without a dataset, with one, and
-  with `--include-composer`), the files `scan-all` writes, the saved
-  inventories in `testdata/`, the sample dataset and a converted one, and it
-  checks that six deliberately broken documents are rejected. The fleet
+  the JSON of a scan of every fixture site (without a dataset, with one, with
+  accepted findings, and with `--include-composer`), the files `scan-all` writes,
+  the saved inventories in `testdata/`, the sample dataset and a converted one, and
+  `examples/accepted.json`, and it checks that 15 deliberately broken documents are
+  rejected. The fleet
   views have no published schema and are skipped. The packages are wheels
   pinned by SHA-256 in `scripts/schema-check-requirements.txt`, installed
   into `bin/schema-check-venv`.

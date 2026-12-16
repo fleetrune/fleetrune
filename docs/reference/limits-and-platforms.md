@@ -21,6 +21,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
 | Advisory dataset | 256 MiB, 500,000 records |
+| Accepted vulnerabilities file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
 | Version comparisons per scan | 50,000,000 |
 | Findings per inventory | 20,000 |
 | JSON output | 8 MiB |

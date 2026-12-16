@@ -1,0 +1,193 @@
+---
+title: "Accept findings you cannot fix"
+description: "Record a finding as reviewed and accepted, with a reason and an end date, so it stops failing a pipeline but stays in every report."
+weight: 25
+---
+
+# Accept findings you cannot fix
+
+Some findings stay after every update. No fixed version exists, or the
+vulnerable feature is switched off, or the advisory is about another plugin with
+the same folder name. With `--fail-on` such a finding fails every run, and
+people learn to ignore the result.
+
+Write the decision down instead. `--accepted=FILE` takes a list of findings that
+somebody has reviewed, each with a reason and an end date. An accepted finding:
+
+- stays in every report, in a section of its own, with the reason and the date;
+- is not counted as open, and does not count for `--fail-on`;
+- counts again from the day after its end date.
+
+Needs FleetRune 0.2 or newer. For 0.1 there is a
+[filter for CI](ci.md#with-fleetrune-01-a-jq-filter).
+
+## Find the advisory ID
+
+An entry names one advisory for one component. You need three values from the
+finding: `advisory_id`, `component_type` and `slug`. Take them from a saved
+inventory:
+
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/acme.json"
+$ jq -r '.findings[] | [.severity, .component_type, .slug, .advisory_id] | @tsv' "$HOME/acme.json" | sort -u
+critical	plugin	acme-premium	00000000-0000-4000-8000-000000000011
+high	plugin	agency-tools	00000000-0000-4000-8000-000000000010
+low	theme	agency-base	00000000-0000-4000-8000-000000000012
+medium	core	wordpress	00000000-0000-4000-8000-000000000009
+medium	core	wordpress	00000000-0000-4000-8000-000000000015
+```
+
+Without `jq`: the ID is part of the link under each finding in a text or Markdown
+report. In a Wordfence link it is the part between `/id/` and the question mark.
+When the link does not contain the ID, the report prints it next to the finding.
+The CVE number is not the ID: one CVE can have several advisories, and some
+advisories have no CVE.
+
+## Write the file
+
+[examples/accepted.json](../../examples/accepted.json) accepts two of the advisories
+above:
+
+```json
+{
+  "format": "fleetrune-accepted",
+  "version": "1.0",
+  "accepted": [
+    {
+      "advisory_id": "00000000-0000-4000-8000-000000000010",
+      "component_type": "plugin",
+      "slug": "agency-tools",
+      "reason": "The settings page is blocked at the web server. Reviewed by the web team.",
+      "expires": "2027-06-30"
+    },
+    {
+      "advisory_id": "00000000-0000-4000-8000-000000000011",
+      "component_type": "plugin",
+      "slug": "acme-premium",
+      "reason": "Our licensed copy has the vendor's patch under the old version number.",
+      "expires": "2027-03-31",
+      "labels": ["acme"]
+    }
+  ]
+}
+```
+
+- **`reason`** says why, for whoever reads it in half a year. It is one line of
+  at most 500 characters, and it is printed in reports. Clients may read it
+  ([more](#what-clients-see)).
+- **`expires`** is the last day the entry counts, in UTC. It can be at most 12
+  months ahead, so every decision is looked at again at least once a year.
+- **`labels`** is optional. The second entry counts only for a site scanned with
+  `--label=acme`. The spelling must be the same, also in upper and lower case.
+  Without `labels` an entry counts for every site you scan with the file.
+
+Every rule is in the [file reference](../reference/accepted-file.md).
+
+Or let `jq` start the file from the inventory. This accepts one finding for 90
+days:
+
+```sh
+jq '{format: "fleetrune-accepted", version: "1.0", accepted: ([.findings[]
+  | select(.slug == "agency-tools")
+  | {advisory_id, component_type, slug, reason: "Say why here.",
+     expires: (now + 90 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' "$HOME/acme.json" > "$HOME/accepted.json"
+```
+
+Keep the file outside every site, for example in `~/fleetrune/`. FleetRune refuses
+a file inside the directory it scans: whoever can write to a site could then
+accept its findings.
+
+## Scan with it
+
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high
+[...]
+VULNERABILITIES
+  3 possible known vulnerabilities in 2 components: 2 medium, 1 low; 3 accepted (1 critical, 2
+  high).
+[...]
+ACCEPTED VULNERABILITIES (3)
+  Reviewed and accepted in the file given with --accepted. These findings are not counted above and
+  never trigger --fail-on, but the affected code is still installed.
+
+  critical*     acme-premium (plugin) 3.1.0 · fixed in 3.2.0
+                Unauthenticated Remote Code Execution
+                https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod
+                accepted until 2027-03-31: Our licensed copy has the vendor's patch under the old
+                version number.
+[...]
+fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counted
+```
+
+The two entries cover three findings, because `agency-tools` has two entry files
+here and each has the finding.
+
+The exit code is 1 here, not 5: the scan is partial because of a plugin without a
+version. Accepting changes nothing about that. A component that
+[could not be checked](../reference/matching.md#severity-confidence-and-undetermined)
+has no finding to accept.
+
+One file can serve all your sites. `scan-all` checks that it is outside every one
+of them:
+
+<!-- docs-check: skip (real site list and dataset) -->
+```sh
+fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file="$HOME/fleetrune/sites.txt" \
+  --advisories="$HOME/fleetrune/advisories.json" --accepted="$HOME/fleetrune/accepted.json" --fail-on=medium
+```
+
+With Wordfence data, `--fail-on=medium` is of use only with an accepted file:
+CVE-2017-14990 (medium) is in every WordPress version and
+[has no fix](../reference/matching.md#findings-without-a-fix). Accept it once,
+without labels.
+
+## When an entry expires or is no longer needed
+
+- **Expired.** The finding counts again, `--fail-on` fails again, and the report
+  says when the acceptance expired. Look at the finding again: a fix may exist by
+  now. To go on accepting it, change the reason and the date.
+- **Matched nothing.** After a plugin was updated or removed, its entry has
+  nothing left to do. A warning on stderr names it, so you can delete it.
+  `scan-all` warns only when no site of the run needed the entry.
+
+  ```text
+  fleetrune: warning: accepted file: matched nothing: entry 2 (plugin old-slider, 1234)
+  ```
+
+- **Update the component later.** An entry does not name a version. It counts for
+  every version the advisory applies to, so an update that does not fix the problem
+  does not need a new entry.
+
+An error in the file stops the scan with exit code 2. FleetRune never scans
+without the file, because you would not notice that it was missing.
+
+## Over the whole fleet
+
+`fleet summary` and `fleet findings` show accepted findings apart from the open
+ones. `fleet diff` says which findings were accepted between two scans, and which
+acceptances expired or were withdrawn.
+
+`summary`, `find` and `findings` judge an acceptance by today's date, not by the
+date of the scan. So an old inventory can show more open findings than the report
+that was made with it.
+
+## What clients see
+
+Markdown reports and fleet views print the reason as you wrote it. Write it for
+that reader: no names, no internal hosts, and no description of how the problem
+could be used. The file itself names problems you have not fixed, so keep it as
+private as the reports.
+
+## Who may change the file
+
+Whoever can change the file can stop a finding from failing a pipeline. They
+cannot hide it: it stays in every report. Keep the file in version control and
+review changes to it. In CI, [keep it where a pull request cannot change
+it](ci.md#accept-a-finding-you-have-reviewed).
+
+## Next
+
+- [File reference](../reference/accepted-file.md): every field and rule.
+- [Run it in CI](ci.md#accept-a-finding-you-have-reviewed).
+- [How to read a report](../start/read-a-report.md#accepted-vulnerabilities), for
+  the people who receive it.

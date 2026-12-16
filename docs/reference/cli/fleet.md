@@ -40,6 +40,11 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+Findings accepted at scan time (scan --accepted) are counted and listed apart
+from the open ones and never count for --fail-on. An acceptance that has
+expired since the scan no longer counts here. diff reports findings that were
+accepted, and acceptances that expired or were withdrawn, between the scans.
+
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
 findings and diff (once per text, on the first row it covers), and on stderr. fleet diff warns on
@@ -138,9 +143,19 @@ counted as vulnerabilities: the summary and findings totals leave them out
 and say how many there are, `TOP VULNERABLE COMPONENTS` skips them, and
 `--fail-on` ignores them. The CSV summary has an `informational` column.
 
+Accepted findings ([`--accepted`](../../guides/accept-findings.md)) have a list of
+their own after the open ones, with reason and expiry date. `summary` counts them in
+an ACCEPTED column, `find` next to the open count. The three views compare the
+expiry date with today, so an acceptance that has run out since the scan no longer
+counts. Without accepted findings, text and Markdown look as before.
+
 ## diff
 
 Shows updated, added and removed components, and resolved and new findings.
+
+With accepted findings it also shows which findings were accepted between the two
+scans, whose acceptance expired, and which are still found but no longer accepted.
+It compares the scans as they were, whatever today's date is.
 
 `diff` notes when the two inventories used different advisory data (then
 some finding changes come from the data, not the site). It warns on stderr

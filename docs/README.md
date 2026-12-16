@@ -28,6 +28,7 @@ This is the index for readers on GitHub. Start with
 | --- | --- |
 | [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the dataset, keep it current |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
+| [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
 | [Client report](guides/client-report.md) | A monthly maintenance report |
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run |
 | [Scan a snapshot](guides/scan-a-snapshot.md) | Scan a copy without secrets instead of the live site |
@@ -49,6 +50,7 @@ This is the index for readers on GitHub. Start with
 | [Performance](reference/performance.md) | Measured time and memory |
 | [Inventory schema](reference/inventory-schema.md) | The JSON format |
 | [Advisory dataset](reference/advisory-dataset.md) | The dataset format and how the feed is converted |
+| [Accepted file](reference/accepted-file.md) | The format of the file for `--accepted` |
 | [Matching](reference/matching.md) | How versions are compared, and where the answer can be wrong |
 
 ## Security

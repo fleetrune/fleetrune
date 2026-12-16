@@ -55,26 +55,32 @@ version`).
 
 Absolute paths are shown by base name only.
 
+`validate` checks inventories, not an accepted file. To check that one, scan with
+it: every mistake is found before the scan starts.
+
 ## fleetrune schema
 
 <!-- BEGIN GENERATED: help schema -->
 
 ```text
-Usage: fleetrune schema inventory|advisories
+Usage: fleetrune schema inventory|advisories|accepted
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
   inventory    the output of fleetrune scan --format=json
   advisories   the dataset written by fleetrune-advisories
+  accepted     the file of accepted findings you write for --accepted
 ```
 
 <!-- END GENERATED -->
 
 The output is identical to the files in `schemas/`. The fields are described in
-[inventory schema](../inventory-schema.md) and [advisory dataset](../advisory-dataset.md).
+[inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md)
+and [accepted vulnerabilities file](../accepted-file.md).
 
 ```sh
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 fleetrune schema advisories
+fleetrune schema accepted
 ```
 
 ## fleetrune version

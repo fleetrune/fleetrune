@@ -131,10 +131,17 @@ plugin, a fix backported without a version change, or an inactive plugin
 pointing away from WordPress.org have confidence `low`. FleetRune reports
 "possible known vulnerabilities", not proven ones.
 
-If such a finding blocks your pipeline, use a list of accepted advisories with a
-reason and an end date: [accept a finding](guides/ci.md#accept-a-finding-you-have-reviewed).
-FleetRune itself has no ignore list yet; one is
-[planned](contributing/roadmap.md#planned).
+If such a finding blocks your pipeline, accept it with a reason and an end date:
+[accept findings you cannot fix](guides/accept-findings.md).
+
+### Can I hide a finding I have already reviewed?
+
+No, but you can accept it. Name it in a file for `--accepted`, with a reason and
+an end date of at most 12 months ahead. It then has its own section in the
+report, is not counted as open and does not trigger `--fail-on`. After the end date
+it counts again. There is no way to leave a finding out of a report, and no rule
+such as "accept all medium ones": somebody who reads the report should see every
+decision that was made ([how](guides/accept-findings.md)).
 
 ### Are drop-ins such as `object-cache.php` scanned?
 

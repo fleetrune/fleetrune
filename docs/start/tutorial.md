@@ -231,7 +231,8 @@ most three findings per component; a line says how many more there are, and
 `--all-findings` prints them all. With the real dataset expect at least one
 finding on every site, also an updated one: CVE-2017-14990 covers all WordPress
 versions and has no fix
-([why](../reference/matching.md#findings-without-a-fix)).
+([why](../reference/matching.md#findings-without-a-fix)). You can
+[accept it](../guides/accept-findings.md) with a reason and an end date.
 
 Save it. `--label` is the name fleet views show; it is stored in the
 inventory as given and never derived from the site:

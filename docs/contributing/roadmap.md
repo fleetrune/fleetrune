@@ -43,13 +43,21 @@ The problems found in an internal adversarial test pass have been fixed or
 explicitly accepted (see [Threat model](../security/threat-model.md)). An external audit
 is wanted but not scheduled.
 
+## In the next release
+
+Merged, not released yet:
+
+- `--accepted=FILE` for `scan` and `scan-all`: findings you have reviewed and
+  accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
+  stay in every report ([guide](../guides/accept-findings.md)). Inventories made
+  with it have schema version 1.1.
+
 ## Planned
 
 Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| Accepted vulnerabilities file | A file you pass explicitly that lists vulnerabilities you have reviewed and accepted, each with a reason and an expiry date. Accepted findings stop triggering `--fail-on` but stay visible in every report, in their own section | Aimed at 0.2. Never read from a scanned site; expired entries count again. Until then, use `--fail-on=high` (see [findings without a fix](../reference/matching.md#findings-without-a-fix)) and, in CI, a [list of accepted findings](../guides/ci.md#accept-a-finding-you-have-reviewed) |
 | Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
 | Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |

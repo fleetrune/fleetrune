@@ -180,6 +180,7 @@ maintenance reports).
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
 | `composer.lock` at the scan root, only with `--include-composer` | whole file, refused above 16 MiB |
 | the `--advisories` dataset file, which must be outside the site | refused above 256 MiB or 500,000 records |
+| the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
 | directory listings of the directories above | 10,000 entries per scan |
 
 | Never reads |
@@ -187,7 +188,7 @@ maintenance reports).
 | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
-| anything outside the scan directory (except the dataset) |
+| anything outside the scan directory (except the dataset and the accepted file) |
 | anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices |
 
 From plugin and theme headers only `Version`, `Requires PHP`,
@@ -270,9 +271,12 @@ searches for installations: only the directories you name are scanned.
 
 ## Exit codes, platforms and limits
 
-- **Exit codes:** 0 complete, 1 partial, 2 invalid usage or dataset, 3 no
-  WordPress layout found, 4 cannot scan, 5 `--fail-on` hit. Findings alone do
-  not change the code. [All commands](docs/reference/exit-codes.md).
+- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset or
+  accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+  Findings alone do not change the code. [All commands](docs/reference/exit-codes.md).
+- **Findings without a fix** can be
+  [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
+  in every report but do not trigger `--fail-on`.
 - **Platforms:** Linux and macOS, amd64 and arm64. On Windows `scan` refuses to
   run; use WSL or a container.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
@@ -311,7 +315,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, client reports, many sites, snapshots, servers, schedules, CI, export |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export |
 | [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
@@ -319,7 +323,7 @@ The full index is [docs/README.md](docs/README.md).
 | Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
-<scan|scan-all|fleet|validate|schema|advisories|exit-codes|security|snapshots|ci>`,
+<scan|scan-all|fleet|validate|schema|advisories|accepted|exit-codes|security|snapshots|ci>`,
 `fleetrune scan --explain`, `--list-checks` and `--list-data-fields`.
 
 ## Licence

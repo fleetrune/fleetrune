@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document (schema 1.0, indented), nothing else | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document (schema 1.0, or 1.1 with `--accepted`, indented), nothing else | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
@@ -33,6 +33,11 @@ What a scan prints and where, and what it means when a scan is not complete.
   terminal, so CI logs show them. A partial check's warning says how many
   entries were refused and why. The text report says it in the report itself,
   and no such warning is printed.
+- With `--accepted`, an entry of the file that matched nothing is a warning on
+  stderr in every format, also `text`
+  ([why](../guides/accept-findings.md#when-an-entry-expires-or-is-no-longer-needed)).
+  With `--fail-on`, a line on stderr says how many findings were accepted and not
+  counted, also when the scan passes.
 - When stderr is a terminal, a "scanning DIR (read-only, offline)..." line is
   printed first, and for `json`/`markdown` a one-line summary at the end.
 - Colour is used only for `text`, only when stdout is a terminal, and never
@@ -51,7 +56,7 @@ What a scan prints and where, and what it means when a scan is not complete.
   out optional columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
   small.
 - Text and Markdown strip control and bidirectional-override characters from
-  every string that came from the site or the dataset. JSON escapes them.
+  every string that came from the site, the dataset or the accepted file. JSON escapes them.
 - The scan JSON must stay below 8 MiB; a larger inventory is not printed
   (exit 4).
 

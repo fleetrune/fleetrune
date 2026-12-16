@@ -7,6 +7,45 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+Findings you cannot fix can be accepted, with a reason and an end date. Without
+the new flag, scans find and write the same as in 0.1.2.
+
+### Added
+
+- `--accepted=FILE` for `scan` and `scan-all`: a file of findings you have reviewed
+  and accepted, each with a reason and an expiry date at most 12 months ahead,
+  optionally for named sites only. Accepted findings stay in every report, in a
+  section of their own, and do not count for `--fail-on`. From the day after the
+  expiry date (UTC) they count again and the report says so
+  ([guide](docs/guides/accept-findings.md)).
+- A warning names entries of that file that matched nothing. A file that is
+  invalid, unreadable, too large or inside a scanned directory stops the scan with
+  exit code 2.
+- `fleet summary`, `find` and `findings` show accepted findings apart from the open
+  ones, and no longer count an acceptance that has run out since the scan.
+  `fleet diff` shows findings that were accepted, and acceptances that expired or
+  were withdrawn.
+- `fleetrune help accepted` and `fleetrune schema accepted`, and the examples
+  `examples/accepted.json` and, in both CI templates, the optional variable
+  `FLEETRUNE_ACCEPTED`.
+
+### Changed
+
+- **Inventory schema 1.1**, written only by scans with `--accepted`. Each finding
+  gains `accepted` and `expired_acceptance`. Other scans still write 1.0. This
+  version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines that run
+  `fleet` and `validate` before you use the flag.
+- JSON of the fleet views gains fields: `accepted_findings` and
+  `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
+  `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
+  and the two fields above in every finding.
+- CSV of the fleet views gains columns: at the end in `summary` and `find`, and
+  before `attribution`, which stays last, in `findings` and `diff`. Read columns by
+  name, not by position.
+- `scan --dry-run` also says whether an accepted file would be read.
+- The fixed copy `inventory-v1.0.json` on the documentation site is joined by
+  `inventory-v1.1.json`.
+
 ## [0.1.2] - 2026-12-16
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,

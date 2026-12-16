@@ -59,7 +59,7 @@ version may be refused by the older one (below).
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`, now `1.0`. A build reads exactly the version it writes; another version is refused with "unsupported schema version", never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`. FleetRune 0.2 reads both, 0.1 only `1.0`; another version is refused with "unsupported schema version", never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`advisories.json`) | Format `fleetrune-advisories` 1.x. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
