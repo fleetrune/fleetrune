@@ -31,6 +31,7 @@ This is the index for readers on GitHub. Start with
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
 | [Client report](guides/client-report.md) | A monthly maintenance report |
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run |
+| [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
 | [Scan a snapshot](guides/scan-a-snapshot.md) | Scan a copy without secrets instead of the live site |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Schedule](guides/schedule.md) | Nightly scans with cron or systemd |

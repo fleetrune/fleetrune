@@ -34,6 +34,9 @@
 # and the scan will find little. Copy the link's target directory instead,
 # or point --content-dir at it.
 #
+# Other WordPress sites in folders directly under SOURCE are not copied. The
+# script looks for them with a second rsync, which only lists, and names them.
+#
 # Environment:
 #   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
 #                 (read by rsync itself)
@@ -181,4 +184,15 @@ if [ -n "$top_links" ]; then
     printf '%s\n' "$top_links" | sed 's|^\./|    |'
     echo "  Copy the target directory instead (or use --content-dir), then rescan."
   } >&2
+fi
+
+# Sites in folders next to wp-content. The names are what follows the four
+# columns of the list. Not being able to look is no reason to fail.
+others=$(rsync --list-only -r --include='/*/' --include='/*/wp-includes/' \
+  --include='/*/wp-includes/version.php' --exclude='*' "$src" 2> /dev/null |
+  sed -nE 's/^[-l]([^ ]+ +){4}([^/]+)\/wp-includes\/version\.php( -> .*)?$/\2/p' |
+  grep -vxF -- "${core_dir%/}" || true)
+if [ -n "$others" ]; then
+  echo "snapshot-rsync.sh: note: these folders hold WordPress sites of their own, which are not in this copy:" >&2
+  printf '%s\n' "$others" | sed 's/^/    /' >&2
 fi

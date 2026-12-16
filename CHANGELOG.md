@@ -34,6 +34,13 @@ contain it. `scan-all` names some sites differently: see Changed.
 - `fleetrune help accepted` and `fleetrune schema accepted`, and the examples
   `examples/accepted.json` and, in both CI templates, the optional variable
   `FLEETRUNE_ACCEPTED`.
+- A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
+  freelancers and small agencies without a server of their own.
+- `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
+  without `rsync`. `examples/check-sites.sh` copies and scans every site on a
+  list with one command, and uses `accepted.json` beside the list if it is there.
+- Both copying scripts name WordPress sites they find in folders of the one they
+  copy, such as `public_html/blog`. Those need a copy of their own.
 
 ### Changed
 

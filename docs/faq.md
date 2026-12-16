@@ -213,13 +213,13 @@ the extracted copy afterwards.
 
 ### Does it work on shared hosting?
 
-If you can run a binary there (SSH access, Linux), yes: copy the static
-binary, run it as your account against the site directory, and write the
-output outside the web root. Check your host's terms. If you cannot run
-binaries, copy a snapshot with
-[examples/snapshot-rsync.sh](../examples/snapshot-rsync.sh) (needs rsync
-over SSH) or download the files by SFTP and scan them locally. If the site
-is in your home directory root, see
+Yes. Copy the few files the scan needs to your own computer, over SSH or SFTP or
+from a backup, and scan them there: [Sites on shared hosting](guides/shared-hosting.md).
+
+If the host lets you run programs (SSH access, Linux), you can also
+[run FleetRune there](guides/run-on-a-server.md) as your own account, with the
+output outside the web root. Check the host's terms first. If the site is in
+your home directory root, see
 [Troubleshooting](troubleshooting.md#scanning-a-site-that-is-your-home-directory).
 
 ### What about multisite?
