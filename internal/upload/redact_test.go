@@ -144,6 +144,20 @@ func TestRedactRefuses(t *testing.T) {
 	}
 }
 
+// If the editing had a bug, the check after it must refuse the result: one
+// that still holds the value, one that lost a finding, one that is not valid.
+func TestRedactChecksItsOwnResult(t *testing.T) {
+	defer func() { applyEdits = apply }()
+	in := sample(t, nil)
+	fewer := sample(t, func(inv *model.Inventory) { inv.Label, inv.Findings = nil, []model.Finding{} })
+	for name, wrong := range map[string][]byte{"unchanged": in, "a finding lost": fewer, "cut": in[:len(in)/2], "empty": nil} {
+		applyEdits = func([]byte, []edit) []byte { return wrong }
+		if out, inv, err := Redact(in, Removal{Label: true}); !errors.Is(err, errRedact) || out != nil || inv != nil {
+			t.Errorf("%s: accepted (err %v)", name, err)
+		}
+	}
+}
+
 func FuzzRedact(f *testing.F) {
 	f.Add([]byte(`{"label":"x"}`), true, true)
 	f.Fuzz(func(t *testing.T, in []byte, label, composer bool) {

@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -405,7 +407,102 @@ func TestBadSitesFileSendsNothing(t *testing.T) {
 	}
 }
 
+// The label is compared as it is: "acme" is not "Acme". Also for a single
+// report that a sites file maps.
+func TestLabelsAreComparedExactly(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	for _, label := range []string{"acme", "Acme Ltd", "Acm", "Blog"} {
+		write(t, sites, "acme.json\t"+idA+"\t"+label+"\n")
+		for _, what := range []string{dir, filepath.Join(dir, "acme.json")} {
+			want(t, exec(t, what, "--url="+s.URL, "--sites="+sites, "--send"), 1, "acme.json: not sent: has another label")
+		}
+	}
+	if s.requests() != 0 {
+		t.Error("sent a report with another label")
+	}
+	write(t, sites, "acme.json\t"+idA+"\tAcme\n")
+	want(t, exec(t, filepath.Join(dir, "acme.json"), "--url="+s.URL, "--sites="+sites, "--send"), 0, "1 stored")
+}
+
+// A link can lead to another report than the one whose name it has.
+func TestLinkedReportsAreNotRead(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	elsewhere := filepath.Join(t.TempDir(), "acme.json")
+	if err := os.Rename(filepath.Join(dir, "acme.json"), elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(dir, "acme.json")); err != nil {
+		t.Fatal(err)
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "acme.json: not sent: not a regular file", "2 stored", "1 not sent")
+	want(t, exec(t, filepath.Join(dir, "acme.json"), "--url="+s.URL, "--site="+idA, "--send"), 1, "acme.json: not sent: ")
+	if len(s.got[idA]) != 0 {
+		t.Error("followed a link")
+	}
+}
+
+// What is sent is what was checked, even if a scan writes into the directory
+// at the same time.
+func TestReportChangedDuringTheRun(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(site string, _ int, _ http.ResponseWriter, _ *http.Request) bool {
+		if site == idA {
+			inventory(t, filepath.Join(dir, "blog.json"), "Other client", 0)
+		}
+		return false
+	}
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 1, "blog.json: not sent: the file changed", "2 stored", "1 not sent")
+	if len(s.got[idB]) != 0 {
+		t.Error("sent something else than was checked")
+	}
+}
+
+func TestFileNamesArePrintedSafely(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	inventory(t, filepath.Join(dir, "x\x1b[2J\x07\u202ey\nz.json"), "X", 0)
+	for _, args := range [][]string{{"--sites=" + sites}, {"--sites=" + sites, "--send"}, {"--sites-template"}} {
+		o := exec(t, append([]string{dir, "--url=" + s.URL}, args...)...)
+		want(t, o, 1, "x")
+		if strings.ContainsAny(o.stdout+o.stderr, "\x1b\x07\u202e") || strings.Contains(o.stdout+o.stderr, "y\nz") {
+			t.Errorf("%v: raw file name: %q", args, o.stdout+o.stderr)
+		}
+	}
+}
+
 // ------------------------------------------------- what is sent, unattended
+
+// The preview says how many findings there are, and what is left out.
+func TestPreviewOfFindingsAndRemovals(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	inventory(t, f, "Acme", 4)
+	b, _ := os.ReadFile(f)
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.Advisories = &model.AdvisoryMeta{Source: "wordfence", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
+	inv.Checks[4] = model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
+	for i := range 3 {
+		inv.Findings = append(inv.Findings, model.Finding{ComponentType: "plugin", Slug: "akismet", EntryID: model.Str("akismet/akismet.php"), InstalledVersion: "5.3",
+			AdvisoryID: fmt.Sprint("made-up-", i), Title: "Made-up problem", Severity: "high", Source: "wordfence", Confidence: "slug_and_version"})
+	}
+	b, err = report.MarshalJSON(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, f, string(b))
+	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
+	want(t, exec(t, append(args, "--include-composer")...), 0, "label: Acme\n", "  4 Composer packages\n", "  3 findings from the advisory source wordfence\n")
+	o := exec(t, append(args, "--remove-composer", "--remove-label")...)
+	want(t, o, 0, "label: removed\n", "Composer packages: removed", "  3 findings from the advisory source wordfence\n")
+	if strings.Contains(o.stdout, "label: Acme") || strings.Contains(o.stdout, "4 Composer") {
+		t.Errorf("shows what is left out as sent: %s", o)
+	}
+}
 
 // Composer packages that turn up in a report after the decision to send are
 // not sent until somebody has decided about them.
@@ -603,6 +700,73 @@ func TestServerErrors(t *testing.T) {
 	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "could not be reached", "4 not sent")
 }
 
+// Three reports in a row end the run, not three in all.
+func TestServiceFailuresAreCountedInARow(t *testing.T) {
+	s := newService(t)
+	dir := reportsWith(t, "A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
+	sites := filepath.Join(t.TempDir(), "sites.txt")
+	var list strings.Builder
+	ids := map[string]string{}
+	for i, l := range strings.Split("A B C D E F G H I J", " ") {
+		ids[l] = fmt.Sprintf("01jfz3k8r2x9q4m7v6c5b1n0%02d", i)
+		fmt.Fprintf(&list, "%s.json\t%s\t%s\n", l, ids[l], l)
+	}
+	write(t, sites, list.String())
+	s.answer = func(site string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		switch site {
+		case ids["C"]:
+			return false // stored
+		case ids["F"]:
+			says(w, 404, "Not found.") // an answer too
+			return true
+		}
+		w.WriteHeader(500)
+		return true
+	}
+	// A B . D E . G H I: only the last three are three in a row. J stays here.
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 4, "1 stored", "7 not confirmed", "2 not sent", "Stopped early")
+	if len(s.got[ids["J"]]) != 0 {
+		t.Error("did not give up after three in a row")
+	}
+	if len(s.got[ids["I"]]) == 0 {
+		t.Error("gave up although the service had answered in between")
+	}
+}
+
+func TestTokenErrorIsTheExitCode(t *testing.T) {
+	s := newService(t)
+	dir, sites := fleet(t)
+	s.answer = func(site string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		switch site {
+		case idA:
+			w.WriteHeader(500)
+		case idB:
+			says(w, 401, "Unauthenticated.")
+		}
+		return site == idA || site == idB
+	}
+	// It needs a person; the server error passes on its own.
+	want(t, exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send"), 3, "1 not confirmed", "2 not sent")
+}
+
+func TestBadCertificateStopsTheRun(t *testing.T) {
+	var connections, requests atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.StartTLS()
+	defer srv.Close()
+	dir, sites := fleet(t)
+	want(t, exec(t, dir, "--url="+srv.URL, "--sites="+sites, "--send"), 4, "certificate", "Stopped early", "0 stored, 0 already there, 3 not sent.")
+	if connections.Load() != 1 || requests.Load() != 0 {
+		t.Errorf("%d connections, %d requests", connections.Load(), requests.Load())
+	}
+}
+
 // A run that is cut short can simply be repeated: what arrived is
 // recognised, the rest is sent.
 func TestInterruptedRunCanBeRepeated(t *testing.T) {
@@ -633,14 +797,32 @@ func (b *brokenPipe) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Without a place for the result, nothing more is sent, and the exit code
+// says so wherever the writing fails.
 func TestStdoutFailureStopsSending(t *testing.T) {
-	s := newService(t)
 	dir, sites := fleet(t)
-	var se bytes.Buffer
-	code := run([]string{dir, "--url=" + s.URL, "--sites=" + sites, "--send"}, env{stdout: &brokenPipe{0}, stderr: &se,
-		getenv: func(string) string { return testToken }, ctx: context.Background()})
-	if code != exitService || s.requests() != 0 || !strings.Contains(se.String(), "could not write") {
-		t.Errorf("exit %d, %d requests, %q", code, s.requests(), se.String())
+	one := filepath.Join(dir, "acme.json")
+	for name, c := range map[string]struct {
+		args     []string
+		writes   int // that succeed
+		requests int
+	}{
+		"before sending":    {[]string{dir, "--sites=" + sites, "--send"}, 0, 0},
+		"the first result":  {[]string{dir, "--sites=" + sites, "--send"}, 1, 1},
+		"the second result": {[]string{dir, "--sites=" + sites, "--send"}, 2, 2},
+		"the summary":       {[]string{dir, "--sites=" + sites, "--send"}, 4, 3},
+		"preview":           {[]string{dir, "--sites=" + sites}, 0, 0},
+		"template":          {[]string{dir, "--sites-template"}, 0, 0},
+		"body":              {[]string{one, "--print-body"}, 0, 0},
+		"help":              {[]string{"--help"}, 0, 0},
+	} {
+		s := newService(t)
+		var se bytes.Buffer
+		code := run(append(c.args, "--url="+s.URL), env{stdout: &brokenPipe{c.writes}, stderr: &se,
+			getenv: func(string) string { return testToken }, ctx: context.Background()})
+		if code != exitService || s.requests() != c.requests || !strings.Contains(se.String(), "could not write") {
+			t.Errorf("%s: exit %d, %d requests, %q", name, code, s.requests(), se.String())
+		}
 	}
 }
 

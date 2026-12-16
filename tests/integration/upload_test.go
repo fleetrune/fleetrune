@@ -1,15 +1,138 @@
 package integration
 
 import (
+	"bufio"
+	"bytes"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
+
+// madeUpToken has the right shape only.
+var madeUpToken = "frc_" + "MADEUP00" + "_" + strings.Repeat("NotARealTokenAtAll00", 2)
+
+// privateDir is a temporary directory that scan-all accepts under any umask.
+func privateDir(t *testing.T) string {
+	dir := t.TempDir()
+	for _, d := range []string{dir, filepath.Dir(dir)} {
+		if err := os.Chmod(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// uploadSetup makes a directory with two reports, a sites file and a token
+// file, and returns the arguments for sending them.
+func uploadSetup(t *testing.T, url string) (work string, args []string) {
+	t.Helper()
+	needScan(t)
+	work = privateDir(t)
+	if r := fleetrune(t, "scan-all", "--out="+filepath.Join(work, "reports"), site("standard"), site("bedrock")); r.code > 1 {
+		t.Fatalf("scan-all: exit %d: %s", r.code, r.stderr)
+	}
+	writeFile(t, filepath.Join(work, "sites.txt"), "bedrock.json\t01jfz3k8r2x9q4m7v6c5b1n0ta\tbedrock\nstandard.json\t01jfz3k8r2x9q4m7v6c5b1n0tb\tstandard\n")
+	if err := os.WriteFile(filepath.Join(work, "token"), []byte(madeUpToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return work, []string{"reports", "--url=" + url, "--sites=sites.txt", "--token-file=token", "--send"}
+}
+
+// A server can send more than its answer, and Go's HTTP code would log it.
+func TestUploadPrintsNothingAServerAdds(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				r, err := http.ReadRequest(bufio.NewReader(c))
+				if err != nil {
+					return
+				}
+				io.Copy(io.Discard, r.Body)
+				const body = `{"id":"01jfz3k8r2x9q4m7v6c5b1n0tz"}`
+				// In one piece, so that the rest is there when the answer is read.
+				fmt.Fprintf(c, "HTTP/1.1 201 Created\r\nContent-Length: %d\r\n\r\n%sHTTP/1.1 200 %s hostile\r\n\r\n", len(body), body, r.Header.Get("Authorization"))
+				time.Sleep(200 * time.Millisecond)
+			}()
+		}
+	}()
+	work, args := uploadSetup(t, "http://"+ln.Addr().String())
+	r := runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: work}, args...)
+	if r.code != 0 || r.stderr != "" || strings.Contains(r.stdout, "hostile") || strings.Contains(r.stdout, madeUpToken) {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// The proxy of the environment is used, and a proxy that wants a login has
+// not passed anything on. The name in the address is never looked up here.
+func TestUploadUsesTheProxy(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, r.Method+" "+r.Host+" "+r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	work, args := uploadSetup(t, "https://cloud.example.com")
+	r := runBin(t, uploadBin, runOpts{env: append(cleanEnv(), "HTTPS_PROXY="+proxy.URL), dir: work}, args...)
+	if r.code != 4 || !strings.Contains(r.stderr, "proxy asks for a login") || !strings.Contains(r.stdout, "2 not sent.") {
+		t.Errorf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 || asked[0] != "CONNECT cloud.example.com:443 " {
+		t.Errorf("the proxy was asked %q", asked)
+	}
+}
+
+// systemd and CI stop a job with SIGTERM: the run still ends with a summary.
+func TestUploadSIGTERM(t *testing.T) {
+	started := make(chan bool, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		started <- true
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	work, args := uploadSetup(t, srv.URL)
+	cmd := exec.Command(uploadBin, args...)
+	var so, se bytes.Buffer
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = work, cleanEnv(), &so, &se
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer time.AfterFunc(time.Minute, func() { cmd.Process.Kill() }).Stop()
+	<-started
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	if code := cmd.ProcessState.ExitCode(); code != 4 || !strings.Contains(so.String(), "Stopped early: interrupted") ||
+		!strings.Contains(so.String(), "0 stored, 0 already there, 1 not sent, 1 not confirmed.") {
+		t.Errorf("exit %d\n%s%s", code, so.String(), se.String())
+	}
+}
 
 // The way of an agency, with the built programs and a fake service: scan-all,
 // sites file, preview, send, send again. The program writes no files and the
@@ -38,12 +161,12 @@ func TestScanThenUpload(t *testing.T) {
 		return len(got)
 	}
 
-	work := t.TempDir()
+	work := privateDir(t)
 	reports := filepath.Join(work, "reports")
 	if r := fleetrune(t, "scan-all", "--out="+reports, "--advisories="+sampleDS, "--max-advisory-age=3650d", site("standard"), site("bedrock")); r.code > 1 {
 		t.Fatalf("scan-all: exit %d: %s", r.code, r.stderr)
 	}
-	token := "frc_" + "MADEUP00" + "_" + strings.Repeat("NotARealTokenAtAll00", 2) // the shape only
+	token := madeUpToken
 	tokenFile := filepath.Join(work, "token")
 	if err := os.WriteFile(tokenFile, []byte(token+"\n"), 0o600); err != nil {
 		t.Fatal(err)

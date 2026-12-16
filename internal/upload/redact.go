@@ -74,7 +74,7 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 			edits = append(edits, edit{check["status"], `"` + model.CheckSkipped + `"`}, edit{check["reason"], `"` + model.ReasonNotEnabled + `"`})
 		}
 	}
-	out := apply(data, edits)
+	out := applyEdits(data, edits)
 	// Trust the result, not the steps: it must be a valid report that
 	// differs from the original in exactly the removed values.
 	got, err := report.Decode(bytes.NewReader(out))
@@ -91,6 +91,9 @@ type edit struct {
 	at   span
 	with string
 }
+
+// applyEdits is replaced by a test of the check after it.
+var applyEdits = apply
 
 // apply replaces the spans, which do not overlap, in any order.
 func apply(data []byte, edits []edit) []byte {
