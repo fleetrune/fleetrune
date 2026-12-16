@@ -1,5 +1,5 @@
 // Command docsgen fills the generated blocks in docs/ with the real help
-// output of both programs and with field tables made from schemas/*.json.
+// output of the programs and with field tables made from schemas/*.json.
 //
 // A block is a pair of comment lines in a Markdown file:
 //
@@ -10,11 +10,12 @@
 //
 //	help [COMMAND|TOPIC]                                 fleetrune help ...
 //	advisories-help                                      fleetrune-advisories --help
+//	upload-help                                          fleetrune-upload --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
 //	schema-fields inventory|advisories                   tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
-// help of fleetrune-advisories, or one of the schemas has no block in docs/.
+// help of the other two programs, or one of the schemas has no block in docs/.
 //
 // It is a development tool: neither released binary imports it.
 //
@@ -88,13 +89,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return process(g, *docs, *check, stdout, stderr)
 }
 
-// buildBinaries builds both programs into dir with the fixed version.
+// buildBinaries builds the programs into dir with the fixed version.
 func buildBinaries(root, dir string) error {
 	goTool := os.Getenv("GO")
 	if goTool == "" {
 		goTool = "go"
 	}
-	for _, name := range []string{"fleetrune", "fleetrune-advisories"} {
+	for _, name := range []string{"fleetrune", "fleetrune-advisories", "fleetrune-upload"} {
 		cmd := exec.Command(goTool, "build", "-trimpath", "-buildvcs=false",
 			"-ldflags", "-X "+modulePath+"/internal/buildinfo.Version="+docsVersion,
 			"-o", filepath.Join(dir, name), "./cmd/"+name)

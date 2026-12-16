@@ -1,7 +1,7 @@
 // Command fleetrune-advisories downloads a vulnerability feed and writes the
 // normalized advisory dataset that `fleetrune scan --advisories` reads.
 //
-// It is the only FleetRune executable with network access. It takes no
+// It has network access; the scanner has none. It takes no
 // website path, reads no scan target and sends the feed provider nothing but
 // the API key and the request (S-11 and S-13 in docs/security/threat-model.md).
 package main
@@ -45,7 +45,7 @@ const keyEnv = "WORDFENCE_API_KEY"
 const usage = `fleetrune-advisories downloads a vulnerability feed and writes a FleetRune
 advisory dataset for offline matching with "fleetrune scan --advisories".
 
-It is the only FleetRune program that uses the network. It never reads
+It uses the network; the scanner, fleetrune, cannot. It never reads
 website files and sends the feed provider only the API key and the request.
 
 Usage:

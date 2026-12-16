@@ -22,6 +22,8 @@ func (g *generator) generate(name string) (string, error) {
 	switch {
 	case name == "advisories-help":
 		return g.command("fleetrune-advisories", "--help")
+	case name == "upload-help":
+		return g.command("fleetrune-upload", "--help")
 	case name == "scan --explain", name == "scan --list-checks", name == "scan --list-data-fields":
 		return g.command("fleetrune", "scan", arg)
 	case name == "schema-fields inventory", name == "schema-fields advisories":
@@ -42,7 +44,7 @@ func (g *generator) generate(name string) (string, error) {
 		}
 		return out, nil
 	}
-	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, scan --explain, scan --list-checks, scan --list-data-fields, schema-fields inventory, schema-fields advisories)", name)
+	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, upload-help, scan --explain, scan --list-checks, scan --list-data-fields, schema-fields inventory, schema-fields advisories)", name)
 }
 
 // command returns the output of a program as a fenced text block.
@@ -101,7 +103,7 @@ func (g *generator) required() ([]string, error) {
 			names = append(names, "help "+w)
 		}
 	}
-	names = append(names, "advisories-help")
+	names = append(names, "advisories-help", "upload-help")
 	for _, s := range schemaNames {
 		names = append(names, "schema-fields "+s)
 	}

@@ -15,14 +15,13 @@
 #   - sh, bash and shell blocks: every statement (lines are joined until
 #     `bash -n` accepts them).
 # Commands run with HOME and TMPDIR inside the sandbox, stdin from /dev/null,
-# COLUMNS=100, and the freshly built fleetrune and fleetrune-advisories first
-# on PATH. "/tmp/fleetrune-" in a command is rewritten into the sandbox.
+# COLUMNS=100, and the freshly built programs first on PATH. "/tmp/fleetrune-" in a command is rewritten into the sandbox.
 # The umask is 002, as for users with a private group on Debian: directories
 # are then group-writable unless the command says otherwise, and scan-all
 # refuses to write below such a directory.
 #
-# Expected exit status. A statement that starts with fleetrune or
-# fleetrune-advisories may exit 0 or 1 (and 5 when it uses --fail-on, 141
+# Expected exit status. A statement that starts with one of the
+# programs may exit 0 or 1 (and 5 when it uses --fail-on, 141
 # when a pipe reader such as `head` closes early); every other statement must
 # exit 0, and every later stage of a pipeline must exit 0. Stderr containing
 # "unknown flag", "needs a value", "Run 'fleetrune help", "syntax error" or
@@ -70,7 +69,7 @@ need() {
 	exit 2
 }
 need git "to list the Markdown files"
-need "$GO" "to build the two binaries"
+need "$GO" "to build the programs"
 need "$PYTHON" "to read the Markdown files; set PYTHON=... for another interpreter"
 need jq "the documented examples pipe JSON into jq"
 need rsync "the snapshot guide copies local test sites with it"
@@ -125,8 +124,8 @@ GOMODCACHE=$("$GO" env GOMODCACHE) GOCACHE=$("$GO" env GOCACHE)
 GOPATH=$("$GO" env GOPATH) GOENV=$("$GO" env GOENV)
 export GOMODCACHE GOCACHE GOPATH GOENV
 
-echo "docs-check: building fleetrune and fleetrune-advisories"
-for c in fleetrune fleetrune-advisories; do
+echo "docs-check: building the programs"
+for c in fleetrune fleetrune-advisories fleetrune-upload; do
 	CGO_ENABLED=0 "$GO" build -trimpath -o "$BIN/$c" "./cmd/$c" || {
 		echo "docs-check: go build ./cmd/$c failed" >&2
 		exit 2
@@ -145,7 +144,7 @@ tar -c -f "$TMP/repo.tar" --null -T "$TMP/files.lst" || {
 
 # extract.py prints one record per statement: kind<TAB>expected<TAB>line<TAB>command,
 # with newlines in commands encoded as \x1f. kind is "fr" (starts with
-# fleetrune or fleetrune-advisories), "other", "SKIP" (a statement in a
+# one of the programs), "other", "SKIP" (a statement in a
 # skipped block), "DENY" (would need a skip marker) or "BAD" (a marker
 # problem; the command field holds the message).
 cat >"$TMP/extract.py" <<'PY'
@@ -174,7 +173,7 @@ def complete(stmt):
 
 def is_fr(cmd):
     first = cmd.lstrip().split(None, 1)
-    return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories")
+    return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories", "fleetrune-upload")
 
 
 pending = None  # (line, "skip"|"exit", value)
