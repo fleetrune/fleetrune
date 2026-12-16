@@ -7,6 +7,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-16
+
+Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,
+and JSON and CSV output is unchanged. If you copied a CI example, copy it again.
+
 ### Added
 
 - `examples/accepted-gate.jq`: a CI job can pass when every high or critical
@@ -22,11 +27,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - The GitLab CI example says why the job failed, and neither CI example keeps an
   empty inventory file after a scan that could not run.
 - The GitHub Actions example keeps the advisory dataset for the day also when
-  the job fails on findings. It used to fetch it again on every such run. If you
-  copied the example, copy it again.
+  the job fails on findings. It used to fetch it again on every such run.
 - The GitLab CI example runs its jobs only on the default branch, because a
-  protected variable reaches no other branch. If you copied the example, copy it
-  again.
+  protected variable reaches no other branch.
 - `fleet find` refuses a second `--version` (exit code 2) and says to run one
   command per comparison. It used to keep only the last one without a word.
 - The help says that only lines starting with `#` are comments in a sites file,
@@ -40,6 +43,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   the fleet tables. JSON and CSV are unchanged.
 - Three integration tests failed on a slow machine because they measured
   elapsed time.
+- The snapshot guide says how paths work with a key restricted by `rrsync`; its
+  example path would have failed with such a key.
 
 ## [0.1.1] - 2026-12-16
 
@@ -307,6 +312,7 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.2...main
+[0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fleetrune/fleetrune/releases/tag/v0.1.0
