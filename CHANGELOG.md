@@ -8,13 +8,55 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 ## [Unreleased]
 
 Composer packages are checked for known vulnerabilities, findings that attackers are
-known to use are marked, and findings you cannot fix can be accepted, with a reason
-and an end date. Without the new flags, scans find the same as in 0.1.2, and their
-JSON is the same. Text and
-Markdown reports now also print the advisory ID of a finding whose link does not
-contain it. `scan-all` names some sites differently: see Changed.
-A new, separate program, `fleetrune-upload`, can send inventories to a hosted
-service; the scanner still has no network code.
+known to use are marked and come first, and a finding you cannot fix can be accepted,
+with a reason and an end date. A guide and two scripts cover sites on shared hosting. A
+new, separate program, `fleetrune-upload`, can send inventories to a hosted service; the
+scanner still has no network code.
+
+Without the new flags, scans find the same as in 0.1.2 and write the same JSON. Read the
+next section before you upgrade: two checks that could pass by mistake now fail, and
+`scan-all` names some sites differently.
+
+### What you may have to change
+
+- **`fleet findings` with both `--min-severity` and `--fail-on` could pass when it should
+  not.** It counted only the findings it printed, so
+  `--min-severity=critical --fail-on=high` ended with exit code 0 although high
+  findings were open. `--fail-on` now counts every finding. All earlier versions are
+  affected. If you use both flags in a script, run the check again. `scan` and
+  `scan-all` were not affected.
+- **`fleet findings --fail-on` could pass for a site that was never checked**: for an
+  inventory scanned without `--advisories`, and for a partial scan. It now ends with
+  exit code 1 in both cases, as `scan` does for a partial scan, and names the sites on
+  stderr. Findings at the threshold still give 5, and without `--fail-on` nothing
+  changes. All earlier versions are affected. A script that treats every code except 0
+  as a failure can now fail on a partial scan.
+- **The same command ends with 1 when Composer packages of a site were listed but not
+  checked.** This concerns you if you scan with `--include-composer`: add the new
+  Composer dataset, or leave the flag out. `scan --fail-on` still ends with 0 for such a
+  site, and its report says that the packages were not checked.
+- **Default labels and file names of `scan-all`** no longer depend on the order of the
+  sites. Before, two directories named `public_html` became `public_html` and
+  `public_html-2`, and one site's result could be stored under the other's name when
+  the list changed. Now a common directory name (`public_html`, `httpdocs`, `htdocs`,
+  `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site`, `current`), or one that two
+  sites of the run share, gets the name of the directory above in front:
+  `/home/bakery/public_html` is `bakery-public_html`. Sites that still cannot be told
+  apart stop the run with exit code 2, also when one directory is given twice. Sites with
+  a label in `--sites-file` keep it
+  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
+  **What to update:** scripts and saved lists that name files such as
+  `public_html.json`; and for the first `fleet diff` or
+  comparison with older inventories, name the old and the new file yourself. Old
+  files stay in a reused `--out`: delete them, or the site is counted twice. The label
+  can now contain the name of a client or an account.
+- **Upgrade the machines that run `fleet` and `validate` before you use the new flags.**
+  Scans with `--accepted`, `--exploited` or a dataset for Composer packages write
+  inventory schema 1.1, which FleetRune 0.1 refuses. Other scans still write 1.0, and
+  this version reads both.
+- **CSV of the fleet views has more columns**: at the end in `summary` and `find`, and
+  before `attribution`, which stays last, in `findings` and `diff`. Read columns by
+  name, not by position.
 
 ### Added
 
@@ -29,78 +71,56 @@ service; the scanner still has no network code.
 - **Known exploited vulnerabilities.** `--exploited=FILE` for `scan` and `scan-all` marks
   findings that are in CISA's catalogue and puts them first, in every format and fleet
   view. `--fail-on=exploited` stops a pipeline on those alone,
-  `--fail-on=high,exploited` on both. An accepted finding that is known to be exploited
-  counts again, unless its entry has `"accept_exploited": true`
+  `--fail-on=high,exploited` on both
   ([guide](docs/guides/known-exploited.md)).
+- **Accepted findings.** `--accepted=FILE` for `scan` and `scan-all`: a file of findings
+  you have reviewed and accepted, each with a reason and an expiry date at most 12 months
+  ahead, optionally for named sites only. They stay in every report, in a
+  section of their own, and do not count for `--fail-on`. From the day after the
+  expiry date (UTC) they count again and the report says so. A finding that is known to be
+  exploited counts too, unless its entry has `"accept_exploited": true`
+  ([guide](docs/guides/accept-findings.md)).
+  - A warning names entries that matched nothing, and entries that cover
+    more than one installed component of a site. `scan-all` also warns when an entry was
+    used because it names a label that `scan-all` made itself. A file that is
+    invalid, unreadable, too large or inside a scanned directory stops the scan with
+    exit code 2.
+  - `fleet summary`, `find` and `findings` show accepted findings apart from the open
+    ones, and no longer count an acceptance that has run out since the scan.
+    `fleet diff` shows findings that were accepted, and acceptances that expired or
+    were withdrawn.
+  - `fleetrune validate` also checks an accepted file, and says how many of its entries
+    are current, expire within 30 days or have expired.
+  - There is an example, `examples/accepted.json`, and both CI templates take the
+    optional variable `FLEETRUNE_ACCEPTED`.
 - `fleetrune-advisories` has the sources `osv-packagist` and `cisa-kev`, which need no
   key, and `fetch --source=all --out-dir=DIR` gets every source in one step. When one
   fails, its old file and the other sources are not affected.
-- `fleetrune help exploited` and `fleetrune schema exploited`.
-- `--accepted=FILE` for `scan` and `scan-all`: a file of findings you have reviewed
-  and accepted, each with a reason and an expiry date at most 12 months ahead,
-  optionally for named sites only. Accepted findings stay in every report, in a
-  section of their own, and do not count for `--fail-on`. From the day after the
-  expiry date (UTC) they count again and the report says so
-  ([guide](docs/guides/accept-findings.md)).
-- A warning names entries of that file that matched nothing, and entries that cover
-  more than one installed component of a site. `scan-all` also warns when an entry was
-  used because it names a label that `scan-all` made itself. A file that is
-  invalid, unreadable, too large or inside a scanned directory stops the scan with
-  exit code 2.
-- `fleet summary`, `find` and `findings` show accepted findings apart from the open
-  ones, and no longer count an acceptance that has run out since the scan.
-  `fleet diff` shows findings that were accepted, and acceptances that expired or
-  were withdrawn.
-- `fleetrune validate` also checks an accepted file, and says how many of its entries
-  are current, expire within 30 days or have expired.
-- `fleetrune help accepted` and `fleetrune schema accepted`, and the examples
-  `examples/accepted.json` and, in both CI templates, the optional variable
-  `FLEETRUNE_ACCEPTED`.
-- A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
-  freelancers and small agencies without a server of their own.
-- `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
-  without `rsync`. `examples/check-sites.sh` copies and scans every site on a
-  list with one command, and uses `accepted.json` beside the list if it is there.
-- Both copying scripts name WordPress sites they find in folders of the one they
-  copy, such as `public_html/blog`. Those need a copy of their own.
-- `fleetrune-upload`: sends inventories to FleetRune Cloud, a hosted service that
+- **`fleetrune-upload`** sends inventories to FleetRune Cloud, a hosted service that
   is **not publicly available yet**. It shows what would be sent and sends
   nothing without `--send`. A sites file says which report belongs to which site.
-  The label, the Composer packages and the reasons of accepted findings can be left
-  out; a report with one of the last two is not sent before you decide
+  The label, the Composer packages with the findings about them, and the reasons of
+  accepted findings can be left out; a report with one of the last two is not sent before
+  you decide. The service takes inventory schema 1.0 only for now
   ([guide](docs/guides/upload-to-cloud.md)).
+- A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
+  freelancers and small agencies without a server of their own.
+  `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
+  without `rsync`. `examples/check-sites.sh` copies and scans every site on a
+  list with one command, and uses `accepted.json` and `cisa-kev.json` beside the list if
+  they are there.
+- Both copying scripts name WordPress sites they find in folders of the one they
+  copy, such as `public_html/blog`. Those need a copy of their own.
+- The topics `accepted` and `exploited` in `fleetrune help` and `fleetrune schema`.
 
 ### Changed
 
-- **Default labels and file names of `scan-all`** no longer depend on the order of the
-  sites. Before, two directories named `public_html` became `public_html` and
-  `public_html-2`, and one site's result could be stored under the other's name when
-  the list changed. Now a common directory name (`public_html`, `httpdocs`, `htdocs`,
-  `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site`, `current`), or one that two
-  sites of the run share, gets the name of the directory above in front:
-  `/home/bakery/public_html` is `bakery-public_html`. Sites that still cannot be told
-  apart stop the run with exit code 2, also when one directory is given twice.
-  **What to update:** scripts and saved lists that name files such as
-  `public_html.json`; `labels` in an accepted file; and for the first `fleet diff` or
-  comparison with older inventories, name the old and the new file yourself. Old
-  files stay in a reused `--out`: delete them, or the site is counted twice. The label
-  can now contain the name of a client or an account. Sites with a label in
-  `--sites-file` keep it
-  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
-- When two sites are given the same label, the warning of `scan-all` says that the
-  order of the list decides which file is which.
-- **Inventory schema 1.1**, written only by scans with `--accepted`, `--exploited` or a
-  dataset about Composer packages. It adds three fields at the top and nine in each
-  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Other scans still
-  write 1.0. This version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines
-  that run `fleet` and `validate` before you use the flags.
-- **Dataset format 1.1**, written only for Composer packages. Wordfence datasets are
-  still 1.0, and existing ones work as before.
-- **`fleet findings --fail-on` ends with exit code 1 when Composer packages of a site were
-  listed but not checked**, and names the sites. Until now it passed. This concerns you if
-  you scan with `--include-composer`: add the Composer dataset, or leave the flag out.
-  `scan --fail-on` still ends with 0 for such a site, and its report says that the
-  packages were not checked.
+- Text and Markdown reports print the advisory ID of a finding whose link does not
+  contain it.
+- Inventory schema 1.1 adds three fields at the top and nine in each
+  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Dataset format 1.1 is
+  written only for Composer packages: Wordfence datasets are still 1.0, and existing ones
+  work as before.
 - JSON of the fleet views gains fields: `accepted_findings` and
   `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
   `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
@@ -108,30 +128,14 @@ service; the scanner still has no network code.
   vulnerabilities there are more, such as `composer_checked`,
   `composer_listed_not_checked`, `known_exploited` and, in `diff`,
   `findings_now_exploited` and `acceptances_suspended`.
-- CSV of the fleet views gains columns: at the end in `summary` and `find`, and
-  before `attribution`, which stays last, in `findings` and `diff`. Read columns by
-  name, not by position.
+- When two sites are given the same label, the warning of `scan-all` says that the
+  order of the list decides which file is which.
 - `scan --dry-run` also says whether an accepted file and a list of exploited
   vulnerabilities would be read.
-- The fixed copy `inventory-v1.0.json` on the documentation site is joined by
-  `inventory-v1.1.json`, `advisories-v1.1.json` and `exploited-v1.0.json`.
+- The documentation site has fixed copies of the new schemas, `inventory-v1.1.json`,
+  `advisories-v1.1.json` and `exploited-v1.0.json`.
 - The release archives and the Homebrew cask will hold three programs instead of
   two. `scripts/verify-release.sh` accepts the old and the new contents.
-
-### Fixed
-
-- **A check could pass when it should not.** `fleet findings` with both
-  `--min-severity` and `--fail-on` counted only the findings it printed, so
-  `--min-severity=critical --fail-on=high` ended with exit code 0 although high
-  findings were open. `--fail-on` now counts every finding. All earlier versions are
-  affected. If you use both flags in a script, run the check again. `scan` and
-  `scan-all` were not affected.
-- **A site that was never checked could pass too.** `fleet findings --fail-on` ended
-  with exit code 0 for an inventory scanned without `--advisories`, and for a partial
-  scan. It now ends with 1 in both cases, as `scan` does for a partial scan, and names
-  the sites on stderr. Findings at the threshold still give 5, and without `--fail-on`
-  nothing changes. All earlier versions are affected. A script that treats every code
-  except 0 as a failure can now fail on a partial scan.
 
 ## [0.1.2] - 2026-12-16
 
