@@ -32,6 +32,12 @@ func TestScanThenUpload(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	sites := func() int { // that got at least one report
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got)
+	}
+
 	work := t.TempDir()
 	reports := filepath.Join(work, "reports")
 	if r := fleetrune(t, "scan-all", "--out="+reports, "--advisories="+sampleDS, "--max-advisory-age=3650d", site("standard"), site("bedrock")); r.code > 1 {
@@ -50,16 +56,16 @@ func TestScanThenUpload(t *testing.T) {
 		return r
 	}
 	r := up("reports", "--sites-template")
-	sites := r.stdout
+	list := r.stdout
 	for _, id := range []string{"01jfz3k8r2x9q4m7v6c5b1n0ta", "01jfz3k8r2x9q4m7v6c5b1n0tb"} {
-		sites = strings.Replace(sites, "\tSITE-ID\t", "\t"+id+"\t", 1)
+		list = strings.Replace(list, "\tSITE-ID\t", "\t"+id+"\t", 1)
 	}
-	writeFile(t, filepath.Join(work, "sites.txt"), sites)
+	writeFile(t, filepath.Join(work, "sites.txt"), list)
 	before := snapshot(t, work)
 
 	args := []string{"reports", "--url=" + srv.URL, "--sites=sites.txt", "--token-file=token"}
-	if r := up(args...); r.code != 0 || !strings.Contains(r.stdout, "Nothing has been sent") || len(got) != 0 {
-		t.Fatalf("preview: exit %d, %d requests\n%s%s", r.code, len(got), r.stdout, r.stderr)
+	if r := up(args...); r.code != 0 || !strings.Contains(r.stdout, "Nothing has been sent") || sites() != 0 {
+		t.Fatalf("preview: exit %d, %d sites got a report\n%s%s", r.code, sites(), r.stdout, r.stderr)
 	}
 	if r := up(append(args, "--send")...); r.code != 0 || !strings.Contains(r.stdout, "2 stored") {
 		t.Fatalf("send: exit %d\n%s%s", r.code, r.stdout, r.stderr)
@@ -67,6 +73,8 @@ func TestScanThenUpload(t *testing.T) {
 	if r := up(append(args, "--send")...); r.code != 0 || !strings.Contains(r.stdout, "2 already there") {
 		t.Fatalf("send again: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	want, _ := os.ReadFile(filepath.Join(reports, "standard.json"))
 	found := 0
 	for _, bodies := range got {
