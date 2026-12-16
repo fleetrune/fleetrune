@@ -17,7 +17,8 @@ func TestScanAllBinary(t *testing.T) {
 	before := snapshot(t, a)
 	out := filepath.Join(base, "out")
 
-	// A missing site does not stop the rest; duplicate base names get -2.
+	// A missing site does not stop the rest; two directories
+	// with one name get the name above as well.
 	dup := filepath.Join(base, "x", filepath.Base(a))
 	copyTree(t, a, dup)
 	r := fleetrune(t, "scan-all", "--out="+out, "--advisories="+sampleDS, a, filepath.Join(base, "missing"), dup, b)
@@ -32,8 +33,8 @@ func TestScanAllBinary(t *testing.T) {
 			t.Errorf("%s: mode %v", e.Name(), fi.Mode().Perm())
 		}
 	}
-	base1 := filepath.Base(a)
-	want := []string{filepath.Base(b) + ".json", base1 + "-2.json", base1 + ".json"}
+	nameA, nameDup := filepath.Base(filepath.Dir(a))+"-"+filepath.Base(a), "x-"+filepath.Base(a)
+	want := []string{filepath.Base(b) + ".json", nameA + ".json", nameDup + ".json"}
 	if strings.Join(names, ",") != strings.Join(sortStrings(want), ",") {
 		t.Errorf("out = %v, want %v", names, sortStrings(want))
 	}
@@ -44,7 +45,7 @@ func TestScanAllBinary(t *testing.T) {
 		t.Errorf("output has control character %U or an absolute path", c)
 	}
 	// The written inventories are what fleet reads.
-	if f := fleetrune(t, "fleet", "summary", out); f.code != 0 || !strings.Contains(f.stdout, base1+"-2") {
+	if f := fleetrune(t, "fleet", "summary", out); f.code != 0 || !strings.Contains(f.stdout, nameDup) {
 		t.Errorf("fleet summary of scan-all output: exit %d\n%s", f.code, f.stdout)
 	}
 	// The sites were not touched.

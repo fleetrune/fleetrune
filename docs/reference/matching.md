@@ -127,12 +127,13 @@ Storage of wp_signups.activation_key") covers all known WordPress versions
 and has no fix, so with Wordfence data:
 
 - no site is ever without findings, also a fully updated one;
-- `--fail-on=medium` and `--fail-on=low` always exit 5. Use
-  `--fail-on=high` as a gate.
+- `--fail-on=medium` and `--fail-on=low` always exit 5, unless you accept it.
+  Use `--fail-on=high` as a gate, or an accepted file.
 
-FleetRune does not hide such findings and has no ignore list. A file of
-accepted vulnerabilities is planned; see [roadmap](../contributing/roadmap.md#planned).
-Until then, a CI job can [accept findings you have reviewed](../guides/ci.md#accept-a-finding-you-have-reviewed).
+FleetRune does not hide such findings. With `--accepted=FILE` you can record that
+you have reviewed one: it stays in the report with your reason, and does not count
+for `--fail-on` until the end date you set. See
+[accept findings you cannot fix](../guides/accept-findings.md).
 
 ## False positives and false negatives
 
@@ -172,3 +173,6 @@ False negatives (vulnerable, not reported):
 - **Lying metadata.** A header that claims a fixed version.
 - **Composer packages** are listed but not checked in 0.1.
 - **Informational notices** (unknown severity) do not trigger `--fail-on`.
+- **Accepted findings** do not trigger `--fail-on` either, until the acceptance
+  expires. An entry covers an advisory for a component in every version, so it also
+  covers a newer version that the advisory still applies to.

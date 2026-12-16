@@ -1,11 +1,13 @@
 package report
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -51,6 +53,8 @@ const (
 	// RFC 3339 in UTC with a literal Z; calendar validity is checked in code.
 	patternTimestamp = `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`
 	patternCVE       = `^CVE-[0-9]{4}-[0-9]{4,}$`
+	// A date; calendar validity is checked in code.
+	patternDate = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
 	// Advisory ID: printable ASCII without spaces.
 	patternAdvisoryID = `^[!-~]+$`
 	// Reference: empty, or an https URL made only of RFC 3986 characters
@@ -79,6 +83,7 @@ var (
 	reScannerVersion  = regexp.MustCompile(patternScannerVersion)
 	reTimestamp       = regexp.MustCompile(patternTimestamp)
 	reCVE             = regexp.MustCompile(patternCVE)
+	reDate            = regexp.MustCompile(patternDate)
 	reAdvisoryID      = regexp.MustCompile(patternAdvisoryID)
 	reReference       = regexp.MustCompile(patternReference)
 )
@@ -144,8 +149,12 @@ func labelRuneOK(r rune) bool {
 	return true
 }
 
-func validLabel(s string) bool {
-	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > policy.MaxLabelLen {
+func validLabel(s string) bool { return validLine(s, policy.MaxLabelLen) }
+
+// validLine accepts 1 to maxRunes characters on one line, without control or
+// invisible formatting characters.
+func validLine(s string, maxRunes int) bool {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > maxRunes {
 		return false
 	}
 	for _, r := range s {
@@ -154,6 +163,58 @@ func validLabel(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidReason reports whether s can be the reason of an accepted finding:
+// the characters of a label, up to policy.MaxReasonLen, and at least one that
+// can be seen.
+func ValidReason(s string) bool {
+	return validLine(s, policy.MaxReasonLen) && strings.ContainsFunc(s, visible)
+}
+
+// visible reports whether r shows something by itself. Unicode calls some
+// blanks letters or symbols: the Hangul fillers, the empty Braille pattern, the
+// null notehead and the blank hieroglyphs. Combining marks and variation
+// selectors need a base.
+func visible(r rune) bool {
+	switch r {
+	case 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800, 0x1d159, 0x13441, 0x13442:
+		return false
+	}
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
+}
+
+// LatestExpiry is the last day an acceptance may have that is made, or used in
+// a scan, at t.
+func LatestExpiry(t time.Time) string {
+	return t.UTC().AddDate(0, policy.MaxAcceptedMonths, 0).Format(time.DateOnly)
+}
+
+// ValidDate reports whether s is a calendar date written YYYY-MM-DD.
+func ValidDate(s string) bool {
+	if !reDate.MatchString(s) {
+		return false
+	}
+	_, err := time.Parse(time.DateOnly, s)
+	return err == nil
+}
+
+// ValidLabel reports whether s can be a site label.
+func ValidLabel(s string) bool { return validLabel(s) }
+
+// ValidAdvisoryID reports whether s can be an advisory ID.
+func ValidAdvisoryID(s string) bool { return matchLen(reAdvisoryID, s, maxAdvisoryIDLen) }
+
+// ValidComponent checks a component type and slug with the rules of
+// Finding. The error is a *ValidationError with the path component_type or
+// slug.
+func ValidComponent(typ, slug string) error {
+	err := validateRef(typ, slug, nil, "")
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		ve.Path = strings.TrimPrefix(ve.Path, ".")
+	}
+	return err
 }
 
 // validFreeText bounds text that is displayed only after Sanitize (advisory
@@ -174,7 +235,7 @@ func Validate(inv *model.Inventory) error {
 	if inv == nil {
 		return bad("", "inventory is null")
 	}
-	if inv.SchemaVersion != model.SchemaVersion {
+	if inv.SchemaVersion != model.SchemaVersion && inv.SchemaVersion != model.SchemaVersionAccepted {
 		return bad("schema_version", "unsupported schema version")
 	}
 	if !matchLen(reScannerVersion, inv.ScannerVersion, policy.MaxVersionLen) {
@@ -384,7 +445,11 @@ func validateAdvisories(inv *model.Inventory) error {
 		return bad("findings", fmt.Sprintf("too many findings (limit %d)", policy.MaxFindings))
 	}
 	for i := range inv.Findings {
-		if err := validateFinding(&inv.Findings[i], fmt.Sprintf("findings[%d]", i)); err != nil {
+		p := fmt.Sprintf("findings[%d]", i)
+		if err := validateFinding(&inv.Findings[i], p); err != nil {
+			return err
+		}
+		if err := validateAcceptance(inv, &inv.Findings[i], p); err != nil {
 			return err
 		}
 	}
@@ -418,6 +483,43 @@ func validateFinding(f *model.Finding, path string) error {
 		return bad(path+".reference", `must be "" or an https URL`)
 	case !oneOf(f.Confidence, enumConfidenceValues):
 		return bad(path+".confidence", "invalid value")
+	}
+	return nil
+}
+
+// validateAcceptance checks the fields of schema 1.1. The day of the scan
+// decides between the two, so an inventory cannot call a lapsed acceptance
+// valid.
+func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) error {
+	a, e := f.Accepted, f.ExpiredAcceptance
+	if (a != nil || e != nil) && !inv.WithAcceptance() {
+		return bad(path, "accepted and expired_acceptance need schema version "+model.SchemaVersionAccepted)
+	}
+	if a != nil && e != nil {
+		return bad(path, "accepted and expired_acceptance cannot both be set")
+	}
+	day, latest := FormatDate(inv.CollectedAt), ""
+	if t, ok := ParseTime(inv.CollectedAt); ok {
+		latest = LatestExpiry(t)
+	}
+	for _, x := range []struct {
+		name string
+		acc  *model.Acceptance
+	}{{"accepted", a}, {"expired_acceptance", e}} {
+		p := path + "." + x.name
+		switch {
+		case x.acc == nil:
+		case !ValidReason(x.acc.Reason):
+			return bad(p+".reason", fmt.Sprintf("invalid text (one line, 1 to %d printable characters)", policy.MaxReasonLen))
+		case !ValidDate(x.acc.Expires):
+			return bad(p+".expires", "invalid date (YYYY-MM-DD)")
+		case x.acc == a && x.acc.Expires < day:
+			return bad(p+".expires", "is before the day of the scan")
+		case x.acc.Expires > latest:
+			return bad(p+".expires", fmt.Sprintf("is more than %d months after the scan", policy.MaxAcceptedMonths))
+		case x.acc == e && x.acc.Expires >= day:
+			return bad(p+".expires", "is not before the day of the scan")
+		}
 	}
 	return nil
 }

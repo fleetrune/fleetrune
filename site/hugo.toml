@@ -65,13 +65,16 @@ files = ["start/**", "guides/**", "reference/**", "security/**", "faq.md", "trou
 source = "../schemas"
 target = "static/schemas"
 files = ["*.json"]
-# Fixed copies of format 1.0. When a 1.1 schema replaces a v1 file, save the
-# old file as schemas/<name>-v1.0.json and delete its mount here; the mount
-# above then publishes it. The build stops if the inventory schema moves on
-# first (layouts/_partials/checks.html).
+# Fixed copies of the newest formats. When a new minor version replaces a v1
+# file, save the old file as schemas/<name>-v1.<old>.json, so that the mount
+# above publishes it, and change the copy here to the new number. The build
+# stops if the inventory schema moves on first (layouts/_partials/checks.html).
 [[module.mounts]]
 source = "../schemas/inventory-v1.json"
-target = "static/schemas/inventory-v1.0.json"
+target = "static/schemas/inventory-v1.1.json"
+[[module.mounts]]
+source = "../schemas/accepted-v1.json"
+target = "static/schemas/accepted-v1.0.json"
 [[module.mounts]]
 source = "../schemas/advisories-v1.json"
 target = "static/schemas/advisories-v1.0.json"

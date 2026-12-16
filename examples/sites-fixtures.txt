@@ -3,7 +3,7 @@
 #   fleetrune scan-all --out="$HOME/fleetrune-demo" --sites-file=examples/sites-fixtures.txt
 #
 # One site per line: LABEL, a tab or space, then the directory; or just the
-# directory (the label is then its base name). Relative directories are
+# directory (the label is then its name). Relative directories are
 # relative to where you run the command. Blank lines and # comments are
 # ignored. A label with spaces needs a tab before the directory.
 standard    testdata/sites/standard

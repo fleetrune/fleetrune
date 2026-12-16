@@ -1,10 +1,10 @@
 ---
-title: "Inventory schema 1.0"
+title: "Inventory schema"
 description: "The JSON format of an inventory for integrators: fields, what null means, sort order, compatibility and an example."
 weight: 70
 ---
 
-# Inventory schema 1.0
+# Inventory schema
 
 For integrators who read FleetRune's JSON output. The authoritative
 definition is the JSON Schema (Draft 2020-12) shipped in the binary and in
@@ -14,13 +14,19 @@ the repository as [schemas/inventory-v1.json](../../schemas/inventory-v1.json):
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
+There are two versions. A scan writes **1.0**, and **1.1** when it is given
+`--accepted`. 1.1 adds two fields to each finding
+([below](#accepted-findings)) and changes nothing else. `schemas/inventory-v1.json`
+covers both; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
+1.0 schema as FleetRune 0.1 published it.
+
 The inventories on this page were checked against the schema with Python's
 `jsonschema` (Draft 2020-12 validator) as well as with `fleetrune validate`.
 
 ## Rules that hold for every inventory
 
-- One JSON object, UTF-8, at most 8 MiB. Every field is always present (no
-  optional keys); absent data is `null`.
+- One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
+  present (no optional keys); absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown
   fields.
 - `status` is `partial` if and only if at least one check is `partial` or
@@ -50,7 +56,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | always `1.0` |  |
+| `schema_version` | string | yes | one of `1.0`, `1.1` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), otherwise 1.0. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -62,6 +68,8 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `advisories` | object | yes, nullable |  |  |
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
 | `checks` | array of object | yes | exactly 5 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories` | Exactly five checks, always in this order: core, plugins, themes, composer, advisories. |
+
+When `schema_version` is `1.1`, every finding has accepted and expired\_acceptance; otherwise no finding has them.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -81,7 +89,7 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
-| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0: activation is not determined. |
+| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1: activation is not determined. |
 
 Fields of `themes[]`. One theme directory with a style.css header. No other fields are allowed.
 
@@ -92,7 +100,7 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
 | `themes[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
-| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0. |
+| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1. |
 
 Fields of `composer[]`. One package from composer.lock. No other fields are allowed.
 
@@ -140,6 +148,22 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
 | `findings[].confidence` | string | yes | one of `slug_and_version`, `low` |  |
+| `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does. |
+| `findings[].expired_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when its last day was before the day of the scan; otherwise null. The finding counts again. |
+
+Fields of `findings[].accepted`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].accepted.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].accepted.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
+
+Fields of `findings[].expired_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].expired_acceptance.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].expired_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
 
 Fields of `checks[]`. No other fields are allowed.
 
@@ -161,8 +185,9 @@ Fields of `checks[].skipped[]`. No other fields are allowed.
 
 Not visible in the tables:
 
-- In `scan-all` inventories, `label` is the label from the sites file or the
-  directory's base name; it is never `null`.
+- In `scan-all` inventories, `label` is the label from the sites file or one
+  [made from the directory's path](cli/scan-all.md#labels-and-file-names); it is
+  never `null`.
 - `checks[].reason` is `null` exactly when the status is `ok`
   ([reason codes](output.md#partial-results-and-reason-codes)).
 - `checks[].skipped` has each reason at most once, sorted by reason.
@@ -208,6 +233,34 @@ is listed in `advisories.undetermined`.
 A `partial` or `failed` check means its list may be incomplete. The entries
 that are there are still correct observations.
 
+## Accepted findings
+
+Only in version 1.1, from scans with
+[`--accepted`](../guides/accept-findings.md). Each finding has both fields:
+
+| `accepted` | `expired_acceptance` | The finding |
+| --- | --- | --- |
+| `null` | `null` | is open |
+| `{"reason": "...", "expires": "2027-06-30"}` | `null` | is accepted; not counted for `--fail-on` |
+| `null` | `{"reason": "...", "expires": "2026-01-31"}` | is open again: the acceptance had run out on the day of the scan |
+
+They are never both set. `expires` is the last day the acceptance counts, compared
+with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
+which the two disagree, or in which `expires` is more than 12 months after the
+scan. A file
+that was current when the site was scanned can have run out since, so compare
+`expires` with today before you act on an old inventory. The fleet views do.
+
+`reason` is text from your accepted file: one line of at most 500 characters,
+not blank, without control or invisible characters. Escape it like any other text before you
+put it into HTML or Markdown.
+
+Open findings, in either version:
+
+```sh
+jq '[.findings[]? | select(.accepted == null)] | length' testdata/inventories/acme-shop.json
+```
+
 ## Sorting
 
 Output is deterministic: two scans of an unchanged tree with the same
@@ -247,8 +300,10 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from
   earlier pre-release builds fail `validate`; re-scan. From 0.1.0
   on, these rules apply.
+- **A scan writes the oldest version that can hold its result**, so 1.0 without
+  `--accepted`. Nothing changes for your readers until you use the flag.
 - **Readers in FleetRune** (`validate`, `fleet`) are strict: 0.1 accepts
-  exactly `"1.0"` and rejects unknown fields. A newer inventory will be
+  exactly `"1.0"`, later versions also `"1.1"`, and both reject unknown fields. A newer inventory will be
   refused by an older FleetRune with "unsupported schema version" or
   "unknown field", never misread. Upgrade FleetRune to read newer files.
 - **Your readers** should ignore unknown fields and unknown reason codes,

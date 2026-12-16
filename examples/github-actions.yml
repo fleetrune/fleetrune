@@ -11,6 +11,14 @@
 # - Writes the dataset and the inventory to $RUNNER_TEMP, outside the
 #   checkout: FleetRune refuses a dataset inside the directory it scans.
 #
+# - Optional: accepts findings you have reviewed (--accepted, FleetRune 0.2 or
+#   newer). Put the JSON file into a repository variable (not a secret) named
+#   FLEETRUNE_ACCEPTED and set FLEETRUNE_REF to a release that has the flag.
+#   Do not scan with a list from the checkout: a pull request could accept its
+#   own findings. See docs/guides/accept-findings.md and docs/guides/ci.md.
+#   The site's label is the repository name without the owner: an entry with
+#   "labels" must name exactly that. Most files need no labels.
+#
 # Repository secret needed: WORDFENCE_API_KEY (a free Wordfence Intelligence
 # Vulnerability Data Feed key). The key belongs to your Wordfence account and
 # may not be shared: use this in a repository your organisation administers,
@@ -100,10 +108,18 @@ jobs:
           key: ${{ steps.dataset.outputs.cache-primary-key }}
 
       - name: Scan
+        env:
+          ACCEPTED: ${{ vars.FLEETRUNE_ACCEPTED }}   # empty: nothing is accepted
         run: |
+          accepted=
+          if [ -n "$ACCEPTED" ]; then
+            accepted="$RUNNER_TEMP/accepted.json"
+            printf '%s\n' "$ACCEPTED" > "$accepted"
+          fi
           code=0
           fleetrune scan . --label="${GITHUB_REPOSITORY#*/}" \
             --advisories="$RUNNER_TEMP/advisories/advisories.json" \
+            ${accepted:+--accepted="$accepted"} \
             --fail-on="$FAIL_ON" --format=json > "$RUNNER_TEMP/inventory.json" || code=$?
           if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
             {
@@ -116,7 +132,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           case "$code" in
-            0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
+            0) echo "Scan complete, no open findings at or above $FAIL_ON." ;;
             1) echo "::warning::FleetRune scan is partial; see the warnings above." ;;
             5) echo "::error::Findings at or above $FAIL_ON; see the job summary."; exit 5 ;;
             *) echo "::error::FleetRune could not scan (exit code $code)."

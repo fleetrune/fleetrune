@@ -22,6 +22,7 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.Updates}
 	r.header()
 	r.vulnerabilities()
+	r.accepted()
 	r.plugins()
 	r.themes()
 	r.composer()
@@ -58,8 +59,12 @@ func (r *mdReport) header() {
 	case len(inv.Findings) == 0:
 		r.p("- **Possible known vulnerabilities:** none matched\n")
 	default:
-		rated, info := SplitInformational(inv.Findings)
+		open, accepted := SplitAccepted(inv.Findings)
+		rated, info := SplitInformational(open)
 		s := "none matched"
+		if acceptedRated, _ := SplitInformational(accepted); len(acceptedRated) > 0 {
+			s = "none open"
+		}
 		if len(rated) > 0 {
 			s = fmt.Sprintf("%s in %s (%s)", FormatInt(len(rated)), plural(distinctComponents(rated), "component", "components"), CountFindings(rated).Breakdown())
 		}
@@ -67,6 +72,9 @@ func (r *mdReport) header() {
 			s += ", plus " + plural(len(info), "informational notice", "informational notices")
 		}
 		r.p("- **Possible known vulnerabilities:** %s\n", s)
+		if len(accepted) > 0 {
+			r.p("- **Accepted vulnerabilities:** %s (%s)\n", FormatInt(len(accepted)), CountFindings(accepted).FullBreakdown())
+		}
 	}
 	inc := IncompleteChecks(inv)
 	if len(inc) == 0 {
@@ -118,31 +126,33 @@ func (r *mdReport) vulnerabilities() {
 		r.p("%s\n\n", md(textNoDataset))
 		return
 	}
-	fs := SortFindingsDisplay(inv.Findings)
+	all := SortFindingsDisplay(inv.Findings)
+	fs, accepted := SplitAccepted(all)
 	rated, info := SplitInformational(fs)
 	if len(rated) == 0 {
-		r.p("%s\n\n", md(textNoFindings))
+		r.p("%s\n\n", md(noneOpenText(accepted)))
+	}
+	if len(all) > 0 {
+		r.p("%s.\n\n", md(Headline(all)))
+	}
+	if n := len(WithExpired(fs)); n > 0 {
+		r.p("%s.\n\n", md(expiredText(n)))
 	}
 	if len(fs) > 0 {
-		r.p("%s.\n\n", md(Headline(fs)))
 		if len(rated) > 0 {
 			r.updateTable(componentUpdates(fs, r.updates))
 		}
 		t := tf.MarkdownTable{
-			Headers:   []string{"Severity", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Title"},
-			OmitEmpty: []bool{false, false, false, false, false, true, false},
+			Headers:   []string{"Severity", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Title"},
+			OmitEmpty: []bool{false, false, false, false, false, true, true, false},
 		}
 		for _, f := range fs {
-			fixed := "no fix listed"
-			if s := FixedVersionText(f); s != "" {
-				fixed = md(s)
-			}
-			conf := ""
-			if f.Confidence == model.ConfidenceLow {
-				conf = "low"
+			expired := ""
+			if a := f.ExpiredAcceptance; a != nil {
+				expired = "expired " + md(a.Expires)
 			}
 			t.Add(tf.Capitalize(severityLabel(f.Severity)), md(ComponentLabel(f.ComponentType, f.Slug)), md(f.InstalledVersion),
-				fixed, tf.MarkdownLink(AdvisoryLabel(f), f.Reference), conf, md(f.Title))
+				mdFixed(f), mdAdvisory(f), mdConfidence(f), expired, md(f.Title))
 		}
 		t.Render(&r.b)
 		r.p("\n")
@@ -169,6 +179,51 @@ func (r *mdReport) vulnerabilities() {
 	r.p("%s\n\n", md(datasetLine(inv)))
 	if IsStale(inv) {
 		r.p("> **Warning:** %s\n\n", md(StaleText(inv)))
+	}
+}
+
+func mdFixed(f model.Finding) string {
+	if s := FixedVersionText(f); s != "" {
+		return md(s)
+	}
+	return "no fix listed"
+}
+
+func mdAdvisory(f model.Finding) string {
+	s := tf.MarkdownLink(AdvisoryLabel(f), f.Reference)
+	if id := AdvisoryIDNote(f); id != "" {
+		s += " (ID " + md(id) + ")"
+	}
+	return s
+}
+
+func mdConfidence(f model.Finding) string {
+	if f.Confidence == model.ConfidenceLow {
+		return "low"
+	}
+	return ""
+}
+
+// accepted lists the accepted findings, worst first. Clients may read the
+// reasons here; the guide says so.
+func (r *mdReport) accepted() {
+	_, fs := SplitAccepted(SortFindingsDisplay(r.inv.Findings))
+	if len(fs) == 0 {
+		return
+	}
+	r.p("### Accepted vulnerabilities\n\n%s\n\n", md(mdAccepted))
+	t := tf.MarkdownTable{
+		Headers:   []string{"Severity", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Title"},
+		OmitEmpty: []bool{false, false, false, false, false, true, false, false, false},
+	}
+	for _, f := range fs {
+		t.Add(tf.Capitalize(severityLabel(f.Severity)), md(ComponentLabel(f.ComponentType, f.Slug)), md(f.InstalledVersion),
+			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(f.Accepted.Reason), md(f.Title))
+	}
+	t.Render(&r.b)
+	r.p("\n")
+	if hasLowConfidence(fs) {
+		r.p("%s\n\n", md(textLowConfidence))
 	}
 }
 

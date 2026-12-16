@@ -22,6 +22,7 @@ On the scan directory and below, for the paths in
 | `wp-includes/version.php`, plugin entry files, `style.css` files | read |
 | `composer.lock` (only with `--include-composer`) | read |
 | the dataset file (only with `--advisories`) | read |
+| the accepted file (only with `--accepted`) | read |
 
 That is all. No write permission anywhere, no network, no database
 credentials, no PHP, no shell, no root. It never reads standard input and
@@ -201,4 +202,6 @@ intent;
   its own advisory data). Compared by device and inode along the resolved
   path, so another letter case on a case-insensitive disk, `..` tricks or a
   symlink do not get round it.
+- An accepted file inside the scan directory, checked the same way: a site must not
+  be able to accept its own findings.
 - A `scan-all --out` directory inside any site, checked the same way.

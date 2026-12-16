@@ -121,11 +121,5 @@ func updateNote(us []componentUpdate) string {
 // hiddenText describes findings left out of the details: "… and 4 more for
 // forms (plugin): 1 critical, 2 high, 1 informational; use ...".
 func hiddenText(comp string, hidden SeverityCounts) string {
-	var parts []string
-	for _, s := range severityOrder {
-		if n := hidden.Get(s); n > 0 {
-			parts = append(parts, FormatInt(n)+" "+severityLabel(s))
-		}
-	}
-	return fmt.Sprintf("… and %s more for %s: %s; use --all-findings or --format=json", FormatInt(hidden.Total()), comp, strings.Join(parts, ", "))
+	return fmt.Sprintf("… and %s more for %s: %s; use --all-findings or --format=json", FormatInt(hidden.Total()), comp, hidden.FullBreakdown())
 }

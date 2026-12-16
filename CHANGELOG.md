@@ -7,6 +7,83 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+Findings you cannot fix can be accepted, with a reason and an end date. Without
+the new flag, scans find the same as in 0.1.2, and their JSON is the same. Text and
+Markdown reports now also print the advisory ID of a finding whose link does not
+contain it. `scan-all` names some sites differently: see Changed.
+
+### Added
+
+- `--accepted=FILE` for `scan` and `scan-all`: a file of findings you have reviewed
+  and accepted, each with a reason and an expiry date at most 12 months ahead,
+  optionally for named sites only. Accepted findings stay in every report, in a
+  section of their own, and do not count for `--fail-on`. From the day after the
+  expiry date (UTC) they count again and the report says so
+  ([guide](docs/guides/accept-findings.md)).
+- A warning names entries of that file that matched nothing, and entries that cover
+  more than one installed component of a site. `scan-all` also warns when an entry was
+  used because it names a label that `scan-all` made itself. A file that is
+  invalid, unreadable, too large or inside a scanned directory stops the scan with
+  exit code 2.
+- `fleet summary`, `find` and `findings` show accepted findings apart from the open
+  ones, and no longer count an acceptance that has run out since the scan.
+  `fleet diff` shows findings that were accepted, and acceptances that expired or
+  were withdrawn.
+- `fleetrune validate` also checks an accepted file, and says how many of its entries
+  are current, expire within 30 days or have expired.
+- `fleetrune help accepted` and `fleetrune schema accepted`, and the examples
+  `examples/accepted.json` and, in both CI templates, the optional variable
+  `FLEETRUNE_ACCEPTED`.
+
+### Changed
+
+- **Default labels and file names of `scan-all`** no longer depend on the order of the
+  sites. Before, two directories named `public_html` became `public_html` and
+  `public_html-2`, and one site's result could be stored under the other's name when
+  the list changed. Now a common directory name (`public_html`, `httpdocs`, `htdocs`,
+  `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site`, `current`), or one that two
+  sites of the run share, gets the name of the directory above in front:
+  `/home/bakery/public_html` is `bakery-public_html`. Sites that still cannot be told
+  apart stop the run with exit code 2, also when one directory is given twice.
+  **What to update:** scripts and saved lists that name files such as
+  `public_html.json`; `labels` in an accepted file; and for the first `fleet diff` or
+  comparison with older inventories, name the old and the new file yourself. Old
+  files stay in a reused `--out`: delete them, or the site is counted twice. The label
+  can now contain the name of a client or an account. Sites with a label in
+  `--sites-file` keep it
+  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
+- When two sites are given the same label, the warning of `scan-all` says that the
+  order of the list decides which file is which.
+- **Inventory schema 1.1**, written only by scans with `--accepted`. Each finding
+  gains `accepted` and `expired_acceptance`. Other scans still write 1.0. This
+  version reads both. FleetRune 0.1 refuses 1.1, so upgrade the machines that run
+  `fleet` and `validate` before you use the flag.
+- JSON of the fleet views gains fields: `accepted_findings` and
+  `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
+  `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
+  and the two fields above in every finding.
+- CSV of the fleet views gains columns: at the end in `summary` and `find`, and
+  before `attribution`, which stays last, in `findings` and `diff`. Read columns by
+  name, not by position.
+- `scan --dry-run` also says whether an accepted file would be read.
+- The fixed copy `inventory-v1.0.json` on the documentation site is joined by
+  `inventory-v1.1.json`.
+
+### Fixed
+
+- **A check could pass when it should not.** `fleet findings` with both
+  `--min-severity` and `--fail-on` counted only the findings it printed, so
+  `--min-severity=critical --fail-on=high` ended with exit code 0 although high
+  findings were open. `--fail-on` now counts every finding. All earlier versions are
+  affected. If you use both flags in a script, run the check again. `scan` and
+  `scan-all` were not affected.
+- **A site that was never checked could pass too.** `fleet findings --fail-on` ended
+  with exit code 0 for an inventory scanned without `--advisories`, and for a partial
+  scan. It now ends with 1 in both cases, as `scan` does for a partial scan, and names
+  the sites on stderr. Findings at the threshold still give 5, and without `--fail-on`
+  nothing changes. All earlier versions are affected. A script that treats every code
+  except 0 as a failure can now fail on a partial scan.
+
 ## [0.1.2] - 2026-12-16
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,

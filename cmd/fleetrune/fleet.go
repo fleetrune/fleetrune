@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -135,6 +137,11 @@ func cmdFleet(args []string, e env) int {
 		return fail(e, exitFatal, "fleet diff needs both inventories to load")
 	}
 
+	if sub != "diff" {
+		// An acceptance that has run out since a site was scanned no longer
+		// counts. A diff compares the scans as they were.
+		sites = fleet.AsOf(sites, e.now())
+	}
 	var view any
 	switch sub {
 	case "summary":
@@ -181,19 +188,54 @@ func cmdFleet(args []string, e env) int {
 		code = exitPartial
 	}
 	if sub == "findings" && *failOn != "" {
-		n := 0
-		for _, ff := range view.(fleet.FindingList).Findings {
-			if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
-				n++
+		count := func(fs []fleet.FleetFinding) int {
+			n := 0
+			for _, ff := range fs {
+				if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
+					n++
+				}
 			}
+			return n
+		}
+		// Everything counts, also what --min-severity leaves out of the view.
+		l := fleet.Findings(sites, "")
+		n := count(l.Findings)
+		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
+			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
+		}
+		if warnNotChecked(e, sites, *failOn) {
+			code = exitPartial
 		}
 		if n > 0 {
-			fmt.Fprintf(e.stderr, "fleetrune: --fail-on=%s: %s at or above %s\n",
-				*failOn, plural(n, "finding", "findings"), *failOn)
 			code = exitThreshold
 		}
 	}
 	return code
+}
+
+// warnNotChecked names the sites that --fail-on cannot answer for: those
+// without an advisory result, and those whose scan was partial, for which scan
+// exits 1 too. It reports whether there is one.
+func warnNotChecked(e env, sites []fleet.Site, failOn string) bool {
+	var not, partly []string
+	for _, s := range sites {
+		failed := slices.ContainsFunc(s.Inv.Checks, func(c model.Check) bool {
+			return c.ID == model.CheckAdvisories && c.Status == model.CheckFailed
+		})
+		switch {
+		case s.Inv.Findings == nil || failed:
+			not = append(not, siteSubject(s.Name, ""))
+		case s.Inv.Status == model.StatusPartial:
+			partly = append(partly, siteSubject(s.Name, ""))
+		}
+	}
+	if len(not) > 0 {
+		warn(e, "", "--fail-on="+failOn+": not checked for vulnerabilities: "+firstFew(not)+". Scan with --advisories=FILE")
+	}
+	if len(partly) > 0 {
+		warn(e, "", "--fail-on="+failOn+": only partly checked: "+firstFew(partly))
+	}
+	return len(not)+len(partly) > 0
 }
 
 // attributionOf returns a view's attribution texts.
@@ -339,6 +381,9 @@ func cmdValidate(args []string, e env) int {
 // line could not be written to stdout.
 func validateOne(e env, path string) (valid, wrote bool) {
 	sites, errs := fleet.Load([]string{path})
+	if len(errs) > 0 && accepted.Recognise(path) {
+		return validateAccepted(e, path)
+	}
 	if len(errs) > 0 || len(sites) != 1 {
 		reason, verdict := "could not be loaded", "cannot read"
 		if len(errs) > 0 {
@@ -356,18 +401,47 @@ func validateOne(e env, path string) (valid, wrote bool) {
 		displayPath(path), inv.SchemaVersion, inv.Status, report.FormatTime(inv.CollectedAt)))) == exitOK
 }
 
+// validateAccepted is validateOne for an accepted vulnerabilities file. It
+// checks what a scan checks, except that the file is outside the site.
+func validateAccepted(e env, path string) (valid, wrote bool) {
+	f, err := accepted.Load(path, nil, e.now())
+	if err != nil {
+		reason, hints := "could not be read", []string(nil)
+		var ae *accepted.Error
+		if errors.As(err, &ae) {
+			reason, hints = strings.TrimPrefix(ae.Reason, "the accepted file is invalid: "), ae.Hints
+		}
+		fail(e, exitFatal, displayPath(path)+": invalid: "+reason, hints...)
+		return false, true
+	}
+	what := "no entries"
+	if f.Len() > 0 {
+		current, soon, expired := f.Count(e.now())
+		what = plural(f.Len(), "entry", "entries") + ": " + report.FormatInt(current) + " current"
+		if soon > 0 {
+			what += fmt.Sprintf(", %s of them expiring within %d days", report.FormatInt(soon), accepted.SoonDays)
+		}
+		if expired > 0 {
+			what += "; " + report.FormatInt(expired) + " expired"
+		}
+	}
+	return true, e.write([]byte(displayPath(path)+": valid accepted vulnerabilities file ("+what+")\n")) == exitOK
+}
+
 func cmdSchema(args []string, e env) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
 		return e.text(helpSchema)
 	}
 	if len(args) != 1 {
-		return usageErr(e, "schema takes one name: inventory or advisories", "schema")
+		return usageErr(e, "schema takes one name: inventory, advisories or accepted", "schema")
 	}
 	switch args[0] {
 	case "inventory":
 		return e.write(schemas.Inventory)
 	case "advisories":
 		return e.write(schemas.Advisories)
+	case "accepted":
+		return e.write(schemas.Accepted)
 	}
-	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory or advisories)", "schema")
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories or accepted)", "schema")
 }

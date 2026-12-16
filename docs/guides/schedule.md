@@ -168,13 +168,15 @@ decides:
 | --- | --- | --- |
 | 0 | every site scanned completely | succeeds |
 | 1 | some scan was partial | succeeds (`SuccessExitStatus=1`) |
-| 2 | wrong options, or the dataset is missing or invalid | fails |
+| 2 | wrong options, or the dataset or the accepted file is missing or invalid | fails |
 | 4 | a site could not be scanned, or its inventory not written | fails |
 | 5 | a finding at or above `--fail-on` | fails |
 
 Neither the unit nor the cron line has `--fail-on`, so findings alone do not make
 them fail. With `--fail-on=high` they fail every night until the last high or
-critical finding is gone. To hear only about what is new, compare the last two
+critical finding is gone or [accepted](accept-findings.md): add
+`--accepted=/etc/fleetrune/accepted.json`, a file the scanning user can read and the
+sites cannot write. To hear only about what is new, compare the last two
 dates instead: [new findings only](scan-many-sites.md#compare-two-dates).
 
 Old advisory data does not change the exit code. Alert on the fetch too.

@@ -1,0 +1,218 @@
+{
+  "site": "gallery",
+  "before_collected_at": "2026-11-15T10:00:00Z",
+  "after_collected_at": "2026-12-15T10:00:00Z",
+  "core": {
+    "component_type": "core",
+    "slug": "wordpress",
+    "entry_id": null,
+    "old_version": "6.6.2",
+    "new_version": "6.7.1",
+    "direction": "upgrade"
+  },
+  "added": [
+    {
+      "component_type": "plugin",
+      "slug": "redirection",
+      "entry_id": "redirection/redirection.php",
+      "old_version": null,
+      "new_version": "5.4.2",
+      "direction": ""
+    }
+  ],
+  "removed": [
+    {
+      "component_type": "plugin",
+      "slug": "old-slider",
+      "entry_id": "old-slider/old-slider.php",
+      "old_version": "1.4.0",
+      "new_version": null,
+      "direction": ""
+    }
+  ],
+  "updated": [
+    {
+      "component_type": "plugin",
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "old_version": "5.2",
+      "new_version": "5.3",
+      "direction": "upgrade"
+    },
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "old_version": "5.3.1",
+      "new_version": "5.3.2",
+      "direction": "upgrade"
+    },
+    {
+      "component_type": "theme",
+      "slug": "storefront",
+      "entry_id": null,
+      "old_version": "4.1.0",
+      "new_version": "4.0.0",
+      "direction": "downgrade"
+    }
+  ],
+  "findings_compared": true,
+  "findings_resolved": [
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "entry_id": "contact-form-7/contact-form-7.php",
+      "installed_version": "5.3.1",
+      "advisory_id": "wf-cf7-0001",
+      "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
+      "cve": "CVE-2020-35489",
+      "severity": "critical",
+      "cvss": null,
+      "fixed_version": "5.3.2",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-cf7-0001",
+      "confidence": "slug_and_version",
+      "accepted": {
+        "reason": "No fix exists",
+        "expires": "2027-06-30"
+      },
+      "expired_acceptance": null
+    }
+  ],
+  "findings_new": [
+    {
+      "component_type": "plugin",
+      "slug": "redirection",
+      "entry_id": "redirection/redirection.php",
+      "installed_version": "5.4.2",
+      "advisory_id": "wf-redir-0001",
+      "title": "Redirection <= 5.4.2 - Missing Authorization",
+      "cve": null,
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": "5.4.3",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-redir-0001",
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0005",
+      "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0005",
+      "cve": null,
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0005",
+      "confidence": "slug_and_version",
+      "accepted": {
+        "reason": "No fix exists",
+        "expires": "2027-06-30"
+      },
+      "expired_acceptance": null
+    }
+  ],
+  "notes": [
+    "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site."
+  ],
+  "warnings": [],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ],
+  "findings_accepted": [
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0004",
+      "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0004",
+      "cve": null,
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0004",
+      "confidence": "slug_and_version",
+      "accepted": {
+        "reason": "No fix exists",
+        "expires": "2027-06-30"
+      },
+      "expired_acceptance": null
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0002",
+      "title": "WooCommerce <= 8.2.0 - Information Exposure",
+      "cve": null,
+      "severity": "low",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0002",
+      "confidence": "slug_and_version",
+      "accepted": {
+        "reason": "No fix exists",
+        "expires": "2027-06-30"
+      },
+      "expired_acceptance": null
+    }
+  ],
+  "acceptances_expired": [
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0001",
+      "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
+      "cve": "CVE-2023-52222",
+      "severity": "high",
+      "cvss": null,
+      "fixed_version": "8.2.1",
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0001",
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": {
+        "reason": "Until the update",
+        "expires": "2026-11-30"
+      }
+    }
+  ],
+  "acceptances_withdrawn": [
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "entry_id": "woocommerce/woocommerce.php",
+      "installed_version": "8.2.0",
+      "advisory_id": "wf-woo-0003",
+      "title": "WooCommerce <= 8.2.0 - Synthetic wf-woo-0003",
+      "cve": null,
+      "severity": "medium",
+      "cvss": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/wf-woo-0003",
+      "confidence": "slug_and_version",
+      "accepted": null,
+      "expired_acceptance": null
+    }
+  ]
+}

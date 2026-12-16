@@ -19,8 +19,8 @@
 #             on... attribute, javascript: URL, srcdoc or <base>
 #   titles    every page has one title and one description, each different
 #             from those of all other pages. Redirect pages are exempt
-#   schemas   schemas/inventory-v1.json and advisories-v1.json are identical,
-#             byte for byte, to `fleetrune schema ...`; a fixed copy such as
+#   schemas   schemas/inventory-v1.json, advisories-v1.json and
+#             accepted-v1.json are identical, byte for byte, to `fleetrune schema ...`; a fixed copy such as
 #             inventory-v1.0.json to the file of that name in the repository's
 #             schemas/ or, when there is none, to the current schema
 #   private   no file mentions an unpublished planning or review document,
@@ -84,7 +84,7 @@ if [ "$SITE" != --self-test ]; then
 		echo "site-check: go build ./cmd/fleetrune failed" >&2
 		exit 2
 	}
-	for s in inventory advisories; do
+	for s in inventory advisories accepted; do
 		"$TMP/fleetrune" schema "$s" >"$TMP/$s.json" || {
 			echo "site-check: fleetrune schema $s failed" >&2
 			exit 2
@@ -415,7 +415,7 @@ def page(title, body, head=""):
             "<body>%s</body></html>\n" % (title, title, head, body))
 
 
-SCHEMAS = {"inventory": b'{"a": 1}\n', "advisories": b'{"b": 1}\n'}
+SCHEMAS = {"inventory": b'{"a": 1}\n', "advisories": b'{"b": 1}\n', "accepted": b'{"c": 1}\n'}
 GOOD = {
     "index.html": page("Home", '<h1 id="home">Home</h1><a href="guides/ci/#r%C3%A9sum%C3%A9">CI</a> <a href="#">up</a> <a href="#home">x</a>'
                        '<a href="https://example.com/x#y">elsewhere</a> <a href="mailto:a@example.com">mail</a>'
@@ -434,8 +434,9 @@ GOOD = {
     "i.svg": '<svg xmlns="http://www.w3.org/2000/svg"><style>a{}</style><symbol id="icon"/></svg>',
     "sitemap.xml": "<urlset><url><loc>https://docs.fleetrune.com/guides/ci/</loc></url></urlset>",
     "schemas/inventory-v1.json": SCHEMAS["inventory"].decode(),
-    "schemas/inventory-v1.0.json": SCHEMAS["inventory"].decode(),
+    "schemas/inventory-v1.1.json": SCHEMAS["inventory"].decode(),
     "schemas/advisories-v1.json": SCHEMAS["advisories"].decode(),
+    "schemas/accepted-v1.json": SCHEMAS["accepted"].decode(),
 }
 # (name, file, content or what to add to the body or None to delete it, expected message)
 BREAK = [
@@ -489,7 +490,8 @@ BREAK = [
     ("same title", "x/index.html", page("CI", "").replace("About CI.", "Other."), "same title as guides/ci/index.html"),
     ("same description", "x/index.html", page("X", "").replace("About X.", "About CI."), "same description as guides/ci/index.html"),
     ("changed schema", "schemas/inventory-v1.json", " ", "schema differs from `fleetrune schema inventory`"),
-    ("changed fixed copy", "schemas/inventory-v1.0.json", " ", "inventory-v1.0.json: schema differs"),
+    ("changed fixed copy", "schemas/inventory-v1.1.json", " ", "inventory-v1.1.json: schema differs"),
+    ("changed fixed copy of an older format", "schemas/inventory-v1.0.json", "{}", "schema differs from schemas/inventory-v1.0.json"),
     ("missing schema", "schemas/advisories-v1.json", None, "schema is not published"),
     ("unknown schema", "schemas/other-v1.json", "{}", "unexpected file in schemas/"),
     ("planning document, by name", "index.html", "See the PRD.", "unpublished document: PRD"),
@@ -539,7 +541,7 @@ def main():
     if site == "--self-test":
         return self_test(tmp, "https://docs.fleetrune.com/", repo)
     schemas = {}
-    for s in ("inventory", "advisories"):
+    for s in ("inventory", "advisories", "accepted"):
         with open(os.path.join(tmp, s + ".json"), "rb") as f:
             schemas[s] = f.read()
     problems, counts = check(site, base, schemas, repo)

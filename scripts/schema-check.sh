@@ -3,8 +3,8 @@
 # JSON Schema implementation (Python's jsonschema), not FleetRune's own code.
 #
 # Checked: the scan JSON of every fixture site in testdata/sites (without and
-# with the sample advisory dataset, and with --include-composer), the files
-# scan-all writes, the saved inventories in testdata/inventories, the sample
+# with the sample advisory dataset, with accepted findings, and with
+# --include-composer), the files scan-all writes, examples/accepted.json, the saved inventories in testdata/inventories, the sample
 # dataset, and a dataset written by `fleetrune-advisories convert`.
 # The fleet views have no published schema and are skipped.
 # Negative controls: changed documents must be rejected.
@@ -44,10 +44,20 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # scan-all refuses an output directory that others could rename, so keep it
 # inside the mode 0700 directory mktemp made.
-mkdir "$work/docs" "$work/data"
+mkdir "$work/docs" "$work/data" "$work/accepted"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
 ds=testdata/advisories/sample-advisories.json
+# One entry that is current for the next 30 days and one that has expired.
+"$PYTHON" -c '
+import datetime, json
+soon = datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=30)
+entry = lambda n, typ, slug, expires, **more: dict(advisory_id="00000000-0000-4000-8000-0000000000%02d" % n,
+    component_type=typ, slug=slug, reason="Reviewed for the schema check.", expires=str(expires), **more)
+print(json.dumps({"format": "fleetrune-accepted", "version": "1.0", "accepted": [
+    entry(11, "plugin", "acme-premium", soon), entry(9, "core", "wordpress", "2026-01-01"),
+    entry(1, "plugin", "not-installed", soon, labels=["acme"])]}))' >"$work/accepted/scan.json"
+cp examples/accepted.json "$work/accepted/example.json"
 
 # scan NAME EXPECTED-CODES ARGS...
 scan() {
@@ -78,11 +88,12 @@ for dir in testdata/sites/*/; do
 	esac
 	scan "$site" 0,1 "$dir" ${flags[@]+"${flags[@]}"}
 	scan "$site-advisories" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --advisories="$ds" --max-advisory-age=3650d
+	scan "$site-accepted" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --advisories="$ds" --max-advisory-age=3650d --accepted="$work/accepted/scan.json"
 	scan "$site-composer" 0,1 "$dir" ${flags[@]+"${flags[@]}"} --include-composer --label="Schema check: $site"
 done
 
 code=0
-"$work/fleetrune" scan-all --out="$work/all" --advisories="$ds" --max-advisory-age=3650d \
+"$work/fleetrune" scan-all --out="$work/all" --accepted="$work/accepted/scan.json" --advisories="$ds" --max-advisory-age=3650d \
 	testdata/sites/standard testdata/sites/bedrock >/dev/null 2>"$work/err" || code=$?
 if ((code > 1)); then
 	echo "schema-check: scan-all: exit $code" >&2
@@ -96,7 +107,8 @@ cp "$ds" "$work/data/sample-advisories.json"
 	--in=testdata/advisories/wordfence-sample-feed.json --out="$work/data/converted.json" >/dev/null
 echo "skip  fleet views (summary, findings, components, find, diff): no published schema"
 
-"$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" <<'PY'
+"$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" \
+	schemas/accepted-v1.json "$work/accepted" <<'PY'
 import copy, json, pathlib, sys
 from importlib.metadata import version
 from jsonschema import Draft202012Validator, FormatChecker
@@ -124,7 +136,7 @@ def control(v, name, doc, change):
         print(f"FAIL  control: {name} was accepted")
 
 validators = {}
-for schema_path, directory in (sys.argv[1:3], sys.argv[3:5]):
+for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7]):
     schema = load(schema_path)
     Draft202012Validator.check_schema(schema)
     v = validators[schema_path] = Draft202012Validator(schema, format_checker=checker)
@@ -136,7 +148,7 @@ for schema_path, directory in (sys.argv[1:3], sys.argv[3:5]):
             print(f"      {e.json_path}: {e.message[:200]}")
         bad += bool(errs)
 
-inv, adv = validators[sys.argv[1]], validators[sys.argv[3]]
+inv, adv, acc = (validators[sys.argv[i]] for i in (1, 3, 5))
 doc = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 if not doc["findings"]:
     sys.exit("schema-check: the control document has no findings")
@@ -148,6 +160,22 @@ control(inv, "unknown reason code", doc, lambda d: d["checks"][0].update(reason=
 ds = load(pathlib.Path(sys.argv[4]) / "sample-advisories.json")
 control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].update(severity="huge"))
 control(adv, "dataset record without affected ranges", ds, lambda d: d["records"][0].update(affected=[]))
+
+marked = load(pathlib.Path(sys.argv[2]) / "standard-accepted.json")
+index = {k: next((i for i, f in enumerate(marked["findings"]) if f[k]), None) for k in ("accepted", "expired_acceptance")}
+if None in index.values():
+    sys.exit("schema-check: the accepted control document lacks a mark: %s" % index)
+first = index["accepted"]
+control(inv, "1.0 inventory with accepted findings", marked, lambda d: d.update(schema_version="1.0"))
+control(inv, "1.1 finding without accepted", marked, lambda d: d["findings"][0].pop("accepted"))
+control(inv, "accepted finding without a reason", marked, lambda d: d["findings"][first]["accepted"].pop("reason"))
+entries = load(pathlib.Path(sys.argv[6]) / "scan.json")
+control(acc, "accepted entry without a reason", entries, lambda d: d["accepted"][0].pop("reason"))
+control(acc, "accepted entry without an expiry date", entries, lambda d: d["accepted"][0].pop("expires"))
+control(acc, "accepted entry with a date that does not exist", entries, lambda d: d["accepted"][0].update(expires="2026-02-30"))
+control(acc, "accepted entry with a wildcard", entries, lambda d: d["accepted"][0].update(slug="*"))
+control(acc, "accepted entry with a severity", entries, lambda d: d["accepted"][0].update(severity="medium"))
+control(acc, "accepted entry with an empty label list", entries, lambda d: d["accepted"][0].update(labels=[]))
 
 print(f"schema-check: {docs} documents checked, {bad} failure(s)")
 sys.exit(1 if bad else 0)

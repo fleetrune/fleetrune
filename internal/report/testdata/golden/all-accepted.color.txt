@@ -1,0 +1,41 @@
+[1mFleetRune report[0m
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
+Status: complete
+
+[1mVULNERABILITIES[0m
+  No open known vulnerabilities; 1 accepted (1 medium).
+  The accepted findings are listed below; their code is still installed. This is not proof the site
+  is secure.
+
+  [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
+  [2mfeed updated 2026-12-14 06:00 UTC.[0m
+
+[1mACCEPTED VULNERABILITIES (1)[0m
+  Reviewed and accepted in the file given with --accepted. These findings are not counted above and
+  never trigger --fail-on, but the affected code is still installed.
+
+  [33mmedium[0m        WordPress core 6.7.1 · [2mno fix listed[0m
+                WordPress Core - Informational - All known Versions - Weak Hashing Algorithm
+                CVE-2012-6707  https://example.test/advisories/6c1f0a2e-0006
+                accepted until 2027-06-30: No fixed version exists.
+
+[1mPLUGINS (0)[0m
+  No plugins found.
+
+[1mTHEMES (0)[0m
+  No themes found.
+
+[1mCOMPOSER[0m
+  [2mNot requested. Add --include-composer to list Composer packages.[0m
+
+[1mNOT COVERED BY THIS REPORT[0m
+  - Activation: whether each plugin or theme is active is not known. Inactive code can still be
+    reachable.
+  - Versions come from each component's own file headers and are not verified.
+  - Renamed plugin folders: advisories are matched by folder name, so a plugin installed under
+    another folder name is not matched.
+  - No finding is not proof of security: custom code, premium plugins and recently disclosed issues
+    may be missing from the advisory data.
+
+[2mAttribution required by the advisory data source: Contains vulnerability data from Wordfence[0m
+  [2mIntelligence (synthetic test attribution).[0m

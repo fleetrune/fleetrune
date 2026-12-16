@@ -19,7 +19,15 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-15T09:00:00Z",
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
     },
     {
       "name": "clinic",
@@ -43,7 +51,15 @@
       ],
       "collected_at": "2026-12-13T10:00:00Z",
       "dataset_fetched_at": "2026-12-12T09:00:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
     },
     {
       "name": "events",
@@ -64,7 +80,15 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-15T07:45:00Z",
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
     },
     {
       "name": "Bäckerei Müller",
@@ -85,7 +109,15 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-14T08:00:00Z",
       "dataset_fetched_at": "2026-12-13T07:00:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
     },
     {
       "name": "dental",
@@ -100,7 +132,9 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-10T15:30:00Z",
       "dataset_fetched_at": null,
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": null,
+      "expired_acceptances": 0
     },
     {
       "name": "florist",
@@ -121,7 +155,15 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-12T11:00:00Z",
       "dataset_fetched_at": "2026-11-30T08:00:00Z",
-      "dataset_stale": true
+      "dataset_stale": true,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
     }
   ],
   "totals": {
@@ -138,7 +180,15 @@
       "low": 1,
       "unknown": 1
     },
-    "findings_without_fix": 1
+    "findings_without_fix": 1,
+    "accepted_findings": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "unknown": 0
+    },
+    "expired_acceptances": 0
   },
   "top_components": [
     {

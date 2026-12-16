@@ -29,6 +29,12 @@ type SiteSummary struct {
 	CollectedAt      string   `json:"collected_at"`
 	DatasetFetchedAt *string  `json:"dataset_fetched_at"`
 	DatasetStale     bool     `json:"dataset_stale"`
+	// AcceptedFindings counts the accepted findings, which Findings and
+	// WithoutFix leave out; null when no advisory dataset was used.
+	AcceptedFindings *report.SeverityCounts `json:"accepted_findings"`
+	// ExpiredAcceptances is how many of Findings count again because their
+	// acceptance has expired.
+	ExpiredAcceptances int `json:"expired_acceptances"`
 }
 
 // Totals sums the summary rows.
@@ -41,6 +47,9 @@ type Totals struct {
 	Themes            int                   `json:"themes"`
 	Findings          report.SeverityCounts `json:"findings"`
 	WithoutFix        int                   `json:"findings_without_fix"`
+	// See SiteSummary.
+	AcceptedFindings   report.SeverityCounts `json:"accepted_findings"`
+	ExpiredAcceptances int                   `json:"expired_acceptances"`
 }
 
 // ComponentExposure is one vulnerable component across the fleet.
@@ -73,7 +82,8 @@ type FleetSummary struct {
 	Totals        Totals              `json:"totals"`
 	TopComponents []ComponentExposure `json:"top_components"`
 	CoreVersions  []VersionCount      `json:"core_versions"`
-	// TopComponents leaves out informational notices (no severity rating).
+	// TopComponents leaves out informational notices (no severity rating)
+	// and accepted findings.
 	// Attribution lists the distinct attribution texts of the advisory data
 	// behind the findings shown; [] when no finding is shown.
 	Attribution []string `json:"attribution"`
@@ -136,17 +146,17 @@ func Summary(sites []Site) FleetSummary {
 			row.IncompleteChecks = append(row.IncompleteChecks, c.ID)
 		}
 		if inv.Advisories != nil {
-			c := report.CountFindings(inv.Findings)
-			row.Findings = &c
-			row.WithoutFix = intp(report.WithoutFix(inv.Findings))
+			open, accepted := report.SplitAccepted(inv.Findings)
+			c, ac := report.CountFindings(open), report.CountFindings(accepted)
+			row.Findings, row.AcceptedFindings = &c, &ac
+			row.WithoutFix = intp(report.WithoutFix(open))
+			row.ExpiredAcceptances = len(report.WithExpired(open))
 			s.Totals.WithoutFix += *row.WithoutFix
+			s.Totals.ExpiredAcceptances += row.ExpiredAcceptances
 			row.DatasetFetchedAt = &inv.Advisories.FetchedAt
 			row.Undetermined = len(inv.Advisories.Undetermined)
-			for _, sev := range []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
-				for i := 0; i < c.Get(sev); i++ {
-					s.Totals.Findings.Add(sev)
-				}
-			}
+			addCounts(&s.Totals.Findings, c)
+			addCounts(&s.Totals.AcceptedFindings, ac)
 			if rated(&c) > 0 {
 				s.Totals.SitesWithFindings++
 			}
@@ -184,8 +194,8 @@ func exposures(sites []Site) []ComponentExposure {
 	for _, site := range sites {
 		seen := map[string]bool{}
 		for _, f := range site.Inv.Findings {
-			if f.Severity == model.SeverityUnknown {
-				continue // informational notices are not vulnerabilities
+			if f.Severity == model.SeverityUnknown || f.Accepted != nil {
+				continue // neither an informational notice nor an accepted finding is open
 			}
 			k := f.ComponentType + "\x00" + f.Slug
 			e := idx[k]
@@ -329,6 +339,9 @@ type Hit struct {
 	// VersionUnknown marks hits included only because the version is unknown
 	// while a version constraint was given: they need a manual check.
 	VersionUnknown bool `json:"version_unknown"`
+	// AcceptedFindings counts the accepted findings, which Findings and
+	// Worst leave out; null whenever Findings is.
+	AcceptedFindings *int `json:"accepted_findings"`
 }
 
 // NotChecked names a site where a query could not be answered because the
@@ -385,8 +398,9 @@ func Search(sites []Site, q Query) FindResult {
 						fs = append(fs, f)
 					}
 				}
-				h.Findings = intp(len(fs))
-				h.Worst = report.CountFindings(fs).Worst()
+				open, accepted := report.SplitAccepted(fs)
+				h.Findings, h.AcceptedFindings = intp(len(open)), intp(len(accepted))
+				h.Worst = report.CountFindings(open).Worst()
 				if len(fs) > 0 {
 					withFindings[site.Name] = true
 				}
@@ -538,6 +552,9 @@ type FindingList struct {
 	NotChecked  []string       `json:"not_checked"` // sites without an advisory dataset
 	// Attribution: see FleetSummary.
 	Attribution []string `json:"attribution"`
+	// Accepted are the accepted findings at or above the severity. They are
+	// not in Findings.
+	Accepted []FleetFinding `json:"accepted_findings"`
 
 	// attributionBySite is the text that covers each site's findings; the
 	// CSV renderer needs it per row.
@@ -562,7 +579,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		minSeverity = model.SeverityUnknown
 	}
 	min := model.SeverityRank(minSeverity)
-	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}}
+	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, Accepted: []FleetFinding{}}
 	shown := map[string]bool{}
 	l.attributionBySite = map[string]string{}
 	for _, s := range sites {
@@ -572,7 +589,11 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		}
 		for _, f := range s.Inv.Findings {
 			if model.SeverityRank(f.Severity) >= min {
-				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: f})
+				list := &l.Findings
+				if f.Accepted != nil {
+					list = &l.Accepted
+				}
+				*list = append(*list, FleetFinding{Site: s.Name, Finding: f})
 				shown[s.Name] = true
 				l.attributionBySite[s.Name] = s.Inv.Advisories.Attribution
 			}
@@ -580,6 +601,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	}
 	slices.Sort(l.NotChecked)
 	sortFleetFindings(l.Findings, strings.Compare)
+	sortFleetFindings(l.Accepted, strings.Compare)
 	l.Attribution = attribution(sites, func(s Site) bool { return shown[s.Name] })
 	return l
 }
@@ -616,10 +638,18 @@ type DiffResult struct {
 	// "before" scan is newer than the "after" scan, or the labels differ.
 	Warnings []string `json:"warnings"`
 	// Attribution: see FleetSummary. Covers the findings listed: the
-	// "before" dataset for resolved ones, the "after" dataset for new ones.
+	// "before" dataset for resolved ones, the "after" dataset for the others.
 	Attribution []string `json:"attribution"`
+	// Findings in both scans whose acceptance changed, as each scan judged
+	// them on its own day: Accepted did not count as accepted before; Expired
+	// was accepted before and its last day passed; Withdrawn was accepted
+	// before and no entry covers it any more. The last two count again. A new
+	// finding that is accepted at once is in New.
+	Accepted  []model.Finding `json:"findings_accepted"`
+	Expired   []model.Finding `json:"acceptances_expired"`
+	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
 
-	resolvedAttribution, newAttribution string // for the CSV rows
+	beforeAttribution, afterAttribution string // for the CSV rows
 }
 
 type item struct {
@@ -681,6 +711,7 @@ func Diff(before, after Site) DiffResult {
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
+		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},
 	}
 	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
 		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
@@ -709,14 +740,22 @@ func Diff(before, after Site) DiffResult {
 
 	if b.Advisories != nil && a.Advisories != nil {
 		d.FindingsCompared = true
-		bf, af := map[string]bool{}, map[string]bool{}
+		bf, af := map[string]model.Finding{}, map[string]bool{}
 		for _, f := range b.Findings {
-			bf[findingKey(f)] = true
+			bf[findingKey(f)] = f
 		}
 		for _, f := range a.Findings {
 			af[findingKey(f)] = true
-			if !bf[findingKey(f)] {
+			old, known := bf[findingKey(f)]
+			switch {
+			case !known:
 				d.New = append(d.New, f)
+			case old.Accepted == nil && f.Accepted != nil:
+				d.Accepted = append(d.Accepted, f)
+			case old.Accepted != nil && f.Accepted == nil && f.ExpiredAcceptance != nil:
+				d.Expired = append(d.Expired, f)
+			case old.Accepted != nil && f.Accepted == nil:
+				d.Withdrawn = append(d.Withdrawn, f)
 			}
 		}
 		for _, f := range b.Findings {
@@ -724,7 +763,12 @@ func Diff(before, after Site) DiffResult {
 				d.Resolved = append(d.Resolved, f)
 			}
 		}
-		d.Resolved, d.New = report.SortFindings(d.Resolved), report.SortFindings(d.New)
+		for _, l := range []*[]model.Finding{&d.Resolved, &d.New, &d.Accepted, &d.Expired, &d.Withdrawn} {
+			*l = report.SortFindings(*l)
+		}
+		if len(d.Withdrawn) > 0 && !a.WithAcceptance() {
+			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
+		}
 		if b.Advisories.FetchedAt != a.Advisories.FetchedAt {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
 		}
@@ -752,11 +796,11 @@ func Diff(before, after Site) DiffResult {
 	var used []Site
 	if len(d.Resolved) > 0 {
 		used = append(used, before)
-		d.resolvedAttribution = b.Advisories.Attribution
+		d.beforeAttribution = b.Advisories.Attribution
 	}
-	if len(d.New) > 0 {
+	if len(d.New)+len(d.Accepted)+len(d.Expired)+len(d.Withdrawn) > 0 {
 		used = append(used, after)
-		d.newAttribution = a.Advisories.Attribution
+		d.afterAttribution = a.Advisories.Attribution
 	}
 	if len(used) > 0 {
 		d.Attribution = attribution(used, func(Site) bool { return true })

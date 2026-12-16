@@ -8,8 +8,14 @@
 //   - A nil *string means "unknown". Unknown is never "absent", "safe" or "inactive".
 package model
 
-// SchemaVersion is the inventory schema version emitted by this build.
-const SchemaVersion = "1.0"
+// Inventory schema versions. A scan without an accepted vulnerabilities file
+// writes SchemaVersion, byte for byte as FleetRune 0.1 did, so that older
+// readers keep working. A scan with one (--accepted) writes
+// SchemaVersionAccepted, which adds the fields tagged since:"1.1" below.
+const (
+	SchemaVersion         = "1.0"
+	SchemaVersionAccepted = "1.1"
+)
 
 // Inventory status values.
 const (
@@ -213,7 +219,24 @@ type Finding struct {
 	Source                      string `json:"source"`
 	Reference                   string `json:"reference"`
 	Confidence                  string `json:"confidence"`
+	// Accepted is set when an entry of the accepted vulnerabilities file
+	// covers this finding on the day of the scan. ExpiredAcceptance is set
+	// instead when the entry's last day has passed: the finding counts again.
+	// Never both. Both fields exist only in schema 1.1 (see SchemaVersion);
+	// in a 1.0 inventory they are nil and not written.
+	Accepted          *Acceptance `json:"accepted" since:"1.1"`
+	ExpiredAcceptance *Acceptance `json:"expired_acceptance" since:"1.1"`
 }
+
+// Acceptance is what the accepted vulnerabilities file says about a finding.
+type Acceptance struct {
+	Reason  string `json:"reason"`  // untrusted free text, one line
+	Expires string `json:"expires"` // YYYY-MM-DD; the last day (UTC) it counts
+}
+
+// WithAcceptance reports whether inv was scanned with an accepted
+// vulnerabilities file.
+func (inv *Inventory) WithAcceptance() bool { return inv.SchemaVersion == SchemaVersionAccepted }
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and
 // read by the scanner (schemas/advisories-v1.json). Header fields come before

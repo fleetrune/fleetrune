@@ -14,7 +14,7 @@ fixtures. To see the exact paths for one directory, without opening anything in
 it, run `fleetrune scan DIR --dry-run`.
 
 The path patterns and limits are compiled in; no flag, environment variable
-or file changes them. Four flags decide what they are applied to:
+or file changes them. Five flags decide what they are applied to:
 
 - `--core-dir` and `--content-dir` choose the core and content directories.
   They must be inside the scan directory. Point `--content-dir` only at the
@@ -22,6 +22,8 @@ or file changes them. Four flags decide what they are applied to:
   for `plugins/` and `themes/` in there.
 - `--include-composer` adds one file, `composer.lock`.
 - `--advisories` adds the dataset, which is outside the site.
+- `--accepted` adds your list of [accepted findings](../guides/accept-findings.md),
+  also outside the site, at most 1 MiB. It is read whole, before the site is opened.
 
 `fleetrune scan-all` applies the same policy to each site; it also reads
 its `--sites-file` (outside the sites, at most 1 MiB) and is the only
@@ -103,6 +105,7 @@ Only these headers are parsed, with WordPress's own header grammar
 | `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
 | dataset | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `findings[]` |
+| accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance` |
 
 Version grammar: 1 to 64 bytes of `[A-Za-z0-9.+_~-]` with at least one
 digit. Everything else (spaces, escape codes, 5,000-byte values) becomes
@@ -136,8 +139,9 @@ And it does not produce, at any point:
 - hostnames, domains, IP addresses, URLs of the site
 - absolute paths (error messages show relative paths as you typed them, and
   absolute paths by their last element only; warnings of `scan` name a site by
-  its label, or not at all without one; `scan-all` uses the directory's base
-  name when a site has no label)
+  its label, or not at all without one; for a site without a label `scan-all`
+  uses the directory's name, if needed with
+  [up to three names above it](../reference/cli/scan-all.md#labels-and-file-names))
 - user accounts, email addresses, customer records
 - environment variables, credentials, API keys
 - file hashes, raw file content, raw OS error messages
@@ -151,7 +155,7 @@ opened.
 
 ## Output, field by field
 
-Every field of `--format=json` (schema 1.0). Text and Markdown reports show
+Every field of `--format=json` (schema 1.0, or 1.1 with `--accepted`). Text and Markdown reports show
 a subset of the same data, never more.
 
 Where the values come from:
@@ -160,7 +164,7 @@ Where the values come from:
 | --- | --- |
 | `schema_version`, `scanner_version`, every `active` | constants of the program |
 | `collected_at` | the local clock |
-| `label` | you (`--label`), never the site |
+| `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
@@ -168,6 +172,7 @@ Where the values come from:
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution` | the dataset |
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference` | the matching record in the dataset |
+| `findings[].accepted`, `expired_acceptance` (only with `--accepted`) | you: `reason` and `expires` in the accepted file |
 | `findings[].component_type`, `slug`, `entry_id`, `installed_version` | the matched component of this inventory |
 | `status`, `checks[]`, `advisories.stale`, `advisories.undetermined`, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
 
@@ -176,11 +181,12 @@ Where the values come from:
 <!-- BEGIN GENERATED: scan --list-data-fields -->
 
 ```text
-Fields of 'fleetrune scan --format=json' (schema 1.0; full schema: fleetrune schema inventory)
+Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted; full schema: fleetrune
+schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
-    Inventory format version, "1.0".
+    Inventory format version: "1.0", or "1.1" when --accepted was given.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -189,7 +195,9 @@ collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
 
 label  (string|null)
-    Your --label text (for example a site name); null when not given. Never derived from the site.
+    Your --label text (for example a site name); null when not given. For a site without a label,
+    scan-all uses the name of its directory, with names above it when needed. Never read from the
+    site's files.
 
 status  (string)
     "complete", or "partial" when any check is partial or failed: lists may be missing items.
@@ -353,6 +361,26 @@ findings[].confidence  (string)
     "slug_and_version", or "low" when the plugin has a custom update source and may be a different
     product with the same slug.
 
+findings[].accepted  (object|null)
+    Only with --accepted: your entry that accepts this finding; null when it is not accepted. An
+    accepted finding does not count for --fail-on.
+
+findings[].accepted.reason  (string)
+    The entry's reason. Untrusted free text: escape before display.
+
+findings[].accepted.expires  (string)
+    Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].expired_acceptance  (object|null)
+    Only with --accepted: your entry for this finding when it had expired on the day of the scan,
+    else null. The finding counts.
+
+findings[].expired_acceptance.reason  (string)
+    The entry's reason. Untrusted free text: escape before display.
+
+findings[].expired_acceptance.expires  (string)
+    Last day the entry counted, YYYY-MM-DD in UTC.
+
 checks  (array)
     Exactly five entries, in the order core, plugins, themes, composer, advisories.
 
@@ -398,6 +426,12 @@ information about a client's site:
   fixture). That is why it is opt-in.
 - **`--label`** is whatever you type; if it is a domain, the inventory now
   contains a domain.
+- **Default labels of `scan-all`** are made from the path. For
+  `/home/bakery/public_html` the label and the file name are `bakery-public_html`,
+  so the inventory can now contain the name of a client or of a hosting account.
+  Give each site a label in `--sites-file` if it should not.
+- **Reasons of accepted findings** are whatever you wrote in the accepted file,
+  copied word for word into every format. They can say how a site is protected.
 - **`origin_hint: custom_update_source`** says the plugin is updated from
   somewhere other than WordPress.org: a hint that it is premium or custom.
 - **Crafted metadata.** Names and versions are restricted to short ASCII
@@ -424,8 +458,9 @@ information about a client's site:
    `jq 'del(.plugins[] | select(.slug=="x"))'` makes the file invalid until
    its findings and `undetermined` entries are removed too. A scan without
    `--include-composer` is the clean way to leave Composer data out.
-4. Keep the attribution paragraph when findings are included.
-5. Never attach snapshots: they contain whole plugin files.
+4. Read the reasons of accepted findings as the recipient will.
+5. Keep the attribution paragraph when findings are included.
+6. Never attach snapshots: they contain whole plugin files.
 
 ## The same from the program
 
@@ -463,6 +498,8 @@ opens a network connection and never asks a question.
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      16 MiB: package name, version, group
    The --advisories file             outside DIR, streamed, up to 256 MiB
+   The --accepted file               outside DIR, whole file up to 1 MiB: the
+                                     findings you accept, with reason and expiry
    From headers only Version, Requires PHP, Requires at least, Template and
    whether an Update URI points away from WordPress.org are kept. Plugin and
    theme names, descriptions, authors, URLs and licence keys are read past,
@@ -479,7 +516,7 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the dataset), and anything behind a symbolic link below DIR.
+   (except the dataset and the accepted file), and anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
 4. What is output (to stdout only; scan creates no files. scan-all writes
@@ -489,7 +526,8 @@ opens a network connection and never asks a question.
    version, requirements and update-source hint; each theme's slug, version,
    parent and requirements; Composer packages when asked; dataset metadata,
    possible known vulnerabilities and components that could not be checked
-   when --advisories is given; and the status of each check with a stable
+   when --advisories is given; with --accepted, your reason and expiry date
+   for the findings you accept; and the status of each check with a stable
    reason code. No paths, hostnames, contents, secrets or telemetry.
    Fields: fleetrune scan --list-data-fields
 

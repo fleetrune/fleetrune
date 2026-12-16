@@ -121,6 +121,9 @@ func Render(w io.Writer, inv *model.Inventory, f Format, opts Options) error {
 // indent, HTML escaping off, trailing newline, at most policy.MaxOutputBytes.
 // It does not validate; Render does.
 func MarshalJSON(v any) ([]byte, error) {
+	if inv, ok := v.(*model.Inventory); ok && !inv.WithAcceptance() {
+		v = withoutAcceptance(inv)
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)

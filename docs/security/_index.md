@@ -29,8 +29,8 @@ root.
 | `wp-includes/version.php` (first 64 KiB) | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json` |
 | plugin and must-use plugin entry files, `plugins/*.php` and `plugins/*/*.php` (first 8 KiB, headers only) | the database, uploads, logs, caches, backups, Git data |
 | `themes/*/style.css` (first 8 KiB, headers only) | `vendor/`, `node_modules/`, any other PHP file |
-| `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the dataset file you pass |
-| the dataset file given with `--advisories` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
+| `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the dataset and accepted file you pass |
+| the files given with `--advisories` and `--accepted` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
 
 Every PHP file directly in a plugin folder is a candidate, because WordPress
 does not fix the name of a plugin's main file. So the first 8 KiB of a
@@ -38,7 +38,7 @@ plugin's own `config.php` are read too, and only header values are kept.
 
 The path patterns and limits are compiled in. `--core-dir` and `--content-dir`
 choose which directories inside the scan directory the patterns apply to;
-`--include-composer` and `--advisories` add one file each. Every path and every output field is listed in
+`--include-composer`, `--advisories` and `--accepted` add one file each. Every path and every output field is listed in
 [Data collection](data-collection.md). `fleetrune scan DIR --dry-run`
 prints the paths for one directory without opening anything in it:
 
@@ -118,6 +118,8 @@ Read these before approving; details in
 - **The dataset is trusted for its content.** Someone who can replace it can
   hide or invent findings (they cannot make the scanner write or run code).
   Keep it where no site can write.
+- **The accepted file decides what `--fail-on` counts.** Someone who can change it
+  can let a pipeline pass, but cannot take a finding out of a report.
 - **Findings are by version only.** No finding is not proof of security, and
   FleetRune does not look for malware or modified files.
 

@@ -27,6 +27,10 @@ const (
 	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
 	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file
 	MaxSitesFileLines     = 5000      // scan-all --sites-file
+	MaxAcceptedBytes      = 1 << 20   // --accepted file
+	MaxAcceptedEntries    = 5000      // entries in an accepted file, and labels in one entry
+	MaxAcceptedMonths     = 12        // longest time an entry's expiry date may lie ahead
+	MaxReasonLen          = 500       // reason of an accepted finding
 	ScanDeadline          = 30 * time.Second
 	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
 	// MaxClockSkew: a dataset timestamp up to this far after the scan's

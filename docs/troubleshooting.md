@@ -162,6 +162,42 @@ fleetrune: error: the advisory dataset could not be read (missing, not a regular
 
 For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
+## Accepted file errors
+
+All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
+alone: `fleetrune validate accepted.json` (exit 4 when it is invalid).
+
+```text
+fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
+  FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted
+```
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `--accepted needs --advisories=FILE: ...` | `--accepted` alone | add the dataset: without one there are no findings |
+| `the accepted file was not found` / `is not a regular file` / `could not be read` | wrong path, a directory or no permission | check the path |
+| `the accepted file must be outside the scan directory`; in `scan-all` `SITE: the accepted file is inside this site directory` | the file is in a site, also through a link or another spelling | move it, e.g. to `~/fleetrune/accepted.json`. In CI, [copy it out of the checkout](guides/ci.md#accept-a-finding-you-have-reviewed) |
+| `the accepted file is not valid JSON: there is more text after the end of the document (line 9)` | two documents in one file, or a bracket too many | put all entries into one `accepted` list |
+| `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
+| `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
+| `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
+| `this is not an accepted vulnerabilities file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
+| `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
+| `entry 3: unknown field "cve"` | a field the format does not have; a hint says what to write instead | |
+| `entries 1 and 4 are for the same advisory and component (...) and can apply to the same site` | a duplicate, or one entry with `labels` and one without | keep one, or give both different `labels` |
+
+A finding that you accepted still fails the job? Look for a warning on stderr:
+
+| Warning | Meaning |
+| --- | --- |
+| `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
+| `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
+| `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
+| `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
+| `accepted file: entries were used for site labels made by scan-all and not given by you: shop` | [such a label](reference/cli/scan-all.md#labels-and-file-names) can belong to another site when the list changes; write it into `--sites-file` |
+| `entry 2 (...) not used: limited to site labels, and this scan has no --label` | add `--label`, or remove `labels` from the entry |
+| `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
+
 ## Partial results and warnings
 
 A partial scan exits 1 and still writes a complete, valid inventory. The text
@@ -201,6 +237,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | --- | --- | --- | --- |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
+| `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
 | `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
 | `--out: a directory above the output directory belongs to another user or can be written by group or others, ...` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |
@@ -211,12 +248,13 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
+| `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
 | `SITE: could not write SITE.json into the output directory` | 4 (run continues) | disk full, or `--out` changed during the run | free space; the other sites' files are complete |
 
 A site that fails does not stop the run; the exit code is the most serious
-outcome over all sites (5 > 4 > 1 > 0). An invalid dataset stops the run
-before the first site (exit 2), since it would fail every site.
+outcome over all sites (5 > 4 > 1 > 0). An invalid dataset or accepted file stops
+the run before the first site (exit 2), since it would fail every site.
 
 ## fleetrune fleet
 
@@ -249,7 +287,7 @@ fleetrune: warning: skipped nope.json: file not found
 | --- | --- |
 | `file not found` | wrong path |
 | `not valid JSON` | truncated or not JSON (a text report saved as `.json`, for example) |
-| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune. Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune (0.1 cannot read one made with `--accepted`). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |

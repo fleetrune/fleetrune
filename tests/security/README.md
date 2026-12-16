@@ -3,7 +3,7 @@
 Adversarial tests for the two FleetRune binaries. They build `fleetrune` and
 `fleetrune-advisories` from this repository (TestMain), run them against
 hostile sites, datasets, inventories and local stand-in servers on
-127.0.0.1, and check the security requirements S-01 to S-13 of the
+127.0.0.1, and check the security requirements S-01 to S-14 of the
 [threat model](../../docs/security/threat-model.md#security-requirements) and
 the acceptance criteria A-06 to A-10, A-14, A-17 and A-18 of
 [tests/README.md](../README.md).
@@ -44,7 +44,7 @@ Measured for 0.1.0 on an Apple M4 Pro with macOS 27 and Go 1.27, and in a
 | `go test -tags security ./tests/security -run 'TestRaceSwap\|TestDatasetFIFOSwap\|TestManyEntries\|TestSIGINT\|TestLimitSized' -timeout 60m` | slow suite; race loops run `FLEETRUNE_RACE_SECONDS` (default 30) per target | ~4.5 min | ~6.5 min |
 | `go test ./tests/security -run '^$' -fuzz '^FuzzPipeline$' -fuzztime 60s` | whole-pipeline fuzzer (MemFS site -> wordpress/composer -> report -> decode -> every fleet view and format) | 60 s | - |
 | `go test ./tests/security -run '^$' -fuzz '^FuzzFleetDecode$' -fuzztime 60s` | inventory decoder -> fleet views | 60 s | - |
-| `sh tests/security/strace-test.sh` | syscall trace of 20 scans and one `scan-all` run (Linux only, needs ptrace; `make strace` runs it in Docker) | - | under 1 min |
+| `sh tests/security/strace-test.sh` | syscall trace of 21 scans and one `scan-all` run (Linux only, needs ptrace; `make strace` runs it in Docker) | - | under 1 min |
 | `STRACE_SELFTEST=1 sh tests/security/strace-test.sh` | proves the trace checker fails on a wrapper that reads `wp-config.php`, writes a file and opens a socket | - | ~1 min |
 
 `go test ./tests/security -short` skips the two link-graph builds.
@@ -82,9 +82,10 @@ exited, on every Unix.
 | `special_test.go`, `mknod_*_test.go` | FIFOs at every read path, FIFO/socket-only directories, device nodes |
 | `output_test.go` | hostile dataset text (ESC, CSI, OSC 8/52, DCS, raw and UTF-8 C1, bidi, zero-width, tag characters, Markdown/HTML/link/footnote, CSV formula triggers, invalid UTF-8) and hostile inventories through `scan` and every `fleet` view in text (pipe and pty with colour), Markdown, JSON and CSV |
 | `dataset_test.go` | 37 malformed/hostile datasets (exit 2, empty stdout, RSS bound), suppression residual risk, version-compare stress, the comparison budget and deadline of matching |
+| `accepted_test.go` | the `--accepted` file: location (inside the site directly, through links, `..` and case-folded paths, for `scan` and `scan-all`), FIFO and devices, about 40 malformed or hostile files (exit 2, empty stdout, nothing of the file in a message), and printable Markdown, HTML, link and formula tricks in a reason through every format of `scan` and `fleet` |
 | `resource_test.go` | 4 TiB sparse files, growing file, > PATH_MAX root, deep trees, 100-plugin RSS, whitespace-padded dataset RSS |
 | `fetcher_test.go` | `internal/feed` against httptest servers on 127.0.0.1: key never in errors, cross-host/scheme redirects refused before the key is sent, endpoint policy, system roots only, gzip bomb, endless body, huge string, deep nesting, drip feed; the real binary through a hostile local proxy; `--out` and `--in` attacks; no site path accepted |
-| `leak_test.go` | about 140 runs of every command, format and kind of error: no home directory, user name, host name or absolute path in any output |
+| `leak_test.go` | about 160 runs of every command, format and kind of error: no home directory, user name, host name or absolute path in any output |
 | `cli_test.go` | garbage, control-character and 100 kB arguments, `--`, help, closed stdout/stderr, `/dev/full` and a closed pipe for every command, SIGPIPE, over-long paths, environment variables |
 | `fleet_test.go` | malformed, oversized and deeply nested inventories, directory contents (symlink, FIFO `a.json`, subdirectory, hidden), devices as arguments, 5,001 files, colliding and path-like labels |
 | `linkdeps_test.go` | linker reachability (`-ldflags=-dumpdep`) for linux and darwin: no net, os/exec, plugin, crypto/tls or raw socket/connect/exec/fork reachable from the scanner; write-type calls (create, rename, remove, mkdir, chmod, ...) reachable only through `internal/outdir`; fetcher as positive control; no cgo, unsafe, plugin or `go:linkname` in the module |

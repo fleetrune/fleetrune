@@ -37,9 +37,10 @@ What they do, and why:
   a one-day artifact, with the key scoped to an `advisories` environment.
 - Keep the dataset outside the checkout (`$RUNNER_TEMP`, `/tmp`): the scanner
   refuses a dataset inside the directory it scans.
-- `FAIL_ON` is `high`. Do not lower it to `medium` with Wordfence data:
-  CVE-2017-14990 (medium) covers every WordPress version and has no fix, so
-  the job would fail for every site, also a fully updated one
+- `FAIL_ON` is `high`. With Wordfence data `medium` fails for every site, also a
+  fully updated one, until you
+  [accept the finding that has no fix](#accept-a-finding-you-have-reviewed):
+  CVE-2017-14990 (medium) covers every WordPress version
   ([more](../reference/matching.md#findings-without-a-fix)).
 - Exit codes: 5 fails the job; 1 (partial) passes with a warning; 2, 3, 4
   fail the job because there is no inventory.
@@ -90,11 +91,66 @@ key were not tested there.
 ## Accept a finding you have reviewed
 
 A false positive, or a finding you have decided to live with, makes
-`--fail-on=high` fail on every run. FleetRune 0.1 has no ignore list; one is
-[planned](../contributing/roadmap.md#planned). Until then, let a small `jq` filter
-decide after the scan:
+`--fail-on=high` fail on every run. From FleetRune 0.2 on, `--accepted=FILE` takes
+a list of such findings, each with a reason and an end date. They stay in the
+report, the job summary and the saved inventory, and count again after the end
+date. How to write the file:
+[accept findings you cannot fix](accept-findings.md).
+
+The file must be outside the checkout, as the checkout is the directory that is
+scanned. Both templates take it from a CI variable named `FLEETRUNE_ACCEPTED`:
+
+1. Set `FLEETRUNE_REF` in the template to a release that has `--accepted` (0.2 or
+   newer). With an older one the scan stops with `unknown flag --accepted`.
+2. GitHub: create a repository **variable** (Settings > Secrets and variables >
+   Actions > Variables) and paste the file as its value. The scan step writes it to
+   `$RUNNER_TEMP`.
+   GitLab: create a CI/CD variable of type **File** (Settings > CI/CD >
+   Variables). GitLab puts the file in a temporary directory next to the
+   project and gives its path.
+
+The templates scan with a label: on GitHub the repository name without the owner
+(`bakery-site` for `acme/bakery-site`), on GitLab `$CI_PROJECT_NAME`, the project's
+name in its URL. An entry with `labels` must name exactly that. A file for one
+repository needs no `labels`; [examples/accepted.json](../../examples/accepted.json)
+has none.
+
+Check the file before you paste it: `fleetrune validate accepted.json`.
+
+Without the variable the templates work as before. If a run does not get it, the
+accepted findings count and the job fails. It never passes by mistake. On GitLab, a
+variable marked Protected reaches only protected branches.
+
+Why not a file in the repository? A pull request could then add its own findings to
+the list and pass. If you want the list in the repository, where changes to it are
+reviewed and have a history, take it from the default branch and copy it out of the
+checkout:
+
+<!-- docs-check: skip (fragment for the scan step of the GitHub template) -->
+```sh
+git fetch --depth=1 origin main
+git show FETCH_HEAD:.github/fleetrune-accepted.json > "$RUNNER_TEMP/accepted.json"
+fleetrune scan . --accepted="$RUNNER_TEMP/accepted.json" ...
+```
+
+On GitLab the template runs only on the default branch, so there a plain
+`cp .gitlab/fleetrune-accepted.json /tmp/accepted.json` before the scan does the
+same.
+
+Whoever can change the list, or the workflow file, can switch off the gate, so limit
+who may change the variable and the branch. Keep the file where the web server does not serve it: it
+names vulnerabilities you have not fixed.
+
+The new lines of the templates were run on a local machine with a source build of
+0.2 and test data, not on GitHub or GitLab.
+
+### With FleetRune 0.1: a jq filter
+
+0.1 has no `--accepted`. A small `jq` filter can decide after the scan:
 [examples/accepted-gate.jq](../../examples/accepted-gate.jq). It passes only when
-every high or critical finding is on your list.
+every high or critical finding is on your list. With 0.2 use `--accepted`
+instead: the filter changes only the result of the job, not the report. Its list
+has another format, but can be [converted](#move-the-list-to-fleetrune-02).
 
 The list says which advisory, why, and until when:
 
@@ -171,7 +227,33 @@ first script line; the image does not have it):
   the gate. Keep it where the web server does not serve it: it names
   vulnerabilities you have not fixed.
 - Accepted findings stay in every report, in the job summary and in the saved
-  inventory.
+  inventory, but are not marked there.
+
+### Move the list to FleetRune 0.2
+
+The file for `--accepted` names the component as well. This command takes it from a
+saved inventory of the site:
+
+```sh
+jq -n --slurpfile old "$HOME/accepted.json" --slurpfile inventory "$HOME/inventory.json" '
+  (now + 364 * 86400 | strftime("%Y-%m-%d")) as $latest
+  | {format: "fleetrune-accepted", version: "1.0", accepted: ([
+      $old[0][] as $entry
+      | $inventory[0].findings[]
+      | select(.advisory_id == $entry.advisory_id)
+      | {advisory_id, component_type, slug, reason: $entry.reason,
+         expires: ([$entry.until, $latest] | min)}
+    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/accepted-0.2.json"
+fleetrune validate "$HOME/accepted-0.2.json"
+```
+
+- A date more than a year ahead is shortened to 364 days from today, because 0.2
+  accepts at most 12 months.
+- An entry without a finding in the inventory is left out: it is no longer needed. For
+  several sites, convert the list with each site's inventory.
+- An advisory for two components becomes two entries.
+- 0.2 is stricter about reasons: one line of at most 500 characters. `validate` names
+  an entry that needs a shorter one.
 
 ## Next
 

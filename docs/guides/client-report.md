@@ -86,6 +86,11 @@ Before sending either file to a client:
   notice ([licence and attribution](vulnerability-data.md#licence-and-attribution)). JSON fleet
   output has an `attribution` field, and the CSV of `fleet findings` and
   `fleet diff` an `attribution` column.
+- If you scan with [`--accepted`](accept-findings.md), the Markdown report has a
+  section "Accepted vulnerabilities" with the reason for each finding, word for
+  word. Clients read it, so write the reasons for them: what protects the site, and
+  nothing internal. Give all three scans the same accepted file. Then `diff` also
+  lists what was accepted since the last scan, and which acceptances expired.
 - Read it once for anything you would not show the client (internal plugin
   names, Composer packages); see [what to check first](../security/data-collection.md#reviewing-a-report-before-sharing-it).
 

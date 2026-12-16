@@ -1,9 +1,9 @@
-site,component_type,slug,entry_id,version,kind,findings,worst_severity,undetermined,version_unknown
-Bäckerei Müller,core,wordpress,,6.6.2,,0,,false,false
-acme-shop,core,wordpress,,6.7.1,,0,,false,false
-acme-shop,plugin,wordpress-seo,wordpress-seo/wordpress-seo.php,21.5,standard,0,,false,false
-clinic,core,wordpress,,6.7.1,,0,,false,false
-dental,core,wordpress,,6.4.3,,,,false,false
-events,composer,roots/wordpress,,6.5.0,runtime,,,false,false
-events,core,wordpress,,6.5.0,,1,medium,false,false
-florist,core,wordpress,,6.7.1,,0,,false,false
+site,component_type,slug,entry_id,version,kind,findings,worst_severity,undetermined,version_unknown,accepted_findings
+Bäckerei Müller,core,wordpress,,6.6.2,,0,,false,false,0
+acme-shop,core,wordpress,,6.7.1,,0,,false,false,0
+acme-shop,plugin,wordpress-seo,wordpress-seo/wordpress-seo.php,21.5,standard,0,,false,false,0
+clinic,core,wordpress,,6.7.1,,0,,false,false,0
+dental,core,wordpress,,6.4.3,,,,false,false,
+events,composer,roots/wordpress,,6.5.0,runtime,,,false,false,
+events,core,wordpress,,6.5.0,,1,medium,false,false,0
+florist,core,wordpress,,6.7.1,,0,,false,false,0

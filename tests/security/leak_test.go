@@ -39,6 +39,12 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 	}
 	writeFile(t, feed, string(b))
 	writeFile(t, filepath.Join(home, "broken.json"), "{")
+	acc := filepath.Join(home, "accepted.json")
+	accDoc := accHeader + accEntry(t, "00000000-0000-4000-8000-000000000010", "plugin", "agency-tools", "reviewed", accExpires()) + "," +
+		accEntry(t, "00000000-0000-4000-8000-000000000009", "core", "wordpress", "reviewed", "2026-01-01") + "," +
+		accEntry(t, "unused", "plugin", "gone", "reviewed", accExpires()) + "]}"
+	writeFile(t, acc, accDoc)
+	writeFile(t, filepath.Join(sites, "alpha", "accepted.json"), accDoc)
 	dsLink := filepath.Join(home, "ds-link.json")
 	dangling := filepath.Join(home, "dangling.json")
 	if err := os.Symlink(ds, dsLink); err != nil {
@@ -137,11 +143,13 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 			cmd(scanBin, done, "scan", site(n), "--format="+f)
 			cmd(scanBin, done, "scan", site(n), "--format="+f, "--include-composer", "--advisories="+dsLink, "--max-advisory-age=3650d")
 			cmd(scanBin, done, "scan", site(n), "--format="+f, "--advisories="+ds, "--max-advisory-age=1h")
+			cmd(scanBin, done, "scan", site(n), "--format="+f, "--advisories="+ds, "--max-advisory-age=3650d", "--accepted="+acc)
 		}
 	}
 	cmd(scanBin, []int{5}, "scan", site("alpha"), "--advisories="+ds, "--max-advisory-age=3650d", "--fail-on=low")
 	cmd(scanBin, []int{0}, "scan", site("alpha"), "--dry-run")
 	cmd(scanBin, []int{0}, "scan", site("beta"), "--dry-run", "--advisories="+ds)
+	cmd(scanBin, []int{0}, "scan", site("beta"), "--dry-run", "--advisories="+ds, "--accepted="+acc)
 	cmd(scanBin, []int{3}, "scan", site("delta"))
 	cmd(scanBin, []int{3}, "scan", site("epsilon"))
 	for _, args := range [][]string{
@@ -151,6 +159,10 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 		{site("alpha"), "--advisories=" + inSite}, {site("alpha"), "--advisories=" + filepath.Join(home, "broken.json")},
 		{site("alpha"), "--advisories=" + filepath.Join(home, "absent.json")}, {site("alpha"), "--core-dir=" + home},
 		{site("alpha"), "--content-dir=" + home}, {site("alpha"), "--max-advisory-age=" + home}, {site("alpha"), "--fail-on=" + home},
+		{site("alpha"), "--accepted=" + acc}, {site("alpha"), "--advisories=" + ds, "--accepted=" + home},
+		{site("alpha"), "--advisories=" + ds, "--accepted=" + dangling}, {site("alpha"), "--advisories=" + ds, "--accepted=" + filepath.Join(home, "broken.json")},
+		{site("alpha"), "--advisories=" + ds, "--accepted=" + filepath.Join(home, "absent.json")},
+		{site("alpha"), "--advisories=" + ds, "--accepted=" + filepath.Join(site("alpha"), "accepted.json")},
 	} {
 		cmd(scanBin, []int{2, 3, 4}, append([]string{"scan"}, args...)...)
 	}
@@ -161,6 +173,8 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 	cmd(scanBin, []int{0, 1, 2, 3, 4}, append([]string{"scan-all", "--dry-run", "--out=" + out, "--advisories=" + ds}, all...)...)
 	cmd(scanBin, []int{1, 2, 3, 4}, append([]string{"scan-all", "--out=" + out, "--advisories=" + ds, "--max-advisory-age=3650d"}, all...)...)
 	cmd(scanBin, []int{0, 1, 2, 3, 4}, append([]string{"scan-all", "--out=" + out}, all...)...)
+	cmd(scanBin, usage, append([]string{"scan-all", "--out=" + out, "--advisories=" + ds, "--accepted=" + filepath.Join(site("alpha"), "accepted.json")}, all...)...)
+	cmd(scanBin, []int{1, 4}, append([]string{"scan-all", "--out=" + out, "--advisories=" + ds, "--max-advisory-age=3650d", "--accepted=" + acc}, all...)...)
 	written, err := filepath.Glob(filepath.Join(out, "*"))
 	if err != nil || len(written) < 3 {
 		t.Fatalf("scan-all wrote %d files, want at least 3 (%v)", len(written), err)
@@ -203,7 +217,7 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 	cmd(scanBin, []int{4}, "validate", inv, filepath.Join(home, "broken.json"), filepath.Join(home, "absent.json"), ds, home)
 	cmd(scanBin, usage, home)
 	cmd(scanBin, usage, "help", home)
-	for _, a := range [][]string{{"help"}, {"version"}, {"schema", "inventory"}, {"schema", "advisories"}, {"help", "scan"}, {"help", "scan-all"}, {"help", "fleet"}, {"help", "advisories"}, {"help", "ci"}, {"help", "snapshots"}} {
+	for _, a := range [][]string{{"help"}, {"version"}, {"schema", "inventory"}, {"schema", "advisories"}, {"schema", "accepted"}, {"help", "accepted"}, {"help", "scan"}, {"help", "scan-all"}, {"help", "fleet"}, {"help", "advisories"}, {"help", "ci"}, {"help", "snapshots"}} {
 		cmd(scanBin, []int{0}, a...)
 	}
 

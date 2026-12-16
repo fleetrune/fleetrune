@@ -248,6 +248,28 @@ func largeSite() *model.Inventory {
 	return inv
 }
 
+// withAcceptances is the everyday site scanned with --accepted: the critical
+// and the low finding are accepted, the medium one was until yesterday.
+func withAcceptances() *model.Inventory {
+	inv := completeWithFindings()
+	inv.SchemaVersion = model.SchemaVersionAccepted
+	inv.Findings[0].Accepted = &model.Acceptance{Reason: "Uploads are switched off in the form. Checked by the | web <b>team</b>.", Expires: "2027-01-31"}
+	inv.Findings[1].ExpiredAcceptance = &model.Acceptance{Reason: "Waiting for the licence renewal", Expires: "2026-12-14"}
+	inv.Findings[3].Accepted = &model.Acceptance{Reason: "No fix exists. Only administrators see the page.", Expires: "2026-12-15"}
+	return inv
+}
+
+// allAccepted has one finding, for WordPress core, and it is accepted.
+func allAccepted() *model.Inventory {
+	inv := emptySite()
+	inv.SchemaVersion = model.SchemaVersionAccepted
+	f := finding(model.ComponentCore, "wordpress", "6.7.1", "6c1f0a2e-0006", model.SeverityMedium, "", "WordPress Core - Informational - All known Versions - Weak Hashing Algorithm")
+	f.CVE = ptr("CVE-2012-6707")
+	f.Accepted = &model.Acceptance{Reason: "No fixed version exists.", Expires: "2027-06-30"}
+	inv.Findings = []model.Finding{f}
+	return inv
+}
+
 var cases = []struct {
 	name string
 	inv  func() *model.Inventory
@@ -258,4 +280,6 @@ var cases = []struct {
 	{"hostile", hostile},
 	{"empty", emptySite},
 	{"large", largeSite},
+	{"accepted", withAcceptances},
+	{"all-accepted", allAccepted},
 }

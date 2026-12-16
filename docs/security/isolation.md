@@ -260,7 +260,7 @@ fixture: 22 `openat`, 31 `openat2`, 1 `execve`, no `socket`, no `connect`.
 On kernels before 5.6, or where seccomp refuses `openat2`, the same opens
 happen as a walk of `openat` calls with `O_NOFOLLOW` per path component.
 
-`tests/security/strace-test.sh` automates this: it traces 20 scans of the
+`tests/security/strace-test.sh` automates this: it traces 21 scans of the
 fixtures (every format, with and without a dataset and Composer) and one
 `scan-all` run over three fixtures. It fails on:
 

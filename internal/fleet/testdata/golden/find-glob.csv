@@ -1,2 +1,2 @@
-site,component_type,slug,entry_id,version,kind,findings,worst_severity,undetermined,version_unknown
-clinic,plugin,legacy-booking,legacy-booking/legacy-booking.php,,standard,,,true,true
+site,component_type,slug,entry_id,version,kind,findings,worst_severity,undetermined,version_unknown,accepted_findings
+clinic,plugin,legacy-booking,legacy-booking/legacy-booking.php,,standard,,,true,true,

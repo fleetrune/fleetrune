@@ -1,5 +1,5 @@
 // Package integration runs the built fleetrune and fleetrune-advisories
-// binaries as black boxes (acceptance tests A-01 to A-19, defined in
+// binaries as black boxes (acceptance tests A-01 to A-20, defined in
 // tests/README.md).
 //
 // TestMain builds both binaries into a temporary directory with `go build`;

@@ -23,28 +23,33 @@ fleetrune scan
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset inside DIR, or an unreadable,
-     invalid or oversized advisory dataset. Nothing is written to stdout.
+     unsafe --core-dir/--content-dir, dataset or accepted file inside DIR, or
+     an unreadable, invalid or oversized advisory dataset or accepted file.
+     Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
-  5  --fail-on was given and at least one finding is at or above that
-     severity. The full report is still written. When the scan is also
+  5  --fail-on was given and at least one open finding is at or above that
+     severity. Findings accepted with --accepted do not count until the
+     acceptance expires. The full report is still written. When the scan is also
      partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
 
 fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial.
-  2  Invalid usage, --out inside a site, or an invalid advisory dataset.
+  2  Invalid usage, --out inside a site, or an invalid advisory dataset or
+     accepted file.
   4  At least one site could not be scanned or its inventory not written.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr).
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
+     a site has no advisory result, or its scan was partial. Nothing at or above
+     the severity was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  fleet findings --fail-on hit (wins over 1).
@@ -55,7 +60,7 @@ pipe), so a truncated file is never taken for a success.
 fleetrune validate FILE
   0  Valid.
   2  Invalid usage.
-  4  Not a valid inventory.
+  4  Not a valid inventory or accepted file.
 ```
 
 <!-- END GENERATED -->
@@ -68,10 +73,10 @@ The sections below add the exact conditions.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; dataset inside `DIR`; dataset unreadable, invalid or over limits. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; dataset or accepted file inside `DIR`; either of them unreadable, invalid or over limits; `--accepted` without `--advisories`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
-| 5 | `--fail-on` hit. Wins over 1. | report |
+| 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired. Wins over 1. | report |
 
 ## fleetrune scan-all
 
@@ -79,10 +84,19 @@ The codes of `scan` for the whole run, the most serious one winning: 5, then 4,
 then 1, then 0. Code 4 also covers a site that could not be written and a failed
 stdout. Code 2 stops the run before the first site.
 
+An accepted file never makes a scan pass that is partial: code 1 stays 1. Without
+`--fail-on` it changes no exit code, except to 2 when the file cannot be used.
+
 ## fleetrune fleet
 
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.
+
+`fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
+Code 1 means that some site was scanned without `--advisories`, its advisory check
+failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
+same site. A line on stderr names the sites. Data that was stale at scan time does not
+change the code, as in `scan`. Without `--fail-on` none of this changes the code.
 
 ## fleetrune validate, schema, help, version
 

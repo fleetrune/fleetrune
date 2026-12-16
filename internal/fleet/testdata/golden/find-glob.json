@@ -18,7 +18,8 @@
       "findings": null,
       "worst_severity": "",
       "undetermined": true,
-      "version_unknown": true
+      "version_unknown": true,
+      "accepted_findings": null
     }
   ],
   "not_checked": [],

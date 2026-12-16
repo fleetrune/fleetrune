@@ -155,13 +155,27 @@ the project's test data
   core: security fixes are published separately for each series (6.6, 6.7,
   6.8), so update to the newest release.
 - **No fix listed**: the source knows no version that fixes it. Updating
-  will not clear it. The choices are to accept it (often right for a low or
-  medium finding), to replace the plugin or theme, or to remove it. With the
+  will not clear it. The choices are to [accept it](../guides/accept-findings.md)
+  (often right for a low or medium finding), to replace the plugin or theme, or to remove it. With the
   Wordfence data **every** WordPress site has at least one: CVE-2017-14990,
   medium, in WordPress itself, with no fix. A report with that one finding is
   as good as it gets.
 - **Informational notice**: the source lists it but gives it no severity.
   It is not counted as a vulnerability. Worth reading, not urgent.
+
+## Accepted vulnerabilities
+
+A report can have a section "Accepted vulnerabilities". Somebody has looked at
+these findings and decided to leave them for now, for example because no fix
+exists. Each has the reason and the last day the decision counts.
+
+They are still there: the code is installed, and the finding is as serious as its
+rating says. They are only left out of the number at the top ("3 possible known
+vulnerabilities [...]; 1 accepted"). After that last day the finding is counted
+with the others again, and the report says that the acceptance has expired.
+
+If a reason does not convince you, ask. FleetRune prints what was written and cannot
+tell whether it is true.
 
 ## The details of each finding
 
@@ -241,6 +255,7 @@ Before acting on a report, or forwarding it:
 3. Is it partial? If so, what is missing, and does it matter?
 4. Which rows have critical or high findings? When can they be updated?
 5. Which have no fix? Accept, replace or remove, and who decides?
+6. Which are accepted? Is each reason still true?
 
 More detail, for developers: [how matching works](../reference/matching.md) and where it can be
 wrong, and [every reason](../reference/output.md#partial-results-and-reason-codes) a check can be partial.
