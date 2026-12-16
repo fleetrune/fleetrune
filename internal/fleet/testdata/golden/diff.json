@@ -103,5 +103,8 @@
   "warnings": [],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "findings_accepted": [],
+  "acceptances_expired": [],
+  "acceptances_withdrawn": []
 }

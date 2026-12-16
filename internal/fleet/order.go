@@ -129,6 +129,8 @@ func displayOrder(v any) any {
 	case FindingList:
 		x.Findings = slices.Clone(x.Findings)
 		sortFleetFindings(x.Findings, nat)
+		x.Accepted = slices.Clone(x.Accepted)
+		sortFleetFindings(x.Accepted, nat)
 		x.NotChecked = sortedNames(x.NotChecked)
 		return x
 	case DiffResult:
@@ -136,8 +138,9 @@ func displayOrder(v any) any {
 			*l = slices.Clone(*l)
 			sortChanges(*l, nat)
 		}
-		x.Resolved = report.SortFindingsDisplay(x.Resolved)
-		x.New = report.SortFindingsDisplay(x.New)
+		for _, l := range []*[]model.Finding{&x.Resolved, &x.New, &x.Accepted, &x.Expired, &x.Withdrawn} {
+			*l = report.SortFindingsDisplay(*l)
+		}
 		return x
 	}
 	return v

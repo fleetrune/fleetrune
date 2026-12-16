@@ -230,15 +230,34 @@ func failOnExit(e env, inv *model.Inventory, failOn string, code int, subject st
 	if failOn == "" {
 		return code
 	}
-	if n := countAtOrAbove(inv.Findings, failOn); n > 0 {
-		msg := fmt.Sprintf("--fail-on=%s: %s at or above %s", failOn, plural(n, "possible known vulnerability", "possible known vulnerabilities"), failOn)
+	open, accepted := report.SplitAccepted(inv.Findings)
+	n := countAtOrAbove(open, failOn)
+	if msg := failOnText(failOn, n, countAtOrAbove(accepted, failOn), "possible known vulnerability", "possible known vulnerabilities"); msg != "" {
 		if subject != "" {
 			msg = subject + ": " + msg
 		}
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", msg)
+	}
+	if n > 0 {
 		return exitThreshold
 	}
 	return code
+}
+
+// failOnText says what --fail-on counted, and what it left out because it is
+// accepted; "" when there is nothing to say.
+func failOnText(failOn string, open, accepted int, one, many string) string {
+	s := ""
+	switch {
+	case open > 0:
+		s = fmt.Sprintf("--fail-on=%s: %s at or above %s", failOn, plural(open, one, many), failOn)
+		if accepted > 0 {
+			s += fmt.Sprintf("; %s accepted and not counted", report.FormatInt(accepted))
+		}
+	case accepted > 0:
+		s = fmt.Sprintf("--fail-on=%s: none open at or above %s; %s accepted and not counted", failOn, failOn, report.FormatInt(accepted))
+	}
+	return s
 }
 
 // siteSubject names a site in stderr messages: its sanitized label, else

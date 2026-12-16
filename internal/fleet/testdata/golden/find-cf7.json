@@ -18,7 +18,8 @@
       "findings": 1,
       "worst_severity": "critical",
       "undetermined": false,
-      "version_unknown": false
+      "version_unknown": false,
+      "accepted_findings": 0
     },
     {
       "site": "clinic",
@@ -30,7 +31,8 @@
       "findings": 1,
       "worst_severity": "critical",
       "undetermined": false,
-      "version_unknown": false
+      "version_unknown": false,
+      "accepted_findings": 0
     }
   ],
   "not_checked": [],

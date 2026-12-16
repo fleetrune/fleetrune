@@ -1,0 +1,41 @@
+[1mFINDINGS[0m
+  [1;31m3 possible known vulnerabilities at high or above on 3 sites: 1 critical, 2 high.[0m
+  [33m! 2 acceptances have expired, so their findings count again.[0m
+
+  [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/wf-cf7-0001
+                1 site: clinic 5.3.1
+                [33macceptance expired: clinic on 2026-12-14[0m
+
+  [31mhigh[0m          elementor (plugin) · fixed in 3.6.3
+                Authenticated Remote Code Execution
+                CVE-2022-1329  https://example.test/advisories/wf-elem-0001
+                1 site: events 3.6.0
+
+  [31mhigh[0m          woocommerce (plugin) · fixed in 8.2.1
+                Authenticated (Shop Manager+) SQL Injection
+                CVE-2023-52222  https://example.test/advisories/wf-woo-0001
+                1 site: acme-shop 8.2.0
+                [33macceptance expired: acme-shop on 2026-12-01[0m
+
+[1mACCEPTED FINDINGS (2)[0m
+  Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the
+  affected code is still installed.
+
+  [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
+                Unrestricted File Upload
+                CVE-2020-35489  https://example.test/advisories/wf-cf7-0001
+                accepted until 2027-01-31: Uploads are off
+                1 site: acme-shop 5.3.1
+
+  [31mhigh[0m          elementor (plugin) · fixed in 3.6.3
+                Authenticated Remote Code Execution
+                CVE-2022-1329  https://example.test/advisories/wf-elem-0001
+                accepted until 2027-06-30: Only admins log in
+                1 site: bakery 3.6.0
+
+  [33mNot checked (no advisory dataset): dental.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

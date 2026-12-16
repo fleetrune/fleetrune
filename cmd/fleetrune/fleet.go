@@ -135,6 +135,11 @@ func cmdFleet(args []string, e env) int {
 		return fail(e, exitFatal, "fleet diff needs both inventories to load")
 	}
 
+	if sub != "diff" {
+		// An acceptance that has run out since a site was scanned no longer
+		// counts. A diff compares the scans as they were.
+		sites = fleet.AsOf(sites, e.now())
+	}
 	var view any
 	switch sub {
 	case "summary":
@@ -181,15 +186,21 @@ func cmdFleet(args []string, e env) int {
 		code = exitPartial
 	}
 	if sub == "findings" && *failOn != "" {
-		n := 0
-		for _, ff := range view.(fleet.FindingList).Findings {
-			if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
-				n++
+		count := func(fs []fleet.FleetFinding) int {
+			n := 0
+			for _, ff := range fs {
+				if model.SeverityRank(ff.Severity) >= model.SeverityRank(*failOn) {
+					n++
+				}
 			}
+			return n
+		}
+		l := view.(fleet.FindingList)
+		n := count(l.Findings)
+		if s := failOnText(*failOn, n, count(l.Accepted), "finding", "findings"); s != "" {
+			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
 		if n > 0 {
-			fmt.Fprintf(e.stderr, "fleetrune: --fail-on=%s: %s at or above %s\n",
-				*failOn, plural(n, "finding", "findings"), *failOn)
 			code = exitThreshold
 		}
 	}

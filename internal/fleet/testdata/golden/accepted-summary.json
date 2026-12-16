@@ -1,0 +1,302 @@
+{
+  "sites": [
+    {
+      "name": "clinic",
+      "file": "clinic.json",
+      "wordpress": "6.7.1",
+      "plugins": 3,
+      "themes": null,
+      "findings": {
+        "critical": 1,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 1,
+      "status": "partial",
+      "findings_without_fix": 0,
+      "incomplete_checks": [
+        "plugins",
+        "themes"
+      ],
+      "collected_at": "2026-12-13T10:00:00Z",
+      "dataset_fetched_at": "2026-12-12T09:00:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 1
+    },
+    {
+      "name": "events",
+      "file": "events.json",
+      "wordpress": "6.5.0",
+      "plugins": 4,
+      "themes": 2,
+      "findings": {
+        "critical": 0,
+        "high": 1,
+        "medium": 3,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": 0,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-15T07:45:00Z",
+      "dataset_fetched_at": "2026-12-14T09:30:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
+    },
+    {
+      "name": "acme-shop",
+      "file": "acme-shop.json",
+      "wordpress": "6.7.1",
+      "plugins": 4,
+      "themes": 1,
+      "findings": {
+        "critical": 0,
+        "high": 1,
+        "medium": 0,
+        "low": 1,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": 1,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-15T09:00:00Z",
+      "dataset_fetched_at": "2026-12-14T09:30:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 1,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 1
+    },
+    {
+      "name": "dental",
+      "file": "dental.json",
+      "wordpress": "6.4.3",
+      "plugins": 2,
+      "themes": 1,
+      "findings": null,
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": null,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-10T15:30:00Z",
+      "dataset_fetched_at": null,
+      "dataset_stale": false,
+      "accepted_findings": null,
+      "expired_acceptances": 0
+    },
+    {
+      "name": "bakery",
+      "file": "bakery.json",
+      "wordpress": "6.6.2",
+      "plugins": 4,
+      "themes": 1,
+      "findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": 0,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-14T08:00:00Z",
+      "dataset_fetched_at": "2026-12-13T07:00:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 1,
+        "medium": 0,
+        "low": 0,
+        "unknown": 1
+      },
+      "expired_acceptances": 0
+    },
+    {
+      "name": "florist",
+      "file": "florist.json",
+      "wordpress": "6.7.1",
+      "plugins": 2,
+      "themes": 1,
+      "findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": 0,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-12T11:00:00Z",
+      "dataset_fetched_at": "2026-11-30T08:00:00Z",
+      "dataset_stale": true,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0
+    }
+  ],
+  "totals": {
+    "sites": 6,
+    "partial": 1,
+    "no_dataset": 1,
+    "sites_with_findings": 3,
+    "plugins": 19,
+    "themes": 6,
+    "findings": {
+      "critical": 1,
+      "high": 2,
+      "medium": 3,
+      "low": 1,
+      "unknown": 0
+    },
+    "findings_without_fix": 1,
+    "accepted_findings": {
+      "critical": 1,
+      "high": 1,
+      "medium": 0,
+      "low": 0,
+      "unknown": 1
+    },
+    "expired_acceptances": 2
+  },
+  "top_components": [
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "sites": [
+        "clinic"
+      ],
+      "findings": 1,
+      "worst_severity": "critical",
+      "fixed_in": "5.3.2",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "sites": [
+        "acme-shop"
+      ],
+      "findings": 2,
+      "worst_severity": "high",
+      "fixed_in": "8.2.1",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": true
+    },
+    {
+      "component_type": "plugin",
+      "slug": "elementor",
+      "sites": [
+        "events"
+      ],
+      "findings": 1,
+      "worst_severity": "high",
+      "fixed_in": "3.6.3",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false
+    },
+    {
+      "component_type": "core",
+      "slug": "wordpress",
+      "sites": [
+        "events"
+      ],
+      "findings": 1,
+      "worst_severity": "medium",
+      "fixed_in": "6.5.5",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false
+    },
+    {
+      "component_type": "plugin",
+      "slug": "gravityforms",
+      "sites": [
+        "events"
+      ],
+      "findings": 1,
+      "worst_severity": "medium",
+      "fixed_in": "2.7.4",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false
+    },
+    {
+      "component_type": "theme",
+      "slug": "astra",
+      "sites": [
+        "events"
+      ],
+      "findings": 1,
+      "worst_severity": "medium",
+      "fixed_in": "4.1.1",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false
+    }
+  ],
+  "core_versions": [
+    {
+      "version": "6.7.1",
+      "count": 3,
+      "sites": [
+        "acme-shop",
+        "clinic",
+        "florist"
+      ]
+    },
+    {
+      "version": "6.6.2",
+      "count": 1,
+      "sites": [
+        "bakery"
+      ]
+    },
+    {
+      "version": "6.5.0",
+      "count": 1,
+      "sites": [
+        "events"
+      ]
+    },
+    {
+      "version": "6.4.3",
+      "count": 1,
+      "sites": [
+        "dental"
+      ]
+    }
+  ],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ]
+}

@@ -197,5 +197,6 @@
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "accepted_findings": []
 }

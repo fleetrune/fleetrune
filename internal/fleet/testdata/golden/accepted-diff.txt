@@ -1,0 +1,34 @@
+CHANGES: gallery
+  2026-11-15 10:00 UTC -> 2026-12-15 10:00 UTC
+  ! The two scans used different advisory data, so some changes in findings may come from the data
+    rather than from the site.
+
+  CHANGE   COMPONENT              FROM   TO
+  updated  WordPress core         6.6.2  6.7.1  upgrade
+  updated  plugin akismet         5.2    5.3    upgrade
+  updated  plugin contact-form-7  5.3.1  5.3.2  upgrade
+  updated  theme storefront       4.1.0  4.0.0  downgrade
+  added    plugin redirection            5.4.2
+  removed  plugin old-slider      1.4.0
+
+VULNERABILITIES
+  1 resolved, 2 new (1 of them accepted), 2 now accepted, 1 acceptance expired, 1 acceptance
+  withdrawn.
+
+  CHANGE         SEVERITY  COMPONENT              ADVISORY        TITLE
+  resolved       critical  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
+  new            low       plugin redirection     wf-redir-0001   Missing Authorization
+  new, accepted  low       plugin woocommerce     wf-woo-0005     Synthetic wf-woo-0005
+  accepted       medium    plugin woocommerce     wf-woo-0004     Synthetic wf-woo-0004
+  accepted       low       plugin woocommerce     wf-woo-0002     Information Exposure
+  expired        high      plugin woocommerce     CVE-2023-52222  Authenticated (Shop Manager+) SQL
+                                                                  Injection
+  withdrawn      medium    plugin woocommerce     wf-woo-0003     Synthetic wf-woo-0003
+
+  - plugin woocommerce, wf-woo-0005: accepted until 2027-06-30: No fix exists
+  - plugin woocommerce, wf-woo-0004: accepted until 2027-06-30: No fix exists
+  - plugin woocommerce, wf-woo-0002: accepted until 2027-06-30: No fix exists
+  - plugin woocommerce, wf-woo-0001: acceptance expired on 2026-11-30: Until the update
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).
