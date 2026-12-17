@@ -7,10 +7,11 @@
 #
 #   SOURCE  rsync source of the site root, with a trailing slash, e.g.
 #           deploy@web1.example.com:/var/www/example.com/
+#           Without wp-includes/version.php in it, the script stops.
 #           (a local directory works too, which is how this script is tested)
 #   DEST    local snapshot directory, e.g. "$HOME/fleetrune/snapshots/example.com"
-#           Must not be inside the site. Files in DEST that are not part of
-#           the snapshot are deleted on every run.
+#           Must not be a site, or inside the site. Its content is replaced
+#           on every run.
 #
 #   --composer          also copy composer.lock (for fleetrune scan --include-composer)
 #   --core-dir=PATH     copy core from PATH instead of the two detected candidates
@@ -20,52 +21,67 @@
 # The rules mirror `fleetrune scan DIR --dry-run`: wp-includes/version.php,
 # plugins/*.php, plugins/*/*.php, mu-plugins/*.php, mu-plugins/*/*.php,
 # themes/*/style.css and themes/*/*/style.css, for both the standard (., wp-content) and the Bedrock
-# (web/wp, web/app) layout. Everything else is excluded, and secrets and
-# customer data are excluded by name first, at any depth, in case a later
-# rule would match them.
+# (web/wp, web/app) layout. Everything else is excluded: never uploads or
+# backups. Files named wp-config.php in those folders are not copied either,
+# but named on stderr.
 #
-# Symbolic links are copied as links (rsync -a), never followed. The scanner
-# refuses them and reports symlink_skipped, exactly as it would on the live
-# site. Use --no-links to drop them instead; the scan of the
-# snapshot then cannot tell you they existed. Set RSYNC_LINKS=drop for that.
-# After copying, the script lists the symlinks in the top two levels of the
-# snapshot (find -maxdepth 2 -type l) on stderr: a symlinked wp-content or
-# web/app means the snapshot holds a link instead of the plugins and themes,
-# and the scan will find little. Copy the link's target directory instead,
-# or point --content-dir at it.
+# The first connection only lists those folders. After the copy, everything on
+# that list must be in the snapshot. If it is not, or if anything cannot be
+# read, the script fails and an earlier snapshot in DEST stays as it was.
+#
+# What the scan skips on the site, it also skips in the snapshot, and says so:
+# a symbolic link is never followed and is a link in the snapshot too, and a
+# special file (a pipe, a socket) becomes an empty pipe. Set RSYNC_LINKS=drop to
+# leave links out; the scan of the snapshot then cannot tell you they existed.
+# The script lists the symlinks in the top two levels of the snapshot on stderr:
+# a symlinked wp-content or web/app means the snapshot holds a link instead of
+# the plugins and themes, and the scan will find little. Copy the link's target
+# directory instead, or point --content-dir at it.
+#
+# Every run copies all of these files again, usually a few megabytes, so it does
+# not matter whether an update changed the size or the time of a file.
 #
 # Other WordPress sites in folders directly under SOURCE are not copied. The
-# script looks for them with a second rsync, which only lists, and names them.
+# script looks for them with one more rsync, which only lists, and names them.
 #
 # Environment:
 #   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
 #                 (read by rsync itself)
-#   RSYNC_LINKS   set to "drop" to pass --no-links (see above)
+#   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
 set -euo pipefail
 
-help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+die() {
+  echo "snapshot-rsync.sh: $*" >&2
+  exit 1
+}
 
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 composer=0
 core_dir=""
 content_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h | --help) help; exit 0 ;;
     --composer) composer=1 ;;
+    -h | --help) help; exit 0 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
     --content-dir=*) content_dir="${1#--content-dir=}" ;;
     --) shift; break ;;
-    -*) echo "snapshot-rsync.sh: unknown option $1" >&2; exit 2 ;;
+    -*) echo "snapshot-rsync.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
     *) break ;;
   esac
   shift
 done
 if [ $# -ne 2 ]; then
-  sed -n '2,20p' "$0" >&2
+  help >&2
   exit 2
 fi
 src="$1"
-dest="$2"
+dest="${2%/}"
+[ -n "$dest" ] || die "DEST must not be the root directory"
+if [ -L "$dest" ]; then die "DEST is a symbolic link: $dest"; fi
+if [ -e "$dest" ] && [ -n "$(find "$dest" ! -type d ! -type l ! -type p ! -name '*.php' ! -name style.css ! -name composer.lock | head -n 1)" ]; then
+  die "DEST holds files that no snapshot has, so it is not replaced: $dest"
+fi
 
 for p in "$core_dir" "$content_dir"; do
   case "$p" in
@@ -73,18 +89,14 @@ for p in "$core_dir" "$content_dir"; do
   esac
 done
 
-rules=(
-  # Never copied, at any depth. These come first: rsync uses the first match.
-  --exclude=wp-config.php
-  --exclude=.env
-  --exclude='.env.*'
-  --exclude=auth.json
-  --exclude=.git/
-  --exclude=uploads/
-  --exclude='*.log'
-  --exclude='*.sql'
-  --exclude='*.sql.gz'
-)
+rules=()    # what is copied; rsync uses the first rule that matches
+listed=()   # the same, and every link and special file that the scan reports
+contents=() # the content directories
+
+both() {
+  rules+=("$@")
+  listed+=("$@")
+}
 
 # add_parents DIR: include DIR and each of its parent directories, so rsync
 # descends into it.
@@ -98,44 +110,44 @@ add_parents() {
     path="$path/$part"
     # The directory, and the same name as a symlink (copied as a link so
     # the warning below can name it).
-    rules+=("--include=$path/" "--include=$path")
+    both "--include=$path/" "--include=$path"
   done
 }
 
 add_core() {
   local c="${1%/}"
   if [ -z "$c" ] || [ "$c" = "." ]; then
-    rules+=(--include=/wp-includes/ --include=/wp-includes/version.php)
+    both --include=/wp-includes/ --include=/wp-includes/version.php
   else
     add_parents "$c"
-    rules+=("--include=/$c/wp-includes/" "--include=/$c/wp-includes/version.php")
+    both "--include=/$c/wp-includes/" "--include=/$c/wp-includes/version.php"
   fi
 }
 
 add_content() {
-  local c="${1%/}" d ext
+  local c="${1%/}" d
+  contents+=("$c")
   add_parents "$c"
-  # Archives, backups and data files left next to the plugins never leave the
-  # site. Folders are matched first, so a folder with such a name still counts.
   for d in plugins mu-plugins themes; do
-    rules+=("--include=/$c/$d/*/")
-    for ext in zip gz tgz tar bz2 xz zst 7z rar bak old orig json xml csv txt md html; do
-      rules+=("--exclude=/$c/$d/*.$ext")
-    done
+    # The folder or a link in its place. The scan ignores names with a dot first.
+    both "--include=/$c/$d/" "--include=/$c/$d" "--exclude=/$c/$d/.*" "--exclude=/$c/$d/*/.*"
+    # Every folder, whatever its name: one called uploads or old.zip counts too.
+    both "--include=/$c/$d/*/"
+    listed+=("--include=/$c/$d/*")
   done
-  rules+=(
-    "--include=/$c/plugins/"
-    "--include=/$c/plugins/*"          # every entry: single-file plugins, plugin folders, symlinks
-    "--include=/$c/plugins/*/*.php"    # entry candidates inside each plugin folder
-    "--include=/$c/mu-plugins/"
-    "--include=/$c/mu-plugins/*"       # every entry: must-use files, subfolders, symlinks
-    "--include=/$c/mu-plugins/*/*.php" # Bedrock-style loaders in subfolders
-    "--include=/$c/themes/"
-    "--include=/$c/themes/*"           # every theme folder (and symlinks the scan reports)
-    "--include=/$c/themes/*/style.css"
-    "--include=/$c/themes/*/*/"        # folders one level down, for grouped themes
-    "--include=/$c/themes/*/*/style.css"
-  )
+  for d in plugins mu-plugins; do
+    listed+=("--include=/$c/$d/*/*.php")
+    rules+=(
+      "--exclude=/$c/$d/wp-config.php"
+      "--exclude=/$c/$d/*/wp-config.php"
+      "--include=/$c/$d/*.php"   # single-file plugins
+      "--include=/$c/$d/*/*.php" # entry candidates inside each folder
+    )
+  done
+  listed+=("--include=/$c/themes/*/*")
+  both "--include=/$c/themes/*/style.css"
+  both "--include=/$c/themes/*/*/" # folders one level down, for grouped themes
+  both "--include=/$c/themes/*/*/style.css"
 }
 
 if [ -n "$core_dir" ]; then
@@ -158,24 +170,120 @@ else
   fi
 fi
 if [ "$composer" -eq 1 ]; then
-  rules+=(--include=/composer.lock)
+  both --include=/composer.lock
 fi
-rules+=(--exclude='*')
+both --exclude='*'
 
-links=()
+drop=0
+options=(-a)
 if [ "${RSYNC_LINKS:-}" = "drop" ]; then
-  links=(--no-links)
+  drop=1
+  options+=(--no-links)
 fi
 
-mkdir -p "$dest"
-rsync -a ${links[@]+"${links[@]}"} --delete --delete-excluded "${rules[@]}" "$src" "$dest/"
+mkdir -p "$(dirname "$dest")"
+work="$(mktemp -d "$dest.XXXXXX")"
+trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
+new="$work/new"
+mkdir "$new" "$work/names"
 
-# rsync cannot tell a symlink from a stray file by name, so "every entry"
-# above also matches files such as plugins/notes. The scanner reads only .php
-# files there (style.css in themes): remove the rest from the snapshot.
-# Symlinks stay, because the scan reports them.
-(cd "$dest" && find . -type f ! -name '*.php' ! -name style.css ! -path ./composer.lock -exec rm -f -- {} +)
+# entries FILE: turn the list that rsync prints into lines "TYPE PATH", where
+# TYPE is the first letter of the mode. A name with a line end in it becomes one
+# line with a '?'. What follows " -> " is the target of a link; a name with that
+# in it is one that the scan does not accept anyway.
+entries() {
+  local LC_ALL=C line type="" entry=""
+  local re='^([-dlpscbDS])[^ ]{9,10} +([^ ]+ +)?[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} (.*)$'
+  while IFS= read -r line; do
+    if [[ $line =~ $re ]]; then
+      if [ -n "$type" ]; then printf '%s %s\n' "$type" "$entry"; fi
+      type="${BASH_REMATCH[1]}"
+      entry="${BASH_REMATCH[3]}"
+    elif [ -n "$type" ]; then
+      entry="$entry?$line"
+    fi
+    if [ "$type" = l ]; then entry="${entry%% -> *}"; fi
+  done < "$1"
+  if [ -n "$type" ]; then printf '%s %s\n' "$type" "$entry"; fi
+}
+
+# First what is there. Code 23 means that something cannot be read. If that is
+# something the scan needs, the copy below fails on it too.
+code=0
+rsync -a --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
+if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
+entries "$work/listing" > "$work/entries"
+if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
+  case "$src" in */) ;; *) die "no WordPress in $src: SOURCE needs a slash at the end" ;; esac
+  die "no wp-includes/version.php in $src; give the directory of the WordPress site, or --core-dir"
+fi
+
+rsync "${options[@]}" "${rules[@]}" "$src" "$new/" ||
+  die "not everything could be copied; $dest was not changed"
+# The mode of a file on the server can be one that only lets others read it.
+chmod -R u+rwX "$new"
+
+# compare TYPE PATH REST: check that the entry is in the snapshot, or put in
+# what the scan skips for the same reason. REST is PATH below the content
+# directory. fleetrune accepts letters, digits, '.', '_' and '-' in names and
+# skips others without reading them.
+odd=0
+secrets=""
+compare() {
+  local LC_ALL=C type="$1" p="$2" rest="$3" parent
+  case "$type $rest" in
+    "- themes/"*/style.css | "- plugins/"*.php | "- mu-plugins/"*.php) ;;
+    "- "*) return 0 ;;                            # not a file the scan reads
+    "d plugins/"*/* | "d mu-plugins/"*/*) return 0 ;; # a folder inside a plugin
+  esac
+  if [ "$type" = - ] && [ "${p##*/}" = wp-config.php ]; then
+    secrets="$secrets    $p"$'\n'
+    return 0
+  fi
+  if [ "$type" = l ] && [ "$drop" -eq 1 ]; then return 0; fi
+  parent="${p%/*}"
+  case "${parent#"${p%"$rest"}"}" in
+    *[!A-Za-z0-9._/-]* | */-*) return 0 ;; # the folder itself is skipped
+  esac
+  case "${p##*/}" in
+    *[!A-Za-z0-9._-]* | -*)
+      # rsync copied the files and the folders, and links that end in .php.
+      case "$type $rest" in [-d]" "* | ?" plugins/"*.php | ?" mu-plugins/"*.php) return 0 ;; esac
+      odd=$((odd + 1))
+      p="$parent/unsafe name $odd"
+      ;;
+    *)
+      # On a disk that takes Forms and forms for one name, the second replaces
+      # the first.
+      if [ -e "$work/names/$p" ]; then die "the disk of $dest takes two names on the site for the same one: $p"; fi
+      mkdir -p "$work/names/$parent"
+      if [ "$type" = d ]; then mkdir -p "$work/names/$p"; else : > "$work/names/$p"; fi
+      if [ -e "$new/$p" ] || [ -L "$new/$p" ]; then return 0; fi
+      ;;
+  esac
+  case "$type" in
+    l) ln -s symbolic-link-on-the-server "$new/$p" ;;
+    [-d]) die "not copied: $p; $dest was not changed" ;;
+    *) mkfifo "$new/$p" ;;
+  esac
+}
+while IFS= read -r entry; do
+  p="${entry#* }"
+  for c in "${contents[@]}"; do
+    case "$p" in
+      "$c"/plugins/* | "$c"/mu-plugins/* | "$c"/themes/*) compare "${entry%% *}" "$p" "${p#"$c"/}" ;;
+    esac
+  done
+done < "$work/entries"
+
+if [ -d "$dest" ]; then chmod -R u+rwX "$dest"; fi
+rm -rf "$dest"
+mv "$new" "$dest"
 echo "snapshot-rsync.sh: snapshot in $dest" >&2
+if [ -n "$secrets" ]; then
+  echo "snapshot-rsync.sh: note: not copied, because such files hold passwords; a plugin with this file name would be missing here:" >&2
+  printf '%s' "$secrets" >&2
+fi
 
 # Symlinks near the top (wp-content, web/app, plugins, themes) hide the
 # whole tree behind them: the scanner refuses to follow them.
