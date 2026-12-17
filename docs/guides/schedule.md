@@ -25,7 +25,7 @@ checked. Otherwise it prints what to look at, and the exit code says what kind o
 | 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), or a site on your list could not be copied or scanned |
 | 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
-| 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid |
+| 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
 
 When several are true, all of it is printed and the highest number wins. The first run has
 nothing to compare with and prints every finding of your level. To choose another level, set
