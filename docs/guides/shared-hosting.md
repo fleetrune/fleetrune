@@ -213,7 +213,8 @@ you can [accept it](accept-findings.md): it stays in the report, in a section of
 new findings are easier to notice.
 
 This writes the entry into `accepted.json`, where `check-sites.sh` looks for it. It takes the
-advisory from your results of today, so run the check first. You need `jq`. Say where your results are:
+advisory from your results of today, so run the check first. You need `jq`. The entry is written to
+`accepted.new` first, and becomes `accepted.json` only when it is valid. Say where your results are:
 
 <!-- docs-check: skip (your own results) -->
 ```sh
@@ -228,12 +229,15 @@ dir="$demo" && cp testdata/advisories/sample-no-fix.json "$dir/data/wordfence.js
 ```
 
 ```sh
-(set -C; jq -n '{format: "fleetrune-accepted", version: "1.0", accepted: ([inputs.findings[]?
+jq -n '{format: "fleetrune-accepted", version: "1.0", accepted: ([inputs.findings[]?
   | select(.cve == "CVE-2017-14990")
   | {advisory_id, component_type, slug,
      reason: "It concerns every WordPress site, and the data lists no fix.",
-     expires: (now + 364 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' \
-  "$dir/inventories/$(date +%F)"/*.json > "$dir/accepted.json")
+     expires: (now + 364 * 86400 | strftime("%Y-%m-%d"))}] | unique
+  | if . == [] then error("no result of today has CVE-2017-14990") else . end)}' \
+  "$dir/inventories/$(date +%F)"/*.json > "$dir/accepted.new" &&
+  fleetrune validate "$dir/accepted.new" &&
+  ln "$dir/accepted.new" "$dir/accepted.json" && rm "$dir/accepted.new"
 ```
 
 ```console
@@ -243,8 +247,8 @@ accepted.json: valid accepted vulnerabilities file (1 entry: 1 current)
 
 The reason is true for every site; change it if you have a
 better one, because clients can read it in reports. After a year the finding counts again, and you look
-whether there is a fix by then. If you already have an `accepted.json`, the first command stops
-because the file exists, and changes nothing: add the entry to your file [by hand](accept-findings.md#write-the-file).
+whether there is a fix by then. If you already have an `accepted.json`, the command says `File exists`
+and does not change it: add the entry to your file [by hand](accept-findings.md#write-the-file).
 
 **When you read about a vulnerable plugin**, you do not need to connect to
 anything: [search the results you already have](find-affected-sites.md).
