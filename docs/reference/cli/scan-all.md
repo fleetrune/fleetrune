@@ -76,6 +76,9 @@ Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
 invalid accepted file or --exploited list stops it before the first scan.
+When DIR has an inventory from an earlier run of a site that was not scanned or
+written now, it is renamed to LABEL.json.old, which the fleet views do not read,
+and stderr says so.
 
 Examples:
   mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
@@ -151,7 +154,8 @@ label is made from the path you gave:
 
 The file name is the label reduced to `[A-Za-z0-9._-]`: other characters become
 `-`, at most 100 characters, and an empty name becomes `site`. An existing file of
-the same name in `--out` is replaced.
+the same name in `--out` is replaced. When the site could not be scanned or written, the
+existing file is [renamed](#output-and-failures) instead.
 
 If you give two sites the same label, or labels with the same file name (compared
 without case), the first one in the list gets the name and the next ones get `-2`,
@@ -218,6 +222,13 @@ Each site has its own 30-second deadline. A site that cannot be scanned is
 reported and the run continues; an invalid advisory dataset stops the run
 (exit 2), because it would fail every site. An accepted file that cannot be used
 stops it before `--out` is created.
+
+In a reused `--out`, the inventory of an earlier run must not pass as the result of this
+one. When a site could not be scanned or written, or the run stopped before its turn, its
+earlier `LABEL.json` is renamed to `LABEL.json.old` (in place of an older one), and a
+warning names the files. The fleet views do not read `.old` files. Symbolic links and
+folders with these names are never followed, renamed or replaced: a warning tells you to
+delete them. A run that is killed cannot rename anything, so use a new directory for each day.
 
 With `--accepted`, the status line also counts the accepted findings, and one
 warning at the end names the entries that matched on no site of the run.

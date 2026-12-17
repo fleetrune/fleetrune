@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -58,11 +59,7 @@ func TestFleetWorkflow(t *testing.T) {
 		for _, f := range []string{"text", "markdown", "csv", "json"} {
 			args := append(append([]string{}, c.args...), "--format="+f)
 			r := fleetrune(t, args...)
-			// CSV output also shows the data attribution on stderr.
-			if f == "csv" && strings.HasPrefix(r.stderr, "fleetrune: note: attribution required by the advisory data source") && strings.Count(r.stderr, "\n") == 1 {
-				r.stderr = ""
-			}
-			if r.code != c.code || r.stderr != "" {
+			if r.code != c.code || unexpected(r.stderr, f) != "" {
 				t.Errorf("%q: exit %d stderr %q", args[:3], r.code, r.stderr)
 				continue
 			}
@@ -105,7 +102,7 @@ func TestFleetWorkflow(t *testing.T) {
 		t.Errorf("summary of the loadable files: %s", r.stdout)
 	}
 	if err := os.Symlink(before, filepath.Join(inv, "link.json")); err == nil {
-		if r := fleetrune(t, "fleet", "summary", inv, "--format=json"); strings.Contains(r.stderr, "link.json") || r.code != 1 {
+		if r := fleetrune(t, "fleet", "summary", inv, "--format=json"); !strings.Contains(r.stderr, "not read: link.json (a symbolic link)") || r.code != 1 {
 			t.Errorf("symlinked inventory: exit %d stderr %q", r.code, r.stderr)
 		}
 	}
@@ -115,6 +112,16 @@ func TestFleetWorkflow(t *testing.T) {
 	}
 }
 
+// unexpected returns what is on stderr besides what belongs there: with CSV and
+// JSON, which have no sentences, the attribution, the filter and the sites that
+// were not, or only partly, checked.
+func unexpected(stderr, format string) string {
+	if format != "csv" && format != "json" {
+		return stderr
+	}
+	return regexp.MustCompile(`(?m)^fleetrune: (note: (attribution required|[0-9]+ other open|At least one scan)|warning: (Not checked|Composer packages listed|Only partly|The plugin list|1 site could not)).*\n`).ReplaceAllString(stderr, "")
+}
+
 // The shipped example inventories load, and every view renders.
 func TestFleetExampleInventories(t *testing.T) {
 	dir := filepath.Join(repoRoot, "testdata", "inventories")
@@ -122,10 +129,7 @@ func TestFleetExampleInventories(t *testing.T) {
 		for _, f := range []string{"text", "markdown", "csv", "json"} {
 			args := append(append([]string{"fleet"}, sub...), dir, "--format="+f)
 			r := fleetrune(t, args...)
-			if f == "csv" && strings.HasPrefix(r.stderr, "fleetrune: note: attribution required by the advisory data source") {
-				r.stderr = ""
-			}
-			if r.code != 0 || r.stdout == "" || r.stderr != "" {
+			if r.code != 0 || r.stdout == "" || unexpected(r.stderr, f) != "" {
 				t.Errorf("%q: exit %d stderr %q", args, r.code, r.stderr)
 			}
 		}
