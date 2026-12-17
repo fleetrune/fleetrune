@@ -67,6 +67,16 @@ const (
 	keepNames = "this output has the real site names. Keep it to yourself: do not give it to an AI service"
 )
 
+// refuseNames is the answer to a request for names without a terminal. The
+// shell that an AI assistant runs commands in has none, so an assistant that
+// tries this out, or is talked into it, does not get the names. It prevents an
+// accident; a program that wants the names can read the inventories.
+func refuseNames(e env, flag string) int {
+	return fail(e, exitUsage, flag+" prints the names of sites, and does that only in a terminal",
+		"An AI assistant that runs this command would get the names of your clients and send them to its provider.",
+		"Run it yourself in a terminal window. Its output can go into a file: ... > FILE")
+}
+
 // cmdFleetBrief prints the export of package brief.
 func cmdFleetBrief(args []string, e env) int {
 	fs := newFlags("fleet brief")
@@ -105,6 +115,9 @@ func cmdFleetBrief(args []string, e env) int {
 	}
 
 	if *namesFor != "" {
+		if !e.attended {
+			return refuseNames(e, "--names-for")
+		}
 		b, code := readBrief(e, *namesFor)
 		if b == nil {
 			return code
@@ -248,17 +261,30 @@ func cmdCheckAnswer(args []string, e env) int {
 		return usageErr(e, "--format is about the work list: add --work-list or --names-from=INVENTORY-DIR", "brief")
 	}
 
+	if len(namesFrom) > 0 && !e.attended {
+		return refuseNames(e, "--names-from")
+	}
 	b, code := readBrief(e, pos[0])
 	if b == nil {
 		return code
 	}
 	var a *brief.Answer
-	data, err := readSmall(pos[1], brief.MaxAnswerBytes)
+	name := "the answer " + displayPath(pos[1])
+	var data []byte
+	if pos[1] == "-" {
+		// An assistant that may not write files can still have its answer checked.
+		name = "the answer on standard input"
+		if data, err = io.ReadAll(io.LimitReader(e.stdin, brief.MaxAnswerBytes+1)); err != nil {
+			err = safeopen.ErrUnreadable
+		}
+	} else {
+		data, err = readSmall(pos[1], brief.MaxAnswerBytes)
+	}
 	if err == nil {
 		a, err = brief.DecodeAnswer(data)
 	}
 	if err != nil {
-		return fail(e, exitFatal, "the answer "+displayPath(pos[1])+" cannot be used: "+decodeReason(err), "Its format: fleetrune schema answer")
+		return fail(e, exitFatal, name+" cannot be used: "+decodeReason(err), "Its format: fleetrune schema answer")
 	}
 	if problems := brief.Check(b, a); len(problems) > 0 {
 		shown := problems[:min(len(problems), maxProblems)]

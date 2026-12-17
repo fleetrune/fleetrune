@@ -55,5 +55,10 @@
   - Plain text, no Markdown. FleetRune adds the components, versions, links and
     sites by itself, so do not repeat them in a list.
 
-With many findings, let a small script count and write the file, such as Python or
-`jq` that reads `brief.json`. Do not count hundreds of sites by eye.
+With many findings, let `jq` or a short script read `brief.json`, count, and write the
+file. Do not count hundreds of sites by eye. The number of sites of a batch:
+
+```sh
+jq --argjson ids '["f-0a1b2c3d", "f-1b2c3d4e"]' '[.findings[] | select(.id | IN($ids[]))
+  | .installed[] | select(has("accepted_until") | not) | .sites[]] | unique | length' brief.json
+```

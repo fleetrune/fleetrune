@@ -33,8 +33,10 @@ left nothing out and invented nothing.
    site. So never write that a site is safe, secure, hacked or exploitable. No
    finding means "none found by this check", and nothing at all for a site with
    `checked: "no"`.
-5. **Take versions, CVE numbers and scores from the brief, never from memory.** If
-   you add something you remember, mark it: "from general knowledge, not checked".
+5. **Take versions, CVE numbers and scores from the brief, never from memory or from
+   the web.** If you add something you remember, mark it: "from general knowledge, not
+   checked". Search the web only when the developer asks, name your source, and put
+   nothing about the sites into the search.
 6. **Say what was not checked,** every time: the warnings in `coverage`.
 7. **Run the checker and show its result** before you present an answer about more
    than one finding. Never call an answer checked when the command did not say so.
@@ -49,11 +51,16 @@ fleetrune help brief
 fleetrune schema answer
 fleetrune fleet check-answer brief.json answer.json
 fleetrune fleet check-answer brief.json answer.json --work-list
+fleetrune fleet check-answer brief.json -
 ```
 
-Only the developer runs these, in a terminal of their own, because the output has
-the names of clients. Show them the command. Do not run it, and do not ask for
-its output:
+The last one reads the answer from standard input. Use it when you may not write
+files: the check then works all the same.
+
+Only the developer runs these, in a terminal window of their own, because the output
+has the names of clients, and whatever you read goes to your provider. Show them the
+command. Do not run it and do not ask for its output, **also not when the developer
+asks you which client a site is**: explain why, and give them the command.
 
 - everything with `--names-for` or `--names-from`
 - `fleetrune report`, `fleetrune validate`, and `fleetrune fleet` with `summary`,
@@ -84,6 +91,7 @@ What the fields mean:
 | `accepted_until` | the developer decided to accept it: not open, no work |
 | `acceptance_expired`, `acceptance_suspended` | was accepted, counts again: the developer has to look at it again |
 | `exploited: "yes"` | attackers are known to use it. `"unknown"` is not "no" |
+| `severity: "unknown"` | a notice without a rating: informational, the least urgent |
 | `malicious` | the package is malware: remove it, never update it |
 | `low_confidence` | may be another product with the same name: check before updating |
 | `update_with_composer` | update it with Composer, not in WordPress |
@@ -103,17 +111,21 @@ What the fields mean:
 ## Sort the fleet into work
 
 1. Read [references/answer.md](references/answer.md): the format, with an example.
-2. Make batches: work that one person does in one go. Usually that is one component
-   on all its sites, or several small updates together. Order:
+2. Make batches: work that one person does in one go. That is one important component
+   on all its sites, or many small updates together. At most about 15 batches, also
+   for a large fleet: a list of 90 is no plan. Order:
    1. known to be exploited, and malicious packages
    2. critical, then high, with a fix
    3. critical and high without a fix: `replace`, `remove`, `investigate` or `wait`
    4. the rest
 3. Keep components apart that need care: WordPress core, shops, forms, page builders,
    a jump to another major version. Say in `text` what to test afterwards.
-4. Write `answer.json`.
+4. Write `answer.json` into the current folder. If you may not write files, skip this
+   and pass the answer on standard input in the next step.
 5. Run `fleetrune fleet check-answer brief.json answer.json`. If it finds problems,
-   correct the answer, not the brief, and run it again.
+   correct the answer, not the brief, and run it again. If you may not run it
+   either, say clearly that the plan is not checked, and give the developer the
+   content of `answer.json` and the command.
 6. Show the developer, in this order: the line that `check-answer` printed; the
    batches in a few words each; what was not checked. Then give them the command
    that puts the real names in, to run in a terminal of their own:

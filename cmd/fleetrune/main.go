@@ -43,12 +43,16 @@ const (
 
 // env is the process environment, injectable for tests.
 type env struct {
+	stdin          io.Reader // read only when an argument is "-"
 	stdout, stderr io.Writer
 	getenv         func(string) string
 	// stdoutTTY and stderrTTY report whether the streams are character
 	// devices (terminals).
 	stdoutTTY, stderrTTY bool
-	now                  func() time.Time
+	// attended: stdout or stderr is a terminal, so somebody started this by
+	// hand, also when one of them goes into a file.
+	attended bool
+	now      func() time.Time
 }
 
 func main() {
@@ -57,9 +61,10 @@ func main() {
 	// that a script could miss.
 	signal.Ignore(syscall.SIGPIPE)
 	e := env{
-		stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
+		stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
 		stdoutTTY: isCharDevice(os.Stdout), stderrTTY: isCharDevice(os.Stderr),
-		now: time.Now,
+		attended: isTerminal(os.Stdout) || isTerminal(os.Stderr),
+		now:      time.Now,
 	}
 	os.Exit(run(os.Args[1:], e))
 }

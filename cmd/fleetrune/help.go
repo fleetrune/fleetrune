@@ -358,7 +358,7 @@ fleet check-answer compares what the assistant wrote with the brief: every ID
 exists, every open finding is in a batch for each of its sites and only once, the
 counts are right, no coverage warning is left out, and the texts name no CVE
 number or version that the brief does not have. It cannot tell whether the
-advice is good.
+advice is good. "-" in place of ANSWER reads it from standard input.
   --work-list              prints the answer as a list of work, with versions,
                            fixes and links from the brief
   --names-from=FILE-OR-DIR the same with the real names of the sites, from the
@@ -367,7 +367,9 @@ advice is good.
   --format=text|markdown   for the work list
 
 Neither command prints a name of a site or an inventory, also not in an error,
-unless you ask with --names-for or --names-from. Other commands do print them.
+unless you ask with --names-for or --names-from. These two work only in a
+terminal, so that an assistant which runs them does not get the names. Other
+commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json
@@ -734,12 +736,12 @@ fleetrune fleet ...
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
   fleet brief uses 0, 1, 2 and 4 in the same way: what its sites were not checked
-  for is in the brief, and does not change the exit code. With --names-for also 4:
-  the inventories do not make that brief.
+  for is in the brief, and does not change the exit code. --names-for: also 2
+  without a terminal, and 4 when the inventories do not make that brief.
 
 fleetrune fleet check-answer
   0  The answer matches the brief.
-  2  Invalid usage.
+  2  Invalid usage, or --names-from without a terminal.
   4  It does not, or one of the files cannot be used; with --names-from also: the
      inventories do not make that brief. Nothing is written to stdout.
 

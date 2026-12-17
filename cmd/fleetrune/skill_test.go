@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/brief"
 	"github.com/fleetrune/fleetrune/schemas"
@@ -102,7 +103,7 @@ func TestSkillCommandsExist(t *testing.T) {
 		for _, m := range skillCode.FindAllStringSubmatch(text, -1) {
 			code := m[1] + m[2]
 			for _, flag := range skillFlag.FindAllString(code, -1) {
-				if !strings.Contains(allHelp.String(), flag) {
+				if !strings.Contains(allHelp.String(), flag) && flag != "--argjson" { // that one is of jq
 					t.Errorf("%s: no command has %s", name, flag)
 				}
 			}
@@ -160,10 +161,14 @@ func TestSkillAllowsOnlyCommandsWithoutNames(t *testing.T) {
 	}
 	file := briefFile(t, fleetDir)
 	answer := answerFile(t, file, nil)
+	stdin, err := os.ReadFile(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lines := strings.Split(strings.TrimSpace(m[1]), "\n")
 	for _, line := range lines {
 		args := strings.Fields(strings.NewReplacer("brief.json", file, "answer.json", answer).Replace(line))
-		r := runCmd(args[1:]...)
+		r := runStdin(string(stdin), time.Now(), nil, false, args[1:]...)
 		if r.code != 0 {
 			t.Errorf("%s: code %d, %s", line, r.code, r.stderr)
 		}

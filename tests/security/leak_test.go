@@ -221,12 +221,12 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 		cmd(scanBin, done, "fleet", "brief", inv, "--format="+f)
 		cmd(scanBin, done, "fleet", "brief", out, "--format="+f)
 	}
-	cmd(scanBin, []int{0}, "fleet", "brief", inv, "--names-for="+brief)
-	cmd(scanBin, []int{4}, "fleet", "brief", out, "--names-for="+brief)
+	cmd(scanBin, usage, "fleet", "brief", inv, "--names-for="+brief) // no terminal here
 	cmd(scanBin, []int{1}, "fleet", "brief", inv, filepath.Join(home, "broken.json"), filepath.Join(home, "absent"))
 	cmd(scanBin, []int{4}, "fleet", "brief", home+"/broken.json")
+	cmd(scanBin, usage, "fleet", "check-answer", brief, answer, "--names-from="+inv)
 	for _, b := range []string{brief, answer, home, filepath.Join(home, "broken.json"), filepath.Join(home, "absent.json"), dangling} {
-		cmd(scanBin, []int{4}, "fleet", "check-answer", b, answer, "--names-from="+inv)
+		cmd(scanBin, []int{4}, "fleet", "check-answer", b, answer)
 		cmd(scanBin, []int{4}, "fleet", "check-answer", brief, b)
 	}
 
