@@ -351,8 +351,9 @@ What happens on a bad night:
   at once, run the script again.
 
 **Do not send a second scan with fewer options**, for example one without `accepted.json`.
-The service says "not compared" about what such a report did not check, never "fixed", and the
-findings you accepted are open in it.
+The service says "not compared" about what such a report did not check, never "fixed". Nor can
+it know whether you still accept a finding: it can show the finding as open, or as accepted
+until the date that you gave earlier.
 
 With several [levels](schedule.md), use `upload-nightly.sh` for one of them and `nightly.sh` for the
 others. The [systemd unit](schedule.md#with-systemd-on-a-server) for the scan has no network on
