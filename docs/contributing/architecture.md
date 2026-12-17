@@ -63,7 +63,7 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.0-dev`). |
 | `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
-| `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
+| `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
 ## Data flow of a scan
 

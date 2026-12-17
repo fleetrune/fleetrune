@@ -339,11 +339,13 @@ These exit 4.
 
 | Message | Exit | Cause |
 | --- | --- | --- |
-| `--names-for prints the names of sites, and does that only in a terminal` (also `--names-from`) | 2 | stdout and stderr both go somewhere else: an AI assistant or a script runs the command. Run it yourself in a terminal window; `> FILE` is fine |
+| `--names-for prints the names of sites, and does that only in a terminal` (also `--names-from`) | 2 | stdout and stderr both go somewhere else: probably an AI assistant or a script runs the command. Run it yourself in a terminal window; `> FILE` is fine |
 | `the answer does not match the brief (3 problems):` | 4 | every problem is listed below it. Let the assistant correct the answer, not the brief |
+| `the file given as the brief cannot be used: ...` (also `the answer`) | 4 | the first file has to be a brief in JSON, the second the answer. The message does not name the file, because the name of an inventory could be that of a client |
 | `the brief was changed after FleetRune made it` | 4 | the file was edited or reformatted with other content. Make a new one |
 | `these inventories do not make this brief` | 4 | other files, or an inventory replaced by a new scan. Give the files that the brief was made from, or make a new brief |
-| `the brief does not answer for everything: ...` (a warning) | 0 | not an error: the brief says in `coverage` what was not checked ([what each means](reference/brief-and-answer.md#what-was-not-checked)) |
+| `probably bad advice, ...` (a warning) | 0 | the answer matches the brief, but the plan looks wrong: [the three cases](reference/brief-and-answer.md#warnings-about-bad-advice) |
+| `the brief does not answer for everything: ...` (a warning) | 0 or 1 | not an error: the brief says in `coverage` what was not checked ([what each means](reference/brief-and-answer.md#what-was-not-checked)) |
 
 ## fleetrune validate, schema, help, version
 

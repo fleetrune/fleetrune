@@ -61,12 +61,13 @@ fleetrune fleet ...
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
-  fleet brief uses 0, 1, 2 and 4 in the same way: what its sites were not checked
-  for is in the brief, and does not change the exit code. --names-for: also 2
-  without a terminal, and 4 when the inventories do not make that brief.
+  fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
+  files that those commands only name. What its sites were not checked for is in
+  the brief, and does not change the exit code. --names-for: also 2 without a
+  terminal, and 4 when the inventories do not make that brief.
 
 fleetrune fleet check-answer
-  0  The answer matches the brief.
+  0  The answer matches the brief, also with a warning about bad advice.
   2  Invalid usage, or --names-from without a terminal.
   4  It does not, or one of the files cannot be used; with --names-from also: the
      inventories do not make that brief. Nothing is written to stdout.
@@ -134,7 +135,7 @@ not have, has a finding that could not be checked again, or has another plugin o
 and does not change the code. Details: [two directories](cli/fleet.md#two-directories).
 
 `fleet brief` ends with 0 also when sites were not or only partly checked: the brief itself says so. 1 means that
-a file or folder could not be read, so that sites are missing. With `--names-for`, 4 also means that the inventories do not
+a file or folder was not read, so that sites are missing; that includes symbolic links and names such as `a.JSON`. With `--names-for`, 4 also means that the inventories do not
 make that brief, and 2 that there is no terminal. `fleet check-answer` ends with 0 only when the answer matches the brief,
 and with 4 when it does not or when a file cannot be used; nothing is on stdout then. 2 is invalid usage,
 or `--names-from` without a terminal.

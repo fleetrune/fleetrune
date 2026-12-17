@@ -133,8 +133,9 @@ bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/da
       links to the example scripts and the badge of the site. `make docs-gen-check` fails when a page
       names another release. Prepare this change and merge it once the release is verified.
 - [ ] `docs/contributing/roadmap.md`: the new version and what it contains.
-- [ ] First release with the Agent Skill only: take the sentence "Release 0.2.0 does not have the
-      skill" out of `docs/guides/ai-assistant.md`, and this item out of the list.
+- [ ] First release with the Agent Skill only, after the tag is pushed: run the `git clone` command of
+      `docs/guides/ai-assistant.md` with the released program, compare the checksums on that page, and take this
+      item out of the list.
 
 **4. Release candidate**
 

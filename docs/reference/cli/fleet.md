@@ -402,8 +402,10 @@ $ fleetrune fleet brief testdata/inventories --format=markdown --min-severity=cr
   gets exit code 2. This prevents an accident. It is no protection from a program that wants the names.
 
 Gaps in the checks are in the brief, and a line on stderr counts them. They do not change the exit code.
-A file that could not be read does: 1. No message names a site or an inventory file, because an
-assistant may have run the command.
+Files that were not read do: 1, also for a symbolic link or a name such as `a.JSON`, which the other fleet commands
+only name. The brief [cannot know](../brief-and-answer.md#what-was-not-checked) about a site without an
+inventory, so compare the number of sites on stderr with your list. No message names a site or an
+inventory file, because an assistant may have run the command.
 
 ## check-answer
 
@@ -412,14 +414,16 @@ assistant may have run the command.
 matches. 4: it does not, or a file cannot be used; every problem is listed on stderr. `-` in place of `ANSWER` reads it
 from standard input.
 
-- `--work-list` prints a correct answer as a list of work: the batches, with versions, fixes and links
+- `--work-list` prints a correct answer as a list of work: one line for each batch, then
+  [the details](../brief-and-answer.md#what-the-work-list-says) with versions, fixes and links
   from the brief, and what was not checked. Sites are numbers.
 - `--names-from=FILE-OR-DIR` prints the same with the real names. Give it the inventories the brief was made
   from; it may be repeated. Only in a terminal.
 - `--format=markdown` is for the work list: a table for each batch.
 
-A wrong answer never becomes a work list. There is [an example](../../guides/ai-assistant.md#try-it-without-client-data)
-of both, and of a wrong answer.
+A wrong answer never becomes a work list. A few plainly bad plans give
+[a warning](../brief-and-answer.md#warnings-about-bad-advice) and exit code 0. There is
+[an example](../brief-and-answer.md#try-the-checker-without-an-ai) of a right and of a wrong answer.
 
 ## Order, CSV and attribution
 

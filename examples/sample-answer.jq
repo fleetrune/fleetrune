@@ -1,4 +1,4 @@
-# Writes an answer to the sample brief in docs/guides/ai-assistant.md, as an AI
+# Writes an answer to the sample brief in docs/reference/brief-and-answer.md, as an AI
 # assistant would, so that you can try the checker without one:
 #   jq -f examples/sample-answer.jq brief.json > answer.json
 def ids(c): [.findings[] | select(.slug == c) | .id];
