@@ -492,10 +492,10 @@ func TestFailedCheckIsNamed(t *testing.T) {
 	odd.Inv.Status = model.StatusPartial
 	odd.Inv.Checks[4].Status, odd.Inv.Checks[4].Reason = model.CheckPartial, ptr(model.ReasonUndetermined)
 	for id, want := range map[string][2]string{
-		model.CheckCore:     {WarnCoreFailed, "WordPress itself could not be read at all"},
-		model.CheckPlugins:  {WarnPluginsFailed, "The plugins could not be read at all, so none of them was listed or checked"},
-		model.CheckThemes:   {WarnThemesFailed, "The themes could not be read at all, so none of them was listed or checked"},
-		model.CheckComposer: {WarnComposerFailed, "The Composer packages could not be read at all, so none of them was listed or checked"},
+		model.CheckCore:     {WarnCoreFailed, "The version of WordPress could not be found at all"},
+		model.CheckPlugins:  {WarnPluginsFailed, "The plugins could not be listed at all, so none of them was checked"},
+		model.CheckThemes:   {WarnThemesFailed, "The themes could not be listed at all, so none of them was checked"},
+		model.CheckComposer: {WarnComposerFailed, "The Composer packages could not be listed at all, so none of them was checked"},
 	} {
 		b, names := Build(Input{Sites: []fleet.Site{failed(site("broken"), id, model.ReasonUnreadable), odd, site("good")}, Now: now})
 		w := warning(b, want[0])
@@ -515,7 +515,7 @@ func TestFailedCheckIsNamed(t *testing.T) {
 				t.Errorf("%s: the general sentence stands next to the exact ones:\n%s", id, out)
 			}
 		}
-		if md := strings.ReplaceAll(string(b.Markdown()), `\`, ""); !strings.Contains(md, "| failed: nothing was read |") || !strings.Contains(md, want[1]) {
+		if md := strings.ReplaceAll(string(b.Markdown()), `\`, ""); !strings.Contains(md, "| failed: nothing was listed |") || !strings.Contains(md, want[1]) {
 			t.Errorf("%s: the brief:\n%s", id, md)
 		}
 		a := answerTo(b)

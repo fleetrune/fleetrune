@@ -195,6 +195,16 @@ Wrote 2 inventories to the output directory; 1 site was not scanned or not writt
 A site that could not be copied, or only in part, is reported as not scanned and the exit
 code is 4. The old copy is still on disk, but it is never scanned as if it were new.
 
+Later you can still see which sites of the list have no result in a folder. This scans nothing, and works with
+`sites.txt` too:
+
+<!-- docs-check: exit 1 (one site has no result) -->
+```console
+$ fleetrune scan-all --missing --sites-file="$demo/hosting.txt" --out="$demo/inventories/$(date +%F)"
+No result in this folder for 1 of 3 sites on the list:
+  old.example.com (old.example.com.json): no file
+```
+
 - **Composer packages** are checked when `data/osv-packagist.json` exists: the scripts then
   copy each site's `composer.lock` too. `sftp` supports the standard WordPress layout only,
   so use `rsync` for Bedrock.

@@ -158,7 +158,7 @@ func cmdFleetBrief(args []string, e env) int {
 		}
 		warn(e, "", "the brief does not answer for everything: "+strings.Join(gaps, ", ")+". Its part coverage says what each means")
 	}
-	fmt.Fprintf(e.stderr, "fleetrune: note: the brief has %s. One whose scan failed may have no inventory and is then not in it: compare the number with your list of sites\n", plural(b.Totals.Sites, "site", "sites"))
+	fmt.Fprintf(e.stderr, "fleetrune: note: the brief has %s. One whose scan failed may have no inventory and is then not in it: fleetrune scan-all --missing compares your list with the folder\n", plural(b.Totals.Sites, "site", "sites"))
 	if in.NotRead > 0 {
 		fmt.Fprintln(e.stderr, "fleetrune: note: to see which files were not read and why, run fleetrune validate or fleet summary on the same folder. They print names")
 	}
@@ -307,10 +307,13 @@ func cmdCheckAnswer(args []string, e env) int {
 	}
 
 	t := b.Totals
-	verdict := fmt.Sprintf("The answer matches brief %s: %s with every open finding (%s, open %s) on %s, and %s.\n"+
+	verdict := fmt.Sprintf("The answer matches brief %s: %s with every open finding of the brief (%s, open %s) on %s, and %s.\n"+
 		"Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.\n",
 		b.ID, plural(len(a.Batches), "batch", "batches"), plural(t.Findings, "finding", "findings"), plural(t.Open, "time", "times"),
 		plural(t.SitesWithOpen, "site", "sites"), coverageVerdict(len(b.Coverage.Warnings)))
+	if b.MinSeverity != model.SeverityUnknown {
+		verdict += fmt.Sprintf("The brief was made with --min-severity=%s and leaves out %s below that.\n", b.MinSeverity, plural(t.LeftOut, "open finding", "open findings"))
+	}
 	doubts := brief.Doubts(b, a)
 	if !*list && !*client {
 		code := e.write([]byte(verdict))
@@ -347,7 +350,11 @@ func cmdCheckAnswer(args []string, e env) int {
 func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, verdict string, doubts []string) int {
 	out, internal, err := brief.ClientReport(b, a, names)
 	if err != nil {
-		return fail(e, exitFatal, report.Sanitize(err.Error()), "Make a brief of this client's inventory file only, and write the texts for somebody who does not know the brief.")
+		var r *brief.RefusedError
+		if errors.As(err, &r) {
+			return fail(e, exitFatal, report.Sanitize(r.Problem), r.Hint)
+		}
+		return fail(e, exitFatal, report.Sanitize(err.Error()))
 	}
 	if code := e.write(out); code != exitOK {
 		return code
@@ -360,7 +367,8 @@ func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, ver
 		warn(e, "", "not in the draft, because it is about your own work: "+strings.Join(internal, ", "))
 	}
 	if n := b.Totals.Accepted; n > 0 {
-		warn(e, "", "not in the draft: "+plural(n, "accepted finding", "accepted findings")+". Decide whether the client should know")
+		warn(e, "", "not in the draft: "+plural(n, "accepted finding", "accepted findings")+". Decide whether the client should know. "+
+			"The texts were searched for their IDs, for their names (one-word names only next to a version or a word such as plugin), and for \"accepted\" next to a risk or a finding, not for other words about them")
 	}
 	ended := 0
 	for _, f := range b.Findings {
@@ -375,7 +383,7 @@ func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, ver
 		warn(e, "", "not said in the draft: "+plural(ended, "finding was accepted earlier and counts again", "findings were accepted earlier and count again")+". See --work-list")
 	}
 	if names != nil {
-		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", keepNames)
+		fmt.Fprintln(e.stderr, "fleetrune: note: this draft has the real name of the site. Do not give it to an AI service")
 	}
 	fmt.Fprintln(e.stderr, "fleetrune: note: an AI assistant wrote the order and the texts of this draft. Read it before you send it")
 	return exitOK

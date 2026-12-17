@@ -130,6 +130,7 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+       fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
@@ -155,7 +156,8 @@ site.
                                 ignored; a # later in a line is part of the label or
                                 directory. With a tab the label may contain spaces; a
                                 directory with spaces needs a label before it. At
-                                most 1 MiB and 5,000 lines.
+                                most 1 MiB and 5,000 lines. May be repeated, but
+                                not with the same file.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -172,6 +174,15 @@ site.
   --dry-run                     print, per site, the layouts looked for, the paths
                                 that would be read and the output file name; opens
                                 no site and writes nothing, not even DIR
+  --missing                     scan nothing, and name the sites on the list that
+                                have no result in DIR, one on each line. Also a file
+                                that cannot be read or is of another site. It does
+                                not say how old a result is. Exit code 1 when a site
+                                is named, 0 when every site has a result. The list
+                                hosting.txt of check-sites.sh works too, read as
+                                that script reads it (a list where every line is
+                                LABEL, rsync or sftp, and FROM): give sites.txt
+                                first when you have both
 
 Labels and file names: the label is the one given in --sites-file, else the
 directory's name. When that name is a common one (public_html, httpdocs,
@@ -202,12 +213,14 @@ Examples:
     /srv/www/acme /srv/www/bakery
   fleetrune scan-all --out="$out" --sites-file=sites.txt --dry-run
   fleetrune scan-all --out="$out" --sites-file=sites.txt
+  fleetrune scan-all --out="$out" --sites-file=sites.txt --missing
   fleetrune fleet summary "$out"
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset, --exploited list or accepted file.
+dataset, --exploited list or accepted file. With --missing: 1 if a site has no
+result, 4 if DIR cannot be read.
 `
 
 const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
@@ -358,7 +371,7 @@ fleet brief prints the findings of saved inventories in a small document:
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as
-    one whose scan failed: compare the number of sites with your own list.
+    one whose scan failed: fleetrune scan-all --missing compares with your list.
   --format=json|markdown   json (default) is what check-answer reads
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief
@@ -380,9 +393,13 @@ standard input.
                            Keep this output to yourself
   --format=text|markdown   for the work list
   --for-client             prints the answer as the draft of a report for a client,
-                           in Markdown, without numbers of the brief and without
-                           anything about accepted findings. The brief has to be
-                           about one site. With --names-from its name is the title
+                           in Markdown. The brief has to be about one site, without
+                           --min-severity, and something must have been checked.
+                           Accepted findings are not in the tables. Texts with a
+                           number of the brief, the name or ID of a component or
+                           finding that is only accepted, or words such as "work
+                           list" are refused; what the texts say in other words is
+                           not noticed. With --names-from the name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
 unless you ask with --names-for or --names-from. These two work only in a
@@ -743,7 +760,7 @@ fleetrune scan
 
 fleetrune scan-all
   0  Every site scanned completely and written.
-  1  At least one scan was partial.
+  1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
      --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.

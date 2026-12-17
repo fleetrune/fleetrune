@@ -185,7 +185,18 @@ type Site struct {
 	// and software_not_found.
 	NotCompared     int `json:"not_compared,omitempty" optional:"true"`
 	MissingSoftware int `json:"not_found,omitempty" optional:"true"`
+	// Compared names the kinds of software (KindWordPress and the others) of
+	// which at least one had a version that was compared with vulnerability data.
+	Compared []string `json:"compared,omitempty" optional:"true"`
 }
+
+// The kinds of software in Site.Compared.
+const (
+	KindWordPress = "wordpress"
+	KindPlugins   = "plugins"
+	KindThemes    = "themes"
+	KindComposer  = "composer"
+)
 
 // Data is a source of vulnerability data that the scans used.
 type Data struct {

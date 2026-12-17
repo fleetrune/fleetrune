@@ -16,6 +16,7 @@ inventory as `DIR/LABEL.json` and prints a fleet summary. A walk-through is in
 Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+       fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
@@ -41,7 +42,8 @@ site.
                                 ignored; a # later in a line is part of the label or
                                 directory. With a tab the label may contain spaces; a
                                 directory with spaces needs a label before it. At
-                                most 1 MiB and 5,000 lines.
+                                most 1 MiB and 5,000 lines. May be repeated, but
+                                not with the same file.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -58,6 +60,15 @@ site.
   --dry-run                     print, per site, the layouts looked for, the paths
                                 that would be read and the output file name; opens
                                 no site and writes nothing, not even DIR
+  --missing                     scan nothing, and name the sites on the list that
+                                have no result in DIR, one on each line. Also a file
+                                that cannot be read or is of another site. It does
+                                not say how old a result is. Exit code 1 when a site
+                                is named, 0 when every site has a result. The list
+                                hosting.txt of check-sites.sh works too, read as
+                                that script reads it (a list where every line is
+                                LABEL, rsync or sftp, and FROM): give sites.txt
+                                first when you have both
 
 Labels and file names: the label is the one given in --sites-file, else the
 directory's name. When that name is a common one (public_html, httpdocs,
@@ -88,12 +99,14 @@ Examples:
     /srv/www/acme /srv/www/bakery
   fleetrune scan-all --out="$out" --sites-file=sites.txt --dry-run
   fleetrune scan-all --out="$out" --sites-file=sites.txt
+  fleetrune scan-all --out="$out" --sites-file=sites.txt --missing
   fleetrune fleet summary "$out"
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset, --exploited list or accepted file.
+dataset, --exploited list or accepted file. With --missing: 1 if a site has no
+result, 4 if DIR cannot be read.
 ```
 
 <!-- END GENERATED -->
@@ -114,6 +127,11 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
   spaces needs a label in front of it. Relative directories are relative to the
   current directory. The file must be a regular file (FIFOs and devices are
   refused).
+- `--sites-file` may be given more than once; the sites come in the order of the
+  files. The same file twice, also under another name, is refused (exit code 2).
+- With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
+  from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
+  reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
 - Per-site layout flags (`--core-dir`, `--content-dir`) are not available;
   scan such a site with `fleetrune scan` into the same directory
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).

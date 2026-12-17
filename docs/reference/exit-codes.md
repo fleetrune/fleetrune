@@ -41,7 +41,7 @@ fleetrune scan
 
 fleetrune scan-all
   0  Every site scanned completely and written.
-  1  At least one scan was partial.
+  1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
      --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.
@@ -106,6 +106,9 @@ The sections below add the exact conditions.
 The codes of `scan` for the whole run, the most serious one winning: 5, then 4,
 then 1, then 0. Code 4 also covers a site that could not be written and a failed
 stdout. Code 2 stops the run before the first site.
+
+`--missing` scans nothing: 1 when a site on the list has no usable result in `--out`, 0 when every one has, 4 when the folder
+cannot be read.
 
 An accepted file never makes a scan pass that is partial: code 1 stays 1. Without
 `--fail-on` it changes no exit code, except to 2 when the file cannot be used.

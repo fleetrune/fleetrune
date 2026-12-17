@@ -63,7 +63,7 @@ Compare `totals.sites` with the number of sites on your list; `fleet brief` prin
 | `not_checked` | No result of a vulnerability check. `open` is `null` there, not 0 |
 | `only_composer_checked` | Only the Composer packages were compared |
 | `composer_listed_not_checked` | Composer packages are installed, and there was no data for them |
-| `core_check_failed`, `plugins_check_failed`, `themes_check_failed`, `composer_check_failed` | This list could not be read at all, for example because of the permissions of the folder. Nothing of that kind was checked on these sites. `partial_scan` names them too |
+| `core_check_failed`, `plugins_check_failed`, `themes_check_failed`, `composer_check_failed` | There is no such list, because the folder could not be read or does not exist; `incomplete_checks` has the reason. Nothing of that kind was checked on these sites. `partial_scan` names them too |
 | `partial_scan` | Some check could not finish; `incomplete_checks` says which and why ([reason codes](output.md#partial-results-and-reason-codes)) |
 | `core_findings_missing` | Scanned with FleetRune 0.2.0 or earlier, or a build that does not say its version, on the first WordPress release of a series, such as 6.9. Most vulnerabilities of WordPress itself are then missing ([why](matching.md#two-spellings-of-one-release)). `checked` is `partly`. Scan again |
 | `versions_not_compared` | A component with known vulnerabilities has no usable version |
@@ -201,6 +201,7 @@ Fields of `sites[]`. One inventory. Components without a finding are only counte
 | `sites[].accepted` | integer | yes, nullable | at least 0 | Accepted findings in this brief; null when the site was not checked. |
 | `sites[].not_compared` | integer | no | at least 0 | Components with known vulnerabilities whose version could not be compared. Left out when 0. |
 | `sites[].not_found` | integer | no | at least 0 | Plugins and themes that composer.lock names and the scan did not find. Left out when 0. |
+| `sites[].compared` | array of string | no | at least 1 item; each item: one of `wordpress`, `plugins`, `themes`, `composer` | The kinds of software of which at least one had a version that was compared with vulnerability data. Left out when none had. |
 
 Fields of `data[]`. One source of vulnerability data. No other fields are allowed.
 
@@ -324,15 +325,36 @@ finding is open, or another version is needed, stand apart, also within a batch.
 | `no fix listed` | The data names no version with a fix |
 
 The part "Not checked" names each check that could not finish, with the reason, and says when one failed as a whole. It ends
-with the number of sites that the list knows, because nothing can warn about a site without an inventory.
+with the number of sites that the list knows, because nothing in it can warn about a site without an inventory:
+[`scan-all --missing`](cli/scan-all.md) names those.
 
 ## The draft for a client
 
 `--for-client` prints the answer as a draft for the owner of one website, in Markdown: the summary, a part for each batch with
-software, versions and vulnerabilities, what was not checked in plain words, and the attribution. The brief has to be
-about one site, and the exit code is 4 otherwise, or when a text of the answer names a site, a finding or a brief by its number.
+software, versions and vulnerabilities, what was checked and what was not in plain words, and the attribution.
 
-It leaves out what is about your own work, and says so on stderr: accepted findings, acceptances that end soon, expired or
+A client must not read more safety than was checked. So there is no draft, and the exit code is 4, when:
+
+- the brief is about more than one site
+- it was made with `--min-severity`. It would leave out findings, and the brief does not say which
+- nothing on the site was compared with vulnerability data: scanned without `--advisories`, or no list could be read, or no
+  version could be compared
+- a text of the answer has a number of the brief (`site-01`, `f-...`, `b-...`), or the CVE number, the ID or the name of a component
+  that only accepted findings have. A name of several parts or with a digit (`forms-pro`, `contact-form-7`) counts anywhere,
+  in any letter case and spacing: "Forms Pro", "FormsPro", "forms_pro", with any dash, soft hyphen or invisible character
+  between. So "the contact form" is refused when only `contact-form` is accepted. A name of one word, such as `menu`,
+  counts only next to a version or a word such as plugin, plug-in, theme, package or add-on ("the Menu plugin", "Menu
+  2.1"): "the menu at the top of the page" is fine
+- a text has internal words: "work list", "the brief" or "brief.json", "accept the risk" and the like. When the brief has
+  an accepted finding, also an earlier one, "accepted" and "acceptance" are refused at most three words from a risk, a
+  finding, a vulnerability or a CVE number. "A brief interruption" and "card payments are accepted" are fine
+
+"No known vulnerabilities were found in what was checked" is there only without open and accepted findings. "What was checked" names only
+what was compared. **Not noticed:** a text that speaks about an accepted finding in other words, names a
+component of one word without a version or a word such as plugin next to it ("Menu stays as it is"), or
+says that the website is safe. Read the draft before you send it.
+
+What is about your own work is not in the tables, and stderr says so: accepted findings, acceptances that end soon, expired or
 were suspended, inventories that could not be read. Without `--names-from` the title says "your website".
 
 ## Try the checker without an AI
@@ -371,7 +393,7 @@ grep -i -E "harbour|bakery|lindqvist|dental|mill" "$demo/brief.json"
 
 ```console
 $ fleetrune fleet check-answer "$demo/brief.json" "$demo/answer.json"
-The answer matches brief b-[...]: 4 batches with every open finding (5 findings, open 11 times) on 3 sites, and all 3 coverage warnings.
+The answer matches brief b-[...]: 4 batches with every open finding of the brief (5 findings, open 11 times) on 3 sites, and all 3 coverage warnings.
 Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.
 ```
 
@@ -434,7 +456,7 @@ fleet brief prints the findings of saved inventories in a small document:
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as
-    one whose scan failed: compare the number of sites with your own list.
+    one whose scan failed: fleetrune scan-all --missing compares with your list.
   --format=json|markdown   json (default) is what check-answer reads
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief
@@ -456,9 +478,13 @@ standard input.
                            Keep this output to yourself
   --format=text|markdown   for the work list
   --for-client             prints the answer as the draft of a report for a client,
-                           in Markdown, without numbers of the brief and without
-                           anything about accepted findings. The brief has to be
-                           about one site. With --names-from its name is the title
+                           in Markdown. The brief has to be about one site, without
+                           --min-severity, and something must have been checked.
+                           Accepted findings are not in the tables. Texts with a
+                           number of the brief, the name or ID of a component or
+                           finding that is only accepted, or words such as "work
+                           list" are refused; what the texts say in other words is
+                           not noticed. With --names-from the name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
 unless you ask with --names-for or --names-from. These two work only in a

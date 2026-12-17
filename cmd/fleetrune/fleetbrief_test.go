@@ -259,7 +259,7 @@ func TestCheckAnswerCommand(t *testing.T) {
 	answer := answerFile(t, file, nil)
 
 	r := runCmd("fleet", "check-answer", file, answer)
-	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "9 batches with every open finding (9 findings, open 16 times) on 6 sites") ||
+	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "9 batches with every open finding of the brief (9 findings, open 16 times) on 6 sites") ||
 		!strings.Contains(r.stdout, "Not checked: whether the advice is good.") {
 		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
@@ -404,7 +404,7 @@ func TestForClient(t *testing.T) {
 	if r := runCmd("fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 2 || r.stdout != "" {
 		t.Errorf("names without a terminal: code %d\n%s", r.code, r.stdout)
 	}
-	if r := runAttended(time.Now(), "fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for acme-shop\n") {
+	if r := runAttended(time.Now(), "fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for acme-shop\n") || strings.Contains(r.stderr, "Keep it to yourself") {
 		t.Errorf("with the name: code %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	all := briefFile(t, fleetDir)
@@ -447,5 +447,92 @@ func TestForClientTellsTheDeveloper(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(r.stdout), "accept") || strings.Contains(r.stdout+r.stderr, "canary") {
 		t.Errorf("in the draft:\n%s", r.stdout)
+	}
+}
+
+// TestForClientNeverSaysMoreThanWasChecked scans real folders: a brief with findings
+// left out, one without a vulnerability check and one where nothing could be read give
+// no draft, and stderr of every check says what is left out.
+func TestForClientNeverSaysMoreThanWasChecked(t *testing.T) {
+	data := []string{"--advisories=../../testdata/advisories/sample-advisories.json", "--exploited=../../testdata/advisories/sample-exploited.json"}
+	scan := func(dir string, flags ...string) string {
+		t.Helper()
+		r := runCmd(append([]string{"scan", dir, "--format=json", "--max-advisory-age=3650d"}, flags...)...)
+		if r.code != 0 && r.code != 1 {
+			t.Fatalf("code %d: %s", r.code, r.stderr)
+		}
+		return tempFile(t, "site.json", r.stdout)
+	}
+	refused := func(file, want string) {
+		t.Helper()
+		if r := runCmd("fleet", "check-answer", file, answerFile(t, file, nil), "--for-client"); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, want) {
+			t.Errorf("code %d, no %q:\n%s%s", r.code, want, r.stdout, r.stderr)
+		}
+	}
+	standard := scan(sites+"/standard", data...)
+	for _, severity := range []string{"low", "medium", "high", "critical", "exploited"} {
+		file := briefFile(t, standard, "--min-severity="+severity)
+		refused(file, "--min-severity="+severity)
+		if r := runCmd("fleet", "check-answer", file, answerFile(t, file, nil)); r.code != 0 || !strings.Contains(r.stdout, "--min-severity="+severity+" and leaves out ") {
+			t.Errorf("%s: the verdict does not say what is left out: %s", severity, r.stdout)
+		}
+	}
+	refused(briefFile(t, scan(sites+"/standard")), "nothing on this site was compared")
+
+	broken := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(broken, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	version, content := filepath.Join(broken, "wp-includes", "version.php"), filepath.Join(broken, "wp-content")
+	if err := os.Chmod(content, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(content, 0o700) })
+	if _, err := os.ReadDir(content); err == nil {
+		t.Skip("permissions do not count here")
+	}
+	// Only WordPress itself is left to compare.
+	file := briefFile(t, scan(broken, data...))
+	r := runCmd("fleet", "check-answer", file, answerFile(t, file, nil), "--for-client")
+	if r.code != 0 || !strings.Contains(r.stdout, "vulnerabilities: WordPress itself. The exceptions") || !strings.Contains(r.stdout, "The plugins of the website could not be read") {
+		t.Errorf("code %d:\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	if err := os.WriteFile(version, []byte("<?php // nothing\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused(briefFile(t, scan(broken, data...)), "nothing on this site was compared")
+}
+
+// TestForClientUnreadableVersion: an unreadable version.php is no reason to hide the
+// plugin that was compared.
+func TestForClientUnreadableVersion(t *testing.T) {
+	site := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(site, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"plugins", "themes"} {
+		entries, _ := os.ReadDir(filepath.Join(site, "wp-content", dir))
+		for _, e := range entries {
+			if e.Name() != "acme-premium" {
+				os.RemoveAll(filepath.Join(site, "wp-content", dir, e.Name()))
+			}
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(site, "wp-content", "mu-plugins")); err != nil {
+		t.Fatal(err)
+	}
+	version := filepath.Join(site, "wp-includes", "version.php")
+	if err := os.Chmod(version, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(version, 0o600) })
+	if _, err := os.ReadFile(version); err == nil {
+		t.Skip("permissions do not count here")
+	}
+	r := runCmd("scan", site, "--format=json", "--max-advisory-age=3650d", "--advisories=../../testdata/advisories/sample-advisories.json")
+	file := briefFile(t, tempFile(t, "site.json", r.stdout))
+	r = runCmd("fleet", "check-answer", file, answerFile(t, file, nil), "--for-client")
+	if r.code != 0 || !strings.Contains(r.stdout, "acme-premium (plugin)") || !strings.Contains(r.stdout, "vulnerabilities: the plugins. The exceptions") {
+		t.Errorf("code %d:\n%s%s", r.code, r.stdout, r.stderr)
 	}
 }

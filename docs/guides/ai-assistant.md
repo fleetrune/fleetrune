@@ -69,11 +69,11 @@ with all instructions that you give an assistant, and check that the files are t
 
 ```console
 $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
-4d3f7b2f7755c7a5b2ed09776cdaa212a5d24b5376f6ea6dfa82c8d1b66c1bd3  SKILL.md
+906d46a3e9dc56b1addc0f9ee6dafc6e9e1b38f451b6e338b39dc9b32c9513e9  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
-191a8a9af20aa05b046fb94867ae089a8c38d3ffc072865c5f42105f4a4a532f  references/client-report.md
-7efb549230a83332810add9b053a39afa661e8d8a5ea97a9ac26640bdf902f85  references/partial-scans.md
+956872d2b4ae9731f225ead12f6b6f40b03ab660150cf813d1ee273a38e6ed1b  references/client-report.md
+a09d47fef1d76f9aa28385e66ebb9c8ab2085e52992915440742c7f77e751048  references/partial-scans.md
 ```
 
 Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own
@@ -122,38 +122,32 @@ Exit code 1 and some warnings are normal here: two of the sites have a plugin wi
 $ cd "$HOME/fleetrune-ai"
 $ fleetrune fleet brief "$HOME/fleetrune-ai-demo/inventories" > brief.json
 fleetrune: warning: the brief does not answer for everything: partial_scan (2), versions_not_compared (2), composer_not_looked_at (3). Its part coverage says what each means
-fleetrune: note: the brief has 3 sites. One whose scan failed may have no inventory and is then not in it: compare the number with your list of sites
+fleetrune: note: the brief has 3 sites. One whose scan failed may have no inventory and is then not in it: fleetrune scan-all --missing compares your list with the folder
 ```
 
 For your own sites, give it your newest folder, such as `"$HOME/fleetrune/inventories/2026-12-15"`.
 
-**Compare the number of sites.** The brief knows only the inventories that it was given. When the scan
+**See whether a site is missing.** The brief knows only the inventories that it was given. When the scan
 of a site fails on a day with a folder of its own, nothing is left in that folder, and the brief
 cannot say that the site is missing. This names the sites on your list that have no result in the
-folder (put your own day in the first line):
+folder, and scans nothing (put your own day in):
 
 <!-- docs-check: skip (your own list and results) -->
 ```sh
-cd "$HOME/fleetrune/inventories/2026-12-15"
-fleetrune scan-all --out=. --sites-file="$HOME/fleetrune/sites.txt" --dry-run |
-  sed -n 's/^Site .* -> //p' |
-  while read -r file; do [ -e "$file" ] || echo "no result: $file"; done
-cd "$HOME/fleetrune-ai"
+fleetrune scan-all --missing --sites-file="$HOME/fleetrune/sites.txt" --out="$HOME/fleetrune/inventories/2026-12-15"
 ```
 
-With `--dry-run` nothing is scanned or written: it says the file name for each site. No output means
-that every site has a result. If your sites are in `hosting.txt` of
-[check-sites.sh](scan-many-sites.md#sites-on-many-servers), the label is the file name:
+It always prints an answer. When nothing is missing, that is "Every site on the list has a result in this folder" with the
+number of sites. If your sites are in `hosting.txt` of [check-sites.sh](scan-many-sites.md#sites-on-many-servers), give that
+file in place of `sites.txt`. If you have both, give both, `sites.txt` first:
 
 <!-- docs-check: skip (your own list and results) -->
 ```sh
-cd "$HOME/fleetrune/inventories/2026-12-15"
-awk '!/^[[:space:]]*(#|$)/ {print $1 ".json"}' "$HOME/fleetrune/hosting.txt" |
-  while read -r file; do [ -e "$file" ] || echo "no result: $file"; done
-cd "$HOME/fleetrune-ai"
+fleetrune scan-all --missing --sites-file="$HOME/fleetrune/sites.txt" --sites-file="$HOME/fleetrune/hosting.txt" \
+  --out="$HOME/fleetrune/inventories/2026-12-15"
 ```
 
-These commands print names of sites, so run them yourself, not through the assistant.
+They print names of sites, so run them yourself, not through the assistant.
 
 Open `brief.json` and look at it: it is text, and it is all that you give away.
 
@@ -214,7 +208,7 @@ The plan is in `answer.json`. The skill tells it to run the checker. Run it once
 <!-- docs-check: skip (needs the answer of an assistant) -->
 ```console
 $ fleetrune fleet check-answer brief.json answer.json
-The answer matches brief b-4f129496c8c8: 4 batches with every open finding (5 findings, open 11 times) on 3 sites, and all 3 coverage warnings.
+The answer matches brief b-4f129496c8c8: 4 batches with every open finding of the brief (5 findings, open 11 times) on 3 sites, and all 3 coverage warnings.
 Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.
 ```
 
@@ -239,7 +233,7 @@ number is which site: `fleetrune fleet brief INVENTORY-DIR --names-for=brief.jso
 from the inventories, and nothing else saves them: keep those until the work is done.
 
 The list ends with what was not checked: which check failed as a whole and on which sites, and how many sites
-the list knows. Compare that number with your own list, as in step 2.
+the list knows. Step 2 shows how to find a site that is missing.
 
 ## A report for one client
 
@@ -278,14 +272,23 @@ The software versions on your website match three known vulnerabilities. We reco
 
 One update addresses both WordPress vulnerabilities. Afterwards, we'll check that visitors can open the main pages ...
 ...
+## What was checked
+
+- Compared with a public list of known vulnerabilities: WordPress itself and the themes. The exceptions are named below.
+...
 ## What was not checked
 
 - The plugins of the website could not be read, so none of them was checked.
 ...
 ```
 
-The draft has no number of the brief, and nothing about findings that you accepted: those are named on the screen, so
-that you can decide what the client should know. Read it, correct it and add the greeting before you send it: the
+There is no draft from a brief made with `--min-severity`, because it would be silent about what was left out, and
+none when nothing on the site was compared with vulnerability data. Findings that you accepted are not in the tables. Their number
+is on the screen, so that you can decide what the client should know. FleetRune refuses texts with a number of the
+brief, with the name or ID of something that only an accepted finding has, or with words such as "work list". A name
+of one word, such as "menu", counts only next to a version or a word such as plugin; one of several parts, such as
+"contact form", counts anywhere. It does
+not notice the same in other words, or a wrong reassurance such as "your website is safe". Read it, correct it and add the greeting before you send it: the
 sentences are the assistant's. The attribution at the end has to stay. The text is shortened here, and is from a site
 whose plugin folder could not be read.
 
