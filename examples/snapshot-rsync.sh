@@ -43,22 +43,24 @@
 #   RSYNC_LINKS   set to "drop" to pass --no-links (see above)
 set -euo pipefail
 
+usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$0"; }
 composer=0
 core_dir=""
 content_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --composer) composer=1 ;;
+    -h | --help) usage; exit 0 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
     --content-dir=*) content_dir="${1#--content-dir=}" ;;
     --) shift; break ;;
-    -*) echo "snapshot-rsync.sh: unknown option $1" >&2; exit 2 ;;
+    -*) echo "snapshot-rsync.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
     *) break ;;
   esac
   shift
 done
 if [ $# -ne 2 ]; then
-  sed -n '2,20p' "$0" >&2
+  usage >&2
   exit 2
 fi
 src="$1"

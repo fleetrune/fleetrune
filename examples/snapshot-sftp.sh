@@ -4,7 +4,7 @@
 # rsync does not work; where it does, snapshot-rsync.sh is faster.
 #
 # Usage:
-#   snapshot-sftp.sh SOURCE DEST
+#   snapshot-sftp.sh [--composer] SOURCE DEST
 #
 #   SOURCE  HOST:PATH, the directory that holds wp-includes and wp-content.
 #           HOST is USER@SERVER or a name from ~/.ssh/config (set a port or a
@@ -13,11 +13,15 @@
 #   DEST    local snapshot directory, e.g. "$HOME/fleetrune/snapshots/example.com"
 #           Must not be a site. Its content is replaced on every run.
 #
+#   --composer  also copy composer.lock, if the site has one (for
+#               fleetrune scan --include-composer)
+#
 # It needs only the `sftp` program of OpenSSH, runs nothing on the server and
 # writes nothing there. It copies wp-includes/version.php, plugins/*.php,
 # plugins/*/*.php, mu-plugins/*.php, mu-plugins/*/*.php, themes/*/style.css and
 # themes/*/*/style.css, and no other file: never wp-config.php, uploads or
-# backups. Only the standard layout is supported, not Bedrock.
+# backups. It copies composer.lock only with --composer. Only the standard
+# layout is supported, not Bedrock.
 #
 # A symbolic link in those folders is not followed. The snapshot gets a
 # link that leads nowhere, so the scan reports it as skipped.
@@ -35,8 +39,20 @@ die() {
   exit 1
 }
 
+usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$0"; }
+composer=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --composer) composer=1 ;;
+    -h | --help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "snapshot-sftp.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
+    *) break ;;
+  esac
+  shift
+done
 if [ $# -ne 2 ]; then
-  sed -n '2,15p' "$0" >&2
+  usage >&2
   exit 2
 fi
 src="$1"
@@ -148,6 +164,15 @@ list "$work/batch" > "$work/top" ||
   die "cannot connect, or no WordPress in '$path' (it must hold wp-includes and wp-content)"
 if ! grep -q ' wp-includes/version.php$' "$work/top"; then
   die "no wp-includes/version.php in '$path'; give the directory of the WordPress site"
+fi
+if [ "$composer" -eq 1 ]; then
+  # In the plain listing of the site's own folder; the name is the ninth column.
+  type="$(sed -nE 's/^([-l])([^ ]+ +){8}composer\.lock( -> .*)?$/\1/p' "$work/listing" | head -n 1)"
+  if [ -n "$type" ]; then
+    take "$type" composer.lock
+  elif ! grep -qE '^[dl]([^ ]+ +){8}wp-content( -> .*)?$' "$work/listing"; then
+    echo "snapshot-sftp.sh: warning: cannot list '$path' itself, so a composer.lock there would be missing from this copy" >&2
+  fi
 fi
 mkdir -p "$new/wp-content/plugins" "$new/wp-content/themes"
 printf 'cd "%s"\n' "$path" > "$work/batch"
