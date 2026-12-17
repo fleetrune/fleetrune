@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,5 +134,97 @@ func TestRowTable(t *testing.T) {
 				t.Errorf("width %d: %q", width, l)
 			}
 		}
+	}
+}
+
+// TestUnreadListsApart: an incomplete list is not called unreadable, and the
+// lines for different lists, causes and scans are not joined.
+func TestUnreadListsApart(t *testing.T) {
+	failed := func(in *model.Inventory, plugins bool, reason string) {
+		in.Status = model.StatusPartial
+		if plugins {
+			in.Plugins, in.Checks[1] = nil, chk(model.CheckPlugins, model.CheckFailed, reason)
+		} else {
+			in.Themes, in.Checks[2] = nil, chk(model.CheckThemes, model.CheckFailed, reason)
+		}
+	}
+	var old, now []*model.Inventory
+	for i, name := range []string{"a", "b", "c", "d", "e"} {
+		b, a := siteWithAll(name, oldScan), siteWithAll(name, newScan)
+		switch i {
+		case 0:
+			failed(a, true, model.ReasonUnreadable)
+		case 1:
+			failed(a, false, model.ReasonUnreadable)
+		case 2:
+			failed(a, true, model.ReasonDeadline)
+		case 3:
+			failed(b, true, model.ReasonUnreadable)
+		case 4:
+			a.Status, a.Plugins = model.StatusPartial, a.Plugins[:1]
+			a.Checks[1] = chk(model.CheckPlugins, model.CheckPartial, model.ReasonSymlinkSkipped)
+		}
+		old, now = append(old, b), append(now, a)
+	}
+	want := []string{
+		"The plugin list could not be read now (unreadable), so 2 plugins of the old scan were not seen. That is no proof that they were removed. On: a.",
+		"The theme list could not be read now (unreadable), so 2 themes of the old scan were not seen. That is no proof that they were removed. On: b.",
+		"The plugin list could not be read now (deadline_exceeded), so 2 plugins of the old scan were not seen. That is no proof that they were removed. On: c.",
+		"The plugin list could not be read before (unreadable), so 2 plugins of the new scan were not known then. That is no proof that they were added. On: d.",
+	}
+	if got := DiffFleets(sites(old...), sites(now...), false, nil).unreadNotices(); !slices.Equal(got, want) {
+		t.Errorf("%s", strings.Join(got, "\n"))
+	}
+	if out := flat(rendered(t, Diff(sites(old[4])[0], sites(now[4])[0]), FormatText)); strings.Contains(out, "could not be read") ||
+		!strings.Contains(out, `1 component of the "before" scan was not seen now, but the list it would be in is incomplete (plugins: symlink_skipped).`) {
+		t.Errorf("incomplete list: %s", out)
+	}
+}
+
+// TestNotSeenOrderAndNames: the new rows are in natural order, and hostile
+// names cannot write to the terminal.
+func TestNotSeenOrderAndNames(t *testing.T) {
+	b, a := scanOf("acme", oldScan), scanOf("acme", newScan)
+	b.Plugins = []model.Plugin{pl("shop-10", "1.0"), pl("shop-9", "1.0")}
+	a.Plugins = []model.Plugin{}
+	a.Status, a.Checks[1] = model.StatusPartial, chk(model.CheckPlugins, model.CheckPartial, model.ReasonSymlinkSkipped)
+	for _, d := range []DiffResult{Diff(sites(b)[0], sites(a)[0]), Diff(sites(a)[0], sites(b)[0])} {
+		if out := rendered(t, d, FormatText); strings.Index(out, "shop-9") > strings.Index(out, "shop-10") {
+			t.Errorf("order:\n%s", out)
+		}
+	}
+	table := componentTable("SITES")
+	const evil = "a\x1b[31m\u202eb\nc"
+	table.add([]tf.Cell{tf2(evil), tf2(evil), tf2(evil), tf2(evil), tf2(evil), tf2(evil)}, tf2(evil))
+	for _, width := range []int{20, 100} {
+		o := &textOut{width: width}
+		table.render(o)
+		if strings.ContainsAny(o.b.String(), "\x1b\u202e") {
+			t.Errorf("width %d: %q", width, o.b.String())
+		}
+	}
+}
+
+// TestRowTableLastColumn: a long site name is not broken while the names can
+// give way.
+func TestRowTableLastColumn(t *testing.T) {
+	const site = "a-site-with-a-very-long-name.example.com"
+	table := componentTable("SITES")
+	table.add([]tf.Cell{tf2("removed"), tf2("plugin a-rather-long-plugin-name"), tf2(""), tf2("1.0"), tf2(""), tf2(site)})
+	table.add([]tf.Cell{tf2("updated"), tf2("plugin b"), tf2(""), tf2("1.0"), tf2("1.1"), tf2(site)})
+	o := &textOut{width: 80}
+	table.render(o)
+	if !strings.Contains(o.b.String(), "1.0   1.1  "+site+"\n") {
+		t.Errorf("\n%s", o.b.String())
+	}
+}
+
+// TestRowTableWidths: only names and the last column give way.
+func TestRowTableWidths(t *testing.T) {
+	table := componentTable("SITES")
+	line := []tf.Cell{tf2("not known before"), tf2("plugin a-rather-long-plugin-name"), tf2(""), tf2("10.10.10-beta2-59200"), tf2(""), tf2("one.example, two.example")}
+	table.add(line)
+	if got := table.widths([]rowLine{{}, {cells: line}}, 50); !slices.Equal(got, []int{len("not known before"), rowMinLong, 0, len("10.10.10-beta2-59200"), 0, rowMinLast}) {
+		t.Error(got)
 	}
 }

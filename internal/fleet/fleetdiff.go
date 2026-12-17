@@ -393,7 +393,6 @@ func checkedNow(inv *model.Inventory, f model.Finding) bool {
 		usable = there && inv.Themes[i].Version != nil
 	case TypeComposer:
 		usable = slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return strings.EqualFold(p.Name, f.Slug) })
-		there = usable
 	}
 	return usable || !there && listComplete(inv, f.ComponentType)
 }
