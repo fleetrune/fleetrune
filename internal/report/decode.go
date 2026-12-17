@@ -28,7 +28,8 @@ var (
 // policy.MaxOutputBytes and the result passes Validate.
 //
 // update_to is left out of an inventory that FleetRune 0.2.0 wrote: it can name a
-// version that the data listed as vulnerable (see uncheckedTargets).
+// version that the data listed as vulnerable. The views then say "at least" (see
+// oldProgram).
 func Decode(r io.Reader) (*model.Inventory, error) {
 	data, err := io.ReadAll(io.LimitReader(r, policy.MaxOutputBytes+1))
 	if err != nil {
@@ -58,19 +59,12 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	if err := Validate(&inv); err != nil {
 		return nil, err
 	}
-	if uncheckedTargets(inv.ScannerVersion) {
+	if oldProgram(inv.ScannerVersion) {
 		for i := range inv.Findings {
 			inv.Findings[i].UpdateTo = nil
 		}
 	}
 	return &inv, nil
-}
-
-// uncheckedTargets reports whether the program of that version compared the version
-// to update to only with the records that matched the installed version. The
-// views then treat it like one that no scan has checked: "at least".
-func uncheckedTargets(version string) bool {
-	return version == "0.2.0" || strings.HasPrefix(version, "0.2.0-rc.")
 }
 
 // DecodeStrict decodes exactly one JSON document into the struct v points

@@ -55,7 +55,7 @@ func TestTargetIsCheckedAgainstAllRecords(t *testing.T) {
 
 // verNum is the release: 3, 3.0 and 3.0.0 are the same.
 func verNum(v string) int {
-	n := strings.Split(v+".0.0.0.0", ".")[:4]
+	n := strings.Split(strings.TrimPrefix(v, "v")+".0.0.0.0", ".")[:4]
 	out := 0
 	for _, x := range n {
 		i, err := strconv.Atoi(x)
@@ -99,7 +99,10 @@ func simplyLater(typ, v, installed string) bool {
 
 // spelled writes a version of two numbers in one of the ways in which people do.
 func spelled(r *rand.Rand, v string) string {
-	if r.Intn(2) == 0 {
+	switch r.Intn(10) {
+	case 0:
+		return "v" + v
+	case 1, 2, 3, 4:
 		return v
 	}
 	if whole, ok := strings.CutSuffix(v, ".0"); ok && r.Intn(3) == 0 {
@@ -141,7 +144,7 @@ func randomRecord(r *rand.Rand, id, typ, slug string) model.AdvisoryRecord {
 			out.AffectedVersions = append(out.AffectedVersions, version())
 		}
 		for i, v := range out.FixedVersions { // see simpleTarget
-			out.FixedVersions[i] = strings.Join(strings.Split(v+".0", ".")[:2], ".")
+			out.FixedVersions[i] = strings.Join(strings.Split(strings.TrimPrefix(v, "v")+".0", ".")[:2], ".")
 		}
 		out.Malicious = r.Intn(12) == 0
 		out.Incomplete = r.Intn(12) == 0
@@ -231,10 +234,11 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 var trailingZeros = regexp.MustCompile(`(\.0)+\b`)
 
 func said(typ string, t UpdateTarget) string {
+	s := strings.ReplaceAll(say(t), "v", "")
 	if typ == model.ComponentCore {
-		return trailingZeros.ReplaceAllString(say(t), "")
+		return trailingZeros.ReplaceAllString(s, "")
 	}
-	return say(t)
+	return s
 }
 
 // TestTargetProperty: whatever the data says, a version that is named as the one to
@@ -318,6 +322,7 @@ func TestTargetProperty(t *testing.T) {
 			if f.ComponentType == model.ComponentCore { // how a core version is written says nothing
 				want = trailingZeros.ReplaceAllString(want, "")
 			}
+			want = strings.ReplaceAll(want, "v", "") // nor does a "v"
 			if target == nil || said(f.ComponentType, *target) != want {
 				t.Errorf("round %d: %s %s: target %+v, want %s from %+v", round, f.Slug, f.InstalledVersion, target, want, records)
 			}

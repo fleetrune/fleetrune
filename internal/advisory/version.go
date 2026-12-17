@@ -1,6 +1,7 @@
 package advisory
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -264,9 +265,9 @@ func compareSpecial(a, b string) int {
 
 // CompareReleases compares two versions by the release they name: a number that
 // is not there is zero, so 6.9, 6.9.0 and 6.9.0.0 are one release, and 6.9-RC1 is
-// older than each of them. A "v" before the first number, upper case in a word
-// and "-src" at the end, which WordPress has in its source repository, do not
-// count either. Everything else is as in CompareVersions. Advisories write the
+// older than each of them. "-src" at the end, which WordPress has in its source
+// repository, does not count either, nor does what plainSpelling takes away.
+// Everything else is as in CompareVersions. Advisories write the
 // first release of a series as 6.9.0 and WordPress calls it 6.9, which
 // version_compare() takes for an older one.
 //
@@ -295,12 +296,41 @@ func CompareReleases(a, b string) (cmp int, ok bool) {
 }
 
 func releaseForm(v string) string {
-	v = strings.ToLower(v)
-	if len(v) > 1 && v[0] == 'v' && isDigit(v[1]) {
-		v = v[1:]
-	}
-	return canonicalize(strings.TrimSuffix(v, "-src"))
+	return canonicalize(strings.TrimSuffix(plainSpelling(v), "-src"))
 }
+
+// comparePlain is CompareVersions without what cannot mean another version.
+func comparePlain(a, b string) (cmp int, ok bool) {
+	if !ValidVersion(a) || !ValidVersion(b) {
+		return 0, false
+	}
+	return phpVersionCompare(plainSpelling(a), plainSpelling(b)), true
+}
+
+// plainSpelling returns v without a "v" in front and with the words of
+// version_compare() as that function knows them: to it v3.4 and 3.4-Beta1 are older
+// than every number and every other pre-release, which nobody means. Any other
+// word stays as it is, because 2.1-Pro would become later than 2.1 in lower case.
+func plainSpelling(v string) string {
+	if v[0] == 'v' || v[0] == 'V' {
+		if rest := strings.TrimPrefix(v[1:], "."); startsDigit(rest) {
+			v = rest
+		}
+	}
+	upper := func(c rune) bool { return c >= 'A' && c <= 'Z' }
+	if !strings.ContainsFunc(v, upper) {
+		return v
+	}
+	return versionWord.ReplaceAllStringFunc(v, func(w string) string {
+		switch l := strings.ToLower(w); l {
+		case "dev", "alpha", "beta", "rc", "pl", "patch":
+			return l
+		}
+		return w
+	})
+}
+
+var versionWord = regexp.MustCompile("[A-Za-z]+")
 
 // versionOrder compares two versions: -1, 0 or 1, and whether both have a place
 // in the order.
@@ -309,7 +339,7 @@ type versionOrder func(a, b string) (int, bool)
 var (
 	composerReadings = []versionOrder{CompareComposer}
 	coreReadings     = []versionOrder{CompareReleases}
-	pluginReadings   = []versionOrder{CompareVersions, CompareReleases}
+	pluginReadings   = []versionOrder{comparePlain, CompareReleases}
 )
 
 // readings returns the ways in which versions of a component type are compared
@@ -344,7 +374,7 @@ func compareFor(typ string) versionOrder {
 		if c, ok := CompareReleases(a, b); c != 0 || !ok {
 			return c, ok
 		}
-		return CompareVersions(a, b)
+		return comparePlain(a, b)
 	}
 }
 
@@ -364,15 +394,22 @@ func SameRelease(typ, a, b string) bool {
 
 // SpellingMatters reports whether FleetRune 0.2.0 and earlier could take v for
 // another release than an advisory means: one or two numbers (6.9 for 6.9.0), a
-// zero at the end, or a "v" in front.
+// zero at the end, or what Misread says.
 func SpellingMatters(v string) bool {
 	if !ValidVersion(v) {
 		return false
+	}
+	if Misread(v) {
+		return true
 	}
 	form, n, last := releaseForm(v), 0, ""
 	for startsDigit(form) {
 		last, form, _ = strings.Cut(form, ".")
 		n++
 	}
-	return n > 0 && (n <= 2 || trimZeros(last) == "" || !isDigit(v[0]))
+	return n > 0 && (n <= 2 || trimZeros(last) == "")
 }
+
+// Misread reports whether v is written in a way that FleetRune 0.2.0 and earlier
+// took for a much older version, such as v3.4: they reported what it does not have.
+func Misread(v string) bool { return plainSpelling(v) != v }

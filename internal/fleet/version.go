@@ -19,12 +19,6 @@ import (
 // advisory matcher.
 func CompareDisplay(a, b string) int {
 	ta, tb := versionTokens(a), versionTokens(b)
-	if len(ta) > 1 && strings.EqualFold(ta[0].s, "v") && ta[1].num {
-		ta = ta[1:]
-	}
-	if len(tb) > 1 && strings.EqualFold(tb[0].s, "v") && tb[1].num {
-		tb = tb[1:]
-	}
 	return compareTokens(padded(ta, numbers(tb)), padded(tb, numbers(ta)))
 }
 
@@ -69,7 +63,8 @@ type vtoken struct {
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
-// versionTokens splits on . - _ + ~ and on digit/letter boundaries.
+// versionTokens splits on . - _ + ~ and on digit/letter boundaries, without a "v"
+// in front of the first number.
 func versionTokens(v string) []vtoken {
 	var out []vtoken
 	cur := ""
@@ -100,6 +95,9 @@ func versionTokens(v string) []vtoken {
 		}
 	}
 	flush()
+	if len(out) > 1 && strings.EqualFold(out[0].s, "v") && out[1].num {
+		return out[1:]
+	}
 	return out
 }
 

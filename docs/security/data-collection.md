@@ -447,7 +447,8 @@ findings[].update_to  (string|null)
     one. Findings of the site for which nobody has a fix do not count here: they stay after the
     update. The same on each of its findings that has a fix, accepted or not. null when one covers
     that version, or may cover it, so that a later one can be needed, and on a finding without a
-    fix, an informational one and a malicious package.
+    fix, an informational one and one with malicious true. Another finding of a malicious package
+    can have a value: do not offer it.
 
 findings[].source  (string)
     The source of the dataset the finding comes from.

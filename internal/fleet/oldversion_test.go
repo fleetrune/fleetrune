@@ -26,7 +26,9 @@ func TestNewBecauseOfTheOldProgram(t *testing.T) {
 		"the same program":            {forms("2.0"), "2.0", "0.2.0", false},
 		"a candidate of that program": {forms("2.0"), "2.0", "0.2.0-rc.1", false},
 		"WordPress":                   {wp("6.9"), "6.9", "0.2.1", true},
-		"a development build":         {wp("6.9"), "6.9", "0.2.0-dev", true},
+		"a development build":         {wp("6.9"), "6.9", "0.2.1-dev", true},
+		"an old development build":    {wp("6.9"), "6.9", "0.2.0-dev", false},
+		"plugin with a v":             {forms("v2.0.3"), "v2.0.3", "0.2.1", true},
 		"WordPress with three":        {wp("6.9.1"), "6.9.1", "0.2.1", false},
 		"WordPress, updated":          {wp("6.9"), "6.8", "0.2.1", false},
 	} {
@@ -42,6 +44,40 @@ func TestNewBecauseOfTheOldProgram(t *testing.T) {
 			"files":   rendered(t, Diff(sites(b)[0], sites(a)[0]), FormatText),
 		} {
 			if got := strings.Contains(strings.Join(strings.Fields(out), " "), "may have been there before"); got != c.want {
+				t.Errorf("%s, %s: %v, want %v:\n%s", name, view, got, c.want, out)
+			}
+		}
+	}
+}
+
+// TestGoneBecauseOfTheNewProgram: it also says where an old finding was wrong, and
+// only there. What 0.2.0 said of 2.0 of a plugin still stands.
+func TestGoneBecauseOfTheNewProgram(t *testing.T) {
+	for name, c := range map[string]struct {
+		f    model.Finding
+		now  string
+		want bool
+	}{
+		"WordPress":            {fd("core", "wordpress", "6.9", "wf-2", "high", "6.9.0", "", "WordPress"), "6.9", true},
+		"WordPress, updated":   {fd("core", "wordpress", "6.9", "wf-2", "high", "6.9.0", "", "WordPress"), "6.9.1", false},
+		"WordPress with three": {fd("core", "wordpress", "6.9.1", "wf-2", "high", "6.9.2", "", "WordPress"), "6.9.1", false},
+		"plugin with a v":      {fd("plugin", "forms", "v3.4.1", "wf-1", "high", "1.0.2", "", "Forms"), "v3.4.1", true},
+		"plugin, updated":      {fd("plugin", "forms", "v3.4.1", "wf-1", "high", "1.0.2", "", "Forms"), "v3.5", false},
+		"plugin with two":      {fd("plugin", "forms", "2.0", "wf-1", "high", "2.0.0", "", "Forms"), "2.0", false},
+	} {
+		b, a := scanOf("acme", oldScan, c.f), scanOf("acme", newScan)
+		b.ScannerVersion, a.ScannerVersion = "0.2.0", "0.2.1"
+		if c.f.ComponentType == model.ComponentCore {
+			b.WordPress.Version, a.WordPress.Version = ptr(c.f.InstalledVersion), ptr(c.now)
+		} else {
+			b.Plugins, a.Plugins = append(b.Plugins, pl("forms", c.f.InstalledVersion)), append(a.Plugins, pl("forms", c.now))
+		}
+		for view, out := range map[string]string{
+			"folders": rendered(t, DiffFleets(sites(b), sites(a), false, nil), FormatText),
+			"files":   rendered(t, Diff(sites(b)[0], sites(a)[0]), FormatText),
+		} {
+			out = strings.Join(strings.Fields(out), " ")
+			if got := strings.Contains(out, "shown as resolved may have been wrong"); got != c.want || strings.Contains(out, "shown as new") {
 				t.Errorf("%s, %s: %v, want %v:\n%s", name, view, got, c.want, out)
 			}
 		}

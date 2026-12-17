@@ -60,14 +60,16 @@ Rules that can surprise:
 
 WordPress calls the first release of a series `6.9`, and the advisories write `6.9.0`. For
 `version_compare()` that is a later version. FleetRune compares by release where that matters: a number
-that is not there is zero, a `v` in front does not count, and neither do upper case in a word such as `RC`
-and `-src` at the end, which WordPress has in its source repository.
+that is not there is zero, and `-src` at the end, which WordPress has in its source repository, does not count.
 
 - **WordPress core** is always compared by release: `6.9`, `6.9.0` and `6.9.0.0` are one.
 - **Plugins and themes** are compared in both ways. Their authors write `2.0` and `2.0.0` for one release,
   and sometimes for two, and nobody can tell which. The version is affected when it is in the
   range in **either** reading, and a version to update to counts as clean only when it is clean in
   **both**.
+- **A `v` in front and capitals** in `dev`, `alpha`, `beta`, `RC`, `pl` and `patch` never count, in no reading:
+  `v3.4.1` is `3.4.1`, and `3.4-Beta1` is `3.4-beta1`. `version_compare()` takes both for older than
+  they are, and nobody means that. Any other word, such as `Pro` in `2.1-Pro`, stays as it is.
 - **Composer packages** have [their own order](#composer-packages), where `1.0` is `1.0.0`.
 
 | Installed plugin | Affected range | Result |
@@ -76,13 +78,19 @@ and `-src` at the end, which WordPress has in its source repository.
 | `2.0.0` | up to and including `2.0` | affected |
 | `2.0` | before `2.0.0`, fixed in `2.0.0` | affected, "fixed in 2.0.0". It may be a false positive: see [below](#false-positives-and-false-negatives) |
 | `2.0.0` | before `2.0` or before `2.0.0` | not affected |
+| `v3.4.1` | before `1.0.2` | not affected |
 
 Reports and JSON show each version as the site or the advisory writes it.
 
-FleetRune 0.2.0 and earlier used `version_compare()` alone and missed findings of such versions. A
+FleetRune 0.2.0 and earlier used `version_compare()` alone and missed findings of such versions. They also
+reported some that a version with a `v` does not have. A
 saved result does not say so by itself, therefore `report` and the `fleet` views name a site when a file of
 such a version is about a WordPress version with two numbers, such as `6.9`. Plugins and themes
 can miss findings there too, and only a new scan tells.
+
+A build from source counts by the version it gives: `0.2.0-3-gabc1234`, from a commit after 0.2.0, is old. One that
+gives no version, such as `dev` or only a commit, counts as old, because it can be. A program
+trusts the files that the same build wrote.
 
 ## Composer packages
 
@@ -101,8 +109,11 @@ those involve three malformed strings that FleetRune calls not comparable.
 (`TestMatchSeparateRanges`).
 
 **A pre-release of the first affected version is affected too.** When an advisory starts at
-5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way. When an
-advisory lists a version as affected and also names it as the fixed one, the fix counts.
+5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way.
+
+**A version that is both affected and fixed.** Some advisories also list the affected versions one by one. When that
+list has the version that a range names as the fix, the fix counts. A range always counts: a fixed version inside
+one is affected.
 
 **A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
 it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
@@ -214,7 +225,7 @@ What counts:
   WordPress version, is one. When such an advisory is no finding yet, it would be new on the site, so a
   version that it covers is not named. An advisory with a fix for another branch is not without a fix.
 - **Malware** counts always. A version that is malicious is never named, also not with "at least". When the installed
-  package is malware the table says "remove it".
+  package is malware the table says "remove it", whatever other findings it has.
 - **Incomplete advisories**, which name versions that could not be converted, can cover any version.
   The table then says "at least".
 - **Each fix of a branch** is compared with all branches. With fixes in 1.5 and 2.3, version 2.1 is

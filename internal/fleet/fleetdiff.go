@@ -47,7 +47,7 @@ var problemTexts = []struct{ code, text string }{
 	{ProblemDuplicateLabel, "Not compared, because several inventories in one folder have this label"},
 	{ProblemOldScanNewer, "Not compared, because the old scan is newer than the new one (check the order)"},
 	{ProblemPartial, "Only partly checked now"},
-	{ProblemMissedCore, "Scanned now with FleetRune 0.2.0 or earlier, which misses vulnerabilities of a WordPress version such as 6.9 (scan again with a later one)"},
+	{ProblemMissedCore, "Scanned now with FleetRune 0.2.0 or earlier, or a build that does not say its version, which can miss vulnerabilities of a WordPress version such as 6.9 (scan again with a later one)"},
 	{ProblemOnlyComposer, "Only Composer packages checked now, not core, plugins and themes"},
 	{ProblemComposerUnchecked, "Composer packages listed but not checked now"},
 	{ProblemComposerDropped, "Composer packages no longer checked"},
@@ -798,11 +798,8 @@ func (d FleetDiff) notices() (unanswered, out []string) {
 		out = append(out, plural(n, "open finding", "open findings")+" could not be compared and may be new. List them with: fleetrune fleet findings")
 	}
 	out = append(out, d.unreadNotices()...)
-	var stale, unsure, missed []string
+	var stale, unsure []string
 	for _, s := range d.Sites {
-		if s.State == StateCompared && missedBefore(s.before, s.after, s.New) {
-			missed = append(missed, s.Site)
-		}
 		if s.DatasetStale {
 			stale = append(stale, s.Site)
 		}
@@ -810,9 +807,7 @@ func (d FleetDiff) notices() (unanswered, out []string) {
 			unsure = append(unsure, s.Site)
 		}
 	}
-	if len(missed) > 0 {
-		out = append(out, "The old scan is from "+textMissedBefore+" Findings shown as new may have been there before, also where nothing changed: "+someNames(missed)+".")
-	}
+	out = append(out, d.oldProgramNotices()...)
 	if len(unsure) > 0 {
 		out = append(out, "Scanned before without --exploited, so what is shown as now exploited may have been so then: "+someNames(unsure)+".")
 	}
@@ -1071,8 +1066,6 @@ func siteList(names []string) string {
 	return plural(len(names), "site", "sites") + ": " + someNames(names)
 }
 
-const newMeansNote = "New means new since the old scan: the site has changed, or the advisory data has."
-
 func (o *textOut) fleetDiff(d FleetDiff) {
 	if d.empty() {
 		o.para(d.nothing(), "", "", plain)
@@ -1132,7 +1125,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 	}
 	if d.Totals.New > 0 {
 		o.b.WriteString("\n")
-		o.para(newMeansNote, "  ", "  ", dim)
+		o.para(d.newMeans(), "  ", "  ", dim)
 	}
 	o.attribution(d.Attribution)
 }
@@ -1191,7 +1184,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		}
 	}
 	if d.Totals.New > 0 {
-		p("%s\n", newMeansNote)
+		p("%s\n", d.newMeans())
 	}
 	mdAttribution(b, d.Attribution)
 }

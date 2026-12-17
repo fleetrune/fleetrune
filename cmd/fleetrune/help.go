@@ -297,8 +297,8 @@ better version. "Fixed in" is about one finding only.
 
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
 two numbers, such as 6.9. The views name the sites with such a result: scan them
-again. The first diff after that can have new findings on a site that did not
-change, and says so.
+again. The first diff after that can have new or resolved findings on a site
+that did not change, and says so.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
@@ -492,7 +492,8 @@ is still reachable on disk.
 
 Two spellings of one version: WordPress 6.9 is the release that advisories call
 6.9.0. For a plugin or theme, 2.0 can be 2.0.0 or an older version. Nobody can
-tell, so a finding is shown when either is affected.
+tell, so a finding is shown when either is affected. A "v" in front of a version
+does not count: v3.4.1 is 3.4.1.
 
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium

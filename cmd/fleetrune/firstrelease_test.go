@@ -62,7 +62,7 @@ func TestResultsWithMissedFindings(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 
-	const missing, cause = "Vulnerabilities of WordPress can be missing here. This result is from FleetRune 0.2.0", "FleetRune 0.2.0 misses vulnerabilities of WordPress 6.9, scan again"
+	const missing, cause = "Vulnerabilities of WordPress can be missing here. This result is from FleetRune 0.2.0", "FleetRune 0.2.0 can miss vulnerabilities of WordPress 6.9, scan again"
 	for _, c := range []struct {
 		args []string
 		want string
@@ -77,27 +77,74 @@ func TestResultsWithMissedFindings(t *testing.T) {
 		{[]string{"fleet", "findings", older, "--format=csv"}, cause, exitOK},
 		{[]string{"fleet", "findings", older, "--fail-on=high"}, cause, exitPartial},
 		// The same scan twice: nothing got worse.
-		{[]string{"fleet", "diff", older, folder(strings.Replace(string(was), "2026-12-14T00", "2026-12-14T01", 1)), "--fail-on=high"}, "misses vulnerabilities of a WordPress version such as 6.9", exitOK},
+		{[]string{"fleet", "diff", older, folder(strings.Replace(string(was), "2026-12-14T00", "2026-12-14T01", 1)), "--fail-on=high"}, "can miss vulnerabilities of a WordPress version such as 6.9", exitOK},
+		{[]string{"fleet", "find", "akismet", older}, cause, exitOK},
+		{[]string{"fleet", "find", "wordpress", older, "--type=core", "--format=markdown"}, cause, exitOK},
+		{[]string{"fleet", "find", "wordpress", older, "--type=core", "--format=json"}, cause, exitOK},
+		{[]string{"fleet", "find", "akismet", older, "--format=csv"}, cause, exitOK},
+		{[]string{"fleet", "components", older}, cause, exitOK},
+		{[]string{"fleet", "components", older, "--drift"}, cause, exitOK},
+		{[]string{"fleet", "components", older, "--format=markdown"}, cause, exitOK},
+		{[]string{"fleet", "components", older, "--format=json"}, cause, exitOK},
+		{[]string{"fleet", "components", older, "--format=csv"}, cause, exitOK},
 	} {
 		r := runCmd(c.args...)
 		if out := flatten(strings.ReplaceAll(r.stdout+r.stderr, `\`, "")); r.code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("%v: exit code %d, want %d with %q:\n%s", c.args, r.code, c.code, c.want, out)
 		}
 	}
-	for _, args := range [][]string{{"report", new}, {"fleet", "summary", newer}, {"fleet", "findings", newer}} {
-		if r := runCmd(args...); strings.Contains(flatten(r.stdout), "misses vulnerabilities") || strings.Contains(flatten(r.stdout), "can be missing here") {
+	for _, args := range [][]string{{"report", new}, {"fleet", "summary", newer}, {"fleet", "findings", newer}, {"fleet", "find", "wordpress", newer, "--type=core"}, {"fleet", "components", newer}} {
+		if r := runCmd(args...); strings.Contains(flatten(r.stdout), "can miss vulnerabilities") || strings.Contains(flatten(r.stdout), "can be missing here") {
 			t.Errorf("%v: a result of %s misses nothing:\n%s", args, buildinfo.Version, r.stdout)
 		}
 	}
 
-	const note = "FleetRune 0.2.0 or earlier, which took versions such as 6.9 and 2.0 for older ones than 6.9.0 and 2.0.0 and missed vulnerabilities of them. Findings shown as new may have been there before"
+	const note = "It missed vulnerabilities of them, so findings shown as new may have been there before"
 	for _, args := range [][]string{{older, newer}, {older, newer, "--format=markdown"}, {older, newer, "--format=json"}, {older, newer, "--new-only", "--min-severity=high"}, {old, new}, {old, new, "--format=markdown"}} {
 		r := runCmd(append([]string{"fleet", "diff", "--fail-on=high"}, args...)...)
 		if out := flatten(strings.ReplaceAll(r.stdout+r.stderr, `\`, "")); r.code != exitThreshold || !strings.Contains(out, note) {
 			t.Errorf("diff %v: exit code %d:\n%s", args, r.code, out)
+		} else if strings.Contains(out, "or the advisory data has.") {
+			t.Errorf("diff %v: the last line leaves out the cause that the note gives:\n%s", args, out)
 		}
 	}
 	if r := runCmd("fleet", "diff", newer, folder(now)); r.code != exitOK || strings.Contains(flatten(r.stdout), "FleetRune 0.2.0") {
 		t.Errorf("a note without a reason:\n%s", r.stdout)
+	}
+}
+
+// TestWrongFindingIsGone: 0.2.0 reported for 6.9 what was fixed in 6.9.0. A
+// comparison says why that is resolved although nothing changed.
+func TestWrongFindingIsGone(t *testing.T) {
+	data := seriesData(t)
+	now := runCmd("scan", siteOf(t, "6.9"), "--label=shop", "--advisories="+data, "--format=json").stdout
+	// What both scans find, and what only 0.2.0 does.
+	wrong := runCmd("scan", siteOf(t, "6.8.1"), "--label=shop", "--advisories="+data, "--format=json").stdout
+	list := func(s string) []any {
+		var inv map[string]any
+		if err := json.Unmarshal([]byte(s), &inv); err != nil {
+			t.Fatal(err)
+		}
+		return inv["findings"].([]any)
+	}
+	gone := list(wrong)[0].(map[string]any)
+	gone["installed_version"] = "6.9"
+	var inv map[string]any
+	if err := json.Unmarshal([]byte(now), &inv); err != nil {
+		t.Fatal(err)
+	}
+	inv["findings"], inv["scanner_version"], inv["collected_at"] = append([]any{gone}, list(now)...), "0.2.0", "2026-12-14T00:00:00Z"
+	was, _ := json.Marshal(inv)
+	older, newer := t.TempDir(), t.TempDir()
+	old, new := filepath.Join(older, "shop.json"), filepath.Join(newer, "shop.json")
+	if os.WriteFile(old, was, 0o600) != nil || os.WriteFile(new, []byte(now), 0o600) != nil {
+		t.Fatal("cannot write")
+	}
+	for _, args := range [][]string{{old, new}, {older, newer}, {older, newer, "--format=markdown"}, {older, newer, "--format=json"}} {
+		r := runCmd(append([]string{"fleet", "diff"}, args...)...)
+		out := flatten(strings.ReplaceAll(r.stdout+r.stderr, `\`, ""))
+		if r.code != exitOK || !strings.Contains(out, "findings shown as resolved may have been wrong") || strings.Contains(out, "shown as new") {
+			t.Errorf("%v: exit code %d:\n%s", args, r.code, out)
+		}
 	}
 }

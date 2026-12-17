@@ -62,10 +62,9 @@ type SiteSummary struct {
 	// for it is not available.
 	MissingSoftware *int `json:"missing_software"`
 
-	composerListed bool   // the site has a list of Composer packages
-	noComposerLock bool   // it was asked for, and the site has no composer.lock
-	notFound       bool   // to be named for MissingSoftware
-	missed         string // see report.MissedCore
+	composerListed bool // the site has a list of Composer packages
+	noComposerLock bool // it was asked for, and the site has no composer.lock
+	notFound       bool // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -159,6 +158,8 @@ type FleetSummary struct {
 	// Expiring are the acceptances that end within policy.ExpiresSoonDays,
 	// the first one first.
 	Expiring []ExpiringAcceptance `json:"acceptances_expiring"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // attributions returns the attribution texts that cover one finding of inv: of
@@ -252,7 +253,7 @@ func intp(n int) *int { return &n }
 // clean sites, because unknown is not safe; then by name. now decides which
 // acceptances end soon; AsOf has to take care of those that have ended.
 func Summary(sites []Site, now time.Time) FleetSummary {
-	s := FleetSummary{Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+	s := FleetSummary{missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	for _, site := range sites {
 		inv := site.Inv
 		row := SiteSummary{
@@ -269,7 +270,6 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			noComposerLock:    noLockfile(inv),
 			MissingSoftware:   missingSoftware(inv),
 			notFound:          hasMissing(inv),
-			missed:            report.MissedCore(inv),
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -549,6 +549,8 @@ type FindResult struct {
 	OtherVersions int `json:"sites_with_other_versions"`
 	// IncompleteLists are lists that were searched but miss something.
 	IncompleteLists []IncompleteList `json:"incomplete_lists"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // Find returns the components matching q on every site, ordered by site,
@@ -558,7 +560,7 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
-	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
+	res := FindResult{missed: missedOf(sites), Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
 	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
 	for _, site := range sites {
 		inv := site.Inv
@@ -715,6 +717,8 @@ type ComponentMatrix struct {
 	// IncompleteLists those that miss something.
 	NotChecked      []NotChecked     `json:"not_checked"`
 	IncompleteLists []IncompleteList `json:"incomplete_lists"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // Components lists every distinct plugin and theme, by number of sites
@@ -748,7 +752,7 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	m := ComponentMatrix{missed: missedOf(sites), DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
 	for _, s := range sites {
 		missing, incomplete := listGaps(s, true, true, false)
 		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
@@ -1169,8 +1173,8 @@ func Diff(before, after Site) DiffResult {
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
 		}
-		if d.missedBefore() {
-			d.Notes = append(d.Notes, "The \"before\" scan is from "+textMissedBefore+" Findings shown as new may have been there before.")
+		if text := oldProgramText(b, a, d.New, d.Resolved); text != "" {
+			d.Notes = append(d.Notes, "The \"before\" scan is from "+text)
 		}
 		switch {
 		case b.KnownExploited == nil && a.KnownExploited != nil:

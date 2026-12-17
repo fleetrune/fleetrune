@@ -106,6 +106,13 @@ func sortedNames(names []string) []string {
 	return out
 }
 
+// sortedMissed is the same for sites whose result misses findings.
+func sortedMissed(missed []PartlyChecked) []PartlyChecked {
+	out := slices.Clone(missed)
+	slices.SortStableFunc(out, func(a, b PartlyChecked) int { return tf.NaturalCompare(a.Site, b.Site) })
+	return out
+}
+
 // versionSites returns a copy of v with each version's sites in natural
 // order; the versions themselves stay newest first.
 func versionSites(v []VersionCount) []VersionCount {
@@ -122,6 +129,7 @@ func displayOrder(v any) any {
 	nat := tf.NaturalCompare
 	switch x := v.(type) {
 	case FleetSummary:
+		x.missed = sortedMissed(x.missed)
 		x.Sites = slices.Clone(x.Sites)
 		sortSites(x.Sites, nat)
 		x.TopComponents = slices.Clone(x.TopComponents)
@@ -132,6 +140,7 @@ func displayOrder(v any) any {
 		x.CoreVersions = versionSites(x.CoreVersions)
 		return x
 	case FindResult:
+		x.missed = sortedMissed(x.missed)
 		x.Hits = slices.Clone(x.Hits)
 		sortHits(x.Hits, nat)
 		x.NotChecked = slices.Clone(x.NotChecked)
@@ -140,6 +149,7 @@ func displayOrder(v any) any {
 		slices.SortStableFunc(x.IncompleteLists, func(a, b IncompleteList) int { return nat(a.Site, b.Site) })
 		return x
 	case ComponentMatrix:
+		x.missed = sortedMissed(x.missed)
 		x.Components = slices.Clone(x.Components)
 		for i := range x.Components {
 			x.Components[i].Versions = versionSites(x.Components[i].Versions)

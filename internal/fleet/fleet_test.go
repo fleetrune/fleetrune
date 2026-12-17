@@ -449,6 +449,7 @@ func TestCompareDisplay(t *testing.T) {
 		{"6.9.0", "core", "6.9", true}, {"<6.9.0", "core", "6.9", false}, {">=6.9.0", "core", "6.9", true}, {"<6.9.0", "core", "6.9-RC1", true}, {"!=6.9", "core", "6.9.0", false},
 		{"2.0.0", "plugin", "2.0", true}, {"<2.0.0", "plugin", "2.0", true}, {"<2.0.0", "theme", "2.0", true}, {">=2.0.0", "plugin", "2.0", true}, {"!=2.0.0", "plugin", "2.0", false},
 		{"<2.0.0", "composer", "2.0", false}, {"2.0.0", "composer", "v2.0", true}, {">2.0.0", "plugin", "2.0", false},
+		{"<2.0.0", "plugin", "v2.0.0", false}, {"<2.0.0", "plugin", "v2.0", true}, {"<2.0.0", "plugin", "v3.4.1", false}, {"<v2.0.0", "theme", "2.0.0", false},
 	} {
 		c, err := ParseConstraint(x.filter)
 		if err != nil || c.Match(x.typ, x.v) != x.want {

@@ -117,10 +117,12 @@ func componentUpdates(fs []model.Finding, extended bool, targets []advisory.Upda
 	}
 	for i := range out {
 		u := &out[i]
-		u.confirmed = u.target != "" && u.target == u.sure
+		if u.sure != "" && u.target != "" && advisory.SameVersion(u.typ, u.target, u.sure) {
+			u.target, u.confirmed = u.sure, true
+		}
 		// The matcher's answer is about all findings. It says nothing about
 		// the highest fix of some of them, when the others are accepted.
-		if u.found != nil && cmp.Or(u.found.Instead, u.found.Version) != u.target {
+		if u.found != nil && !advisory.SameVersion(u.typ, cmp.Or(u.found.Instead, u.found.Version), u.target) {
 			u.found = nil
 		}
 	}
@@ -177,7 +179,7 @@ func updateNote(us []componentUpdate) string {
 		parts = append(parts, "The version after \"not\" fixes a finding here, but the data also lists it as affected by a known vulnerability, which the one before it does not have.")
 	}
 	if none {
-		parts = append(parts, "Where it says \"later than\", the data lists every version that it names as a fix as affected by a known vulnerability: look for a newer one.")
+		parts = append(parts, "Where it says \"later than\", the data lists that version, and every later one that it names as a fix, as affected by a known vulnerability: look for a newer one.")
 	}
 	switch {
 	case atLeast:

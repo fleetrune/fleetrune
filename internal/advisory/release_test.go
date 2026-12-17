@@ -157,6 +157,7 @@ func TestPluginVersionsReadTwoWays(t *testing.T) {
 		// version_compare() takes v2.1 for older than every number.
 		{"v2.1", span("2.0", "2.3"), "2.3", "X 2.3", "2.3"},
 		{"v2.1", span("2.0", "2.3"), "1.5 2.3", "X 2.3", "2.3"},
+		{"v2.1", to("1.5", false), "1.5", "", ""}, // 0.2.0 named 1.5
 		{"2.0", to("v2.1", false), "v2.1", "X v2.1", "v2.1"},
 	} {
 		for _, typ := range []string{model.ComponentPlugin, model.ComponentTheme} {
@@ -204,6 +205,65 @@ func TestUpdateToInEveryVersion(t *testing.T) {
 				if got := deref(f.UpdateTo); got != c.want || got != "<nil>" && got != FormatHighestFixes(inv.Findings)(&f) {
 					t.Errorf("%+v: update_to %q", c, got)
 				}
+			}
+		}
+	}
+}
+
+// TestVersionWithV: a "v" in front is no part of the version, in no reading. 0.2.0
+// took v3.4.1 for older than every number and named 2.0.1 as the update.
+func TestVersionWithV(t *testing.T) {
+	for _, typ := range []string{model.ComponentPlugin, model.ComponentTheme} {
+		recs := []model.AdvisoryRecord{
+			fixedRec("A", typ, "shop", "1.0.2", span("", "1.0.2")),
+			fixedRec("B", typ, "shop", "2.0.1", model.AffectedRange{To: "2.0.0", ToInclusive: true}),
+			fixedRec("C", typ, "shop", "v3.5", span("v3.0", "v3.5")),
+			fixedRec("D", typ, "shop", "4.0", span("4.0-rc1", "4.0")),
+			fixedRec("E", typ, "shop", "6.0.0", span("6.0-beta2", "6.0.0")),
+		}
+		for v, want := range map[string]string{
+			"v3.4.1": "C v3.5", "V3.4.1": "C v3.5", "v.3.4.1": "C v3.5", "3.4.1": "C v3.5", "v3.5": "", "3.5": "", "2.1": "", "v2.1": "",
+			"v1.0": "A 1.0.2, B 2.0.1", "v2.0.0": "B 2.0.1", "2.0": "B 2.0.1", "v2.0": "B 2.0.1",
+			"4.0-RC2": "D 4.0", "4.0-Beta1": "", "v4.0": "", "6.0-Beta2": "E 6.0.0", "6.0-Alpha1": "", "v6.0": "E 6.0.0", // 6.0 can be older than 6.0.0
+		} {
+			inv := inventory(model.Str("6.7.1"), []model.Plugin{plugin("shop", "shop/shop.php", &v)}, []model.Theme{{Slug: "shop", Version: &v}})
+			updatesFor(t, inv, writeDataset(t, recs))
+			if got := found(inv); got != want {
+				t.Errorf("%s %s: %q, want %q", typ, v, got, want)
+			}
+		}
+	}
+}
+
+// TestWordsStayAmbiguous: what a word in capitals means is known only for the words
+// of version_compare(). For others, as "Pro", a finding of either reading stays.
+func TestWordsStayAmbiguous(t *testing.T) {
+	upTo := fixedRec("X", model.ComponentPlugin, "shop", "2.2", model.AffectedRange{To: "2.1", ToInclusive: true})
+	for v, want := range map[string]string{"2.1-Pro": "X 2.2", "2.1-Premium": "X 2.2", "2.1P": "X 2.2", "2.1-free": "X 2.2", "2.1-src": "X 2.2", "2.1-Patch1": ""} {
+		inv := inventory(model.Str("6.7.1"), []model.Plugin{plugin("shop", "shop/shop.php", &v)}, []model.Theme{})
+		updatesFor(t, inv, writeDataset(t, []model.AdvisoryRecord{upTo}))
+		if got := found(inv); got != want {
+			t.Errorf("%s: %q, want %q", v, got, want)
+		}
+	}
+	v := "6.9-Custom"
+	inv := inventory(&v, []model.Plugin{}, []model.Theme{})
+	matchNow(t, writeDataset(t, []model.AdvisoryRecord{fixedRec("X", model.ComponentCore, "wordpress", "6.9.1", model.AffectedRange{To: "6.9", ToInclusive: true})}), inv)
+	if got := found(inv); got != "X 6.9.1" {
+		t.Errorf("WordPress %s: %q", v, got)
+	}
+}
+
+// TestFixesSpelledTwoWays: the version is the one that the format takes for the
+// highest fix, so update_to is not null for it.
+func TestFixesSpelledTwoWays(t *testing.T) {
+	for _, fixes := range [][2]string{{"3.0", "3.0.0"}, {"3.0.0", "3.0"}} {
+		inv := inventory(model.Str("6.7.1"), []model.Plugin{}, []model.Theme{})
+		inv.Composer = []model.ComposerPackage{pkg("acme/lib", "1.2.5")}
+		targets := updatesFor(t, inv, writeComposer(t, fixedRec("A", model.ComponentComposer, "acme/lib", fixes[0], span("", "3.0")), fixedRec("B", model.ComponentComposer, "acme/lib", fixes[1], span("", "3.0"))))
+		for _, f := range inv.Findings {
+			if deref(f.UpdateTo) != fixes[0] || say(targets...) != fixes[0] {
+				t.Errorf("fixes %v: target %s, update_to %s", fixes, say(targets...), deref(f.UpdateTo))
 			}
 		}
 	}

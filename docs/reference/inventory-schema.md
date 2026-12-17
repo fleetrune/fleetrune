@@ -379,11 +379,12 @@ to. The text or Markdown report of the same scan names a later version when the 
 "6.7.2, not 6.7.1".
 
 `update_to` is also `null` on a finding without a fix, on an informational one (`severity` `unknown`) and
-on a malicious package.
+on one that says that the package is malicious. Another finding about the same package can have a value. Do not offer
+it: when one finding of a package has `malicious: true`, the package has to be removed.
 
 **Files written by 0.2.0** can have an `update_to` that has a known vulnerability: that version compared it only with
 the findings. `scanner_version` says who wrote a file. FleetRune itself reads `update_to` as `null` in files from
-0.2.0. Scan again for a checked answer.
+0.2.0 and [builds that count as old](matching.md#two-spellings-of-one-release). Scan again for a checked answer.
 
 They can also have too few findings. 0.2.0 and earlier missed vulnerabilities of a WordPress version with two numbers,
 such as `6.9`, and of some plugins and themes ([why](matching.md#two-spellings-of-one-release)). The format is the same, and

@@ -25,16 +25,19 @@ update to could have a known vulnerability too.
     checked correctly. Some plugins and themes with a version such as 2.0 or 2.0.0 are affected too.
   - **What to do:** scan the sites again with this version. The data can stay as it is. Saved results
     of older versions stay incomplete: `report` and the `fleet` commands now say so for such a WordPress
-    version, and `fleet findings --fail-on` ends with 1 for it instead of 0.
+    version (also for a build of 0.2.0 from source, "0.2.0-dev"), and `fleet findings --fail-on` ends with 1 for it instead of 0.
   - **What you will see:** more findings on these sites, although nothing changed there. `fleet diff`
     and the nightly script show them as new and say why, once. `--fail-on` can now fail
     (exit code 5) where it passed.
   - **Now:** 6.9 and 6.9.0 of WordPress are one release. A pre-release such as 6.9-RC1 is still older. For a
     plugin or theme, 2.0 can be 2.0.0 or an older version, and nobody can tell: a finding is shown when
-    either is affected ([the rule](docs/reference/matching.md#two-spellings-of-one-release)). No finding about a plugin or theme
-    disappears. One about WordPress 6.9 does when the vulnerability was fixed in 6.9.0: it was wrong.
-  - A version with a "v" in front, such as "v2.1", was also taken for older than every other one. And
-    `fleet find --version=6.9.0` now finds 6.9 as well.
+    either is affected ([the rule](docs/reference/matching.md#two-spellings-of-one-release)). A finding about WordPress 6.9
+    disappears when the vulnerability was fixed in 6.9.0: it was wrong. `fleet diff` says so.
+  - **Plugins and themes with a "v" in front of the version**, such as "v3.4.1", were taken for older than every
+    other version. They had findings about vulnerabilities fixed long ago, and "Update to" could name an older
+    version. These findings disappear, and so do those that came from capitals in "Beta", "RC" or "Alpha".
+    No other finding about a plugin or theme does.
+  - `fleet find --version=6.9.0` now finds 6.9 as well.
 
 - **"Update to" could name a version with a known vulnerability.** 0.2.0 compared that version only
   with the findings of the site, not with the other vulnerabilities in the data. Example: all
@@ -56,6 +59,7 @@ update to could have a known vulnerability too.
     results then say "at least". The JSON has no new fields, and 0.2.0 can read it.
   - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
     say "at least" for them.
+  - A package whose fixes are written in two ways, such as 3.0 and 3.0.0, has one version to update to.
 
 ## [0.2.0] - 2026-12-17
 

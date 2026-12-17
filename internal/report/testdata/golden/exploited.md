@@ -1,6 +1,6 @@
 ## WordPress maintenance report: acme-shop (2026-12-15)
 
-Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 10:00 UTC with FleetRune 0.2.1. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 

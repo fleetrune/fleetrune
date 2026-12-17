@@ -200,7 +200,8 @@ is still reachable on disk.
 
 Two spellings of one version: WordPress 6.9 is the release that advisories call
 6.9.0. For a plugin or theme, 2.0 can be 2.0.0 or an older version. Nobody can
-tell, so a finding is shown when either is affected.
+tell, so a finding is shown when either is affected. A "v" in front of a version
+does not count: v3.4.1 is 3.4.1.
 
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium

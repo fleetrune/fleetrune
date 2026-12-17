@@ -149,10 +149,12 @@ func Messages(v any, failOn bool) []Message {
 	}
 	switch x := displayOrder(v).(type) {
 	case FleetSummary:
-		add(true, missedSites(x))
+		add(true, missedText(x.missed, someNames))
 	case FindResult:
+		add(true, missedText(x.missed, someNames))
 		add(true, listGapText(x.NotChecked, x.IncompleteLists, someNames)...)
 	case ComponentMatrix:
+		add(true, missedText(x.missed, someNames))
 		add(true, listGapText(x.NotChecked, x.IncompleteLists, someNames)...)
 	case FindingList:
 		add(false, leftOutText(x))

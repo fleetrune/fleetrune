@@ -437,9 +437,17 @@ func findingKey(f *model.Finding) updateKey {
 }
 
 // HighestFixes returns, for the component of a finding of fs, the highest fixed
-// version of its findings in fs that an update clears, or "".
+// version of its findings in fs that an update clears, or "". Of several spellings
+// of that version it is the one that FormatHighestFixes has.
 func HighestFixes(fs []model.Finding) func(*model.Finding) string {
-	return highestFixes(fs, HigherVersion)
+	high, format := highestFixes(fs, HigherVersion), FormatHighestFixes(fs)
+	return func(f *model.Finding) string {
+		h, v := high(f), format(f)
+		if h != "" && v != "" && SameVersion(f.ComponentType, h, v) {
+			return v
+		}
+		return h
+	}
 }
 
 // FormatHighestFixes is HighestFixes as readers of inventory schema 1.1 count, all
@@ -492,8 +500,8 @@ func ConfirmedUpdates(fs []model.Finding, targets []UpdateTarget) func(*model.Fi
 		}
 	}
 	return func(f *model.Finding) string {
-		if v := high(f); v != "" && ok[findingKey(f)] == v {
-			return v
+		if v, t := high(f), ok[findingKey(f)]; v != "" && t != "" && SameVersion(f.ComponentType, t, v) {
+			return t
 		}
 		return ""
 	}
@@ -523,14 +531,22 @@ func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
 
 // HigherVersion returns the higher of two versions of a component of type
 // typ, a when they are equal or cannot be compared. Of two spellings of one
-// release it is always the same one.
+// version it is always the same one, except for a package: there it is a, as in
+// FormatHighestFixes.
 func HigherVersion(typ, a, b string) string {
 	c, ok := compareFor(typ)(b, a)
-	if ok && c == 0 {
+	if ok && c == 0 && typ != model.ComponentComposer {
 		c, _ = CompareVersions(b, a)
 	}
 	if ok && c > 0 {
 		return b
 	}
 	return a
+}
+
+// SameVersion reports whether a and b are spellings of one version. Unlike for
+// SameRelease, 2.0 and 2.0.0 are two versions of a plugin or theme.
+func SameVersion(typ, a, b string) bool {
+	c, ok := compareFor(typ)(a, b)
+	return ok && c == 0
 }

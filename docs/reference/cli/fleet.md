@@ -99,8 +99,8 @@ better version. "Fixed in" is about one finding only.
 
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
 two numbers, such as 6.9. The views name the sites with such a result: scan them
-again. The first diff after that can have new findings on a site that did not
-change, and says so.
+again. The first diff after that can have new or resolved findings on a site
+that did not change, and says so.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
@@ -280,7 +280,8 @@ site was checked, the view says only that. With `--format=csv` and `--format=jso
 stderr. In JSON see also `not_checked`, `composer_listed_not_checked`, `partly_checked` and `missing_software`.
 A site with WordPress `6.9`, or another version of two numbers, that FleetRune 0.2.0 or earlier scanned counts as
 only partly checked, because that version [misses findings](../matching.md#two-spellings-of-one-release) there. `--fail-on` then
-ends with 1. Scan the site again.
+ends with 1. Scan the site again. `summary`, `find` and `components` name these sites too; with `--format=csv` and
+`--format=json` on stderr.
 A site with plugins or themes that only `composer.lock` has is named too, but `--fail-on` lets it pass, as `scan` does.
 
 Informational notices (advisories with no severity rating) are never
@@ -354,7 +355,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
 | composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
 | Scanned now with FleetRune 0.2.0 or earlier | The new scan [misses vulnerabilities](../matching.md#two-spellings-of-one-release) of this WordPress version. Scan again with a later FleetRune. In JSON: `core_findings_missing` in `problems` |
-| The old scan is from FleetRune 0.2.0 or earlier | The old scan may have missed what is shown as new, so a site that did not change can have new findings. It is said in the first comparison after the upgrade |
+| The old scan is from FleetRune 0.2.0 or earlier | The old scan may have missed what is shown as new, so a site that did not change can have new findings. And what it reported for a version such as `6.9` or `v2.1` can have been wrong, so a finding can be resolved without a change. It is said in the first comparison after the upgrade |
 | ... is not in the incomplete list | The old scan had this component. The new one skipped something and cannot say whether it is still there |
 | ..., as in the old scan | The old scan had the same gap |
 | Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
