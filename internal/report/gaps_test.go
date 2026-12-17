@@ -69,6 +69,13 @@ func TestGapsBehindMultiple(t *testing.T) {
 		{"no list of themes, then a theme", noThemes, withoutVersion, nova},
 		{"a theme, then no list", withoutVersion, noThemes, "themes check: unreadable"},
 		{"a reason that nothing explains", func(*model.Inventory) {}, func(inv *model.Inventory) { partial(inv, 4, model.ReasonUndetermined) }, "advisories check: undetermined"},
+		{"old data and the limit, with findings that several advisories report", stale(func(*model.Inventory) {}), stale(func(inv *model.Inventory) {
+			inv.Findings = make([]model.Finding, policy.MaxFindings/2)
+			for i := range inv.Findings {
+				inv.Findings[i].AlsoReported = make([]model.OtherReport, 1)
+			}
+		}), "advisories check: limit_reached"},
+		{"no data for plugins and themes", func(*model.Inventory) {}, func(inv *model.Inventory) { partial(inv, 4, model.ReasonUndetermined); inv.Advisories = nil }, "advisories check: undetermined, advisories check: no_dataset"},
 		{"one that is named and one that is not", withoutVersion, func(inv *model.Inventory) { withoutVersion(inv); partial(inv, 4, model.ReasonMultipleReasons) }, "advisories check: multiple"},
 		{"two that are named, then one and another", plugins(model.ReasonMultipleReasons, model.ReasonSymlinkSkipped), plugins(model.ReasonMultipleReasons), "plugins check: multiple"},
 		{"one named and another, as before", plugins(model.ReasonMultipleReasons), plugins(model.ReasonMultipleReasons), ""},

@@ -177,6 +177,9 @@ func TestGapsAfterAScanWithoutAResult(t *testing.T) {
 		if !strings.Contains(said, k.says) || strings.Contains(flat(rendered(t, second, FormatText)), k.says+", as in the old scan") {
 			t.Errorf("%s: %s", k.name, said)
 		}
+		if s := second.Sites[0]; len(s.ProblemsNew) == 0 || len(s.ProblemsNew) != len(s.Problems) {
+			t.Errorf("%s: nobody was told, but of %v only %v are new", k.name, s.Problems, s.ProblemsNew)
+		}
 	}
 }
 
