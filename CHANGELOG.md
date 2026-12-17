@@ -61,6 +61,11 @@ update to could have a known vulnerability too.
     say "at least" for them.
   - A package whose fixes are written in two ways, such as 3.0 and 3.0.0, has one version to update to.
 
+- **Pasted uninstall commands could delete a folder of your own.** In the upgrade guide, comments stood
+  behind the commands. The standard terminal of macOS, zsh, takes the words of a pasted comment for more
+  file names, so `rm -r ~/fleetrune   # data, …, scripts` also deleted a folder or file called `scripts` in
+  the folder you were in. No command in the guides has a comment behind it now.
+
 ## [0.2.0] - 2026-12-17
 
 Composer packages are checked too, findings that attackers are known to use come first, and
