@@ -342,12 +342,15 @@ func TestCheckSitesExampleDataFolder(t *testing.T) {
 	} {
 		dir := filepath.Join(base, "fleet", string(rune('a'+i)))
 		writeFile(t, filepath.Join(dir, "hosting.txt"), "bakery rsync "+filepath.Join(base, "site")+"\n")
+		if err := os.MkdirAll(filepath.Join(dir, "data"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		for name, text := range tc.files {
 			path := filepath.Join(dir, filepath.FromSlash(name))
 			if text != "->" {
 				writeFile(t, path, text)
 			} else if err := os.Symlink("nowhere.json", path); err != nil {
-				t.Skip("symlinks not supported")
+				t.Fatal(err)
 			}
 		}
 		cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "check-sites.sh"), dir)

@@ -250,6 +250,9 @@ func TestFleetDiffFilesKeepTheirView(t *testing.T) {
 	b, a := fleetDir+"/gallery-before.json", fleetDir+"/gallery-after.json"
 	for _, format := range []string{"text", "markdown", "csv", "json"} {
 		plain, gate := runCmd("fleet", "diff", b, a, "--format="+format), runCmd("fleet", "diff", b, a, "--format="+format, "--fail-on=low")
+		if strings.Contains(plain.stdout, "FLEET CHANGES") || strings.Contains(plain.stdout, "across the fleet") || strings.Contains(plain.stdout, "not_scanned_now") {
+			t.Errorf("%s: two files without a filter show the view for a fleet", format)
+		}
 		if plain.code != exitOK || plain.stdout != gate.stdout || gate.code != exitThreshold {
 			t.Errorf("%s: exit %d and %d", format, plain.code, gate.code)
 		}
