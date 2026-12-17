@@ -132,7 +132,7 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 
 - **`fleet summary` is made for many sites.** It starts with the critical and high findings and how many
   sites have them, shows the vulnerable components before the long table, names at most ten sites in a
-  sentence, and keeps a site on one line. It says how many findings are repeats: a plugin with several
+  sentence, and keeps a site with a name of up to 40 characters on one line. It says how many findings are repeats: a plugin with several
   main files has one for each. `fleet findings` names such a plugin's files once, not once for each site.
 - `fleet find` without a match says how many inventories it searched and what to try. A version
   such as `5.x` is refused with a suggestion.
