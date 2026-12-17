@@ -201,6 +201,7 @@ Fields of `sites[]`. One inventory. Components without a finding are only counte
 | `sites[].accepted` | integer | yes, nullable | at least 0 | Accepted findings in this brief; null when the site was not checked. |
 | `sites[].not_compared` | integer | no | at least 0 | Components with known vulnerabilities whose version could not be compared. Left out when 0. |
 | `sites[].not_found` | integer | no | at least 0 | Plugins and themes that composer.lock names and the scan did not find. Left out when 0. |
+| `sites[].compared` | array of string | no | at least 1 item; each item: one of `wordpress`, `plugins`, `themes`, `composer` | The kinds of software of which at least one had a version that was compared with vulnerability data. Left out when none had. |
 
 Fields of `data[]`. One source of vulnerability data. No other fields are allowed.
 
