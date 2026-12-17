@@ -173,9 +173,16 @@ func TestFleetDiffDirectories(t *testing.T) {
 		return runCmd(append([]string{"fleet", "diff", older, newer}, more...)...)
 	}
 	reset()
-	if r := run("--new-only", "--fail-on=low,exploited"); r.code != exitPartial || !strings.Contains(r.stderr, "scanned now without --exploited") {
-		t.Errorf("no list: %+v", r)
+	// A gap that both scans have is not new, but never goes without a word.
+	if r := run("--new-only", "--fail-on=low,exploited"); r.code != exitOK || r.stdout != "Nothing new (1 site compared; 1 not fully checked, as in the old scan).\n" ||
+		!strings.Contains(r.stderr, "note: --fail-on=low,exploited: scanned now without --exploited, so nothing is known about exploited findings, as in the old scan: acme-shop") {
+		t.Errorf("no list in both scans: %+v", r)
 	}
+	copyInv(t, "acme-shop.json", filepath.Join(newer, "new-shop.json"), `"label": "acme-shop"`, `"label": "new-shop"`)
+	if r := run("--new-only", "--fail-on=low,exploited"); !strings.Contains(r.stderr, "warning: --fail-on=low,exploited: scanned now without --exploited, so nothing is known about exploited findings: new-shop") {
+		t.Errorf("no list, new site: %+v", r)
+	}
+	reset()
 	if r := run("--new-only", "--fail-on=low"); r.code != exitOK || r.stdout != "Nothing new (1 site compared).\n" || r.stderr != "" {
 		t.Errorf("nothing new: %+v", r)
 	}

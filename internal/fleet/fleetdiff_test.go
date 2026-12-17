@@ -92,8 +92,7 @@ func TestFleetDiffQuietLine(t *testing.T) {
 		"composer not checked": {func(_, a *model.Inventory) {
 			a.Composer = []model.ComposerPackage{{Name: "a/b", Version: "1.0"}}
 		}, false, "Composer packages listed but not checked now: acme."},
-		"stale":   {func(_, a *model.Inventory) { a.Advisories.Stale = true }, false, "Checked now with data older than allowed"},
-		"no list": {func(_, _ *model.Inventory) {}, true, "Scanned now without --exploited, so nothing is known about exploited findings: acme."},
+		"stale": {func(_, a *model.Inventory) { a.Advisories.Stale = true }, false, "Checked now with data older than allowed"},
 		"list dropped": {func(b, _ *model.Inventory) {
 			withList(b)
 		}, false, "Scanned now without --exploited"},

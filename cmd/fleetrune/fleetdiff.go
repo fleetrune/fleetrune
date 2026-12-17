@@ -124,10 +124,12 @@ func cmdFleetDiff(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 	}
 	for _, u := range d.Unanswered() {
-		if !limit.exploited && u.Text == fleet.ProblemText(fleet.ProblemNoExploitedList) {
-			continue // shown in the view; not what --fail-on asks
+		text := "--fail-on=" + limit.String() + ": " + lowerFirst(u.Text) + ": " + firstFew(u.Sites)
+		if u.Known { // not new, so not what a diff fails on
+			fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", text)
+			continue
 		}
-		warn(e, "", "--fail-on="+limit.String()+": "+lowerFirst(u.Text)+": "+firstFew(u.Sites))
+		warn(e, "", text)
 		code = exitPartial
 	}
 	if n > 0 {

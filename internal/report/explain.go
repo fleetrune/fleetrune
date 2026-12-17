@@ -79,6 +79,18 @@ func joinCauses(causes []string) string {
 }
 
 func checkCauses(inv *model.Inventory, c model.Check) []string {
+	var out []string
+	for _, r := range displayUndetermined(checkRefs(inv, c)) {
+		if s := causeText(inv, r); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// checkRefs returns the components that made a check incomplete because their
+// version is unknown or cannot be compared.
+func checkRefs(inv *model.Inventory, c model.Check) []model.ComponentRef {
 	var refs []model.ComponentRef
 	switch c.ID {
 	case model.CheckAdvisories:
@@ -105,18 +117,15 @@ func checkCauses(inv *model.Inventory, c model.Check) []string {
 	if c.ID != model.CheckAdvisories && deref(c.Reason) != model.ReasonUnknownVersion && deref(c.Reason) != model.ReasonMultipleReasons {
 		return nil
 	}
-	var out []string
-	for _, r := range displayUndetermined(refs) {
-		what, version := causeOf(inv, r)
-		s := what + " has no usable version"
-		if version != "" {
-			s = what + " has a version that cannot be compared (" + version + ")"
-		}
-		if !slices.Contains(out, s) {
-			out = append(out, s)
-		}
+	return refs
+}
+
+func causeText(inv *model.Inventory, r model.ComponentRef) string {
+	what, version := causeOf(inv, r)
+	if version != "" {
+		return what + " has a version that cannot be compared (" + version + ")"
 	}
-	return out
+	return what + " has no usable version"
 }
 
 // causeOf names a component with its kind, and its version when it has one.

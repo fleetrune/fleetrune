@@ -52,16 +52,6 @@ var problemTexts = []struct{ code, text string }{
 	{ProblemNoExploitedList, "Scanned now without --exploited, so nothing is known about exploited findings"},
 }
 
-// ProblemText explains a code of SiteDiff.Problems.
-func ProblemText(code string) string {
-	for _, p := range problemTexts {
-		if p.code == code {
-			return p.text
-		}
-	}
-	return "Not compared"
-}
-
 // RaisedFinding is a finding in both scans that got a higher severity.
 type RaisedFinding struct {
 	Previous string `json:"previous_severity"`
@@ -74,10 +64,15 @@ type SiteDiff struct {
 	Site     string   `json:"site"`
 	State    string   `json:"state"`
 	Problems []string `json:"problems"`
-	// PartialCause names what could not be checked in a partial new scan.
-	PartialCause string  `json:"partial_cause"`
-	BeforeAt     *string `json:"before_collected_at"`
-	AfterAt      *string `json:"after_collected_at"`
+	// ProblemsNew are the Problems that the old scan did not have: something is
+	// checked less than before. The others are as they were.
+	ProblemsNew []string `json:"problems_new"`
+	// PartialCause names what could not be checked in a partial new scan, and
+	// PartialCauseNew only what the old scan could check.
+	PartialCause    string  `json:"partial_cause"`
+	PartialCauseNew string  `json:"partial_cause_new"`
+	BeforeAt        *string `json:"before_collected_at"`
+	AfterAt         *string `json:"after_collected_at"`
 	// DatasetStale: the advisory data or the list of known exploited
 	// vulnerabilities was older than allowed in the new scan.
 	DatasetStale bool     `json:"dataset_stale"`
@@ -104,6 +99,7 @@ type SiteDiff struct {
 	// so that Exploited may hold what was exploited before.
 	ExploitedUnsure bool `json:"exploited_not_compared"`
 
+	unsure        []model.Finding // those that Unsure counts
 	before, after *model.Inventory
 }
 
@@ -114,6 +110,7 @@ type FleetDiffTotals struct {
 	NotScannedNow    int `json:"not_scanned_now"`
 	NewSites         int `json:"new_sites"`
 	WithProblems     int `json:"sites_with_problems"`
+	CheckedLess      int `json:"sites_checked_less"`    // than in the old scan, or not at all
 	New              int `json:"findings_new"`          // open ones
 	NewAccepted      int `json:"findings_new_accepted"` // accepted from the start
 	Exploited        int `json:"findings_now_exploited"`
@@ -203,7 +200,7 @@ func DiffFleets(before, after []Site, exploited bool, notLoaded []string) FleetD
 }
 
 func emptySite(name, state string, problems ...string) SiteDiff {
-	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...),
+	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
 		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}}
@@ -252,6 +249,7 @@ func (d *SiteDiff) stateOf(inv *model.Inventory, exploited bool) {
 func newSite(name string, s Site, exploited bool) SiteDiff {
 	d := emptySite(name, StateNewSite)
 	d.stateOf(s.Inv, exploited)
+	d.ProblemsNew, d.PartialCauseNew = d.Problems, d.PartialCause
 	if checked(s.Inv) {
 		for _, f := range report.SortFindings(s.Inv.Findings) {
 			d.New = append(d.New, complete(f))
@@ -261,6 +259,61 @@ func newSite(name string, s Site, exploited bool) SiteDiff {
 }
 
 func compareSite(name string, before, after Site, exploited bool) SiteDiff {
+	d := compareScans(name, before, after, exploited)
+	d.findNewProblems()
+	return d
+}
+
+// findNewProblems fills ProblemsNew and PartialCauseNew.
+func (d *SiteDiff) findNewProblems() {
+	b, a := d.before, d.after
+	if slices.Contains(d.Problems, ProblemPartial) {
+		d.PartialCauseNew = report.GapCause(append(report.NewGaps(b, a), lostComponents(*d)...))
+	}
+	for _, p := range d.Problems {
+		known := false
+		switch p {
+		case ProblemNotChecked:
+			known = !checked(b)
+		case ProblemPartial:
+			known = d.PartialCauseNew == ""
+		case ProblemOnlyComposer:
+			known = b.Advisories == nil
+		case ProblemComposerUnchecked:
+			known = ComposerUnchecked(b)
+		case ProblemNoExploitedList:
+			known = b.KnownExploited == nil
+		}
+		if !known {
+			d.ProblemsNew = append(d.ProblemsNew, p)
+		}
+	}
+}
+
+// lostComponents are those of the old scan that are gone from a list that
+// ended early: they may still be there.
+func lostComponents(d SiteDiff) []report.Gap {
+	var out []report.Gap
+	for _, c := range d.Removed {
+		i := slices.IndexFunc(d.after.Checks, func(k model.Check) bool { return k.ID == checkOf[c.ComponentType] })
+		if i < 0 {
+			continue
+		}
+		switch k := d.after.Checks[i]; {
+		case k.Status != model.CheckPartial && k.Status != model.CheckFailed,
+			deref(k.Reason) == model.ReasonUnknownVersion,                        // everything was listed
+			len(k.Skipped) > 0 && deref(k.Reason) != model.ReasonMultipleReasons: // counted
+		default:
+			out = append(out, report.Gap{Text: c.Slug + " (" + c.ComponentType + ") is not in the incomplete list"})
+		}
+	}
+	return out
+}
+
+// checkOf names the check that lists a type of component.
+var checkOf = map[string]string{TypeComposer: model.CheckComposer, model.ComponentTheme: model.CheckThemes, model.ComponentPlugin: model.CheckPlugins}
+
+func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	b, a := before.Inv, after.Inv
 	d := emptySite(name, StateCompared)
 	d.stateOf(a, exploited || b.KnownExploited != nil)
@@ -282,18 +335,25 @@ func compareSite(name string, before, after Site, exploited bool) SiteDiff {
 		d.State, d.Problems, d.NotCompared = StateNotCompared, append([]string{ProblemOldNotChecked}, d.Problems...), len(open)
 		return d
 	}
+	// More is checked now than before: worth a word only when something open was
+	// found that way.
+	packages := 0
 	for _, f := range open {
-		if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil || f.ComponentType != TypeComposer && b.Advisories == nil {
+		if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
+			packages++
+		} else if f.ComponentType != TypeComposer && b.Advisories == nil {
 			d.NotCompared++
 		}
 	}
-	if b.Advisories == nil && a.Advisories != nil {
+	if d.NotCompared > 0 {
 		d.Problems = append(d.Problems, ProblemWordPressNotCompared)
 	}
 	switch {
-	case b.ComposerAdvisories == nil && a.ComposerAdvisories != nil:
+	case packages > 0:
+		d.NotCompared += packages
 		d.Problems = append(d.Problems, ProblemComposerNotCompared)
-	case b.ComposerAdvisories != nil && a.ComposerAdvisories == nil && !slices.Contains(d.Problems, ProblemComposerUnchecked):
+	case b.ComposerAdvisories != nil && a.ComposerAdvisories == nil && !slices.Contains(d.Problems, ProblemComposerUnchecked),
+		!composerSkipped(b) && composerSkipped(a):
 		d.Problems = append(d.Problems, ProblemComposerDropped)
 	}
 	d.New, d.Exploited, d.Suspended, d.Raised = x.New, x.Exploited, x.Suspended, x.raised
@@ -303,17 +363,26 @@ func compareSite(name string, before, after Site, exploited bool) SiteDiff {
 			d.Resolved = append(d.Resolved, f)
 		} else {
 			d.Unsure++
+			d.unsure = append(d.unsure, f)
 		}
 	}
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
 	return d
 }
 
+// composerSkipped reports whether a scan did not look for Composer packages or
+// found no composer.lock.
+func composerSkipped(inv *model.Inventory) bool {
+	return !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.ID == model.CheckComposer && c.Status != model.CheckSkipped
+	})
+}
+
 // checkedNow reports whether a scan without the finding f can be taken as an
 // answer: the component has a version that could be compared, or a complete
 // check did not find the component any more.
 func checkedNow(inv *model.Inventory, f model.Finding) bool {
-	meta, check := inv.Advisories, map[string]string{TypeComposer: model.CheckComposer, model.ComponentTheme: model.CheckThemes, model.ComponentPlugin: model.CheckPlugins}[f.ComponentType]
+	meta := inv.Advisories
 	if f.ComponentType == TypeComposer {
 		meta = inv.ComposerAdvisories
 	}
@@ -328,7 +397,8 @@ func checkedNow(inv *model.Inventory, f model.Finding) bool {
 			return f.ComponentType == TypeComposer && strings.EqualFold(p.Name, f.Slug)
 		})
 	return there || !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-		return c.ID == check && (c.Status == model.CheckPartial || c.Status == model.CheckFailed)
+		return c.ID == checkOf[f.ComponentType] && (c.Status == model.CheckFailed || c.Status == model.CheckSkipped ||
+			c.Status == model.CheckPartial && deref(c.Reason) != model.ReasonUnknownVersion) // which leaves nothing out of the list
 	})
 }
 
@@ -346,6 +416,9 @@ func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
 		*map[string]*int{StateCompared: &t.Compared, StateNotCompared: &t.NotCompared, StateNewSite: &t.NewSites, StateNotScannedNow: &t.NotScannedNow}[s.State]++
 		if len(s.Problems) > 0 {
 			t.WithProblems++
+		}
+		if len(s.ProblemsNew) > 0 || s.Unsure > 0 || s.State == StateNotScannedNow {
+			t.CheckedLess++
 		}
 		open, accepted := report.SplitAccepted(s.New)
 		t.New += len(open)
@@ -489,33 +562,62 @@ func (d FleetDiff) Count(met func(model.Finding) bool, exploited bool) (open, ac
 }
 
 // Unanswered lists, problem by problem, the sites the diff cannot fully answer
-// for. Each text is followed by the names of the sites.
+// for. Each text is followed by the names of the sites. What the old scan could
+// not answer either comes last and is marked Known.
 func (d FleetDiff) Unanswered() []SitesWithProblem {
 	var out []SitesWithProblem
-	var gone []string
+	var gone, unsure []string
 	for _, s := range d.Sites {
 		if s.State == StateNotScannedNow {
 			gone = append(gone, s.Site)
 		}
+		if s.Unsure > 0 {
+			unsure = append(unsure, s.Site)
+		}
 	}
 	if len(gone) > 0 {
-		out = append(out, SitesWithProblem{"Not scanned now", gone})
+		out = append(out, SitesWithProblem{"Not scanned now", gone, false})
 	}
-	for _, p := range problemTexts {
-		var names, causes []string
-		for _, s := range d.Sites {
-			if slices.Contains(s.Problems, p.code) {
-				names, causes = append(names, s.Site), append(causes, s.PartialCause)
+	if len(unsure) > 0 {
+		out = append(out, SitesWithProblem{textUnsure, unsure, false})
+	}
+	for _, known := range []bool{false, true} {
+		for _, p := range problemTexts {
+			text := p.text
+			if known {
+				text += ", as in the old scan"
+			}
+			var names, causes []string
+			for _, s := range d.Sites {
+				if slices.Contains(s.Problems, p.code) && slices.Contains(s.ProblemsNew, p.code) != known {
+					names, causes = append(names, s.Site), append(causes, map[bool]string{false: s.PartialCauseNew, true: s.PartialCause}[known])
+				}
+			}
+			if len(names) == 0 {
+				continue
+			}
+			lines := []SitesWithProblem{{text, names, known}}
+			if p.code == ProblemPartial {
+				lines = ByCause(text, names, causes)
+			}
+			for _, l := range lines {
+				out = append(out, SitesWithProblem{l.Text, l.Sites, known})
 			}
 		}
-		if p.code == ProblemPartial {
-			out = append(out, ByCause(p.text, names, causes)...)
-		} else if len(names) > 0 {
-			out = append(out, SitesWithProblem{p.text, names})
+		if len(d.NotLoaded) > 0 && !known {
+			out = append(out, SitesWithProblem{"Files that could not be used, so their sites may be missing or look new", d.NotLoaded, false})
 		}
 	}
-	if len(d.NotLoaded) > 0 {
-		out = append(out, SitesWithProblem{"Files that could not be used, so their sites may be missing or look new", d.NotLoaded})
+	return out
+}
+
+// stillIncomplete returns the sites with a problem that the old scan had too.
+func (d FleetDiff) stillIncomplete() []string {
+	var out []string
+	for _, s := range d.Sites {
+		if len(s.Problems) > len(s.ProblemsNew) {
+			out = append(out, s.Site)
+		}
 	}
 	return out
 }
@@ -541,42 +643,71 @@ func ByCause(text string, names, causes []string) []SitesWithProblem {
 		switch {
 		case i >= maxCauses && len(order) > maxCauses+1:
 			if i == maxCauses {
-				out = append(out, SitesWithProblem{text + " (several causes)", nil})
+				out = append(out, SitesWithProblem{Text: text + " (several causes)"})
 			}
 			out[maxCauses].Sites = append(out[maxCauses].Sites, by[c]...)
 		case c == "":
-			out = append(out, SitesWithProblem{text, by[c]})
+			out = append(out, SitesWithProblem{Text: text, Sites: by[c]})
 		default:
-			out = append(out, SitesWithProblem{text + " (" + c + ")", by[c]})
+			out = append(out, SitesWithProblem{Text: text + " (" + c + ")", Sites: by[c]})
 		}
 	}
 	return out
 }
 
+const textUnsure = "Findings of the old scan could not be checked now"
+
 // SitesWithProblem is one line of FleetDiff.Unanswered.
 type SitesWithProblem struct {
 	Text  string
 	Sites []string
+	Known bool // the old scan had the same problem
 }
 
 // ---------------------------------------------------------------- rendering
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
-	return len(d.notices()) == 0 && len(d.changes()) == 0 && len(d.componentChanges()) == 0
+	return len(d.notices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
 }
 
-// notices are the sentences about what was not compared and about new sites.
-func (d FleetDiff) notices() []string {
+// knownNotices are the sentences about what the old scan could not check
+// either. --new-only has one for all of it.
+func (d FleetDiff) knownNotices() []string {
+	if names := d.stillIncomplete(); d.NewOnly && len(names) > 0 {
+		return []string{"Not fully checked, as in the old scan: " + someNames(names) + "."}
+	}
 	var out []string
 	for _, u := range d.Unanswered() {
-		out = append(out, u.Text+": "+someNames(u.Sites)+".")
+		if u.Known {
+			out = append(out, u.Text+": "+someNames(u.Sites)+".")
+		}
+	}
+	return out
+}
+
+// notices are the sentences about what was not compared or is checked less
+// than before, and about new sites.
+func (d FleetDiff) notices() []string {
+	var out []string
+	var lost report.SeverityCounts
+	for _, s := range d.Sites {
+		for _, f := range s.unsure {
+			lost.Add(f.Severity)
+		}
+	}
+	for _, u := range d.Unanswered() {
+		switch {
+		case u.Known:
+		case u.Text == textUnsure:
+			n := d.Totals.Unsure
+			out = append(out, plural(n, "finding", "findings")+" of the old scan could not be checked now, so not shown as resolved. Severity then: "+lost.FullBreakdown()+". On: "+someNames(u.Sites)+".")
+		default:
+			out = append(out, u.Text+": "+someNames(u.Sites)+".")
+		}
 	}
 	if n := d.Totals.NotComparedFound; n > 0 {
 		out = append(out, plural(n, "open finding", "open findings")+" could not be compared and may be new. List them with: fleetrune fleet findings")
-	}
-	if n := d.Totals.Unsure; n > 0 {
-		out = append(out, plural(n, "finding", "findings")+" of the old scan could not be checked now, so not shown as resolved.")
 	}
 	var stale, unsure []string
 	for _, s := range d.Sites {
@@ -632,6 +763,9 @@ func (d FleetDiff) nothing() string {
 	}
 	if n := d.Totals.NewAccepted; n > 0 {
 		s += "; " + plural(n, "new finding is", "new findings are") + " accepted"
+	}
+	if n := len(d.stillIncomplete()); n > 0 {
+		s += "; " + report.FormatInt(n) + " not fully checked, as in the old scan"
 	}
 	return s + ")."
 }
@@ -828,6 +962,9 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 	for _, n := range d.notices() {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
+	for _, n := range d.knownNotices() {
+		o.para(n, "  - ", "    ", plain)
+	}
 	blocks := func(title string, what ...string) {
 		var fs []FleetFinding
 		for _, c := range d.changes() {
@@ -882,10 +1019,11 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		return
 	}
 	p("## Changes across the fleet\n\nCompared scans from %s.\n\n%s\n\n", strings.Replace(d.period(), "->", "and", 1), md(d.headline()))
-	for _, n := range d.notices() {
+	notices := append(d.notices(), d.knownNotices()...)
+	for _, n := range notices {
 		p("- %s\n", md(n))
 	}
-	if len(d.notices()) > 0 {
+	if len(notices) > 0 {
 		p("\n")
 	}
 	section := func(title string, what ...string) {
