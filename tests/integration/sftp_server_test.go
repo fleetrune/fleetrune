@@ -28,6 +28,7 @@ import (
 //	short    the content of the file ends early, without an error
 //	sizeless the server does not say how long this file is
 //	dotless  no listing has "." and ".."; the path does not matter
+//	upward   no listing has "."
 //
 // Like the server of OpenSSH, it leaves out of a listing what it may not look at,
 // without a word. In a folder that can be read and not entered that is everything.
@@ -219,7 +220,10 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 			}
 			sort.Strings(h.names)
 			if s.kind != "dotless" {
-				h.names = append([]string{".", ".."}, h.names...)
+				h.names = append([]string{".."}, h.names...)
+			}
+			if s.kind != "dotless" && s.kind != "upward" {
+				h.names = append([]string{"."}, h.names...)
 			}
 		}
 		s.last++

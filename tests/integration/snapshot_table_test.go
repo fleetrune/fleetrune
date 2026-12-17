@@ -388,9 +388,12 @@ func TestSnapshotSFTPEmptyListing(t *testing.T) {
 	if out, ok := run(""); !ok {
 		t.Errorf("an empty folder: %s", out)
 	}
-	// This server does not say "." so nothing shows what the folder is.
-	if out, ok := run("dotless /"); ok || !strings.Contains(out, "wp-content/plugins/empty") {
-		t.Errorf("an empty folder without a dot: ok=%v %s", ok, out)
+	// These servers do not say "." so nothing shows what the folder is. What is
+	// above it is no proof.
+	for _, fault := range []string{"dotless /", "upward /"} {
+		if out, ok := run(fault); ok || !strings.Contains(out, "wp-content/plugins/empty") {
+			t.Errorf("an empty folder, %s: ok=%v %s", fault, ok, out)
+		}
 	}
 	for _, p := range []string{"plugins/one", "themes/zz", "mu-plugins/must"} {
 		locked := filepath.Join(src, "wp-content", filepath.FromSlash(p))

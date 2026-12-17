@@ -182,7 +182,7 @@ parse() {
         case "$reached|$want|$line" in
           "|cd "*"|cd "* | "cd "*"|lcd "*"|lcd "*) line="$want" ;;
         esac
-        if [ -z "$want" ] || [ "$line" != "$want" ]; then
+        if [ "$line" != "$want" ]; then
           die "cannot tell the names on the server from the output of sftp, which says '$line' where '$want' should be. Is there a file name with a line end in it?"
         fi
         reached="$line"
