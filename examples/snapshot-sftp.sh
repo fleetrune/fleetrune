@@ -30,7 +30,16 @@
 # and a file or folder whose name fleetrune does not accept becomes an empty one
 # called "unsafe name N". A folder is in the snapshot only if the server listed it
 # as a folder and then listed what is in it. So your account must be able to list
-# PATH itself too.
+# PATH itself too, and to enter each folder: it needs r and x, such as mode 755.
+#
+# Known limits: what a server does not say, nobody can see from here.
+#   - A server can leave a single name out of a list, for example when it may not
+#     look at that file or folder. The snapshot is then without it, and nothing
+#     says so. rsync says it, so use snapshot-rsync.sh where you can.
+#   - A server that follows links itself shows them as files and folders. Then the
+#     snapshot has what the scan of the site would skip.
+#   - The site can change while it is copied. A file that has another length than
+#     in the list is copied again; other changes are seen by the next run.
 #
 # Other WordPress sites in folders directly under PATH are not copied. The
 # script names them, so that you can give each its own copy.
@@ -65,7 +74,8 @@ src="$1"
 dest="${2%/}"
 
 # With a password instead of a key, sftp must be allowed to ask for it. It
-# asks on the terminal, once for each of three or four connections.
+# asks on the terminal, once for each of three or four connections, and once more
+# when a file changed in between.
 case "$src" in
   -*) die "SOURCE must not start with '-'" ;;
   *:*)
@@ -94,6 +104,9 @@ unsafe() {
   esac
   return 1
 }
+# sftp repeats letters that are not in ASCII in its own way, and then the script
+# does not know its own command again. For PATH itself it makes an exception.
+askable() { local LC_ALL=C; case "$1" in *[!\ -~]*) return 1 ;; esac; ! unsafe "$1"; }
 if unsafe "$path"; then die "the path has a character this script cannot pass to sftp: $path"; fi
 
 [ -n "$dest" ] || die "DEST must not be the root directory"
@@ -118,46 +131,86 @@ run_sftp() { # BATCHFILE
   fi
 }
 
-# parse FILE: turn what sftp printed into lines. "> FOLDER" starts the listing of
-# a folder, and "TYPE PATH" is an entry of it: TYPE is the first letter of the
-# mode, - for a file, d for a folder, l for a symbolic link, x for anything else.
-# A folder is listed and nothing else: for a single name sftp describes what a
-# link points to and does not say it is a link. A name with a line end in it
-# becomes one line with a '?'.
+# What this script takes from the server, and what proves it:
 #
-# sftp repeats each command before it runs it, and stops at the first one that
-# fails. So every listing is complete when the last command was reached, which
-# lists nothing. look() checks that.
+#   which folder a   sftp repeats each command before it runs it. Each must come
+#   list is of       once, in the order of the batch, and nothing else may look
+#                    like one: a name with a line end in it can.
+#   a list is        sftp stops at the first command that fails, so the next one
+#   complete         shows that this one went well. The last one lists nothing.
+#   an empty list    "." is in it. The server of OpenSSH leaves out, without an
+#   is a folder      error, what it may not look at, and in a folder that the
+#   without content  account may read but not enter that is everything, "." too.
+#                    Another name proves as much, for a server without ".".
+#   what an entry    The first letter of its mode. Without one the script stops.
+#   is
+#   its name         It follows the columns of "ls -lan". sftp itself refuses one
+#                    with a slash, and says so; then the script stops. One with a
+#                    line end gets a '?' and is never asked for.
+#   its folder       Its path begins with the folder that was asked for.
+#   nothing is       Only this: the folders that every site has are asked for by
+#   left out         name too, and must then be in the list of their parent.
+#   the length of    As many bytes must arrive. A server that does not say the
+#   a file           length is refused, unless the file is empty.
+#   the content      Nothing but the length. ssh protects it on the way.
+#
+# Without proof, and so a known limit in the text at the top: that a list with
+# "." has every other name, that the server does not follow links itself, and that the
+# site stays the same meanwhile.
+
+# parse FILE 4< BATCH: turn what sftp printed for the commands of BATCH into lines.
+#   > FOLDER     the list of this folder begins
+#   TYPE PATH    an entry of it. TYPE is the first letter of the mode: - for a
+#                file, d for a folder, l for a symbolic link, x for anything else
+#   = LENGTH     of the file in the next line
+#   ! FOLDER     the list has ended, and nothing proves that it is one
+# Only folders are listed: for a single name sftp describes what a link points to
+# and does not say it is a link. "reached" is the last command that sftp began.
+reached=""
 parse() {
-  local LC_ALL=C line entry="" at="" type name
-  local root='^([-dlbcpsDw?]).* [0-9]+ +([0-9]{4}|[0-9]{2}:[0-9]{2}) (.*)$'
+  local LC_ALL=C line want entry="" at="" proof=1 size="" type name
+  local columns='^([-dlbcpsDw?])[^ ]{9,} +[0-9?]+ +[^ ]+ +[^ ]+ +([0-9]+) [A-Z][a-z]{2} +[0-9]{1,2} +([0-9]{4}|[0-9]{2}:[0-9]{2}) (.*)$'
+  reached=""
+  IFS= read -r want <&4 || :
   while IFS= read -r line; do
-    type=""
     case "$line" in
       "sftp> "*)
+        line="${line#sftp> }"
+        # sftp can write a path with other letters than a to z in its own way. The
+        # first lines, cd and lcd, come before any name from the server.
+        case "$reached|$want|$line" in
+          "|cd "*"|cd "* | "cd "*"|lcd "*"|lcd "*) line="$want" ;;
+        esac
+        if [ -z "$want" ] || [ "$line" != "$want" ]; then
+          die "cannot tell the names on the server from the output of sftp, which says '$line' where '$want' should be. Is there a file name with a line end in it?"
+        fi
+        reached="$line"
+        want=""
+        IFS= read -r want <&4 || :
         if [ -n "$entry" ]; then printf '%s\n' "$entry"; entry=""; fi
+        if [ "$proof" -eq 0 ]; then printf '! %s\n' "$at"; fi
+        proof=0
         case "$line" in
-          "sftp> ls -ln") at=. ;;
-          "sftp> ls -ln "*) at="${line#sftp> ls -ln \"}"; at="${at%\"}" ;;
-          *) at="" ;; # what it prints is not read here
+          "ls -lan") at=. ;;
+          "ls -lan "*) at="${line#ls -lan \"}"; at="${at%\"}" ;;
+          *) at=""; proof=1 ;; # what it prints is not read here
         esac
         if [ -n "$at" ]; then printf '> %s\n' "$at"; fi
         continue
         ;;
     esac
     if [ -z "$at" ]; then continue; fi
-    if [ "$at" = . ]; then
-      if [[ $line =~ $root ]]; then
-        type="${BASH_REMATCH[1]}"
-        name="${BASH_REMATCH[3]}"
-      fi
-    else
-      case "$line" in
-        [-dlbcpsDw?][-r][-w]*" $at/"* | '?'*" $at/"*)
-          type="${line%"${line#?}"}"
-          name="$at/${line#* "$at"/}"
+    type=""
+    if [[ $line =~ $columns ]]; then
+      size="${BASH_REMATCH[2]}"
+      name="${BASH_REMATCH[4]}"
+      case "$at|$name" in
+        ".|"*) type="${BASH_REMATCH[1]}" ;;
+        "$at|$at") continue ;; # it is no folder, says sftp
+        "$at|$at/"*)
+          type="${BASH_REMATCH[1]}"
+          name="${name#"$at"/}"
           ;;
-        [-dlbcpsDw?][-r][-w]*" $at") continue ;; # it is no folder, says sftp
       esac
     fi
     if [ -z "$type" ]; then # the rest of a name
@@ -165,11 +218,31 @@ parse() {
       entry="$entry?$line"
       continue
     fi
-    if [ -n "$entry" ]; then printf '%s\n' "$entry"; fi
-    case "/$name/" in */../* | */./*) die "unexpected name from the server: $name" ;; esac
+    if [ -n "$entry" ]; then printf '%s\n' "$entry"; entry=""; fi
+    case "$name" in
+      ..) continue ;;
+      .) proof=1; continue ;;
+      */*) die "unexpected name from the server: $name" ;;
+    esac
+    proof=1
+    if [ "$at" != . ]; then name="$at/$name"; fi
     case "$type" in [-dl?]) ;; *) type=x ;; esac
     entry="$type $name"
+    if [ "$type" = - ]; then entry="= $size"$'\n'"$entry"; fi
   done < "$1"
+  if [ -n "$entry" ]; then printf '%s\n' "$entry"; fi
+}
+
+# ask: run $work/batch. It sets "code", the exit code, and "reached", and writes
+# $work/entries and, with the lengths of files, $work/sizes.
+: > "$work/sizes"
+ask() {
+  code=0
+  # cat fails when the disk is full. sftp would go on, and names would be missing.
+  run_sftp "$work/batch" 2> "$work/errors" | cat > "$work/listing" || code=$?
+  if grep 'suspect path' "$work/errors" >&2; then die "the server gave a name that cannot be one; $dest was not changed"; fi
+  parse "$work/listing" 4< "$work/batch" > "$work/entries"
+  awk '/^= / { size = $2; next } /^- / { print size, substr($0, 3) }' "$work/entries" >> "$work/sizes"
 }
 
 # stopped COMMAND: what sftp was doing when it stopped.
@@ -177,9 +250,9 @@ stopped() {
   case "$1" in
     "") echo "cannot connect" ;;
     "cd "*) echo "cannot open the folder '$path': it is not there, or your account may not open it" ;;
-    "ls -ln") echo "cannot list the folder '$path': your account may not list it" ;;
-    "ls -ln "*)
-      set -- "${1#ls -ln \"}"
+    "ls -lan") echo "cannot list the folder '$path': your account may not list it" ;;
+    "ls -lan "*)
+      set -- "${1#ls -lan \"}"
       echo "cannot list '${1%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
       ;;
     *) echo "the connection ended while '$path' was listed" ;;
@@ -190,6 +263,10 @@ stopped() {
 # then listed what is in it. Everything else that stands where the scan looks
 # gets a stand-in that the scan skips for the same reason, or stops this script.
 # So nothing that could not be read can look like an empty folder.
+#
+# A folder that cannot be listed, or only without proof, stops the script. There
+# is no honest stand-in for it: an empty folder that nobody may read is just
+# empty for root, and a link or a pipe gives a wrong reason in the report.
 #
 # take TYPE PATH: one entry of the site. A file is copied later. A folder that
 # the scan opens is put on the list "todo", and opened() makes it. What the scan
@@ -206,6 +283,7 @@ take() {
   dir="${p%/*}"
   name="${p##*/}"
   if [ "$dir" = "$p" ]; then dir=.; fi
+  case "$name" in .*) return 0 ;; esac # nor does WordPress look at these
   if [ ! -d "$new/$dir" ] || [ -L "$new/$dir" ]; then return 0; fi # in no folder of the copy
   case "$p" in
     composer.lock)
@@ -295,35 +373,51 @@ no_folder() {
 # Those that are not known as folders yet can turn out to be none, and only then
 # it is no error when one cannot be listed.
 look() {
-  local f type p code last
+  local f type p bad count unlisted
   while :; do
     {
       printf 'cd "%s"\n' "$path"
       for f; do
-        if [ "$f" = . ]; then echo "ls -ln"; else printf 'ls -ln "%s"\n' "$f"; fi
+        if [ "$f" = . ]; then echo "ls -lan"; else printf 'ls -lan "%s"\n' "$f"; fi
       done
       cat "$work/ask"
       echo pwd
     } > "$work/batch" || die "cannot write to $work" # the bash of macOS would go on
-    code=0
-    run_sftp "$work/batch" > "$work/listing" 2> "$work/errors" || code=$?
-    parse "$work/listing" > "$work/entries"
+    ask
+    bad=""
+    count=0
+    unlisted=""
     while IFS= read -r p; do
       type="${p%% *}"
       p="${p#* }"
-      if [ "$type" != ">" ]; then
-        take "$type" "$p"
-      elif [ "$p" != . ] && [ -d "$work/names/$p" ]; then
-        mkdir "$new/$p"
-      fi
+      case "$type" in
+        =) ;;
+        '>')
+          if [ "$p" = . ]; then continue; fi
+          if [ -d "$work/names/$p" ]; then mkdir "$new/$p"; elif ! no_folder "$p"; then unlisted="${unlisted:-$p}"; fi
+          ;;
+        '!')
+          if [ -d "$work/names/$p" ]; then
+            count=$((count + 1))
+            if [ "$count" -le 10 ]; then bad="$bad${bad:+, }$p"; fi
+          fi
+          ;;
+        *) take "$type" "$p" ;;
+      esac
     done < "$work/entries"
-    last="$(sed -n 's/^sftp> //p' "$work/listing" | tail -n 1)"
-    if [ "$code $last" = "0 pwd" ]; then return 0; fi
-    f="${last#ls -ln \"}"
+    if [ "$count" -gt 10 ]; then bad="$bad and $((count - 10)) more"; fi
+    if [ -n "$bad" ]; then
+      die "the server shows nothing at all in these folders of '$path': $bad. Most likely your account may read them but not enter them, so nobody knows what is in them; give it both rights on the server (chmod u+rx, or mode 755). A folder that is really empty looks like this only on a server that does not list '.'; delete it there. $dest was not changed"
+    fi
+    if [ -n "$unlisted" ] && [ "$reached" != "ls -lan \"$unlisted\"" ]; then
+      die "the server has the folder '$unlisted', but not in the list of the folder it is in, so it can leave out other names as well; $dest was not changed"
+    fi
+    if [ "$code $reached" = "0 pwd" ]; then return 0; fi
+    f="${reached#ls -lan \"}"
     f="${f%\"}"
-    if [ "$f" = "$last" ] || ! no_folder "$f"; then
+    if [ "$f" = "$reached" ] || ! no_folder "$f"; then
       tail -n 5 "$work/errors" >&2
-      die "$(stopped "$last"); $dest was not changed"
+      die "$(stopped "$reached"); $dest was not changed"
     fi
     while [ "$1" != "$f" ]; do shift; done
     shift
@@ -342,7 +436,7 @@ fi
 # The next one also asks which folders next to wp-content are WordPress sites of
 # their own. These lines start with '-', because most of them fail.
 for p in ${beside[@]+"${beside[@]}"}; do
-  if [ "$p" != wp-admin ] && ! unsafe "$p"; then printf -- '-ls -ln "%s/wp-includes"\n' "$p" >> "$work/ask"; fi
+  if [ "$p" != wp-admin ] && askable "$p"; then printf -- '-ls -lan "%s/wp-includes"\n' "$p" >> "$work/ask"; fi
 done
 
 # Second and third connection: the folders that were found in those, until there
@@ -356,31 +450,49 @@ while :; do
   if [ "${#more[@]}" -eq 0 ] && [ ! -s "$work/ask" ]; then break; fi
   todo=()
   look ${more[@]+"${more[@]}"}
-  for p in ${more[@]+"${more[@]}"}; do
-    [ -d "$new/$p" ] || die "not listed: $p; $dest was not changed"
-  done
   if [ -s "$work/ask" ]; then
     sed -nE 's/^[-l].* [0-9]+ +([0-9]{4}|[0-9]{2}:[0-9]{2}) ([^/]+)\/wp-includes\/version\.php$/\2/p' "$work/listing" > "$work/others"
     : > "$work/ask"
   fi
 done
 
-# Last connection: copy.
-{
-  printf 'cd "%s"\nlcd "%s"\n' "$path" "$new"
-  for p in ${files[@]+"${files[@]}"}; do
-    printf 'get "%s" "%s"\n' "$p" "$p"
+# Last connection: copy. A file that does not arrive as long as it was listed has
+# changed in between, or was cut off. It gets one new try, with a new list.
+wanted=("${files[@]}")
+again=0
+while :; do
+  {
+    printf 'cd "%s"\nlcd "%s"\n' "$path" "$new"
+    if [ "$again" -eq 1 ]; then
+      for p in "${wanted[@]}"; do case "$p" in */*) printf 'ls -lan "%s"\n' "${p%/*}" ;; *) echo "ls -lan" ;; esac; done | sort -u
+    fi
+    for p in "${wanted[@]}"; do printf 'get "%s" "%s"\n' "$p" "$p"; done
+    echo pwd
+  } > "$work/batch" || die "cannot write to $work"
+  ask
+  if [ "$code $reached" != "0 pwd" ]; then
+    tail -n 5 "$work/errors" >&2
+    die "not everything could be copied; $dest was not changed"
+  fi
+  # The mode of a file on the server can be one that only lets others read it.
+  chmod -R u+rwX "$new"
+  for p in "${wanted[@]}"; do
+    [ -f "$new/$p" ] || die "not copied: $p; $dest was not changed"
   done
-} > "$work/batch" || die "cannot write to $work"
-if ! run_sftp "$work/batch" > /dev/null 2> "$work/errors"; then
-  tail -n 5 "$work/errors" >&2
-  die "not everything could be copied; $dest was not changed"
-fi
-for p in ${files[@]+"${files[@]}"}; do
-  [ -f "$new/$p" ] || die "not copied: $p; $dest was not changed"
+  (cd "$new" && find . -type f -exec wc -c {} +) > "$work/arrived"
+  printf '%s\n' "${wanted[@]}" | awk '
+    FILENAME == ARGV[1] { listed[substr($0, length($1) + 2)] = $1; next }
+    FILENAME == ARGV[2] { sub(/^\.\//, "", $2); arrived[$2] = $1; next }
+    !($0 in listed) || !($0 in arrived) || listed[$0] != arrived[$0]' "$work/sizes" "$work/arrived" - > "$work/other"
+  if [ ! -s "$work/other" ]; then break; fi
+  wanted=()
+  while IFS= read -r p; do wanted+=("$p"); done < "$work/other"
+  if [ "$again" -eq 1 ]; then
+    die "${#wanted[@]} files did not arrive as long as the server lists them, also not the second time, such as ${wanted[0]}. They change right now, or the server does not send all of them. $dest was not changed"
+  fi
+  again=1
+  : > "$work/sizes"
 done
-# The mode of a file on the server can be one that only lets others read it.
-chmod -R u+rwX "$new"
 
 rm -rf "$dest"
 mv "$new" "$dest"

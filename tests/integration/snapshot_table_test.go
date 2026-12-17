@@ -132,20 +132,32 @@ func TestSnapshotEveryLevelEveryKind(t *testing.T) {
 		{"wp-content/themes/group/inner", false},
 		{"wp-content/themes/group/inner/style.css", true},
 	}
-	// copied: the script must make a copy, and not only refuse.
+	// copied: the script must make a copy, and not only refuse. The kinds after
+	// "dropped" are for a server that says nothing. rsync has a server of its own,
+	// which says what it cannot look at, and a checksum for each file.
 	kinds := []struct {
 		name   string
 		copied bool
 	}{
 		{"folder", true}, {"file", true}, {"link that works", true}, {"link that leads nowhere", true}, {"link out of the jail", true}, {"loop", true}, {"pipe", true},
-		{"unreadable", false}, {"missing", false}, {"untyped", false}, {"halfway", false}, {"dropped", false},
+		{"unreadable", false}, {"may list, not enter", false}, {"missing", false}, {"untyped", false}, {"halfway", false}, {"dropped", false},
+		{"hidden", false}, {"short", false}, {"sizeless", false}, {"dotless", true},
 	}
+	silent := map[string]bool{"hidden": true, "short": true, "sizeless": true, "dotless": true}
 	for _, tool := range []string{"sftp", "rsync"} {
 		for _, level := range levels {
 			for _, kind := range kinds {
+				switch {
+				case silent[kind.name] && tool == "rsync",
+					kind.name == "may list, not enter" && level.file,
+					kind.name == "hidden" && level.path == ".",
+					(kind.name == "short" || kind.name == "sizeless") && !level.file,
+					kind.name == "dotless" && level.path != ".":
+					continue
+				}
 				t.Run(tool+"/"+level.path+"/"+kind.name, func(t *testing.T) {
 					t.Parallel()
-					if kind.name == "unreadable" && os.Getuid() == 0 {
+					if (kind.name == "unreadable" || kind.name == "may list, not enter") && os.Getuid() == 0 {
 						t.Skip("root reads everything")
 					}
 					needTool(t, tool)
@@ -159,12 +171,21 @@ func TestSnapshotEveryLevelEveryKind(t *testing.T) {
 					at := filepath.Join(src, filepath.FromSlash(level.path))
 					fault := ""
 					switch kind.name {
-					case "untyped", "halfway", "dropped":
+					case "untyped", "halfway", "dropped", "hidden", "short", "sizeless", "dotless":
 						fault = kind.name
 					default:
 						replace(t, at, kind.name, level.file, jail, base)
 					}
-					live, complete, findings := tableScan(t, src, data)
+					seen := src
+					if kind.name == "hidden" {
+						// Known limit: nothing shows that the server leaves out a
+						// single name. The copy is then one of the site without it, or
+						// there is none.
+						seen = filepath.Join(base, "seen")
+						tableSite(t, seen)
+						replace(t, filepath.Join(seen, filepath.FromSlash(level.path)), "missing", level.file, jail, base)
+					}
+					live, complete, findings := tableScan(t, seen, data)
 
 					var env []string
 					from := src
@@ -189,10 +210,20 @@ func TestSnapshotEveryLevelEveryKind(t *testing.T) {
 							t.Errorf("no reason given: %q", out)
 						}
 						core := level.path == "." || strings.HasPrefix(level.path, "wp-includes")
+						if kind.name == "may list, not enter" && tool == "sftp" && !strings.Contains(out, "but not enter") {
+							t.Errorf("not the likely reason: %s", out)
+						}
 						if kind.copied && !core || kind.name == "folder" && !level.file {
 							t.Errorf("no copy:\n%s", out)
 						}
 						return
+					}
+					// The folders that every site has are asked for by name as well.
+					if kind.name == "hidden" && (level.path == "wp-content" || level.path == "wp-content/plugins" || level.path == "wp-content/themes") {
+						t.Errorf("a copy without %s:\n%s", level.path, out)
+					}
+					if kind.name == "may list, not enter" || kind.name == "short" || kind.name == "sizeless" {
+						t.Errorf("a copy in spite of the fault:\n%s", out)
 					}
 					copied, whole, found := tableScan(t, dst, data)
 					if whole && !complete {
@@ -265,31 +296,204 @@ func replace(t *testing.T, at, kind string, file bool, jail, outside string) {
 		mkfifo(t, at)
 	case "missing":
 		gone()
-	case "unreadable":
-		must(os.Chmod(at, 0))
+	case "unreadable", "may list, not enter":
+		mode := os.FileMode(0)
+		if kind != "unreadable" {
+			mode = 0o444
+		}
+		must(os.Chmod(at, mode))
 		t.Cleanup(func() { _ = os.Chmod(at, 0o755) })
 	}
 }
 
-// A folder whose listing never appears in what sftp prints was not looked at,
-// also when sftp ends well. It must not be missing from the copy without a word.
+// fakeProgram puts a program of this name in front of the PATH. Its REAL is the
+// one that was there.
+func fakeProgram(t *testing.T, name, body string) []string {
+	t.Helper()
+	real, bin := needTool(t, name), t.TempDir()
+	writeFile(t, filepath.Join(bin, name), "#!/bin/bash\nset -o pipefail\nREAL='"+real+"'\n"+body+"\n")
+	if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+}
+
+// The script knows which commands it sent. When sftp does not repeat every one of
+// them, a listing belongs to nobody or is missing, also when sftp ends well.
 func TestSnapshotSFTPListingMissing(t *testing.T) {
 	copySite := snapshotScript(t, "sftp")
-	real, bin := needTool(t, "sftp"), t.TempDir()
 	src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
 	emptySite(t, src)
-	if err := os.Mkdir(filepath.Join(src, "wp-content", "plugins", "bare"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"bare", "bare2"} {
+		if err := os.Mkdir(filepath.Join(src, "wp-content", "plugins", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if out, ok := copySite(src, dst); !ok {
 		t.Fatalf("%s", out)
 	}
-	writeFile(t, filepath.Join(bin, "sftp"), "#!/bin/bash\nset -o pipefail\n'"+real+"' \"$@\" | grep -v '^sftp> ls -ln .wp-content/plugins/bare'\n")
-	if err := os.Chmod(filepath.Join(bin, "sftp"), 0o755); err != nil {
+	for name, body := range map[string]string{
+		"one is left out":     `"$REAL" "$@" | grep -v '^sftp> ls [^ ]* .wp-content/plugins/bare"'`,
+		"the last is missing": `"$REAL" "$@" | grep -v '^sftp> pwd'`,
+		"one comes twice":     `"$REAL" "$@" | sed '/^sftp> ls [^ ]* .wp-content.plugins.bare"/p'`,
+		"one too many":        `"$REAL" "$@" && echo 'sftp> pwd'`,
+	} {
+		out, ok := snapshotScript(t, "sftp", fakeProgram(t, "sftp", body)...)(src, dst)
+		if ok || !strings.Contains(out, "snapshot-sftp.sh: ") {
+			t.Errorf("%s: ok=%v\n%s", name, ok, out)
+		}
+	}
+	// What sftp prints is lost on its way to the disk.
+	out, ok := snapshotScript(t, "sftp", fakeProgram(t, "cat", `if [ $# -gt 0 ]; then exec "$REAL" "$@"; fi; "$REAL"; exit 1`)...)(src, dst)
+	if ok {
+		t.Errorf("a listing that could not be saved: %s", out)
+	}
+	// sftp says this of a name with a slash, and goes on without it.
+	out, ok = snapshotScript(t, "sftp", fakeProgram(t, "sftp", `echo 'Server sent suspect path "../x" during readdir of "/site/wp-content/plugins"' >&2; exec "$REAL" "$@"`)...)(src, dst)
+	if ok || !strings.Contains(out, "suspect path") {
+		t.Errorf("a name that sftp refused: ok=%v\n%s", ok, out)
+	}
+}
+
+// An empty listing is not an empty folder: the server leaves out what it may not
+// look at. What shows that it could look is "." or another name.
+func TestSnapshotSFTPEmptyListing(t *testing.T) {
+	needScan(t)
+	if os.Getuid() == 0 {
+		t.Skip("root enters every folder")
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	out, ok := snapshotScript(t, "sftp", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))(src, dst)
-	if ok || !strings.Contains(out, "not listed: wp-content/plugins/bare") {
-		t.Errorf("ok=%v\n%s", ok, out)
+	src := filepath.Join(base, "site")
+	tableSite(t, src)
+	empty := filepath.Join(src, "wp-content", "plugins", "empty")
+	if err := os.Mkdir(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(fault string) (string, bool) {
+		dst := filepath.Join(t.TempDir(), "copy")
+		cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-sftp.sh"), "web1:site", dst)
+		cmd.Env = append(os.Environ(), jailedSFTP(t, base, fault)...)
+		out, err := cmd.CombinedOutput()
+		if _, gone := os.Lstat(dst); err != nil && gone == nil {
+			t.Errorf("failed and left a copy: %s", out)
+		}
+		if err == nil && scanResult(t, dst) != scanResult(t, src) {
+			t.Errorf("%s: the scans differ", fault)
+		}
+		return string(out), err == nil
+	}
+	if out, ok := run(""); !ok {
+		t.Errorf("an empty folder: %s", out)
+	}
+	// This server does not say "." so nothing shows what the folder is.
+	if out, ok := run("dotless /"); ok || !strings.Contains(out, "wp-content/plugins/empty") {
+		t.Errorf("an empty folder without a dot: ok=%v %s", ok, out)
+	}
+	for _, p := range []string{"plugins/one", "themes/zz", "mu-plugins/must"} {
+		locked := filepath.Join(src, "wp-content", filepath.FromSlash(p))
+		if err := os.Chmod(locked, 0o744&^0o100); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	}
+	// All of them in one message, so that they are put right at once.
+	out, ok := run("")
+	for _, p := range []string{"wp-content/plugins/one", "wp-content/themes/zz", "but not enter"} {
+		if ok || !strings.Contains(out, p) {
+			t.Errorf("ok=%v, no %q in %s", ok, p, out)
+		}
+	}
+}
+
+// A name can have a line end in it, and then what looks like a command of sftp or
+// another entry. The copy is like the site, or there is none.
+func TestSnapshotSFTPNamesLikeOutput(t *testing.T) {
+	needScan(t)
+	data := tableData(t)
+	names := []string{"a\nsftp> pwd", "a\nsftp> x", "a\nsftp> ls -ln", "a\nsftp> ls -lan", "a\nsftp> ls -lan \"wp-includes\"", "a\nsftp> ls -lan \"wp-content\"", "\nsftp> pwd", "a\n\nsftp> pwd\n",
+		"a\rsftp> pwd", "sftp> pwd", "a\nb", "a -> b", "a\" b", "\"", "a\\", "a\n-rw-r--r--    1 0 0 5 Jan  1 10:00 composer.lock", "a\ndrwxr-xr-x    1 0 0 5 Jan  1 10:00 wp-content", "x 5 Jan  1 10:00 wp-content", "a\ndrwxr-xr-x    1 0 0 5 Jan  1 10:00 ."}
+	for _, place := range []string{".", "wp-includes", "wp-content", "wp-content/plugins", "wp-content/themes", "wp-content/mu-plugins", "wp-content/plugins/one", "wp-content/themes/zz", "wp-content/themes/group"} {
+		for i, name := range names {
+			for _, kind := range []string{"file", "php", "folder", "link"} {
+				t.Run(fmt.Sprintf("%s/%d/%s", place, i, kind), func(t *testing.T) {
+					t.Parallel()
+					base, err := filepath.EvalSymlinks(t.TempDir())
+					if err != nil {
+						t.Fatal(err)
+					}
+					src, dst := filepath.Join(base, "site"), filepath.Join(base, "copy")
+					tableSite(t, src)
+					at := filepath.Join(src, filepath.FromSlash(place)) + "/" + name
+					switch kind {
+					case "file":
+						writeFile(t, at, "x")
+					case "php":
+						writeFile(t, at+".php", "x")
+					case "folder":
+						writeFile(t, at+"/inside.php", "x")
+					case "link":
+						if err := os.Symlink("/nowhere", at); err != nil {
+							t.Skip("symlinks not supported")
+						}
+					}
+					cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-sftp.sh"), "--composer", "web1:site", dst)
+					cmd.Env = append(os.Environ(), jailedSFTP(t, base, "")...)
+					out, err := cmd.CombinedOutput()
+					if err != nil {
+						if !strings.Contains(string(out), "snapshot-sftp.sh: ") {
+							t.Errorf("no reason given: %s", out)
+						}
+						// A name that only looks odd is no reason to stop.
+						if !strings.Contains(name, "\n") {
+							t.Errorf("no copy: %s", out)
+						}
+						return
+					}
+					live, _, _ := tableScan(t, src, data)
+					if copied, _, _ := tableScan(t, dst, data); copied != live {
+						t.Errorf("the scans differ:\nsite %s\ncopy %s\n%s", live, copied, out)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A file that arrives with another length than the server listed was changed in
+// between, or cut off. It gets one new try.
+func TestSnapshotSFTPOtherLength(t *testing.T) {
+	_ = snapshotScript(t, "sftp")
+	for _, tc := range []struct {
+		name, change string
+		ok           bool
+	}{
+		{"longer", `echo '// more' >> "$FILE"`, true},
+		{"shorter", `printf '<?php\n/*\nPlugin Name: X\nVersion: 2\n*/\n' > "$FILE"`, true},
+		{"gone", `rm "$FILE"`, false},
+		{"a link now", `mv "$FILE" "$FILE.real"; echo x >> "$FILE.real"; ln -s "$FILE.real" "$FILE"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+			emptySite(t, src)
+			writeFile(t, filepath.Join(src, "wp-content", "plugins", "a", "a.php"), pluginHeader("1.0"))
+			writeFile(t, filepath.Join(src, "wp-content", "plugins", "b.php"), pluginHeader("1.0"))
+			file := filepath.Join(src, "wp-content", "plugins", "a", "a.php")
+			// Once, after the lists were made and before the first file is copied.
+			fake := fakeProgram(t, "sftp", `for b; do case "$b" in */batch) if grep -q '^get ' "$b" && [ ! -e "$ONCE" ]; then : > "$ONCE"; `+tc.change+`; fi ;; esac; done; exec "$REAL" "$@"`)
+			copySite := snapshotScript(t, "sftp", append(fake, "FILE="+file, "ONCE="+filepath.Join(t.TempDir(), "once"))...)
+			out, ok := copySite(src, dst)
+			if ok != tc.ok {
+				t.Fatalf("ok=%v\n%s", ok, out)
+			}
+			if ok && scanResult(t, dst) != scanResult(t, src) {
+				t.Errorf("the scans differ:\n%s\n%s", scanResult(t, src), scanResult(t, dst))
+			}
+			if _, gone := os.Lstat(dst); !ok && gone == nil {
+				t.Error("it made a copy")
+			}
+		})
 	}
 }

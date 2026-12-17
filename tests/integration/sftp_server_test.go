@@ -24,6 +24,13 @@ import (
 //	halfway  the listing of the folder, or the content of the file, ends with an
 //	         error after the first part
 //	dropped  the same, and the connection ends with it
+//	hidden   the listing of its folder does not have this path
+//	short    the content of the file ends early, without an error
+//	sizeless the server does not say how long this file is
+//	dotless  no listing has "." and ".."; the path does not matter
+//
+// Like the server of OpenSSH, it leaves out of a listing what it may not look at,
+// without a word. In a folder that can be read and not entered that is everything.
 func serveSFTP(root, fault string, in io.Reader, out io.Writer) {
 	kind, at, _ := strings.Cut(fault, " ")
 	s := &sftpServer{root: root, kind: kind, at: at, out: bufio.NewWriter(out), open: map[string]*sftpHandle{}}
@@ -159,6 +166,9 @@ func (s *sftpServer) attrs(info os.FileInfo, jailed string) []any {
 	if s.kind == "untyped" && jailed == s.at {
 		return []any{uint32(1 | 8), uint64(info.Size()), at, at}
 	}
+	if s.kind == "sizeless" && jailed == s.at {
+		return []any{uint32(4 | 8), uint32(info.Mode().Perm()) | 0o100000, at, at}
+	}
 	mode := uint32(info.Mode().Perm())
 	switch info.Mode().Type() {
 	case 0:
@@ -208,6 +218,9 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 				return s.status(id, err)
 			}
 			sort.Strings(h.names)
+			if s.kind != "dotless" {
+				h.names = append([]string{".", ".."}, h.names...)
+			}
 		}
 		s.last++
 		key := fmt.Sprint(s.last)
@@ -229,7 +242,10 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 		}
 		at := int64(p.u32())<<32 | int64(p.u32())
 		b := make([]byte, min(int(p.u32()), 1<<15))
-		if s.at == h.path && (s.kind == "halfway" || s.kind == "dropped") {
+		if s.at == h.path && s.kind == "short" && at > 0 {
+			return s.status(id, io.EOF)
+		}
+		if s.at == h.path && (s.kind == "halfway" || s.kind == "dropped" || s.kind == "short") {
 			b = b[:4]
 		}
 		n, err := h.file.ReadAt(b, at)
@@ -258,14 +274,19 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 		}
 		h.read, h.names = true, nil
 		var list []any
+		count := uint32(0)
 		for _, n := range names {
-			info, err := os.Lstat(filepath.Join(h.file.Name(), n))
-			if err != nil {
-				return s.status(id, err)
+			info, err := os.Lstat(h.file.Name() + "/" + n)
+			if err != nil || s.kind == "hidden" && n != "." && n != ".." && path.Join(h.path, n) == s.at {
+				continue
 			}
+			count++
 			list = append(append(list, n, n), s.attrs(info, path.Join(h.path, n))...)
 		}
-		return s.send(104, append([]any{id, uint32(len(names))}, list...)...)
+		if count == 0 {
+			return s.status(id, io.EOF)
+		}
+		return s.send(104, append([]any{id, count}, list...)...)
 	case 7, 17, 8: // LSTAT, STAT, FSTAT
 		if h := s.open[name]; typ == 8 && h != nil {
 			name = h.path
