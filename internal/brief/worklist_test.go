@@ -465,3 +465,75 @@ func TestTargetInTwoSpellings(t *testing.T) {
 		}
 	}
 }
+
+// failed makes the check with this ID fail as a whole.
+func failed(s fleet.Site, id, reason string) fleet.Site {
+	for i := range s.Inv.Checks {
+		if s.Inv.Checks[i].ID == id {
+			s.Inv.Checks[i].Status, s.Inv.Checks[i].Reason = model.CheckFailed, &reason
+		}
+	}
+	s.Inv.Status = model.StatusPartial
+	switch id {
+	case model.CheckPlugins:
+		s.Inv.Plugins = nil
+	case model.CheckThemes:
+		s.Inv.Themes = nil
+	case model.CheckComposer:
+		s.Inv.Composer = nil
+	}
+	return s
+}
+
+// TestFailedCheckIsNamed: a list that could not be read at all is not told like one
+// odd version, and an answer has to repeat which it was.
+func TestFailedCheckIsNamed(t *testing.T) {
+	odd := site("odd")
+	odd.Inv.Status = model.StatusPartial
+	odd.Inv.Checks[4].Status, odd.Inv.Checks[4].Reason = model.CheckPartial, ptr(model.ReasonUndetermined)
+	for id, want := range map[string][2]string{
+		model.CheckCore:     {WarnCoreFailed, "WordPress itself could not be read at all"},
+		model.CheckPlugins:  {WarnPluginsFailed, "The plugins could not be read at all, so none of them was listed or checked"},
+		model.CheckThemes:   {WarnThemesFailed, "The themes could not be read at all, so none of them was listed or checked"},
+		model.CheckComposer: {WarnComposerFailed, "The Composer packages could not be read at all, so none of them was listed or checked"},
+	} {
+		b, names := Build(Input{Sites: []fleet.Site{failed(site("broken"), id, model.ReasonUnreadable), odd, site("good")}, Now: now})
+		w := warning(b, want[0])
+		if w == nil || w.Count != 1 || names[w.Sites[0]] != "broken" || b.Sites[slices.IndexFunc(b.Sites, func(s Site) bool { return s.ID == w.Sites[0] })].Checked == CheckedYes {
+			t.Errorf("%s: %+v", id, b.Coverage.Warnings)
+			continue
+		}
+		for _, markdown := range []bool{false, true} {
+			out := strings.Join(strings.Fields(strings.ReplaceAll(string(WorkList(b, answerTo(b), names, markdown, report.Options{Width: 100})), `\`, "")), " ")
+			for _, line := range []string{want[1], "A file or directory could not be read", "On 1 site: broken.",
+				"Vulnerability check: not finished. Something could not be compared with the vulnerability data, or was missing in the lists. On 1 site: odd."} {
+				if !strings.Contains(out, line) {
+					t.Errorf("%s, markdown %v: no %q in\n%s", id, markdown, line, out)
+				}
+			}
+			if strings.Contains(out, "The scan could not finish a check") {
+				t.Errorf("%s: the general sentence stands next to the exact ones:\n%s", id, out)
+			}
+		}
+		if md := strings.ReplaceAll(string(b.Markdown()), `\`, ""); !strings.Contains(md, "| failed: nothing was read |") || !strings.Contains(md, want[1]) {
+			t.Errorf("%s: the brief:\n%s", id, md)
+		}
+		a := answerTo(b)
+		a.Coverage = slices.DeleteFunc(a.Coverage, func(c Covered) bool { return c.ID == want[0] })
+		if got := Check(b, a); len(got) != 1 || !strings.Contains(got[0], want[0]) {
+			t.Errorf("%s: an answer without it: %q", id, got)
+		}
+	}
+}
+
+// TestListRemindsOfMissingSites: no warning can name a site without an inventory.
+func TestListRemindsOfMissingSites(t *testing.T) {
+	for _, b := range []*Brief{build(site("one"), site("two")), build(testFleet(t)...)} {
+		for _, markdown := range []bool{false, true} {
+			out := strings.Join(strings.Fields(string(WorkList(b, answerTo(b), nil, markdown, report.Options{Width: 100}))), " ")
+			if want := fmt.Sprintf("This list knows %d sites. A site whose scan failed can be missing, and nothing here says so: compare the number with your own list", b.Totals.Sites); !strings.Contains(out, want) {
+				t.Errorf("markdown %v: no reminder in\n%s", markdown, out)
+			}
+		}
+	}
+}

@@ -55,11 +55,21 @@ fleetrune help brief
 fleetrune schema answer
 fleetrune fleet check-answer brief.json answer.json
 fleetrune fleet check-answer brief.json answer.json --work-list
-fleetrune fleet check-answer brief.json -
+fleetrune fleet check-answer brief.json answer.json --for-client
 ```
 
-The last one reads the answer from standard input. Use it when you may not write
-files. Nothing is saved then, so give the developer the same JSON afterwards.
+**Write the answer to `answer.json` and check that file.** It is the form to prefer. Only
+when you may not write files, pass the answer through a pipe, in this form:
+
+<!-- docs-check: skip (the answer is shortened) -->
+```sh
+printf '%s\n' '{"format":"fleetrune-answer", ... }' | fleetrune fleet check-answer brief.json -
+```
+
+Put the whole JSON between the single quotes. Write an apostrophe in a text as `\u0027`,
+because a single quote would end the command there. Do not use a here-document
+(`<<'EOF'`): Claude Code refuses it, whatever the developer allowed. Nothing is saved
+this way, so give the developer the same JSON afterwards.
 
 Only the developer runs these, in a terminal window of their own, because the output
 has the names of clients, and whatever you read goes to your provider. Show them the
@@ -73,15 +83,16 @@ asks you which client a site is**: explain why, and give them the command.
 
 ## Start
 
-1. Look for `brief.json` in the current folder. If it is not there, ask the
-   developer to make it, and stop until it is there:
+1. Look for `brief.json` in the current folder, or take the file that the developer
+   names. `answer.json` goes into the folder of its brief: one brief, one answer. If
+   there is no brief, ask the developer to make it, and stop until it is there:
 
    ```text
    fleetrune fleet brief "$HOME/fleetrune/inventories/DATE" > brief.json
    ```
 
-   DATE is the newest folder there. For one client, they give that client's file
-   in place of the folder.
+   DATE is the newest folder there. A report for one client needs another brief, in a
+   folder of its own: see [references/client-report.md](references/client-report.md).
 2. Read `totals` and `coverage` first. Then read `findings`: one entry on each line,
    the most urgent first. A large brief can be read in parts.
 3. The brief knows only the sites that it was given. One whose scan failed can be missing
@@ -131,14 +142,16 @@ What the fields mean:
    4. the rest
 3. Keep components apart that need care: WordPress core, shops, forms, page builders,
    a jump to another major version. Say in `text` what to test afterwards.
-4. Write `answer.json` into the current folder. If you may not write files, skip this
-   and pass the answer on standard input in the next step.
+4. Write `answer.json` next to the brief. If you may not write files, skip this and
+   use the form with `printf` from [Commands](#commands) in the next step.
 5. Run `fleetrune fleet check-answer brief.json answer.json`. If it finds problems,
    correct the answer, not the brief, and run it again. A line with `warning: probably bad
    advice` is no error: change the plan, or tell the developer why it is right. If
    you may not run it, say clearly that the plan is not checked.
 6. Show the developer, in this order: the line that `check-answer` printed; the
-   batches in a few words each; what was not checked, and the number of sites.
+   batches in a few words each; what was not checked, and the number of sites. Name
+   a check that failed as a whole (`plugins_check_failed` and the like) first: on
+   these sites not one plugin was looked at, which is much more than one odd version.
 7. If `answer.json` is not saved as a file, show the whole JSON in a code block, and ask the
    developer to save it as `answer.json` next to `brief.json`. Without it the next
    command cannot work.

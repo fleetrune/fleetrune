@@ -26,9 +26,11 @@ Docker is needed only for `make docker` and
 git clone https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 export GOTOOLCHAIN=local
-make build                 # bin/fleetrune, bin/fleetrune-advisories
+make build
 bin/fleetrune scan testdata/sites/standard
 ```
+
+`make build` makes `bin/fleetrune` and `bin/fleetrune-advisories`.
 
 Architecture, package responsibilities and how to add a check:
 [architecture](docs/contributing/architecture.md).
@@ -170,12 +172,12 @@ Open an issue using the bug report template. Issues are public, so:
   `.env` or `auth.json` contents, customer archives, real inventories or
   customer domain names.
 - **Reproduce with a synthetic site.** Copy a fixture and change the one
-  thing that matters, then show the exact command and output:
+  thing that matters, such as a plugin header, before the second command. Then show
+  the exact command and output:
 
   <!-- docs-check: skip (illustration; the edit step is up to you) -->
   ```sh
   cp -R testdata/sites/standard "$HOME/fleetrune-repro"
-  # change the file that triggers the problem, e.g. a plugin header
   fleetrune scan "$HOME/fleetrune-repro" --format=json
   ```
 

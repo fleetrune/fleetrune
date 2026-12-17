@@ -42,6 +42,10 @@ const (
 	WarnNotChecked      = "not_checked"
 	WarnOnlyComposer    = "only_composer_checked"
 	WarnComposerListed  = "composer_listed_not_checked"
+	WarnCoreFailed      = "core_check_failed"
+	WarnPluginsFailed   = "plugins_check_failed"
+	WarnThemesFailed    = "themes_check_failed"
+	WarnComposerFailed  = "composer_check_failed"
 	WarnPartly          = "partial_scan"
 	WarnCoreMissing     = "core_findings_missing"
 	WarnNotCompared     = "versions_not_compared"
@@ -64,6 +68,10 @@ var warnings = []struct{ id, text string }{
 	{WarnNotChecked, "Not checked for vulnerabilities at all. No finding there means nothing."},
 	{WarnOnlyComposer, "Only Composer packages were checked, not WordPress core, plugins and themes."},
 	{WarnComposerListed, "Composer packages are installed but were not checked for vulnerabilities."},
+	{WarnCoreFailed, "WordPress itself could not be read at all, so it was not checked."},
+	{WarnPluginsFailed, "The plugins could not be read at all, so none of them was listed or checked."},
+	{WarnThemesFailed, "The themes could not be read at all, so none of them was listed or checked."},
+	{WarnComposerFailed, "The Composer packages could not be read at all, so none of them was listed or checked."},
 	{WarnPartly, "The scan could not finish a check, so components or findings may be missing there."},
 	// Without a version in the text: an answer may not repeat one that is not in the brief.
 	{WarnCoreMissing, "Scanned with an old FleetRune, or one that does not say its version, which can miss vulnerabilities of WordPress itself on these sites. Scan them again with the current one."},
@@ -78,6 +86,12 @@ var warnings = []struct{ id, text string }{
 	{WarnSameName, "Several inventories have the same site name. Probably they are scans of one site, whose findings then count more than once."},
 	{WarnEndsSoon, fmt.Sprintf("An acceptance ends within %d days (accepted_until). The finding is open again after that.", policy.ExpiresSoonDays)},
 	{WarnLeftOut, "Open findings below min_severity are left out of this brief."},
+}
+
+// failedChecks has the warning for each check that failed as a whole. When the
+// vulnerability check did, nothing was checked: WarnNotChecked.
+var failedChecks = map[string]string{
+	model.CheckCore: WarnCoreFailed, model.CheckPlugins: WarnPluginsFailed, model.CheckThemes: WarnThemesFailed, model.CheckComposer: WarnComposerFailed,
 }
 
 const oldScanDays = int(policy.DefaultMaxAdvisoryAge / (24 * time.Hour))
@@ -272,6 +286,11 @@ func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string
 		add(WarnNotChecked, !checked)
 		add(WarnOnlyComposer, checked && inv.Advisories == nil)
 		add(WarnComposerListed, fleet.ComposerUnchecked(inv))
+		for _, c := range report.IncompleteChecks(inv) {
+			if id := failedChecks[c.ID]; id != "" {
+				add(id, c.Status == model.CheckFailed)
+			}
+		}
 		add(WarnPartly, inv.Status != model.StatusComplete)
 		add(WarnCoreMissing, report.MissedCore(inv) != "")
 		add(WarnNotCompared, row.NotCompared > 0)

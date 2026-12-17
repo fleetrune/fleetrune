@@ -63,6 +63,7 @@ Compare `totals.sites` with the number of sites on your list; `fleet brief` prin
 | `not_checked` | No result of a vulnerability check. `open` is `null` there, not 0 |
 | `only_composer_checked` | Only the Composer packages were compared |
 | `composer_listed_not_checked` | Composer packages are installed, and there was no data for them |
+| `core_check_failed`, `plugins_check_failed`, `themes_check_failed`, `composer_check_failed` | This list could not be read at all, for example because of the permissions of the folder. Nothing of that kind was checked on these sites. `partial_scan` names them too |
 | `partial_scan` | Some check could not finish; `incomplete_checks` says which and why ([reason codes](output.md#partial-results-and-reason-codes)) |
 | `core_findings_missing` | Scanned with FleetRune 0.2.0 or earlier, or a build that does not say its version, on the first WordPress release of a series, such as 6.9. Most vulnerabilities of WordPress itself are then missing ([why](matching.md#two-spellings-of-one-release)). `checked` is `partly`. Scan again |
 | `versions_not_compared` | A component with known vulnerabilities has no usable version |
@@ -136,7 +137,7 @@ Fields of `coverage.warnings[]`. One kind of gap. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `coverage.warnings[].id` | string | yes | one of `inventories_not_read`, `sites_not_scanned_again`, `not_checked`, `only_composer_checked`, `composer_listed_not_checked`, `partial_scan`, `core_findings_missing`, `versions_not_compared`, `software_not_found`, `old_data`, `old_scan`, `scan_in_future`, `composer_not_looked_at`, `exploited_not_checked`, `old_exploited_list`, `same_name_twice`, `acceptance_ends_soon`, `findings_left_out` | Which kind. |
+| `coverage.warnings[].id` | string | yes | one of `inventories_not_read`, `sites_not_scanned_again`, `not_checked`, `only_composer_checked`, `composer_listed_not_checked`, `core_check_failed`, `plugins_check_failed`, `themes_check_failed`, `composer_check_failed`, `partial_scan`, `core_findings_missing`, `versions_not_compared`, `software_not_found`, `old_data`, `old_scan`, `scan_in_future`, `composer_not_looked_at`, `exploited_not_checked`, `old_exploited_list`, `same_name_twice`, `acceptance_ends_soon`, `findings_left_out` | Which kind. |
 | `coverage.warnings[].count` | integer | yes | at least 1 | Number of sites. For inventories\_not\_read it is files and folders. |
 | `coverage.warnings[].text` | string | yes |  | What it means. The same text in every brief. |
 | `coverage.warnings[].sites` | array of string | yes | each item: pattern `^site-[0-9]{2,5}$` | The sites. Empty when they are not in the brief. |
@@ -322,6 +323,18 @@ finding is open, or another version is needed, stand apart, also within a batch.
 | `(some findings have no fix)` | The update does not clear everything that is listed there |
 | `no fix listed` | The data names no version with a fix |
 
+The part "Not checked" names each check that could not finish, with the reason, and says when one failed as a whole. It ends
+with the number of sites that the list knows, because nothing can warn about a site without an inventory.
+
+## The draft for a client
+
+`--for-client` prints the answer as a draft for the owner of one website, in Markdown: the summary, a part for each batch with
+software, versions and vulnerabilities, what was not checked in plain words, and the attribution. The brief has to be
+about one site, and the exit code is 4 otherwise, or when a text of the answer names a site, a finding or a brief by its number.
+
+It leaves out what is about your own work, and says so on stderr: accepted findings, acceptances that end soon, expired or
+were suspended, inventories that could not be read. Without `--names-from` the title says "your website".
+
 ## Try the checker without an AI
 
 This uses the made-up sites in the repository. You need `jq` and a
@@ -442,6 +455,10 @@ standard input.
                            inventories the brief was made from. May be repeated.
                            Keep this output to yourself
   --format=text|markdown   for the work list
+  --for-client             prints the answer as the draft of a report for a client,
+                           in Markdown, without numbers of the brief and without
+                           anything about accepted findings. The brief has to be
+                           about one site. With --names-from its name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
 unless you ask with --names-for or --names-from. These two work only in a
@@ -450,7 +467,7 @@ accident and is no lock. Other commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json
-  # give brief.json to the assistant, which writes answer.json
+Then the assistant reads brief.json and writes answer.json, and you check it:
   fleetrune fleet check-answer brief.json answer.json
   fleetrune fleet check-answer brief.json answer.json \
     --names-from="$HOME/fleetrune/inventories/2026-12-15"

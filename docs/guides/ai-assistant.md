@@ -69,20 +69,32 @@ with all instructions that you give an assistant, and check that the files are t
 
 ```console
 $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
-1d564f2f52594cc43e82855fc5dbd5b9de3bfc2e32ef8ddce33f496e4539a38a  SKILL.md
+4d3f7b2f7755c7a5b2ed09776cdaa212a5d24b5376f6ea6dfa82c8d1b66c1bd3  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
-83af7b8734726f154e6abd801d76bd2f1bbe14b456addca026a8978f87bf6ca5  references/client-report.md
-021b5b4c47a42c4a13bd1a4165f66a111b3e1fc42560af3df5818fac610ade25  references/partial-scans.md
+191a8a9af20aa05b046fb94867ae089a8c38d3ffc072865c5f42105f4a4a532f  references/client-report.md
+7efb549230a83332810add9b053a39afa661e8d8a5ea97a9ac26640bdf902f85  references/partial-scans.md
 ```
 
-Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own place:
+Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own
+place. For Claude Code:
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-ai" "$HOME/fleetrune-ai/.claude" "$HOME/fleetrune-ai/.claude/skills"
-cp -R skills/fleetrune "$HOME/fleetrune-ai/.claude/skills/"     # Claude Code
-mkdir -p -m 700 "$HOME/fleetrune-ai/.agents" "$HOME/fleetrune-ai/.agents/skills"
-cp -R skills/fleetrune "$HOME/fleetrune-ai/.agents/skills/"     # Codex
+cp -R skills/fleetrune "$HOME/fleetrune-ai/.claude/skills/"
+```
+
+For Codex:
+
+```sh
+mkdir -p -m 700 "$HOME/fleetrune-ai" "$HOME/fleetrune-ai/.agents" "$HOME/fleetrune-ai/.agents/skills"
+cp -R skills/fleetrune "$HOME/fleetrune-ai/.agents/skills/"
+```
+
+Check that it is there. This prints one line for each assistant that has the skill:
+
+```sh
+find "$HOME/fleetrune-ai" -name SKILL.md
 ```
 
 ### 2. Make the brief
@@ -117,12 +129,31 @@ For your own sites, give it your newest folder, such as `"$HOME/fleetrune/invent
 
 **Compare the number of sites.** The brief knows only the inventories that it was given. When the scan
 of a site fails on a day with a folder of its own, nothing is left in that folder, and the brief
-cannot say that the site is missing. This counts the sites on your list:
+cannot say that the site is missing. This names the sites on your list that have no result in the
+folder (put your own day in the first line):
 
-<!-- docs-check: skip (your own list) -->
+<!-- docs-check: skip (your own list and results) -->
 ```sh
-grep -cvE '^[[:space:]]*(#|$)' "$HOME/fleetrune/sites.txt"
+cd "$HOME/fleetrune/inventories/2026-12-15"
+fleetrune scan-all --out=. --sites-file="$HOME/fleetrune/sites.txt" --dry-run |
+  sed -n 's/^Site .* -> //p' |
+  while read -r file; do [ -e "$file" ] || echo "no result: $file"; done
+cd "$HOME/fleetrune-ai"
 ```
+
+With `--dry-run` nothing is scanned or written: it says the file name for each site. No output means
+that every site has a result. If your sites are in `hosting.txt` of
+[check-sites.sh](scan-many-sites.md#sites-on-many-servers), the label is the file name:
+
+<!-- docs-check: skip (your own list and results) -->
+```sh
+cd "$HOME/fleetrune/inventories/2026-12-15"
+awk '!/^[[:space:]]*(#|$)/ {print $1 ".json"}' "$HOME/fleetrune/hosting.txt" |
+  while read -r file; do [ -e "$file" ] || echo "no result: $file"; done
+cd "$HOME/fleetrune-ai"
+```
+
+These commands print names of sites, so run them yourself, not through the assistant.
 
 Open `brief.json` and look at it: it is text, and it is all that you give away.
 
@@ -133,8 +164,14 @@ Start the assistant in that folder, without access to the web:
 <!-- docs-check: skip (starts an AI assistant) -->
 ```sh
 claude --disallowedTools WebSearch WebFetch
+```
+
+<!-- docs-check: skip (starts an AI assistant) -->
+```sh
 codex -c 'web_search="disabled"'
 ```
+
+Both ask at the first start whether you trust the folder. It holds only the skill and the brief, so you can.
 
 Codex searched the web in our tests although the skill forbids it. For good, the line
 `web_search = "disabled"` in `~/.codex/config.toml` switches it off for all your work (tested with codex-cli 0.177.4).
@@ -148,14 +185,31 @@ Explain the finding in agency-tools. How urgent is it?
 We cannot update the shop plugin before March. Draft the entry for the accepted findings.
 ```
 
-The assistant asks before it runs a command or writes a file, unless you have allowed that. You can
-allow `fleetrune fleet check-answer`. Do not allow every `fleetrune` command: `fleet summary` and others
-print the names of your sites. For a client report, make a brief of that client's file only.
+**What to allow.** Two things: the command `fleetrune fleet check-answer`, and the file `answer.json`.
+
+- **Claude Code** asks each time. Say yes to these two, or allow them at the start:
+
+  <!-- docs-check: skip (starts an AI assistant) -->
+  ```sh
+  claude --disallowedTools WebSearch WebFetch --allowedTools "Bash(fleetrune fleet check-answer:*)" "Edit(answer.json)"
+  ```
+
+  We tried how far this goes, with Claude Code 2.1.352. It covers `check-answer` with any arguments, and
+  a pipe into it when the command in front only prints, such as `printf`. A pipe from a command that
+  changes something, output into a file, a second command behind `;`, `fleetrune fleet summary` and a file with
+  another name were all refused. `--names-from` passes, but FleetRune prints names only in a terminal.
+- **Codex** runs commands in a sandbox without network access. In a folder that you trust, it writes
+  `answer.json` and runs the checker there without asking, so there is nothing to allow (tried with `codex exec`, codex-cli 0.177.4).
+
+Do not allow every `fleetrune` command: `fleet summary` and others print the names of your sites.
+
+**Without the chat window,** in a script: `claude -p "..."` cannot ask, so it needs the two permissions above, or the
+plan stays unchecked, and it says so. `codex exec "..."` stops in a folder that is neither trusted nor a Git repository:
+add `--skip-git-repo-check`, and `--sandbox workspace-write` so that it may write `answer.json`.
 
 ### 4. Check the answer
 
-A plan or a report is in `answer.json`. If the assistant may not write files, it shows you the text
-to save under that name. The skill tells it to run the checker. Run it once more yourself:
+The plan is in `answer.json`. The skill tells it to run the checker. Run it once more yourself:
 
 <!-- docs-check: skip (needs the answer of an assistant) -->
 ```console
@@ -167,6 +221,9 @@ Checked: IDs, counts, versions and that nothing is left out. Not checked: whethe
 When something is missing, wrong or invented, it lists that instead. Let the assistant correct the answer.
 A `warning: probably bad advice` means that the answer fits the brief but that, for example, a finding
 that attackers use comes late. [Every rule, and an example of a wrong answer](../reference/brief-and-answer.md#what-check-answer-checks).
+
+If the assistant may not write files, it checks its answer through a pipe, with `-` in place of `answer.json`. Then save
+the JSON that it shows you: step 5 needs it.
 
 ### 5. Put the names in
 
@@ -180,6 +237,59 @@ fleetrune fleet check-answer brief.json answer.json --names-from="$HOME/fleetrun
 With `--format=markdown > "$HOME/worklist.md"` it is a file with a table for each batch. To see only which
 number is which site: `fleetrune fleet brief INVENTORY-DIR --names-for=brief.json`. The names come
 from the inventories, and nothing else saves them: keep those until the work is done.
+
+The list ends with what was not checked: which check failed as a whole and on which sites, and how many sites
+the list knows. Compare that number with your own list, as in step 2.
+
+## A report for one client
+
+This makes a draft in plain words from a brief of one site. Give it a folder of its own: the brief and the answer
+of your weekly plan stay as they are. Do not name the folder after the client, because the assistant sees it.
+
+<!-- docs-check: skip (continues the demo in step 2) -->
+```sh
+cd "$HOME/fleetrune-ai"
+mkdir -p -m 700 report-1
+fleetrune fleet brief "$HOME/fleetrune-ai-demo/inventories/harbour-bakery.json" > report-1/brief.json
+```
+
+Ask the assistant:
+
+```text
+Draft the report for this client from report-1/brief.json.
+```
+
+It writes `report-1/answer.json`. In a terminal of your own, this makes the draft, with the name of the site in the title:
+
+<!-- docs-check: skip (needs a terminal and the answer of an assistant) -->
+```sh
+fleetrune fleet check-answer report-1/brief.json report-1/answer.json --for-client \
+  --names-from="$HOME/fleetrune-ai-demo/inventories/harbour-bakery.json" > report-1/draft.md
+```
+
+```text
+# Security report for harbour-bakery
+
+Date of the check: 2026-12-17
+
+The software versions on your website match three known vulnerabilities. We recommend updating WordPress first ...
+
+## 1. Update WordPress
+
+One update addresses both WordPress vulnerabilities. Afterwards, we'll check that visitors can open the main pages ...
+...
+## What was not checked
+
+- The plugins of the website could not be read, so none of them was checked.
+...
+```
+
+The draft has no number of the brief, and nothing about findings that you accepted: those are named on the screen, so
+that you can decide what the client should know. Read it, correct it and add the greeting before you send it: the
+sentences are the assistant's. The attribution at the end has to stay. The text is shortened here, and is from a site
+whose plugin folder could not be read.
+
+## Remove or update it
 
 To remove the demo and the skill:
 

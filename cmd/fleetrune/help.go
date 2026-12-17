@@ -24,8 +24,8 @@ Most used:
   fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
   fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
 
-Quick start:
-  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+Quick start: the first line waits for the key. Paste it and press Enter.
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
   mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
   fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
   fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
@@ -195,7 +195,7 @@ written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
 
 Examples:
-  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"   # once
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"
   out="$HOME/fleetrune/inventories/$(date +%F)"
   fleetrune scan-all --out="$out" \
     --advisories="$HOME/fleetrune/data/wordfence.json" \
@@ -379,6 +379,10 @@ standard input.
                            inventories the brief was made from. May be repeated.
                            Keep this output to yourself
   --format=text|markdown   for the work list
+  --for-client             prints the answer as the draft of a report for a client,
+                           in Markdown, without numbers of the brief and without
+                           anything about accepted findings. The brief has to be
+                           about one site. With --names-from its name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
 unless you ask with --names-for or --names-from. These two work only in a
@@ -387,7 +391,7 @@ accident and is no lock. Other commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json
-  # give brief.json to the assistant, which writes answer.json
+Then the assistant reads brief.json and writes answer.json, and you check it:
   fleetrune fleet check-answer brief.json answer.json
   fleetrune fleet check-answer brief.json answer.json \
     --names-from="$HOME/fleetrune/inventories/2026-12-15"
@@ -486,8 +490,9 @@ offline.
    email, must keep the attribution stored in the dataset, which FleetRune
    prints with the findings. Summary: docs/guides/vulnerability-data.md.
 
-2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
-     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+2. Fetch the dataset (once a day is plenty; the feed is rate-limited). The first
+   line waits for the key: paste it and press Enter.
+     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
      mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
      fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
      unset WORDFENCE_API_KEY

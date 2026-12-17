@@ -113,9 +113,9 @@ Getting a Wordfence API key (free):
   feed is subject to the Wordfence Intelligence Terms and Conditions; reports
   must carry the attribution stored in the dataset.
 
-Examples:
-  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter:
-                          # not shown, not in the shell history
+Examples: the first line waits for the key. Paste it and press Enter. It is not
+shown and not in the shell history.
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
   mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
   fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
   unset WORDFENCE_API_KEY
@@ -123,15 +123,15 @@ Examples:
   fleetrune-advisories inspect data/wordfence.json
   fleetrune scan /path/to/site --advisories=data/wordfence.json
 
-  # A site managed with Composer, such as Bedrock: both datasets
+A site managed with Composer, such as Bedrock, with both datasets:
   fleetrune scan /path/to/bedrock --include-composer \
     --advisories=data/wordfence.json --advisories=data/osv-packagist.json \
     --exploited=data/cisa-kev.json
 
-  # One source, in a file of your choice
+One source, in a file of your choice:
   fleetrune-advisories fetch --source=wordfence --out=advisories.json
 
-  # Air-gapped: download the feed on another machine, then
+Air-gapped: download the feed on another machine, then:
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
 
 Exit codes:
