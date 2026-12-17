@@ -105,6 +105,8 @@ possible known vulnerabilities, with the version that fixes each one.
 The scripts copy `version.php`, the PHP files directly in each plugin's folder
 and the `style.css` of each theme. They do not copy `wp-config.php`, the database,
 uploads or backups. When something they need cannot be read, they fail instead of leaving it out.
+When they leave out a file because of capital letters in its name, such as `Style.css`, they
+[say so](scan-a-snapshot.md#what-is-copied).
 
 A hosting account often has more sites in folders of the first one, such as
 `public_html/blog`. They are separate WordPress sites with their own plugins,
@@ -295,6 +297,8 @@ day. It does not prove that a site is secure.
 | `no wp-includes/version.php in` | The path is wrong, as above |
 | `sending to read-only server is not allowed`, or a path that `rrsync` does not find | The key is [restricted](scan-a-snapshot.md#a-key-that-can-only-read): the path starts at the allowed directory |
 | `cannot list` with the name of another folder, or `not everything could be copied` | Your login cannot read a file or folder there, or the connection broke. The lines above it say which. The site is not scanned until this is solved |
+| `because their names have other capital letters` | Look whether the site uses that theme or plugin. If it does, rename the file or folder on the server to the name in brackets: [why](scan-a-snapshot.md#what-is-copied) |
+| `characters long` | A name on the server is too long for the disk of your computer. No plugin or theme needs such a name: look at what it is, and rename or delete it |
 | A plugin is missing, and the scan says `partial` | It is a symbolic link, or its name has characters that FleetRune does not accept: [troubleshooting](../troubleshooting.md) |
 
 `snapshot-sftp.sh` supports the standard WordPress layout only. For Bedrock use

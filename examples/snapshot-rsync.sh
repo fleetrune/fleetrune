@@ -24,6 +24,8 @@
 # (., wp-content) and the Bedrock (web/wp, web/app) layout. Everything else is
 # excluded: never uploads or backups. Files named wp-config.php in those folders are not copied either,
 # but named on stderr.
+# So is a file or folder whose name has other capitals than these, such as
+# Style.css or MU-Plugins: WordPress uses it on some servers and not on others.
 #
 # The first connection only lists those folders. After the copy, everything on
 # that list must be in the snapshot. If it is not, or if anything that the scan
@@ -93,6 +95,20 @@ rules=()    # what is copied; rsync uses the first rule that matches
 listed=()   # the same, and every link and special file that the scan reports
 contents=() # the content directories
 tops=()     # the folders that the scan opens by name, and their parents
+named=()    # what the scan opens by name, see capitals()
+
+# anycase PATH: a pattern for this path with its last name in any capitals.
+anycase() {
+  case "$1" in */*) printf '%s/' "${1%/*}" ;; esac
+  printf '%s\n' "${1##*/}" | LC_ALL=C awk '{
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      printf "%s", (c ~ /[A-Za-z]/ ? "[" toupper(c) tolower(c) "]" : c)
+    }
+  }'
+}
+css="$(anycase style.css)"
+config="$(anycase wp-config).php"
 
 both() {
   rules+=("$@")
@@ -119,21 +135,27 @@ add_parents() {
 add_core() {
   local c="${1%/}"
   if [ -z "$c" ] || [ "$c" = "." ]; then
-    both --include=/wp-includes/ --include=/wp-includes/version.php
+    c=""
   else
     add_parents "$c"
-    both "--include=/$c/wp-includes/" "--include=/$c/wp-includes/version.php"
+    c="$c/"
   fi
+  both "--include=/${c}wp-includes/" "--include=/${c}wp-includes/version.php"
+  listed+=("--include=/$(anycase "${c}wp-includes")" "--include=/$(anycase "${c}wp-includes/version.php")")
+  named+=("D ${c}wp-includes" "F ${c}wp-includes/version.php")
 }
 
 add_content() {
   local c="${1%/}" d
   contents+=("$c")
   add_parents "$c"
+  listed+=("--include=/$(anycase "$c")")
+  named+=("D $c" "T $c/themes/")
   for d in plugins mu-plugins themes; do
     # The scan ignores names with a dot first.
     both "--include=/$c/$d/" "--exclude=/$c/$d/.*" "--exclude=/$c/$d/*/.*"
-    listed+=("--include=/$c/$d")
+    listed+=("--include=/$(anycase "$c/$d")")
+    named+=("D $c/$d")
     tops+=("$c/$d")
     # Every folder, whatever its name: one called uploads or old.zip counts too.
     both "--include=/$c/$d/*/"
@@ -142,8 +164,8 @@ add_content() {
   for d in plugins mu-plugins; do
     listed+=("--include=/$c/$d/*/*.php")
     rules+=(
-      "--exclude=/$c/$d/wp-config.php"
-      "--exclude=/$c/$d/*/wp-config.php"
+      "--exclude=/$c/$d/$config"
+      "--exclude=/$c/$d/*/$config"
       "--include=/$c/$d/*.php"   # single-file plugins
       "--include=/$c/$d/*/*.php" # entry candidates inside each folder
     )
@@ -152,6 +174,7 @@ add_content() {
   both "--include=/$c/themes/*/style.css"
   both "--include=/$c/themes/*/*/" # folders one level down, for grouped themes
   both "--include=/$c/themes/*/*/style.css"
+  listed+=("--include=/$c/themes/*/*/$css")
 }
 
 if [ -n "$core_dir" ]; then
@@ -174,7 +197,8 @@ else
   fi
 fi
 if [ "$composer" -eq 1 ]; then rules+=(--include=/composer.lock); fi
-listed+=(--include=/composer.lock)
+listed+=("--include=/$(anycase composer.lock)")
+named+=("F composer.lock")
 both --exclude='*'
 
 top() { # PATH: whether it is one of those folders
@@ -204,6 +228,7 @@ work="$(mktemp -d "$dest.XXXXXX")"
 trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
 new="$work/new"
 mkdir "$new" "$work/names"
+printf '%s\n' "${named[@]}" > "$work/named"
 
 # entries FILE: turn the list that rsync prints into lines "TYPE PATH", where
 # TYPE is the first letter of the mode. A name with a line end in it becomes one
@@ -235,8 +260,71 @@ list() {
   if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
   entries "$work/listing" > "$work/entries"
 }
+
+# capitals: name what is there under a name with other capitals than the one that
+# WordPress and the scan open, such as Style.css. It depends on the disk of the
+# server whether they find it, and nobody can see that from here. A plugin file
+# that ends in .PHP is none of these: no WordPress takes it for a plugin.
+# "named" has the names: D for a folder, F for a file, T for a folder of themes.
+capitals() {
+  local found
+  found="$(LC_ALL=C awk '
+    FILENAME == ARGV[1] {
+      p = substr($0, 3)
+      if ($1 == "T") themes[++t] = p
+      else { name[tolower(p)] = p; kind[tolower(p)] = $1 }
+      next
+    }
+    /^[=>!] / { next } # no entry
+    {
+      p = substr($0, 3)
+      if (p in type) next
+      path[++n] = p
+      type[p] = substr($0, 1, 1)
+      base = p
+      sub(/.*\//, "", base)
+      if (tolower(base) == "style.css" && (type[p] != "d" || base == "style.css")) own[substr(p, 1, length(p) - 9)] = 1
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        p = path[i]
+        base = p
+        sub(/.*\//, "", base)
+        dir = substr(p, 1, length(p) - length(base))
+        right = ""
+        wrong = "d" # a folder cannot be meant
+        if (tolower(p) in name) {
+          right = name[tolower(p)]
+          if (index(right, dir) != 1) right = ""
+          if (kind[tolower(p)] == "D") wrong = "-"
+        } else if (tolower(base) == "style.css") {
+          for (j = 1; j <= t; j++) {
+            if (index(dir, themes[j]) != 1) continue
+            inside = substr(dir, length(themes[j]) + 1)
+            # THEME/ or GROUP/THEME/. The scan skips other names, and does not
+            # look further into a folder that is a theme.
+            if (inside !~ /^[A-Za-z0-9._-]+\/([A-Za-z0-9._-]+\/)?$/ || ("/" inside) ~ /\/CVS\//) continue
+            group = themes[j] substr(inside, 1, index(inside, "/"))
+            if (group == dir || !(group in own)) right = dir "style.css"
+          }
+        }
+        if (right == "" || p == right || (right in type) || type[p] == wrong) continue
+        sub(/.*\//, "", right)
+        printf "    %s (not %s)\n", p, right
+      }
+    }' "$work/named" "$work/entries")"
+  if [ -n "$found" ]; then
+    {
+      echo "snapshot-rsync.sh: note: these are not in this copy, because their names have other capital letters than the ones that WordPress looks for:"
+      printf '%s\n' "$found"
+      echo "  On most servers (Linux) WordPress does not find them either. On a server that takes capital and small letters for the same (Windows, macOS) it uses them, and a scan of this copy misses them. If the site uses them, rename them on the server to the name in brackets, and copy again."
+    } >&2
+  fi
+}
+
 list
 if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
+  capitals
   case "$src" in */) ;; *) die "no WordPress in $src: SOURCE needs a slash at the end" ;; esac
   die "no wp-includes/version.php in $src; give the directory of the WordPress site, or --core-dir"
 fi
@@ -284,14 +372,19 @@ secrets=""
 compare() {
   local LC_ALL=C type="$1" p="$2" rest="$3" parent
   case "$type $rest" in
+    ?" themes/"*/*/style.css) ;;
+    ?" themes/"*/*/*) return 0 ;; # Style.css, see capitals()
     "- themes/"*/style.css | "- plugins/"*.php | "- mu-plugins/"*.php) ;;
     "- "*) return 0 ;;                            # not a file the scan reads
     "d plugins/"*/* | "d mu-plugins/"*/*) return 0 ;; # a folder inside a plugin
   esac
-  if [ "$type" = - ] && [ "${p##*/}" = wp-config.php ]; then
-    secrets="$secrets    $p"$'\n'
-    return 0
-  fi
+  # shellcheck disable=SC2254 # a pattern
+  case "$type ${p##*/}" in
+    "- "$config)
+      secrets="$secrets    $p"$'\n'
+      return 0
+      ;;
+  esac
   if [ "$type" = l ] && [ "$drop" -eq 1 ]; then return 0; fi
   parent="${p%/*}"
   case "${parent#"${p%"$rest"}"}" in
@@ -342,6 +435,7 @@ if [ -d "$dest" ]; then chmod -R u+rwX "$dest"; fi
 rm -rf "$dest"
 mv "$new" "$dest"
 echo "snapshot-rsync.sh: snapshot in $dest" >&2
+capitals
 if [ -n "$secrets" ]; then
   echo "snapshot-rsync.sh: note: not copied, because such files hold passwords; a plugin with this file name would be missing here:" >&2
   printf '%s' "$secrets" >&2

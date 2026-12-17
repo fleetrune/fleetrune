@@ -29,6 +29,8 @@ import (
 //	sizeless the server does not say how long this file is
 //	dotless  no listing has "." and ".."; the path does not matter
 //	upward   no listing has "."
+//	extra    the listing of its folder also has this path, which is not on the
+//	         disk: a folder, or a file if it ends in .php
 //
 // Like the server of OpenSSH, it leaves out of a listing what it may not look at,
 // without a word. In a folder that can be read and not entered that is everything.
@@ -267,6 +269,9 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 			return goOn
 		}
 		names := h.names
+		if s.kind == "extra" && path.Dir(s.at) == h.path && !h.read {
+			names = append(names, path.Base(s.at))
+		}
 		if s.at == h.path && (s.kind == "halfway" || s.kind == "dropped") {
 			if names = names[:len(names)/2]; len(names) == 0 { // an empty answer would be the end
 				h.read = true
@@ -281,6 +286,13 @@ func (s *sftpServer) answer(typ byte, p sftpPacket) bool {
 		count := uint32(0)
 		for _, n := range names {
 			info, err := os.Lstat(h.file.Name() + "/" + n)
+			if s.kind == "extra" && path.Join(h.path, n) == s.at {
+				like := s.root // any folder
+				if strings.HasSuffix(n, ".php") {
+					like, _ = os.Executable() // any file
+				}
+				info, err = os.Stat(like)
+			}
 			if err != nil || s.kind == "hidden" && n != "." && n != ".." && path.Join(h.path, n) == s.at {
 				continue
 			}
