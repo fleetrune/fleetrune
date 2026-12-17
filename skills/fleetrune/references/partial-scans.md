@@ -30,6 +30,9 @@ Other gaps are in `coverage.warnings`, and each has a text. The usual remedies:
 - `sites_not_scanned_again`: the last scan of these sites failed. The output of that
   run says why. They are missing in the brief, so every number is too low.
 - `composer_listed_not_checked`: scan again with the Composer data as well.
+- `core_findings_missing`: the program that scanned was too old, and no check says so. It
+  misses most vulnerabilities of WordPress itself on these sites, so never write that
+  WordPress has none there. Install the current FleetRune and scan again.
 - `old_scan`, `old_data`: scan again with new data.
 - `scan_in_future`: the clock was wrong on the computer that scanned, or on this one. Correct it,
   and scan again.

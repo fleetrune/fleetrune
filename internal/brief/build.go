@@ -43,6 +43,7 @@ const (
 	WarnOnlyComposer    = "only_composer_checked"
 	WarnComposerListed  = "composer_listed_not_checked"
 	WarnPartly          = "partial_scan"
+	WarnCoreMissing     = "core_findings_missing"
 	WarnNotCompared     = "versions_not_compared"
 	WarnNotFound        = "software_not_found"
 	WarnStale           = "old_data"
@@ -64,6 +65,8 @@ var warnings = []struct{ id, text string }{
 	{WarnOnlyComposer, "Only Composer packages were checked, not WordPress core, plugins and themes."},
 	{WarnComposerListed, "Composer packages are installed but were not checked for vulnerabilities."},
 	{WarnPartly, "The scan could not finish a check, so components or findings may be missing there."},
+	// Without a version in the text: an answer may not repeat one that is not in the brief.
+	{WarnCoreMissing, "Scanned with an old FleetRune, or one that does not say its version, which can miss vulnerabilities of WordPress itself on these sites. Scan them again with the current one."},
 	{WarnNotCompared, "Components with known vulnerabilities have a version that could not be compared, so they may be affected."},
 	{WarnNotFound, "composer.lock names plugins or themes that the scan did not find, so they were not checked."},
 	{WarnStale, "The vulnerability data was old when the site was scanned, so newer vulnerabilities are missing."},
@@ -244,7 +247,8 @@ func siteRow(id string, inv *model.Inventory) Site {
 	switch {
 	case !fleet.Checked(inv):
 		s.Checked = CheckedNo
-	case inv.Status != model.StatusComplete || report.IsStale(inv) || inv.Advisories == nil || fleet.ComposerUnchecked(inv) || s.NotCompared > 0 || s.MissingSoftware > 0:
+	case inv.Status != model.StatusComplete || report.IsStale(inv) || inv.Advisories == nil || fleet.ComposerUnchecked(inv) || s.NotCompared > 0 || s.MissingSoftware > 0 ||
+		report.MissedCore(inv) != "":
 		s.Checked = CheckedPartly
 	}
 	return s
@@ -269,6 +273,7 @@ func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string
 		add(WarnOnlyComposer, checked && inv.Advisories == nil)
 		add(WarnComposerListed, fleet.ComposerUnchecked(inv))
 		add(WarnPartly, inv.Status != model.StatusComplete)
+		add(WarnCoreMissing, report.MissedCore(inv) != "")
 		add(WarnNotCompared, row.NotCompared > 0)
 		add(WarnNotFound, row.MissingSoftware > 0)
 		add(WarnStale, report.IsStale(inv))

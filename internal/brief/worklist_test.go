@@ -442,3 +442,26 @@ func TestOverview(t *testing.T) {
 		}
 	}
 }
+
+// TestTargetInTwoSpellings: the fix of a notice, for which update_to does not
+// speak, can be the same version in another spelling.
+func TestTargetInTwoSpellings(t *testing.T) {
+	for _, c := range []struct{ typ, to, notice, want string }{
+		{model.ComponentCore, "6.9.1", "6.9.1", "6.9.1"},
+		{model.ComponentCore, "6.9", "6.9.0", "6.9"},
+		{model.ComponentCore, "6.9.0", "6.9", "6.9.0"},
+		{model.ComponentCore, "6.9", "6.9.1", "at least 6.9.1"},
+		{model.ComponentPlugin, "3.4.1", "v3.4.1", "3.4.1"},
+		{model.ComponentPlugin, "v3.4.1", "3.4.1", "v3.4.1"},
+		{model.ComponentPlugin, "3.4-beta1", "3.4-Beta1", "3.4-beta1"},
+		{model.ComponentPlugin, "3.4.1", "v3.4.2", "at least v3.4.2"},
+	} {
+		typ := func(f *model.Finding) { f.ComponentType = c.typ }
+		b := build(site("one", finding("x", "1.0", "a-1", "high", "", typ, fixedIn(c.to, c.to)), finding("x", "1.0", "a-2", "unknown", "", typ, fixedIn(c.notice, ""))))
+		for _, r := range listOf(t, b, nil, Batch{Title: "x", Action: ActionUpdate, Findings: []string{b.Findings[0].ID, b.Findings[1].ID}, SiteCount: 1, Text: "x"}) {
+			if r.update != c.want {
+				t.Errorf("%+v: %q", c, r.update)
+			}
+		}
+	}
+}

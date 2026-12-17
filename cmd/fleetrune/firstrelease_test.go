@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/fleetrune/fleetrune/internal/brief"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 )
 
@@ -146,5 +148,40 @@ func TestWrongFindingIsGone(t *testing.T) {
 		if r.code != exitOK || !strings.Contains(out, "findings shown as resolved may have been wrong") || strings.Contains(out, "shown as new") {
 			t.Errorf("%v: exit code %d:\n%s", args, r.code, out)
 		}
+	}
+}
+
+// TestBriefOfAnOldResult: a brief of such a file says that findings are missing, an
+// answer has to say it too, and update_to of 0.2.0 does not become advice.
+func TestBriefOfAnOldResult(t *testing.T) {
+	fresh := runCmd("scan", siteOf(t, "6.9"), "--label=shop", "--advisories="+seriesData(t), "--exploited="+exploitedData, "--format=json").stdout
+	if strings.Count(fresh, `"update_to": "6.9.11"`) != 1 {
+		t.Fatalf("no update_to:\n%s", fresh)
+	}
+	new := tempFile(t, "shop.json", fresh)
+	old := tempFile(t, "shop.json", strings.Replace(fresh, `"scanner_version": "`+buildinfo.Version+`"`, `"scanner_version": "0.2.0"`, 1))
+
+	now, was := runCmd("fleet", "brief", new), runCmd("fleet", "brief", old)
+	if now.code != exitOK || strings.Contains(now.stdout+now.stderr, "core_findings_missing") || !strings.Contains(now.stdout, `"sites_checked":1,"sites_partly_checked":0`) || !strings.Contains(now.stdout, `"update_to":"6.9.11"`) {
+		t.Errorf("new result: exit code %d\n%s%s", now.code, now.stdout, now.stderr)
+	}
+	if was.code != exitOK || !strings.Contains(was.stderr, "core_findings_missing (1)") || !strings.Contains(was.stdout, `{"id":"core_findings_missing","count":1,`) ||
+		!strings.Contains(was.stdout, `"sites_checked":0,"sites_partly_checked":1`) || !strings.Contains(was.stdout, `"checked":"partly"`) || strings.Contains(was.stdout, `"update_to"`) {
+		t.Errorf("old result: exit code %d\n%s%s", was.code, was.stdout, was.stderr)
+	}
+	if md := runCmd("fleet", "brief", old, "--format=markdown").stdout; !strings.Contains(md, "- 1 site: 0 checked, 1 partly checked, 0 not checked") || !strings.Contains(strings.ReplaceAll(md, `\`, ""), "| core_findings_missing | 1 |") {
+		t.Errorf("markdown:\n%s", md)
+	}
+
+	file := tempFile(t, "brief.json", was.stdout)
+	list := runCmd("fleet", "check-answer", file, answerFile(t, file, nil), "--work-list")
+	if out := flatten(list.stdout); list.code != exitOK || !strings.Contains(out, "WordPress core 6.9 -> at least 6.9.11") || !strings.Contains(out, "can miss vulnerabilities of WordPress itself") {
+		t.Errorf("work list: exit code %d\n%s%s", list.code, list.stdout, list.stderr)
+	}
+	silent := answerFile(t, file, func(a *brief.Answer) {
+		a.Coverage = slices.DeleteFunc(a.Coverage, func(c brief.Covered) bool { return c.ID == brief.WarnCoreMissing })
+	})
+	if r := runCmd("fleet", "check-answer", file, silent); r.code != 4 || !strings.Contains(r.stderr, "the warning core_findings_missing (1) is left out") {
+		t.Errorf("an answer without it: exit code %d\n%s", r.code, r.stderr)
 	}
 }

@@ -89,6 +89,19 @@ func TestCoreReleases(t *testing.T) {
 	}
 }
 
+// TestSpellingsOfAVersion: a "v" in front and capitals do not make another version.
+func TestSpellingsOfAVersion(t *testing.T) {
+	b := build(site("one", finding("v-one", "v3.4.1", "a-1", "high", "3.4.2"), finding("caps", "3.4-Beta1", "a-2", "high", "V3.5-RC2"), finding("plain", "1.4.1", "a-3", "high", "1.4.2")))
+	for text, ok := range map[string]bool{
+		"From 3.4.1 to 3.4.2.": true, "From v3.4.1 to v3.4.2.": true, "V3.4.1": true, "From v1.4.1": true, "version 3.4-beta1": true, "3.4-BETA1": true, "3.4-Beta1": true, "v3.5-rc2": true, "3.5-RC2": true,
+		"v3.4.3": false, "3.4-beta2": false, "3.4": false, "3.5": false, "v3.5-rc1": false,
+	} {
+		if got := said(b, text); (got == "") != ok {
+			t.Errorf("%q: %q", text, got)
+		}
+	}
+}
+
 // TestTextProperty writes every form of a version and an ID into sentences with
 // all kinds of dashes and punctuation around it. Right, it passes; with one
 // character changed or one more suffix it is refused.

@@ -11,8 +11,9 @@ work, and at explaining them. It also leaves things out and makes things up, and
 goes to another company. So FleetRune makes a **brief** without the names of your sites, **checks**
 the answer, and puts the names back on your own computer.
 
-You need a FleetRune newer than 0.2.0: `fleetrune help brief` has to print a help text. All of this is
-optional. There is no AI in FleetRune. It logs in to no AI service and sends nothing.
+You need a FleetRune newer than 0.2.1: `fleetrune help brief` has to print a help text. Scan the sites again
+with it: results of 0.2.0 and earlier can miss vulnerabilities of WordPress itself, and the brief cannot say
+from them exactly which version to update to. All of this is optional. There is no AI in FleetRune. It logs in to no AI service and sends nothing.
 
 ## What you get
 
@@ -68,11 +69,11 @@ with all instructions that you give an assistant, and check that the files are t
 
 ```console
 $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
-f2afe8622517432959f8b977fe9ff2932bf94089a332c672e135b8834a5962ec  SKILL.md
+1d564f2f52594cc43e82855fc5dbd5b9de3bfc2e32ef8ddce33f496e4539a38a  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
 83af7b8734726f154e6abd801d76bd2f1bbe14b456addca026a8978f87bf6ca5  references/client-report.md
-2a872e7e0d9ab8fec628d9eaae403a7345d8ec7a2b2fc0a44325174d29f54c86  references/partial-scans.md
+021b5b4c47a42c4a13bd1a4165f66a111b3e1fc42560af3df5818fac610ade25  references/partial-scans.md
 ```
 
 Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own place:

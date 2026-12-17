@@ -24,7 +24,7 @@ var (
 	// A version of numbers, with the words that releases commonly use. Anything
 	// else could be the name of a client or a message: both are possible in the
 	// header of a plugin.
-	reVersion = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}([-+._~]?(` + versionWords + `)[-._]?[0-9]{0,8}|[-+_~][0-9]{1,8}){0,2}$`)
+	reVersion = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}([-+._~]?((?i)` + versionWords + `)[-._]?[0-9]{0,8}|[-+_~][0-9]{1,8}){0,2}$`)
 	reNumbers = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}`)
 
 	reSlug    = regexp.MustCompile(`^[a-z0-9_][a-z0-9._-]{0,99}$`)

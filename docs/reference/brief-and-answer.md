@@ -64,6 +64,7 @@ Compare `totals.sites` with the number of sites on your list; `fleet brief` prin
 | `only_composer_checked` | Only the Composer packages were compared |
 | `composer_listed_not_checked` | Composer packages are installed, and there was no data for them |
 | `partial_scan` | Some check could not finish; `incomplete_checks` says which and why ([reason codes](output.md#partial-results-and-reason-codes)) |
+| `core_findings_missing` | Scanned with FleetRune 0.2.0 or earlier, or a build that does not say its version, on the first WordPress release of a series, such as 6.9. Most vulnerabilities of WordPress itself are then missing ([why](matching.md#two-spellings-of-one-release)). `checked` is `partly`. Scan again |
 | `versions_not_compared` | A component with known vulnerabilities has no usable version |
 | `software_not_found` | `composer.lock` names plugins or themes that the scan did not find |
 | `old_data` | The vulnerability data was older than 7 days, or than `--max-advisory-age`, on the day of the scan |
@@ -135,7 +136,7 @@ Fields of `coverage.warnings[]`. One kind of gap. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `coverage.warnings[].id` | string | yes | one of `inventories_not_read`, `sites_not_scanned_again`, `not_checked`, `only_composer_checked`, `composer_listed_not_checked`, `partial_scan`, `versions_not_compared`, `software_not_found`, `old_data`, `old_scan`, `scan_in_future`, `composer_not_looked_at`, `exploited_not_checked`, `old_exploited_list`, `same_name_twice`, `acceptance_ends_soon`, `findings_left_out` | Which kind. |
+| `coverage.warnings[].id` | string | yes | one of `inventories_not_read`, `sites_not_scanned_again`, `not_checked`, `only_composer_checked`, `composer_listed_not_checked`, `partial_scan`, `core_findings_missing`, `versions_not_compared`, `software_not_found`, `old_data`, `old_scan`, `scan_in_future`, `composer_not_looked_at`, `exploited_not_checked`, `old_exploited_list`, `same_name_twice`, `acceptance_ends_soon`, `findings_left_out` | Which kind. |
 | `coverage.warnings[].count` | integer | yes | at least 1 | Number of sites. For inventories\_not\_read it is files and folders. |
 | `coverage.warnings[].text` | string | yes |  | What it means. The same text in every brief. |
 | `coverage.warnings[].sites` | array of string | yes | each item: pattern `^site-[0-9]{2,5}$` | The sites. Empty when they are not in the brief. |
@@ -279,7 +280,8 @@ fields and fields given twice are refused. Then:
     word such as `rc2`. A range such as `site-01–04` is refused: every site has to be named
   - numbers with a point in them, with everything that is joined to them, such as `6.5-beta1-57700` or `1.4-pl3`. They have
     to be a version or a score from there, with the suffix. So a date has to be written as 2026-12-31: `5.10.2026` could be
-    a version. WordPress 6.9 and 6.9.0 are the same, and of a plugin they are not
+    a version. WordPress 6.9 and 6.9.0 are the same; 2.0 and 2.0.0 of a plugin are not. A `v` in front and capital letters do
+    not matter: `v3.4.1` is 3.4.1, and `3.4-Beta1` is `3.4-beta1`
 
   Let through, because they cannot be mistaken for a component's version: sizes and shares (`3.5 GB`, `99.9%`), times such
   as "takes 1.5 hours", and `PHP 8.2`, `MySQL 8.0` or `MariaDB 10.11` in exactly that form, unless the brief has a component
@@ -316,7 +318,7 @@ finding is open, or another version is needed, stand apart, also within a batch.
 | Behind the arrow | Meaning |
 | --- | --- |
 | `2.0.1` | The inventories confirm (`update_to`) that this version clears all these findings |
-| `at least 2.0.1` | No version is confirmed. Less is not enough, and this version can be vulnerable itself: look at the advisory, and take the newest version that has no known vulnerability |
+| `at least 2.0.1` | No version is confirmed. Less is not enough, and this version can be vulnerable itself: look at the advisory, and take the newest version that has no known vulnerability. Always so for scans by FleetRune 0.2.0 and earlier, whose `update_to` can be wrong and is ignored: a new scan can name the version |
 | `(some findings have no fix)` | The update does not clear everything that is listed there |
 | `no fix listed` | The data names no version with a fix |
 
@@ -416,9 +418,10 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
-  - The part coverage says what was not checked, and on which sites. It cannot
-    know about a site without an inventory, such as one whose scan failed:
-    compare the number of sites with your own list.
+  - The part coverage says what was not checked, and on which sites. That
+    includes results of FleetRune 0.2.0 and earlier that can miss findings of
+    WordPress itself. It cannot know about a site without an inventory, such as
+    one whose scan failed: compare the number of sites with your own list.
   --format=json|markdown   json (default) is what check-answer reads
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief

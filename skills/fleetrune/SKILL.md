@@ -95,7 +95,7 @@ What the fields mean:
 | `findings[].installed[]` | one installed version, with the `sites` that have it |
 | `fixed_version` | the lowest version that fixes this one finding; `null`: no fix is listed. Never call it enough for the component |
 | `update_to` | the version that fixes all findings of the component on these sites, notices not counted; name this one. It can differ from row to row |
-| no `update_to` | no version is confirmed. Write "at least" and the highest `fixed_version` of the component on that site, and that the developer has to check whether that version, or a newer one, is clean |
+| no `update_to` | no version is confirmed. Write "at least" and the highest `fixed_version` of the component on that site, and that the developer has to check whether that version, or a newer one, is clean. Results of FleetRune 0.2.0 and earlier never have it: say that a new scan with the current version can give the exact one |
 | `accepted_until` | the developer decided to accept it: not open, no work |
 | `acceptance_expired`, `acceptance_suspended` | was accepted, counts again: the developer has to look at it again |
 | `exploited: "yes"` | on a public list of vulnerabilities that attackers are known to use, somewhere. `"unknown"` is not "no" |

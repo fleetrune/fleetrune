@@ -256,6 +256,7 @@
             "only_composer_checked",
             "composer_listed_not_checked",
             "partial_scan",
+            "core_findings_missing",
             "versions_not_compared",
             "software_not_found",
             "old_data",

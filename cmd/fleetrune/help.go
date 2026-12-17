@@ -355,9 +355,10 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
-  - The part coverage says what was not checked, and on which sites. It cannot
-    know about a site without an inventory, such as one whose scan failed:
-    compare the number of sites with your own list.
+  - The part coverage says what was not checked, and on which sites. That
+    includes results of FleetRune 0.2.0 and earlier that can miss findings of
+    WordPress itself. It cannot know about a site without an inventory, such as
+    one whose scan failed: compare the number of sites with your own list.
   --format=json|markdown   json (default) is what check-answer reads
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief

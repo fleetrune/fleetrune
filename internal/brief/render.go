@@ -409,7 +409,7 @@ func (w *work) target(also []string) string {
 	}
 	each(func(in *Installed) {
 		if in.UpdateTo != "" {
-			sure = sure && (to == "" || to == in.UpdateTo)
+			sure = sure && (to == "" || advisory.SameVersion(typ, to, in.UpdateTo))
 			to = in.UpdateTo
 			higher(to)
 		}
@@ -421,7 +421,8 @@ func (w *work) target(also []string) string {
 			return
 		case in.UpdateTo == "":
 			// A notice, which update_to does not speak for.
-			sure = sure && !in.BranchFix && to != "" && advisory.HigherVersion(typ, *in.FixedVersion, to) == to
+			fixed := *in.FixedVersion
+			sure = sure && !in.BranchFix && to != "" && (advisory.SameVersion(typ, fixed, to) || advisory.HigherVersion(typ, fixed, to) == to)
 		}
 		higher(*in.FixedVersion)
 	})
