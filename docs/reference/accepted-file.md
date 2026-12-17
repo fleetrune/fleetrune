@@ -68,9 +68,10 @@ An entry covers a finding when all of these are true:
 
 The installed version, the severity and the plugin's entry file play no part, so
 one entry can cover more than one installed component: a plugin folder with two
-plugin files, or a plugin folder `dup` and a must-use plugin `dup.php`, which have
-the same type and slug. They cannot be accepted separately. A warning lists them, so
-that you can check that the reason is true for each:
+plugin files, a plugin folder `dup` and a must-use plugin `dup.php`, which have
+the same type and slug, a Composer package in two versions, or a plugin and a theme that the
+Composer package in the entry provides. They cannot be accepted separately. A warning lists
+them, so that you can check that the reason is true for each:
 
 ```text
 fleetrune: warning: acme: accepted file: entry 1 (plugin dup, 1234) covers 2 installed components: dup/dup.php 1.0, dup.php 2.0 (must-use)

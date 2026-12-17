@@ -27,7 +27,11 @@ For each record, every installed component with the same **type** and
 | Grouped theme (`themes/group/theme/style.css`) | the theme's own folder name (`theme`), as WordPress registers it; findings keep the slug `group/theme` |
 
 A plugin folder with several entry files (several files with a
-`Plugin Name` header) is matched once per entry file.
+`Plugin Name` header) is matched once per entry file. A plugin in one file
+(`plugins/foo.php`) and a must-use plugin of the same name (`mu-plugins/foo.php`)
+have the same slug and entry ID. Each is compared with its own version, and
+`installed_version` says which of them a finding is about. When both have the
+same version, one finding stands for both.
 
 Slugs are compared without regard to ASCII letter case: a folder named
 `Akismet` matches advisories for `akismet`, and the finding keeps the
@@ -82,6 +86,19 @@ plugin is installed. Then:
 - Without a CVE number in common they stay two findings, because nothing proves that they are
   the same. The finding about the package names the plugin in `installed_as`.
 - A malicious package always has a finding of its own.
+
+**What a package contains is not looked at.** A package can say in its own `composer.json`
+that it takes the place of another one (`replace`) or offers the same as another one
+(`provide`). A fork under another name and a package that bundles several others do this.
+FleetRune compares only the names that `composer.lock` lists as installed, so an advisory for
+a replaced or provided package is not found.
+
+**A plugin that only the lock file has.** Packages called `wpackagist-plugin/NAME` and
+`wpackagist-theme/NAME` have no advisories of their own. What they install is checked by its
+folder. When no such plugin or theme was found, the text and Markdown reports name the
+package and say that it was not checked. Development packages are left out, because many
+deployments do not install them. The exit code does not change. For packages with other names,
+FleetRune cannot tell that they are a plugin.
 
 `fleet find` shows a merged finding for the plugin and for the package. `fleet diff` treats it as
 the same finding as before when only one of the datasets was used in the other scan.
@@ -207,7 +224,8 @@ False negatives (vulnerable, not reported):
   message counts them.
 - **Lying metadata.** A header that claims a fixed version.
 - **Composer packages** without [a dataset for them](../guides/check-composer-packages.md),
-  and code inside a plugin's own `vendor/` folder.
+  those that another package [replaces or provides](#composer-packages), and code inside a
+  plugin's own `vendor/` folder.
 - **No mark for exploitation** on a finding whose CVE number is missing or not in
   [the list](exploited-list.md).
 - **Informational notices** (unknown severity) do not trigger `--fail-on`.

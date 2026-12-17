@@ -36,6 +36,16 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   checked.** This concerns you if you scan with `--include-composer`: add the new
   Composer dataset, or leave the flag out. `scan --fail-on` still ends with 0 for such a
   site, and its report says that the packages were not checked.
+- **Copy `examples/snapshot-rsync.sh` again if you scan copies of sites.** Earlier versions left
+  out every folder called `uploads` or with a name that ends in `.log` or `.sql`, also directly
+  under `plugins` and `themes`. Such a plugin was missing from the copy and from the report
+  without a word. A file with the same size and time as its old copy was not copied again, and a
+  SOURCE without the slash at its end gave an empty copy. The script now compares the copy
+  with the listing of the source, and fails instead of leaving something out. It copies every
+  file in each run, and replaces DEST as a whole: DEST can hold only files that the script
+  itself puts there.
+- **An advisory dataset without records is refused** (exit code 2), by the scanner and by
+  `fleetrune-advisories`. It used to give "no known vulnerabilities matched" for every site.
 - **Default labels and file names of `scan-all`** no longer depend on the order of the
   sites. Before, two directories named `public_html` became `public_html` and
   `public_html-2`, and one site's result could be stored under the other's name when
@@ -165,6 +175,14 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   `advisories-v1.1.json` and `exploited-v1.0.json`.
 - The release archives and the Homebrew cask will hold three programs instead of
   two. `scripts/verify-release.sh` accepts the old and the new contents.
+
+### Fixed
+
+- A site with a plugin `foo.php` and a must-use plugin `foo.php` in different versions could not
+  be scanned with `--advisories`: the scan stopped with an internal error. Each is now compared
+  with its own version. All earlier versions are affected.
+- A cell of the CSV output that starts with the full-width form of `=`, `+`, `-` or `@` gets the
+  same protection against spreadsheet formulas as the plain one.
 
 ## [0.1.2] - 2026-12-16
 

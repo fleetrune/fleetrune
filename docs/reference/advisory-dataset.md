@@ -18,7 +18,8 @@ can produce it [from another source](../contributing/adding-a-source.md). To get
 Format `fleetrune-advisories`. Version `1.0` is about WordPress core, plugins and themes, and
 version `1.1` [can be about Composer packages](#datasets-about-composer-packages) instead. One JSON object; the reader
 streams it and refuses files over 256 MiB or 500,000 records. Unknown
-fields anywhere make it invalid.
+fields anywhere make it invalid. So does an empty list of records: every site would look as if
+nothing were known against it.
 
 An annotated record from `testdata/advisories/sample-advisories.json` (JSON
 has no comments; the `//` lines are explanation):
@@ -97,7 +98,7 @@ Normalized vulnerability advisories written by fleetrune-advisories and read, as
 | `feed_updated_at` | string | yes, nullable | at most 64 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Newest update time reported by the feed (RFC 3339, UTC with a literal Z); null when the feed reports none. |
 | `fetched_at` | string | yes | at most 64 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | When the feed was downloaded (RFC 3339, UTC with a literal Z). The scanner marks the dataset stale from this time. |
 | `attribution` | string | yes | 1 to 8192 characters; pattern `^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*$` | Copyright notices and licence text the source requires every copy and report to carry. |
-| `records` | array of object | yes | at most 500000 items |  |
+| `records` | array of object | yes | 1 to 500000 items |  |
 
 The fields covers, records\[\].other\_cves, records\[\].affected\_versions, records\[\].incomplete and records\[\].malicious belong to version 1.1: required there, not allowed in 1.0, where every record has at least one range.
 
