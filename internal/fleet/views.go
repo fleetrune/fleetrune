@@ -56,7 +56,13 @@ type SiteSummary struct {
 	ExploitedListFetchedAt *string `json:"exploited_list_fetched_at"`
 	ExploitedListStale     bool    `json:"exploited_list_stale"`
 
+	// MissingSoftware is how many plugins and themes composer.lock names that
+	// the scan did not find, so that they were not checked; null when a list
+	// for it is not available.
+	MissingSoftware *int `json:"missing_software"`
+
 	composerListed bool // the site has a list of Composer packages
+	notFound       bool // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -120,6 +126,13 @@ type ComponentExposure struct {
 	// KnownExploited is how many of Findings are known to be exploited, on the
 	// sites that were compared with the list.
 	KnownExploited int `json:"known_exploited"`
+	// UpdateTo is the version that clears all findings of the component that
+	// have a fix, on every one of Sites; null when an inventory does not say so
+	// (one of format 1.0 never does) or the sites need different versions.
+	UpdateTo *string `json:"update_to"`
+
+	updates []target
+	atLeast string // without UpdateTo: the highest version that a site needs
 }
 
 // VersionCount is one version and the sites that run it.
@@ -250,6 +263,8 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 
 			ComposerUnchecked: ComposerUnchecked(inv),
 			composerListed:    inv.Composer != nil,
+			MissingSoftware:   missingSoftware(inv),
+			notFound:          hasMissing(inv),
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -335,7 +350,7 @@ func exposures(sites []Site) []ComponentExposure {
 	idx := map[string]*ComponentExposure{}
 	var keys []string
 	for _, site := range sites {
-		seen := map[string]bool{}
+		seen, to := map[string]bool{}, updatesOf(site.Inv)
 		for _, f := range site.Inv.Findings {
 			if f.Severity == model.SeverityUnknown || f.Accepted != nil {
 				continue // neither an informational notice nor an accepted finding is open
@@ -359,6 +374,9 @@ func exposures(sites []Site) []ComponentExposure {
 			if f.KnownExploited != nil {
 				e.KnownExploited++
 			}
+			if u := to(f); u.version != "" {
+				e.updates = append(e.updates, u)
+			}
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
@@ -372,7 +390,13 @@ func exposures(sites []Site) []ComponentExposure {
 	}
 	out := make([]ComponentExposure, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, *idx[k])
+		e := idx[k]
+		if u := commonUpdate(e.ComponentType, e.updates); u.sure {
+			e.UpdateTo = &u.version
+		} else {
+			e.atLeast = u.version
+		}
+		out = append(out, *e)
 	}
 	sortExposures(out, strings.Compare)
 	return out
@@ -568,7 +592,7 @@ func Search(sites []Site, q Query) FindResult {
 			}
 			if meta != nil {
 				for _, u := range meta.Undetermined {
-					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
+					if u.ComponentType == typ && u.Slug == slug && (u.InstalledVersion == nil || *u.InstalledVersion == deref(version)) && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
 						h.Undetermined = true
 					}
 				}
@@ -740,6 +764,16 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 type FleetFinding struct {
 	Site string `json:"site"`
 	model.Finding
+
+	target target
+}
+
+// MissingSoftware is a site with plugins and themes that only composer.lock has.
+type MissingSoftware struct {
+	Site  string `json:"site"`
+	Count int    `json:"count"`
+
+	cause string
 }
 
 // FindingList is every finding across the fleet at or above a severity, and
@@ -770,6 +804,9 @@ type FindingList struct {
 	// PartlyChecked are the sites whose scan was partial. Those that were not
 	// checked at all are only in NotChecked.
 	PartlyChecked []PartlyChecked `json:"partly_checked"`
+	// MissingSoftware are the sites where composer.lock names plugins or themes
+	// that the scan did not find, so that they were not checked.
+	MissingSoftware []MissingSoftware `json:"missing_software"`
 
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
@@ -808,7 +845,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		minSeverity = model.SeverityUnknown
 	}
 	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
-		PartlyChecked: partlyChecked(sites), sites: map[string]*model.Inventory{}}
+		PartlyChecked: partlyChecked(sites), MissingSoftware: []MissingSoftware{}, sites: map[string]*model.Inventory{}}
 	shown := func(f model.Finding) bool { return showsSeverity(minSeverity, f) }
 	for _, s := range sites {
 		l.sites[s.Name] = s.Inv
@@ -824,13 +861,17 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		if ComposerUnchecked(s.Inv) {
 			l.ComposerUnchecked = append(l.ComposerUnchecked, s.Name)
 		}
+		if hasMissing(s.Inv) {
+			l.MissingSoftware = append(l.MissingSoftware, MissingSoftware{s.Name, *missingSoftware(s.Inv), missingCause(s.Inv, missingNames(s.Inv))})
+		}
 		var open []model.Finding
+		to := updatesOf(s.Inv)
 		for _, f := range s.Inv.Findings {
 			switch {
 			case shown(f) && f.Accepted != nil:
-				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f)})
+				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
 			case shown(f):
-				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f)})
+				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
 				open = append(open, f)
 			case f.Accepted == nil:
 				l.LeftOut++
@@ -842,6 +883,7 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	slices.Sort(l.ComposerNotChecked)
 	slices.Sort(l.ExploitedNotChecked)
 	slices.Sort(l.ComposerUnchecked)
+	slices.SortFunc(l.MissingSoftware, func(a, b MissingSoftware) int { return strings.Compare(a.Site, b.Site) })
 	sortFleetFindings(l.Findings, strings.Compare)
 	sortFleetFindings(l.Accepted, strings.Compare)
 	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })
@@ -1085,7 +1127,7 @@ func Diff(before, after Site) DiffResult {
 			for _, kind := range pair.kinds(b, f) {
 				if _, ok := af.find(keys, kind); ok {
 					there = true
-				} else if !checkedNow(a, f, kind) {
+				} else if !checkedNow(b, a, f, kind) {
 					unsure = true
 				}
 			}
@@ -1133,6 +1175,9 @@ func Diff(before, after Site) DiffResult {
 	}
 	if b.Status == model.StatusPartial || a.Status == model.StatusPartial {
 		d.Notes = append(d.Notes, "At least one scan is partial, so changes may be missing here.")
+	}
+	if hasMissing(a) {
+		d.Notes = append(d.Notes, "In the \"after\" scan, "+textMissing+" ("+missingCause(a, missingNames(a))+").")
 	}
 	if !composer {
 		d.Notes = append(d.Notes, "Composer packages were not compared: only one of the scans includes them.")

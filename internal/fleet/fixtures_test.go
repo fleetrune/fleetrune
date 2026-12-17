@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -60,6 +61,18 @@ func fd(typ, slug, installed, id, sev, fixed, cve, title string) model.Finding {
 		f.CVE = ptr(cve)
 	}
 	return f
+}
+
+// extend makes i a file of format 1.1 whose highest fixes are confirmed, as they
+// are in most scans.
+func extend(i *model.Inventory) {
+	i.Extend()
+	high := advisory.HighestFixes(i.Findings)
+	for n := range i.Findings {
+		if f := &i.Findings[n]; advisory.Updatable(f) {
+			f.UpdateTo = ptr(high(f))
+		}
+	}
 }
 
 func inv(label, collected, wp string) *model.Inventory {

@@ -11,13 +11,15 @@
 
 ### Top vulnerable components
 
-| Component | Sites | Worst | Findings | Fixed in |
+| Component | Sites | Worst | Findings | Update to |
 | --- | ---: | --- | ---: | --- |
 | composer evil/pack | 1 | Critical | 1 | remove it |
-| plugin contact-form-7 | 1 | Critical | 1 | 5.3.2 |
-| plugin woocommerce | 2 | High | 3 | 8.2.1 (some unfixed) |
+| plugin contact-form-7 | 1 | Critical | 1 | at least 5.3.2 |
+| plugin woocommerce | 2 | High | 3 | at least 8.2.1 (some unfixed) |
 | composer twig/twig | 2 | High | 2 | 3.14.1 |
 | composer woocommerce/woocommerce | 1 | High | 1 | 8.2.1 |
+
+"At least" means that one of the findings may still cover that version, so a later one can be needed.
 
 ### Sites
 

@@ -262,8 +262,10 @@ Commands:
                                       Exit code 1 when less was checked than in
                                       OLD: a site was not scanned now or could
                                       not be compared, a scan is partial for
-                                      another reason, or a finding could not be
-                                      checked again. What OLD could not check
+                                      another reason, a finding could not be
+                                      checked again, or composer.lock names
+                                      another plugin or theme that was not
+                                      found. What OLD could not check
                                       either is only named: for a gate that
                                       wants every site checked, use findings
 
@@ -284,8 +286,15 @@ component. Otherwise diff says that it could not be checked now. In the same way
 a component is "removed" or "added" only when the list of the other scan is
 complete, and else "not seen now" or "not known before".
 
+"Update to" is the version that clears all findings of a component that have a
+fix. It says "at least" when one of the sites needs another version, or has an
+inventory of schema 1.0, which does not hold that version. "Fixed in" is about
+one finding only.
+
 Text and Markdown name the sites that were not, or only partly, checked, and say
-what --min-severity leaves out. With CSV and JSON, stderr says it.
+what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
+composer.lock names plugins or themes that were not found is named too;
+findings --fail-on lets it pass, as scan does.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
@@ -657,8 +666,9 @@ fleetrune fleet ...
      Composer packages were listed but not checked, or, for exploited, it was
      scanned without --exploited. With fleet diff --fail-on also: any of these
      that the old scan did not have, a site that was not scanned now or could
-     not be compared, or a finding that could not be checked again. Nothing that
-     counts was found, but not everything was checked.
+     not be compared, a finding that could not be checked again, or another
+     plugin or theme that composer.lock names and the scan did not find. Nothing
+     that counts was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with

@@ -557,6 +557,9 @@ func (r *textReport) composer() {
 			r.unavailable(model.CheckComposer)
 			r.skipped(model.CheckComposer)
 		}
+		if s := missingSoftware(inv); s != "" {
+			r.para(s, "  ", "  ", tf.Plain)
+		}
 		return
 	}
 	rt, dev := composerCounts(inv.Composer)

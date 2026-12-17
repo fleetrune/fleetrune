@@ -65,8 +65,8 @@ steps in order.
 
 - **Composer packages are checked for known vulnerabilities**, with a second data file that
   needs no key. Give `--advisories` twice, with `--include-composer`. A vulnerability that
-  is in both files for a plugin installed through Composer is one finding. Reports also name
-  plugins and themes that `composer.lock` has and the site does not
+  is in both files for a plugin installed through Composer is one finding. Reports and the
+  `fleet` commands also name plugins and themes that `composer.lock` has and the site does not
   ([guide](docs/guides/check-composer-packages.md)).
 - **Known exploited vulnerabilities.** `--exploited=FILE` marks the findings on the list of
   the US agency CISA and puts them first. `--fail-on=exploited` fails for those alone,
@@ -102,6 +102,10 @@ steps in order.
 - **`fleet summary` is made for many sites**: the critical and high findings first, then the
   vulnerable components, then the sites. It says how many findings are repeats, because a
   plugin with several main files has each of them more than once.
+- **The `fleet` commands say which version to update to.** It clears all findings of the plugin
+  that have a fix, not only one of them. Where a later version can be needed they say "at
+  least", and always for results with schema 1.0
+  ([details](docs/reference/cli/fleet.md#which-version-to-update-to)).
 - Warnings name the plugin, theme or package that could not be checked. The `fleet` commands
   name the sites that were only partly checked, or whose list of plugins, themes or packages
   is missing or incomplete.

@@ -65,8 +65,10 @@ Commands:
                                       Exit code 1 when less was checked than in
                                       OLD: a site was not scanned now or could
                                       not be compared, a scan is partial for
-                                      another reason, or a finding could not be
-                                      checked again. What OLD could not check
+                                      another reason, a finding could not be
+                                      checked again, or composer.lock names
+                                      another plugin or theme that was not
+                                      found. What OLD could not check
                                       either is only named: for a gate that
                                       wants every site checked, use findings
 
@@ -87,8 +89,15 @@ component. Otherwise diff says that it could not be checked now. In the same way
 a component is "removed" or "added" only when the list of the other scan is
 complete, and else "not seen now" or "not known before".
 
+"Update to" is the version that clears all findings of a component that have a
+fix. It says "at least" when one of the sites needs another version, or has an
+inventory of schema 1.0, which does not hold that version. "Fixed in" is about
+one finding only.
+
 Text and Markdown name the sites that were not, or only partly, checked, and say
-what --min-severity leaves out. With CSV and JSON, stderr says it.
+what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
+composer.lock names plugins or themes that were not found is named too;
+findings --fail-on lets it pass, as scan does.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
@@ -190,10 +199,27 @@ With `--exploited` at scan time, an EXPLOITED column counts the findings that ar
 JSON) means that the site was scanned without the list, so nothing is known. A line says on how
 many sites Composer packages were checked, and names the sites where they were only listed.
 
+A site where `composer.lock` names plugins or themes that the scan did not find is named, with their number: they
+were [not checked](../../guides/check-composer-packages.md#what-the-report-means). In JSON and CSV it is
+`missing_software`; `null` means that it is not known, for example without `--include-composer`.
+
 The status is the inventory's own, `complete` or `partial`, with a line
 explaining `partial`. The `file` field (JSON and CSV) is the path as you gave
 it, or only the file name when you gave an absolute path, so a shared CSV does
 not reveal your home directory.
+
+### Which version to update to
+
+UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
+have a fix, on every site that has it. Only a scan can check that. An inventory of
+[schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer, one of schema 1.0 does not. So the
+view says "at least" and the highest fixed version when one of the sites has an inventory of schema 1.0, when a
+finding may still cover that version, or when the sites need different versions. In JSON, `update_to` is then
+`null` and `fixed_in` has the highest fixed version.
+
+In `findings` and in the new findings of `diff`, "fixed in" is about that one vulnerability. When other findings of
+the component need another version, a line below says which one, also with "at least". The Markdown table has a
+column for it.
 
 ## find
 
@@ -230,7 +256,8 @@ only that. Every format says which filter was used and how many open findings it
 The sites that were not, or only partly, checked are named after the list, with the reason. "No possible
 known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no
 site was checked, the view says only that. With `--format=csv` and `--format=json` the same sentences are on
-stderr. In JSON see also `not_checked`, `composer_listed_not_checked` and `partly_checked`.
+stderr. In JSON see also `not_checked`, `composer_listed_not_checked`, `partly_checked` and `missing_software`.
+A site with plugins or themes that only `composer.lock` has is named too, but `--fail-on` lets it pass, as `scan` does.
 
 Informational notices (advisories with no severity rating) are never
 counted as vulnerabilities: the summary and findings totals leave them out
@@ -301,6 +328,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | New, with nothing to compare with | The site is only in NEW. All its findings count as new |
 | Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
+| composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
 | ... is not in the incomplete list | The old scan had this component. The new one skipped something and cannot say whether it is still there |
 | ..., as in the old scan | The old scan had the same gap |
 | Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
@@ -325,7 +353,8 @@ more, or was raised to the level; with `exploited`, also when a finding became k
 what `--min-severity` hides. Exit code 1 means that nothing of the kind was found, but less was checked than in
 the old scan: a site was not scanned now, could not be compared or has a gap that the old scan did not
 have, or a finding of the old scan could not be checked again. The same goes for a new site that was
-not fully checked. A missing list of exploited vulnerabilities counts only with `exploited`. stderr names
+not fully checked. A plugin or theme that only `composer.lock` has counts in the same way when it was not
+so in the old scan. A missing list of exploited vulnerabilities counts only with `exploited`. stderr names
 the sites. A gap that both scans have is a note on stderr and does not
 change the exit code: `fleet diff` asks what got worse. To fail on every site that is not fully
 checked, use `fleet findings --fail-on`. Without `--fail-on`, problems are

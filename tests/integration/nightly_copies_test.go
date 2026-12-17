@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -113,6 +114,20 @@ func TestNightlyWeekOfCopies(t *testing.T) {
 	replace("plugins/uploads")
 	day("thursday, a plugin is a link now", 4, "uploads (plugin) is not in the incomplete list", all)
 	day("friday, as thursday", 0)
+
+	// composer.lock has a plugin that was never installed. It was not checked.
+	lock := filepath.Join(shop, "composer.lock")
+	raw, err := os.ReadFile(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := strings.Replace(string(raw), `"packages": [`, `"packages": [{"name": "wpackagist-plugin/shop-extra", "version": "1.0"},`, 1)
+	if with == string(raw) {
+		t.Fatal("composer.lock was not changed")
+	}
+	writeFile(t, lock, with)
+	day("a plugin only in composer.lock", 4, "were not found, so not checked (wpackagist-plugin/shop-extra): "+all+".")
+	day("the same plugin the day after", 0)
 
 	// One more link, and a vulnerable version.
 	replace("themes/group/child")

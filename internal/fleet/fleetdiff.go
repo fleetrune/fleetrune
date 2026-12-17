@@ -35,6 +35,7 @@ const (
 	ProblemComposerNotCompared  = "composer_not_compared"
 	ProblemWordPressNotCompared = "wordpress_not_compared"
 	ProblemNoExploitedList      = "no_exploited_list"
+	ProblemMissingSoftware      = "software_not_found"
 )
 
 // problemTexts says for people what each problem means, in the order in which
@@ -48,6 +49,7 @@ var problemTexts = []struct{ code, text string }{
 	{ProblemOnlyComposer, "Only Composer packages checked now, not core, plugins and themes"},
 	{ProblemComposerUnchecked, "Composer packages listed but not checked now"},
 	{ProblemComposerDropped, "Composer packages no longer checked"},
+	{ProblemMissingSoftware, "composer.lock names plugins or themes that were not found, so not checked"},
 	{ProblemWordPressNotCompared, "Core, plugins and themes not compared, because the old scan did not check them"},
 	{ProblemComposerNotCompared, "Composer packages not compared, because the old scan did not check them"},
 	{ProblemNoExploitedList, "Scanned now without --exploited, so nothing is known about exploited findings"},
@@ -112,8 +114,11 @@ type SiteDiff struct {
 	// so that Exploited may hold what was exploited before.
 	ExploitedUnsure bool `json:"exploited_not_compared"`
 
-	unsure        []model.Finding // those that Unsure counts
-	before, after *model.Inventory
+	unsure []model.Finding // those that Unsure counts
+	// missing and missingNew are the same as PartialCause and PartialCauseNew
+	// for ProblemMissingSoftware.
+	missing, missingNew string
+	before, after       *model.Inventory
 }
 
 // FleetDiffTotals counts every change, also those that the filters leave out.
@@ -244,6 +249,9 @@ func gaps(inv *model.Inventory, exploited bool) []string {
 	if ComposerUnchecked(inv) {
 		out = append(out, ProblemComposerUnchecked)
 	}
+	if hasMissing(inv) {
+		out = append(out, ProblemMissingSoftware)
+	}
 	if exploited && inv.KnownExploited == nil {
 		out = append(out, ProblemNoExploitedList)
 	}
@@ -257,6 +265,9 @@ func (d *SiteDiff) stateOf(inv *model.Inventory, exploited bool) {
 	if slices.Contains(d.Problems, ProblemPartial) {
 		d.PartialCause = report.PartialCause(inv)
 	}
+	if hasMissing(inv) {
+		d.missing = missingCause(inv, missingNames(inv))
+	}
 	d.DatasetStale = report.IsStale(inv) || inv.KnownExploited != nil && inv.KnownExploited.Stale
 }
 
@@ -264,7 +275,7 @@ func (d *SiteDiff) stateOf(inv *model.Inventory, exploited bool) {
 func newSite(name string, s Site, exploited bool) SiteDiff {
 	d := emptySite(name, StateNewSite)
 	d.stateOf(s.Inv, exploited)
-	d.ProblemsNew, d.PartialCauseNew = d.Problems, d.PartialCause
+	d.ProblemsNew, d.PartialCauseNew, d.missingNew = d.Problems, d.PartialCause, d.missing
 	if checked(s.Inv) {
 		for _, f := range report.SortFindings(s.Inv.Findings) {
 			d.New = append(d.New, complete(f))
@@ -296,6 +307,9 @@ func (d *SiteDiff) findNewProblems() {
 			known = b.Advisories == nil
 		case ProblemComposerUnchecked:
 			known = ComposerUnchecked(b)
+		case ProblemMissingSoftware:
+			known, d.missingNew = newMissing(b, a)
+			known = !known
 		case ProblemNoExploitedList:
 			known = b.KnownExploited == nil
 		}
@@ -361,7 +375,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 // checkedNow reports whether a scan without the finding f can be taken as an
 // answer: the component has a version that was compared, or a complete list
 // does not have the component any more.
-func checkedNow(inv *model.Inventory, f model.Finding, kind string) bool {
+func checkedNow(before, inv *model.Inventory, f model.Finding, kind string) bool {
 	meta := inv.Advisories
 	if f.ComponentType == TypeComposer {
 		meta = inv.ComposerAdvisories
@@ -373,7 +387,7 @@ func checkedNow(inv *model.Inventory, f model.Finding, kind string) bool {
 		return false
 	case slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
 		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug) &&
-			(f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind))
+			(f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind)) && !wasUnsure(before, inv, u, f)
 	}):
 		return false
 	}
@@ -396,6 +410,33 @@ func checkedNow(inv *model.Inventory, f model.Finding, kind string) bool {
 		usable = slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return strings.EqualFold(p.Name, f.Slug) })
 	}
 	return usable || !there && listComplete(inv, f.ComponentType)
+}
+
+// wasUnsure reports whether u, a package that could not be compared, was there
+// before just as it is now, in another version than that of f. Then it is not
+// what became of the version that had f. The proof needs both lists: the old one
+// has each entry of that version, in the same group.
+func wasUnsure(before, now *model.Inventory, u model.ComponentRef, f model.Finding) bool {
+	if u.InstalledVersion == nil || *u.InstalledVersion == f.InstalledVersion ||
+		!checked(before) || before.ComposerAdvisories == nil || !listComplete(before, TypeComposer) || !listComplete(now, TypeComposer) ||
+		!slices.ContainsFunc(before.ComposerAdvisories.Undetermined, func(o model.ComponentRef) bool {
+			return strings.EqualFold(o.Slug, u.Slug) && deref(o.InstalledVersion) == *u.InstalledVersion
+		}) {
+		return false
+	}
+	found := false
+	for _, p := range now.Composer {
+		if !strings.EqualFold(p.Name, u.Slug) || p.Version != *u.InstalledVersion {
+			continue
+		}
+		if !slices.ContainsFunc(before.Composer, func(o model.ComposerPackage) bool {
+			return strings.EqualFold(o.Name, p.Name) && o.Version == p.Version && o.Group == p.Group
+		}) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
@@ -507,9 +548,19 @@ func (c siteChange) attributions() []string { return attributions(c.inv, c.Findi
 func (d FleetDiff) changes() []siteChange {
 	var out []siteChange
 	for _, s := range d.Sites {
+		var to func(model.Finding) target // of the new scan; resolved findings need none
+		updateOf := func(f model.Finding) target {
+			if to == nil {
+				to = updatesOf(s.after)
+			}
+			return to(f)
+		}
 		add := func(what, kind string, inv *model.Inventory, fs []model.Finding) {
 			for _, f := range fs {
 				c := siteChange{what: what, kind: kind, inv: inv, FleetFinding: FleetFinding{Site: s.Site, Finding: f}}
+				if inv == s.after {
+					c.target = updateOf(f)
+				}
 				if kind == "finding_new" && f.Accepted != nil {
 					c.what = "new, accepted"
 				}
@@ -520,7 +571,7 @@ func (d FleetDiff) changes() []siteChange {
 		add("now exploited", "finding_now_exploited", s.after, s.Exploited)
 		add("suspended", "acceptance_suspended", s.after, s.Suspended)
 		for _, r := range s.Raised {
-			out = append(out, siteChange{what: "raised", kind: "severity_raised", was: r.Previous, inv: s.after, FleetFinding: FleetFinding{Site: s.Site, Finding: r.Finding}})
+			out = append(out, siteChange{what: "raised", kind: "severity_raised", was: r.Previous, inv: s.after, FleetFinding: FleetFinding{Site: s.Site, Finding: r.Finding, target: updateOf(r.Finding)}})
 		}
 		add("expired", "acceptance_expired", s.after, s.Expired)
 		add("withdrawn", "acceptance_withdrawn", s.after, s.Withdrawn)
@@ -591,14 +642,14 @@ func (d FleetDiff) Unanswered() []SitesWithProblem {
 			var names, causes []string
 			for _, s := range d.Sites {
 				if slices.Contains(s.Problems, p.code) && slices.Contains(s.ProblemsNew, p.code) != known {
-					names, causes = append(names, s.Site), append(causes, map[bool]string{false: s.PartialCauseNew, true: s.PartialCause}[known])
+					names, causes = append(names, s.Site), append(causes, s.cause(p.code, known))
 				}
 			}
 			if len(names) == 0 {
 				continue
 			}
 			lines := []SitesWithProblem{{text, names, known}}
-			if p.code == ProblemPartial {
+			if p.code == ProblemPartial || p.code == ProblemMissingSoftware {
 				lines = ByCause(text, names, causes)
 			}
 			for _, l := range lines {
@@ -610,6 +661,19 @@ func (d FleetDiff) Unanswered() []SitesWithProblem {
 		}
 	}
 	return out
+}
+
+// cause says what a problem is about: all of it, or only what is new.
+func (d *SiteDiff) cause(problem string, all bool) string {
+	switch {
+	case problem == ProblemMissingSoftware && all:
+		return d.missing
+	case problem == ProblemMissingSoftware:
+		return d.missingNew
+	case all:
+		return d.PartialCause
+	}
+	return d.PartialCauseNew
 }
 
 // stillIncomplete returns the sites with a problem that the old scan had too.
@@ -1069,7 +1133,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		}
 		sortFleetFindings(fs, tf.NaturalCompare)
 		p("### %s\n\n", title)
-		mdFindings(b, fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
+		mdFindings(b, fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 			func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 	}
 	section("New findings", "new")
@@ -1106,9 +1170,9 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 // too, one per problem, so that the file never looks clear.
 func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) {
 	row("site", "change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "previous_severity", "advisory_id", "cve", "title",
-		"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "problem", "findings_not_compared", "attribution")
+		"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "problem", "findings_not_compared", "update_to", "severity_source", "accept_exploited", "attribution")
 	state := func(site, change, problem string, n int) {
-		cells := make([]string, 22)
+		cells := make([]string, 25)
 		cells[0], cells[1], cells[19] = site, change, problem
 		if n > 0 {
 			cells[20] = strconv.Itoa(n)
@@ -1131,7 +1195,7 @@ func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) 
 		s := &d.Sites[i]
 		comp := func(kind string, cs []Change) {
 			for _, c := range cs {
-				cells := make([]string, 22)
+				cells := make([]string, 25)
 				copy(cells, []string{s.Site, kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction})
 				row(cells...)
 			}
@@ -1147,6 +1211,7 @@ func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) 
 		f := c.Finding
 		_, expires, reason := acceptanceCells(f)
 		cells := []string{c.Site, c.kind, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, "", "", f.Severity, c.was, f.AdvisoryID, optStr(f.CVE), f.Title, expires, reason}
-		row(append(append(cells, exploitedCells(c.inv, f)...), "", "", once(c.attributions()))...)
+		cells = append(append(cells, exploitedCells(c.inv, f)...), "", "")
+		row(append(append(cells, cells11(f)...), once(c.attributions()))...)
 	}
 }

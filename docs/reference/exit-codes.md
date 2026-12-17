@@ -54,8 +54,9 @@ fleetrune fleet ...
      Composer packages were listed but not checked, or, for exploited, it was
      scanned without --exploited. With fleet diff --fail-on also: any of these
      that the old scan did not have, a site that was not scanned now or could
-     not be compared, or a finding that could not be checked again. Nothing that
-     counts was found, but not everything was checked.
+     not be compared, a finding that could not be checked again, or another
+     plugin or theme that composer.lock names and the scan did not find. Nothing
+     that counts was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
@@ -119,7 +120,8 @@ change the code, as in `scan`. Without `--fail-on` none of this changes the code
 at the level that the old scan did not have, that was accepted then, or that had a lower severity, or, with
 `exploited`, a finding that became known to be exploited. Code 1 means that less was checked than in the old
 scan: a site was not scanned now or could not be compared, has a gap from the list above that the old scan did
-not have, or has a finding that could not be checked again. A gap that both scans have is named on stderr
+not have, has a finding that could not be checked again, or has another plugin or theme that only
+`composer.lock` names. A gap that both scans have is named on stderr
 and does not change the code. Details: [two directories](cli/fleet.md#two-directories).
 
 ## fleetrune report

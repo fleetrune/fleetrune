@@ -36,7 +36,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "events",
@@ -71,7 +72,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": 0
     },
     {
       "name": "acme-shop",
@@ -106,7 +108,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "dental",
@@ -129,7 +132,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "bakery",
@@ -164,7 +168,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "florist",
@@ -199,7 +204,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     }
   ],
   "totals": {
@@ -246,7 +252,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": "5.3.2"
     },
     {
       "component_type": "plugin",
@@ -260,7 +267,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": "8.2.1"
     },
     {
       "component_type": "plugin",
@@ -274,7 +282,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "core",
@@ -288,7 +297,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -302,7 +312,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "theme",
@@ -316,7 +327,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     }
   ],
   "core_versions": [

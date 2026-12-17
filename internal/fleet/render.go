@@ -116,22 +116,6 @@ func versionList(vs []VersionCount) string {
 	return strings.Join(parts, ", ")
 }
 
-func fixedText(e ComponentExposure) string {
-	switch {
-	case e.Malicious:
-		return "remove it"
-	case e.FixedIn == nil:
-		return "no fix listed"
-	case e.SomeUnfixed && e.FixedInBranchDependent:
-		return *e.FixedIn + " (branch fix, some unfixed)"
-	case e.SomeUnfixed:
-		return *e.FixedIn + " (some unfixed)"
-	case e.FixedInBranchDependent:
-		return *e.FixedIn + " (branch fix)"
-	}
-	return *e.FixedIn
-}
-
 func hitFindings(h Hit) string {
 	switch {
 	case h.Undetermined:
@@ -201,6 +185,7 @@ func composerText(s FleetSummary) string {
 	if len(noList) > 0 {
 		rest += " No list of Composer packages on: " + someNames(noList) + "."
 	}
+	rest += missingSummary(s)
 	t := s.Totals
 	if t.ComposerChecked == 0 {
 		return rest
@@ -492,16 +477,19 @@ func (o *textOut) topComponents(s FleetSummary) {
 		}
 	} else {
 		top := tfTable(2,
-			colK("COMPONENT", 40, 12), colR("SITES"), col("WORST", 0, 0, false), colR("FINDINGS"), colR("EXPL"), colK("FIXED IN", 30, 8))
+			colK("COMPONENT", 40, 12), colR("SITES"), col("WORST", 0, 0, false), colR("FINDINGS"), colR("EXPL"), colK("UPDATE TO", 30, 8))
 		top.Columns[4].OmitEmpty = true
 		for i, e := range s.TopComponents {
 			if i == maxTop {
 				break
 			}
 			top.Add(tf2(report.ComponentLabel(e.ComponentType, e.Slug)), tf2(report.FormatInt(len(e.Sites))),
-				sevStyled(e.Worst), tf2(report.FormatInt(e.Findings)), exposureExploited(e), tf2(fixedText(e)))
+				sevStyled(e.Worst), tf2(report.FormatInt(e.Findings)), exposureExploited(e), tf2(updateText(e)))
 		}
 		top.Render(&o.b, o.width, o.color)
+		if s := atLeastText(s.TopComponents[:min(len(s.TopComponents), maxTop)]); s != "" {
+			o.para(s, "  ", "  ", dim)
+		}
 		if len(s.TopComponents) > maxTop {
 			o.para(fmt.Sprintf("%s more; use the findings view for the full list.", report.FormatInt(len(s.TopComponents)-maxTop)), "  ", "  ", dim)
 		}
@@ -869,7 +857,11 @@ func checkedSites(l FindingList) string {
 	for _, p := range l.PartlyChecked {
 		partly[p.Site] = true
 	}
-	for _, s := range slices.Concat(l.NotChecked, l.ComposerUnchecked) {
+	missing := make([]string, len(l.MissingSoftware))
+	for i, m := range l.MissingSoftware {
+		missing[i] = m.Site
+	}
+	for _, s := range slices.Concat(l.NotChecked, l.ComposerUnchecked, missing) {
 		partly[s] = !slices.Contains(none, s)
 	}
 	n := 0
@@ -913,6 +905,7 @@ func notCheckedText(l FindingList, join func([]string) string) (gaps, other []st
 		gaps = append(gaps, composerUncheckedText(join(u)))
 	}
 	gaps = append(gaps, partlyCheckedText(l.PartlyChecked, join)...)
+	other = append(other, missingLines(l.MissingSoftware, join)...)
 	if len(noComposer) > 0 && len(l.ComposerNotChecked) < len(l.sites) {
 		other = append(other, "Composer packages not listed or checked: "+join(noComposer)+".")
 	}
@@ -974,6 +967,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		first FleetFinding
 		sites []*siteHits
 		index map[string]*siteHits
+		to    []target
 	}
 	var groups []*group
 	index := map[string]*group{}
@@ -992,6 +986,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 			index[key] = g
 			groups = append(groups, g)
 		}
+		g.to = append(g.to, f.target)
 		sh := g.index[f.Site]
 		if sh == nil {
 			sh = &siteHits{name: tf.Sanitize(f.Site)}
@@ -1043,6 +1038,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		o.b.WriteString("  " + tf.Paint(sev, report.SeverityStyle(f.Severity), o.color) + head + fix + "\n")
 		if note != "" {
 			o.para(note, indent, indent, plain)
+		}
+		if s := updateLine(commonUpdate(f.ComponentType, g.to)); s != "" {
+			o.para(s, indent, indent, plain)
 		}
 		if s := report.ExploitedText(f.Finding); s != "" {
 			o.para(tf.Capitalize(s), indent, indent, tf.BoldRed)
@@ -1246,13 +1244,16 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.TopComponents) == 0 {
 			p("%s\n\n", noTopText(t))
 		} else {
-			tt := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Worst", "Findings", "Known to be exploited", "Fixed in"}, Right: []bool{false, true, false, true, true},
+			tt := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Worst", "Findings", "Known to be exploited", "Update to"}, Right: []bool{false, true, false, true, true},
 				OmitEmpty: []bool{false, false, false, false, true, false}}
 			for _, e := range x.TopComponents {
-				tt.Add(md(report.ComponentLabel(e.ComponentType, e.Slug)), report.FormatInt(len(e.Sites)), tf.Capitalize(report.SeverityLabel(e.Worst)), report.FormatInt(e.Findings), exposureExploited(e).Text, md(fixedText(e)))
+				tt.Add(md(report.ComponentLabel(e.ComponentType, e.Slug)), report.FormatInt(len(e.Sites)), tf.Capitalize(report.SeverityLabel(e.Worst)), report.FormatInt(e.Findings), exposureExploited(e).Text, md(updateText(e)))
 			}
 			tt.Render(&b)
 			p("\n")
+			if s := atLeastText(x.TopComponents); s != "" {
+				p("%s\n\n", md(s))
+			}
 		}
 		p("### Sites\n\n")
 		tbl := tf.MarkdownTable{
@@ -1373,7 +1374,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			if n := expiredIn(x.Findings); n > 0 {
 				p("%s.\n\n", report.CountAgain(n))
 			}
-			mdFindings(&b, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
+			mdFindings(&b, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 		}
 		if s := leftOutText(x); s != "" {
@@ -1381,7 +1382,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		if len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
-			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
+			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string {
 					return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))}
 				})
@@ -1467,7 +1468,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 // mdFindings writes a table of findings. state fills the columns between
 // Related and Title.
 func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
-	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, true, false, false, false, false, false, true, true, true}}
+	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, true, false, false, false, false, true, false, true, true, true}}
 	for _, f := range fs {
 		fixed := "no fix listed"
 		if f.Malicious {
@@ -1484,7 +1485,7 @@ func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state f
 			advisory += " (ID " + md(id) + ")"
 		}
 		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(exploitedShort(f.Finding)), md(f.Site), md(report.FindingLabel(f.Finding)),
-			md(f.InstalledVersion), fixed, advisory, conf, md(strings.Join(report.RelatedText(f.Finding), " "))}
+			md(f.InstalledVersion), fixed, md(f.target.text()), advisory, conf, md(strings.Join(report.RelatedText(f.Finding), " "))}
 		t.Add(append(append(cells, state(f)...), md(f.Title))...)
 	}
 	t.Render(b)
@@ -1530,6 +1531,18 @@ func alsoReportedCell(f model.Finding) string {
 	return strings.Join(out, "; ")
 }
 
+// cells11 are the columns update_to, severity_source and accept_exploited,
+// which only inventories of format 1.1 have.
+func cells11(f model.Finding) []string {
+	exploited := ""
+	for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance} {
+		if a != nil {
+			exploited = strconv.FormatBool(a.AcceptExploited)
+		}
+	}
+	return []string{optStr(f.UpdateTo), optStr(f.SeveritySource), exploited}
+}
+
 func renderCSV(v any, opts report.Options) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
@@ -1561,7 +1574,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
 			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
 			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale",
-			"composer_listed_not_checked")
+			"composer_listed_not_checked", "missing_software")
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1581,7 +1594,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
 				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt),
 				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale),
-				strconv.FormatBool(r.ComposerUnchecked))
+				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware))
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")
@@ -1599,7 +1612,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	case FindingList:
 		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
 			"acceptance", "acceptance_expires", "acceptance_reason", "composer_group", "malicious", "other_cves", "also_reported",
-			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "attribution")
+			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
 		for _, f := range slices.Concat(x.Findings, x.Accepted) {
 			cvss := ""
 			if f.CVSS != nil {
@@ -1610,13 +1623,13 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			cells := []string{f.Severity, f.Site, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, optStr(f.FixedVersion), optStr(f.CVE), f.AdvisoryID,
 				cvss, f.Title, f.Confidence, f.Source, f.Reference, strconv.FormatBool(f.FixedVersionBranchDependent), state, expires, reason,
 				optStr(f.ComposerGroup), strconv.FormatBool(f.Malicious), strings.Join(f.OtherCVEs, " "), alsoReportedCell(f.Finding)}
-			row(append(append(cells, exploitedCells(inv, f.Finding)...), once(attributions(inv, f.Finding)))...)
+			row(append(append(append(cells, exploitedCells(inv, f.Finding)...), cells11(f.Finding)...), once(attributions(inv, f.Finding)))...)
 		}
 	case DiffResult:
 		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title",
-			"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "attribution")
+			"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
 		ch := func(kind string, c Change) {
-			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "", "", "", "", "", "", "")
+			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "", "", "", "", "", "", "", "", "", "")
 		}
 		if x.Core != nil {
 			ch("updated", *x.Core)
@@ -1636,7 +1649,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			}
 			cells := []string{c.kind, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, "", "", f.Severity, f.AdvisoryID, optStr(f.CVE), f.Title,
 				expires, reason}
-			row(append(append(cells, exploitedCells(inv, f)...), once(x.attributions(c)))...)
+			row(append(append(append(cells, exploitedCells(inv, f)...), cells11(f)...), once(x.attributions(c)))...)
 		}
 	case FleetDiff:
 		fleetDiffCSV(x, row, once)

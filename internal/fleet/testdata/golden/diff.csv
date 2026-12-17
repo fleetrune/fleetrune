@@ -1,9 +1,9 @@
-change,component_type,slug,entry_id,old_version,new_version,direction,severity,advisory_id,cve,title,acceptance_expires,acceptance_reason,known_exploited,exploited_cve,exploited_date_added,exploited_ransomware,attribution
-updated,core,wordpress,,6.6.2,6.7.1,upgrade,,,,,,,,,,,
-updated,plugin,akismet,akismet/akismet.php,5.2,5.3,upgrade,,,,,,,,,,,
-updated,plugin,contact-form-7,contact-form-7/contact-form-7.php,5.3.1,5.3.2,upgrade,,,,,,,,,,,
-updated,theme,storefront,,4.1.0,4.0.0,downgrade,,,,,,,,,,,
-added,plugin,redirection,redirection/redirection.php,,5.4.2,,,,,,,,,,,,
-removed,plugin,old-slider,old-slider/old-slider.php,1.4.0,,,,,,,,,,,,,
-finding_resolved,plugin,contact-form-7,contact-form-7/contact-form-7.php,5.3.1,,,critical,wf-cf7-0001,CVE-2020-35489,Contact Form 7 <= 5.3.1 - Unrestricted File Upload,,,,,,,Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).
-finding_new,plugin,redirection,redirection/redirection.php,5.4.2,,,low,wf-redir-0001,,Redirection <= 5.4.2 - Missing Authorization,,,,,,,
+change,component_type,slug,entry_id,old_version,new_version,direction,severity,advisory_id,cve,title,acceptance_expires,acceptance_reason,known_exploited,exploited_cve,exploited_date_added,exploited_ransomware,update_to,severity_source,accept_exploited,attribution
+updated,core,wordpress,,6.6.2,6.7.1,upgrade,,,,,,,,,,,,,,
+updated,plugin,akismet,akismet/akismet.php,5.2,5.3,upgrade,,,,,,,,,,,,,,
+updated,plugin,contact-form-7,contact-form-7/contact-form-7.php,5.3.1,5.3.2,upgrade,,,,,,,,,,,,,,
+updated,theme,storefront,,4.1.0,4.0.0,downgrade,,,,,,,,,,,,,,
+added,plugin,redirection,redirection/redirection.php,,5.4.2,,,,,,,,,,,,,,,
+removed,plugin,old-slider,old-slider/old-slider.php,1.4.0,,,,,,,,,,,,,,,,
+finding_resolved,plugin,contact-form-7,contact-form-7/contact-form-7.php,5.3.1,,,critical,wf-cf7-0001,CVE-2020-35489,Contact Form 7 <= 5.3.1 - Unrestricted File Upload,,,,,,,,,,Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).
+finding_new,plugin,redirection,redirection/redirection.php,5.4.2,,,low,wf-redir-0001,,Redirection <= 5.4.2 - Missing Authorization,,,,,,,,,,

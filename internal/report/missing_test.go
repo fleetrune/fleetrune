@@ -45,6 +45,35 @@ func TestMissingSoftwareInReport(t *testing.T) {
 	}
 }
 
+// A copy whose list of packages was left out still has the number, and its report
+// says it.
+func TestMissingSoftwareWithoutNames(t *testing.T) {
+	for n, want := range map[int]string{0: "", 1: "composer.lock names 1 plugin or theme that is not among the plugins and themes found. It was not checked as a plugin or theme. Its name was left out of this copy.",
+		3: "composer.lock names 3 plugins or themes that are not among the plugins and themes found. They were not checked as plugins or themes. Their names were left out of this copy."} {
+		inv := completeNoDataset()
+		inv.Extend()
+		inv.Composer, inv.ComposerAdvisories, inv.MissingSoftware = nil, nil, &n
+		for i := range inv.Checks {
+			if c := &inv.Checks[i]; c.ID == model.CheckComposer {
+				c.Status, c.Reason = model.CheckSkipped, model.Str(model.ReasonNotEnabled)
+			}
+		}
+		if err := Validate(inv); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []Format{FormatText, FormatMarkdown} {
+			var b bytes.Buffer
+			if err := Render(&b, inv, f, Options{}); err != nil {
+				t.Fatal(err)
+			}
+			got := strings.ReplaceAll(strings.Join(strings.Fields(b.String()), " "), "\\", "")
+			if want == "" && strings.Contains(got, "composer.lock names") || !strings.Contains(got, want) {
+				t.Errorf("%s, %d missing:\n%s", f, n, b.String())
+			}
+		}
+	}
+}
+
 // The JSON has the number, so that a reader without our text report knows that
 // something was not compared with the data about plugins and themes.
 func TestMissingSoftwareCount(t *testing.T) {

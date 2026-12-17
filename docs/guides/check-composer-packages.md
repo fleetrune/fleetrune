@@ -42,8 +42,8 @@ VULNERABILITIES
   squizlabs/php_codesniffer (composer,            3.11.2        0     0    1    0       0  3.11.3
   development)
 [...]
-  Could not be checked: composer acme/private-toolkit. It is locked to a branch such as dev-main, or
-  its advisory could not be read completely, so it was not found safe; check it by hand.
+  Could not be checked: composer acme/private-toolkit dev-main. It is locked to a branch such as
+  dev-main, or its advisory could not be read completely, so it was not found safe; check it by hand.
 [...]
 ```
 
@@ -89,6 +89,11 @@ plugin. [The exact rule](../reference/matching.md#composer-packages).
 `wpackagist-plugin/NAME` or `wpackagist-theme/NAME` package has no folder of that name on the
 site, so nothing was compared. The folder may be missing, have another name or be a symbolic link. Find
 it, or check the package by hand. The exit code does not change for this.
+
+`fleet summary` names such sites with the number, and `fleet findings` with the packages.
+`fleet diff` and the [nightly check](schedule.md#when-less-is-checked) say it once, when a package is new
+among them: `fleet diff --fail-on` then ends with 1. `fleet findings --fail-on` names the site and lets
+it pass, as `scan` does.
 
 ## What is not checked
 

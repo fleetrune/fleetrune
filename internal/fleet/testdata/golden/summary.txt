@@ -5,13 +5,15 @@ FLEET SUMMARY
   listed but not checked for vulnerabilities: events.
 
 TOP VULNERABLE COMPONENTS
-  COMPONENT              SITES  WORST     FINDINGS  FIXED IN
-  plugin contact-form-7      2  critical         2  5.3.2
-  plugin elementor           2  high             2  3.6.3
-  plugin woocommerce         1  high             2  8.2.1 (some unfixed)
-  WordPress core             1  medium           1  6.5.5
-  plugin gravityforms        1  medium           1  2.7.4
-  theme astra                1  medium           1  4.1.1
+  COMPONENT              SITES  WORST     FINDINGS  UPDATE TO
+  plugin contact-form-7      2  critical         2  at least 5.3.2
+  plugin elementor           2  high             2  at least 3.6.3
+  plugin woocommerce         1  high             2  at least 8.2.1 (some unfixed)
+  WordPress core             1  medium           1  at least 6.5.5
+  plugin gravityforms        1  medium           1  at least 2.7.4
+  theme astra                1  medium           1  at least 4.1.1
+  "At least" means that one of the findings may still cover that version, so a later one can be
+  needed.
 
 SITES
   SITE             WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    DATA

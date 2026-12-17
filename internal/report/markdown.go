@@ -380,7 +380,11 @@ func (r *mdReport) composer() {
 	inv := r.inv
 	if inv.Composer == nil {
 		// A skipped optional check is not worth a section in a client report.
+		missing := missingSoftware(inv)
 		if c := findCheck(inv, model.CheckComposer); c != nil && c.Status == model.CheckSkipped {
+			if missing != "" {
+				r.p("### Composer packages\n\n%s\n\n", md(missing))
+			}
 			return
 		}
 		r.p("### Composer packages\n\n")

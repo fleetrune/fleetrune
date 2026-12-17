@@ -226,6 +226,22 @@ func TestNightlyFirstRunPartial(t *testing.T) {
 	n.check("the day after", env, 0, nil, nil)
 }
 
+// Plugins that only composer.lock has were not checked. The first mail says so,
+// although "fleet findings" ends with 0 for them.
+func TestNightlyFirstRunMissing(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	writeFile(t, filepath.Join(shop, "composer.lock"), `{"packages": [{"name": "wpackagist-plugin/shop-extra", "version": "1.0"}], "packages-dev": []}`)
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	// Nothing else is worth a word, so the mail comes for this alone, once.
+	level := []string{"ALERT_ON=critical"}
+	n.check("first run", level, 4, []string{"the first run", "composer.lock names plugins or themes that were not found, so not checked (wpackagist-plugin/shop-extra): shop."}, nil)
+	n.next()
+	n.check("the day after", level, 0, nil, nil)
+}
+
 // A run that never told its result is not what the next one compares with.
 func TestNightlyStoppedRun(t *testing.T) {
 	n := newNightly(t)

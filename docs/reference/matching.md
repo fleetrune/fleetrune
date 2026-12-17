@@ -168,6 +168,8 @@ The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema
 each finding also has `update_to`: the version from the table, or `null` where the table says
 "at least" or lists no fix. Other than the table, it looks at accepted findings too.
 
+The [fleet views](cli/fleet.md#which-version-to-update-to) use the same answer for many sites.
+
 When a plugin or theme is also a Composer package, and the data about packages lists a later fix
 for the same vulnerability, the version is not certain either.
 

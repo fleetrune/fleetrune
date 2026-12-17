@@ -62,7 +62,7 @@ func bedrock(label, at string) *model.Inventory {
 	i.Checks[3] = ok(model.CheckComposer)
 	i.Checks[4] = chk(model.CheckAdvisories, model.CheckPartial, model.ReasonUndetermined)
 	i.Status = model.StatusPartial
-	i.Extend()
+	extend(i)
 	return i
 }
 
@@ -75,7 +75,7 @@ func packagesOnly(label, at string) *model.Inventory {
 	i.Composer[3].Version = "3.13.0"
 	i.Findings = []model.Finding{twigHigh("3.13.0", model.ComposerRuntime), wooPackage("8.2.0")}
 	i.Checks[4].Reason = ptr(model.ReasonNoDataset)
-	i.Extend()
+	extend(i)
 	return i
 }
 

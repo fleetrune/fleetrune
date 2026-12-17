@@ -33,7 +33,7 @@
       "severity_source": null,
       "fixed_version": "3.14.1",
       "fixed_version_branch_dependent": false,
-      "update_to": null,
+      "update_to": "3.14.1",
       "source": "osv-packagist",
       "reference": "https://example.test/advisories/GHSA-aaaa-0001-aaaa",
       "confidence": "slug_and_version",

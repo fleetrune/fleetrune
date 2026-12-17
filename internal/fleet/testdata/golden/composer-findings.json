@@ -72,7 +72,7 @@
       "severity_source": null,
       "fixed_version": "3.14.1",
       "fixed_version_branch_dependent": false,
-      "update_to": null,
+      "update_to": "3.14.1",
       "source": "osv-packagist",
       "reference": "https://example.test/advisories/GHSA-aaaa-0001-aaaa",
       "confidence": "slug_and_version",
@@ -100,7 +100,7 @@
       "severity_source": null,
       "fixed_version": "3.14.1",
       "fixed_version_branch_dependent": false,
-      "update_to": null,
+      "update_to": "3.14.1",
       "source": "osv-packagist",
       "reference": "https://example.test/advisories/GHSA-aaaa-0001-aaaa",
       "confidence": "slug_and_version",
@@ -128,7 +128,7 @@
       "severity_source": null,
       "fixed_version": "8.2.1",
       "fixed_version_branch_dependent": false,
-      "update_to": null,
+      "update_to": "8.2.1",
       "source": "osv-packagist",
       "reference": "https://example.test/advisories/GHSA-aaaa-0002-aaaa",
       "confidence": "slug_and_version",
@@ -184,7 +184,7 @@
       "severity_source": null,
       "fixed_version": "8.2.1",
       "fixed_version_branch_dependent": false,
-      "update_to": null,
+      "update_to": "8.2.1",
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
       "confidence": "slug_and_version",
@@ -266,5 +266,6 @@
       "site": "bedrock",
       "cause": "acme/branch (Composer package) has a version that cannot be compared (dev-main)"
     }
-  ]
+  ],
+  "missing_software": []
 }

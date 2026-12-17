@@ -48,6 +48,8 @@ A finding that can no longer be checked looks like one that is gone. So you get 
   that from a plugin that has become a link;
 - a finding of the last run could not be checked again, for example because the plugin has no
   version any more. The mail says how severe it was;
+- `composer.lock` names a plugin or theme that was not found in the folders, and the last time it did not.
+  It was not checked as a plugin or theme ([what to do](check-composer-packages.md#what-the-report-means));
 - the Composer data was there the last time and is not now, or the list of known exploited
   vulnerabilities when your level has `exploited`.
 
@@ -57,7 +59,7 @@ said every night until you solve them: a site on the list that cannot be copied 
 that is too old, and everything with exit code 2.
 
 What is not new is not repeated. Look at the whole list once a week:
-[read the results](#read-the-results). It also names the sites that are only partly checked.
+[read the results](#read-the-results). It also names the sites that are only partly checked or have a plugin or theme only in `composer.lock`.
 
 ### What it compares with
 

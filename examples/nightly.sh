@@ -16,7 +16,8 @@
 #      to use or that is rated higher now, or an acceptance that ended
 #   4  less was checked than the last time: a site is missing, also when it was
 #      taken off the list; a scan is partial for another component or reason; a
-#      finding could not be checked again; or the Composer packages, or with
+#      finding could not be checked again; composer.lock names another plugin or
+#      theme that was not found; or the Composer packages, or with
 #      "exploited" the list of exploited vulnerabilities, were left out. Also a
 #      site on the list that could not be copied or scanned, and open findings
 #      that the last run could not have found, because it did not check for them
@@ -27,7 +28,8 @@
 # Each thing is said once. These are said on every run until they are solved: a
 # listed site that cannot be scanned, data that is too old, and everything with
 # exit code 2. The first run has nothing to compare with: it prints every finding
-# and names the sites that are only partly checked.
+# and names the sites that are only partly checked or miss a plugin or theme that
+# composer.lock names.
 #
 # DIR/reported holds what the next run compares with: the last result of each
 # site, also of a site that has been missing for days. It changes only after a run
@@ -111,6 +113,9 @@ case "$compare" in
   5) status=5 ;;
   *) status=2 ;;
 esac
+# The first run has nothing to compare with, and "fleet findings" ends with 0 for
+# plugins and themes that only composer.lock has. Say it this once.
+if [ -z "$since" ] && [ "$status" -eq 0 ] && printf '%s\n' "$news" | grep '^ *composer\.lock names ' > /dev/null; then status=4; fi
 stale="$(sed -n 's/^fleetrune: warning: .*: the \(.* is older than the allowed age (.*)\).*/\1/p' "$log" | sort -u)"
 if [ -n "$stale" ] && [ "$status" -lt 3 ]; then status=3; fi
 if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi

@@ -20,7 +20,7 @@ func acceptedFleet(t *testing.T) []Site {
 	t.Helper()
 	fx := fleetFixtures()
 	set := func(file string, i int, accepted, expired *model.Acceptance) {
-		fx[file].Extend()
+		extend(fx[file])
 		fx[file].AcceptedFile = true
 		fx[file].Findings[i].Accepted, fx[file].Findings[i].ExpiredAcceptance = accepted, expired
 	}
@@ -60,7 +60,7 @@ func acceptedPair(t *testing.T) (before, after Site) {
 	a.Findings[4].Accepted = long // medium 4: renewed
 	a.Findings[5].Accepted = long // low 5: new and accepted at once
 	for _, i := range []*model.Inventory{b, a} {
-		i.Extend()
+		extend(i)
 		i.AcceptedFile = true
 		if err := report.Validate(i); err != nil {
 			t.Fatal(err)
@@ -141,7 +141,7 @@ func TestAcceptedCountsAddUp(t *testing.T) {
 func TestAsOfDayBoundary(t *testing.T) {
 	one := func() []Site {
 		i := fleetFixtures()["clinic.json"]
-		i.Extend()
+		extend(i)
 		i.AcceptedFile = true
 		i.Findings[0].Accepted = &model.Acceptance{Reason: "r", Expires: "2026-12-14"}
 		return []Site{{Name: "clinic", Inv: i}}

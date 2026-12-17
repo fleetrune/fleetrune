@@ -1,3 +1,3 @@
-change,component_type,slug,entry_id,old_version,new_version,direction,severity,advisory_id,cve,title,acceptance_expires,acceptance_reason,known_exploited,exploited_cve,exploited_date_added,exploited_ransomware,attribution
-updated,composer,twig/twig,,3.14.0,3.14.1,upgrade,,,,,,,,,,,
-finding_resolved,composer,twig/twig,,3.14.0,,,high,GHSA-aaaa-0001-aaaa,CVE-2026-20001,Sandbox bypass in an example function,,,,,,,Contains data from an example advisory database (synthetic test attribution).
+change,component_type,slug,entry_id,old_version,new_version,direction,severity,advisory_id,cve,title,acceptance_expires,acceptance_reason,known_exploited,exploited_cve,exploited_date_added,exploited_ransomware,update_to,severity_source,accept_exploited,attribution
+updated,composer,twig/twig,,3.14.0,3.14.1,upgrade,,,,,,,,,,,,,,
+finding_resolved,composer,twig/twig,,3.14.0,,,high,GHSA-aaaa-0001-aaaa,CVE-2026-20001,Sandbox bypass in an example function,,,,,,,3.14.1,,,Contains data from an example advisory database (synthetic test attribution).

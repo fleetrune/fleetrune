@@ -175,5 +175,6 @@
       "site": "clinic",
       "cause": "plugins check: symlink_skipped; themes check: not_found"
     }
-  ]
+  ],
+  "missing_software": []
 }

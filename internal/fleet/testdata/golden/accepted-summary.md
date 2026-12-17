@@ -16,14 +16,16 @@
 
 ### Top vulnerable components
 
-| Component | Sites | Worst | Findings | Fixed in |
+| Component | Sites | Worst | Findings | Update to |
 | --- | ---: | --- | ---: | --- |
 | plugin contact-form-7 | 1 | Critical | 1 | 5.3.2 |
 | plugin woocommerce | 1 | High | 2 | 8.2.1 (some unfixed) |
-| plugin elementor | 1 | High | 1 | 3.6.3 |
-| WordPress core | 1 | Medium | 1 | 6.5.5 |
-| plugin gravityforms | 1 | Medium | 1 | 2.7.4 |
-| theme astra | 1 | Medium | 1 | 4.1.1 |
+| plugin elementor | 1 | High | 1 | at least 3.6.3 |
+| WordPress core | 1 | Medium | 1 | at least 6.5.5 |
+| plugin gravityforms | 1 | Medium | 1 | at least 2.7.4 |
+| theme astra | 1 | Medium | 1 | at least 4.1.1 |
+
+"At least" means that one of the findings may still cover that version, so a later one can be needed.
 
 ### Sites
 

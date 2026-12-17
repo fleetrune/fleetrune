@@ -328,11 +328,13 @@ FLEET SUMMARY
   once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
 
 TOP VULNERABLE COMPONENTS
-  COMPONENT            SITES  WORST     FINDINGS  FIXED IN
-  plugin acme-premium      1  critical         1  3.2.0
-  plugin agency-tools      1  high             2  2.0.1
-  WordPress core           3  medium           4  6.7.2
-  theme agency-base        1  low              1  4.2.1
+  COMPONENT            SITES  WORST     FINDINGS  UPDATE TO
+  plugin acme-premium      1  critical         1  at least 3.2.0
+  plugin agency-tools      1  high             2  at least 2.0.1
+  WordPress core           3  medium           4  at least 6.7.2
+  theme agency-base        1  low              1  at least 4.2.1
+  "At least" means that one of the findings may still cover that version, so a later one can be
+  needed.
 
 SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
@@ -343,6 +345,10 @@ SITES
   TOTAL                      17       5     1     2    4    1
 [...]
 ```
+
+`scan` prints one version without "at least" when it has checked that this one clears the findings. A saved
+result has that answer when the scan used the data for Composer packages, the list of known exploited
+vulnerabilities or an accepted file ([why](../reference/cli/fleet.md#which-version-to-update-to)).
 
 Then ask questions across the fleet:
 

@@ -35,7 +35,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": 0
     },
     {
       "name": "acme-shop",
@@ -70,7 +71,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "packages",
@@ -107,7 +109,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": 0
     },
     {
       "name": "dental",
@@ -130,7 +133,8 @@
       "known_exploited": null,
       "suspended_acceptances": 0,
       "exploited_list_fetched_at": null,
-      "exploited_list_stale": false
+      "exploited_list_stale": false,
+      "missing_software": null
     }
   ],
   "totals": {
@@ -177,7 +181,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": true,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -191,7 +196,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -206,7 +212,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "composer",
@@ -221,7 +228,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": "3.14.1"
     },
     {
       "component_type": "composer",
@@ -235,7 +243,8 @@
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
-      "known_exploited": 0
+      "known_exploited": 0,
+      "update_to": "8.2.1"
     }
   ],
   "core_versions": [
