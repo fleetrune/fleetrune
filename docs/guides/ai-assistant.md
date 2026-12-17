@@ -71,7 +71,7 @@ $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
 f2afe8622517432959f8b977fe9ff2932bf94089a332c672e135b8834a5962ec  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 7518f59d95eff9a99f61cf42f5c7362757b44127d046792ce6421a484041abed  references/answer.md
-149c770089af4397008f00d8e8f63ab5c934083bde923ca84bb9818d566eec7e  references/client-report.md
+83af7b8734726f154e6abd801d76bd2f1bbe14b456addca026a8978f87bf6ca5  references/client-report.md
 2a872e7e0d9ab8fec628d9eaae403a7345d8ec7a2b2fc0a44325174d29f54c86  references/partial-scans.md
 ```
 

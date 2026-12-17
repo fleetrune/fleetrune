@@ -20,7 +20,9 @@ A client reads this, not a developer. It needs a brief of that client's site alo
    - batch titles and texts: what is done and what the client notices, such as "the
      contact form is tested after the update".
 3. Run `fleetrune fleet check-answer brief.json answer.json` and correct what it finds.
-4. Show the developer the result of the check and the summary. Give them the
+4. Show the developer the result of the check and the summary. Do not write the report a second
+   time in the chat: only `answer.json` is checked, and FleetRune makes the draft from it,
+   with the versions, links and attribution. Give them the
    command that makes the draft, to run in a terminal of their own:
 
    ```text
