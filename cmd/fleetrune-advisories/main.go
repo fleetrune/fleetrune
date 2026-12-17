@@ -247,8 +247,12 @@ func sourceNames() string {
 
 // sources resolves --source. several allows a list and "all".
 func sources(e env, value string, several bool) ([]feed.Source, int) {
+	choices := sourceNames()
+	if several {
+		choices += ", or all"
+	}
 	if value == "" {
-		return nil, usageErr(e, "--source is required (supported: "+sourceNames()+")")
+		return nil, usageErr(e, "--source is required (supported: "+choices+")")
 	}
 	if several && value == "all" {
 		return feed.Sources, 0
@@ -261,7 +265,7 @@ func sources(e env, value string, several bool) ([]feed.Source, int) {
 	for _, name := range names {
 		s, ok := feed.SourceByName(strings.TrimSpace(name))
 		if !ok {
-			return nil, usageErr(e, "unsupported --source (supported: "+sourceNames()+")")
+			return nil, usageErr(e, "unsupported --source (supported: "+choices+")")
 		}
 		for _, o := range out {
 			if o.Name == s.Name {

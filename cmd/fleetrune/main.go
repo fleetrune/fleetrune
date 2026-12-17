@@ -78,6 +78,8 @@ func run(args []string, e env) int {
 		return cmdScan(args[1:], e)
 	case "scan-all":
 		return cmdScanAll(args[1:], e)
+	case "report":
+		return cmdReport(args[1:], e)
 	case "fleet":
 		return cmdFleet(args[1:], e)
 	case "validate":
@@ -95,7 +97,11 @@ func run(args []string, e env) int {
 	if strings.HasPrefix(args[0], "-") {
 		return usageErr(e, "unknown flag "+flagName(args[0])+" (flags go after the command, e.g. fleetrune scan DIR --format=json)", "")
 	}
-	return usageErr(e, "unknown command "+quoteArg(args[0]), "")
+	msg := "unknown command " + quoteArg(args[0])
+	if s := commandHint(args[0]); s != "" {
+		return fail(e, exitUsage, msg, s, "Run 'fleetrune help' for the list of commands.")
+	}
+	return usageErr(e, msg, "")
 }
 
 // ---------------------------------------------------------------- messages
@@ -241,14 +247,15 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
-			return nil, err
+			return nil, suggestFlag(fs, err)
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {
-			return pos, nil
+			return pos, checkTilde(fs, pos)
 		}
 		if consumed := len(args) - len(rest); consumed > 0 && args[consumed-1] == "--" && !isValueOf(fs, args, consumed-1) {
-			return append(pos, rest...), nil
+			pos = append(pos, rest...)
+			return pos, checkTilde(fs, pos)
 		}
 		pos = append(pos, rest[0])
 		args = rest[1:]
@@ -277,6 +284,10 @@ var (
 // flagError turns a flag package error into a controlled message that names
 // the flag but never echoes a value.
 func flagError(err error) string {
+	var ae *argError
+	if errors.As(err, &ae) {
+		return ae.msg
+	}
 	// The flag package quotes offending values; drop them before looking
 	// for the flag name.
 	msg := quotedRE.ReplaceAllString(err.Error(), `""`)

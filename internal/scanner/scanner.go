@@ -8,14 +8,18 @@
 // readlink only) and the file-identity location check of the dataset, the
 // accepted vulnerabilities file and the list of known exploited ones
 // (internal/pathid, which only stats the path, its ancestors and the root).
+// It also reads the start of a file given as a dataset that is not one, to say
+// what it is (rawFeedHint).
 // The caller reads the last two (internal/accepted, internal/exploited). It
 // never writes, and it has no network or subprocess
 // code.
 package scanner
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -415,10 +419,46 @@ var recreateHint = []string{
 // was given several.
 func datasetErrorOf(opts Options, i int, err error) *Error {
 	e := datasetError(err)
+	if errors.Is(err, advisory.ErrDatasetInvalid) && !advisory.IsTruncated(err) {
+		if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
+			e.Hints = []string{hint}
+		}
+	}
 	if len(opts.AdvisoryPaths) > 1 {
 		e.Dataset = i + 1
 	}
 	return e
+}
+
+// rawFeedHint recognises a feed as its publisher offers it, by the start of the
+// file, and says how to make a dataset of it; "" for any other file.
+func rawFeedHint(path string) string {
+	f, _, err := safeopen.Open(path, 0)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err != nil || bytes.Contains(b, []byte(`"fleetrune-`)) {
+		return ""
+	}
+	has := func(keys ...string) bool {
+		for _, k := range keys {
+			if !bytes.Contains(b, []byte(`"`+k+`"`)) {
+				return false
+			}
+		}
+		return true
+	}
+	switch {
+	case bytes.HasPrefix(b, []byte("PK\x03\x04")):
+		return "It is a zip file. If it is OSV's all.zip for Packagist, make a dataset of it first: fleetrune-advisories convert --source=osv-packagist --in=FILE --out=osv-packagist.json"
+	case has("catalogVersion", "vulnerabilities"):
+		return "It looks like CISA's own file. Make a list of it first: fleetrune-advisories convert --source=cisa-kev --in=FILE --out=cisa-kev.json; then give that with --exploited=FILE."
+	case has("software", "affected_versions"):
+		return "It looks like the feed as Wordfence publishes it. Make a dataset of it first: fleetrune-advisories convert --source=wordfence --in=FILE --out=wordfence.json"
+	}
+	return ""
 }
 
 func datasetError(err error) *Error {

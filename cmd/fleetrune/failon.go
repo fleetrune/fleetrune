@@ -106,7 +106,7 @@ func (t threshold) phrase() string {
 // accepted; "" when there is nothing to say.
 func (t threshold) text(open, accepted int, one, many string) string {
 	s := ""
-	if t.exploited {
+	if t.exploited && strings.HasPrefix(one, "possible") {
 		// "possible known vulnerabilities known to be exploited" reads badly.
 		one, many = "finding", "findings"
 	}

@@ -133,7 +133,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"fleet", secret}, "unknown fleet subcommand", "help fleet"},
 		{[]string{"fleet", "summary"}, "needs at least one inventory", "help fleet"},
 		{[]string{"fleet", "find"}, "fleet find needs a slug", "help fleet"},
-		{[]string{"fleet", "diff", "a.json"}, "exactly two inventory files", "help fleet"},
+		{[]string{"fleet", "diff", "a.json"}, "exactly two inventory files or two directories", "help fleet"},
 		{[]string{"fleet", "summary", fleetDir, "--format=xml"}, "--format must be text, markdown, csv or json", "help fleet"},
 		{[]string{"fleet", "findings", fleetDir, "--min-severity=" + secret}, "--min-severity must be", "help fleet"},
 		{[]string{"fleet", "find", "woo*", fleetDir, "--type=" + secret}, "fleet find:", "help fleet"},
@@ -699,7 +699,9 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 	}
 
 	const no = "fleetrune: warning: --fail-on=high: not checked for vulnerabilities: "
-	const part = "fleetrune: warning: --fail-on=high: only partly checked: "
+	const part = "fleetrune: warning: --fail-on=high: only partly checked (WordPress core has no usable version, " +
+		"ansi-version (plugin) has no usable version, bad-utf8 (plugin) has no usable version, huge (plugin) has no usable version, " +
+		"long-values (plugin) has no usable version; plugins check: multiple; themes check: malformed): "
 	for _, tc := range []struct {
 		name  string
 		files []string
