@@ -28,7 +28,8 @@
 # A symbolic link in those folders is not followed: the snapshot gets a link
 # that leads nowhere. A special file (a pipe, a socket) becomes an empty pipe,
 # and a file or folder whose name fleetrune does not accept becomes an empty one
-# called "unsafe name N". A folder is in the snapshot only if the server listed it
+# called "unsafe name N". Only a name with a line end in it stops this script: in a
+# list it looks like two entries. A folder is in the snapshot only if the server listed it
 # as a folder and then listed what is in it. So your account must be able to list
 # PATH itself too, and to enter each folder: it needs r and x, such as mode 755.
 #
@@ -142,10 +143,10 @@ run_sftp() { # BATCHFILE
 #                    Another name proves as much, for a server without ".".
 #   what an entry    The first letter of its mode. Without one the script stops.
 #   is
-#   its name         It follows the columns of "ls -lan". sftp itself refuses one
-#                    with a slash, and says so; then the script stops. One with a
-#                    line end gets a '?' and is never asked for.
-#   its folder       Its path begins with the folder that was asked for.
+#   its name         It follows the length and the date, and begins with the folder
+#                    that was asked for. Every line must be understood, or the
+#                    script stops: so a name with a line end stops it. sftp itself
+#                    refuses one with a slash, and says so; that stops it too.
 #   nothing is       Only this: the folders that every site has are asked for by
 #   left out         name too, and must then be in the list of their parent.
 #   the length of    As many bytes must arrive. A server that does not say the
@@ -164,10 +165,22 @@ run_sftp() { # BATCHFILE
 #   ! FOLDER     the list has ended, and nothing proves that it is one
 # Only folders are listed: for a single name sftp describes what a link points to
 # and does not say it is a link. "reached" is the last command that sftp began.
+#
+# Every line of a list is an entry that is understood from its first letter to its
+# last, or the script stops. No line is passed over or taken for a part of another
+# one, because then an entry would be missing without a word. Between the mode and
+# the length are the owner and the group, which can be anything, also with spaces.
+# So the line is read from both ends: the mode from the left, and from the right
+# the name, the date and the length. The name begins with the folder that was asked
+# for and a slash, also for PATH itself, which is asked for as ".". No name has a
+# slash in it, so a line with two such places stops the script too, and so does one
+# with a mode or a date where the owner and the group are: it can be two entries.
 reached=""
+hint="Most often a file name there has a line end in it; this finds such names on the server: find . -name '*[[:cntrl:]]*'"
 parse() {
-  local LC_ALL=C line want entry="" at="" proof=1 size="" type name
-  local columns='^([-dlbcpsDw?])[^ ]{9,} +[0-9?]+ +[^ ]+ +[^ ]+ +([0-9]+) [A-Z][a-z]{2} +[0-9]{1,2} +([0-9]{4}|[0-9]{2}:[0-9]{2}) (.*)$'
+  local LC_ALL=C line want at="" proof=1 type size name left where=""
+  local date='[A-Z][a-z]{2} +[0-9]{1,2} +([0-9]{4}|[0-9]{2}:[0-9]{2})'
+  local columns="^([-dlbcpsDw?])[^ ]{9,}( .*)? ([0-9]+) $date\$"
   reached=""
   IFS= read -r want <&4 || :
   while IFS= read -r line; do
@@ -181,55 +194,51 @@ parse() {
           "|cd "*"|cd "* | "cd "*"|lcd "*"|lcd "*) line="$want" ;;
         esac
         if [ "$line" != "$want" ]; then
-          die "cannot tell the names on the server from the output of sftp, which says '$line' where '$want' should be. Is there a file name with a line end in it?"
+          die "cannot tell the names on the server from the output of sftp, which says '$line' where '$want' should be. $hint"
         fi
         reached="$line"
         want=""
         IFS= read -r want <&4 || :
-        if [ -n "$entry" ]; then printf '%s\n' "$entry"; entry=""; fi
         if [ "$proof" -eq 0 ]; then printf '! %s\n' "$at"; fi
         proof=0
         case "$line" in
-          "ls -lan") at=. ;;
           "ls -lan "*) at="${line#ls -lan \"}"; at="${at%\"}" ;;
           *) at=""; proof=1 ;; # what it prints is not read here
         esac
+        where="'$at' in '$path'"
+        if [ "$at" = . ]; then where="'$path'"; fi
         if [ -n "$at" ]; then printf '> %s\n' "$at"; fi
         continue
         ;;
     esac
     if [ -z "$at" ]; then continue; fi
     type=""
-    if [[ $line =~ $columns ]]; then
-      size="${BASH_REMATCH[2]}"
-      name="${BASH_REMATCH[4]}"
-      case "$at|$name" in
-        ".|"*) type="${BASH_REMATCH[1]}" ;;
-        "$at|$at") continue ;; # it is no folder, says sftp
-        "$at|$at/"*)
-          type="${BASH_REMATCH[1]}"
-          name="${name#"$at"/}"
-          ;;
-      esac
+    left="${line%%" $at/"*}"
+    name="${line#"$left $at/"}"
+    if [ "$left" = "$line" ]; then # no entry, or sftp says that it is no folder
+      left="${line%" $at"}"
+      if [ "$left" != "$line" ] && [[ $left =~ $columns ]]; then continue; fi
+    elif [[ $left =~ $columns ]]; then
+      type="${BASH_REMATCH[1]}"
+      size="${BASH_REMATCH[3]}"
+      # Owner and group that look like a part of an entry: perhaps there are two.
+      left="${BASH_REMATCH[2]}"
+      if [[ $left =~ [-dlbcpsDw?][-rwxsStT?]{9} ]] || [[ $left =~ [0-9]\ $date ]]; then type=""; fi
     fi
-    if [ -z "$type" ]; then # the rest of a name
-      [ -n "$entry" ] || die "cannot understand what sftp says: $line"
-      entry="$entry?$line"
-      continue
+    if [ -z "$type" ] || [ -z "$name" ]; then # no name: it begins with a line end
+      die "cannot understand a line in the list of $where, so something could be missing: '$line'. $hint"
     fi
-    if [ -n "$entry" ]; then printf '%s\n' "$entry"; entry=""; fi
     case "$name" in
       ..) continue ;;
       .) proof=1; continue ;;
-      */*) die "unexpected name from the server: $name" ;;
+      */*) die "unexpected name from the server in the list of $where: '$name'" ;;
     esac
     proof=1
     if [ "$at" != . ]; then name="$at/$name"; fi
     case "$type" in [-dl?]) ;; *) type=x ;; esac
-    entry="$type $name"
-    if [ "$type" = - ]; then entry="= $size"$'\n'"$entry"; fi
+    if [ "$type" = - ]; then printf '= %s\n' "$size"; fi
+    printf '%s %s\n' "$type" "$name"
   done < "$1"
-  if [ -n "$entry" ]; then printf '%s\n' "$entry"; fi
 }
 
 # ask: run $work/batch. It sets "code", the exit code, and "reached", and writes
@@ -249,7 +258,7 @@ stopped() {
   case "$1" in
     "") echo "cannot connect" ;;
     "cd "*) echo "cannot open the folder '$path': it is not there, or your account may not open it" ;;
-    "ls -lan") echo "cannot list the folder '$path': your account may not list it" ;;
+    'ls -lan "."') echo "cannot list the folder '$path': your account may not list it" ;;
     "ls -lan "*)
       set -- "${1#ls -lan \"}"
       echo "cannot list '${1%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
@@ -377,7 +386,7 @@ look() {
     {
       printf 'cd "%s"\n' "$path"
       for f; do
-        if [ "$f" = . ]; then echo "ls -lan"; else printf 'ls -lan "%s"\n' "$f"; fi
+        printf 'ls -lan "%s"\n' "$f"
       done
       cat "$work/ask"
       echo pwd
@@ -398,6 +407,7 @@ look() {
         '!')
           if [ -d "$work/names/$p" ]; then
             count=$((count + 1))
+            if [ "$p" = . ]; then p="that folder itself"; fi
             if [ "$count" -le 10 ]; then bad="$bad${bad:+, }$p"; fi
           fi
           ;;
@@ -463,7 +473,7 @@ while :; do
   {
     printf 'cd "%s"\nlcd "%s"\n' "$path" "$new"
     if [ "$again" -eq 1 ]; then
-      for p in "${wanted[@]}"; do case "$p" in */*) printf 'ls -lan "%s"\n' "${p%/*}" ;; *) echo "ls -lan" ;; esac; done | sort -u
+      for p in "${wanted[@]}"; do case "$p" in */*) printf 'ls -lan "%s"\n' "${p%/*}" ;; *) echo 'ls -lan "."' ;; esac; done | sort -u
     fi
     for p in "${wanted[@]}"; do printf 'get "%s" "%s"\n' "$p" "$p"; done
     echo pwd

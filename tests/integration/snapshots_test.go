@@ -111,7 +111,8 @@ func TestSnapshotLosesNothing(t *testing.T) {
 		{"theme folder uploads", theme("themes/uploads/style.css", "1.1"), `"slug":"uploads"`},
 		{"grouped theme uploads", theme("themes/group/uploads/style.css", "1.1"), `"slug":"group/uploads"`},
 		{"links with the names of leftovers", links("plugins/a.old", "plugins/b.zip", "plugins/c.log", "plugins/d.sql.gz", "plugins/uploads", "themes/e.bak", "mu-plugins/f.txt"), `"count":6`},
-		{"links with special characters", links(`plugins/a[1]`, `plugins/b*`, `plugins/c?`, `plugins/d"`, `plugins/e\`, `plugins/f{1}`, "plugins/g ", "plugins/h\tb", "plugins/i\nj"), `"count":9`},
+		{"links with special characters", links(`plugins/a[1]`, `plugins/b*`, `plugins/c?`, `plugins/d"`, `plugins/e\`, `plugins/f{1}`, "plugins/g ", "plugins/h\tb"), `"count":8`},
+		{"names with a line end", links("plugins/i\nj", "plugins/ok/k\nl.php"), `"count":2`},
 		{"links with an arrow in the name", links("plugins/a -> b", "plugins/c -> d.php", "plugins/ok/e -> f.php", "themes/g -> h", "mu-plugins/i -> j.php"), `"count":4`},
 		{"a link with an arrow and its first half", func(t *testing.T, c string) {
 			plugin("plugins/a/a.php", "1.1")(t, c)
@@ -127,7 +128,7 @@ func TestSnapshotLosesNothing(t *testing.T) {
 		{"link in place of a stylesheet", links("themes/a/style.css", "themes/group/b/style.css"), `"count":2`},
 		{"folder in place of a stylesheet", plugin("themes/a/b/style.css/c", "1"), `"reason":"unsafe_entry"`},
 		{"names that are not accepted", func(t *testing.T, c string) {
-			for _, n := range []string{`a[1]`, `b*`, `c?`, `d"`, `e\`, `f{1}`, "g ", " h", "i\nj", "-k", "ä"} {
+			for _, n := range []string{`a[1]`, `b*`, `c?`, `d"`, `e\`, `f{1}`, "g ", " h", "-k", "ä"} {
 				plugin("plugins/"+n+"/a.php", "1.1")(t, c)
 				plugin("plugins/ok/"+n+".php", "1.1")(t, c)
 				plugin("plugins/"+n+".php", "1.1")(t, c)
@@ -165,7 +166,14 @@ func TestSnapshotLosesNothing(t *testing.T) {
 					t.Fatalf("the site itself has no %s:\n%s", tc.want, want)
 				}
 				for run := 1; run <= 2; run++ {
-					if out, ok := copySite(src, dst); !ok {
+					out, ok := copySite(src, dst)
+					if tool == "sftp" && strings.Contains(tc.name, "line end") {
+						if ok || !strings.Contains(out, "has a line end in it") {
+							t.Fatalf("not refused:\n%s", out)
+						}
+						return
+					}
+					if !ok {
 						t.Fatalf("run %d failed:\n%s", run, out)
 					}
 					if got := scanResult(t, dst); got != want {
@@ -328,6 +336,62 @@ func TestSnapshotSFTPWithoutTypes(t *testing.T) {
 	}
 	if _, err := os.Lstat(dst); err == nil {
 		t.Error("it made a copy")
+	}
+}
+
+// The scan does not look into the folders of a theme that has a style.css of its
+// own, so it does not matter that they are closed. In a folder without one, each
+// folder can be a theme.
+func TestSnapshotClosedFolderInTheme(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	for _, tool := range []string{"rsync", "sftp"} {
+		for _, mode := range []os.FileMode{0, 0o111, 0o444} {
+			for _, tc := range []struct {
+				closed []string
+				ok     bool
+			}{
+				{[]string{"themes/plain/node_modules"}, true},
+				{[]string{"themes/plain/node_modules", "themes/br.a-c_k/cache", "themes/linked/x", "themes/my theme/x", "plugins/a/logs", "themes/plain/.git", "uploads"}, true},
+				{[]string{"themes/group/other"}, false},
+				{[]string{"themes/plain/node_modules", "themes/group/other"}, false},
+				{[]string{"themes/plain"}, false},
+				{[]string{"themes/plain/node_modules", "plugins/a"}, false},
+			} {
+				t.Run(fmt.Sprintf("%s/%o/%s", tool, mode, strings.Join(tc.closed, " ")), func(t *testing.T) {
+					copySite := snapshotScript(t, tool)
+					src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+					emptySite(t, src)
+					content := filepath.Join(src, "wp-content")
+					writeFile(t, filepath.Join(content, "plugins", "a", "a.php"), pluginHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "br.a-c_k", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "brXa-c_k", "in", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "group", "in", "style.css"), themeHeader("1.0"))
+					link(t, filepath.Join(content, "themes", "linked", "style.css"))
+					writeFile(t, filepath.Join(content, "themes", "my theme", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "wrong", "style.css", "inside.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "br*", "style.css"), themeHeader("1.0")) // as a pattern, also brXa-c_k
+					for _, p := range tc.closed {
+						dir := filepath.Join(content, filepath.FromSlash(p))
+						writeFile(t, filepath.Join(dir, "style.css"), themeHeader("1.0"))
+						if err := os.Chmod(dir, mode); err != nil {
+							t.Fatal(err)
+						}
+						t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+					}
+					for run := 1; run <= 2; run++ {
+						out, ok := copySite(src, dst)
+						if ok != tc.ok {
+							t.Fatalf("run %d: ok=%v\n%s", run, ok, out)
+						}
+						if ok && scanResult(t, dst) != scanResult(t, src) {
+							t.Errorf("run %d: the scans differ:\nsite %s\ncopy %s\n%s", run, scanResult(t, src), scanResult(t, dst), out)
+						}
+					}
+				})
+			}
+		}
 	}
 }
 
@@ -530,7 +594,8 @@ func TestSnapshotRandomSites(t *testing.T) {
 				out, ok := copySite(src, dst)
 				unlock(src)
 				if !ok {
-					if !strings.Contains(made, "locked") {
+					// A name with a line end is refused by the script for SFTP.
+					if !strings.Contains(made, "locked") && (tool == "rsync" || !strings.Contains(made, `\n`) || !strings.Contains(out, "line end")) {
 						t.Errorf("seed %d: failed for no reason:\n%s%s", seed, made, out)
 					}
 					failed++
