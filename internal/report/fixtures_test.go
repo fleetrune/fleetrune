@@ -359,7 +359,7 @@ func exploitedSite() *model.Inventory {
 	ak := finding(model.ComponentPlugin, "akismet", "5.3", "6c1f0a2e-0102", model.SeverityHigh, "5.3.1", "Akismet <= 5.3 - Unauthenticated Stored Cross-Site Scripting")
 	ak.CVE = ptr("CVE-2026-10004")
 	ak.KnownExploited = &model.Exploited{CVE: "CVE-2026-10004", DateAdded: "2026-12-05"}
-	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31"}
+	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31", AcceptExploited: true}
 	inv.Findings = append(inv.Findings, ak)
 	inv.Extend()
 	return inv

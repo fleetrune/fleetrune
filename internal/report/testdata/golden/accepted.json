@@ -149,7 +149,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "Uploads are switched off in the form. Checked by the | web <b>team</b>.",
-        "expires": "2027-01-31"
+        "expires": "2027-01-31",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -178,7 +179,8 @@
       "accepted": null,
       "expired_acceptance": {
         "reason": "Waiting for the licence renewal",
-        "expires": "2026-12-14"
+        "expires": "2026-12-14",
+        "accept_exploited": false
       },
       "suspended_acceptance": null
     },
@@ -230,7 +232,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists. Only administrators see the page.",
-        "expires": "2026-12-15"
+        "expires": "2026-12-15",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null

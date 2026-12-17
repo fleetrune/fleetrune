@@ -156,6 +156,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
 					fp != "checks" && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
 					fp != "findings[].other_cves" && fp != "findings[].also_reported" && fp != "findings[].also_reported[].composer_group"
+				wantNull = wantNull || f.Tag.Get("nullable") == "true"
 				if nullOK != wantNull {
 					t.Errorf("%s: schema nullable=%v, model nullable=%v", fp, nullOK, wantNull)
 				}

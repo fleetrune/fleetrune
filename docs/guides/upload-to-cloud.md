@@ -168,7 +168,7 @@ is not sent until you choose:
 | Flag | What the service gets |
 | --- | --- |
 | `--include-reasons` | the reasons as you wrote them |
-| `--remove-reasons` | "The reason was left out of this upload." in place of each. It still gets which findings are accepted and until when |
+| `--remove-reasons` | no reason (`null` in the report). It still gets which findings are accepted, until when, and whether that covers known exploited vulnerabilities |
 
 This also holds for an acceptance that has expired, or that is
 [suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the

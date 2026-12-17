@@ -8,6 +8,11 @@
 //   - A nil *string means "unknown". Unknown is never "absent", "safe" or "inactive".
 package model
 
+import (
+	"bytes"
+	"encoding/json"
+)
+
 // Inventory schema versions. A scan that uses nothing newer than FleetRune 0.1
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
@@ -313,8 +318,31 @@ type OtherReport struct {
 
 // Acceptance is what the accepted vulnerabilities file says about a finding.
 type Acceptance struct {
-	Reason  string `json:"reason"`  // untrusted free text, one line
+	// Reason is untrusted free text on one line. "" is null in the JSON: the
+	// reason was left out, as fleetrune-upload does when asked.
+	Reason  string `json:"reason" nullable:"true"`
 	Expires string `json:"expires"` // YYYY-MM-DD; the last day (UTC) it counts
+	// AcceptExploited: the entry also covers a vulnerability that is known to
+	// be exploited.
+	AcceptExploited bool `json:"accept_exploited"`
+}
+
+// MarshalJSON writes a missing reason as null.
+func (a Acceptance) MarshalJSON() ([]byte, error) {
+	type plain Acceptance
+	out := struct {
+		Reason *string `json:"reason"`
+		plain
+	}{plain: plain(a)}
+	if a.Reason != "" {
+		out.Reason = &a.Reason
+	}
+	// The caller's encoder decides whether to escape HTML.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(out)
+	return b.Bytes(), err
 }
 
 // Extended reports whether inv has the fields tagged since:"1.1".

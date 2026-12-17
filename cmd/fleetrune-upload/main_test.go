@@ -24,7 +24,6 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
-	"github.com/fleetrune/fleetrune/internal/upload"
 )
 
 const (
@@ -598,7 +597,26 @@ func TestReasonsNeedADecision(t *testing.T) {
 	want(t, exec(t, one...), 1, "2 findings from", "has reasons of accepted findings")
 	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[:1] })
 	want(t, exec(t, one...), 1, "has reasons of accepted findings")
-	// Without any reason there is nothing to decide.
+	// One that was left out before is none. Somebody's own text is one, also the
+	// sentence that an earlier build wrote in its place.
+	leave := func(reason string) func(*model.Inventory) {
+		return func(inv *model.Inventory) {
+			for i, f := range inv.Findings {
+				if f.Accepted != nil {
+					inv.Findings[i].Accepted = &model.Acceptance{Reason: reason, Expires: f.Accepted.Expires}
+				}
+			}
+			inv.Findings[2].ExpiredAcceptance.Reason = ""
+		}
+	}
+	edit(leave(""))
+	o := exec(t, one...)
+	if want(t, o, 0, "1 report ready", "2 of them accepted"); strings.Contains(o.stdout, "reasons") {
+		t.Errorf("speaks of reasons without any: %s", o)
+	}
+	edit(leave("The reason was left out of this upload."))
+	want(t, exec(t, one...), 1, "has reasons of accepted findings", "    The reason was left out of this upload. (2 findings")
+	// Without any acceptance there is nothing to decide.
 	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[3:] })
 	want(t, exec(t, one...), 0, "1 report ready")
 	// Two open questions are asked at once.
@@ -619,13 +637,13 @@ func TestReasonsIncludedOrRemoved(t *testing.T) {
 	acceptedReport(t, filepath.Join(dir, "acme.json"))
 	for flag, texts := range map[string][]string{
 		"--include-reasons": {"Blocked at the <web> server", "Waiting for the vendor"},
-		"--remove-reasons":  {upload.ReasonRemoved, upload.ReasonRemoved},
+		"--remove-reasons":  {"", ""},
 	} {
 		s := newService(t)
 		args := []string{dir, "--url=" + s.URL, "--sites=" + sites, flag}
 		o := exec(t, args...)
 		want(t, o, 0, "3 reports ready", "2 of them accepted")
-		if removed := flag == "--remove-reasons"; removed != strings.Contains(o.stdout, "reasons of accepted findings: removed; the report says \""+upload.ReasonRemoved+"\"") || removed == strings.Contains(o.stdout, "Waiting") {
+		if removed := flag == "--remove-reasons"; removed != strings.Contains(o.stdout, "reasons of accepted findings: removed; the service will not know of them\n") || removed == strings.Contains(o.stdout, "Waiting") {
 			t.Errorf("%s: preview: %s", flag, o)
 		}
 		want(t, exec(t, append(args, "--send")...), 0, "3 stored")
@@ -745,6 +763,7 @@ func packageReport(t *testing.T, path string, edit func(*model.Inventory)) {
 	marked.CVE, marked.KnownExploited = s("CVE-2026-10001"), &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-12-01"}
 	marked.SuspendedAcceptance = &model.Acceptance{Reason: "Not reachable from outside", Expires: "2027-03-31"}
 	inv.Findings = append([]model.Finding{marked, pkg}, inv.Findings...)
+	inv.Findings[2].Accepted.AcceptExploited = true
 	inv.Findings[2].CVE, inv.Findings[2].KnownExploited = s("CVE-2026-10002"), &model.Exploited{CVE: "CVE-2026-10002", DateAdded: "2026-12-02"}
 	if edit != nil {
 		edit(inv)

@@ -520,7 +520,7 @@ func (f *File) Apply(inv *model.Inventory) {
 				continue
 			}
 			f.matched[i] = true
-			a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires}
+			a := &model.Acceptance{Reason: f.entries[i].Reason, Expires: f.entries[i].Expires, AcceptExploited: f.entries[i].AcceptExploited}
 			switch {
 			case a.Expires < day:
 				if fd.Accepted == nil && fd.SuspendedAcceptance == nil && fd.ExpiredAcceptance == nil {

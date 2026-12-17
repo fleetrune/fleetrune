@@ -261,6 +261,12 @@ func FindingLabel(f model.Finding) string {
 // IsDevelopment reports whether f is about a Composer development package.
 func IsDevelopment(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment }
 
+// ReasonOf returns the reason of an acceptance for a reader, or says that the
+// report has none.
+func ReasonOf(a *model.Acceptance) string {
+	return cmp.Or(a.Reason, "(reason not in this report)")
+}
+
 // MaliciousAdvice stands where a fixed version would for a malicious package.
 const MaliciousAdvice = "malicious package: remove it"
 

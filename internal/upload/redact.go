@@ -29,10 +29,6 @@ type Removal struct {
 	Reasons  bool // what you wrote about accepted findings
 }
 
-// ReasonRemoved takes the place of a removed reason. The format needs one for
-// an accepted finding, and a finding without its acceptance would look open.
-const ReasonRemoved = "The reason was left out of this upload."
-
 // knownSchemas are the inventory formats this program sends. Written out here
 // and not taken from the model on purpose: a newer format can hold data that
 // the preview does not describe, so it is refused until the preview does.
@@ -245,9 +241,12 @@ func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 					name string
 					at   **model.Acceptance
 				}{{"accepted", &f.Accepted}, {"expired_acceptance", &f.ExpiredAcceptance}, {"suspended_acceptance", &f.SuspendedAcceptance}} {
-					if *a.at != nil {
-						*a.at = &model.Acceptance{Reason: ReasonRemoved, Expires: (*a.at).Expires}
-						e.set(e.object(finding[a.name])["reason"], `"`+ReasonRemoved+`"`)
+					if *a.at != nil && (*a.at).Reason != "" {
+						// Without its acceptance the finding would look open.
+						left := **a.at
+						left.Reason = ""
+						*a.at = &left
+						e.set(e.object(finding[a.name])["reason"], "null")
 					}
 				}
 			}
@@ -264,12 +263,17 @@ func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 }
 
 func hasReason(f *model.Finding) bool {
-	return f.Accepted != nil || f.ExpiredAcceptance != nil || f.SuspendedAcceptance != nil
+	for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance} {
+		if a != nil && a.Reason != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // HasReasons reports whether the report holds what somebody wrote about an
 // accepted finding. An acceptance that has expired, or does not cover a known
-// exploited vulnerability, keeps its reason.
+// exploited vulnerability, keeps its reason. One that is null holds nothing.
 func HasReasons(inv *model.Inventory) bool {
 	return slices.ContainsFunc(inv.Findings, func(f model.Finding) bool { return hasReason(&f) })
 }

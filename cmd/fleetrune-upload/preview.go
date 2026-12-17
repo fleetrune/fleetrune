@@ -175,8 +175,8 @@ func describe(b *strings.Builder, it *item) {
 		describeExploited(line, inv)
 		switch it.reasons {
 		case reasonsRemoved:
-			line("reasons of accepted findings: removed; the report says %q instead", upload.ReasonRemoved)
-			line("which findings are accepted, and until when, is sent")
+			line("reasons of accepted findings: removed; the service will not know of them")
+			line("which findings are accepted, until when, and whether that covers known exploited vulnerabilities, is sent")
 		case reasonsSent:
 			line("these reasons from your accepted file are sent:")
 		case reasonsUndecided:
@@ -264,6 +264,9 @@ func acceptances(inv *model.Inventory) (accepted int, reasons []string) {
 		}
 	}
 	for _, k := range order {
+		if k.Reason == "" {
+			continue // left out before
+		}
 		reasons = append(reasons, fmt.Sprintf("%s (%s, %s)", report.Sanitize(k.Reason), plural(count[k], "finding"), fmt.Sprintf(k.state, k.Expires)))
 	}
 	return accepted, reasons

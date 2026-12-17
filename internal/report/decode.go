@@ -62,7 +62,8 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 // to, with the strictness of Decode. Every field must be present and not
 // null, except that a pointer may be null, a slice may be null (the caller
 // tells by nil), and a field tagged optional:"true" may be left out but not
-// be null. doc names the document in an error about trailing data. The
+// be null; a string tagged nullable:"true" may be null, read as "", but not be
+// empty. doc names the document in an error about trailing data. The
 // caller bounds the size of data.
 func DecodeStrict(data []byte, v any, doc string) error { return decodeStrict(data, v, "", doc) }
 
@@ -196,6 +197,14 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 			}
 			if tok == nil && isOptional(f) {
 				return bad(fp, "must not be null; leave the field out instead")
+			}
+			if f.Tag.Get("nullable") == "true" {
+				if tok == nil {
+					continue
+				}
+				if tok == "" {
+					return bad(fp, "must not be empty; null says that there is none")
+				}
 			}
 			if err := s.tok(tok, f.Type, fp); err != nil {
 				return err

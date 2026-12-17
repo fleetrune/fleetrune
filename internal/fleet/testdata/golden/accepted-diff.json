@@ -81,7 +81,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -136,7 +137,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -173,7 +175,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -201,7 +204,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -232,7 +236,8 @@
       "accepted": null,
       "expired_acceptance": {
         "reason": "Until the update",
-        "expires": "2026-11-30"
+        "expires": "2026-11-30",
+        "accept_exploited": false
       },
       "suspended_acceptance": null
     }

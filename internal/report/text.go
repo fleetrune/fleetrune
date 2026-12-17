@@ -391,13 +391,13 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 		r.para(s, findingIndent, findingIndent, tf.Plain)
 	}
 	if a := f.Accepted; a != nil {
-		r.para("accepted until "+a.Expires+": "+a.Reason, findingIndent, findingIndent, tf.Plain)
+		r.para("accepted until "+a.Expires+": "+ReasonOf(a), findingIndent, findingIndent, tf.Plain)
 	}
 	if a := f.SuspendedAcceptance; a != nil {
-		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
+		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
 	}
 	if a := f.ExpiredAcceptance; a != nil {
-		r.para("acceptance expired on "+a.Expires+"; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
+		r.para("acceptance expired on "+a.Expires+"; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
 	}
 }
 

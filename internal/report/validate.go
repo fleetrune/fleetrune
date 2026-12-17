@@ -693,7 +693,7 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 		p := path + "." + x.name
 		switch {
 		case x.acc == nil:
-		case !ValidReason(x.acc.Reason):
+		case x.acc.Reason != "" && !ValidReason(x.acc.Reason):
 			return bad(p+".reason", fmt.Sprintf("invalid text (one line, 1 to %d printable characters)", policy.MaxReasonLen))
 		case !ValidDate(x.acc.Expires):
 			return bad(p+".expires", "invalid date (YYYY-MM-DD)")
@@ -703,6 +703,10 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 			return bad(p+".expires", fmt.Sprintf("is more than %d months after the scan", policy.MaxAcceptedMonths))
 		case x.acc == e && x.acc.Expires >= day:
 			return bad(p+".expires", "is not before the day of the scan")
+		case x.acc == s && x.acc.AcceptExploited:
+			return bad(p+".accept_exploited", "must be false: the entry would cover this finding")
+		case x.acc == a && f.KnownExploited != nil && !x.acc.AcceptExploited:
+			return bad(p+".accept_exploited", "must be true when known_exploited is set")
 		}
 	}
 	return nil

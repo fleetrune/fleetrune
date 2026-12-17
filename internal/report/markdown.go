@@ -259,7 +259,7 @@ func (r *mdReport) accepted() {
 	}
 	for _, f := range fs {
 		t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(FindingLabel(f)), md(f.InstalledVersion),
-			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(f.Accepted.Reason), md(strings.Join(RelatedText(f), " ")), md(f.Title))
+			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(ReasonOf(f.Accepted)), md(strings.Join(RelatedText(f), " ")), md(f.Title))
 	}
 	t.Render(&r.b)
 	r.p("\n")

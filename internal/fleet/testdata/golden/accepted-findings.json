@@ -26,7 +26,8 @@
       "accepted": null,
       "expired_acceptance": {
         "reason": "Uploads are off",
-        "expires": "2026-12-14"
+        "expires": "2026-12-14",
+        "accept_exploited": false
       },
       "suspended_acceptance": null
     },
@@ -81,7 +82,8 @@
       "accepted": null,
       "expired_acceptance": {
         "reason": "Update planned",
-        "expires": "2026-12-01"
+        "expires": "2026-12-01",
+        "accept_exploited": false
       },
       "suspended_acceptance": null
     },
@@ -240,7 +242,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "Uploads are off",
-        "expires": "2027-01-31"
+        "expires": "2027-01-31",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -269,7 +272,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "Only admins log in",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -298,7 +302,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "Headers are set by the proxy",
-        "expires": "2026-12-15"
+        "expires": "2026-12-15",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null

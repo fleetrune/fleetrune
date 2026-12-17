@@ -229,22 +229,25 @@ Fields of `findings[].accepted`. An entry of the accepted vulnerabilities file. 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].accepted.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].accepted.reason` | string | yes, nullable | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted; null when the reason was left out of this report. Free text on one line: display only after escaping. |
 | `findings[].accepted.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
+| `findings[].accepted.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
 Fields of `findings[].expired_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].expired_acceptance.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].expired_acceptance.reason` | string | yes, nullable | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted; null when the reason was left out of this report. Free text on one line: display only after escaping. |
 | `findings[].expired_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
+| `findings[].expired_acceptance.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
 Fields of `findings[].suspended_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].suspended_acceptance.reason` | string | yes | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted. Free text on one line: display only after escaping. |
+| `findings[].suspended_acceptance.reason` | string | yes, nullable | 1 to 500 characters; a long pattern, see the schema file | Why the finding is accepted; null when the reason was left out of this report. Free text on one line: display only after escaping. |
 | `findings[].suspended_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
+| `findings[].suspended_acceptance.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
 Fields of `checks[]`. No other fields are allowed.
 
@@ -367,9 +370,9 @@ From scans with [`--accepted`](../guides/accept-findings.md):
 | `accepted` | `expired_acceptance` | `suspended_acceptance` | The finding |
 | --- | --- | --- | --- |
 | `null` | `null` | `null` | is open |
-| `{"reason": "...", "expires": "2027-06-30"}` | `null` | `null` | is accepted; not counted for `--fail-on` |
-| `null` | `{"reason": "...", "expires": "2026-01-31"}` | `null` | is open again: the acceptance had run out on the day of the scan |
-| `null` | `null` | `{"reason": "...", "expires": "2027-06-30"}` | is open: it is known to be exploited, and the entry does not [cover that](../guides/known-exploited.md#accepted-findings) |
+| `{"reason": "...", "expires": "2027-06-30", "accept_exploited": false}` | `null` | `null` | is accepted; not counted for `--fail-on` |
+| `null` | `{"reason": "...", "expires": "2026-01-31", "accept_exploited": false}` | `null` | is open again: the acceptance had run out on the day of the scan |
+| `null` | `null` | `{"reason": "...", "expires": "2027-06-30", "accept_exploited": false}` | is open: it is known to be exploited, and the entry does not [cover that](../guides/known-exploited.md#accepted-findings) |
 
 At most one of them is set. `expires` is the last day the acceptance counts, compared
 with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
@@ -380,7 +383,13 @@ that was current when the site was scanned can have run out since, so compare
 
 `reason` is text from your accepted file: one line of at most 500 characters,
 not blank, without control or invisible characters. Escape it like any other text before you
-put it into HTML or Markdown.
+put it into HTML or Markdown. It is `null` when the reason was left out of this copy of the
+report, as `fleetrune-upload --remove-reasons` does. The finding is accepted all the same.
+
+`accept_exploited` is `true` when your entry says that it also covers a vulnerability that is
+known to be exploited. It is always `false` in `suspended_acceptance`, and always `true` in
+`accepted` when the finding has `known_exploited`. `false` on an accepted finding means that
+the acceptance ends when the vulnerability gets on the list.
 
 Open findings, in either version:
 

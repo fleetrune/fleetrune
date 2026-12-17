@@ -47,7 +47,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fixed version exists.",
-        "expires": "2027-06-30"
+        "expires": "2027-06-30",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null

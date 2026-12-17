@@ -179,7 +179,7 @@ Where the values come from:
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
-| `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason` and `expires` in the accepted file |
+| `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
 | `findings[].component_type`, `slug`, `entry_id`, `installed_version`, `composer_group`, `installed_as` | the matched component of this inventory |
 | `status`, `checks[]`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
 
@@ -503,31 +503,44 @@ findings[].accepted  (object|null)
     (1.1) With --accepted, your entry that accepts this finding; null when it is not accepted. An
     accepted finding does not count for --fail-on.
 
-findings[].accepted.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].accepted.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].accepted.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].accepted.accept_exploited  (boolean)
+    true when the entry says that it also covers a vulnerability known to be exploited
+    (accept_exploited).
 
 findings[].expired_acceptance  (object|null)
     (1.1) With --accepted, your entry for this finding when it had expired on the day of the scan,
     else null. The finding counts.
 
-findings[].expired_acceptance.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].expired_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].expired_acceptance.expires  (string)
     Last day the entry counted, YYYY-MM-DD in UTC.
+
+findings[].expired_acceptance.accept_exploited  (boolean)
+    As for accepted.
 
 findings[].suspended_acceptance  (object|null)
     (1.1) With --accepted, your entry for this finding when the vulnerability is known to be
     exploited and the entry does not say accept_exploited, else null. The finding counts.
 
-findings[].suspended_acceptance.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].suspended_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].suspended_acceptance.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].suspended_acceptance.accept_exploited  (boolean)
+    Always false.
 
 checks  (array)
     Exactly five entries, in the order core, plugins, themes, composer, advisories.
