@@ -1032,7 +1032,11 @@ func listFieldsText(width int) string {
 		b.WriteString(l + "\n")
 	}
 	for _, f := range model.Fields {
-		b.WriteString("\n" + f.Path + "  (" + f.Type + ")\n")
+		sep := "  "
+		if tf.Width(f.Path+sep+f.Type)+2 > width {
+			sep = "\n    "
+		}
+		b.WriteString("\n" + f.Path + sep + "(" + f.Type + ")\n")
 		for _, l := range tf.Wrap(f.Meaning, width, "    ", "    ") {
 			b.WriteString(l + "\n")
 		}

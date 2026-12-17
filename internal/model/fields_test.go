@@ -25,6 +25,9 @@ func jsonPaths(t reflect.Type, prefix string) []string {
 		if name == "" || name == "-" {
 			continue
 		}
+		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(prefix, in+".") {
+			continue // the JSON has the field only there
+		}
 		p := name
 		if prefix != "" {
 			p = prefix + "." + name

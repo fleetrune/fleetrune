@@ -361,6 +361,12 @@ composer_advisories.undetermined[].slug  (string)
 composer_advisories.undetermined[].entry_id  (null)
     Always null.
 
+composer_advisories.undetermined[].installed_version  (string)
+    The version in composer.lock. A package that is there in two versions can have two entries.
+
+composer_advisories.undetermined[].composer_group  (string)
+    "runtime" or "development"; "runtime" when both groups have the package in this version.
+
 known_exploited  (object|null)
     (1.1) The list of vulnerabilities known to be exploited that findings were compared with, by CVE
     number; null when --exploited was not given: nothing is known about it.

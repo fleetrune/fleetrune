@@ -342,10 +342,8 @@ func validateReferences(inv *model.Inventory) error {
 	}
 	type pkg struct{ name, version, group string }
 	packages := map[pkg]bool{}
-	names := map[string]bool{}
 	for _, c := range inv.Composer {
 		packages[pkg{c.Name, c.Version, c.Group}] = true
-		names[c.Name] = true
 	}
 	folders := map[key]bool{}
 	for k := range versions {
@@ -391,8 +389,8 @@ func validateReferences(inv *model.Inventory) error {
 	}
 	if inv.ComposerAdvisories != nil {
 		for i, r := range inv.ComposerAdvisories.Undetermined {
-			if !names[r.Slug] {
-				return bad(fmt.Sprintf("composer_advisories.undetermined[%d]", i), "refers to a package that is not in the inventory")
+			if !packages[pkg{r.Slug, deref(r.InstalledVersion), deref(r.ComposerGroup)}] {
+				return bad(fmt.Sprintf("composer_advisories.undetermined[%d]", i), "refers to a package that is not in the inventory with this version and group")
 			}
 		}
 	}
@@ -552,6 +550,25 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
 		if (r.ComponentType == model.ComponentComposer) != composer {
 			return bad(fmt.Sprintf("%s.undetermined[%d].component_type", path, i), "this dataset does not cover it")
 		}
+		if err := validateInstalled(r, composer, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateInstalled checks the version and group of a reference, which only one
+// to a Composer package that could not be compared has.
+func validateInstalled(r model.ComponentRef, want bool, path string) error {
+	switch v, g := r.InstalledVersion, r.ComposerGroup; {
+	case !want && (v != nil || g != nil):
+		return bad(path, "installed_version and composer_group are only for packages in composer_advisories")
+	case !want:
+		return nil
+	case v == nil || !matchLen(reComposerVersion, *v, policy.MaxVersionLen):
+		return bad(path+".installed_version", "invalid version")
+	case g == nil || !oneOf(*g, enumComposerGroups):
+		return bad(path+".composer_group", "invalid value")
 	}
 	return nil
 }
@@ -597,6 +614,9 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 		}
 		if a.EntryID != nil || a.ComponentType != model.ComponentPlugin && a.ComponentType != model.ComponentTheme {
 			return bad(path+".installed_as", "must name a plugin or theme, without an entry_id")
+		}
+		if err := validateInstalled(*a, false, path+".installed_as"); err != nil {
+			return err
 		}
 	}
 	for i := range f.AlsoReported {

@@ -50,13 +50,25 @@ func composerCases() []acceptanceCase {
 		{"installed_as a package", "findings[4].installed_as", true, func(i *model.Inventory) {
 			i.Findings[4].InstalledAs = &model.ComponentRef{ComponentType: model.ComponentComposer, Slug: "acme/mailer"}
 		}},
-		{"undetermined plugin under Composer", "composer_advisories.undetermined[0].component_type", true, func(i *model.Inventory) {
+		{"undetermined plugin under Composer", "composer_advisories.undetermined[0].component_type", false, func(i *model.Inventory) {
 			i.ComposerAdvisories.Undetermined[0] = model.ComponentRef{ComponentType: model.ComponentTheme, Slug: "storefront"}
 		}},
-		{"undetermined package under WordPress", "advisories.undetermined[0].component_type", true, func(i *model.Inventory) {
+		{"undetermined package under WordPress", "advisories.undetermined[0].component_type", false, func(i *model.Inventory) {
 			i.Advisories.Undetermined = i.ComposerAdvisories.Undetermined
 		}},
 		{"undetermined package not listed", "composer_advisories.undetermined[0]", true, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].Slug = "acme/none" }},
+		{"undetermined package, another version", "composer_advisories.undetermined[0]", true, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].InstalledVersion = ptr("1.0") }},
+		{"undetermined package, another group", "composer_advisories.undetermined[0]", true, func(i *model.Inventory) {
+			i.ComposerAdvisories.Undetermined[0].ComposerGroup = ptr(model.ComposerDevelopment)
+		}},
+		{"undetermined package, version grammar", "composer_advisories.undetermined[0].installed_version", false, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].InstalledVersion = ptr("main") }},
+		{"undetermined package, group value", "composer_advisories.undetermined[0].composer_group", false, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].ComposerGroup = ptr("test") }},
+		{"undetermined package without a version", "composer_advisories.undetermined[0].installed_version", false, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].InstalledVersion = nil }},
+		{"undetermined package without a group", "composer_advisories.undetermined[0].composer_group", false, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined[0].ComposerGroup = nil }},
+		{"undetermined plugin with a version", "advisories.undetermined[0]", false, func(i *model.Inventory) {
+			i.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "akismet", EntryID: ptr("akismet/akismet.php"), InstalledVersion: ptr("5.3")}}
+		}},
+		{"installed_as with a group", "findings[4].installed_as", false, func(i *model.Inventory) { i.Findings[4].InstalledAs.ComposerGroup = ptr(model.ComposerRuntime) }},
 		{"composer source", "composer_advisories.source", false, func(i *model.Inventory) { i.ComposerAdvisories.Source = "a b" }},
 		{"composer undetermined null", "composer_advisories.undetermined", false, func(i *model.Inventory) { i.ComposerAdvisories.Undetermined = nil }},
 		{"branch version of a plugin", "findings[0].installed_version", true, func(i *model.Inventory) { i.Findings[0].InstalledVersion = "dev-main" }},
@@ -91,6 +103,61 @@ func TestValidateComposer(t *testing.T) {
 	inv.Findings[2].Slug, inv.Findings[2].InstalledVersion, inv.Findings[2].FixedVersion = "acme/mailer", "dev-main", nil
 	if err := Validate(inv); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestUndeterminedShape: the two fields are in composer_advisories and nowhere
+// else, in what is written and in what is read.
+func TestUndeterminedShape(t *testing.T) {
+	inv := composerSite()
+	inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "akismet", EntryID: ptr("akismet/akismet.php")}}
+	var doc struct {
+		Advisories, Composer_advisories struct{ Undetermined []map[string]any }
+		Findings                        []struct{ Installed_as map[string]any }
+	}
+	b := render(t, inv, FormatJSON, Options{})
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if u := doc.Composer_advisories.Undetermined; len(u) != 1 || len(u[0]) != 5 || u[0]["installed_version"] != "dev-main" || u[0]["composer_group"] != "runtime" {
+		t.Errorf("composer_advisories.undetermined = %v", u)
+	}
+	if u := doc.Advisories.Undetermined; len(u) != 1 || len(u[0]) != 3 {
+		t.Errorf("advisories.undetermined = %v", u)
+	}
+	if a := doc.Findings[4].Installed_as; len(a) != 3 {
+		t.Errorf("installed_as = %v", a)
+	}
+	for name, r := range map[string][2]string{
+		"missing version": {`"installed_version": "dev-main",`, ``},
+		"null version":    {`"installed_version": "dev-main",`, `"installed_version": null,`},
+		"version of a plugin": {`"entry_id": "akismet/akismet.php"
+      }`, `"entry_id": "akismet/akismet.php", "installed_version": "5.3"}`},
+	} {
+		if strings.Count(string(b), r[0]) != 1 {
+			t.Fatalf("%s: fixture", name)
+		}
+		if _, err := Decode(strings.NewReader(strings.Replace(string(b), r[0], r[1], 1))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// TestUndeterminedTwoVersions: a package that could not be compared in one
+// version was compared in the other, and the reports say which is which.
+func TestUndeterminedTwoVersions(t *testing.T) {
+	inv := composerSite()
+	inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "acme/mailer", Version: "1.0.0", Group: model.ComposerDevelopment})
+	for _, f := range []Format{FormatText, FormatMarkdown} {
+		s := strings.ReplaceAll(strings.Join(strings.Fields(string(render(t, inv, f, Options{Width: 200}))), " "), "\\", "")
+		if !strings.Contains(s, "composer acme/mailer dev-main.") || strings.Count(s, "could not be checked") != 1 {
+			t.Errorf("%s:\n%s", f, s)
+		}
+	}
+	dev := &inv.ComposerAdvisories.Undetermined[0]
+	dev.InstalledVersion, dev.ComposerGroup = ptr("1.0.0"), ptr(model.ComposerDevelopment)
+	if s := string(render(t, inv, FormatText, Options{Width: 200})); !strings.Contains(s, "composer acme/mailer 1.0.0 (development).") {
+		t.Error(s)
 	}
 }
 

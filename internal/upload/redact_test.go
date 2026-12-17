@@ -216,7 +216,7 @@ func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
 	return sample(t, func(inv *model.Inventory) {
 		s := model.Str
 		inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "made-up source",
-			Undetermined: []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib"}}}
+			Undetermined: []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib", InstalledVersion: s("dev-main"), ComposerGroup: s("development")}}}
 		inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T12:00:00Z", FetchedAt: "2026-12-15T06:00:00Z", Entries: 5}
 		inv.AcceptedFile, inv.Status = true, model.StatusPartial
 		inv.Checks[4].Status, inv.Checks[4].Reason = "partial", s("undetermined")

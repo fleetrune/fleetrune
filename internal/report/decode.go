@@ -172,7 +172,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 		if d, ok := tok.(json.Delim); !ok || d != '{' {
 			return wrongType()
 		}
-		fields := s.fields(t)
+		fields := s.fields(t, path)
 		seen := make(map[string]bool, len(fields))
 		for s.dec.More() {
 			kt, err := s.dec.Token()
@@ -265,11 +265,15 @@ func jsonName(f reflect.StructField) string {
 	return name
 }
 
-// fields returns the fields of t that exist in the document's version.
-func (s *shaper) fields(t reflect.Type) map[string]reflect.StructField {
+// fields returns the fields of t that exist in the document's version. One
+// tagged within:"name" exists only below that field of the document.
+func (s *shaper) fields(t reflect.Type, path string) map[string]reflect.StructField {
 	m := make(map[string]reflect.StructField, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
+		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(path, in+".") {
+			continue
+		}
 		if since := f.Tag.Get("since"); since == "" || since == s.version {
 			m[jsonName(f)] = f
 		}

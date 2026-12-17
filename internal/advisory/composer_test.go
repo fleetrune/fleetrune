@@ -287,6 +287,26 @@ func TestMatchComposerGroups(t *testing.T) {
 	}
 }
 
+// Two versions of one package are two entries, in the order of findings, and one
+// version in both groups is one entry.
+func TestUndeterminedVersions(t *testing.T) {
+	r := rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0"))
+	other := rec("GHSA-2", model.ComponentComposer, "acme/aaa", span("1.0", "2.0"))
+	p := func(name, version, group string) model.ComposerPackage {
+		return model.ComposerPackage{Name: name, Version: version, Group: group}
+	}
+	const run, dev = model.ComposerRuntime, model.ComposerDevelopment
+	inv := withPackages(p("acme/http", "dev-main", dev), p("acme/http", "dev-main", run), p("acme/http", "dev-fix", dev), p("acme/http", "3.0", run), p("acme/aaa", "dev-x", run))
+	matchAll(t, inv, writeComposer(t, r, other))
+	var got []string
+	for _, u := range inv.ComposerAdvisories.Undetermined {
+		got = append(got, u.Slug+" "+deref(u.InstalledVersion)+" "+deref(u.ComposerGroup))
+	}
+	if want := []string{"acme/aaa dev-x runtime", "acme/http dev-fix development", "acme/http dev-main runtime"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("undetermined = %q, want %q", got, want)
+	}
+}
+
 func TestMatchDatasetCombinations(t *testing.T) {
 	wp := writeDataset(t, []model.AdvisoryRecord{rec("W1", model.ComponentPlugin, "forms", span("", "2.0"))})
 	comp := writeComposer(t, rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0")))

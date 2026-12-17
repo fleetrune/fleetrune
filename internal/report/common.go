@@ -104,9 +104,23 @@ func displayUndetermined(us []model.ComponentRef) []model.ComponentRef {
 	out := slices.Clone(us)
 	slices.SortStableFunc(out, func(a, b model.ComponentRef) int {
 		return cmp.Or(cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
-			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)))
+			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)),
+			textfmt.NaturalCompare(deref(a.InstalledVersion), deref(b.InstalledVersion)))
 	})
 	return out
+}
+
+// undeterminedLabel names a component that could not be compared. A package has
+// its version there, because the same one can be installed in another that was.
+func undeterminedLabel(r model.ComponentRef) string {
+	s := ComponentLabel(r.ComponentType, r.Slug)
+	if r.InstalledVersion != nil {
+		s += " " + *r.InstalledVersion
+	}
+	if deref(r.ComposerGroup) == model.ComposerDevelopment {
+		s += " (development)"
+	}
+	return s
 }
 
 func deref(p *string) string {
@@ -363,7 +377,9 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 	if IsCorePackage(p.Name) {
 		return "not checked here: see WordPress core"
 	}
-	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool { return r.Slug == p.Name }) {
+	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
+		return r.Slug == p.Name && deref(r.InstalledVersion) == p.Version
+	}) {
 		return "could not be checked"
 	}
 	return ""

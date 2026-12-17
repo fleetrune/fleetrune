@@ -118,12 +118,19 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 			for _, r := range n["required"].([]any) {
 				req = append(req, r.(string))
 			}
-			names := fieldOrder(rt)
+			var names []string
 			// Fields of 1.1 are required by the root's then, not here; see
 			// TestSchemaVersionsAndFields.
 			var always []string
-			for i, name := range names {
-				if rt.Field(i).Tag.Get("since") == "" {
+			here := map[string]bool{}
+			for i, name := range fieldOrder(rt) {
+				in := rt.Field(i).Tag.Get("within")
+				if in != "" && !strings.HasPrefix(path, in+".") {
+					continue // the JSON has the field only there
+				}
+				names = append(names, name)
+				here[name] = true
+				if rt.Field(i).Tag.Get("since") == "" || in != "" {
 					always = append(always, name)
 				}
 			}
@@ -144,7 +151,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				f := rt.Field(i)
 				name := jsonName(f)
 				fn, ok := props[name].(node)
-				if !ok {
+				if !ok || !here[name] {
 					continue
 				}
 				fp := joinPath(path, name)
@@ -156,16 +163,16 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
 					fp != "checks" && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
 					fp != "findings[].other_cves" && fp != "findings[].also_reported" && fp != "findings[].also_reported[].composer_group"
-				wantNull = wantNull || f.Tag.Get("nullable") == "true"
+				wantNull = wantNull && f.Tag.Get("within") == "" || f.Tag.Get("nullable") == "true"
 				if nullOK != wantNull {
 					t.Errorf("%s: schema nullable=%v, model nullable=%v", fp, nullOK, wantNull)
 				}
 				if ft.Kind() == reflect.Pointer {
 					ft = ft.Elem()
 				}
-				if fp == "plugins[].active" || fp == "themes[].active" {
+				if fp == "plugins[].active" || fp == "themes[].active" || fp == "composer_advisories.undetermined[].entry_id" {
 					if !slices.Equal(typesOf(fn), []string{"null"}) {
-						t.Errorf("%s: must be type null in schema 1.0", fp)
+						t.Errorf("%s: must be type null", fp)
 					}
 					continue
 				}

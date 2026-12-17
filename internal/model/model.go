@@ -220,6 +220,11 @@ type ComponentRef struct {
 	ComponentType string  `json:"component_type"`
 	Slug          string  `json:"slug"`     // "wordpress" for core
 	EntryID       *string `json:"entry_id"` // plugins only
+	// InstalledVersion and ComposerGroup tell two entries of one package apart,
+	// in ComposerAdvisories.Undetermined. Anywhere else they are nil, and the
+	// JSON does not have them.
+	InstalledVersion *string `json:"installed_version,omitempty" since:"1.1" within:"composer_advisories"`
+	ComposerGroup    *string `json:"composer_group,omitempty" since:"1.1" within:"composer_advisories"`
 }
 
 // Finding is one possible known vulnerability.

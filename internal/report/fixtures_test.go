@@ -313,7 +313,7 @@ func composerSite() *model.Inventory {
 	inv.Status = model.StatusPartial
 	inv.Advisories = advisoryMeta()
 	inv.ComposerAdvisories = composerMeta()
-	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentComposer, Slug: "acme/mailer"}}
+	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentComposer, Slug: "acme/mailer", InstalledVersion: ptr("dev-main"), ComposerGroup: ptr(rt)}}
 
 	woo := finding(model.ComponentPlugin, "woocommerce", "8.8.4", "6c1f0a2e-0101", model.SeverityMedium, "8.8.5", "WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting")
 	woo.CVE = ptr("CVE-2026-10001")

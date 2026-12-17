@@ -53,7 +53,7 @@ func bedrock(label, at string) *model.Inventory {
 		cp("woocommerce/woocommerce", "8.2.0", model.ComposerRuntime),
 	}
 	i.Advisories, i.ComposerAdvisories = meta("2026-12-14T09:30:00Z"), composerMeta("2026-12-13T09:30:00Z")
-	i.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: TypeComposer, Slug: "acme/branch"}}
+	i.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: TypeComposer, Slug: "acme/branch", InstalledVersion: ptr("dev-main"), ComposerGroup: ptr(model.ComposerRuntime)}}
 	woo := wooHigh("8.2.0")
 	woo.AlsoReported = []model.OtherReport{also(wooPackage("8.2.0"))}
 	evil := cfd("evil/pack", "5.0.2", model.ComposerDevelopment, "MAL-2026-0001", "critical", "", "", "Malicious code in evil/pack")

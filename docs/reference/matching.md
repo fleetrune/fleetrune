@@ -72,7 +72,7 @@ those involve three malformed strings that FleetRune calls not comparable.
 (`TestMatchSeparateRanges`).
 
 **A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
-it is listed in `composer_advisories.undetermined`, never as safe. An advisory that covers every
+it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
 version still gives a finding. A package is also undetermined when one of its advisories could
 not be converted completely and does not clearly affect the installed version.
 

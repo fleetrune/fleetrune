@@ -132,12 +132,7 @@ func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) 
 			}
 		}
 	case model.ComponentComposer:
-		for _, p := range inv.Composer {
-			if strings.EqualFold(p.Name, r.Slug) {
-				version = p.Version
-			}
-		}
-		return r.Slug + " (Composer package)", version
+		return r.Slug + " (Composer package)", deref(r.InstalledVersion)
 	case model.ComponentPlugin:
 		kind, found := "plugin", false
 		for _, p := range inv.Plugins {

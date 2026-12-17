@@ -160,7 +160,7 @@ func (r *textReport) vulnerabilities() {
 			if i == maxListedUndetermined {
 				break
 			}
-			names = append(names, ComponentLabel(u.ComponentType, u.Slug))
+			names = append(names, undeterminedLabel(u))
 		}
 		list := strings.Join(names, ", ")
 		if n > maxListedUndetermined {

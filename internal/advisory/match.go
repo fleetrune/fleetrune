@@ -132,7 +132,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	var updates []UpdateTarget
 	metas := map[string]*model.AdvisoryMeta{}
 	for i, path := range paths {
-		m := &matcher{index: index, undetermined: map[refKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
+		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
@@ -165,7 +165,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			// finding" would read as "core not affected".
 			if v := inv.WordPress.Version; v == nil || !ValidVersion(*v) {
 				core := model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}
-				m.undetermined[keyOf(core)] = core
+				m.undetermined[unknownKey{refKey: keyOf(core)}] = core
 			}
 			incomplete = incomplete || inv.Plugins == nil || inv.Themes == nil
 		} else {
@@ -382,6 +382,27 @@ type refKey struct {
 	hasEntry         bool
 }
 
+// unknownKey is a component that could not be compared. Two of them can be one
+// package in two versions.
+type unknownKey struct {
+	refKey
+	version string
+}
+
+// unknown remembers a component that could not be compared. As for a finding,
+// the runtime group stands for a package that both groups have in one version.
+func (m *matcher) unknown(c *installed) {
+	k, r := unknownKey{refKey: keyOf(c.ref)}, c.ref
+	if r.ComponentType == model.ComponentComposer {
+		k.version = c.version
+		if old, seen := m.undetermined[k]; seen && *old.ComposerGroup == model.ComposerRuntime {
+			return
+		}
+		r.InstalledVersion, r.ComposerGroup = model.Str(c.version), c.group
+	}
+	m.undetermined[k] = r
+}
+
 func keyOf(r model.ComponentRef) refKey {
 	k := refKey{typ: r.ComponentType, slug: r.Slug}
 	if r.EntryID != nil {
@@ -395,7 +416,7 @@ type matcher struct {
 	source       string
 	findings     []model.Finding
 	limited      bool
-	undetermined map[refKey]model.ComponentRef
+	undetermined map[unknownKey]model.ComponentRef
 
 	deadline    time.Time
 	budget      int // version comparisons left
@@ -460,7 +481,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		c := &comps[i]
 		if !c.comparable && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.
-			m.undetermined[keyOf(c.ref)] = c.ref
+			m.unknown(c)
 			continue
 		}
 		res, seen := m.memo[c.version]
@@ -492,7 +513,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			// reader guarantees bounds are in the grammar and the
 			// installed version was checked above, so !ok is unreachable;
 			// treat it as undetermined rather than "not affected".
-			m.undetermined[keyOf(c.ref)] = c.ref
+			m.unknown(c)
 			continue
 		}
 		if !affected {
@@ -665,7 +686,10 @@ func refLess(a, b model.ComponentRef) bool {
 	if a.Slug != b.Slug {
 		return a.Slug < b.Slug
 	}
-	return cmpEntry(a.EntryID, b.EntryID) < 0
+	if c := cmpEntry(a.EntryID, b.EntryID); c != 0 {
+		return c < 0
+	}
+	return cmpEntry(a.InstalledVersion, b.InstalledVersion) < 0
 }
 
 func cmpEntry(a, b *string) int {

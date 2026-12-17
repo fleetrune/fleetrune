@@ -93,7 +93,9 @@
       {
         "component_type": "composer",
         "slug": "acme/mailer",
-        "entry_id": null
+        "entry_id": null,
+        "installed_version": "dev-main",
+        "composer_group": "runtime"
       }
     ]
   },

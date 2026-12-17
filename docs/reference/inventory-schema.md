@@ -137,7 +137,7 @@ Fields of `advisories.undetermined[]`. A component in the inventory. No other fi
 | `advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
 | `advisories.undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
 
-Fields of `composer_advisories`. The advisory dataset the scan was matched against. No other fields are allowed.
+Fields of `composer_advisories`. The dataset that the Composer packages were matched against. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -147,15 +147,17 @@ Fields of `composer_advisories`. The advisory dataset the scan was matched again
 | `composer_advisories.stale` | boolean | yes |  | True when fetched\_at or feed\_updated\_at was older than the allowed age at scan time. Kept even when the advisories check is partial for another reason. |
 | `composer_advisories.records` | integer | yes | 0 to 500000 |  |
 | `composer_advisories.attribution` | string | yes | at most 8192 characters | Attribution text required by the source. Free text: display only after escaping. |
-| `composer_advisories.undetermined` | array of object | yes | at most 5001 items | Components whose version could not be compared; \[\] if none. |
+| `composer_advisories.undetermined` | array of object | yes | at most 5001 items | Packages that have advisories and could not be compared with all of them; \[\] if none. |
 
-Fields of `composer_advisories.undetermined[]`. A component in the inventory. No other fields are allowed.
+Fields of `composer_advisories.undetermined[]`. A Composer package that could not be compared, in one version. When both groups have it in that version, the runtime one stands for both. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `composer_advisories.undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
-| `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
-| `composer_advisories.undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+| `composer_advisories.undetermined[].component_type` | string | yes | one of `composer` |  |
+| `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
+| `composer_advisories.undetermined[].entry_id` | null | yes, nullable |  |  |
+| `composer_advisories.undetermined[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar, or a branch version such as dev-main. |
+| `composer_advisories.undetermined[].composer_group` | string | yes | one of `runtime`, `development` |  |
 
 Fields of `known_exploited`. A list of vulnerabilities known to be exploited. No other fields are allowed.
 
@@ -319,7 +321,8 @@ normal and leaves the check `ok`; the second makes the check `partial
 unknown_version` (`malformed` for a theme's `parent`). Neither tells
 you the plugin is safe: a component with advisories and an unknown version
 is listed in `advisories.undetermined` (a Composer package in
-`composer_advisories.undetermined`).
+`composer_advisories.undetermined`, with its `installed_version` and `composer_group`: the same
+package can be there in another version that was compared).
 
 A `partial` or `failed` check means its list may be incomplete. The entries
 that are there are still correct observations.
@@ -430,7 +433,8 @@ build and dataset differ only in `collected_at`. Order:
 | `themes` | `slug` |
 | `composer` | `name`, then `group` |
 | `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id`, `installed_version` |
-| `advisories.undetermined`, `composer_advisories.undetermined` | same as findings, without the advisory ID |
+| `advisories.undetermined` | same as findings, without the advisory ID and version |
+| `composer_advisories.undetermined` | `slug`, `installed_version`. One entry for each version; `runtime` stands for both groups, as in findings |
 | `checks` | fixed order (see above) |
 
 String comparison is byte-wise: `Zeta` sorts before `alpha`. Findings are

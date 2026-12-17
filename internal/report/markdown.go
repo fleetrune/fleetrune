@@ -189,7 +189,7 @@ func (r *mdReport) vulnerabilities() {
 		}
 		names := make([]string, len(a.Undetermined))
 		for i, u := range displayUndetermined(a.Undetermined) {
-			names[i] = md(ComponentLabel(u.ComponentType, u.Slug))
+			names[i] = md(undeterminedLabel(u))
 		}
 		head := "Could not be checked"
 		if len(names) > 1 {
