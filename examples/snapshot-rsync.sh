@@ -26,8 +26,10 @@
 # but named on stderr.
 #
 # The first connection only lists those folders. After the copy, everything on
-# that list must be in the snapshot. If it is not, or if anything cannot be
-# read, the script fails and an earlier snapshot in DEST stays as it was.
+# that list must be in the snapshot. If it is not, or if anything that the scan
+# needs cannot be read, the script fails and an earlier snapshot in DEST stays as
+# it was. What cannot be read inside a theme with a style.css of its own, such as
+# node_modules, is not needed; then the script lists once more without it.
 #
 # What the scan skips on the site, it also skips in the snapshot, and says so:
 # a symbolic link is never followed and is a link in the snapshot too, and a
@@ -227,13 +229,41 @@ entries() {
 # file, and a file in place of a folder is left out. The options are those of -a
 # without -l: then rsync names a link without " -> TARGET", which could also
 # be part of a name.
-code=0
-rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
-if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
-entries "$work/listing" > "$work/entries"
+list() {
+  code=0
+  rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
+  if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
+  entries "$work/listing" > "$work/entries"
+}
+list
 if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
   case "$src" in */) ;; *) die "no WordPress in $src: SOURCE needs a slash at the end" ;; esac
   die "no wp-includes/version.php in $src; give the directory of the WordPress site, or --core-dir"
+fi
+# One thing that cannot be read is not needed: a folder inside a theme that has a
+# style.css of its own, such as node_modules. The scan does not look there. Leave
+# out those folders and list again. Only a list without any error proves that
+# nothing else was in the way.
+if [ "$code" -eq 23 ]; then
+  own=()
+  for c in "${contents[@]}"; do
+    while IFS= read -r entry; do
+      p="${entry#* }"
+      case "$p" in *[*?[\\]*) continue ;; esac # it would be a pattern below
+      case "$p" in
+        "$c"/themes/*/*/*) ;;
+        "$c"/themes/*/style.css) own+=("--include=/$p" "--exclude=/${p%/*}/*/") ;;
+      esac
+    done < "$work/entries"
+  done
+  if [ "${#own[@]}" -gt 0 ]; then
+    listed=("${own[@]}" "${listed[@]}")
+    rules=("${own[@]}" "${rules[@]}")
+    list
+    if [ "$code" -eq 0 ]; then
+      echo "snapshot-rsync.sh: note: what rsync could not read is in folders of a theme that the scan does not look at" >&2
+    fi
+  fi
 fi
 if [ "$code" -eq 23 ]; then
   die "not everything in $src can be listed; rsync names it above. Your account may not read it, or may read a folder but not enter it: folders need both rights (chmod u+rx, or mode 755). $dest was not changed"

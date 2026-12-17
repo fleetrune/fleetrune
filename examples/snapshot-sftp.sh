@@ -218,9 +218,11 @@ parse() {
         type="${BASH_REMATCH[1]}"
         size="${BASH_REMATCH[3]}"
         name="${BASH_REMATCH[5]}"
-        # This is the last place where the name can begin. Is there one before it?
-        if [[ "${BASH_REMATCH[2]} $size " =~ \ [0-9]+\ $date\  ]]; then
-          die "a line in the list of $where can be read in two ways, because a name there looks like a length and a date: $line"
+        left="${BASH_REMATCH[2]} $size "
+        # This is the last place where the name can begin. Is there one before it, or
+        # the mode of a second entry?
+        if [[ $left =~ \ [0-9]+\ $date\  ]] || [[ $left =~ [-dlbcpsDw?][-rwxsStT?]{9} ]]; then
+          die "a line in the list of $where can be read in two ways, because a name there looks like a length and a date: '$line'"
         fi
       fi
     else

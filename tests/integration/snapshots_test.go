@@ -339,6 +339,60 @@ func TestSnapshotSFTPWithoutTypes(t *testing.T) {
 	}
 }
 
+// The scan does not look into the folders of a theme that has a style.css of its
+// own, so it does not matter that they are closed. In a folder without one, each
+// folder can be a theme.
+func TestSnapshotClosedFolderInTheme(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	for _, tool := range []string{"rsync", "sftp"} {
+		copySite := snapshotScript(t, tool)
+		for _, mode := range []os.FileMode{0, 0o111, 0o444} {
+			for _, tc := range []struct {
+				closed []string
+				ok     bool
+			}{
+				{[]string{"themes/plain/node_modules"}, true},
+				{[]string{"themes/plain/node_modules", "themes/br.a-c_k/cache", "themes/linked/x", "themes/my theme/x", "plugins/a/logs", "themes/plain/.git", "uploads"}, true},
+				{[]string{"themes/group/other"}, false},
+				{[]string{"themes/plain/node_modules", "themes/group/other"}, false},
+				{[]string{"themes/plain"}, false},
+				{[]string{"themes/plain/node_modules", "plugins/a"}, false},
+			} {
+				t.Run(fmt.Sprintf("%s/%o/%s", tool, mode, strings.Join(tc.closed, " ")), func(t *testing.T) {
+					src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+					emptySite(t, src)
+					content := filepath.Join(src, "wp-content")
+					writeFile(t, filepath.Join(content, "plugins", "a", "a.php"), pluginHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "br.a-c_k", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "brXa-c_k", "in", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "group", "in", "style.css"), themeHeader("1.0"))
+					link(t, filepath.Join(content, "themes", "linked", "style.css"))
+					writeFile(t, filepath.Join(content, "themes", "my theme", "style.css"), themeHeader("1.0"))
+					for _, p := range tc.closed {
+						dir := filepath.Join(content, filepath.FromSlash(p))
+						writeFile(t, filepath.Join(dir, "x.js"), "x")
+						if err := os.Chmod(dir, mode); err != nil {
+							t.Fatal(err)
+						}
+						t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+					}
+					for run := 1; run <= 2; run++ {
+						out, ok := copySite(src, dst)
+						if ok != tc.ok {
+							t.Fatalf("run %d: ok=%v\n%s", run, ok, out)
+						}
+						if ok && scanResult(t, dst) != scanResult(t, src) {
+							t.Errorf("run %d: the scans differ:\nsite %s\ncopy %s\n%s", run, scanResult(t, src), scanResult(t, dst), out)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 // What is there but cannot be read makes a script fail. It is not "absent", and
 // the message of the server plays no part in that.
 func TestSnapshotUnreadable(t *testing.T) {
