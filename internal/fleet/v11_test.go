@@ -167,6 +167,7 @@ func TestPackageGaps(t *testing.T) {
 		{"another branch", packageSite(oldScan, "dev-main", "", main, nil), packageSite(newScan, "dev-next", "", []string{"dev-next"}, nil), ""},
 		{"another group", packageSite(oldScan, "", "dev-main", main, nil), packageSite(newScan, "dev-main", "", main, nil), ""},
 		{"a second one", packageSite(oldScan, "3.14.1", "dev-main", main, nil), packageSite(newScan, "dev-next", "dev-main", []string{"dev-main", "dev-next"}, nil), "dev-next"},
+		{"two, one on another branch", packageSite(oldScan, "dev-main", "dev-next", []string{"dev-main", "dev-next"}, nil), packageSite(newScan, "dev-main", "dev-last", []string{"dev-last", "dev-main"}, nil), ""},
 		{"a second one, same branch", packageSite(oldScan, "3.14.1", "dev-main", main, nil), packageSite(newScan, "dev-main", "dev-main", main, nil), "dev-main"},
 	} {
 		valid(t, tc.before, tc.after)
@@ -195,6 +196,12 @@ func updateSite(label string, extended bool, to string, fixes ...string) *model.
 	return i
 }
 
+// branchFix makes the fix of the last finding one for its branch only.
+func branchFix(i *model.Inventory) *model.Inventory {
+	i.Findings[len(i.Findings)-1].FixedVersionBranchDependent = true
+	return i
+}
+
 // TestUpdateTo: a version is named without "at least" only when every site of
 // the component has it as the one that clears its findings.
 func TestUpdateTo(t *testing.T) {
@@ -214,6 +221,9 @@ func TestUpdateTo(t *testing.T) {
 		{"1.0 with one finding", []*model.Inventory{updateSite("a", false, "", "1.5")}, "at least 1.5", []string{"fixed in 1.5"}, []string{"update to"}},
 		{"both formats", []*model.Inventory{updateSite("a", true, "1.5", "1.2", "1.5"), updateSite("b", false, "", "1.2", "1.5")}, "at least 1.5",
 			[]string{"update to at least 1.5"}, []string{"which also clears"}},
+		{"more findings on one site", []*model.Inventory{updateSite("a", false, "", "1.5"), updateSite("b", false, "", "1.5", "1.2")}, "at least 1.5",
+			[]string{"2 sites: a 1.0, b 1.0", "update to at least 1.5"}, nil},
+		{"one fix on a branch only", []*model.Inventory{branchFix(updateSite("a", false, "", "1.5", "1.5"))}, "at least 1.5", []string{"update to at least 1.5"}, nil},
 		{"another version on another site", []*model.Inventory{updateSite("a", true, "1.5", "1.2", "1.5"), updateSite("b", true, "1.7", "1.2", "1.7")}, "at least 1.7",
 			[]string{"update to at least 1.7"}, []string{"which also clears"}},
 		{"some without a fix", []*model.Inventory{updateSite("a", true, "1.5", "1.5", "")}, "1.5 (some unfixed)", []string{"fixed in 1.5", "no fix listed"}, []string{"at least"}},
@@ -260,6 +270,11 @@ func TestUpdateTo(t *testing.T) {
 	a.Findings[1].Severity = model.SeverityLow
 	if got := flat(rendered(t, Findings(sites(a), "high"), FormatText)); !strings.Contains(got, "update to at least 1.5") {
 		t.Errorf("a hidden finding: %s", got)
+	}
+	// One site of two has another finding, so both blocks say it.
+	two := sites(updateSite("a", false, "", "1.5"), updateSite("b", false, "", "1.5", "1.2"))
+	if got := flat(rendered(t, Findings(two, ""), FormatText)); strings.Count(got, "update to at least 1.5") != 2 {
+		t.Errorf("more findings on one site: %s", got)
 	}
 	// The table of Markdown has a row for each site, so it needs no common version.
 	md := rendered(t, Findings(sites(updateSite("a", true, "1.5", "1.2", "1.5"), updateSite("b", false, "", "1.2")), ""), FormatMarkdown)
@@ -412,7 +427,19 @@ func TestMissingSoftwareNamed(t *testing.T) {
 			t.Errorf("not checked at all:\n%s", got)
 		}
 	}
+	packages := lockSite("packages", newScan, true, "shop")
+	packages.Advisories = nil
+	if hasMissing(packages) {
+		t.Error("only packages were checked, which is said already")
+	}
 	// Unknown is not 0.
+	for _, drop := range []func(*model.Inventory){func(i *model.Inventory) { i.Plugins = nil }, func(i *model.Inventory) { i.Themes = nil }} {
+		i := lockSite("unread", newScan, false, "shop")
+		drop(i)
+		if got := missingSoftware(i); got != nil {
+			t.Errorf("a list that was not read: %d", *got)
+		}
+	}
 	plain := scanOf("plain", newScan)
 	if got := Summary(sites(plain), testNow).Sites[0].MissingSoftware; got != nil {
 		t.Errorf("without a list of packages: %d", *got)
@@ -468,7 +495,7 @@ func TestMissingSoftwareDiff(t *testing.T) {
 	}
 	// A site without an old scan: all of it is new.
 	d := DiffFleets(nil, sites(lockSite("acme", newScan, true, "shop")), false, nil)
-	if !slices.Contains(d.Sites[0].ProblemsNew, ProblemMissingSoftware) {
+	if !slices.Contains(d.Sites[0].ProblemsNew, ProblemMissingSoftware) || !strings.Contains(flat(rendered(t, d, FormatText)), notFoundText+" (wpackagist-plugin/shop): acme.") {
 		t.Errorf("a new site: %v", d.Sites[0].ProblemsNew)
 	}
 }
