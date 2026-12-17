@@ -1,0 +1,297 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/brief"
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
+)
+
+// briefNames are the names behind testdata/inventories: labels and files.
+var briefNames = []string{"acme", "shop.json", "Bäckerei", "Müller", "bakery", "clinic", "dental", "events", "florist", "gallery"}
+
+func noNames(t *testing.T, where, text string) {
+	t.Helper()
+	for _, n := range briefNames {
+		if strings.Contains(strings.ToLower(text), strings.ToLower(n)) {
+			t.Errorf("%s names %q:\n%s", where, n, text)
+		}
+	}
+}
+
+func briefFile(t *testing.T, args ...string) string {
+	t.Helper()
+	r := runCmd(append([]string{"fleet", "brief"}, args...)...)
+	if r.code != 0 && r.code != 1 {
+		t.Fatalf("code %d: %s", r.code, r.stderr)
+	}
+	return tempFile(t, "brief.json", r.stdout)
+}
+
+func tempFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// answerFile answers a brief with one batch per finding and site count.
+func answerFile(t *testing.T, briefPath string, change func(*brief.Answer)) string {
+	t.Helper()
+	data, err := os.ReadFile(briefPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := brief.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := brief.Answer{Format: brief.AnswerFormat, Version: brief.AnswerVersion, BriefID: b.ID, Summary: "Worst first.", Batches: []brief.Batch{}, Coverage: []brief.Covered{},
+		Totals: brief.AnswerTotals{Sites: b.Totals.Sites, Findings: b.Totals.Findings, Open: b.Totals.Open, Accepted: b.Totals.Accepted, KnownExploited: b.Totals.KnownExploited}}
+	for _, f := range b.Findings {
+		var sites []string
+		for _, in := range f.Installed {
+			sites = append(sites, in.Sites...)
+		}
+		slices.Sort(sites)
+		a.Batches = append(a.Batches, brief.Batch{Title: f.Slug, Action: brief.ActionInvestigate, Findings: []string{f.ID}, SiteCount: len(slices.Compact(sites)), Text: "See the advisory."})
+	}
+	for _, w := range b.Coverage.Warnings {
+		a.Coverage = append(a.Coverage, brief.Covered{ID: w.ID, Count: w.Count})
+	}
+	if change != nil {
+		change(&a)
+	}
+	out, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tempFile(t, "answer.json", string(out))
+}
+
+func TestFleetBriefNamesNothing(t *testing.T) {
+	for _, args := range [][]string{{}, {"--format=markdown"}, {"--format=json", "--min-severity=high"}, {"--min-severity=exploited"}, {"--min-severity=informational"}} {
+		r := runCmd(append([]string{"fleet", "brief", fleetDir}, args...)...)
+		if r.code != 0 || r.stdout == "" {
+			t.Fatalf("%v: code %d, stderr %s", args, r.code, r.stderr)
+		}
+		noNames(t, "stdout", r.stdout)
+		noNames(t, "stderr", r.stderr)
+		if !strings.Contains(r.stderr, "warning: the brief does not answer for everything: not_checked (1), composer_listed_not_checked (1), partial_scan (1)") {
+			t.Errorf("%v: stderr does not say what is missing: %s", args, r.stderr)
+		}
+	}
+	one := runCmd("fleet", "brief", fleetDir+"/acme-shop.json")
+	if one.code != 0 || !strings.Contains(one.stdout, `"totals": {"sites":1,`) {
+		t.Errorf("one file: code %d\n%s", one.code, one.stdout)
+	}
+	noNames(t, "one file", one.stdout+one.stderr)
+}
+
+// TestFleetBriefCountsWhatItCannotRead: other fleet commands name such files,
+// this one says how many there are and what names them.
+func TestFleetBriefCountsWhatItCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	good, err := os.ReadFile(fleetDir + "/acme-shop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"acme.json": string(good), "client-broken.json": `{"client-field":1}`, "client-upper.JSON": string(good),
+		"client-gone.json.old": string(good), "acme.json.old": string(good), "notes-client.txt": "x"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runCmd("fleet", "brief", dir, filepath.Join(dir, "client-missing.json"))
+	if r.code != 1 {
+		t.Errorf("code %d, want 1", r.code)
+	}
+	if strings.Contains(r.stdout+r.stderr, "client") || strings.Contains(r.stdout+r.stderr, dir) {
+		t.Errorf("names a file:\n%s%s", r.stdout, r.stderr)
+	}
+	for _, want := range []string{`{"id":"inventories_not_read","count":3,`, `{"id":"sites_not_scanned_again","count":1,`} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("no %s in\n%s", want, r.stdout)
+		}
+	}
+	if !strings.Contains(r.stderr, "run fleetrune validate or fleet summary on the same folder. They print names") {
+		t.Errorf("stderr %s", r.stderr)
+	}
+	for _, args := range [][]string{{filepath.Join(dir, "client-broken.json")}, {filepath.Join(dir, "client-missing.json")}, {t.TempDir()}} {
+		r := runCmd(append([]string{"fleet", "brief"}, args...)...)
+		if r.code != 4 || r.stdout != "" || strings.Contains(r.stderr, "client") || !strings.Contains(r.stderr, "no inventory could be loaded") {
+			t.Errorf("%v: code %d, %q %q", args, r.code, r.stdout, r.stderr)
+		}
+	}
+}
+
+func TestFleetBriefUsage(t *testing.T) {
+	file := briefFile(t, fleetDir)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"brief"}, "needs at least one inventory file or directory"},
+		{[]string{"brief", fleetDir, "--format=text"}, "--format must be json or markdown"},
+		{[]string{"brief", fleetDir, "--format=csv"}, "--format must be json or markdown"},
+		{[]string{"brief", fleetDir, "--format="}, "--format must be json or markdown"},
+		{[]string{"brief", fleetDir, "--min-severity=bad"}, "--min-severity must be"},
+		{[]string{"brief", fleetDir, "--names-for="}, "--names-for needs a value"},
+		{[]string{"brief", fleetDir, "--names-for=" + file, "--format=json"}, "--names-for cannot be combined"},
+		{[]string{"brief", fleetDir, "--fail-on=high"}, "fail-on"},
+		{[]string{"check-answer"}, "exactly two files"},
+		{[]string{"check-answer", file}, "exactly two files"},
+		{[]string{"check-answer", file, file, file}, "exactly two files"},
+		{[]string{"check-answer", file, file, "--format=markdown"}, "add --work-list"},
+		{[]string{"check-answer", file, file, "--work-list", "--format=json"}, "--format must be text or markdown"},
+		{[]string{"check-answer", file, file, "--names-from="}, "--names-from needs a value"},
+	} {
+		r := runCmd(append([]string{"fleet"}, tc.args...)...)
+		if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, tc.want) || !strings.Contains(r.stderr, "Run 'fleetrune help brief' for usage.") {
+			t.Errorf("%v: code %d, stderr %q, want %q", tc.args, r.code, r.stderr, tc.want)
+		}
+	}
+	for _, args := range [][]string{{"fleet", "brief", "--help"}, {"fleet", "check-answer", "-h"}, {"help", "brief"}} {
+		if r := runCmd(args...); r.code != 0 || !strings.HasPrefix(r.stdout, "Usage: fleetrune fleet brief") {
+			t.Errorf("%v: code %d, %q", args, r.code, r.stdout)
+		}
+	}
+}
+
+// TestBriefNames: the names belong to the right sites, or are not given at all.
+func TestBriefNames(t *testing.T) {
+	file := briefFile(t, fleetDir, "--min-severity=high")
+	r := runAt(time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC), nil, false, "fleet", "brief", fleetDir, "--names-for="+file)
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "LOCAL ONLY") || strings.Contains(r.stdout, "{") || !strings.Contains(r.stderr, "do not give it to an AI service") {
+		t.Fatalf("code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	// dental is the only site that was not checked.
+	data, _ := os.ReadFile(file)
+	b, err := brief.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range b.Sites {
+		if s.Checked == brief.CheckedNo && !strings.Contains(r.stdout, "  "+s.ID+"  dental\n") {
+			t.Errorf("%s is dental, but\n%s", s.ID, r.stdout)
+		}
+	}
+	if strings.Count(r.stdout, "\n  site-") != 8 {
+		t.Errorf("not 8 sites:\n%s", r.stdout)
+	}
+
+	other := t.TempDir()
+	for _, n := range []string{"acme-shop", "bakery"} {
+		c, err := os.ReadFile(fleetDir + "/" + n + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(other, n+".json"), c, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answer := answerFile(t, file, nil)
+	for _, args := range [][]string{{"brief", other, "--names-for=" + file}, {"check-answer", file, answer, "--names-from=" + other}} {
+		r := runCmd(append([]string{"fleet"}, args...)...)
+		if r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "these inventories do not make this brief") {
+			t.Errorf("%v: code %d, %q %q", args, r.code, r.stdout, r.stderr)
+		}
+		noNames(t, "stderr", r.stderr)
+	}
+	changed := tempFile(t, "brief.json", strings.Replace(string(data), `"checked":"no"`, `"checked":"yes"`, 1))
+	if r := runCmd("fleet", "brief", fleetDir, "--names-for="+changed); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "was changed after FleetRune made it") {
+		t.Errorf("a changed brief: code %d, %q", r.code, r.stderr)
+	}
+}
+
+func TestBriefOfAnotherVersion(t *testing.T) {
+	file := briefFile(t, fleetDir)
+	old := buildinfo.Version
+	defer func() { buildinfo.Version = old }()
+	buildinfo.Version = "9.9.9"
+	if r := runCmd("fleet", "brief", fleetDir, "--names-for="+file); r.code != 0 {
+		t.Errorf("another version that makes the same brief: code %d, %s", r.code, r.stderr)
+	}
+	if r := runCmd("fleet", "brief", fleetDir+"/bakery.json", "--names-for="+file); r.code != 4 || !strings.Contains(r.stderr, "The brief was made by FleetRune "+old+", and this is 9.9.9.") {
+		t.Errorf("code %d, %s", r.code, r.stderr)
+	}
+}
+
+func TestCheckAnswerCommand(t *testing.T) {
+	file := briefFile(t, fleetDir)
+	answer := answerFile(t, file, nil)
+
+	r := runCmd("fleet", "check-answer", file, answer)
+	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "9 batches with every open finding (9 findings, open 16 times) on 6 sites") ||
+		!strings.Contains(r.stdout, "Not checked: whether the advice is good.") {
+		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	noNames(t, "check-answer", r.stdout)
+
+	r = runCmd("fleet", "check-answer", file, answer, "--work-list")
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "WORK LIST") || !strings.Contains(r.stderr, "The answer matches brief") {
+		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	noNames(t, "--work-list", r.stdout+r.stderr)
+
+	for _, format := range []string{"text", "markdown"} {
+		r = runCmd("fleet", "check-answer", file, answer, "--names-from="+fleetDir, "--format="+format)
+		if r.code != 0 || !strings.Contains(r.stdout, "acme-shop") || !strings.Contains(r.stdout, "Bäckerei Müller") || strings.Contains(r.stdout, "site-0") ||
+			!strings.Contains(r.stderr, "do not give it to an AI service") {
+			t.Errorf("%s: code %d\n%s%s", format, r.code, r.stdout, r.stderr)
+		}
+	}
+
+	bad := answerFile(t, file, func(a *brief.Answer) {
+		a.Batches, a.Coverage, a.Summary = a.Batches[1:], a.Coverage[1:], "Read \x1b[31mCVE-1999-0001"
+	})
+	r = runCmd("fleet", "check-answer", file, bad, "--names-from="+fleetDir)
+	if r.code != 4 || r.stdout != "" || strings.Contains(r.stderr, "\x1b") || !strings.Contains(r.stderr, "the answer does not match the brief (3 problems):") ||
+		!strings.Contains(r.stderr, "is in no batch for") || !strings.Contains(r.stderr, "the warning not_checked (1) is left out") || !strings.Contains(r.stderr, `"CVE-1999-0001"`) {
+		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	noNames(t, "a refusal", r.stderr)
+
+	many := answerFile(t, file, func(a *brief.Answer) {
+		for range 200 {
+			a.Batches[0].Findings = append(a.Batches[0].Findings, "f-00000000")
+		}
+	})
+	if r := runCmd("fleet", "check-answer", file, many); r.code != 4 || strings.Count(r.stderr, "\n") != 52 || !strings.Contains(r.stderr, "- 150 more") {
+		t.Errorf("200 problems: code %d, %d lines", r.code, strings.Count(r.stderr, "\n"))
+	}
+	for _, tc := range [][3]string{
+		{"/nonexistent/x.json", answer, "the brief"}, {answer, answer, "not a FleetRune brief"}, {file, file, "not an answer to a brief"}, {file, "/nonexistent/y.json", "the answer"},
+		{fleetDir + "/acme-shop.json", answer, "not a FleetRune brief"}, {file, fleetDir, "the answer"},
+	} {
+		if r := runCmd("fleet", "check-answer", tc[0], tc[1]); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, tc[2]) {
+			t.Errorf("%v: code %d, %q", tc, r.code, r.stderr)
+		}
+	}
+}
+
+// TestFleetBriefLarge warns when a brief is too large for common assistants.
+func TestFleetBriefLarge(t *testing.T) {
+	data, err := os.ReadFile(fleetDir + "/acme-shop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for i := range 1800 {
+		if err := os.WriteFile(filepath.Join(dir, "s"+strings.Repeat("x", i%40)+time.Duration(i).String()+".json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runCmd("fleet", "brief", dir)
+	if r.code != 0 || !strings.Contains(r.stderr, "warning: the brief is large: about ") {
+		t.Errorf("code %d, %d bytes, %s", r.code, len(r.stdout), r.stderr)
+	}
+}

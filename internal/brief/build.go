@@ -1,0 +1,574 @@
+package brief
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
+)
+
+// Input is what a brief is made from.
+type Input struct {
+	Sites []fleet.Site
+	// NotRead is how many of the files and folders that were given could not be
+	// used, EarlierOnly how many sites have only a NAME.json.old: scan-all
+	// leaves that when it could not scan the site again.
+	NotRead, EarlierOnly int
+	// MinSeverity is a value of fleet.ParseSeverity.
+	MinSeverity string
+	Now         time.Time
+	Program     string // version of FleetRune
+}
+
+// Names has the real name of every site by its ID. It never becomes part of a
+// brief.
+type Names map[string]string
+
+// Warning IDs.
+const (
+	WarnNotRead         = "inventories_not_read"
+	WarnEarlierOnly     = "sites_not_scanned_again"
+	WarnNotChecked      = "not_checked"
+	WarnOnlyComposer    = "only_composer_checked"
+	WarnComposerListed  = "composer_listed_not_checked"
+	WarnPartly          = "partial_scan"
+	WarnNotCompared     = "versions_not_compared"
+	WarnNotFound        = "software_not_found"
+	WarnStale           = "old_data"
+	WarnOldScan         = "old_scan"
+	WarnComposerSkipped = "composer_not_looked_at"
+	WarnNoExploited     = "exploited_not_checked"
+	WarnOldExploited    = "old_exploited_list"
+	WarnSameName        = "same_name_twice"
+	WarnLeftOut         = "findings_left_out"
+)
+
+// warnings are the kinds of gaps, in the order of the brief.
+var warnings = []struct{ id, text string }{
+	{WarnNotRead, "Inventory files or folders that could not be read. Their sites are not in this brief at all."},
+	{WarnEarlierOnly, "Sites whose last scan failed, so that only an older inventory exists. They are not in this brief at all."},
+	{WarnNotChecked, "Not checked for vulnerabilities at all. No finding there means nothing."},
+	{WarnOnlyComposer, "Only Composer packages were checked, not WordPress core, plugins and themes."},
+	{WarnComposerListed, "Composer packages are installed but were not checked for vulnerabilities."},
+	{WarnPartly, "The scan could not finish a check, so components or findings may be missing there."},
+	{WarnNotCompared, "Components with known vulnerabilities have a version that could not be compared, so they may be affected."},
+	{WarnNotFound, "composer.lock names plugins or themes that the scan did not find, so they were not checked."},
+	{WarnStale, "The vulnerability data was old when the site was scanned, so newer vulnerabilities are missing."},
+	{WarnOldScan, fmt.Sprintf("Scanned more than %d days before this brief was made. Updates and vulnerabilities since then are missing.", oldScanDays)},
+	{WarnComposerSkipped, "The scan did not look for Composer packages, so nothing is known about them."},
+	{WarnNoExploited, "Not compared with a list of known exploited vulnerabilities, so it is not known which findings attackers use."},
+	{WarnOldExploited, "The list of known exploited vulnerabilities was old when the site was scanned."},
+	{WarnSameName, "Several inventories have the same site name. Probably they are scans of one site, whose findings then count more than once."},
+	{WarnLeftOut, "Open findings below min_severity are left out of this brief."},
+}
+
+const oldScanDays = int(policy.DefaultMaxAdvisoryAge / (24 * time.Hour))
+
+// Build makes the brief and the names that belong to its sites. The same
+// inventories give the same brief all day, whatever the order of in.Sites.
+func Build(in Input) (*Brief, Names) {
+	today := in.Now.UTC().Truncate(24 * time.Hour)
+	sites := shuffled(fleet.AsOf(in.Sites, today))
+	minSeverity := cmp.Or(in.MinSeverity, model.SeverityUnknown)
+	b := &Brief{
+		Format: Format, Version: Version,
+		MadeOn: today.Format(time.DateOnly), MadeBy: safeProgram(in.Program), About: about, MinSeverity: minSeverity,
+		Findings: []Finding{}, Sites: make([]Site, len(sites)), Data: []Data{}, Attribution: []string{},
+		Coverage: Coverage{Warnings: []Warning{}, IncompleteChecks: []IncompleteCheck{}},
+	}
+	names := Names{}
+	for i, s := range sites {
+		id := siteID(i, len(sites))
+		names[id] = s.Name
+		b.Sites[i] = siteRow(id, s.Inv)
+	}
+	gaps := siteGaps(b, sites, today)
+	leftOut := b.addFindings(sites, minSeverity)
+	if len(leftOut) > 0 {
+		gaps[WarnLeftOut] = leftOut
+	}
+	for _, w := range warnings {
+		n := len(gaps[w.id])
+		switch w.id {
+		case WarnNotRead:
+			n = in.NotRead
+		case WarnEarlierOnly:
+			n = in.EarlierOnly
+		}
+		if n > 0 {
+			b.Coverage.Warnings = append(b.Coverage.Warnings, Warning{w.id, n, w.text, append([]string{}, gaps[w.id]...)})
+		}
+	}
+	b.Coverage.IncompleteChecks = incompleteChecks(b, sites)
+	for _, a := range fleet.Findings(sites, minSeverity).Attribution {
+		b.Attribution = append(b.Attribution, strings.TrimSpace(textfmt.Sanitize(a)))
+	}
+	left := b.Totals.LeftOut
+	b.Totals = b.count()
+	b.Totals.LeftOut = left
+	b.ID = b.makeID()
+	return b, names
+}
+
+// shuffled puts the sites into an order that has nothing to do with their names:
+// the list of an agency's clients is often public, and in alphabetical order the
+// numbers would say which is which.
+func shuffled(sites []fleet.Site) []fleet.Site {
+	type keyed struct {
+		sum  string
+		site fleet.Site
+	}
+	all := make([]keyed, len(sites))
+	for i, s := range sites {
+		data, _ := json.Marshal(s.Inv)
+		sum := sha256.Sum256(data)
+		all[i] = keyed{string(sum[:]), s}
+	}
+	slices.SortStableFunc(all, func(a, b keyed) int {
+		return cmp.Or(strings.Compare(a.sum, b.sum), strings.Compare(a.site.Name, b.site.Name))
+	})
+	out := make([]fleet.Site, len(all))
+	for i, k := range all {
+		out[i] = k.site
+	}
+	return out
+}
+
+// siteID is site-01 for the first of up to 99 sites, site-001 for more.
+func siteID(i, n int) string {
+	return fmt.Sprintf("site-%0*d", max(2, len(fmt.Sprint(n))), i+1)
+}
+
+func siteRow(id string, inv *model.Inventory) Site {
+	s := Site{ID: id, Scanned: safeDate(inv.CollectedAt), WordPress: safeVersionPtr(inv.WordPress.Version), Checked: CheckedYes,
+		MissingSoftware: fleet.NotFoundSoftware(inv)}
+	number := func(there bool, n int) *int {
+		if !there {
+			return nil
+		}
+		return &n
+	}
+	s.Plugins, s.Themes, s.Packages = number(inv.Plugins != nil, len(inv.Plugins)), number(inv.Themes != nil, len(inv.Themes)), number(inv.Composer != nil, len(inv.Composer))
+	for _, d := range report.Datasets(inv) {
+		s.NotCompared += len(d.Undetermined)
+	}
+	switch {
+	case !fleet.Checked(inv):
+		s.Checked = CheckedNo
+	case inv.Status != model.StatusComplete || report.IsStale(inv) || inv.Advisories == nil || fleet.ComposerUnchecked(inv) || s.NotCompared > 0 || s.MissingSoftware > 0:
+		s.Checked = CheckedPartly
+	}
+	return s
+}
+
+// siteGaps lists the sites of each warning.
+func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string {
+	gaps := map[string][]string{}
+	given := map[string]int{}
+	name := func(s fleet.Site) string {
+		if s.Inv.Label != nil {
+			return *s.Inv.Label
+		}
+		return filepath.Base(s.Path)
+	}
+	for _, s := range sites {
+		given[name(s)]++
+	}
+	for i, s := range sites {
+		inv, row := s.Inv, b.Sites[i]
+		add := func(id string, is bool) {
+			if is {
+				gaps[id] = append(gaps[id], row.ID)
+			}
+		}
+		checked := row.Checked != CheckedNo
+		add(WarnNotChecked, !checked)
+		add(WarnOnlyComposer, checked && inv.Advisories == nil)
+		add(WarnComposerListed, fleet.ComposerUnchecked(inv))
+		add(WarnPartly, inv.Status != model.StatusComplete)
+		add(WarnNotCompared, row.NotCompared > 0)
+		add(WarnNotFound, row.MissingSoftware > 0)
+		add(WarnStale, report.IsStale(inv))
+		if at, ok := report.ParseTime(inv.CollectedAt); ok {
+			add(WarnOldScan, today.Sub(at.Truncate(24*time.Hour)) > policy.DefaultMaxAdvisoryAge)
+		}
+		add(WarnComposerSkipped, inv.Composer == nil && slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+			return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && (c.Reason == nil || *c.Reason != model.ReasonNotFound)
+		}))
+		add(WarnNoExploited, checked && inv.KnownExploited == nil)
+		add(WarnOldExploited, inv.KnownExploited != nil && inv.KnownExploited.Stale)
+		add(WarnSameName, given[name(s)] > 1)
+	}
+	return gaps
+}
+
+func incompleteChecks(b *Brief, sites []fleet.Site) []IncompleteCheck {
+	out := []IncompleteCheck{}
+	index := map[string]int{}
+	for i, s := range sites {
+		for _, c := range report.IncompleteChecks(s.Inv) {
+			x := IncompleteCheck{Check: oneOf(c.ID, checkIDs), Status: oneOf(c.Status, checkStatuses), Reasons: []string{}}
+			add := func(code string) {
+				if code = oneOf(code, reasonCodes); !slices.Contains(x.Reasons, code) {
+					x.Reasons = append(x.Reasons, code)
+				}
+			}
+			if c.Reason != nil {
+				add(*c.Reason)
+			}
+			for _, k := range c.Skipped {
+				add(k.Reason)
+			}
+			key := x.Check + " " + x.Status + " " + strings.Join(x.Reasons, " ")
+			at, ok := index[key]
+			if !ok {
+				at = len(out)
+				index[key] = at
+				out = append(out, x)
+			}
+			out[at].Sites = append(out[at].Sites, b.Sites[i].ID)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b IncompleteCheck) int {
+		return cmp.Or(cmp.Compare(slices.Index(checkIDs, a.Check), slices.Index(checkIDs, b.Check)), cmp.Compare(len(b.Sites), len(a.Sites)),
+			strings.Compare(a.Status, b.Status), slices.Compare(a.Reasons, b.Reasons))
+	})
+	return out
+}
+
+// group collects one finding over all sites.
+type group struct {
+	Finding
+	key       string
+	reference string // the link as a template, "" when it has none
+	covers    string
+	source    string
+	allListed bool // every site was compared with the list of exploited ones
+}
+
+// addFindings fills Findings and Data. It returns the sites with an open
+// finding that minSeverity leaves out.
+func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
+	var groups []*group
+	index := map[string]*group{}
+	for i, s := range sites {
+		listed := s.Inv.KnownExploited != nil
+		for _, f := range s.Inv.Findings {
+			typ := oneOf(f.ComponentType, componentTypes)
+			slug := safeSlug(typ, f.Slug)
+			key := typ + "\x00" + slug + "\x00" + f.AdvisoryID
+			g := index[key]
+			if g == nil {
+				g = &group{key: key, allListed: true, covers: coversOf(typ), source: oneOf(f.Source, sources), reference: linkTemplate(f.Reference, f.AdvisoryID)}
+				g.ComponentType, g.Slug, g.AdvisoryID, g.Severity = typ, slug, safeAdvisoryID(f.AdvisoryID), model.SeverityUnknown
+				index[key] = g
+				groups = append(groups, g)
+			}
+			g.add(f, b.Sites[i].ID, listed)
+		}
+	}
+	setIDs(groups)
+
+	var leftOut []string
+	var shown []*group
+	for _, g := range groups {
+		switch {
+		case g.Exploited == ExploitedYes:
+		case g.allListed && g.CVE != nil:
+			g.Exploited = ExploitedNotListed
+		default:
+			g.Exploited = ExploitedUnknown
+		}
+		if g.Exploited == ExploitedYes || minSeverity != fleet.MinExploited && model.SeverityRank(g.Severity) >= model.SeverityRank(minSeverity) {
+			shown = append(shown, g)
+			continue
+		}
+		for _, id := range g.openSites() {
+			b.Totals.LeftOut++
+			if !slices.Contains(leftOut, id) {
+				leftOut = append(leftOut, id)
+			}
+		}
+	}
+	slices.Sort(leftOut)
+	slices.SortFunc(shown, compareGroups)
+	b.Data = dataOf(sites, shown)
+	for _, g := range shown {
+		g.sortInstalled()
+		b.Findings = append(b.Findings, g.Finding)
+	}
+	open, accepted := map[string]int{}, map[string]int{}
+	for i := range b.Findings {
+		f := &b.Findings[i]
+		for _, id := range f.allSites() {
+			accepted[id]++
+		}
+		for _, id := range f.openSites() {
+			accepted[id]--
+			open[id]++
+		}
+	}
+	for i := range b.Sites {
+		if row := &b.Sites[i]; row.Checked != CheckedNo || len(sites[i].Inv.Findings) > 0 {
+			n, m := open[row.ID], accepted[row.ID]
+			row.Open, row.Accepted = &n, &m
+		}
+	}
+	return leftOut
+}
+
+func coversOf(typ string) string {
+	if typ == model.ComponentComposer {
+		return model.CoversComposer
+	}
+	return model.CoversWordPress
+}
+
+func (g *group) add(f model.Finding, site string, listed bool) {
+	if severity := oneOf(f.Severity, severities); model.SeverityRank(severity) > model.SeverityRank(g.Severity) {
+		g.Severity, g.CVSS = severity, f.CVSS
+	} else if g.CVSS == nil && severity == g.Severity {
+		g.CVSS = f.CVSS
+	}
+	if f.CVE != nil {
+		if cve, ok := safeCVE(*f.CVE); ok && g.CVE == nil {
+			g.CVE = &cve
+		}
+	}
+	for _, c := range f.OtherCVEs {
+		if cve, ok := safeCVE(c); ok && !slices.Contains(g.OtherCVEs, cve) {
+			g.OtherCVEs = append(g.OtherCVEs, cve)
+		}
+	}
+	g.Malicious = g.Malicious || f.Malicious
+	g.allListed = g.allListed && listed
+	if e := f.KnownExploited; e != nil {
+		g.Exploited = ExploitedYes
+		if since := safeDay(e.DateAdded); g.ExploitedSince == "" || since != "" && since < g.ExploitedSince {
+			g.ExploitedSince = since
+		}
+		g.Ransomware = g.Ransomware || e.Ransomware
+	}
+
+	in := Installed{Version: safeVersion(f.InstalledVersion), FixedVersion: safeVersionPtr(f.FixedVersion),
+		BranchFix: f.FixedVersionBranchDependent, LowConfidence: f.Confidence == model.ConfidenceLow, Composer: len(f.AlsoReported) > 0,
+		Development: report.IsDevelopment(f), AcceptanceSuspended: f.SuspendedAcceptance != nil}
+	if f.UpdateTo != nil {
+		in.UpdateTo = safeVersion(*f.UpdateTo)
+	}
+	// Any text in place of a date still has to say that there is an acceptance.
+	if f.Accepted != nil {
+		in.AcceptedUntil = cmp.Or(safeDay(f.Accepted.Expires), "unknown")
+	}
+	if f.ExpiredAcceptance != nil {
+		in.AcceptanceExpired = cmp.Or(safeDay(f.ExpiredAcceptance.Expires), "unknown")
+	}
+	for i := range g.Installed {
+		if x := &g.Installed[i]; sameInstalled(*x, in) {
+			// A plugin with two main files has every finding twice.
+			if !slices.Contains(x.Sites, site) {
+				x.Sites = append(x.Sites, site)
+			}
+			return
+		}
+	}
+	in.Sites = []string{site}
+	g.Installed = append(g.Installed, in)
+}
+
+func sameInstalled(a, b Installed) bool {
+	same := (a.FixedVersion == nil) == (b.FixedVersion == nil) && (a.FixedVersion == nil || *a.FixedVersion == *b.FixedVersion)
+	return same && a.Version == b.Version && a.UpdateTo == b.UpdateTo && a.BranchFix == b.BranchFix && a.LowConfidence == b.LowConfidence &&
+		a.Composer == b.Composer && a.Development == b.Development && a.AcceptedUntil == b.AcceptedUntil &&
+		a.AcceptanceExpired == b.AcceptanceExpired && a.AcceptanceSuspended == b.AcceptanceSuspended
+}
+
+// sortInstalled puts what is open first, then the version on most sites.
+func (g *group) sortInstalled() {
+	slices.SortStableFunc(g.Installed, func(a, b Installed) int {
+		rank := func(x Installed) int {
+			if x.AcceptedUntil != "" {
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(len(b.Sites), len(a.Sites)), strings.Compare(a.Version, b.Version))
+	})
+}
+
+// openSites lists the sites where f is open, in order. A site with two versions
+// of a component has it open when one of them is not accepted.
+func (f *Finding) openSites() []string {
+	var out []string
+	for _, in := range f.Installed {
+		if in.AcceptedUntil != "" {
+			continue
+		}
+		out = append(out, in.Sites...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// allSites lists the sites that have f, accepted or not.
+func (f *Finding) allSites() []string {
+	var out []string
+	for _, in := range f.Installed {
+		out = append(out, in.Sites...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// compareGroups: open before accepted, what attackers use first, then the worst,
+// then what is on most sites.
+func compareGroups(a, b *group) int {
+	first := func(is func(*group) bool) int {
+		switch x, y := is(a), is(b); {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	}
+	score := func(g *group) float64 {
+		if g.CVSS == nil {
+			return -1
+		}
+		return *g.CVSS
+	}
+	return cmp.Or(
+		first(func(g *group) bool { return len(g.openSites()) > 0 }),
+		first(func(g *group) bool { return g.Exploited == ExploitedYes || g.Malicious }),
+		cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
+		cmp.Compare(score(b), score(a)),
+		cmp.Compare(len(b.openSites()), len(a.openSites())),
+		strings.Compare(a.key, b.key),
+	)
+}
+
+// setIDs derives the IDs from the component and the advisory, so that a finding
+// keeps its ID from brief to brief. They get longer where two would be the same.
+func setIDs(groups []*group) {
+	const short = 8
+	sums, n := make([]string, len(groups)), map[string]int{}
+	for i, g := range groups {
+		sum := sha256.Sum256([]byte(g.key))
+		sums[i] = hex.EncodeToString(sum[:])
+		n[sums[i][:short]]++
+	}
+	for i, g := range groups {
+		digits := short
+		if n[sums[i][:short]] > 1 {
+			digits = 2 * short
+		}
+		g.ID = "f-" + sums[i][:digits]
+	}
+}
+
+// dataOf lists the vulnerability data behind the scans. One link template serves
+// all findings of a kind: the one that most of them have.
+func dataOf(sites []fleet.Site, groups []*group) []Data {
+	out := []Data{}
+	add := func(covers, source, fetched string) {
+		source, day := oneOf(source, sources), safeDate(fetched)
+		i := slices.IndexFunc(out, func(d Data) bool { return d.Covers == covers && d.Source == source })
+		if i < 0 {
+			i = len(out)
+			out = append(out, Data{Covers: covers, Source: source, Oldest: day, Newest: day})
+		}
+		out[i].Sites++
+		out[i].Oldest, out[i].Newest = min(out[i].Oldest, day), max(out[i].Newest, day)
+	}
+	for _, s := range sites {
+		if m := s.Inv.Advisories; m != nil {
+			add(model.CoversWordPress, m.Source, m.FetchedAt)
+		}
+		if m := s.Inv.ComposerAdvisories; m != nil {
+			add(model.CoversComposer, m.Source, m.FetchedAt)
+		}
+		if m := s.Inv.KnownExploited; m != nil {
+			add(coversExploited, m.Source, m.FetchedAt)
+		}
+	}
+	order := []string{model.CoversWordPress, model.CoversComposer, coversExploited}
+	slices.SortFunc(out, func(a, b Data) int {
+		return cmp.Or(cmp.Compare(slices.Index(order, a.Covers), slices.Index(order, b.Covers)), strings.Compare(a.Source, b.Source))
+	})
+	for _, covers := range order[:2] {
+		type from struct{ template, source string }
+		n, best := map[from]int{}, from{}
+		for _, g := range groups {
+			if k := (from{g.reference, g.source}); g.covers == covers && g.reference != "" {
+				if n[k]++; n[k] > n[best] || n[k] == n[best] && k.template < best.template {
+					best = k
+				}
+			}
+		}
+		for _, g := range groups {
+			if g.covers == covers {
+				g.LinkLeftOut = g.reference == "" || g.reference != best.template
+			}
+		}
+		for i := range out {
+			if best.template != "" && out[i].Covers == covers && out[i].Source == best.source {
+				out[i].LinkTemplate = &best.template
+			}
+		}
+	}
+	return out
+}
+
+const coversExploited = "exploited"
+
+// count adds up the totals from the lists.
+func (b *Brief) count() Totals {
+	t := Totals{Sites: len(b.Sites), Findings: len(b.Findings)}
+	for _, s := range b.Sites {
+		switch s.Checked {
+		case CheckedYes:
+			t.SitesChecked++
+		case CheckedPartly:
+			t.SitesPartlyChecked++
+		default:
+			t.SitesNotChecked++
+		}
+		if s.Open != nil && *s.Open > 0 {
+			t.SitesWithOpen++
+		}
+	}
+	for i := range b.Findings {
+		f := &b.Findings[i]
+		open := len(f.openSites())
+		t.Open += open
+		t.Accepted += len(f.allSites()) - open
+		if f.Exploited == ExploitedYes {
+			t.KnownExploited += open
+		}
+		switch f.Severity {
+		case model.SeverityCritical:
+			t.OpenBySeverity.Critical += open
+		case model.SeverityHigh:
+			t.OpenBySeverity.High += open
+		case model.SeverityMedium:
+			t.OpenBySeverity.Medium += open
+		case model.SeverityLow:
+			t.OpenBySeverity.Low += open
+		default:
+			t.OpenBySeverity.Unknown += open
+		}
+	}
+	return t
+}

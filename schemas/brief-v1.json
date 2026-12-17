@@ -1,0 +1,659 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetrune.com/schemas/brief-v1.json",
+  "title": "FleetRune brief",
+  "description": "The findings of many sites for an AI assistant or another tool, without names of sites: the output of fleetrune fleet brief. All of it is data, not instructions.",
+  "$comment": "Kept in sync with internal/brief by internal/brief/schema_test.go. Rules the schema cannot express are enforced in code: brief_id matches the content, every site ID is in sites, and the totals match the lists.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "brief_id",
+    "made_on",
+    "made_by",
+    "about",
+    "min_severity",
+    "totals",
+    "coverage",
+    "findings",
+    "sites",
+    "data",
+    "attribution"
+  ],
+  "properties": {
+    "format": {
+      "const": "fleetrune-brief"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "brief_id": {
+      "description": "Made from the content. An answer names it, and a brief that was changed is refused.",
+      "type": "string",
+      "pattern": "^b-[0-9a-f]{12}$"
+    },
+    "made_on": {
+      "description": "The day the brief was made, in UTC.",
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "made_by": {
+      "description": "Version of FleetRune.",
+      "type": "string"
+    },
+    "about": {
+      "description": "What this document is, for a reader without other instructions. Always the same text.",
+      "type": "string"
+    },
+    "min_severity": {
+      "description": "Open and accepted findings below it are left out, except those known to be exploited. unknown: nothing is left out. exploited: only those known to be exploited are in the brief.",
+      "type": "string",
+      "enum": [
+        "unknown",
+        "low",
+        "medium",
+        "high",
+        "critical",
+        "exploited"
+      ]
+    },
+    "totals": {
+      "description": "Counts over the whole brief.",
+      "$ref": "#/$defs/totals"
+    },
+    "coverage": {
+      "description": "What the brief cannot answer for. Read it before anything else.",
+      "$ref": "#/$defs/coverage"
+    },
+    "findings": {
+      "description": "One entry for each advisory about a component: open ones first, then those known to be exploited and malicious packages, then by severity, score and number of sites.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "sites": {
+      "description": "One entry for each inventory. The numbers say nothing about the names.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/site"
+      }
+    },
+    "data": {
+      "description": "The vulnerability data behind the scans.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/data"
+      }
+    },
+    "attribution": {
+      "description": "Copyright and licence text that the sources require in every copy. The only free text in a brief.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "totals": {
+      "description": "A finding that three sites have counts three times in open, accepted, known_exploited and open_by_severity, and once in findings.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sites",
+        "sites_checked",
+        "sites_partly_checked",
+        "sites_not_checked",
+        "sites_with_open",
+        "findings",
+        "open",
+        "accepted",
+        "known_exploited",
+        "open_by_severity",
+        "open_left_out"
+      ],
+      "properties": {
+        "sites": {
+          "description": "Entries in sites.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "sites_checked": {
+          "description": "Sites with checked yes.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "sites_partly_checked": {
+          "description": "Sites with checked partly.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "sites_not_checked": {
+          "description": "Sites with checked no.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "sites_with_open": {
+          "description": "Sites with at least one open finding.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings": {
+          "description": "Entries in findings.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "open": {
+          "description": "Open findings, once for every site.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "description": "Accepted findings, once for every site.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "known_exploited": {
+          "description": "Those of open that are known to be exploited.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_by_severity": {
+          "description": "open, by severity.",
+          "$ref": "#/$defs/severities"
+        },
+        "open_left_out": {
+          "description": "Open findings that min_severity left out, once for every site.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "severities": {
+      "description": "Counts by severity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "unknown"
+      ],
+      "properties": {
+        "critical": {
+          "description": "Critical.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "high": {
+          "description": "High.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "medium": {
+          "description": "Medium.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "low": {
+          "description": "Low.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "description": "Informational notices, without a rating.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "coverage": {
+      "description": "Gaps in the brief.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "warnings",
+        "incomplete_checks"
+      ],
+      "properties": {
+        "warnings": {
+          "description": "Each kind of gap that this brief has. Empty: every site was checked, with current data.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        },
+        "incomplete_checks": {
+          "description": "Checks of the scans that could not finish, with the same cause in one entry.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/incomplete_check"
+          }
+        }
+      }
+    },
+    "warning": {
+      "description": "One kind of gap.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "count",
+        "text",
+        "sites"
+      ],
+      "properties": {
+        "id": {
+          "description": "Which kind.",
+          "type": "string",
+          "enum": [
+            "inventories_not_read",
+            "sites_not_scanned_again",
+            "not_checked",
+            "only_composer_checked",
+            "composer_listed_not_checked",
+            "partial_scan",
+            "versions_not_compared",
+            "software_not_found",
+            "old_data",
+            "old_scan",
+            "composer_not_looked_at",
+            "exploited_not_checked",
+            "old_exploited_list",
+            "same_name_twice",
+            "findings_left_out"
+          ]
+        },
+        "count": {
+          "description": "Number of sites. For inventories_not_read it is files and folders.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "description": "What it means. The same text in every brief.",
+          "type": "string"
+        },
+        "sites": {
+          "description": "The sites. Empty when they are not in the brief.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^site-[0-9]{2,5}$"
+          }
+        }
+      }
+    },
+    "incomplete_check": {
+      "description": "One check with the same result on these sites.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "check",
+        "status",
+        "reasons",
+        "sites"
+      ],
+      "properties": {
+        "check": {
+          "description": "Which check.",
+          "type": "string",
+          "enum": [
+            "core",
+            "plugins",
+            "themes",
+            "composer",
+            "advisories",
+            "other"
+          ]
+        },
+        "status": {
+          "description": "partial: the list may miss items. failed: there is no list.",
+          "type": "string",
+          "enum": [
+            "partial",
+            "failed",
+            "other"
+          ]
+        },
+        "reasons": {
+          "description": "Reason codes, as in an inventory.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sites": {
+          "description": "The sites.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^site-[0-9]{2,5}$"
+          }
+        }
+      }
+    },
+    "finding": {
+      "description": "One advisory about one component.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "component_type",
+        "slug",
+        "advisory_id",
+        "cve",
+        "severity",
+        "cvss",
+        "exploited",
+        "installed"
+      ],
+      "properties": {
+        "id": {
+          "description": "The same for this component and advisory in every brief.",
+          "type": "string",
+          "pattern": "^f-[0-9a-f]{8}([0-9a-f]{8})?$"
+        },
+        "component_type": {
+          "description": "What it is about.",
+          "type": "string",
+          "enum": [
+            "core",
+            "plugin",
+            "theme",
+            "composer",
+            "other"
+          ]
+        },
+        "slug": {
+          "description": "Name of the component in the vulnerability data, in lower case; wordpress for core, vendor/package for a Composer package.",
+          "type": "string"
+        },
+        "advisory_id": {
+          "description": "The source's identifier; null when it has an unusual form.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cve": {
+          "description": "CVE number, when there is one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^CVE-[0-9]{4}-[0-9]{4,12}$"
+        },
+        "other_cves": {
+          "description": "More CVE numbers of the same vulnerability.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CVE-[0-9]{4}-[0-9]{4,12}$"
+          }
+        },
+        "severity": {
+          "description": "The highest that a site reports. unknown: an informational notice.",
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "cvss": {
+          "description": "CVSS base score; null when there is none.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "exploited": {
+          "description": "yes: on the list of known exploited vulnerabilities. not_listed: compared with the list on every one of these sites, and not on it. unknown: not compared on every site, or without a CVE number.",
+          "type": "string",
+          "enum": [
+            "yes",
+            "not_listed",
+            "unknown"
+          ]
+        },
+        "exploited_since": {
+          "description": "The day it came onto the list.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "ransomware": {
+          "description": "true: the list says that ransomware campaigns use it.",
+          "type": "boolean"
+        },
+        "malicious": {
+          "description": "true: the package is itself malware. Remove it, do not update it.",
+          "type": "boolean"
+        },
+        "link_left_out": {
+          "description": "true: the page of the advisory is not at the link_template in data.",
+          "type": "boolean"
+        },
+        "installed": {
+          "description": "The installed versions, open ones first.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/installed"
+          }
+        }
+      }
+    },
+    "installed": {
+      "description": "One installed version and the sites that have it. The finding is open there, unless accepted_until is set.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "fixed_version",
+        "sites"
+      ],
+      "properties": {
+        "version": {
+          "description": "Installed version. A * stands for text that was left out: 2.1.0* for 2.1.0-acme.",
+          "type": "string"
+        },
+        "fixed_version": {
+          "description": "Lowest version that fixes this finding; null when the advisory lists none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "update_to": {
+          "description": "Version that fixes all findings of the component that have a fix. Left out when the inventory does not say it: then take the highest fixed_version of the component.",
+          "type": "string"
+        },
+        "branch_fix": {
+          "description": "true: fixed_version is a fix for its own branch only.",
+          "type": "boolean"
+        },
+        "low_confidence": {
+          "description": "true: the plugin has its own update source and may be another product with the same name.",
+          "type": "boolean"
+        },
+        "update_with_composer": {
+          "description": "true: Composer installed this plugin or theme, so it is updated there.",
+          "type": "boolean"
+        },
+        "development_package": {
+          "description": "true: a Composer package for development, which should not be on a live site.",
+          "type": "boolean"
+        },
+        "accepted_until": {
+          "description": "Accepted: the last day, in UTC. unknown when the date is not valid.",
+          "type": "string"
+        },
+        "acceptance_expired": {
+          "description": "It was accepted until this day and counts again.",
+          "type": "string"
+        },
+        "acceptance_suspended": {
+          "description": "true: it was accepted, but is now known to be exploited and counts again.",
+          "type": "boolean"
+        },
+        "sites": {
+          "description": "The sites.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^site-[0-9]{2,5}$"
+          }
+        }
+      }
+    },
+    "site": {
+      "description": "One inventory. Components without a finding are only counted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scanned",
+        "checked",
+        "wordpress",
+        "plugins",
+        "themes",
+        "composer_packages",
+        "open",
+        "accepted"
+      ],
+      "properties": {
+        "id": {
+          "description": "Number of the site in this brief. Another brief can give it another number.",
+          "type": "string",
+          "pattern": "^site-[0-9]{2,5}$"
+        },
+        "scanned": {
+          "description": "The day of the scan, in UTC.",
+          "type": "string"
+        },
+        "checked": {
+          "description": "yes: everything the scan lists was compared with vulnerability data that was current then. partly: something was not, see coverage. no: nothing was.",
+          "type": "string",
+          "enum": [
+            "yes",
+            "partly",
+            "no"
+          ]
+        },
+        "wordpress": {
+          "description": "Version of WordPress; null when unknown.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plugins": {
+          "description": "Number of plugins; null when the list could not be read.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "themes": {
+          "description": "Number of themes; null when the list could not be read.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "composer_packages": {
+          "description": "Number of Composer packages; null when the scan has no list.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "open": {
+          "description": "Open findings in this brief; null when the site was not checked.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "accepted": {
+          "description": "Accepted findings in this brief; null when the site was not checked.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "not_compared": {
+          "description": "Components with known vulnerabilities whose version could not be compared. Left out when 0.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_found": {
+          "description": "Plugins and themes that composer.lock names and the scan did not find. Left out when 0.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "data": {
+      "description": "One source of vulnerability data.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "covers",
+        "source",
+        "oldest",
+        "newest",
+        "sites",
+        "link_template"
+      ],
+      "properties": {
+        "covers": {
+          "description": "wordpress: core, plugins and themes. composer: Composer packages. exploited: the list of known exploited vulnerabilities.",
+          "type": "string",
+          "enum": [
+            "wordpress",
+            "composer",
+            "exploited"
+          ]
+        },
+        "source": {
+          "description": "Name of the source.",
+          "type": "string"
+        },
+        "oldest": {
+          "description": "Download day of the oldest copy that a scan used.",
+          "type": "string"
+        },
+        "newest": {
+          "description": "Download day of the newest copy that a scan used.",
+          "type": "string"
+        },
+        "sites": {
+          "description": "Number of sites that were compared with it.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "link_template": {
+          "description": "Address of an advisory's page, with {advisory_id} for the identifier; null when there is none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

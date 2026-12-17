@@ -18,12 +18,16 @@ import (
 	"github.com/fleetrune/fleetrune/schemas"
 )
 
+var fleetCommands = []string{"summary", "find", "components", "findings", "diff", "brief", "check-answer"}
+
+const fleetCommandList = "summary, find, components, findings, diff, brief or check-answer"
+
 func cmdFleet(args []string, e env) int {
 	if len(args) == 0 {
 		// A missing subcommand is a usage error: help goes to stderr so a
 		// script that captures stdout gets nothing it could mistake for a view.
 		io.WriteString(e.stderr, reflow(helpFleet, termWidth(e.getenv)))
-		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: summary, find, components, findings or diff")
+		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: "+fleetCommandList)
 		return exitUsage
 	}
 	sub, rest := args[0], args[1:]
@@ -31,14 +35,18 @@ func cmdFleet(args []string, e env) int {
 	case "summary", "find", "components", "findings":
 	case "diff":
 		return cmdFleetDiff(rest, e)
+	case "brief":
+		return cmdFleetBrief(rest, e)
+	case "check-answer":
+		return cmdCheckAnswer(rest, e)
 	case "help", "-h", "--help", "-help":
 		return e.text(helpFleet)
 	default:
 		if strings.HasPrefix(sub, "-") {
-			return usageErr(e, "fleet needs a subcommand before flags: summary, find, components, findings or diff", "fleet")
+			return usageErr(e, "fleet needs a subcommand before flags: "+fleetCommandList, "fleet")
 		}
-		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use summary, find, components, findings or diff)"
-		if s := closest(sub, []string{"summary", "find", "components", "findings", "diff"}); s != "" {
+		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use " + fleetCommandList + ")"
+		if s := closest(sub, fleetCommands); s != "" {
 			msg = "unknown fleet subcommand " + quoteArg(sub) + "; did you mean: fleetrune fleet " + s + "?"
 		}
 		return usageErr(e, msg, "fleet")
@@ -327,6 +335,9 @@ type folderList struct {
 	// What else looks like an inventory, with the reason why it is not read.
 	// quiet is worth naming only when names is empty.
 	odd, quiet []string
+	// earlier are the names without ".old" of the files that scan-all kept from
+	// an earlier run because it could not scan the site again.
+	earlier []string
 }
 
 // maxOdd bounds the files that are remembered only to be named.
@@ -356,6 +367,9 @@ func listJSON(dir string, limit int) (folderList, bool) {
 			case de.IsDir():
 			case strings.HasSuffix(lower, ".json.old"):
 				note(&l.quiet, n, "from an earlier scan")
+				if len(l.earlier) < maxOdd {
+					l.earlier = append(l.earlier, n[:len(n)-len(".old")])
+				}
 			case !strings.HasSuffix(lower, ".json"):
 			case strings.HasPrefix(n, "."):
 				note(&l.quiet, n, "hidden")
@@ -500,7 +514,7 @@ func cmdSchema(args []string, e env) int {
 		return e.text(helpSchema)
 	}
 	if len(args) != 1 {
-		return usageErr(e, "schema takes one name: inventory, advisories, accepted or exploited", "schema")
+		return usageErr(e, "schema takes one name: inventory, advisories, accepted, exploited, brief or answer", "schema")
 	}
 	switch args[0] {
 	case "inventory":
@@ -511,6 +525,10 @@ func cmdSchema(args []string, e env) int {
 		return e.write(schemas.Accepted)
 	case "exploited":
 		return e.write(schemas.Exploited)
+	case "brief":
+		return e.write(schemas.Brief)
+	case "answer":
+		return e.write(schemas.Answer)
 	}
-	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories, accepted or exploited)", "schema")
+	return usageErr(e, "unknown schema "+quoteArg(args[0])+" (use inventory, advisories, accepted, exploited, brief or answer)", "schema")
 }

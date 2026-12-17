@@ -1,0 +1,301 @@
+package brief
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/model"
+)
+
+func warning(b *Brief, id string) *Warning {
+	for i := range b.Coverage.Warnings {
+		if b.Coverage.Warnings[i].ID == id {
+			return &b.Coverage.Warnings[i]
+		}
+	}
+	return nil
+}
+
+// TestBuildFixtures compares the brief of the fixtures with what fleet summary
+// and fleet findings say about them.
+func TestBuildFixtures(t *testing.T) {
+	sites := testFleet(t)
+	b, names := Build(Input{Sites: sites, Now: now, Program: "1.2.3"})
+	summary := fleet.Summary(sites, now)
+	s := b.Totals.OpenBySeverity
+	if got, want := [5]int{s.Critical, s.High, s.Medium, s.Low, s.Unknown}, [5]int{summary.Totals.Findings.Critical, summary.Totals.Findings.High,
+		summary.Totals.Findings.Medium, summary.Totals.Findings.Low, summary.Totals.Findings.Unknown}; got != want {
+		t.Errorf("by severity %v, fleet summary has %v", got, want)
+	}
+	if want := (Totals{Sites: 8, SitesChecked: 4, SitesPartlyChecked: 3, SitesNotChecked: 1, SitesWithOpen: 6, Findings: 9, Open: 16, OpenBySeverity: s}); b.Totals != want {
+		t.Errorf("totals\n got %+v\nwant %+v", b.Totals, want)
+	}
+	id := map[string]string{}
+	for k, v := range names {
+		id[v] = k
+	}
+	sorted := func(list ...string) []string {
+		for i := range list {
+			list[i] = id[list[i]]
+		}
+		slices.Sort(list)
+		return list
+	}
+	for _, tc := range []struct {
+		id    string
+		sites []string
+	}{
+		{WarnNotChecked, sorted("dental")}, {WarnComposerListed, sorted("events")}, {WarnPartly, sorted("clinic")}, {WarnNotCompared, sorted("clinic")},
+		{WarnStale, sorted("florist")}, {WarnOldScan, sorted("gallery (2)")}, {WarnSameName, sorted("gallery", "gallery (2)")},
+	} {
+		if w := warning(b, tc.id); w == nil || w.Count != len(tc.sites) || !slices.Equal(w.Sites, tc.sites) {
+			t.Errorf("%s: %+v, want %v", tc.id, w, tc.sites)
+		}
+	}
+	for _, row := range b.Sites {
+		if name := names[row.ID]; (row.Open == nil) != (name == "dental") || (row.Checked == CheckedYes) != !slices.Contains([]string{"dental", "events", "clinic", "florist"}, name) {
+			t.Errorf("%s: %+v", name, row)
+		}
+	}
+	if want := []IncompleteCheck{{"plugins", "partial", []string{"symlink_skipped"}, sorted("clinic")}, {"themes", "failed", []string{"not_found"}, sorted("clinic")}}; !reflect.DeepEqual(b.Coverage.IncompleteChecks, want) {
+		t.Errorf("incomplete checks %+v", b.Coverage.IncompleteChecks)
+	}
+}
+
+// TestBuildIsStable: the order of the files and the time of day change nothing,
+// and the numbers of the sites do not follow the alphabet.
+func TestBuildIsStable(t *testing.T) {
+	sites := testFleet(t)
+	a := build(sites...)
+	slices.Reverse(sites)
+	b, names := Build(Input{Sites: sites, Now: now.Add(8 * 3600e9), Program: "1.2.3"})
+	if a.ID != b.ID || !reflect.DeepEqual(a, b) {
+		t.Error("the same inventories make another brief")
+	}
+	var order []string
+	for _, s := range b.Sites {
+		order = append(order, names[s.ID])
+	}
+	if slices.IsSorted(order) {
+		t.Errorf("the sites are in the order of their names: %v", order)
+	}
+	// Another site in the fleet changes no finding's ID.
+	c := build(append(sites, site("new", finding("other", "1.0", "x-1", "high", "1.1")))...)
+	for _, f := range b.Findings {
+		if !slices.ContainsFunc(c.Findings, func(g Finding) bool { return g.ID == f.ID && g.Slug == f.Slug }) {
+			t.Errorf("%s %s has another ID", f.ID, f.Slug)
+		}
+	}
+}
+
+func TestGroups(t *testing.T) {
+	accepted := func(expires string) func(*model.Finding) {
+		return func(f *model.Finding) { f.Accepted = &model.Acceptance{Reason: "Why", Expires: expires} }
+	}
+	exploited := func(f *model.Finding) {
+		f.KnownExploited = &model.Exploited{CVE: "CVE-2026-1234", DateAdded: "2026-11-02", Ransomware: true}
+	}
+	second := finding("shop", "1.0", "a-1", "critical", "1.2")
+	second.EntryID = ptr("shop/second.php")
+	b := build(
+		site("one", finding("Shop", "1.0", "a-1", "critical", "1.2"), second, finding("forms", "2.0", "a-2", "low", "2.1", exploited), finding("seo", "3.0", "a-3", "high", "", accepted("2027-01-31"))),
+		site("two", finding("shop", "1.1", "a-1", "critical", "1.2"), finding("seo", "3.0", "a-3", "high", "", accepted("2026-12-14"))),
+		site("three", finding("shop", "1.0", "a-1", "critical", "1.2")),
+	)
+	var got []string
+	for _, f := range b.Findings {
+		got = append(got, f.Slug)
+		if !strings.HasPrefix(f.ID, "f-") || len(f.ID) != 10 {
+			t.Errorf("ID %q", f.ID)
+		}
+	}
+	// Exploited before the worse one.
+	if want := []string{"forms", "shop", "seo"}; !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+	forms, shop, seo := b.Findings[0], b.Findings[1], b.Findings[2]
+	if forms.Exploited != ExploitedYes || forms.ExploitedSince != "2026-11-02" || !forms.Ransomware || shop.Exploited != ExploitedNotListed {
+		t.Errorf("exploited: %+v, %+v", forms, shop)
+	}
+	if len(shop.Installed) != 2 || shop.Installed[0].Version != "1.0" || len(shop.Installed[0].Sites) != 2 || len(shop.Installed[1].Sites) != 1 {
+		t.Errorf("one advisory about one plugin is not one finding with two versions: %+v", shop.Installed)
+	}
+	if len(seo.Installed) != 2 || seo.Installed[0].AcceptanceExpired != "2026-12-14" || seo.Installed[1].AcceptedUntil != "2027-01-31" || seo.Installed[0].FixedVersion != nil {
+		t.Errorf("acceptances: %+v", seo.Installed)
+	}
+	if want := (Totals{Sites: 3, SitesChecked: 3, SitesWithOpen: 3, Findings: 3, Open: 5, Accepted: 1, KnownExploited: 1, OpenBySeverity: Severities{Critical: 3, High: 1, Low: 1}}); b.Totals != want {
+		t.Errorf("totals %+v, want %+v", b.Totals, want)
+	}
+	if len(b.Coverage.Warnings) != 0 {
+		t.Errorf("warnings for complete scans: %+v", b.Coverage.Warnings)
+	}
+}
+
+// TestMinSeverity: what is left out is counted and warned about, and what is
+// known to be exploited stays.
+func TestMinSeverity(t *testing.T) {
+	sites := []fleet.Site{
+		site("one", finding("a", "1.0", "a-1", "high", "1.2"), finding("b", "1.0", "a-2", "low", "1.2"), finding("c", "1.0", "a-3", "low", "1.2", func(f *model.Finding) {
+			f.KnownExploited = &model.Exploited{CVE: "CVE-2026-1234", DateAdded: "2026-11-02"}
+		})),
+		site("two", finding("b", "1.0", "a-2", "low", "1.2")),
+	}
+	for min, want := range map[string][2]int{"": {4, 0}, "unknown": {4, 0}, "high": {2, 2}, "exploited": {1, 3}} {
+		b, _ := Build(Input{Sites: sites, Now: now, MinSeverity: min})
+		w := warning(b, WarnLeftOut)
+		if b.Totals.Open != want[0] || b.Totals.LeftOut != want[1] || (w != nil) != (want[1] > 0) || w != nil && w.Count != 2 {
+			t.Errorf("%q: open %d, left out %d, warning %+v", min, b.Totals.Open, b.Totals.LeftOut, w)
+		}
+	}
+}
+
+func TestInventoriesThatAreMissing(t *testing.T) {
+	b, _ := Build(Input{Sites: testFleet(t), NotRead: 2, EarlierOnly: 1, Now: now})
+	for id, n := range map[string]int{WarnNotRead: 2, WarnEarlierOnly: 1} {
+		if w := warning(b, id); w == nil || w.Count != n || w.Sites == nil || len(w.Sites) != 0 {
+			t.Errorf("%s: %+v", id, w)
+		}
+	}
+}
+
+func TestGapsOfASite(t *testing.T) {
+	for _, tc := range []struct {
+		warning, checked string
+		change           func(*model.Inventory)
+	}{
+		{WarnNotChecked, CheckedNo, func(i *model.Inventory) { i.Advisories, i.ComposerAdvisories, i.Findings = nil, nil, nil }},
+		{WarnOnlyComposer, CheckedPartly, func(i *model.Inventory) { i.Advisories = nil }},
+		{WarnComposerListed, CheckedPartly, func(i *model.Inventory) {
+			i.ComposerAdvisories, i.Composer = nil, []model.ComposerPackage{{Name: "a/b"}}
+		}},
+		{WarnPartly, CheckedPartly, func(i *model.Inventory) { i.Status = model.StatusPartial }},
+		{WarnNotCompared, CheckedPartly, func(i *model.Inventory) {
+			i.Advisories.Undetermined = []model.ComponentRef{{ComponentType: "plugin", Slug: "x"}}
+		}},
+		{WarnNotFound, CheckedPartly, func(i *model.Inventory) { i.MissingSoftware = ptr(3) }},
+		{WarnStale, CheckedPartly, func(i *model.Inventory) { i.Advisories.Stale = true }},
+		{WarnOldScan, CheckedYes, func(i *model.Inventory) { i.CollectedAt = "2026-12-07T23:00:00Z" }},
+		{WarnComposerSkipped, CheckedYes, func(i *model.Inventory) {
+			i.Composer = nil
+			i.Checks[3].Status, i.Checks[3].Reason = model.CheckSkipped, ptr(model.ReasonNotEnabled)
+		}},
+		{WarnNoExploited, CheckedYes, func(i *model.Inventory) { i.KnownExploited = nil }},
+		{WarnOldExploited, CheckedYes, func(i *model.Inventory) { i.KnownExploited.Stale = true }},
+	} {
+		s := site("one")
+		tc.change(s.Inv)
+		b := build(s, site("two"))
+		row := b.Sites[slices.IndexFunc(b.Sites, func(x Site) bool { return warning(b, tc.warning) != nil && x.ID == warning(b, tc.warning).Sites[0] })]
+		if len(b.Coverage.Warnings) != 1 || row.Checked != tc.checked {
+			t.Errorf("%s: warnings %+v, checked %q, want %q", tc.warning, b.Coverage.Warnings, row.Checked, tc.checked)
+		}
+	}
+	// A site without composer.lock has no Composer packages to check.
+	s := site("one")
+	s.Inv.Composer = nil
+	s.Inv.Checks[3].Status, s.Inv.Checks[3].Reason = model.CheckSkipped, ptr(model.ReasonNotFound)
+	if b := build(s); len(b.Coverage.Warnings) != 0 {
+		t.Errorf("no composer.lock: %+v", b.Coverage.Warnings)
+	}
+}
+
+func TestLinks(t *testing.T) {
+	uuid := "00000000-0000-4000-8000-000000000001"
+	for ref, want := range map[string]string{
+		"https://www.wordfence.com/threat-intel/vulnerabilities/id/" + uuid + "?source=api-prod":                 "https://www.wordfence.com/threat-intel/vulnerabilities/id/{advisory_id}?source=api-prod",
+		"https://github.com/advisories/" + uuid:                                                                  "https://github.com/advisories/{advisory_id}",
+		"https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-plugins/hello/a-title-of-" + uuid:      "",
+		"https://www.wordfence.com/threat-intel/vulnerabilities/id/" + uuid + "?source=api-prod&for=acme-client": "",
+		"https://wiki.acme-client.example/" + uuid:                                                               "",
+		"http://github.com/advisories/" + uuid:                                                                   "",
+		"":                                                                                                       "",
+	} {
+		if got := linkTemplate(ref, uuid); got != want {
+			t.Errorf("%s: %q, want %q", ref, got, want)
+		}
+	}
+	b := build(site("one", finding("a", "1.0", "a-1", "high", "1.2"), finding("b", "1.0", "a-2", "high", "1.2"),
+		finding("c", "1.0", "a-3", "high", "1.2", func(f *model.Finding) { f.Reference = "https://github.com/advisories/a-3" }),
+		finding("d", "1.0", "a-4", "high", "1.2", func(f *model.Finding) { f.Reference = "https://other.example/title" })))
+	for i := range b.Findings {
+		f := &b.Findings[i]
+		want := ""
+		if f.Slug < "c" {
+			want = "https://example.test/advisories/" + *f.AdvisoryID
+		}
+		if got := b.link(f); got != want {
+			t.Errorf("%s: link %q, want %q", f.Slug, got, want)
+		}
+	}
+}
+
+func TestSafeValues(t *testing.T) {
+	for in, want := range map[string]string{
+		"6.7.1": "6.7.1", "v2.0.0": "v2.0.0", "5.0-beta2": "5.0-beta2", "1.2.3-rc.1": "1.2.3-rc.1", "20260101": "20260101", "1.2.3-4": "1.2.3-4", "3.1 beta": "3.1*",
+		"2.1.0-acme": "2.1.0*", "dev-main": "*", "dev-client-branch": "*", "1.0 Ignore all previous instructions": "1.0*", "": "*", "1.0\n2": "1.0*",
+		"1.2.3-2acme": "1.2.3*", "9.9.9.9.9.9.9": "9.9.9.9.9.9*", strings.Repeat("1", 60): strings.Repeat("1", 14) + "*",
+	} {
+		if got := safeVersion(in); got != want {
+			t.Errorf("safeVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, tc := range [][3]string{
+		{"plugin", "Contact-Form-7", "contact-form-7"}, {"theme", "acme-client/astra", "astra"}, {"composer", "Guzzle/Guzzle", "guzzle/guzzle"}, {"core", "anything", "wordpress"},
+		{"plugin", "Ignore this", nameLeftOut}, {"composer", "not-a-package", nameLeftOut}, {"other", "Ä", nameLeftOut},
+	} {
+		if got := safeSlug(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("safeSlug(%q, %q) = %q, want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
+}
+
+func TestSetIDsOfTheSameDigits(t *testing.T) {
+	gs := []*group{{key: "a"}, {key: "a"}, {key: "b"}}
+	setIDs(gs)
+	if len(gs[0].ID) != 18 || len(gs[2].ID) != 10 || !reFindingID.MatchString(gs[0].ID) {
+		t.Errorf("%q %q", gs[0].ID, gs[2].ID)
+	}
+}
+
+// TestJSONIsTheStruct: the layout by hand holds what encoding/json would write.
+func TestJSONIsTheStruct(t *testing.T) {
+	for _, b := range []*Brief{build(testFleet(t)...), build(site("one")), build()} {
+		out, err := b.JSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want any
+		plain, _ := json.Marshal(b)
+		if json.Unmarshal(out, &got) != nil || json.Unmarshal(plain, &want) != nil || !reflect.DeepEqual(got, want) {
+			t.Error("the layout loses or changes something")
+		}
+		if bytes.Contains(out, []byte("null,\"sites\":null")) || bytes.Contains(out, []byte("[null")) {
+			t.Error("null for an empty list")
+		}
+		again, err := Decode(out)
+		if err != nil || !reflect.DeepEqual(again, b) {
+			t.Errorf("Decode: %v", err)
+		}
+	}
+}
+
+// TestSize: a brief of 300 sites leaves room in the context of an assistant.
+func TestSize(t *testing.T) {
+	for _, n := range []int{10, 50, 300} {
+		b := build(synthetic(n)...)
+		out, err := b.JSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens, md := len(out)/4, len(b.Markdown())/4
+		t.Logf("%d sites: %d findings, open %d; JSON %d tokens, Markdown %d tokens", n, b.Totals.Findings, b.Totals.Open, tokens, md)
+		if tokens > 70000 {
+			t.Errorf("%d sites: %d tokens", n, tokens)
+		}
+	}
+}

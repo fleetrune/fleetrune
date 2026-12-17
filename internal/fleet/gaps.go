@@ -102,6 +102,19 @@ func partlyCheckedText(ps []PartlyChecked, join func([]string) string) []string 
 	return out
 }
 
+// Checked reports whether a site has a result of the check for known
+// vulnerabilities at all.
+func Checked(inv *model.Inventory) bool { return checked(inv) }
+
+// NotFoundSoftware is how many plugins and themes only composer.lock names, on a
+// site that is to be named for them, else 0.
+func NotFoundSoftware(inv *model.Inventory) int {
+	if !hasMissing(inv) {
+		return 0
+	}
+	return *missingSoftware(inv)
+}
+
 // listWords are the names of the lists for people.
 var listWords = map[string]string{"plugins": "plugin", "themes": "theme", "composer": "Composer package"}
 
