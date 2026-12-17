@@ -20,8 +20,12 @@ type Column struct {
 	// Max caps the column's natural width; 0 means no cap.
 	Max int
 	// Min is the narrowest the column may be shrunk to when the table is
-	// wider than the terminal; 0 means min(natural width, 8).
+	// wider than the terminal; 0 means min(natural width, 8). A column is
+	// never narrower than the longest word of its header.
 	Min int
+	// Want is the width the column should have left before Drop columns stay
+	// in the table; 0 means Min. For a name that is worth more than a count.
+	Want int
 	// Flex columns give up width first (typically a free-text title).
 	Flex bool
 	// Keep columns (identifiers such as a slug or a version) give up width
@@ -55,7 +59,9 @@ func S(s string, st Style) Cell { return Cell{Text: s, Style: st} }
 
 // Table renders aligned columns. No cell is ever truncated: text wider than
 // its column wraps onto continuation lines of the same row, at spaces where
-// possible, else mid-word, or goes on its own line (Column.OwnLine).
+// possible, else mid-word, or goes on its own line (Column.OwnLine). When not
+// even the narrowest columns fit, every row becomes a short paragraph of
+// "HEADER value" pairs.
 type Table struct {
 	Columns []Column
 	Indent  int
@@ -109,7 +115,13 @@ func (t *Table) Render(b *strings.Builder, width int, color bool) {
 	if len(cols) == 0 {
 		return
 	}
+	all := cols
 	cols = t.dropForWidth(cols, rows, width)
+	if t.minWidth(cols, rows, Column.minimum) > width {
+		t.Dropped = nil
+		t.stacked(b, all, rows, width, color)
+		return
+	}
 	widths := make([]int, len(cols))
 	mins := make([]int, len(cols))
 	for k, j := range cols {
@@ -248,24 +260,84 @@ func (t *Table) natural(j int, rows [][]Cell) (w, m int) {
 	if c.Max > 0 && w > c.Max {
 		w = c.Max
 	}
-	m = c.Min
+	return w, min(c.minimum(w), w)
+}
+
+// minimum is the narrowest width of a column whose natural width is w.
+func (c Column) minimum(w int) int {
+	m := c.Min
 	if m == 0 {
 		m = min(w, 8)
 	}
-	return w, min(m, w)
+	for _, word := range strings.Fields(Sanitize(c.Header)) {
+		m = max(m, Width(word))
+	}
+	return m
+}
+
+// wanted is minimum, or Want when that is more.
+func (c Column) wanted(w int) int { return max(c.minimum(w), c.Want) }
+
+// minWidth is the width of the table with every column at the width that
+// narrowest gives for its natural width.
+func (t *Table) minWidth(cols []int, rows [][]Cell, narrowest func(Column, int) int) int {
+	n := t.Indent + gap*(len(cols)-1)
+	for _, j := range cols {
+		w, _ := t.natural(j, rows)
+		n += min(narrowest(t.Columns[j], w), w)
+	}
+	return n
+}
+
+// stacked writes each row as its first cell on a line of its own and the
+// others below it as "HEADER value" pairs. Empty cells are left out.
+func (t *Table) stacked(b *strings.Builder, cols []int, rows [][]Cell, width int, color bool) {
+	indent := strings.Repeat(" ", t.Indent)
+	for _, r := range rows {
+		if r == nil {
+			b.WriteString(indent + Paint(strings.Repeat("-", max(width-t.Indent, 1)), Dim, color) + "\n")
+			continue
+		}
+		for i, l := range wrapOwnLine(r[cols[0]].Text, width-t.Indent) {
+			lead := indent
+			if i > 0 {
+				lead += "  "
+			}
+			b.WriteString(lead + Paint(l, r[cols[0]].Style, color) + "\n")
+		}
+		used := 0 // cells written on the current line
+		for _, j := range cols[1:] {
+			c := r[j]
+			if c.Text == "" {
+				continue
+			}
+			pair := strings.TrimSpace(Sanitize(t.Columns[j].Header) + " " + c.Text)
+			room := max(width-t.Indent-2, 1)
+			if used > 0 && used+gap+Width(pair) <= room {
+				b.WriteString(strings.Repeat(" ", gap) + Paint(pair, c.Style, color))
+				used += gap + Width(pair)
+				continue
+			}
+			for _, l := range wrapCell(pair, room) {
+				if used > 0 {
+					b.WriteByte('\n')
+				}
+				b.WriteString(indent + "  " + Paint(l, c.Style, color))
+				used = Width(l)
+			}
+		}
+		if used > 0 {
+			b.WriteByte('\n')
+		}
+	}
 }
 
 // dropForWidth leaves out Drop columns, highest Drop first, while the table
-// is wider than width with every column at its minimum.
+// is wider than width with every column at the width it wants.
 func (t *Table) dropForWidth(cols []int, rows [][]Cell, width int) []int {
 	t.Dropped = nil
 	for {
-		n := t.Indent + gap*(len(cols)-1)
-		for _, j := range cols {
-			_, m := t.natural(j, rows)
-			n += m
-		}
-		if n <= width {
+		if t.minWidth(cols, rows, Column.wanted) <= width {
 			return cols
 		}
 		best := -1
