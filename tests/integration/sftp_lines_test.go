@@ -25,6 +25,7 @@ var listingLine = regexp.MustCompile(`^(.)([^ ]{9})[^ ]? +([^ ]+ +[^ ]+ +[^ ]+) 
 //	mode     behind the mode
 //	date     for the date
 //	folders  for the length of folders
+//	joined   without its date, and with the next line behind it
 //	broken   one entry of one list gets broken in some way; VALUE is the seed
 //
 // Only lines with the text "only" in them change.
@@ -52,7 +53,9 @@ func printListing(form, only string, in io.Reader, out io.Writer) {
 				size = value
 			}
 		}
-		if kind != "broken" {
+		if kind == "joined" {
+			lines[i] = fmt.Sprintf("%s %s %8s %s", mode, columns, size, m[6])
+		} else if kind != "broken" {
 			lines[i] = fmt.Sprintf("%s %s %8s %s %s\n", mode, columns, size, date, m[6])
 		}
 	}
@@ -232,6 +235,17 @@ func TestSnapshotSFTPNamesRefused(t *testing.T) {
 		}
 		if ok || !strings.Contains(out, want) || !strings.Contains(out, folder) {
 			t.Errorf("%q: ok=%v, want %q and %q\n%s", name, ok, want, folder, out)
+		}
+	}
+	// Two entries on one line, of which only the second has a date.
+	for _, only := range []string{"license.txt\n", "wp-content/plugins/one\n", "wp-content/themes/group/.\n"} {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tableSite(t, filepath.Join(base, "site"))
+		if out, ok := copyForm(t, base, filepath.Join(base, "copy"), "joined", only); ok || !strings.Contains(out, "in the list of ") {
+			t.Errorf("joined after %q: ok=%v\n%s", only, ok, out)
 		}
 	}
 	// Where the name begins is known in the other folders.

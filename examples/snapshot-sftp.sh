@@ -238,13 +238,13 @@ parse() {
         size="${BASH_REMATCH[3]}"
       fi
     fi
-    if [ -z "$type" ]; then
+    if [ -z "$type" ] || [ -z "$name" ]; then # no name: it begins with a line end
       die "cannot understand a line in the list of $where, so something could be missing: '$line'. $hint"
     fi
     case "$name" in
       ..) continue ;;
       .) proof=1; continue ;;
-      '' | */*) die "unexpected name from the server in the list of $where: '$name'" ;;
+      */*) die "unexpected name from the server in the list of $where: '$name'" ;;
     esac
     proof=1
     if [ "$at" != . ]; then name="$at/$name"; fi
