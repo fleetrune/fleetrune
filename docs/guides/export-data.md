@@ -79,7 +79,7 @@ vulnerability was added to the list of [known exploited ones](known-exploited.md
 ransomware uses it.
 
 Their last columns before the attribution come from [schema 1.1](../reference/inventory-schema.md#what-11-adds)
-and are empty for other scans. `update_to` is the version that clears all findings of the component that have a fix and has no known vulnerability itself.
+and are empty for other scans. `update_to` is the version that clears all findings of the component that have a fix and brings no other known vulnerability.
 When it is empty and `fixed_version` is not, a version later than `fixed_version` can be needed: that one clears this
 finding, but can have [another vulnerability](../reference/inventory-schema.md#which-version-to-update-to).
 `severity_source` names the dataset that the severity is from when it is not `source`, and

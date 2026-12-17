@@ -31,7 +31,7 @@ Flags:
   --no-color               no ANSI colour
 
 "Update to" names the version that a scan found to clear all findings of a
-component and to have no known vulnerability itself. An inventory of schema 1.0
+component that have a fix, and to bring no other known vulnerability. An inventory of schema 1.0
 does not hold it, and one made by 0.2.0 can have it wrong. For these, and where
 the highest "fixed in" version is vulnerable itself, report gives that version as
 "at least". Only the report of the scan itself can then name a better one.
@@ -60,7 +60,7 @@ things can differ:
 - **Acceptances run out.** An accepted finding whose last day has passed since the scan counts as
   open again, as in the [fleet views](fleet.md#findings). The day is judged in UTC.
 - **"Update to" says "at least" more often.** During a scan, FleetRune checks whether a version
-  clears all findings of a component and has no known vulnerability itself. Schema 1.0 does not store
+  clears all findings of a component that have a fix and brings no other known vulnerability. Schema 1.0 does not store
   that answer, so the report gives the highest fixed version among the findings. Schema 1.1 has it
   in [`update_to`](../inventory-schema.md#which-version-to-update-to), but not the later version that `scan`
   names when the highest one is vulnerable: where `scan` said "6.7.2, not 6.7.1", the report says "at least

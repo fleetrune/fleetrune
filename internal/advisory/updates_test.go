@@ -72,9 +72,10 @@ func TestVerifiedUpdates(t *testing.T) {
 		"two steps":                                      {[]string{a, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8"), coreRec("c", "low", "5.8.10", "5.8.9 5.8.9")}, "5.8.10 not 5.8.3"},
 		"an unmatched record without a fix":              {[]string{a, coreRec("b", "high", "", "5.8.1 5.8.8")}, "5.9.1 not 5.8.3"},
 		"an unmatched record without a fix covers all":   {[]string{a, coreRec("b", "high", "", "5.8.1 9")}, "5.8.3 none"},
-		"a finding without a fix covers every version":   {[]string{a, nofix}, "5.8.3 unfixed"},
-		"the same, and the fix is vulnerable itself":     {[]string{a, nofix, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8")}, "5.8.9 unfixed not 5.8.3"},
-		"a finding without a fix that ends":              {[]string{a, coreRec("b", "low", "", "5.8 5.8.5"), coreRec("c", "low", "6.0", "5.9.1 5.9.9")}, "6.0 not 5.8.3"},
+		"a finding without a fix covers every version":   {[]string{a, nofix}, "5.8.3"},
+		"the same, and the fix is vulnerable itself":     {[]string{a, nofix, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8")}, "5.8.9 not 5.8.3"},
+		"a finding without a fix that ends":              {[]string{a, coreRec("b", "low", "", "5.8 5.8.5"), coreRec("c", "low", "6.0", "5.9.1 5.9.9")}, "5.8.3"},
+		"a finding whose fix is on an older branch":      {[]string{a, coreRec("b", "high", "5.7.1", " 5.7", "5.8 9")}, "5.8.3 unfixed"},
 		"the only later fix is of a notice":              {[]string{a, coreRec("b", "high", "", "5.8.1 5.9.8"), coreRec("c", "unknown", "6.0", "5.9 5.9.9")}, "5.8.3 none"},
 		"nothing fixed":                                  {[]string{nofix}, ""},
 		"one fix for each branch, the other is affected": {[]string{a, coreRec("b", "high", "5.8.1 5.9.4", "5.8 5.8", "5.9 5.9.3"), coreRec("c", "low", "5.9", " 5.8.9")}, "5.9.4 not 5.9"},
@@ -89,6 +90,19 @@ func TestVerifiedUpdates(t *testing.T) {
 	}
 }
 
+// TestUpdateToMalware: a malicious release is never the target, with or without a later fix.
+func TestUpdateToMalware(t *testing.T) {
+	fix := fixedRec("GHSA-1", model.ComponentComposer, "acme/http", "1.2.3", span("1.0", "1.2.3"))
+	evil := rec("MAL-1", model.ComponentComposer, "acme/http", span("1.2.3", "1.2.4"))
+	evil.Malicious, evil.Severity = true, model.SeverityCritical
+	later := fixedRec("GHSA-2", model.ComponentComposer, "acme/http", "1.2.4", span("1.2.3", "1.2.4"))
+	for want, recs := range map[string][]model.AdvisoryRecord{"1.2.3 none": {fix, evil}, "1.2.4 not 1.2.3": {fix, evil, later}} {
+		if got := say(updatesFor(t, withPackages(pkg("acme/http", "1.2.0")), writeComposer(t, recs...))...); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+}
+
 // TestUpdateNotComparable: a range that cannot be compared leaves the target
 // uncertain. No dataset that loads has one, so this is asked of the search itself.
 func TestUpdateNotComparable(t *testing.T) {
@@ -96,7 +110,7 @@ func TestUpdateNotComparable(t *testing.T) {
 		k := newKnownRecords()
 		k.keep(&model.AdvisoryRecord{Type: model.ComponentCore, Slug: "wordpress", Severity: model.SeverityHigh,
 			Affected: []model.AffectedRange{{To: to, ToInclusive: true}}, FixedVersions: []string{"5.8.3"}})
-		s := targetSearch{k: k, typ: model.ComponentCore, installed: "5.8", about: []*aboutOne{k.by[compKey{model.ComponentCore, "wordpress"}]}}
+		s := targetSearch{k: k, typ: model.ComponentCore, installed: "5.8", keys: make([]compKey, 1), about: []*aboutOne{k.by[compKey{model.ComponentCore, "wordpress"}]}}
 		if got, ok := s.find("5.8.3"); !ok || say(got) != want {
 			t.Errorf("up to %s: %s, want %s", to, say(got), want)
 		}
@@ -112,7 +126,7 @@ func TestUpdateWorkBounded(t *testing.T) {
 		{k: &knownRecords{work: 3}},
 		{k: &knownRecords{work: 1000}, deadline: time.Now().Add(-time.Second)},
 	} {
-		s.typ, s.installed, s.about = model.ComponentCore, "5.8", []*aboutOne{&about}
+		s.typ, s.installed, s.about, s.keys = model.ComponentCore, "5.8", []*aboutOne{&about}, make([]compKey, 1)
 		if got, ok := s.find("5.8.3"); ok {
 			t.Errorf("%+v", got)
 		}
@@ -192,7 +206,7 @@ func TestSetUpdates(t *testing.T) {
 		want string
 	}{
 		{"the highest, on each with a fix", 0, []model.AdvisoryRecord{low, high, notice}, "W1:1.10 W2:1.10 W4:<nil>"},
-		{"one without a fix covers it", 0, []model.AdvisoryRecord{low, high, nofix, notice}, "W1:<nil> W2:<nil> W3:<nil> W4:<nil>"},
+		{"one without a fix covers it", 0, []model.AdvisoryRecord{low, high, nofix, notice}, "W1:1.10 W2:1.10 W3:<nil> W4:<nil>"},
 		{"affected again", 0, []model.AdvisoryRecord{low, high, again}, "W1:<nil> W2:<nil> W5:<nil>"},
 		{"the highest was cut off", 1, []model.AdvisoryRecord{low, high}, "W1:<nil>"},
 	} {

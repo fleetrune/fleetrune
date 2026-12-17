@@ -444,9 +444,10 @@ findings[].fixed_version_branch_dependent  (boolean)
 findings[].update_to  (string|null)
     (1.1) The version to update this component to: the highest fixed_version of its findings, when
     no advisory for the component covers that version, also none that does not match the installed
-    one. The same on each of its findings that has a fix, accepted or not. null when one covers that
-    version, or may cover it, so that a later one can be needed, and on a finding without a fix, an
-    informational one and a malicious package.
+    one. Findings of the site for which nobody has a fix do not count here: they stay after the
+    update. The same on each of its findings that has a fix, accepted or not. null when one covers
+    that version, or may cover it, so that a later one can be needed, and on a finding without a
+    fix, an informational one and a malicious package.
 
 findings[].source  (string)
     The source of the dataset the finding comes from.

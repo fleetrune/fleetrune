@@ -171,17 +171,18 @@ names as a fix, from the lowest up:
 
 | Update to | Meaning |
 | --- | --- |
-| `6.7.2` | Clears every finding that has a fix. No advisory in the data covers it. |
+| `6.7.2` | Clears every finding that has a fix. No advisory in the data covers it, apart from findings that nobody has a fix for: NO FIX counts them, and they remain. |
 | `6.7.2, not 6.7.1` | The same. 6.7.1 is the highest fix of the findings, but an advisory covers it. |
-| `at least 6.7.2` | Clears every finding that has a fix, but a finding without a fix covers it too, and the data names no later version that no advisory covers. With Wordfence data WordPress core always says this, because of [CVE-2017-14990](#findings-without-a-fix). It can also say `at least 6.7.2, not 6.7.1`. |
+| `at least 6.7.2` | Clears every finding that has a fix, but a finding without one covers it too, and is not certain to have no fix: its advisory names one for an older branch, or the two datasets disagree. The data names no later version without this. Also `at least 6.7.2, not 6.7.1`. |
 | `at least 6.7.1`, and the note says "may" | FleetRune does not know more. See below. |
 | `later than 6.7.1` | An advisory covers 6.7.1 and every later version that the data names as a fix. Look for a newer release. |
 
 What counts:
 
-- **Advisories without a fix** count. One that is already a finding of the site does not go away with
-  an update, so the version that clears the others is still named, with "at least". One that is not a
-  finding yet would be new on the site, so a version that it covers is not named.
+- **Advisories that name no fix at all** do not count when they are a finding of the site already: an
+  update neither causes nor clears it. [CVE-2017-14990](#findings-without-a-fix), which covers every
+  WordPress version, is one. When such an advisory is no finding yet, it would be new on the site, so a
+  version that it covers is not named. An advisory with a fix for another branch is not without a fix.
 - **Malware** counts always. A version that is malicious is never named, also not with "at least". When the installed
   package is malware the table says "remove it".
 - **Incomplete advisories**, which name versions that could not be converted, can cover any version.

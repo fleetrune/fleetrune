@@ -23,9 +23,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
     package or WordPress. When the first one is vulnerable, the report names the next that is not:
     "6.7.2, not 6.7.1". When there is none, it says "at least" or "later than" and why
     ([all answers](docs/reference/matching.md#what-to-update-the-action-table)).
-  - **"At least" comes more often.** With Wordfence data WordPress core always has it, because one
-    vulnerability without a fix covers all versions. `update_to` is then `null`. The JSON has no
-    new fields, and 0.2.0 can read it.
+  - **A finding that nobody has a fix for does not count**, because an update neither causes nor clears it. With
+    Wordfence data WordPress core always has one. It remains, and the reports and `fleet`
+    views say so: "NO FIX 1", "6.7.1 (1 unfixed)".
+  - **`update_to` is `null` more often**: whenever the highest fixed version is vulnerable itself. Saved
+    results then say "at least". The JSON has no new fields, and 0.2.0 can read it.
   - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
     say "at least" for them.
 

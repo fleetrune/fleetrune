@@ -751,7 +751,7 @@
           "type": "boolean"
         },
         "update_to": {
-          "description": "Format 1.1 only. The version to update this component to: the highest fixed_version of its findings, when no advisory for the component covers that version, also none that does not match the installed one. null when one covers it or may cover it, and on a finding that no update clears: without a fix, informational or about a malicious package.",
+          "description": "Format 1.1 only. The version to update this component to: the highest fixed_version of its findings, when no advisory for the component covers that version, also none that does not match the installed one; findings of the site for which nobody has a fix do not count, and stay after the update. null when one covers it or may cover it, and on a finding that no update clears: without a fix, informational or about a malicious package.",
           "type": [
             "string",
             "null"

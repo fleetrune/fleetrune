@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | expired 2026-12-14 | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
 | High | events | plugin elementor | 3.6.0 | 3.6.3 | at least 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
-| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | expired 2026-12-01 | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | 8.2.1 (1 unfixed) | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | expired 2026-12-01 | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
 
 4 other open findings are not shown because of --min-severity=high.
 

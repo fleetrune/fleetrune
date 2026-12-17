@@ -108,6 +108,21 @@ func randomRecord(r *rand.Rand, id, typ, slug string) model.AdvisoryRecord {
 	return out
 }
 
+// simplyStays is the one exception: the record names no fix at all, covers the
+// installed version too, and is a finding without a fix on this site. An update
+// neither causes nor clears it.
+func simplyStays(r model.AdvisoryRecord, installed string, inv *model.Inventory) bool {
+	if len(r.FixedVersions) > 0 || r.Malicious || !simplyCovers(r, installed) {
+		return false
+	}
+	for _, f := range inv.Findings {
+		if f.AdvisoryID == r.ID && f.FixedVersion == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // simpleTarget is the answer that say gives for the target, found by trying every
 // listed fix. The records are those about the component that count.
 func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.AdvisoryRecord) string {
@@ -138,6 +153,7 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 	}
 	slices.SortFunc(tries, func(a, b string) int { return verNum(a) - verNum(b) })
 	second := ""
+	records = slices.DeleteFunc(slices.Clone(records), func(r model.AdvisoryRecord) bool { return simplyStays(r, f.InstalledVersion, inv) })
 	for _, v := range tries {
 		clean, only, unsure := true, true, false
 		for _, r := range records {
@@ -170,8 +186,8 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 }
 
 // TestTargetProperty: whatever the data says, a version that is named as the one to
-// update to is not affected by any record that counts about that component, the
-// target is the one that the simple implementation finds, and the order of the
+// update to is not affected by any record that counts about that component, except
+// a finding without a fix that the site has already. The target is the one that the simple implementation finds, and the order of the
 // records does not matter. The search for it changes no finding.
 func TestTargetProperty(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
@@ -253,7 +269,7 @@ func TestTargetProperty(t *testing.T) {
 			}
 			named++
 			for _, x := range about[strings.TrimPrefix(f.Slug, "acme/")] {
-				if simplyCovers(x, *f.UpdateTo) {
+				if simplyCovers(x, *f.UpdateTo) && !simplyStays(x, f.InstalledVersion, first) {
 					t.Errorf("round %d: %s %s: update_to %s is affected by %+v", round, f.Slug, f.InstalledVersion, *f.UpdateTo, x)
 				}
 			}
@@ -275,7 +291,7 @@ func TestTargetProperty(t *testing.T) {
 			}
 		}
 	}
-	if named < 300 || slices.Min(states[:]) < 100 {
+	if named < 300 || slices.Min(states[:]) < 50 {
 		t.Errorf("update_to %d times, states %v: this tests too little", named, states)
 	}
 }

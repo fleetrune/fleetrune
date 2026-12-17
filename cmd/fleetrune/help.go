@@ -288,10 +288,11 @@ a component is "removed" or "added" only when the list of the other scan is
 complete, and else "not seen now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
-fix and has no known vulnerability itself. It says "at least" when that version
-may have one, when the sites need different versions, or when an inventory does
-not say: one of schema 1.0, or made by 0.2.0. Then the report of the scan itself
-can name a better version. "Fixed in" is about one finding only.
+fix and brings no other known vulnerability. Findings that nobody has a fix for
+remain ("unfixed"). It says "at least" when that version may bring another one,
+when the sites need different versions, or when an inventory does not say: one of
+schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
+better version. "Fixed in" is about one finding only.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
@@ -345,7 +346,7 @@ Flags:
   --no-color               no ANSI colour
 
 "Update to" names the version that a scan found to clear all findings of a
-component and to have no known vulnerability itself. An inventory of schema 1.0
+component that have a fix, and to bring no other known vulnerability. An inventory of schema 1.0
 does not hold it, and one made by 0.2.0 can have it wrong. For these, and where
 the highest "fixed in" version is vulnerable itself, report gives that version as
 "at least". Only the report of the scan itself can then name a better one.

@@ -90,10 +90,11 @@ a component is "removed" or "added" only when the list of the other scan is
 complete, and else "not seen now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
-fix and has no known vulnerability itself. It says "at least" when that version
-may have one, when the sites need different versions, or when an inventory does
-not say: one of schema 1.0, or made by 0.2.0. Then the report of the scan itself
-can name a better version. "Fixed in" is about one finding only.
+fix and brings no other known vulnerability. Findings that nobody has a fix for
+remain ("unfixed"). It says "at least" when that version may bring another one,
+when the sites need different versions, or when an inventory does not say: one of
+schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
+better version. "Fixed in" is about one finding only.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
@@ -213,23 +214,25 @@ not reveal your home directory.
 ### Which version to update to
 
 UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
-have a fix, on every site that has it, and that has no known vulnerability itself. Only a scan can check that. An
+have a fix, on every site that has it, and that brings no other known vulnerability. Only a scan can check that. An
 inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer. The view says "at
 least" and the highest fixed version in all other cases, and `update_to` in JSON is then `null`, with the highest
 fixed version in `fixed_in`:
 
-- that version has a known vulnerability itself, or may have one. With Wordfence data this is always so for WordPress
-  core, because [one vulnerability](../matching.md#findings-without-a-fix) covers all versions;
+- that version has a known vulnerability that the site does not have yet, or may have one;
 - the sites need different versions;
 - one of the sites has an inventory of schema 1.0, which does not say it, or one made by 0.2.0, which could name a
   version with a known vulnerability.
 
-"At least 6.7.1" is therefore no advice to install 6.7.1. Take the newest release, or scan one of the sites: the
+Findings that nobody has a fix for remain after the update: "6.7.1 (some unfixed)". With Wordfence data WordPress core
+always has [one](../matching.md#findings-without-a-fix).
+
+"At least 6.7.1" is no advice to install 6.7.1. Take the newest release, or scan one of the sites: the
 text of `scan` [names a later version](../matching.md#what-to-update-the-action-table) when the data has one.
 
 In `findings` and in the new findings of `diff`, "fixed in" is about that one vulnerability. When other findings of
-the component need another version, a line below says which one, also with "at least". The Markdown table has a
-column for it.
+the component need another version, a line below says which one, also with "at least", and how many findings without a
+fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 
 ## find
 

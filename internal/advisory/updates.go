@@ -12,7 +12,8 @@ import (
 // UpdateTarget is the version to update an installed component to. It is
 // compared with every record about the component, not only with those that match
 // the installed version: an update must not end in a version that the data lists
-// as vulnerable. Informational notices do not count.
+// as vulnerable. Informational notices do not count, and neither does a finding
+// without any fix that the site has already: an update cannot cause or clear it.
 type UpdateTarget struct {
 	Component model.ComponentRef
 	Installed string // the component's version, which tells two with one name apart
@@ -28,11 +29,12 @@ type TargetState int
 
 // Only a Clean version may be named as the one to update to.
 const (
-	// Clean: no record covers Version. It is the highest fixed version of
+	// Clean: no record that counts covers Version. It is the highest fixed version of
 	// the findings, or the lowest later one that the data names as a fix.
 	Clean TargetState = iota
-	// Unfixed: Version clears every finding that has a fix, but a finding without one
-	// covers it too, and the data names no later version that is clean.
+	// Unfixed: Version clears every finding that has a fix, but one without covers it
+	// too, whose record names a fix for an older branch or is part of the finding of
+	// another dataset, and the data names no later version that is clean.
 	Unfixed
 	// Uncertain: as Unfixed, but the data does not say of every vulnerability whether
 	// it covers Version.
@@ -73,7 +75,8 @@ type keptRecord struct {
 	top        string // the highest fixed version, "" without one
 	incomplete bool
 	malicious  bool
-	notice     string // the ID of an informational record
+	id         string
+	notice     bool // an informational record
 }
 
 func newKnownRecords() *knownRecords {
@@ -91,12 +94,12 @@ func (k *knownRecords) keep(r *model.AdvisoryRecord) {
 		a = &aboutOne{fixes: map[string]bool{}}
 		k.by[key] = a
 	}
-	kept := keptRecord{typ: r.Type, ranges: r.Affected, versions: r.AffectedVersions, incomplete: r.Incomplete, malicious: r.Malicious}
+	kept := keptRecord{id: r.ID, typ: r.Type, ranges: r.Affected, versions: r.AffectedVersions, incomplete: r.Incomplete, malicious: r.Malicious}
 	if n := len(r.FixedVersions); n > 0 {
 		kept.top = r.FixedVersions[n-1] // the reader sorts them
 	}
 	if r.Severity == model.SeverityUnknown && !r.Malicious {
-		kept.notice = r.ID
+		kept.notice = true
 	} else {
 		for _, v := range r.FixedVersions {
 			if !a.fixes[v] {
@@ -137,10 +140,16 @@ func (k *knownRecords) targets(inv *model.Inventory, index map[compKey][]install
 			}
 		}
 	}
+	unfixed := map[recordKey]bool{}
 	high, floors, rated := HighestFixes(inv.Findings), map[updateKey]string{}, map[updateKey]map[string]bool{}
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
 		u := findingKey(f)
+		if f.FixedVersion == nil && f.Severity != model.SeverityUnknown {
+			for _, slug := range []string{model.MatchSlug(f.ComponentType, f.Slug), model.SoftwareSlug(f.ComponentType, f.Slug, f.EntryID)} {
+				unfixed[recordKey{compKey{f.ComponentType, slug}, f.AdvisoryID}] = true
+			}
+		}
 		if len(f.AlsoReported) > 0 && f.Severity != model.SeverityUnknown {
 			// Its record can be a notice that the report of the other dataset rates.
 			if rated[u] == nil {
@@ -169,10 +178,10 @@ func (k *knownRecords) targets(inv *model.Inventory, index map[compKey][]install
 			continue
 		}
 		delete(floors, u) // once for each component
-		s := targetSearch{k: k, typ: f.ComponentType, installed: f.InstalledVersion, rated: rated[u], deadline: deadline}
+		s := targetSearch{k: k, typ: f.ComponentType, installed: f.InstalledVersion, rated: rated[u], unfixed: unfixed, deadline: deadline}
 		for _, key := range sources[u] {
 			if a := k.by[key]; a != nil {
-				s.about = append(s.about, a)
+				s.about, s.keys = append(s.about, a), append(s.keys, key)
 			}
 		}
 		t, ok := s.find(floor)
@@ -244,12 +253,20 @@ func (k *knownRecords) sameSoftware(inv *model.Inventory) map[updateKey][]compKe
 	return out
 }
 
+// recordKey names a record: an ID can be used for several components.
+type recordKey struct {
+	compKey
+	id string
+}
+
 // targetSearch looks for the target of one installed component.
 type targetSearch struct {
 	k              *knownRecords
 	typ, installed string
 	about          []*aboutOne
-	rated          map[string]bool // notices that count (see targets)
+	keys           []compKey          // of about
+	rated          map[string]bool    // notices that count (see targets)
+	unfixed        map[recordKey]bool // findings of the site without a fix
 	deadline       time.Time
 }
 
@@ -335,14 +352,17 @@ func (s *targetSearch) look(v string) (d verdict, ok bool) {
 	if !s.deadline.IsZero() && !time.Now().Before(s.deadline) {
 		return d, false
 	}
-	for _, a := range s.about {
+	for n, a := range s.about {
 		for i := range a.records {
 			r := &a.records[i]
-			if r.notice != "" && !s.rated[r.notice] {
+			if r.notice && !s.rated[r.id] {
 				continue
 			}
 			if s.k.work -= 1 + 2*len(r.ranges) + len(r.versions); s.k.work < 0 {
 				return d, false
+			}
+			if r.top == "" && s.unfixed[recordKey{s.keys[n], r.id}] && s.withoutFix(r) {
+				continue // the site has that finding already and keeps it
 			}
 			in, known, where := r.covers(v)
 			if !in {

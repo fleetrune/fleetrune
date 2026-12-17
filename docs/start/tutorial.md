@@ -347,10 +347,10 @@ SITES
 ```
 
 `scan` prints one version without "at least" when it has checked that this one clears the findings that have a fix
-and has no known vulnerability itself. A saved result has that answer when the scan used the data for Composer packages,
+and brings no other known vulnerability. A saved result has that answer when the scan used the data for Composer packages,
 the list of known exploited vulnerabilities or an accepted file
-([why](../reference/cli/fleet.md#which-version-to-update-to)). With the real dataset WordPress core always says "at
-least", because of the vulnerability without a fix from step 4. When the fix of a finding is a vulnerable version itself, `scan` names the
+([why](../reference/cli/fleet.md#which-version-to-update-to)). A vulnerability without any fix, such as the one
+from step 4, stays after every update and is counted under NO FIX. When the fix of a finding is a vulnerable version itself, `scan` names the
 next one: "6.7.2, not 6.7.1" ([all answers](../reference/matching.md#what-to-update-the-action-table)).
 
 Then ask questions across the fleet:
