@@ -57,7 +57,7 @@ PHP's rules, which can surprise:
 
 ## Composer packages
 
-The rules differ from those above in four points.
+The rules differ from those above in these points.
 
 **Names** are those in `composer.lock`, compared without regard to letter case. Packages that
 contain WordPress core, such as `roots/wordpress`, are never compared: the version of core is.
@@ -70,6 +70,10 @@ those involve three malformed strings that FleetRune calls not comparable.
 **Ranges are never merged.** CVE-2024-37297 affects `woocommerce/woocommerce` from 8.8.0 before
 8.8.5 and from 8.9.0 before 8.9.3, so 8.8.4 and 8.9.2 are affected, 8.8.5 and 8.9.3 are not
 (`TestMatchSeparateRanges`).
+
+**A pre-release of the first affected version is affected too.** When an advisory starts at
+5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way. When an
+advisory lists a version as affected and also names it as the fixed one, the fix counts.
 
 **A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
 it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
