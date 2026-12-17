@@ -173,10 +173,7 @@ func TestSnapshotUnreadable(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root reads everything")
 	}
-	real, err := exec.LookPath("sftp")
-	if err != nil {
-		t.Skip("sftp not installed")
-	}
+	real, _ := exec.LookPath("sftp") // without it, only the cases for rsync run
 	quiet := t.TempDir()
 	writeFile(t, filepath.Join(quiet, "sftp"), "#!/bin/sh\nexec "+real+" \"$@\" 2> /dev/null\n")
 	if err := os.Chmod(filepath.Join(quiet, "sftp"), 0o755); err != nil {
@@ -289,7 +286,6 @@ func TestSnapshotNamesConfigFiles(t *testing.T) {
 // copy without it says so: a scan of the copy could only say that there is none.
 func TestSnapshotComposerLock(t *testing.T) {
 	for _, tool := range []string{"rsync", "sftp"} {
-		copySite := snapshotScript(t, tool)
 		for name, lock := range map[string]func(t *testing.T, p string){
 			"none":   func(*testing.T, string) {},
 			"good":   func(t *testing.T, p string) { writeFile(t, p, `{"packages":[{"name":"acme/a","version":"1.0"}]}`) },
@@ -299,6 +295,7 @@ func TestSnapshotComposerLock(t *testing.T) {
 			"pipe":   mkfifo,
 		} {
 			t.Run(tool+"/"+name, func(t *testing.T) {
+				copySite := snapshotScript(t, tool)
 				src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
 				emptySite(t, src)
 				lock(t, filepath.Join(src, "composer.lock"))
