@@ -513,7 +513,7 @@ func TestCheckSitesLabels(t *testing.T) {
 func TestSnapshotHelpCommand(t *testing.T) {
 	_ = snapshotScript(t, "rsync")
 	help := fleetrune(t, "help", "snapshots").stdout
-	from := strings.Index(help, "rsync -a")
+	from := strings.Index(help, "mkdir -p")
 	to := strings.Index(help, "fleetrune scan")
 	if from < 0 || to < from {
 		t.Fatalf("no rsync command in:\n%s", help)
@@ -532,15 +532,12 @@ func TestSnapshotHelpCommand(t *testing.T) {
 	for _, n := range private {
 		writeFile(t, filepath.Join(src, n), "secret")
 	}
-	if err := os.Mkdir(filepath.Join(home, "snapshots"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	cmd := exec.Command("bash", "-c", strings.Replace(help[from:to], "user@server:/var/www/example.com/", "'"+src+"/'", 1))
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	copies, _ := filepath.Glob(filepath.Join(home, "snapshots", "*"))
+	copies, _ := filepath.Glob(filepath.Join(home, "fleetrune", "snapshots", "*"))
 	if len(copies) != 1 {
 		t.Fatalf("copies: %v", copies)
 	}

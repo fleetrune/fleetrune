@@ -446,3 +446,26 @@ func TestScanAllSetsAsideOldInventories(t *testing.T) {
 		}
 	})
 }
+
+// TestScanAllNamesEveryMissingFolder: mkdir -m sets the mode only of the folders
+// it is given, so the suggested command names each one that is missing.
+func TestScanAllNamesEveryMissingFolder(t *testing.T) {
+	scanSupported(t)
+	shop, err := filepath.Abs(sites + "/standard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("there", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for out, want := range map[string]string{
+		"there/a/b/day": "mkdir -p -m 700 there/a there/a/b\n",
+		"a/day":         "mkdir -p -m 700 a\n",
+		"a b/c/day":     "mkdir -p -m 700 FOLDER FOLDER/SUBFOLDER\n",
+	} {
+		if r := runCmd("scan-all", shop, "--out="+out); r.code != exitUsage || !strings.Contains(r.stderr, want) {
+			t.Errorf("%s: %+v, want %q", out, r, want)
+		}
+	}
+}

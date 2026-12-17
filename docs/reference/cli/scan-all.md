@@ -81,7 +81,7 @@ written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
 
 Examples:
-  mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"   # once
   out="$HOME/fleetrune/inventories/$(date +%F)"
   fleetrune scan-all --out="$out" \
     --advisories="$HOME/fleetrune/data/wordfence.json" \

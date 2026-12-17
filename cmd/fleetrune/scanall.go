@@ -223,11 +223,16 @@ func fileStem(label string) string {
 func outDirFailure(e env, out string, err error) int {
 	switch {
 	case errors.Is(err, outdir.ErrParentMissing):
-		hint := "Create the parent directory first, so that only you can read it: mkdir -p -m 700 PARENT"
-		if p := shellArg(filepath.Dir(filepath.Clean(out))); p != "DIR" {
-			hint = "Create it first, so that only you can read it: mkdir -p -m 700 " + p
+		// mkdir -m sets the mode only of the folders it is given.
+		missing := "FOLDER FOLDER/SUBFOLDER"
+		if p := filepath.Dir(filepath.Clean(out)); shellArg(p) == p {
+			missing = p
+			for up := filepath.Dir(p); up != "." && !exists(up); up = filepath.Dir(up) {
+				missing = up + " " + missing
+			}
 		}
-		return fail(e, exitUsage, "--out: "+err.Error(), hint)
+		return fail(e, exitUsage, "--out: "+err.Error(),
+			"Create every missing folder above it first, so that only you can read them: mkdir -p -m 700 "+missing)
 	case errors.Is(err, outdir.ErrInsideRoot):
 		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
 			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\"")

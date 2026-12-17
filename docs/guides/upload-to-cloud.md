@@ -41,7 +41,7 @@ Put the token into a file that only you can read:
 
 <!-- docs-check: skip (asks for a token) -->
 ```sh
-mkdir -p -m 700 "$HOME/.config/fleetrune"
+mkdir -p -m 700 "$HOME/.config" "$HOME/.config/fleetrune"
 read -rs TOKEN          # paste the token, press Enter; it is not shown
 (umask 077; printf '%s\n' "$TOKEN" > "$HOME/.config/fleetrune/cloud-token"); unset TOKEN
 ```
@@ -221,7 +221,7 @@ servers. The labels are those of your own lists:
 
 <!-- docs-check: skip (needs your own copies) -->
 ```sh
-mkdir -p -m 700 "$HOME/fleetrune/for-cloud"
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/for-cloud"
 fleetrune scan-all --out="$HOME/fleetrune/for-cloud/$(date +%F)" \
   --sites-file="$HOME/fleetrune/scan-list.txt" --advisories="$HOME/fleetrune/data/wordfence.json"
 ```

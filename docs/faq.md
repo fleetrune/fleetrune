@@ -208,7 +208,7 @@ backup contains the database or uploads:
 
 <!-- docs-check: skip (needs a real backup archive) -->
 ```sh
-mkdir -p "$HOME/site-copy" && unzip -q backup.zip 'wp-includes/version.php' 'wp-content/plugins/*' 'wp-content/mu-plugins/*' 'wp-content/themes/*' -d "$HOME/site-copy"
+mkdir -p -m 700 "$HOME/site-copy" && unzip -q backup.zip 'wp-includes/version.php' 'wp-content/plugins/*' 'wp-content/mu-plugins/*' 'wp-content/themes/*' -d "$HOME/site-copy"
 fleetrune scan "$HOME/site-copy"
 ```
 

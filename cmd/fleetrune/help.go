@@ -26,8 +26,9 @@ Most used:
 
 Quick start:
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-  fleetrune-advisories fetch --source=wordfence --out=advisories.json
-  fleetrune scan /var/www/example.com --advisories=advisories.json
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
+  fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
+  fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
   fleetrune help advisories        (how to get the free key, what findings mean, and
                                     how to check Composer packages)
 
@@ -194,7 +195,7 @@ written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
 
 Examples:
-  mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"   # once
   out="$HOME/fleetrune/inventories/$(date +%F)"
   fleetrune scan-all --out="$out" \
     --advisories="$HOME/fleetrune/data/wordfence.json" \
@@ -409,7 +410,7 @@ files), then scans match against that file offline.
 
 2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
      read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-     mkdir -p -m 700 "$HOME/fleetrune/data"
+     mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
      fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
      unset WORDFENCE_API_KEY
    Typed like this the key is not shown, not stored in the shell history and
@@ -746,12 +747,15 @@ FleetRune never writes to the site, but the strongest guarantee comes from not
 trusting that: scan a copy, read-only, without network.
 
 1. A sanitized copy with rsync (run from your workstation)
+     mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/snapshots"
      rsync -a --include='*plugins/*/' --include='themes/*/' --include='themes/*/*/' \
        --exclude=wp-config.php --exclude=.env --exclude='.env.*' \
        --exclude=auth.json --exclude=uploads/ --exclude='*.log' \
        --exclude=.git/ --exclude=node_modules/ --exclude=vendor/ \
-       user@server:/var/www/example.com/ "$HOME/snapshots/example.com-$(date +%F)/"
-     fleetrune scan "$HOME/snapshots/example.com-$(date +%F)" --label=example.com
+       user@server:/var/www/example.com/ \
+       "$HOME/fleetrune/snapshots/example.com-$(date +%F)/"
+     fleetrune scan "$HOME/fleetrune/snapshots/example.com-$(date +%F)" \
+       --label=example.com --advisories="$HOME/fleetrune/data/wordfence.json"
    The excludes keep secrets and customer data off your machine. The includes
    come first, so that a plugin called uploads or vendor is not left out. Use a
    new directory for each copy. Symbolic links stay links: the scan does not
@@ -773,15 +777,17 @@ trusting that: scan a copy, read-only, without network.
        --security-opt=no-new-privileges:true \
        --user=65534:65534 --memory=128m --cpus=0.25 --pids-limit=32 \
        --mount type=bind,src=/absolute/path/to/snapshot,dst=/site,readonly,bind-recursive=disabled \
-       --mount type=bind,src=/absolute/path/to/advisories.json,dst=/advisories.json,readonly \
+       --mount type=bind,src=/absolute/path/to/wordfence.json,dst=/wordfence.json,readonly \
        ghcr.io/fleetrune/cli@sha256:<verified-digest> \
-       scan /site --advisories=/advisories.json --format=json > inventory.json
+       scan /site --advisories=/wordfence.json --format=json > inventory.json
    The digest is in digests.txt on the release page. Verify the image, then
    docker pull it by that digest. Or build one from the source code with
    docker build -t fleetrune:dev . and use that name instead.
    Fetch the dataset beforehand, outside the container, on a machine without
-   site files. The snapshot must be readable by UID 65534. Docker option
-   support varies by version (bind-recursive needs a recent engine).
+   site files. The snapshot and the dataset must be readable by UID 65534, and
+   fetch writes files that only you can read: give the container a copy with
+   mode 644. Docker option support varies by version (bind-recursive needs a
+   recent engine).
 
 Windows: scanning is not supported natively (no equivalent confinement yet).
 Use WSL or the container above; the fleet commands work everywhere.
@@ -805,6 +811,11 @@ A site with a composer.lock: fetch with --source=all --out-dir=DIR, and scan
 with --include-composer and --advisories given twice (see 'fleetrune help
 advisories'). To fail on what attackers are known to use as well, add
 --exploited=FILE and --fail-on=high,exploited (see 'fleetrune help exploited').
+
+Complete templates, ready to copy, with Composer packages, the list of exploited
+vulnerabilities and a readable report: examples/github-actions.yml and
+examples/gitlab-ci.yml in the source code, explained at
+https://docs.fleetrune.com/guides/ci/. The parts below show only the principle.
 
 GitHub Actions:
   - name: Fetch advisories
