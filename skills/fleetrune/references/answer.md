@@ -50,8 +50,11 @@
   nothing else. `[]` when the brief has none.
 - **Texts** (`title` up to 120 characters, `text` up to 2,000, `summary` up to 4,000):
   - Name versions exactly as they are in the brief, without wildcards such as "8.x".
-    A batch may name only the versions, scores and CVE numbers of its own findings.
-  - Write no other number with a point in it, and no web address.
+    Never write that a version is enough when the brief has no `update_to` for it.
+  - A batch may name only its own findings and sites, and their versions, scores and CVE
+    numbers. What is about several batches belongs into `summary`.
+  - Write dates like 2026-12-31, no other number with a point in it, no web address
+    and no mail address.
   - Plain text, no Markdown. FleetRune adds the components, versions, links and
     sites by itself, so do not repeat them in a list.
 

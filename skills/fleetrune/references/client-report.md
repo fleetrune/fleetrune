@@ -10,7 +10,10 @@ A client reads this, not a developer. It needs a brief of that client's site alo
    ```
 
    Do not ask for the name of the client. Write "your website".
-2. Write `answer.json` as in [answer.md](answer.md), with these differences:
+2. Write `answer.json` as in [answer.md](answer.md), with the differences below. If you may not
+   write files, check it on standard input (`fleetrune fleet check-answer brief.json -`)
+   and then show the whole JSON, for the developer to save as `answer.json`:
+   step 4 needs the file.
    - `summary`: 3 to 6 sentences for somebody who does not know WordPress: how the
      site stands, what will be done and in which order, what the client has to
      decide. No fear, no promises.
@@ -35,7 +38,11 @@ Wording:
 
 - "possible known vulnerability", not "security hole" or "hacked".
 - "No known vulnerabilities were found in what was checked", not "the site is safe".
-- "known to be used in attacks elsewhere" for `exploited: "yes"`. It does not say
-  that this site was attacked.
+- "known to be used in attacks on other websites" for `exploited: "yes"`. It does not
+  say that this site was attacked.
+- Nothing about since when: `on_exploited_list_since` is the day on which it came onto a
+  public list. "Criminals have used it since 1 December" is wrong.
+- Without `update_to`, no version that "fixes everything": write that the plugin is updated
+  to a version without known vulnerabilities.
 - For updates that were done, the developer has `fleetrune fleet diff`. The brief
   knows only one scan, so do not write what changed since the last report.

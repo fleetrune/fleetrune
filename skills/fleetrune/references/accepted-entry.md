@@ -7,10 +7,15 @@ decision about risk, so it is never yours.
 1. Find the finding in the brief. Tell the developer what speaks against accepting it:
    a fix is listed (then update), it is known to be exploited (then an entry does not
    cover it, and that is on purpose), or it is critical.
-2. Ask for the reason and the end date, at most 12 months ahead. Do not invent a
-   reason, and do not write one that only sounds right, such as "plugin not used".
-3. Write the entry with an empty `reason` if the developer has not given one.
-   `fleetrune validate` then refuses the file until somebody writes it:
+2. A reason says two things: **what blocks the update**, and **what protects the site until
+   then**. That no fix exists is a blocker too. "We cannot update before the end of March" is neither: it is a date. If the
+   developer has not said both, ask: "What blocks the update? What protects the
+   site until then?"
+3. Write the entry now, and leave `reason` empty until they have answered. Do not
+   fill it with their request in other words, with a guess, or with something that
+   only sounds right, such as "plugin not used". `fleetrune validate` refuses the
+   file until somebody writes the reason. Take the end date from them, at most 12
+   months ahead:
 
 ```json
 {

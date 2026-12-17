@@ -33,13 +33,16 @@ left nothing out and invented nothing.
    site. So never write that a site is safe, secure, hacked or exploitable. No
    finding means "none found by this check", and nothing at all for a site with
    `checked: "no"`.
-5. **Take versions, CVE numbers and scores from the brief, never from memory or from
-   the web.** If you add something you remember, mark it: "from general knowledge, not
-   checked". Search the web only when the developer asks, name your source, and put
-   nothing about the sites into the search.
+5. **Do not search the web and do not open links,** also not to explain a finding or to
+   check yourself. Take versions, CVE numbers and scores from the brief, never from
+   memory. If you add something you remember, mark it: "from general knowledge, not
+   checked". Only when the developer asks for a search in so many words: search, name
+   your source, and put nothing about the sites into the search.
 6. **Say what was not checked,** every time: the warnings in `coverage`.
-7. **Run the checker and show its result** before you present an answer about more
-   than one finding. Never call an answer checked when the command did not say so.
+7. **A plan of work and a client report go through the checker:** run it, and show its
+   result. Everything else, such as explaining a finding or a partial scan, or drafting
+   an accepted entry, you answer directly, without `answer.json`. Never call something
+   checked when the command did not say so.
 
 ## Commands
 
@@ -56,7 +59,7 @@ fleetrune fleet check-answer brief.json -
 ```
 
 The last one reads the answer from standard input. Use it when you may not write
-files: the check then works all the same.
+files. Nothing is saved then, so give the developer the same JSON afterwards.
 
 Only the developer runs these, in a terminal window of their own, because the output
 has the names of clients, and whatever you read goes to your provider. Show them the
@@ -81,17 +84,23 @@ asks you which client a site is**: explain why, and give them the command.
    in place of the folder.
 2. Read `totals` and `coverage` first. Then read `findings`: one entry on each line,
    the most urgent first. A large brief can be read in parts.
+3. The brief knows only the sites that it was given. One whose scan failed can be missing
+   without a warning. So tell the developer the number in `totals.sites`, and ask
+   them to compare it with their list of sites.
 
 What the fields mean:
 
 | Field | Meaning |
 | --- | --- |
 | `findings[].installed[]` | one installed version, with the `sites` that have it |
-| `fixed_version` | the lowest version that fixes this finding; `null`: no fix is listed |
-| `update_to` | the version that fixes all findings of the component; prefer it |
+| `fixed_version` | the lowest version that fixes this one finding; `null`: no fix is listed. Never call it enough for the component |
+| `update_to` | the version that fixes all findings of the component on these sites, notices not counted; name this one. It can differ from row to row |
+| no `update_to` | no version is confirmed. Write "at least" and the highest `fixed_version` of the component on that site, and that the developer has to check whether that version, or a newer one, is clean |
 | `accepted_until` | the developer decided to accept it: not open, no work |
 | `acceptance_expired`, `acceptance_suspended` | was accepted, counts again: the developer has to look at it again |
-| `exploited: "yes"` | attackers are known to use it. `"unknown"` is not "no" |
+| `exploited: "yes"` | on a public list of vulnerabilities that attackers are known to use, somewhere. `"unknown"` is not "no" |
+| `on_exploited_list_since` | the day it came onto that list. **Not** the day the attacks began: never write "used since" |
+| `ransomware` | the list says that ransomware campaigns have used it, somewhere. It says nothing about these sites |
 | `severity: "unknown"` | a notice without a rating: informational, the least urgent |
 | `malicious` | the package is malware: remove it, never update it |
 | `low_confidence` | may be another product with the same name: check before updating |
@@ -114,7 +123,8 @@ What the fields mean:
 1. Read [references/answer.md](references/answer.md): the format, with an example.
 2. Make batches: work that one person does in one go. That is one important component
    on all its sites, or many small updates together. At most about 15 batches, also
-   for a large fleet: a list of 90 is no plan. Order:
+   for a large fleet: a list of 90 is no plan. Order, because the checker warns when an
+   exploited finding comes after a batch without one:
    1. known to be exploited, and malicious packages
    2. critical, then high, with a fix
    3. critical and high without a fix: `replace`, `remove`, `investigate` or `wait`
@@ -124,12 +134,15 @@ What the fields mean:
 4. Write `answer.json` into the current folder. If you may not write files, skip this
    and pass the answer on standard input in the next step.
 5. Run `fleetrune fleet check-answer brief.json answer.json`. If it finds problems,
-   correct the answer, not the brief, and run it again. If you may not run it
-   either, say clearly that the plan is not checked, and give the developer the
-   content of `answer.json` and the command.
+   correct the answer, not the brief, and run it again. A line with `warning: probably bad
+   advice` is no error: change the plan, or tell the developer why it is right. If
+   you may not run it, say clearly that the plan is not checked.
 6. Show the developer, in this order: the line that `check-answer` printed; the
-   batches in a few words each; what was not checked. Then give them the command
-   that puts the real names in, to run in a terminal of their own:
+   batches in a few words each; what was not checked, and the number of sites.
+7. If `answer.json` is not saved as a file, show the whole JSON in a code block, and ask the
+   developer to save it as `answer.json` next to `brief.json`. Without it the next
+   command cannot work.
+8. Give them the command that puts the real names in, to run in a terminal of their own:
 
    ```text
    fleetrune fleet check-answer brief.json answer.json --names-from="$HOME/fleetrune/inventories/DATE"
@@ -140,9 +153,15 @@ whether your order or your advice is good, so say where you are not sure.
 
 ## Explain a finding
 
-Find it in the brief by its ID, component or CVE number. Say: what is installed, on
-how many sites, how severe it is, whether it is known to be exploited, and what
-fixes it. Give the link: `link_template` in `data`, with `advisory_id` in place of
-`{advisory_id}`. The brief has no description of the vulnerability. What you know
-about the CVE from training can help, but mark it as not checked, and point to the
-advisory. End with what nobody knows yet, such as whether the plugin is active.
+**Do not search the web and do not open the link of the advisory.** The brief is enough,
+and you need no `answer.json` and no checker.
+
+1. Find it in the brief by its ID, component or CVE number.
+2. Look at the other open findings on the same sites. If one is known to be exploited or
+   is more severe, say that first: it has to be done before this one.
+3. Say what is installed, on how many sites, how severe it is, whether it is on the list
+   of exploited ones, and what to update to: `update_to`, or "at least" without it.
+4. Give the link for the developer to read: `link_template` in `data`, with `advisory_id`
+   in place of `{advisory_id}`. The brief has no description of the vulnerability. What you
+   know about the CVE from training can help, but mark it as not checked.
+5. End with what nobody knows yet, such as whether the plugin is active.

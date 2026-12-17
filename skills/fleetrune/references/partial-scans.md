@@ -31,6 +31,13 @@ Other gaps are in `coverage.warnings`, and each has a text. The usual remedies:
   run says why. They are missing in the brief, so every number is too low.
 - `composer_listed_not_checked`: scan again with the Composer data as well.
 - `old_scan`, `old_data`: scan again with new data.
+- `scan_in_future`: the clock was wrong on the computer that scanned, or on this one. Correct it,
+  and scan again.
+- `acceptance_ends_soon`: no gap in a scan. The developer decides before that day whether to
+  update or to accept again.
+
+A site can also be missing without any warning, when its scan failed and left no file in
+this folder. Only a comparison of `totals.sites` with the list of sites shows that.
 
 Give the developer the command for the details. They run it in a terminal of their
 own, after looking up which site it is:
