@@ -6,9 +6,10 @@
 # with the sample advisory dataset, with accepted findings, with
 # --include-composer, and with both datasets and the list of known exploited
 # vulnerabilities), the files scan-all writes, examples/accepted.json, the saved
-# inventories in testdata/inventories, the sample datasets and list, and what
-# `fleetrune-advisories convert` writes for every source.
-# The fleet views have no published schema and are skipped.
+# inventories in testdata/inventories, the sample datasets and list, what
+# `fleetrune-advisories convert` writes for every source, and a brief of these
+# inventories with an answer to it.
+# The other fleet views have no published schema and are skipped.
 # Negative controls: changed documents must be rejected.
 #
 # Needs: go, python3 (3.11 or newer, with venv), and network access to
@@ -46,7 +47,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # scan-all refuses an output directory that others could rename, so keep it
 # inside the mode 0700 directory mktemp made.
-mkdir "$work/docs" "$work/data" "$work/accepted" "$work/exploited"
+mkdir "$work/docs" "$work/data" "$work/accepted" "$work/exploited" "$work/brief" "$work/answer"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-upload" ./cmd/fleetrune-upload
@@ -126,10 +127,23 @@ cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=osv-packagist --in="$work/all.zip" --out="$work/data/converted-packages.json" >/dev/null
 "$work/fleetrune-advisories" convert --source=cisa-kev \
 	--in=testdata/advisories/cisa-kev-sample.json --out="$work/exploited/converted.json" >/dev/null
+"$work/fleetrune" fleet brief testdata/inventories >"$work/brief/testdata.json" 2>/dev/null
+"$work/fleetrune" fleet brief "$work/all" >"$work/brief/scan-all.json" 2>/dev/null
+"$PYTHON" -I -c '
+import json, sys
+b = json.load(open(sys.argv[1], encoding="utf-8"))
+rows = lambda f: {s for r in f["installed"] if "accepted_until" not in r for s in r["sites"]}
+print(json.dumps({"format": "fleetrune-answer", "version": "1.0", "brief_id": b["brief_id"],
+    "totals": {k: b["totals"][k] for k in ("sites", "findings", "open", "accepted", "known_exploited")},
+    "summary": "Look at each.", "batches": [{"title": f["id"], "action": "investigate", "findings": [f["id"]],
+        "site_count": len(rows(f)), "text": "Look at it."} for f in b["findings"] if rows(f)],
+    "coverage": [{"id": w["id"], "count": w["count"]} for w in b["coverage"]["warnings"]]}))' "$work/brief/testdata.json" >"$work/answer/testdata.json"
+"$work/fleetrune" fleet check-answer "$work/brief/testdata.json" "$work/answer/testdata.json" >/dev/null
 echo "skip  fleet views (summary, findings, components, find, diff): no published schema"
 
 "$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" \
-	schemas/accepted-v1.json "$work/accepted" schemas/exploited-v1.json "$work/exploited" <<'PY'
+	schemas/accepted-v1.json "$work/accepted" schemas/exploited-v1.json "$work/exploited" \
+	schemas/brief-v1.json "$work/brief" schemas/answer-v1.json "$work/answer" <<'PY'
 import copy, json, pathlib, sys
 from importlib.metadata import version
 from jsonschema import Draft202012Validator, FormatChecker
@@ -157,7 +171,7 @@ def control(v, name, doc, change):
         print(f"FAIL  control: {name} was accepted")
 
 validators = {}
-for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.argv[7:9]):
+for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.argv[7:9], sys.argv[9:11], sys.argv[11:13]):
     schema = load(schema_path)
     Draft202012Validator.check_schema(schema)
     v = validators[schema_path] = Draft202012Validator(schema, format_checker=checker)
@@ -217,6 +231,14 @@ control(adv, "1.0 dataset that says what it covers", ds, lambda d: d.update(cove
 kl = load(pathlib.Path(sys.argv[8]) / "sample-exploited.json")
 control(kev, "exploited list with a bad CVE number", kl, lambda d: d["entries"][0].update(cve="CVE-1"))
 control(kev, "exploited list without a release date", kl, lambda d: d.pop("released_at"))
+
+br, an = validators[sys.argv[9]], validators[sys.argv[11]]
+made = load(pathlib.Path(sys.argv[10]) / "testdata.json")
+control(br, "brief with a label", made, lambda d: d["sites"][0].update(label="acme"))
+control(br, "brief with another site ID", made, lambda d: d["sites"][0].update(id="acme"))
+said = load(pathlib.Path(sys.argv[12]) / "testdata.json")
+control(an, "answer with an unknown action", said, lambda d: d["batches"][0].update(action="ignore"))
+control(an, "answer without coverage", said, lambda d: d.pop("coverage"))
 
 print(f"schema-check: {docs} documents checked, {bad} failure(s)")
 sys.exit(1 if bad else 0)

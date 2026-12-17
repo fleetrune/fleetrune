@@ -108,7 +108,11 @@ image, Go toolchain or dependency (`golang.org/x/sys`). Goals: everything.
 terminal, a Markdown viewer, a spreadsheet or a script, aiming to run
 commands, rewrite the screen, plant links or formulas.
 
-**A6. Hostile or wrong upload target.** Someone who answers in place of the
+**A6. Hostile or careless AI assistant path.** Text from A1 or A2 that an AI assistant takes for
+an instruction, an assistant that reads or passes on more than it was given, and an answer that
+is wrong. Only for those who use [a brief](../guides/ai-assistant.md).
+
+**A7. Hostile or wrong upload target.** Someone who answers in place of the
 hosted service: a proxy, a network attacker, a mistyped address, or the service
 itself after a break-in. Goals: get the token or more reports than you approved,
 inject into your terminal, or make you believe that something was stored.
@@ -133,9 +137,11 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-12 | The advisory dataset is untrusted input: validated, bounded, streamed, never printed unescaped. A hostile one can cause wrong findings, not a crash, a write or an escape | `TestHostileDatasets`, `TestHostileDatasetOutput`, `FuzzDatasetRead` |
 | S-13 | The fetcher sends only the feed request, and the API key to Wordfence alone: no inventory, site name or component list | `TestFetchSuccessAndRequestShape`, `TestFetcherTakesNoSitePath` |
 | S-14 | The accepted file is untrusted input: bounded, strictly decoded, outside every scanned directory, never printed unescaped. It can mark a finding, never remove one or change a check. A file that cannot be used stops the scan | `TestAcceptedPath`, `TestHostileAcceptedFiles`, `TestHostileReasonOutput`, `TestAcceptedChangesNothingElse`, `FuzzParse` (internal/accepted) |
-| S-15 | The uploader is a separate program: it reads no site, sends nothing without `--send`, and then only reports mapped to a site id by you, exactly as the preview describes them | `TestUploaderSeparation`, `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestPrintBodyIsWhatIsSent` |
-| S-16 | The upload token never appears in output and goes only to the address you gave; the service's answers are untrusted input | `TestToken`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestHostileDetails`, `TestSlowReplies` |
-| S-17 | The list for `--exploited` is untrusted input held to the rules of S-14: bounded, read strictly and as a whole, outside every scanned directory. It can mark a finding, never remove one or change a check. A list that cannot be used stops the scan | `TestExploitedRefused` (cmd/fleetrune), `TestParseRejects`, `TestLoadLocation`, `FuzzParse` (internal/exploited) |
+| S-15 | The list for `--exploited` is untrusted input held to the rules of S-14: bounded, read strictly and as a whole, outside every scanned directory. It can mark a finding, never remove one or change a check. A list that cannot be used stops the scan | `TestExploitedRefused` (cmd/fleetrune), `TestParseRejects`, `TestLoadLocation`, `FuzzParse` (internal/exploited) |
+| S-16 | A brief has no label, file name, path, reason or other free text of an inventory, and names only components with a finding. The one free text is the attribution, which the data licence requires. A new inventory field stays out until somebody has decided about it | `TestNoTextReachesTheBrief`, `TestOnlyDecidedFieldsReachTheBrief`, `TestEveryInventoryFieldIsDecided`, `FuzzBrief` (internal/brief), `TestFleetBriefNamesNothing` (cmd/fleetrune) |
+| S-17 | The answer of an assistant is untrusted input: bounded, strictly decoded, compared with the brief, never printed unescaped. One that does not match is not shown as a work list | `TestCheckFindsWhatIsWrong`, `TestDecodeAnswerRefuses`, `TestWorkList`, `TestWorkListIsTheOpenPairs`, `FuzzAnswer` (internal/brief), `TestCheckAnswerCommand` (cmd/fleetrune) |
+| S-18 | The uploader is a separate program: it reads no site, sends nothing without `--send`, and then only reports mapped to a site id by you, exactly as the preview describes them | `TestUploaderSeparation`, `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestPrintBodyIsWhatIsSent` |
+| S-19 | The upload token never appears in output and goes only to the address you gave; the service's answers are untrusted input | `TestToken`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestHostileDetails`, `TestSlowReplies` |
 
 ## Threats, mitigations, tests, residual risk
 
@@ -195,9 +201,19 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Spreadsheet formula injection | CSV cells starting with `=`, `+`, `-`, `@` (also in their full-width form), tab or CR (after spaces) are prefixed with `'` | `TestCSVInjection` | other formats (`jq ... @csv`) are not defused |
 | JSON consumers | Valid UTF-8 JSON, strict schema, `fleetrune validate` | `TestDecodeStrict`, `TestDecodeSizeLimit`, `FuzzDecode` | your own tools must treat strings as data (no `eval`, no unescaped HTML) |
 
+### A6: AI assistants
+
+| Threat | Mitigation | Tests | Residual risk |
+| --- | --- | --- | --- |
+| A brief gives away the name of a client | An allowlist of fields, each held to a narrow grammar; numbers for sites, in an order that says nothing | those of S-16 | the set of components, the versions, the numbers of plugins and themes and the day of the scan can be recognised by somebody who knows the site or looks at it from outside; a public slug can be a telling one. A dataset you wrote yourself, with advisories about your own plugins, names those plugins |
+| Text in a site or an advisory gives the assistant instructions | No text of a site, no title and no description is in a brief | those of S-16 | the attribution is copied from the dataset. Somebody who can change the dataset (A2, A3) can write there. The skill says to ignore instructions in data; that is a request to the assistant, not a barrier |
+| The assistant runs a command that prints names | `--names-for` and `--names-from` refuse without a terminal, which the shell of an assistant usually is not; the commands for a brief name no site or file in errors; the skill forbids the other commands | `TestNamesOnlyInATerminal`, `TestSkillAllowsOnlyCommandsWithoutNames` (cmd/fleetrune), tests/security `TestNoLocalIdentityInOutput` | a pseudo-terminal passes. An assistant can read every file that you can, and run `fleet summary`. A folder of its own and its permissions are what limits it |
+| The answer leaves out findings, or invents some | `check-answer` | those of S-17 | wrong advice passes, three plain cases with a warning, and so do wrong sentences without an ID or a version. A site without an inventory is missing in the brief, and only the number of sites shows it. The assistant may say something else in the chat than in its answer |
+| The answer carries escape sequences, links or Markdown | Escaped as every untrusted text; web addresses are refused | `TestWorkList`, `FuzzAnswer` | none known |
+
 ### Uploading reports
 
-A6, and your own mistakes. `fleetrune-upload` only.
+A7, and your own mistakes. `fleetrune-upload` only.
 
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |
@@ -254,6 +270,9 @@ Stated plainly:
   read, so inactive plugins are reported and matched like active ones.
 - **A compromised host, OS, container runtime, toolchain or release** is
   outside what the scanner can protect against.
+- **It does not judge what an AI assistant writes.** `check-answer` compares IDs, counts,
+  versions and completeness, not whether the advice is good. FleetRune has no control over
+  what the assistant or its company does with a brief.
 
 ## Reporting
 

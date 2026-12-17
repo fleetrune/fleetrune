@@ -129,6 +129,8 @@ fuzz: ./internal/accepted FuzzParse (3s)
 fuzz: ./internal/advisory FuzzCompareComposer (3s)
 fuzz: ./internal/advisory FuzzDatasetRead (3s)
 fuzz: ./internal/advisory FuzzCompareVersions (3s)
+fuzz: ./internal/brief FuzzAnswer (3s)
+fuzz: ./internal/brief FuzzBrief (3s)
 fuzz: ./internal/composer FuzzComposerLock (3s)
 fuzz: ./internal/exploited FuzzParse (3s)
 fuzz: ./internal/feed FuzzConvertWordfence (3s)
@@ -144,7 +146,7 @@ fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
 fuzz: ./tests/security FuzzPipeline (3s)
 fuzz: ./tests/security FuzzFleetDecode (3s)
-fuzz: all 19 targets passed (3s each)
+fuzz: all 20 targets passed (3s each)
 ```
 
 One target by hand, for longer:

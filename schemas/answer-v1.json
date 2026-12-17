@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetrune.com/schemas/answer-v1.json",
+  "title": "FleetRune answer",
+  "description": "What an AI assistant or another tool writes about a brief, for fleetrune fleet check-answer. It names findings and sites by ID only: FleetRune adds names, versions and links from the brief.",
+  "$comment": "Kept in sync with internal/brief by internal/brief/schema_test.go. Rules the schema cannot express are enforced by fleetrune fleet check-answer, which compares the answer with its brief: at most 1 MiB; no duplicate keys; every ID exists; every open finding is in exactly one batch for each of its sites; counts, coverage warnings and versions match.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "brief_id",
+    "totals",
+    "summary",
+    "batches",
+    "coverage"
+  ],
+  "properties": {
+    "format": {
+      "const": "fleetrune-answer"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "brief_id": {
+      "description": "brief_id of the brief that this answer is about.",
+      "type": "string",
+      "pattern": "^b-[0-9a-f]{12}$"
+    },
+    "totals": {
+      "description": "Copied from totals of the brief.",
+      "$ref": "#/$defs/totals"
+    },
+    "summary": {
+      "description": "The most important things in a few sentences.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "batches": {
+      "description": "Work that belongs together, the most urgent first. Every open finding is in exactly one batch for each site where it is open. Accepted findings are in none. Empty when nothing is open.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/batch"
+      }
+    },
+    "coverage": {
+      "description": "Every warning of the brief's coverage, none left out.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/warning"
+      }
+    }
+  },
+  "$defs": {
+    "totals": {
+      "description": "Five numbers of the brief.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sites",
+        "findings",
+        "open",
+        "accepted",
+        "known_exploited"
+      ],
+      "properties": {
+        "sites": {
+          "description": "totals.sites",
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings": {
+          "description": "totals.findings",
+          "type": "integer",
+          "minimum": 0
+        },
+        "open": {
+          "description": "totals.open",
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "description": "totals.accepted",
+          "type": "integer",
+          "minimum": 0
+        },
+        "known_exploited": {
+          "description": "totals.known_exploited",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "batch": {
+      "description": "One piece of work.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "action",
+        "findings",
+        "site_count",
+        "text"
+      ],
+      "properties": {
+        "title": {
+          "description": "A short heading.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "description": "What to do. update needs a listed fix for every finding on every site of the batch.",
+          "type": "string",
+          "enum": [
+            "update",
+            "remove",
+            "replace",
+            "investigate",
+            "accept",
+            "wait"
+          ]
+        },
+        "findings": {
+          "description": "IDs of findings.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^f-[0-9a-f]{8}([0-9a-f]{8})?$"
+          }
+        },
+        "sites": {
+          "description": "IDs of sites. Left out: all sites where the findings are open.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^site-[0-9]{2,5}$"
+          }
+        },
+        "site_count": {
+          "description": "Number of different sites where the findings are open, within sites when that is given.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "description": "Why, and what to watch for. Only IDs and versions of the findings and sites of this batch, exactly as in the brief; no other number with a point, no web addresses.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "warning": {
+      "description": "A warning of the brief.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "count"
+      ],
+      "properties": {
+        "id": {
+          "description": "id of the warning.",
+          "type": "string"
+        },
+        "count": {
+          "description": "count of the warning.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

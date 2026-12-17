@@ -1,0 +1,255 @@
+---
+title: "Work with an AI assistant"
+description: "Let Claude Code or Codex sort the findings of all your sites into work, without giving it the names of your clients, and check what it wrote."
+weight: 95
+---
+
+# Work with an AI assistant
+
+A scan of many sites can give hundreds of findings. An AI assistant is good at sorting them into
+work, and at explaining them. It also leaves things out and makes things up, and what you give it
+goes to another company. So FleetRune makes a **brief** without the names of your sites, **checks**
+the answer, and puts the names back on your own computer.
+
+You need a FleetRune newer than 0.2.1: `fleetrune help brief` has to print a help text. Scan the sites again
+with it: results of 0.2.0 and earlier can miss vulnerabilities of WordPress itself, and the brief cannot say
+from them exactly which version to update to. All of this is optional. There is no AI in FleetRune. It logs in to no AI service and sends nothing.
+
+## What you get
+
+The assistant sees this: numbers for sites, and only components that have a finding. One finding:
+
+```text
+{"id":"f-d487c376","component_type":"plugin","slug":"agency-tools","cve":"CVE-2026-90010","severity":"high","exploited":"yes",
+ "installed":[{"version":"2.0.0","fixed_version":"2.0.1","update_to":"2.0.1","sites":["site-01","site-02"]}], ...}
+```
+
+You get this, with the real names (the sites here are made up):
+
+```text
+WORK LIST for brief b-4f129496c8c8 of 2026-12-17
+  ...
+IN SHORT
+  1. update: agency-tools (plugin) 2.0.0 -> 2.0.1, 2 sites
+  2. update: WordPress core 6.7.1, 6.6.2 -> 6.7.2, 3 sites
+  3. investigate: acme-premium (plugin) 3.1.0 -> 3.2.0, 2 sites
+  4. update: agency-base (theme) 4.2.0 -> 4.2.1, 2 sites
+
+1. agency-tools [update, 2 sites]
+   Known to be exploited, also for ransomware. Afterwards open one page that uses the plugin.
+
+   agency-tools (plugin) 2.0.0 -> 2.0.1
+     - high CVE-2026-90010, known to be exploited
+       https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod
+     on: harbour-bakery, lindqvist-dental
+...
+NOT CHECKED
+  - The scan did not look for Composer packages, so nothing is known about them. On 3 sites:
+    harbour-bakery, lindqvist-dental, old-mill.
+```
+
+The order and the sentences are the assistant's. Versions, findings, sites, links and the part "Not
+checked" are FleetRune's.
+
+## In five steps
+
+### 1. Install the skill
+
+A skill is a folder of instructions: text, not a program. The assistant reads it when your question
+fits. It comes with the repository. This gets the one that belongs to your program:
+
+<!-- docs-check: skip (clones from the network) -->
+```sh
+git clone --depth 1 --branch "v$(fleetrune version | cut -d ' ' -f 2)" https://github.com/fleetrune/fleetrune.git fleetrune-source
+cd fleetrune-source
+```
+
+In a clone that you built FleetRune from, you have it already. Read `skills/fleetrune/SKILL.md`, as
+with all instructions that you give an assistant, and check that the files are those of this page:
+
+```console
+$ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
+1d564f2f52594cc43e82855fc5dbd5b9de3bfc2e32ef8ddce33f496e4539a38a  SKILL.md
+a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
+6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
+83af7b8734726f154e6abd801d76bd2f1bbe14b456addca026a8978f87bf6ca5  references/client-report.md
+021b5b4c47a42c4a13bd1a4165f66a111b3e1fc42560af3df5818fac610ade25  references/partial-scans.md
+```
+
+Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own place:
+
+```sh
+mkdir -p -m 700 "$HOME/fleetrune-ai" "$HOME/fleetrune-ai/.claude" "$HOME/fleetrune-ai/.claude/skills"
+cp -R skills/fleetrune "$HOME/fleetrune-ai/.claude/skills/"     # Claude Code
+mkdir -p -m 700 "$HOME/fleetrune-ai/.agents" "$HOME/fleetrune-ai/.agents/skills"
+cp -R skills/fleetrune "$HOME/fleetrune-ai/.agents/skills/"     # Codex
+```
+
+### 2. Make the brief
+
+To try it first without any client data, make three sites from the examples in the same clone:
+
+```sh
+demo="$HOME/fleetrune-ai-demo"
+mkdir -p -m 700 "$demo" "$demo/sites"
+cp -R testdata/sites/standard "$demo/sites/harbour-bakery"
+cp -R testdata/sites/standard "$demo/sites/lindqvist-dental"
+cp -R testdata/sites/bedrock "$demo/sites/old-mill"
+```
+
+<!-- docs-check: exit 1 (one of the example sites has a version that cannot be compared) -->
+```sh
+fleetrune scan-all "$demo"/sites/* --out="$demo/inventories" \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --exploited=testdata/advisories/sample-exploited.json
+```
+
+Exit code 1 and some warnings are normal here: two of the sites have a plugin without a usable version.
+
+```console
+$ cd "$HOME/fleetrune-ai"
+$ fleetrune fleet brief "$HOME/fleetrune-ai-demo/inventories" > brief.json
+fleetrune: warning: the brief does not answer for everything: partial_scan (2), versions_not_compared (2), composer_not_looked_at (3). Its part coverage says what each means
+fleetrune: note: the brief has 3 sites. One whose scan failed may have no inventory and is then not in it: compare the number with your list of sites
+```
+
+For your own sites, give it your newest folder, such as `"$HOME/fleetrune/inventories/2026-12-15"`.
+
+**Compare the number of sites.** The brief knows only the inventories that it was given. When the scan
+of a site fails on a day with a folder of its own, nothing is left in that folder, and the brief
+cannot say that the site is missing. This counts the sites on your list:
+
+<!-- docs-check: skip (your own list) -->
+```sh
+grep -cvE '^[[:space:]]*(#|$)' "$HOME/fleetrune/sites.txt"
+```
+
+Open `brief.json` and look at it: it is text, and it is all that you give away.
+
+### 3. Ask
+
+Start the assistant in that folder, without access to the web:
+
+<!-- docs-check: skip (starts an AI assistant) -->
+```sh
+claude --disallowedTools WebSearch WebFetch
+codex -c 'web_search="disabled"'
+```
+
+Codex searched the web in our tests although the skill forbids it. For good, the line
+`web_search = "disabled"` in `~/.codex/config.toml` switches it off for all your work (tested with codex-cli 0.177.4).
+
+Ask in your own words:
+
+```text
+Sort the findings in brief.json into work for this week.
+Why are some of the scans partial, and what can I do about it?
+Explain the finding in agency-tools. How urgent is it?
+We cannot update the shop plugin before March. Draft the entry for the accepted findings.
+```
+
+The assistant asks before it runs a command or writes a file, unless you have allowed that. You can
+allow `fleetrune fleet check-answer`. Do not allow every `fleetrune` command: `fleet summary` and others
+print the names of your sites. For a client report, make a brief of that client's file only.
+
+### 4. Check the answer
+
+A plan or a report is in `answer.json`. If the assistant may not write files, it shows you the text
+to save under that name. The skill tells it to run the checker. Run it once more yourself:
+
+<!-- docs-check: skip (needs the answer of an assistant) -->
+```console
+$ fleetrune fleet check-answer brief.json answer.json
+The answer matches brief b-4f129496c8c8: 4 batches with every open finding (5 findings, open 11 times) on 3 sites, and all 3 coverage warnings.
+Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.
+```
+
+When something is missing, wrong or invented, it lists that instead. Let the assistant correct the answer.
+A `warning: probably bad advice` means that the answer fits the brief but that, for example, a finding
+that attackers use comes late. [Every rule, and an example of a wrong answer](../reference/brief-and-answer.md#what-check-answer-checks).
+
+### 5. Put the names in
+
+In a terminal window of your own, not through the assistant:
+
+<!-- docs-check: skip (needs a terminal and the answer of an assistant) -->
+```sh
+fleetrune fleet check-answer brief.json answer.json --names-from="$HOME/fleetrune-ai-demo/inventories"
+```
+
+With `--format=markdown > "$HOME/worklist.md"` it is a file with a table for each batch. To see only which
+number is which site: `fleetrune fleet brief INVENTORY-DIR --names-for=brief.json`. The names come
+from the inventories, and nothing else saves them: keep those until the work is done.
+
+To remove the demo and the skill:
+
+```sh
+rm -rf "$HOME/fleetrune-ai-demo"
+rm -rf "$HOME/fleetrune-ai/.claude/skills/fleetrune" "$HOME/fleetrune-ai/.agents/skills/fleetrune"
+```
+
+To update the skill, remove it and copy the folder of the new version. In `~/.claude/skills/` or
+`~/.agents/skills/` it is there for all your work, not only in one folder. Without the skill, or with
+another assistant, give it the brief and the output of `fleetrune schema answer`.
+
+## What the assistant's company gets, and what not
+
+| In the brief | Not in the brief |
+| --- | --- |
+| A number for each site, in an order that says nothing about the names | Labels, file names, folders, paths, domains |
+| Plugins, themes and packages **that have a finding**, by their name in the public vulnerability data | The names of all others. They are only counted |
+| Versions of these and of WordPress, and the versions with the fix | Unusual parts of a version: `2.1.0-acme` becomes `2.1.0*` |
+| Advisory ID, CVE number, severity, score, whether attackers are known to use it | Titles and descriptions of vulnerabilities |
+| That a finding was accepted, and until when | Your reason for it |
+| What was not checked, and on which sites | Names and authors from plugin headers, or any other text from a site |
+| The day of each scan, and the source and age of the data | |
+| The copyright text of the data, which its licence requires in every copy | |
+
+**A brief can still point to a site.** An unusual set of plugins, the versions, the numbers of plugins and
+themes and the day of the scan can be enough for somebody who knows the site or can look at it from outside.
+So treat a brief as confidential too. All fields: [brief and answer](../reference/brief-and-answer.md).
+
+Two things only you can decide. Look up in your own plan what the company does with your
+data, and whether it trains on it: this differs between plans and settings. And look
+into your agreements with your clients, whether you may pass on data about their sites.
+
+**An assistant that works in a folder can read the other files there.** That is why the brief is in
+a folder of its own, not next to your inventories.
+
+## Large fleets
+
+Assistants read a limited amount at once, and count it in tokens, about four characters
+each. Measured with made-up fleets with about 14 open findings on each site:
+
+| Sites | JSON brief | With `--min-severity=high` |
+| ---: | ---: | ---: |
+| 10 | 20 kB, about 5,000 tokens | 9 kB, about 2,200 tokens |
+| 50 | 85 kB, about 21,000 tokens | 39 kB, about 9,700 tokens |
+| 300 | 201 kB, about 50,000 tokens | 112 kB, about 28,000 tokens |
+
+Your sites will differ: what counts is how many different findings there are. A brief made
+with `--min-severity` says how much it leaves out, and the work list says it too.
+
+## What the checker cannot do
+
+- **It does not know whether the advice is good.** "Update first, test later" passes. It warns about a few
+  plainly bad cases, and no warning does not mean that the plan is good.
+- **It finds wrong versions, CVE numbers and IDs, not wrong sentences.** "This
+  plugin is harmless" has no number that could be compared. Read the texts.
+- **It checks the answer file only,** not what the assistant says in the chat. Explanations and drafted
+  entries are not checked at all.
+- **An update can break a site.** The assistant has not seen the site. Make a backup, and
+  test, as you would without it.
+- **The skill is a request, not a lock.** Assistants have broken its rules in our tests. What limits
+  an assistant is the folder it works in, its permissions, and that you give it no access to a server.
+- **The names come back only in a terminal.** The shell in which an assistant runs commands usually is none, so
+  it does not get them by accident. An assistant that opens a pseudo-terminal gets them.
+- **The copyright text in the brief comes from the data file** and could contain instructions to
+  an AI if somebody tampered with that file. The skill tells the assistant to ignore such things.
+
+## Next
+
+- [Brief and answer](../reference/brief-and-answer.md): both formats, every rule, and a demo without any AI.
+- [Accept findings you cannot fix](accept-findings.md): what to do with a drafted entry.
+- [Client maintenance report](client-report.md): the report that needs no AI.
+- [Threat model](../security/threat-model.md#a6-ai-assistants): what can go wrong, and what is tested.

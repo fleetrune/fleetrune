@@ -232,6 +232,7 @@ it](ci.md#accept-a-finding-you-have-reviewed).
 
 ## Next
 
+- [Work with an AI assistant](ai-assistant.md), which can draft an entry. The decision and the reason are yours.
 - [File reference](../reference/accepted-file.md): every field and rule.
 - [Run it in CI](ci.md#accept-a-finding-you-have-reviewed).
 - [How to read a report](../start/read-a-report.md#accepted-vulnerabilities), for

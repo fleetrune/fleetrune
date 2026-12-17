@@ -34,14 +34,27 @@ func runWith(vars map[string]string, tty bool, args ...string) result {
 }
 
 func runAt(now time.Time, vars map[string]string, tty bool, args ...string) result {
+	return runStdin("", now, vars, tty, args...)
+}
+
+func runStdin(stdin string, now time.Time, vars map[string]string, tty bool, args ...string) result {
 	var out, errb bytes.Buffer
 	e := env{
+		stdin:  strings.NewReader(stdin),
 		stdout: &out, stderr: &errb,
 		getenv:    func(k string) string { return vars[k] },
-		stdoutTTY: tty, stderrTTY: tty,
+		stdoutTTY: tty, stderrTTY: tty, attended: tty,
 		now: func() time.Time { return now },
 	}
 	code := run(args, e)
+	return result{code, out.String(), errb.String()}
+}
+
+// runAttended runs the command as somebody at a terminal does whose output goes
+// into a file.
+func runAttended(now time.Time, args ...string) result {
+	var out, errb bytes.Buffer
+	code := run(args, env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, getenv: func(string) string { return "" }, attended: true, now: func() time.Time { return now }})
 	return result{code, out.String(), errb.String()}
 }
 

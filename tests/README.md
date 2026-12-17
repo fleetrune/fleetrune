@@ -7,7 +7,7 @@ them refer to.
 | --- | --- |
 | next to the code (`internal/*`, `cmd/*`) | unit, golden-file and fuzz tests |
 | [`tests/integration`](integration) | acceptance tests: the built binaries as black boxes, against the fixtures in `testdata/` |
-| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-17 in the [threat model](../docs/security/threat-model.md#security-requirements) |
+| [`tests/security`](security/README.md) | adversarial tests of the security requirements, S-01 to S-19 in the [threat model](../docs/security/threat-model.md#security-requirements) |
 | [`tests/realworld`](realworld/README.md) | comparison with real plugins, themes and WordPress's own code (downloads packages; not part of `go test`) |
 
 ## Acceptance criteria
@@ -37,3 +37,4 @@ them refer to.
 | A-21 | Composer packages are matched at the exact boundaries of each separate range; a branch is `undetermined`, never safe; a vulnerability that both datasets report is one finding | `TestMatchSeparateRanges`, `TestMergeBounded`, `TestFleetGateOneDataset` |
 | A-22 | `--exploited` marks findings by CVE number and never hides or adds one; an acceptance does not cover a marked finding unless it says so; an unusable list gives exit 2 | `TestScanExploited`, `TestExploitedRefused`, `TestExploitedNeverHidden`, `TestAcceptExploited` |
 | A-23 | The sources without a key are converted strictly: hostile ZIP files and catalogues with a wrong entry are refused, and one failing source leaves the others alone | `TestOSVHostile`, `TestOSVUnpackedTotal`, `TestKEVRefused`, `TestFetchWithoutAKey` |
+| A-24 | `fleet brief` gives no name of a site, path, reason or component without a finding; `fleet check-answer` refuses an answer that leaves out or invents something; the names come back only in a terminal | `TestA24BriefWorkflow`, `TestNoTextReachesTheBrief`, `TestEveryInventoryFieldIsDecided`, `TestCheckFindsWhatIsWrong`, `TestNamesOnlyInATerminal` |

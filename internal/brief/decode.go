@@ -1,0 +1,106 @@
+package brief
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"unicode/utf8"
+
+	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report"
+)
+
+// MaxAnswerBytes bounds an answer file.
+const MaxAnswerBytes = 1 << 20
+
+// ErrChanged: the content of a brief is not what its ID was made from.
+var ErrChanged = errors.New("the brief was changed after FleetRune made it (brief_id does not match the content)")
+
+// head reads format and version, and nothing else, so that another file or
+// another version gets a message of its own.
+func head(data []byte, format, version string, other error) error {
+	var h struct{ Format, Version any }
+	if err := json.Unmarshal(data, &h); err != nil {
+		var se *json.SyntaxError
+		if errors.As(err, &se) {
+			return fmt.Errorf("not valid JSON (line %d)", 1+bytes.Count(data[:min(int(se.Offset), len(data))], []byte("\n")))
+		}
+		return other
+	}
+	switch {
+	case h.Format != format:
+		return other
+	case h.Version != version:
+		return fmt.Errorf("made for another version of FleetRune: version must be %q", version)
+	}
+	return nil
+}
+
+// Decode reads a brief strictly and checks that it is as Build made it: its ID
+// matches the content, whatever the whitespace, and its numbers add up.
+func Decode(data []byte) (*Brief, error) {
+	if len(data) > policy.MaxOutputBytes {
+		return nil, ErrTooLarge
+	}
+	if err := head(data, Format, Version, errNotABrief); err != nil {
+		return nil, err
+	}
+	var b Brief
+	if err := report.DecodeStrict(data, &b, "brief"); err != nil {
+		return nil, err
+	}
+	if b.ID != b.makeID() {
+		return nil, ErrChanged
+	}
+	// The ID is no signature. Whoever makes one up must still not crash or
+	// mislead the code that relies on the lists.
+	known := map[string]bool{}
+	for _, s := range b.Sites {
+		if known[s.ID] || !reSiteID.MatchString(s.ID) {
+			return nil, errors.New("the list of sites is not valid")
+		}
+		known[s.ID] = true
+	}
+	findings := map[string]bool{}
+	for _, f := range b.Findings {
+		if findings[f.ID] || !reFindingID.MatchString(f.ID) || len(f.Installed) == 0 {
+			return nil, errors.New("the list of findings is not valid")
+		}
+		findings[f.ID] = true
+		for _, in := range f.Installed {
+			if len(in.Sites) == 0 {
+				return nil, errors.New("the list of findings is not valid")
+			}
+			for _, s := range in.Sites {
+				if !known[s] {
+					return nil, errors.New("a finding names a site that is not in the list of sites")
+				}
+			}
+		}
+	}
+	want := b.count()
+	want.LeftOut = b.Totals.LeftOut
+	if want != b.Totals {
+		return nil, errors.New("the totals do not match the lists")
+	}
+	return &b, nil
+}
+
+// DecodeAnswer reads an answer strictly. What it says is for Check.
+func DecodeAnswer(data []byte) (*Answer, error) {
+	switch {
+	case len(data) > MaxAnswerBytes:
+		return nil, fmt.Errorf("larger than the %d MiB limit", MaxAnswerBytes>>20)
+	case !utf8.Valid(data):
+		return nil, errors.New("not UTF-8 text")
+	}
+	if err := head(data, AnswerFormat, AnswerVersion, errNotAnAnswer); err != nil {
+		return nil, err
+	}
+	var a Answer
+	if err := report.DecodeStrict(data, &a, "answer"); err != nil {
+		return nil, err
+	}
+	return &a, a.validate()
+}

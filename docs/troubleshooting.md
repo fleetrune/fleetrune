@@ -285,13 +285,13 @@ Usage errors (exit 2):
 
 | Message | Fix |
 | --- | --- |
-| `unknown fleet subcommand "bogus" (use summary, find, components, findings or diff)` | |
-| `fleet needs a subcommand before flags: summary, find, components, findings or diff` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
+| `unknown fleet subcommand "bogus" (use summary, find, components, findings, diff, brief or check-answer)` | |
+| `fleet needs a subcommand before flags: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
 | `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
 | `fleet diff compares two inventory files, or two directories, not one of each` | |
 | `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
-| `fleet needs a subcommand: summary, find, components, findings or diff` | `fleetrune fleet` alone; the help is printed on stderr |
+| `fleet needs a subcommand: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
 | `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
@@ -335,6 +335,18 @@ fleetrune: error: fleet diff needs both inventories to load
 
 These exit 4.
 
+### Briefs and answers
+
+| Message | Exit | Cause |
+| --- | --- | --- |
+| `--names-for prints the names of sites, and does that only in a terminal` (also `--names-from`) | 2 | stdout and stderr both go somewhere else: probably an AI assistant or a script runs the command. Run it yourself in a terminal window; `> FILE` is fine |
+| `the answer does not match the brief (3 problems):` | 4 | every problem is listed below it. Let the assistant correct the answer, not the brief |
+| `the file given as the brief cannot be used: ...` (also `the answer`) | 4 | the first file has to be a brief in JSON, the second the answer. The message does not name the file, because the name of an inventory could be that of a client |
+| `the brief was changed after FleetRune made it` | 4 | the file was edited or reformatted with other content. Make a new one |
+| `these inventories do not make this brief` | 4 | other files, or an inventory replaced by a new scan. Give the files that the brief was made from, or make a new brief |
+| `probably bad advice, ...` (a warning) | 0 | the answer matches the brief, but the plan looks wrong: [the three cases](reference/brief-and-answer.md#warnings-about-bad-advice) |
+| `the brief does not answer for everything: ...` (a warning) | 0 or 1 | not an error: the brief says in `coverage` what was not checked ([what each means](reference/brief-and-answer.md#what-was-not-checked)) |
+
 ## fleetrune validate, schema, help, version
 
 | Message | Exit | Cause |
@@ -342,10 +354,10 @@ These exit 4.
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
 | `FILE: cannot read: file not found` (and the other fleet skip reasons) | 4 | |
 | `FILE: invalid: not a valid FleetRune inventory (<field>: <rule>)` | 4 | a schema rule broken, e.g. `(status: must be "partial" when a check is partial or failed)` after hand-editing, or a consistency rule (`findings[0].installed_version: differs from the component's version`) |
-| `schema takes one name: inventory, advisories, accepted or exploited` | 2 | |
-| `unknown schema "x" (use inventory, advisories, accepted or exploited)` | 2 | |
+| `schema takes one name: inventory, advisories, accepted, exploited, brief or answer` | 2 | |
+| `unknown schema "x" (use inventory, advisories, accepted, exploited, brief or answer)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, ci, exit-codes, exploited, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 

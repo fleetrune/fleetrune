@@ -1,6 +1,6 @@
 ---
 title: "fleetrune fleet"
-description: "Questions across saved inventories: summary, find, components, findings and diff, in text, Markdown, CSV and JSON."
+description: "Questions across saved inventories: summary, find, components, findings and diff, and a brief without names of sites for an AI assistant."
 weight: 30
 ---
 
@@ -72,6 +72,12 @@ Commands:
                                       found. What OLD could not check
                                       either is only named: for a gate that
                                       wants every site checked, use findings
+  brief      FILES...                 the findings without names of sites, as JSON
+                                      or Markdown, for an AI assistant or another
+                                      tool
+  check-answer BRIEF ANSWER           is the answer of an AI assistant to a brief
+                                      complete, with nothing invented? For both,
+                                      see 'fleetrune help brief'
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
@@ -397,6 +403,53 @@ the old scan did not have, and `partial_cause_new` what in a partial scan is new
 now. `totals` counts everything, also what the
 filters left out. The CSV has a row per change, and a row with the column `problem` for each
 reason why a site was not, or only partly, compared.
+
+## brief
+
+The findings of all sites in one small document without the names of sites, for an AI assistant or any
+other tool outside your computer. What is in it and what is not:
+[brief and answer](../brief-and-answer.md). How to work with it:
+[work with an AI assistant](../../guides/ai-assistant.md).
+
+```console
+$ fleetrune fleet brief testdata/inventories --format=markdown --min-severity=critical
+# FleetRune brief b-[...]
+- 8 sites: [...]
+| f-00130ea9 | critical | unknown | contact-form-7 (plugin) |[...]
+```
+
+- `--format=json` is the default and the form that `check-answer` reads. `markdown` is for reading and
+  for a chat window.
+- `--min-severity=LEVEL` makes it smaller, with the levels of [findings](#findings). What attackers are known
+  to use stays in. The brief counts what is left out.
+- `--names-for=BRIEF` prints which site is which in a brief you made, and no brief. Give it the same
+  inventories and the same version of FleetRune. It works only in a terminal, as does
+  `--names-from` below: stdout or stderr has to be one, so `> FILE` is fine, and a script or an assistant
+  gets exit code 2. This prevents an accident. It is no protection from a program that wants the names.
+
+Gaps in the checks are in the brief, and a line on stderr counts them. They do not change the exit code.
+Files that were not read do: 1, also for a symbolic link or a name such as `a.JSON`, which the other fleet commands
+only name. The brief [cannot know](../brief-and-answer.md#what-was-not-checked) about a site without an
+inventory, so compare the number of sites on stderr with your list. No message names a site or an
+inventory file, because an assistant may have run the command.
+
+## check-answer
+
+`fleetrune fleet check-answer BRIEF ANSWER` compares the answer of an assistant with the brief
+([format and rules](../brief-and-answer.md#what-check-answer-checks)). Exit code 0: it
+matches. 4: it does not, or a file cannot be used; every problem is listed on stderr. `-` in place of `ANSWER` reads it
+from standard input.
+
+- `--work-list` prints a correct answer as a list of work: one line for each batch, then
+  [the details](../brief-and-answer.md#what-the-work-list-says) with versions, fixes and links
+  from the brief, and what was not checked. Sites are numbers.
+- `--names-from=FILE-OR-DIR` prints the same with the real names. Give it the inventories the brief was made
+  from; it may be repeated. Only in a terminal.
+- `--format=markdown` is for the work list: a table for each batch.
+
+A wrong answer never becomes a work list. A few plainly bad plans give
+[a warning](../brief-and-answer.md#warnings-about-bad-advice) and exit code 0. There is
+[an example](../brief-and-answer.md#try-the-checker-without-an-ai) of a right and of a wrong answer.
 
 ## Order, CSV and attribution
 

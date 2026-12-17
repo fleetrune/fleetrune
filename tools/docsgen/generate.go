@@ -15,7 +15,7 @@ type generator struct {
 }
 
 // schemaNames are the arguments of `fleetrune schema`.
-var schemaNames = []string{"inventory", "advisories", "exploited", "accepted"}
+var schemaNames = []string{"inventory", "advisories", "exploited", "accepted", "brief", "answer"}
 
 // generate returns the lines between the markers for one block name.
 func (g *generator) generate(name string) (string, error) {
@@ -72,7 +72,7 @@ func (g *generator) command(bin string, args ...string) (string, error) {
 
 var (
 	commandsLine = regexp.MustCompile(`(?m)^Commands:\s+(.+)$`)
-	topicsLine   = regexp.MustCompile(`(?m)^Topics:\s+fleetrune help (.+)$`)
+	topicsLine   = regexp.MustCompile(`(?m)^Topics:\s+fleetrune help ((?:.+\|\n +)*.+)$`) // may go on after a "|"
 	helpWord     = regexp.MustCompile(`^[a-z][a-z-]*$`)
 )
 

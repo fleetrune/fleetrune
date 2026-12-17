@@ -212,12 +212,30 @@ func TestNoLocalIdentityInOutput(t *testing.T) {
 	}
 	cmd(scanBin, []int{1, 2, 4}, "fleet", "diff", filepath.Join(home, "absent.json"), filepath.Join(home, "broken.json"))
 
+	// The brief, its names and the check of an answer.
+	brief, answer := filepath.Join(home, "brief.json"), filepath.Join(home, "answer.json")
+	made := run(t, runOpts{env: env, dir: home}, scanBin, "fleet", "brief", inv)
+	writeFile(t, brief, string(made.stdout))
+	writeFile(t, answer, `{"format":"fleetrune-answer","version":"1.0","brief_id":"b-000000000000","totals":{"sites":1,"findings":0,"open":0,"accepted":0,"known_exploited":0},"summary":"x","batches":[],"coverage":[]}`)
+	for _, f := range []string{"json", "markdown"} {
+		cmd(scanBin, done, "fleet", "brief", inv, "--format="+f)
+		cmd(scanBin, done, "fleet", "brief", out, "--format="+f)
+	}
+	cmd(scanBin, usage, "fleet", "brief", inv, "--names-for="+brief) // no terminal here
+	cmd(scanBin, []int{1}, "fleet", "brief", inv, filepath.Join(home, "broken.json"), filepath.Join(home, "absent"))
+	cmd(scanBin, []int{4}, "fleet", "brief", home+"/broken.json")
+	cmd(scanBin, usage, "fleet", "check-answer", brief, answer, "--names-from="+inv)
+	for _, b := range []string{brief, answer, home, filepath.Join(home, "broken.json"), filepath.Join(home, "absent.json"), dangling} {
+		cmd(scanBin, []int{4}, "fleet", "check-answer", b, answer)
+		cmd(scanBin, []int{4}, "fleet", "check-answer", brief, b)
+	}
+
 	// validate, help and unknown commands.
 	cmd(scanBin, []int{0}, "validate", inv)
 	cmd(scanBin, []int{4}, "validate", inv, filepath.Join(home, "broken.json"), filepath.Join(home, "absent.json"), ds, home)
 	cmd(scanBin, usage, home)
 	cmd(scanBin, usage, "help", home)
-	for _, a := range [][]string{{"help"}, {"version"}, {"schema", "inventory"}, {"schema", "advisories"}, {"schema", "accepted"}, {"help", "accepted"}, {"help", "scan"}, {"help", "scan-all"}, {"help", "fleet"}, {"help", "advisories"}, {"help", "ci"}, {"help", "snapshots"}} {
+	for _, a := range [][]string{{"help"}, {"version"}, {"schema", "inventory"}, {"schema", "advisories"}, {"schema", "accepted"}, {"schema", "brief"}, {"schema", "answer"}, {"help", "accepted"}, {"help", "brief"}, {"help", "scan"}, {"help", "scan-all"}, {"help", "fleet"}, {"help", "advisories"}, {"help", "ci"}, {"help", "snapshots"}} {
 		cmd(scanBin, []int{0}, a...)
 	}
 

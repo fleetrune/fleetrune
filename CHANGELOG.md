@@ -7,6 +7,21 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- `fleetrune fleet brief` writes the findings of saved inventories into one small file without names
+  of sites, paths, reasons or components without a finding, for an AI assistant or another tool.
+  It says what was not checked, which acceptances end soon, and how many sites it has, and names
+  results of 0.2.0 and earlier that can miss vulnerabilities of WordPress itself. `--names-for` shows, only in a terminal, which site is which.
+- `fleetrune fleet check-answer` compares an assistant's answer with the brief and refuses it when
+  a finding, a site or a warning is missing, a count is wrong, or an ID, a CVE number or a version is
+  not in the brief. `--work-list` and `--names-from` print a correct answer as a list of work. It
+  warns about a few plainly bad plans and does not judge the advice otherwise.
+- `fleetrune schema brief` and `fleetrune schema answer`, and the help topic `brief`.
+- An optional [Agent Skill](skills/fleetrune/SKILL.md) for Claude Code and Codex, and a guide:
+  [work with an AI assistant](docs/guides/ai-assistant.md). FleetRune itself has no AI in it and stays
+  offline.
+
 ### Fixed
 
 - `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of

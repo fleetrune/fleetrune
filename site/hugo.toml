@@ -83,9 +83,15 @@ target = "static/schemas/advisories-v1.1.json"
 [[module.mounts]]
 source = "../schemas/exploited-v1.json"
 target = "static/schemas/exploited-v1.0.json"
+[[module.mounts]]
+source = "../schemas/brief-v1.json"
+target = "static/schemas/brief-v1.0.json"
+[[module.mounts]]
+source = "../schemas/answer-v1.json"
+target = "static/schemas/answer-v1.0.json"
 
 # Not published: lets the link hook check that a linked repository file exists.
 [[module.mounts]]
 source = ".."
 target = "assets/_repo"
-files = ["*", ".goreleaser.yaml", ".github/**", "cmd/**", "docs/**", "examples/**", "internal/**", "schemas/**", "scripts/**", "testdata/**", "tests/**", "tools/**"]
+files = ["*", ".goreleaser.yaml", ".github/**", "cmd/**", "docs/**", "examples/**", "internal/**", "schemas/**", "scripts/**", "skills/**", "testdata/**", "tests/**", "tools/**"]
