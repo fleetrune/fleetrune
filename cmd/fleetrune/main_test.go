@@ -708,6 +708,18 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	emptyList := copyInv(t, "florist.json", filepath.Join(dir, "empty.json"), `"label": "florist"`, `"label": "empty"`, `"status": "complete"`, `"status": "partial"`)
+	b, err = os.ReadFile(emptyList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = string(b)
+	i = strings.Index(s, `"id": "advisories"`)
+	s = s[:i] + strings.Replace(strings.Replace(s[i:], `"status": "stale"`, `"status": "failed"`, 1), "stale_dataset", "limit_reached", 1)
+	if err := os.WriteFile(emptyList, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	const no = "fleetrune: warning: --fail-on=high: not checked for vulnerabilities: "
 	const part = "fleetrune: warning: --fail-on=high: only partly checked (WordPress core has no usable version, " +
 		"ansi-version (plugin) has no usable version, bad-utf8 (plugin) has no usable version, huge (plugin) has no usable version, " +
@@ -723,6 +735,7 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 		{"stale data, as for scan", []string{stale}, exitOK, ""},
 		{"no advisory data", []string{checked, unchecked}, exitPartial, no + "unchecked. Scan with --advisories=FILE\n"},
 		{"failed check", []string{failedCheck, checked}, exitPartial, no + "failed. Scan with --advisories=FILE\n"},
+		{"failed check with a list", []string{emptyList, checked}, exitPartial, no + "empty. Scan with --advisories=FILE\n"},
 		{"partial scan", []string{partial, checked}, exitPartial, part + "partial\n"},
 		{"all of them", []string{unchecked, partial, failedCheck}, exitPartial, no + "unchecked, failed. Scan with --advisories=FILE\n" + part + "partial\n"},
 	} {

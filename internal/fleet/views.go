@@ -561,6 +561,9 @@ func Search(sites []Site, q Query) FindResult {
 					meta = nil // the data has nothing about WordPress core
 				}
 			}
+			if !checked(inv) {
+				meta = nil
+			}
 			if meta != nil {
 				for _, u := range meta.Undetermined {
 					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry) {
@@ -810,10 +813,10 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		if s.Inv.KnownExploited == nil {
 			l.ExploitedNotChecked = append(l.ExploitedNotChecked, s.Name)
 		}
-		if s.Inv.Advisories == nil {
+		if s.Inv.Advisories == nil || !checked(s.Inv) {
 			l.NotChecked = append(l.NotChecked, s.Name)
 		}
-		if s.Inv.ComposerAdvisories == nil {
+		if s.Inv.ComposerAdvisories == nil || !checked(s.Inv) {
 			l.ComposerNotChecked = append(l.ComposerNotChecked, s.Name)
 		}
 		if ComposerUnchecked(s.Inv) {

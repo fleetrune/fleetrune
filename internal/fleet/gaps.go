@@ -50,7 +50,7 @@ func listGap(inv *model.Inventory, check string) string {
 	return ""
 }
 
-// lists notes which of a site's lists of plugins and themes, and with composer
+// listGaps notes which of a site's lists of plugins and themes, and with composer
 // also of packages, are missing or incomplete.
 func listGaps(site Site, plugins, themes, composer bool) (missing []NotChecked, incomplete []IncompleteList) {
 	inv := site.Inv
@@ -78,7 +78,7 @@ func listGaps(site Site, plugins, themes, composer bool) (missing []NotChecked, 
 func partlyChecked(sites []Site) []PartlyChecked {
 	out := []PartlyChecked{}
 	for _, s := range sites {
-		if s.Inv.Status != model.StatusPartial || s.Inv.Findings == nil {
+		if s.Inv.Status != model.StatusPartial || !checked(s.Inv) {
 			continue
 		}
 		cause := report.PartialCause(s.Inv)

@@ -81,8 +81,12 @@ func TestFindingsNothingChecked(t *testing.T) {
 	a := inv("a", newScan, "6.8")
 	a.Checks[4] = chk(model.CheckAdvisories, model.CheckSkipped, model.ReasonNoDataset)
 	b := scanOf("b", newScan)
+	// A failed check with an empty list of findings is no result either.
+	c := scanOf("c", newScan)
+	c.Status, c.Checks[4] = model.StatusPartial, chk(model.CheckAdvisories, model.CheckFailed, model.ReasonLimitReached)
+	unchecked := []*model.Inventory{a, c}
 	for _, f := range []Format{FormatText, FormatMarkdown} {
-		if got := flat(rendered(t, Findings(sites(a), ""), f)); !strings.Contains(got, "No site was checked for vulnerabilities, so this says nothing.") || strings.Contains(got, "that were checked") {
+		if got := flat(rendered(t, Findings(sites(unchecked...), ""), f)); !strings.Contains(got, "Not checked for vulnerabilities: a, c.") || !strings.Contains(got, "No site was checked for vulnerabilities, so this says nothing.") || strings.Contains(got, "that were checked") {
 			t.Errorf("%s: %s", f, got)
 		}
 		if got := flat(rendered(t, Findings(sites(a, b), ""), f)); !strings.Contains(got, "on the sites that were checked. This is not proof") {

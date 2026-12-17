@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,10 @@ func TestHostileInventoryFiles(t *testing.T) {
 		if r.timedOut || r.code != 1 {
 			t.Errorf("%v: %s, want exit 1 (some files skipped)", cmd, r)
 		}
-		if bytes.Contains(r.stderr, []byte("SECRET-VALUE")) || bytes.Contains(r.stderr, []byte("passwd")) {
+		// The label of a valid inventory is the site's name: a warning about
+		// that site has it. Messages about skipped files have no content.
+		skipped := regexp.MustCompile(`(?m)^.*\bskipped .*$`).FindAll(r.stderr, -1)
+		if bytes.Contains(r.stderr, []byte("SECRET-VALUE")) || bytes.Contains(bytes.Join(skipped, nil), []byte("passwd")) {
 			t.Errorf("%v: stderr echoes file content: %s", cmd, trim(r.stderr, 300))
 		}
 		assertTerminalSafe(t, "stderr", r.stderr, false)
