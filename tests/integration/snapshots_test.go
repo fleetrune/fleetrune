@@ -14,7 +14,7 @@ import (
 // snapshotScript returns a function that copies a site with
 // examples/snapshot-TOOL.sh. It returns the script's output and whether it
 // succeeded.
-func snapshotScript(t *testing.T, tool string, env ...string) func(src, dst string) (string, bool) {
+func snapshotScript(t *testing.T, tool string, env ...string) func(src, dst string, flags ...string) (string, bool) {
 	t.Helper()
 	needScan(t)
 	for _, name := range []string{tool, "bash"} {
@@ -22,9 +22,9 @@ func snapshotScript(t *testing.T, tool string, env ...string) func(src, dst stri
 			t.Skip(name + " not installed")
 		}
 	}
-	return func(src, dst string) (string, bool) {
+	return func(src, dst string, flags ...string) (string, bool) {
 		t.Helper()
-		cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-"+tool+".sh"), src+"/", dst)
+		cmd := exec.Command("bash", append(append([]string{filepath.Join(repoRoot, "examples", "snapshot-"+tool+".sh")}, flags...), src+"/", dst)...)
 		cmd.Env = append(os.Environ(), env...)
 		out, err := cmd.CombinedOutput()
 		if strings.Contains(string(out), "no local sftp-server") {
@@ -35,9 +35,9 @@ func snapshotScript(t *testing.T, tool string, env ...string) func(src, dst stri
 }
 
 // scanResult is what a scan says about a site, without the time of the scan.
-func scanResult(t *testing.T, dir string) string {
+func scanResult(t *testing.T, dir string, flags ...string) string {
 	t.Helper()
-	r := scan(t, dir, "--format=json", "--label=x")
+	r := scan(t, append([]string{dir, "--format=json", "--label=x"}, flags...)...)
 	if r.code != 0 && r.code != 1 {
 		return fmt.Sprintf("exit %d", r.code)
 	}
@@ -282,6 +282,38 @@ func TestSnapshotNamesConfigFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The copy's composer.lock reads as the site's, whatever is in its place. A
+// copy without it says so: a scan of the copy could only say that there is none.
+func TestSnapshotComposerLock(t *testing.T) {
+	for _, tool := range []string{"rsync", "sftp"} {
+		copySite := snapshotScript(t, tool)
+		for name, lock := range map[string]func(t *testing.T, p string){
+			"none":   func(*testing.T, string) {},
+			"good":   func(t *testing.T, p string) { writeFile(t, p, `{"packages":[{"name":"acme/a","version":"1.0"}]}`) },
+			"broken": func(t *testing.T, p string) { writeFile(t, p, `{`) },
+			"link":   link,
+			"folder": func(t *testing.T, p string) { writeFile(t, filepath.Join(p, "x"), "") },
+			"pipe":   mkfifo,
+		} {
+			t.Run(tool+"/"+name, func(t *testing.T) {
+				src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+				emptySite(t, src)
+				lock(t, filepath.Join(src, "composer.lock"))
+				out, ok := copySite(src, dst)
+				if noted := strings.Contains(out, "composer.lock, which is not in this copy"); !ok || noted != (name != "none") {
+					t.Errorf("without --composer: %s", out)
+				}
+				if out, ok := copySite(src, dst, "--composer"); !ok || strings.Contains(out, "not in this copy") {
+					t.Fatalf("with --composer: %s", out)
+				}
+				if live, copied := scanResult(t, src, "--include-composer"), scanResult(t, dst, "--include-composer"); live != copied {
+					t.Errorf("site %s\ncopy %s", live, copied)
+				}
+			})
+		}
 	}
 }
 

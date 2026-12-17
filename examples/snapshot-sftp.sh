@@ -231,9 +231,12 @@ list "$work/batch" > "$work/top" ||
 if ! grep -q ' wp-includes/version.php$' "$work/top"; then
   die "no wp-includes/version.php in '$path'; give the directory of the WordPress site"
 fi
-if [ "$composer" -eq 1 ]; then
-  # In the plain listing of the site's own folder; the name is the ninth column.
-  type="$(sed -nE 's/^([-l])([^ ]+ +){8}composer\.lock( -> .*)?$/\1/p' "$work/listing" | head -n 1)"
+# In the plain listing of the site's own folder; the name is the ninth column.
+type="$(sed -nE 's/^([-dlbcpsDw?])([^ ]+ +){8}composer\.lock( -> .*)?$/\1/p' "$work/listing" | head -n 1)"
+if [ "$composer" -eq 0 ]; then
+  if [ -n "$type" ]; then echo "snapshot-sftp.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2; fi
+else
+  case "$type" in "" | [-dl]) ;; *) type=x ;; esac
   if [ -n "$type" ]; then
     take "$type" composer.lock
   elif ! grep -qE '^[dl]([^ ]+ +){8}wp-content( -> .*)?$' "$work/listing"; then

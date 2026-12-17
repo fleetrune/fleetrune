@@ -169,9 +169,8 @@ else
     add_content web/app
   fi
 fi
-if [ "$composer" -eq 1 ]; then
-  both --include=/composer.lock
-fi
+if [ "$composer" -eq 1 ]; then rules+=(--include=/composer.lock); fi
+listed+=(--include=/composer.lock)
 both --exclude='*'
 
 drop=0
@@ -216,6 +215,9 @@ entries "$work/listing" > "$work/entries"
 if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
   case "$src" in */) ;; *) die "no WordPress in $src: SOURCE needs a slash at the end" ;; esac
   die "no wp-includes/version.php in $src; give the directory of the WordPress site, or --core-dir"
+fi
+if [ "$composer" -eq 0 ] && grep -q '^. composer\.lock$' "$work/entries"; then
+  echo "snapshot-rsync.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2
 fi
 
 rsync "${options[@]}" "${rules[@]}" "$src" "$new/" ||
