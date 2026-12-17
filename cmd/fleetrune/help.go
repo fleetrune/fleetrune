@@ -189,6 +189,9 @@ Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
 invalid accepted file or --exploited list stops it before the first scan.
+When DIR has an inventory from an earlier run of a site that was not scanned or
+written now, it is renamed to LABEL.json.old, which the fleet views do not read,
+and stderr says so.
 
 Examples:
   mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
@@ -211,8 +214,9 @@ const helpFleet = `Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
 Works on saved inventories (fleetrune scan --format=json), never on sites.
 A directory argument stands for the *.json files directly in it: sorted,
 regular files only (symlinks are not followed), hidden files skipped, no
-subdirectories. Files that fail to load are listed on stderr and skipped
-(exit code 1); if none load, the exit code is 4.
+subdirectories. Files that fail to load are listed on stderr and skipped, and so
+are directories without such a file (exit code 1); if nothing loads, the exit
+code is 4.
 
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
@@ -270,6 +274,12 @@ now known to be exploited, between the scans.
 diff on two directories: a site only in OLD is "not scanned now". A site only in
 NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
+
+A finding that is gone is resolved only when the new scan could check the
+component. Otherwise diff says that it could not be checked now.
+
+Text and Markdown name the sites that were not, or only partly, checked, and say
+what --min-severity leaves out. With CSV and JSON, stderr says it.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
@@ -636,7 +646,7 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr). With fleet findings --fail-on and
+  1  Some files or directories skipped (listed on stderr). With fleet findings --fail-on and
      fleet diff --fail-on also: a site has no advisory result, its scan was
      partial, its Composer packages were listed but not checked, or, for
      exploited, it was scanned without --exploited. With fleet diff also: a site

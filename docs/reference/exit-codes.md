@@ -49,7 +49,7 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr). With fleet findings --fail-on and
+  1  Some files or directories skipped (listed on stderr). With fleet findings --fail-on and
      fleet diff --fail-on also: a site has no advisory result, its scan was
      partial, its Composer packages were listed but not checked, or, for
      exploited, it was scanned without --exploited. With fleet diff also: a site
@@ -103,6 +103,8 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.
 
+Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
+
 `fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
 Code 1 means that some site was scanned without `--advisories`, its advisory check
 failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
@@ -115,7 +117,7 @@ change the code, as in `scan`. Without `--fail-on` none of this changes the code
 `fleet diff --fail-on` follows the same rules for the new scan. Code 5 needs something new: an open finding
 at the level that the old scan did not have, that was accepted then, or that had a lower severity, or, with
 `exploited`, a finding that became known to be exploited. Code 1 also means that a site was not scanned
-now or could not be compared. Details: [two directories](cli/fleet.md#two-directories).
+now or could not be compared, or that its packages are no longer listed. Details: [two directories](cli/fleet.md#two-directories).
 
 ## fleetrune report
 

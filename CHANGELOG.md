@@ -29,13 +29,26 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 - **`fleet findings --fail-on` could pass for a site that was never checked**: for an
   inventory scanned without `--advisories`, and for a partial scan. It now ends with
   exit code 1 in both cases, as `scan` does for a partial scan, and names the sites on
-  stderr. Findings at the threshold still give 5, and without `--fail-on` nothing
-  changes. All earlier versions are affected. A script that treats every code except 0
+  stderr. Findings at the threshold still give 5, and without `--fail-on` the exit
+  code does not change. All earlier versions are affected. A script that treats every code except 0
   as a failure can now fail on a partial scan.
 - **The same command ends with 1 when Composer packages of a site were listed but not
   checked.** This concerns you if you scan with `--include-composer`: add the new
   Composer dataset, or leave the flag out. `scan --fail-on` still ends with 0 for such a
   site, and its report says that the packages were not checked.
+- **`fleet findings --fail-on` could also pass when a folder you named had no inventories**: an
+  empty folder, or one with only symbolic links, hidden files or names such as `a.JSON`. All
+  `fleet` commands now name such a folder on stderr and end with exit code 1. All earlier
+  versions are affected.
+- **`fleet diff` on two files could call a finding resolved when the second scan had not
+  checked the component**: the plugins folder could not be read, a plugin was replaced by a
+  symbolic link, it had no version any more, the package was on a branch, or `composer.lock` was
+  missing or broken. All earlier versions are affected for plugins and themes. Such findings are now counted and listed as "could not be checked
+  now". In JSON they moved from `findings_resolved` to the new field `findings_unconfirmed`,
+  in CSV the change is `finding_unconfirmed`.
+- **`scan-all` with an `--out` that already has inventories** left the old inventory of a site in place when
+  the site could not be scanned, so the fleet views took it for today's. It is now renamed to
+  `LABEL.json.old`, which the views do not read, and stderr says so.
 - **Default labels and file names of `scan-all`** no longer depend on the order of the
   sites. Before, two directories named `public_html` became `public_html` and
   `public_html-2`, and one site's result could be stored under the other's name when
@@ -56,7 +69,14 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   inventory schema 1.1, which FleetRune 0.1 refuses. Other scans still write 1.0, and
   this version reads both.
 - **The text of `fleet summary`, `find` and `findings` has changed**, as have some warnings on
-  stderr: those about a partial scan now name the component. Scripts should read JSON or CSV.
+  stderr: those about a partial scan now name the component. Also without new flags, `summary` and
+  `findings` name the sites whose Composer packages were listed but not checked, and `findings`,
+  `find` and `components` those that were only partly checked or have a list that is missing or
+  incomplete. Scripts should read JSON or CSV.
+- **With `--format=csv` and `--format=json`, the fleet views write what they cannot answer to
+  stderr**: the sites that were not, or only partly, checked, and how many findings
+  `--min-severity` leaves out. stdout holds only the CSV or JSON, as before. A job that treats any line on stderr
+  as a failure needs a look.
 - **CSV of the fleet views has more columns**: at the end in `summary` and `find`, and
   before `attribution`, which stays last, in `findings` and `diff`. Read columns by
   name, not by position.
@@ -75,8 +95,7 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   sites by label. `--new-only` leaves out what got better, `--min-severity` filters by level, and
   `--fail-on` ends with exit code 5 when something new is at the level or became known to be
   exploited, and with 1 when a site was not scanned now, not compared or only partly checked. When
-  nothing is new the output is one line. What two files print without these flags is
-  unchanged ([reference](docs/reference/cli/fleet.md#two-directories)).
+  nothing is new the output is one line ([reference](docs/reference/cli/fleet.md#two-directories)).
 - **`fleetrune report FILE`** shows a saved inventory as the report that `scan` printed, as text or
   Markdown ([reference](docs/reference/cli/report.md)).
 - **Known exploited vulnerabilities.** `--exploited=FILE` for `scan` and `scan-all` marks
@@ -153,7 +172,9 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
   and the new inventory fields in every finding. Also new are `acceptances_expiring`,
   `sites_with_critical_or_high` and `findings_repeated` in `summary`, `inventories_searched` and
-  `sites_with_other_versions` in `find`, and `findings_left_out` in `findings`. For Composer packages and exploited
+  `sites_with_other_versions` in `find`, `findings_left_out` and `partly_checked` in `findings`,
+  `findings_unconfirmed` in `diff`, `incomplete_lists` in `find` and `components`, and `not_checked` in
+  `components`. With `--type=any`, `not_checked` in `find` now also has the sites without a list of Composer packages. For Composer packages and exploited
   vulnerabilities there are more, such as `composer_checked`,
   `composer_listed_not_checked`, `known_exploited` and, in `diff`,
   `findings_now_exploited` and `acceptances_suspended`.
