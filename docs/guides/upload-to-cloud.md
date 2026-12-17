@@ -204,27 +204,15 @@ nothing to decide. The preview names the CVE numbers:
   1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
 ```
 
-### Reports that the service does not take yet
+### Report formats
 
-FleetRune Cloud knows only report format 1.0. A scan with `--accepted`, `--exploited` or a
+FleetRune Cloud takes report formats 1.0 and 1.1. A scan with `--accepted`, `--exploited` or a
 dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
-marked, and no `--remove-` flag changes that. The service
-answers `the service refused the report as invalid` for each and stores nothing.
+marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
+upload.
 
-For the upload, scan without these options into a directory of its own. The service then
-does not know what you have accepted, which findings are known to be exploited or
-what was found in Composer packages: keep your own reports for that.
-
-If you use [check-sites.sh](scan-many-sites.md#sites-on-many-servers), it has left the
-copies and a list of them. This scans the copies once more and does not connect to your
-servers. The labels are those of your own lists:
-
-<!-- docs-check: skip (needs your own copies) -->
-```sh
-mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/for-cloud"
-fleetrune scan-all --out="$HOME/fleetrune/for-cloud/$(date +%F)" \
-  --sites-file="$HOME/fleetrune/scan-list.txt" --advisories="$HOME/fleetrune/data/wordfence.json"
-```
+If the service answers `the service refused the report as invalid`, the lines below it say
+why, and nothing of that report was stored.
 
 ## 5. Send
 

@@ -111,9 +111,8 @@ preview. Format 1.1 comes from scans with `--accepted`, `--exploited` or a datas
 Composer packages. A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
 needs `--include-composer` or `--remove-composer`. It keeps format 1.1 whatever is removed:
-1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud does
-not take 1.1 yet
-([what to do](../../guides/upload-to-cloud.md#reports-that-the-service-does-not-take-yet)).
+1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
+takes both formats.
 
 What `--remove-composer` leaves behind is the report of a scan without `--include-composer`
 and without the dataset for packages: the check of the packages is skipped, and the check
