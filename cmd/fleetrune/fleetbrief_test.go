@@ -445,6 +445,10 @@ func TestForClientTellsTheDeveloper(t *testing.T) {
 			t.Errorf("code %d, no %q:\n%s", r.code, want, r.stderr)
 		}
 	}
+	if !strings.Contains(r.stdout, "- 1 more known vulnerability was assessed separately and is not listed here.\n") ||
+		!strings.Contains(r.stderr, "the draft gives only their number") {
+		t.Errorf("no number of accepted findings:\n%s%s", r.stdout, r.stderr)
+	}
 	if strings.Contains(strings.ToLower(r.stdout), "accept") || strings.Contains(r.stdout+r.stderr, "canary") {
 		t.Errorf("in the draft:\n%s", r.stdout)
 	}

@@ -355,7 +355,10 @@ component of one word without a version or a word such as plugin next to it ("Me
 says that the website is safe. Read the draft before you send it.
 
 What is about your own work is not in the tables, and stderr says so: accepted findings, acceptances that end soon, expired or
-were suspended, inventories that could not be read. Without `--names-from` the title says "your website".
+were suspended, inventories that could not be read. Of accepted findings, "What was checked" has only the number, as
+"1 more known vulnerability was assessed separately and is not listed here." (without "more" when nothing is open), and
+no name, CVE number, severity, reason or end date. A finding whose acceptance ended or is suspended is open and in the
+tables, and not counted there. Delete the line if the client should not know. Without `--names-from` the title says "your website".
 
 ## Try the checker without an AI
 
@@ -480,7 +483,8 @@ standard input.
   --for-client             prints the answer as the draft of a report for a client,
                            in Markdown. The brief has to be about one site, without
                            --min-severity, and something must have been checked.
-                           Accepted findings are not in the tables. Texts with a
+                           Accepted findings are not in the tables: one line says
+                           only how many were assessed separately. Texts with a
                            number of the brief, the name or ID of a component or
                            finding that is only accepted, or words such as "work
                            list" are refused; what the texts say in other words is

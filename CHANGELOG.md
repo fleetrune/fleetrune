@@ -18,7 +18,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `fleetrune fleet check-answer` compares an assistant's answer with the brief and refuses it when
   a finding, a site or a warning is missing, a count is wrong, or an ID, a CVE number or a version is
   not in the brief. `--work-list` and `--names-from` print a correct answer as a list of work, and
-  `--for-client` as the draft of a report for the owner of one website. It
+  `--for-client` as the draft of a report for the owner of one website, which gives of accepted findings only
+  their number. It
   warns about a few plainly bad plans and does not judge the advice otherwise.
 - `fleetrune schema brief` and `fleetrune schema answer`, and the help topic `brief`.
 - `fleetrune scan-all --missing` names the sites on your list that have no result in a folder, and scans nothing.
