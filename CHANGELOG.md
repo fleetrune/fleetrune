@@ -21,6 +21,17 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   [work with an AI assistant](docs/guides/ai-assistant.md). FleetRune itself has no AI in it and stays
   offline.
 
+### Fixed
+
+- `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of
+  capital letters in the name, such as `Style.css` of a theme or a folder `MU-Plugins`. WordPress uses
+  them on some servers, and before, nothing said that the copy was without them
+  ([details](docs/guides/scan-a-snapshot.md#what-is-copied)).
+- Both scripts leave out `wp-config.php` in a plugin folder also when its name has capital letters,
+  such as `WP-Config.php`, and name it.
+- `snapshot-sftp.sh` says which name on the server is too long for your disk, and what to do. It
+  stopped with only the message of `mkdir`. The earlier copy stayed, and still does.
+
 ## [0.2.1] - 2026-12-17
 
 **Please upgrade and scan again.** 0.2.0 and earlier miss most known vulnerabilities of WordPress
@@ -74,17 +85,6 @@ update to could have a known vulnerability too.
   - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
     say "at least" for them.
   - A package whose fixes are written in two ways, such as 3.0 and 3.0.0, has one version to update to.
-
-### Fixed
-
-- `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of
-  capital letters in the name, such as `Style.css` of a theme or a folder `MU-Plugins`. WordPress uses
-  them on some servers, and before, nothing said that the copy was without them
-  ([details](docs/guides/scan-a-snapshot.md#what-is-copied)).
-- Both scripts leave out `wp-config.php` in a plugin folder also when its name has capital letters,
-  such as `WP-Config.php`, and name it.
-- `snapshot-sftp.sh` says which name on the server is too long for your disk, and what to do. It
-  stopped with only the message of `mkdir`. The earlier copy stayed, and still does.
 
 ## [0.2.0] - 2026-12-17
 
