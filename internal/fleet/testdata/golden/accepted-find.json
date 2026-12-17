@@ -278,5 +278,7 @@
   "not_checked": [],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "inventories_searched": 6,
+  "sites_with_other_versions": 0
 }

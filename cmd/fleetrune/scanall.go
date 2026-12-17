@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -176,6 +177,9 @@ func readSitesFile(path string) ([]siteArg, error) {
 		if dir == "" {
 			return nil, fmt.Errorf("%s: no directory after the label", where)
 		}
+		if tilde(dir) {
+			return nil, fmt.Errorf("%s: the directory starts with ~, which is not replaced in a file; write the whole path", where)
+		}
 		if label != "" && !scanner.ValidLabel(label) {
 			return nil, fmt.Errorf("%s: invalid label (at most %d characters, no control or invisible characters)", where, policy.MaxLabelLen)
 		}
@@ -216,12 +220,18 @@ func fileStem(label string) string {
 }
 
 // outDirFailure reports why the --out directory was refused.
-func outDirFailure(e env, err error) int {
+func outDirFailure(e env, out string, err error) int {
 	switch {
+	case errors.Is(err, outdir.ErrParentMissing):
+		hint := "Create the parent directory first, so that only you can read it: mkdir -p -m 700 PARENT"
+		if p := shellArg(filepath.Dir(filepath.Clean(out))); p != "DIR" {
+			hint = "Create it first, so that only you can read it: mkdir -p -m 700 " + p
+		}
+		return fail(e, exitUsage, "--out: "+err.Error(), hint)
 	case errors.Is(err, outdir.ErrInsideRoot):
 		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
 			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/$(date +%F)\"")
-	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrParentMissing), errors.Is(err, outdir.ErrEmpty):
+	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrEmpty):
 		return usageErr(e, "--out: "+err.Error(), "scan-all")
 	case errors.Is(err, outdir.ErrNotOwned), errors.Is(err, outdir.ErrWritableByOthers), errors.Is(err, outdir.ErrAncestorUnsafe):
 		return fail(e, exitUsage, "--out: "+err.Error(),
@@ -328,11 +338,11 @@ func cmdScanAll(args []string, e env) int {
 	if req.dryRun {
 		// The same rules as a run, without creating or writing anything.
 		if outExists, err = outdir.Check(req.out, roots); err != nil {
-			return outDirFailure(e, err)
+			return outDirFailure(e, req.out, err)
 		}
 	} else {
 		if dir, err = outdir.Open(req.out, roots); err != nil {
-			return outDirFailure(e, err)
+			return outDirFailure(e, req.out, err)
 		}
 		defer dir.Close()
 	}
@@ -454,7 +464,7 @@ func cmdScanAll(args []string, e env) int {
 	if len(sites) > 0 {
 		status.WriteString("\n")
 		ropts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
-		if err := fleet.Render(&status, fleet.Summary(sites), fleet.FormatText, ropts); err != nil {
+		if err := fleet.Render(&status, fleet.Summary(sites, e.now()), fleet.FormatText, ropts); err != nil {
 			return fail(e, exitFatal, "could not render the fleet summary")
 		}
 	}

@@ -1,8 +1,18 @@
 FLEET SUMMARY
-  4 sites: 3 with possible known vulnerabilities, 2 partial, 1 not checked for vulnerabilities. 8
-  findings in all, 1 without a fix. Composer packages were checked on 2 of 4 sites; on 1 of them
-  nothing else was, so plugins, themes and core are unknown there.
+  4 sites: 2 critical and 5 high findings on 3 sites. 8 possible known vulnerabilities in all on 3
+  sites, 1 without a fix. Partial scans: 2. Sites not checked for vulnerabilities: 1. Composer
+  packages were checked on 2 of 4 sites; on 1 of them nothing else was, so plugins, themes and core
+  are unknown there.
 
+TOP VULNERABLE COMPONENTS
+  COMPONENT                         SITES  WORST     FINDINGS  FIXED IN
+  composer evil/pack                    1  critical         1  remove it
+  plugin contact-form-7                 1  critical         1  5.3.2
+  plugin woocommerce                    2  high             3  8.2.1 (some unfixed)
+  composer twig/twig                    2  high             2  3.14.1
+  composer woocommerce/woocommerce      1  high             1  8.2.1
+
+SITES
   SITE       WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
   bedrock    6.7.1        1       0     1     2    0    0  partial   2026-12-15 (3h)  47h
   acme-shop  6.7.1        4       1     1     1    0    1  complete  2026-12-15 (3h)  23h
@@ -15,14 +25,6 @@ FLEET SUMMARY
   dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site
   was scanned. STATUS partial: some checks were incomplete; open that site's report for details.
   With a Composer dataset as well, DATA is the age of the older one.
-
-TOP VULNERABLE COMPONENTS
-  COMPONENT                         SITES  WORST     FINDINGS  FIXED IN
-  composer evil/pack                    1  critical         1  remove it
-  plugin contact-form-7                 1  critical         1  5.3.2
-  plugin woocommerce                    2  high             3  8.2.1 (some unfixed)
-  composer twig/twig                    2  high             2  3.14.1
-  composer woocommerce/woocommerce      1  high             1  8.2.1
 
 WORDPRESS VERSIONS
   VERSION  SITES

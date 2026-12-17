@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -81,6 +82,21 @@ type Totals struct {
 	ExploitedChecked     int `json:"exploited_checked"`
 	KnownExploited       int `json:"known_exploited"`
 	SuspendedAcceptances int `json:"suspended_acceptances"`
+	// SitesWithUrgent is how many sites have an open critical or high finding.
+	SitesWithUrgent int `json:"sites_with_critical_or_high"`
+	// Repeated is how many of the rated open findings repeat another one of
+	// the same site and advisory, because the plugin has several main files.
+	Repeated int `json:"findings_repeated"`
+}
+
+// ExpiringAcceptance is an acceptance that counts today and ends soon.
+type ExpiringAcceptance struct {
+	ComponentType string   `json:"component_type"`
+	Slug          string   `json:"slug"`
+	AdvisoryID    string   `json:"advisory_id"`
+	CVE           *string  `json:"cve"`
+	Expires       string   `json:"expires"`
+	Sites         []string `json:"sites"`
 }
 
 // ComponentExposure is one vulnerable component across the fleet.
@@ -124,6 +140,9 @@ type FleetSummary struct {
 	// Attribution lists the distinct attribution texts of the advisory data
 	// behind the findings shown; [] when no finding is shown.
 	Attribution []string `json:"attribution"`
+	// Expiring are the acceptances that end within policy.ExpiresSoonDays,
+	// the first one first.
+	Expiring []ExpiringAcceptance `json:"acceptances_expiring"`
 }
 
 // attributions returns the attribution texts that cover one finding of inv: of
@@ -188,14 +207,34 @@ func rated(c *report.SeverityCounts) int {
 	return c.Total() - c.Unknown
 }
 
+// repeated counts the rated findings that repeat another one of the same site:
+// a plugin folder with two main files has every finding twice.
+func repeated(site string, fs []model.Finding) int {
+	seen := map[string]bool{}
+	n := 0
+	for _, f := range fs {
+		// A must-use plugin can share the slug of a folder; it is another plugin.
+		if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") || f.Severity == model.SeverityUnknown {
+			continue
+		}
+		k := site + "\x00" + f.Slug + "\x00" + f.AdvisoryID
+		if seen[k] {
+			n++
+		}
+		seen[k] = true
+	}
+	return n
+}
+
 func intp(n int) *int { return &n }
 
 // Summary builds the fleet overview. Sites are ordered worst first: most
 // critical findings, then high, medium, low, unrated; sites that were not
 // checked for vulnerabilities come after every site with findings and before
-// clean sites, because unknown is not safe; then by name.
-func Summary(sites []Site) FleetSummary {
-	s := FleetSummary{Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+// clean sites, because unknown is not safe; then by name. now decides which
+// acceptances end soon; AsOf has to take care of those that have ended.
+func Summary(sites []Site, now time.Time) FleetSummary {
+	s := FleetSummary{Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	for _, site := range sites {
 		inv := site.Inv
 		row := SiteSummary{
@@ -257,6 +296,10 @@ func Summary(sites []Site) FleetSummary {
 			if rated(&c) > 0 {
 				s.Totals.SitesWithFindings++
 			}
+			if c.Critical+c.High > 0 {
+				s.Totals.SitesWithUrgent++
+			}
+			s.Totals.Repeated += repeated(site.Name, open)
 		} else {
 			s.Totals.NoDataset++
 		}
@@ -465,6 +508,12 @@ type FindResult struct {
 	NotChecked []NotChecked `json:"not_checked"`
 	// Attribution: see FleetSummary. Set when a hit reports findings.
 	Attribution []string `json:"attribution"`
+	// Searched is how many inventories had at least one of the lists the query
+	// asks for.
+	Searched int `json:"inventories_searched"`
+	// OtherVersions is how many sites have the component, but only in versions
+	// that the constraint leaves out.
+	OtherVersions int `json:"sites_with_other_versions"`
 }
 
 // Find returns the components matching q on every site, ordered by site,
@@ -478,6 +527,11 @@ func Search(sites []Site, q Query) FindResult {
 	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
 	for _, site := range sites {
 		inv := site.Inv
+		before, other := len(res.Hits), false
+		if want(model.ComponentCore) || want(model.ComponentPlugin) && inv.Plugins != nil || want(model.ComponentTheme) && inv.Themes != nil ||
+			want(TypeComposer) && inv.Composer != nil {
+			res.Searched++
+		}
 		var matched []model.Finding
 		add := func(typ, slug string, entry, version *string, kind string) {
 			if !globMatch(q.Slug, slug) {
@@ -488,6 +542,7 @@ func Search(sites []Site, q Query) FindResult {
 				if version == nil {
 					h.VersionUnknown = true
 				} else if !q.Constraint.Match(*version) {
+					other = true
 					return
 				}
 			}
@@ -555,6 +610,9 @@ func Search(sites []Site, q Query) FindResult {
 			for _, c := range inv.Composer {
 				add(TypeComposer, c.Name, nil, &c.Version, c.Group)
 			}
+		}
+		if other && len(res.Hits) == before {
+			res.OtherVersions++
 		}
 		for _, f := range matched {
 			res.Attribution = addTexts(res.Attribution, attributions(inv, f))
@@ -688,19 +746,27 @@ type FindingList struct {
 	// Accepted are the accepted findings, chosen by the same rule. They are
 	// not in Findings.
 	Accepted []FleetFinding `json:"accepted_findings"`
+	// LeftOut is how many open findings MinSeverity keeps out of Findings.
+	// Repeated: see Totals.
+	LeftOut  int `json:"findings_left_out"`
+	Repeated int `json:"findings_repeated"`
 
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
 
-// ParseSeverity validates a --min-severity value ("" means all).
+// MinExploited is the MinSeverity of a list that holds only findings known to be
+// exploited.
+const MinExploited = "exploited"
+
+// ParseSeverity validates a severity for Findings ("" means all).
 func ParseSeverity(s string) (string, error) {
 	switch s {
 	case "", model.SeverityUnknown, "informational", "unrated":
 		return model.SeverityUnknown, nil
-	case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+	case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical, MinExploited:
 		return s, nil
 	}
-	return "", fmt.Errorf("invalid severity (use informational, low, medium, high or critical)")
+	return "", fmt.Errorf("invalid severity (use informational, low, medium, high, critical or exploited)")
 }
 
 // ComposerUnchecked reports whether a site's Composer packages were listed but
@@ -709,18 +775,21 @@ func ComposerUnchecked(inv *model.Inventory) bool {
 	return len(inv.Composer) > 0 && inv.ComposerAdvisories == nil
 }
 
+// showsSeverity reports whether a list with this MinSeverity shows f. What is
+// known to be exploited is always shown.
+func showsSeverity(min string, f model.Finding) bool {
+	return f.KnownExploited != nil || min != MinExploited && model.SeverityRank(f.Severity) >= model.SeverityRank(min)
+}
+
 // Findings flattens the findings of all sites, worst severity first, then
 // component, site and advisory ID.
 func Findings(sites []Site, minSeverity string) FindingList {
 	if minSeverity == "" {
 		minSeverity = model.SeverityUnknown
 	}
-	min := model.SeverityRank(minSeverity)
 	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
 		sites: map[string]*model.Inventory{}}
-	shown := func(f model.Finding) bool {
-		return model.SeverityRank(f.Severity) >= min || f.KnownExploited != nil
-	}
+	shown := func(f model.Finding) bool { return showsSeverity(minSeverity, f) }
 	for _, s := range sites {
 		l.sites[s.Name] = s.Inv
 		if s.Inv.KnownExploited == nil {
@@ -735,15 +804,19 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		if ComposerUnchecked(s.Inv) {
 			l.ComposerUnchecked = append(l.ComposerUnchecked, s.Name)
 		}
+		var open []model.Finding
 		for _, f := range s.Inv.Findings {
-			if shown(f) {
-				list := &l.Findings
-				if f.Accepted != nil {
-					list = &l.Accepted
-				}
-				*list = append(*list, FleetFinding{Site: s.Name, Finding: complete(f)})
+			switch {
+			case shown(f) && f.Accepted != nil:
+				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f)})
+			case shown(f):
+				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f)})
+				open = append(open, f)
+			case f.Accepted == nil:
+				l.LeftOut++
 			}
 		}
+		l.Repeated += repeated(s.Name, open)
 	}
 	slices.Sort(l.NotChecked)
 	slices.Sort(l.ComposerNotChecked)
@@ -804,6 +877,7 @@ type DiffResult struct {
 	Exploited []model.Finding `json:"findings_now_exploited"`
 	Suspended []model.Finding `json:"acceptances_suspended"`
 
+	raised        []RaisedFinding  // open findings in both scans whose severity is higher now; for FleetDiff
 	before, after *model.Inventory // for the attribution of CSV rows
 }
 
@@ -943,6 +1017,9 @@ func Diff(before, after Site) DiffResult {
 				if o, ok := bf[k]; ok && !known {
 					old, known = o, true
 				}
+			}
+			if known && f.Accepted == nil && model.SeverityRank(f.Severity) > model.SeverityRank(old.Severity) {
+				d.raised = append(d.raised, RaisedFinding{Previous: old.Severity, Finding: f})
 			}
 			switch {
 			case !known:

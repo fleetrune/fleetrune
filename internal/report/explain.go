@@ -2,11 +2,13 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
 // reasonText explains each stable reason code in plain English. A test makes
@@ -58,6 +60,117 @@ func checkHint(c model.Check) string {
 		return "No advisory dataset given. See: fleetrune help advisories"
 	}
 	return ReasonText(*c.Reason)
+}
+
+// maxCauses bounds the components one message names.
+const maxCauses = 5
+
+// CheckCause names the components that made a check incomplete because their
+// version is unknown or cannot be compared; "" when there is none to name.
+func CheckCause(inv *model.Inventory, c model.Check) string {
+	return joinCauses(checkCauses(inv, c))
+}
+
+func joinCauses(causes []string) string {
+	if more := len(causes) - maxCauses; more > 0 {
+		causes = append(causes[:maxCauses:maxCauses], FormatInt(more)+" more")
+	}
+	return textfmt.Sanitize(strings.Join(causes, ", "))
+}
+
+func checkCauses(inv *model.Inventory, c model.Check) []string {
+	var refs []model.ComponentRef
+	switch c.ID {
+	case model.CheckAdvisories:
+		for _, d := range Datasets(inv) {
+			refs = append(refs, d.Undetermined...)
+		}
+	case model.CheckCore:
+		if inv.WordPress.Version == nil {
+			refs = append(refs, model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"})
+		}
+	case model.CheckPlugins:
+		for _, p := range inv.Plugins {
+			if p.Version == nil {
+				refs = append(refs, model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: p.Slug, EntryID: &p.EntryID})
+			}
+		}
+	case model.CheckThemes:
+		for _, t := range inv.Themes {
+			if t.Version == nil {
+				refs = append(refs, model.ComponentRef{ComponentType: model.ComponentTheme, Slug: t.Slug})
+			}
+		}
+	}
+	if c.ID != model.CheckAdvisories && deref(c.Reason) != model.ReasonUnknownVersion && deref(c.Reason) != model.ReasonMultipleReasons {
+		return nil
+	}
+	var out []string
+	for _, r := range displayUndetermined(refs) {
+		what, version := causeOf(inv, r)
+		s := what + " has no usable version"
+		if version != "" {
+			s = what + " has a version that cannot be compared (" + version + ")"
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// causeOf names a component with its kind, and its version when it has one.
+func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) {
+	switch r.ComponentType {
+	case model.ComponentCore:
+		return "WordPress core", deref(inv.WordPress.Version)
+	case model.ComponentTheme:
+		for _, t := range inv.Themes {
+			if t.Slug == r.Slug {
+				version = deref(t.Version)
+			}
+		}
+	case model.ComponentComposer:
+		for _, p := range inv.Composer {
+			if strings.EqualFold(p.Name, r.Slug) {
+				version = p.Version
+			}
+		}
+		return r.Slug + " (Composer package)", version
+	case model.ComponentPlugin:
+		kind := "plugin"
+		for _, p := range inv.Plugins {
+			if p.Slug == r.Slug && (r.EntryID == nil || p.EntryID == *r.EntryID) {
+				version = deref(p.Version)
+				if p.Kind == model.PluginMustUse {
+					kind = "must-use plugin"
+				}
+			}
+		}
+		return r.Slug + " (" + kind + ")", version
+	}
+	return r.Slug + " (" + r.ComponentType + ")", version
+}
+
+// PartialCause says in a few words why a scan is partial: the components
+// without a usable version, else the checks that are incomplete.
+func PartialCause(inv *model.Inventory) string {
+	var causes, checks []string
+	for _, c := range IncompleteChecks(inv) {
+		found := checkCauses(inv, c)
+		for _, s := range found {
+			if !slices.Contains(causes, s) {
+				causes = append(causes, s)
+			}
+		}
+		if len(found) == 0 || deref(c.Reason) == model.ReasonMultipleReasons {
+			checks = append(checks, c.ID+" check: "+deref(c.Reason))
+		}
+	}
+	if len(causes) > 0 {
+		checks = append([]string{joinCauses(causes)}, checks...)
+	}
+	return strings.Join(checks, "; ")
 }
 
 // CheckName returns the display name of a check ID.

@@ -1,7 +1,10 @@
 package report
 
 import (
+	"cmp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 )
@@ -12,6 +15,30 @@ const (
 	textAccepted    = "Reviewed and accepted in the file given with --accepted. These findings are not counted above and never trigger --fail-on, but the affected code is still installed."
 	mdAccepted      = "These findings were reviewed and accepted for the reasons given. They are not counted above, but the affected code is still installed."
 )
+
+// AsOf returns inv as it stands on the day of now: a finding that was accepted
+// when the site was scanned counts again once the last day of the acceptance
+// has passed. inv itself is not changed. The result no longer passes Validate,
+// which judges acceptances by the day of the scan.
+func AsOf(inv *model.Inventory, now time.Time) *model.Inventory {
+	day := now.UTC().Format(time.DateOnly)
+	lapsed := func(f model.Finding) bool {
+		a := cmp.Or(f.Accepted, f.SuspendedAcceptance)
+		return a != nil && a.Expires < day
+	}
+	if !slices.ContainsFunc(inv.Findings, lapsed) {
+		return inv
+	}
+	out := *inv
+	out.Findings = slices.Clone(inv.Findings)
+	for i, f := range out.Findings {
+		if lapsed(f) {
+			out.Findings[i].ExpiredAcceptance = cmp.Or(f.Accepted, f.SuspendedAcceptance)
+			out.Findings[i].Accepted, out.Findings[i].SuspendedAcceptance = nil, nil
+		}
+	}
+	return &out
+}
 
 // SplitAccepted separates the findings that count from the accepted ones. A
 // finding whose acceptance has expired counts.

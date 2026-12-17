@@ -165,16 +165,16 @@ func TestTableWrapsInsteadOfTruncating(t *testing.T) {
 	}
 	// Narrower than the identifiers: they wrap too, but nothing is lost.
 	b.Reset()
-	tbl.Render(&b, 30, false)
+	tbl.Render(&b, 37, false)
 	first := ""
 	for _, l := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")[1:] {
 		first += strings.TrimSpace(l[2:min(len(l), 10)])
 	}
 	if want := "agency-tools/agency-tools-cli.phpagency-tools/agency-tools.php"; first != want {
-		t.Errorf("Render(30) first column reads %q, want %q:\n%s", first, want, b.String())
+		t.Errorf("Render(37) first column reads %q, want %q:\n%s", first, want, b.String())
 	}
 	if strings.Contains(b.String(), Ellipsis) {
-		t.Errorf("Render(30) truncated a cell:\n%s", b.String())
+		t.Errorf("Render(37) truncated a cell:\n%s", b.String())
 	}
 }
 
@@ -199,3 +199,76 @@ func TestTableOwnLine(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", b.String(), want)
 	}
 }
+
+// TestTableHeadersStayWhole: no header is broken inside a word, whatever the
+// width; a column that could be narrower than its header keeps its width.
+func TestTableHeadersStayWhole(t *testing.T) {
+	tbl := Table{Indent: 2, Columns: []Column{{Header: "COMPONENT", Min: 4, Keep: true}, {Header: "INSTALLED", Keep: true}, {Header: "UPDATE TO", Min: 3, Keep: true}}}
+	tbl.Add(C("a-plugin-with-a-long-name"), C("10.20.30-beta.4"), C("11.0.0"))
+	for width := 60; width >= 31; width-- {
+		var b strings.Builder
+		tbl.Render(&b, width, false)
+		head := strings.SplitN(b.String(), "a-", 2)[0]
+		for _, word := range []string{"COMPONENT", "INSTALLED", "UPDATE"} {
+			if !strings.Contains(head, word) {
+				t.Errorf("width %d: header %q is broken:\n%s", width, word, b.String())
+			}
+		}
+	}
+}
+
+// TestTableStacked: a table that cannot fit becomes one paragraph per row.
+// Every value is there with its header, nothing is wider than the terminal,
+// and no column is reported as left out.
+func TestTableStacked(t *testing.T) {
+	tbl := Table{Indent: 2, Columns: []Column{{Header: "SITE", OwnLine: true, Max: 10}, {Header: "FINDINGS", Align: Right}, {Header: "ACCEPTED", Align: Right, Drop: 1},
+		{Header: "SCANNED", Min: 16}, {Header: "EMPTY", Min: 12}}}
+	tbl.Add(S("a-site-with-a-very-long-name.example.com", Dim), C("12"), C("3"), C("2026-12-15 (3h)"), C(""))
+	tbl.Add(C("evil\x1b[2J\u202e"), C("-"), C("0"), C("x"), C("a-value-that-does-not-fit-either"))
+	tbl.Rule()
+	var b strings.Builder
+	tbl.Render(&b, 30, false)
+	want := "" +
+		"  a-site-with-a-very-long-\n" +
+		"    name.example.com\n" +
+		"    FINDINGS 12  ACCEPTED 3\n" +
+		"    SCANNED 2026-12-15 (3h)\n" +
+		"  evil[2J\n" +
+		"    FINDINGS -  ACCEPTED 0\n" +
+		"    SCANNED x\n" +
+		"    EMPTY\n" +
+		"    a-value-that-does-not-fit-\n" +
+		"    either\n" +
+		"  ----------------------------\n"
+	if b.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", b.String(), want)
+	}
+	if len(tbl.Dropped) != 0 {
+		t.Errorf("Dropped = %v although every value is shown", tbl.Dropped)
+	}
+	b.Reset()
+	tbl.Render(&b, 30, true)
+	if got := ansi.ReplaceAllString(b.String(), ""); got != want {
+		t.Errorf("colour changes the text:\n%s", got)
+	}
+}
+
+// TestTableWant: columns that may be left out go before a name column gets
+// narrower than it wants to be.
+func TestTableWant(t *testing.T) {
+	render := func(want int) string {
+		tbl := Table{Columns: []Column{{Header: "SITE", Min: 4, Want: want, Keep: true}, {Header: "PLUGINS", Drop: 1}, {Header: "HIGH"}}}
+		tbl.Add(C("a-long-site-name"), C("12"), C("3"))
+		var b strings.Builder
+		tbl.Render(&b, 24, false)
+		return b.String()
+	}
+	if s := render(0); !strings.Contains(s, "PLUGINS") || strings.Contains(s, "a-long-site-name") {
+		t.Errorf("without Want:\n%s", s)
+	}
+	if s := render(16); strings.Contains(s, "PLUGINS") || !strings.Contains(s, "a-long-site-name  3") {
+		t.Errorf("with Want:\n%s", s)
+	}
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")

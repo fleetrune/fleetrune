@@ -445,7 +445,7 @@ func (f *File) name(i int) string {
 func (f *File) Len() int { return len(f.entries) }
 
 // SoonDays is how near the last day of an entry is when Count calls it soon.
-const SoonDays = 30
+const SoonDays = policy.ExpiresSoonDays
 
 // Count returns how many entries still count on the UTC day of now, how many
 // of those end within SoonDays, and how many have expired.

@@ -1,5 +1,6 @@
 FINDINGS
   3 possible known vulnerabilities at high or above on 3 sites: 1 critical, 2 high.
+  4 other open findings are not shown because of --min-severity.
   ! 2 findings count again, as their acceptance has expired.
 
   critical      contact-form-7 (plugin) · fixed in 5.3.2

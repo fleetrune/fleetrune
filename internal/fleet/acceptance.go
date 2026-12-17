@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
@@ -17,28 +18,9 @@ import (
 // the scan has to be repeated after an acceptance is renewed. Sites are not
 // changed; Diff compares scans and must get them as they were loaded.
 func AsOf(sites []Site, now time.Time) []Site {
-	day := now.UTC().Format(time.DateOnly)
-	lapsed := func(f model.Finding) bool {
-		a := f.Accepted
-		if a == nil {
-			a = f.SuspendedAcceptance
-		}
-		return a != nil && a.Expires < day
-	}
 	out := slices.Clone(sites)
 	for i := range out {
-		if !slices.ContainsFunc(out[i].Inv.Findings, lapsed) {
-			continue
-		}
-		inv := *out[i].Inv
-		inv.Findings = slices.Clone(inv.Findings)
-		for j, f := range inv.Findings {
-			if lapsed(f) {
-				inv.Findings[j].ExpiredAcceptance = cmp.Or(f.Accepted, f.SuspendedAcceptance)
-				inv.Findings[j].Accepted, inv.Findings[j].SuspendedAcceptance = nil, nil
-			}
-		}
-		out[i].Inv = &inv
+		out[i].Inv = report.AsOf(out[i].Inv, now)
 	}
 	return out
 }
@@ -62,7 +44,64 @@ func expiredSites(s FleetSummary) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return report.CountAgain(s.Totals.ExpiredAcceptances) + ": " + strings.Join(names, ", ") + "."
+	return report.CountAgain(s.Totals.ExpiredAcceptances) + ": " + someNames(names) + "."
+}
+
+// expiring lists the acceptances that count on the day of now and end within
+// policy.ExpiresSoonDays. The same one on several sites is one entry.
+func expiring(sites []Site, now time.Time) []ExpiringAcceptance {
+	day, limit := now.UTC().Format(time.DateOnly), now.UTC().AddDate(0, 0, policy.ExpiresSoonDays).Format(time.DateOnly)
+	out := []ExpiringAcceptance{}
+	index := map[string]int{}
+	for _, s := range sites {
+		for _, f := range s.Inv.Findings {
+			if f.Accepted == nil || f.Accepted.Expires < day || f.Accepted.Expires > limit {
+				continue
+			}
+			k := strings.Join([]string{f.ComponentType, f.Slug, f.AdvisoryID, f.Accepted.Expires}, "\x00")
+			i, seen := index[k]
+			if !seen {
+				i = len(out)
+				index[k] = i
+				out = append(out, ExpiringAcceptance{ComponentType: f.ComponentType, Slug: f.Slug, AdvisoryID: f.AdvisoryID, CVE: f.CVE, Expires: f.Accepted.Expires, Sites: []string{}})
+			}
+			if !slices.Contains(out[i].Sites, s.Name) {
+				out[i].Sites = append(out[i].Sites, s.Name)
+			}
+		}
+	}
+	for i := range out {
+		slices.Sort(out[i].Sites)
+	}
+	slices.SortFunc(out, func(a, b ExpiringAcceptance) int {
+		return cmp.Or(strings.Compare(a.Expires, b.Expires), strings.Compare(a.ComponentType, b.ComponentType),
+			strings.Compare(a.Slug, b.Slug), strings.Compare(a.AdvisoryID, b.AdvisoryID))
+	})
+	return out
+}
+
+// expiringText names the acceptances that end soon; "" when none does.
+func expiringText(s FleetSummary) string {
+	if len(s.Expiring) == 0 {
+		return ""
+	}
+	names := make([]string, len(s.Expiring))
+	for i, a := range s.Expiring {
+		id := a.AdvisoryID
+		if a.CVE != nil {
+			id = *a.CVE
+		}
+		on := a.Slug
+		if a.ComponentType == model.ComponentCore {
+			on = "WordPress core"
+		}
+		names[i] = fmt.Sprintf("%s %s on %s (%s)", on, id, a.Expires, plural(len(a.Sites), "site", "sites"))
+	}
+	what := "1 acceptance expires"
+	if len(names) > 1 {
+		what = report.FormatInt(len(names)) + " acceptances expire"
+	}
+	return fmt.Sprintf("%s within %d days: %s.", what, policy.ExpiresSoonDays, someNames(names))
 }
 
 // diffHeadline is "1 resolved, 2 new", and what happened to acceptances when

@@ -376,6 +376,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 				verb = "failed"
 			}
 			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckText(c)))
+			if s := report.CheckCause(inv, c); s != "" {
+				msg = strings.TrimSuffix(msg, ".") + ": " + s + "."
+			}
 			if st := report.SkippedText(c); st != "" {
 				msg += " " + st
 			}
@@ -534,12 +537,17 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 				"--core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.",
 				"Preview the paths a scan would read: fleetrune scan "+dir+" --core-dir="+report.Sanitize(req.opts.CoreDir)+" --dry-run")
 		}
+		if filepath.Base(filepath.Clean(req.dir)) == "wp-content" {
+			return f(exitLayout, "no supported WordPress layout found",
+				"This is the wp-content directory. Give the directory above it, which also holds wp-includes.")
+		}
 		return f(exitLayout, "no supported WordPress layout found",
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
 			"It must be a regular file: a symbolic link there is not followed and does not count.",
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
 			"  fleetrune scan "+dir+" --core-dir=wp --content-dir=wp-content",
 			"  fleetrune scan "+dir+" --core-dir=public/wp --content-dir=public/content",
+			"If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/",
 			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",

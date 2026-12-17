@@ -31,8 +31,8 @@ Quick start:
   fleetrune help advisories        (how to get the free key, what findings mean, and
                                     how to check Composer packages)
 
-Commands: scan, scan-all, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | fleet | validate | schema
+Commands: scan, scan-all, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | exit-codes | security | snapshots | ci
 `
 
@@ -225,9 +225,10 @@ Commands:
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
-               --min-severity=low|medium|high|critical  (or informational:
-                                      also list informational notices). What is
-                                      known to be exploited is always listed
+               --min-severity=low|medium|high|critical|exploited
+                                      (or informational: also list informational
+                                      notices). What is known to be exploited is
+                                      always listed; exploited lists only that
                --fail-on=low|medium|high|critical|exploited
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
@@ -239,7 +240,22 @@ Commands:
                                       listed but not checked, or, for exploited,
                                       a scan without --exploited. stderr names
                                       the sites
-  diff       BEFORE.json AFTER.json   what changed between two scans of one site
+  diff       OLD NEW                  what changed between two scans: of one site
+                                      (two files), or of all sites (two
+                                      directories, compared by site label)
+               --new-only             only what needs attention: new findings,
+                                      findings now known to be exploited or with a
+                                      higher severity, acceptances that no longer
+                                      count, and sites that were not scanned now
+                                      or could not be compared. Prints one line
+                                      when there is nothing of the kind
+               --min-severity=LEVEL   as for findings
+               --fail-on=LEVEL        exit code 5 when something of this kind is
+                                      new; the levels are those of findings.
+                                      Counts also what the flags above leave out.
+                                      Exit code 1 when a site was not scanned now,
+                                      could not be compared, or was not, or only
+                                      partly, checked
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
@@ -249,16 +265,21 @@ expired since the scan no longer counts here. diff reports findings that were
 accepted, acceptances that expired or were withdrawn, and findings that are
 now known to be exploited, between the scans.
 
+diff on two directories: a site only in OLD is "not scanned now". A site only in
+NEW has nothing to compare with, so all its findings count as new. The flags
+--new-only and --min-severity on two files show the same view for one site.
+
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
 findings and diff (once per text, on the first row it covers), and on stderr.
-fleet diff warns on stderr when BEFORE is newer than AFTER or the labels differ.
+fleet diff on two files warns on stderr when OLD is newer than NEW or the labels
+differ.
 
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
 
   out="$HOME/fleetrune/$(date +%F)"
-  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/advisories.json" \
+  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
   fleetrune fleet summary "$out"
   fleetrune fleet findings "$out" --min-severity=high
@@ -269,8 +290,40 @@ Zero-day morning ("is anyone below the fixed version?"):
 After a maintenance window:
   fleetrune fleet diff "$HOME/fleetrune/2026-12-08/acme.json" "$out/acme.json"
 
-Version filters in fleet views use simple numeric ordering for display; the
-vulnerability matching in scan uses PHP's version_compare rules.
+What is new since yesterday, for a nightly job:
+  fleetrune fleet diff "$HOME/fleetrune/2026-12-08" "$out" --new-only --fail-on=high,exploited
+
+--version and --drift only compare version numbers. Whether a version has a
+known vulnerability is decided during the scan; ask for that with findings.
+`
+
+const helpReport = `Usage: fleetrune report FILE [flags]
+
+Shows one saved inventory (fleetrune scan --format=json, or a file that
+scan-all wrote) as the report scan prints. It reads that file only, never the
+site, and checks nothing again: the report is as old as the scan, whose date it
+gives. An acceptance that has run out since the scan counts as expired.
+
+Flags:
+  --format=text|markdown   text for people (default), markdown for tickets and
+                           maintenance reports
+  --all-findings           text: detail every finding, as for scan
+  --width=N                columns of the text, 40 to 300 (default: COLUMNS, else
+                           100)
+  --color                  colour also when the output is not a terminal, such as
+                           for less -R
+  --no-color               no ANSI colour
+
+An inventory does not hold the version that a scan found to be clear of every
+known advisory. Where scan confirms such a version, report therefore gives the
+highest "fixed in" version as "at least".
+
+Exit code 0 when the report was printed, also when it has findings; 4 when the
+file cannot be used. For several sites: fleetrune fleet summary DIR.
+
+Examples:
+  fleetrune report "$HOME/fleetrune/inventories/2026-12-15/acme.json"
+  fleetrune report acme.json --format=markdown > acme.md
 `
 
 const helpValidate = `Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
@@ -771,6 +824,8 @@ func cmdHelp(args []string, e env) int {
 		return e.text(helpScan)
 	case "scan-all":
 		return e.text(helpScanAll)
+	case "report":
+		return e.text(helpReport)
 	case "fleet":
 		return e.text(helpFleet)
 	case "validate":
@@ -789,7 +844,7 @@ func cmdHelp(args []string, e env) int {
 				names = append(names, k)
 			}
 			sort.Strings(names)
-			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
+			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
 		}
 		return e.text(t)
 	}

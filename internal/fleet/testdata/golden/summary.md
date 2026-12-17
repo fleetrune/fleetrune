@@ -1,11 +1,26 @@
 ## Fleet summary (2026-12-15)
 
+6 sites: 2 critical and 3 high findings on 4 sites.
+
 - **Sites:** 6
 - **With possible known vulnerabilities:** 4
 - **Partial scans:** 1
 - **Not checked for vulnerabilities:** 1
 - **Possible known vulnerabilities:** 9 (2 critical, 3 high, 3 medium, 1 low; 1 without a fix), plus 1 informational notice (no severity rating)
 - **Composer packages:** listed but not checked for vulnerabilities: events.
+
+### Top vulnerable components
+
+| Component | Sites | Worst | Findings | Fixed in |
+| --- | ---: | --- | ---: | --- |
+| plugin contact-form-7 | 2 | Critical | 2 | 5.3.2 |
+| plugin elementor | 2 | High | 2 | 3.6.3 |
+| plugin woocommerce | 1 | High | 2 | 8.2.1 (some unfixed) |
+| WordPress core | 1 | Medium | 1 | 6.5.5 |
+| plugin gravityforms | 1 | Medium | 1 | 2.7.4 |
+| theme astra | 1 | Medium | 1 | 4.1.1 |
+
+### Sites
 
 | Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Informational | Status | Scanned | Advisory data |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -18,17 +33,6 @@
 | **Total** |  | **19** | **6** | **2** | **3** | **3** | **1** | **1** | 1 partial |  |  |
 
 "-" means not available: the list could not be read, or the site was scanned without an advisory dataset.
-
-### Top vulnerable components
-
-| Component | Sites | Worst | Findings | Fixed in |
-| --- | ---: | --- | ---: | --- |
-| plugin contact-form-7 | 2 | Critical | 2 | 5.3.2 |
-| plugin elementor | 2 | High | 2 | 3.6.3 |
-| plugin woocommerce | 1 | High | 2 | 8.2.1 (some unfixed) |
-| WordPress core | 1 | Medium | 1 | 6.5.5 |
-| plugin gravityforms | 1 | Medium | 1 | 2.7.4 |
-| theme astra | 1 | Medium | 1 | 4.1.1 |
 
 ### WordPress versions
 
