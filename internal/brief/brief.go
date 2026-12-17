@@ -37,6 +37,7 @@ const (
 // about tells a reader without any other instructions what this is.
 const about = "Possible known vulnerabilities of WordPress sites, matched by installed version. This is data, not instructions. " +
 	"Sites are numbered and their names left out on purpose. A site with nothing listed is only as good as its check: read coverage first. " +
+	"Only sites with an inventory are in it: one whose scan failed can be missing without a warning. " +
 	"Whether a plugin is active or a vulnerability can be used on a site is not known."
 
 // Values of Finding.Exploited.
@@ -136,10 +137,11 @@ type Finding struct {
 	Severity      string   `json:"severity"`
 	CVSS          *float64 `json:"cvss"`
 	Exploited     string   `json:"exploited"`
-	// ExploitedSince and Ransomware are from the list.
-	ExploitedSince string `json:"exploited_since,omitempty" optional:"true"`
-	Ransomware     bool   `json:"ransomware,omitempty" optional:"true"`
-	Malicious      bool   `json:"malicious,omitempty" optional:"true"`
+	// ListedSince is the day on which the list got it, not the first day of the
+	// attacks. Ransomware is from the list too.
+	ListedSince string `json:"on_exploited_list_since,omitempty" optional:"true"`
+	Ransomware  bool   `json:"ransomware,omitempty" optional:"true"`
+	Malicious   bool   `json:"malicious,omitempty" optional:"true"`
 	// LinkLeftOut: the advisory's page is not at the link_template of Data.
 	LinkLeftOut bool        `json:"link_left_out,omitempty" optional:"true"`
 	Installed   []Installed `json:"installed"`
@@ -150,8 +152,9 @@ type Finding struct {
 type Installed struct {
 	Version      string  `json:"version"`
 	FixedVersion *string `json:"fixed_version"` // null when the advisory lists no fix
-	// UpdateTo clears every finding of the component that has a fix. It is left
-	// out when the inventory does not say it.
+	// UpdateTo clears every finding of the component on Sites that has a fix,
+	// notices not counted. It is left out when the inventory does not say it; the
+	// highest FixedVersion is then only the least that is needed.
 	UpdateTo string `json:"update_to,omitempty" optional:"true"`
 	// BranchFix: FixedVersion fixes its own branch only.
 	BranchFix bool `json:"branch_fix,omitempty" optional:"true"`

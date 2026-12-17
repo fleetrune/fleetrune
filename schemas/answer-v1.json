@@ -147,7 +147,7 @@
           "minimum": 1
         },
         "text": {
-          "description": "Why, and what to watch for. Versions exactly as in the brief, no other number with a point, no web addresses.",
+          "description": "Why, and what to watch for. Only IDs and versions of the findings and sites of this batch, exactly as in the brief; no other number with a point, no web addresses.",
           "type": "string",
           "minLength": 1,
           "maxLength": 2000

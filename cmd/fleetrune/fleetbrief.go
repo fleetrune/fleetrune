@@ -24,29 +24,33 @@ import (
 // file or a folder of inventories, also not in an error, unless --names-for or
 // --names-from asks for the names.
 
+// maxCounted is up to how many files of a folder the counts are exact.
+const maxCounted = 100000
+
 // loadQuietly loads inventories like the other fleet commands, but only counts
-// what it could not read. failed is what those commands count for exit code 1;
-// a symbolic link or a name such as a.JSON is named there without it.
-func loadQuietly(args []string) (in brief.Input, failed int) {
+// what it could not read: also a symbolic link or a name such as a.JSON, which
+// those commands name.
+func loadQuietly(args []string) (in brief.Input) {
 	var files []string
 	for _, a := range args {
 		if !isDir(a) {
 			files = append(files, a)
 			continue
 		}
-		l, ok := listJSON(a, fleet.MaxFiles+1-len(files))
+		l, ok := listJSON(a, maxCounted, maxCounted)
 		if !ok || len(l.names) == 0 {
-			failed++
 			in.NotRead++
 		}
 		in.NotRead += len(l.odd)
+		there := make(map[string]bool, len(l.names))
+		for _, n := range l.names {
+			there[n] = true
+			files = append(files, filepath.Join(a, n))
+		}
 		for _, n := range l.earlier {
-			if !slices.Contains(l.names, n) {
+			if !there[n] {
 				in.EarlierOnly++
 			}
-		}
-		for _, n := range l.names {
-			files = append(files, filepath.Join(a, n))
 		}
 	}
 	if over := len(files) - fleet.MaxFiles; over > 0 {
@@ -55,7 +59,7 @@ func loadQuietly(args []string) (in brief.Input, failed int) {
 	sites, errs := fleet.Load(files)
 	in.Sites = sites
 	in.NotRead += len(errs)
-	return in, failed + len(errs)
+	return in
 }
 
 const (
@@ -68,9 +72,10 @@ const (
 )
 
 // refuseNames is the answer to a request for names without a terminal. The
-// shell that an AI assistant runs commands in has none, so an assistant that
+// shell that an AI assistant runs commands in usually has none, so an assistant that
 // tries this out, or is talked into it, does not get the names. It prevents an
-// accident; a program that wants the names can read the inventories.
+// accident: an assistant that uses a pseudo-terminal passes, and a program that
+// wants the names can read the inventories.
 func refuseNames(e env, flag string) int {
 	return fail(e, exitUsage, flag+" prints the names of sites, and does that only in a terminal",
 		"An AI assistant that runs this command would get the names of your clients and send them to its provider.",
@@ -130,7 +135,7 @@ func cmdFleetBrief(args []string, e env) int {
 		return e.write(b.NameList(names))
 	}
 
-	in, failed := loadQuietly(pos)
+	in := loadQuietly(pos)
 	if len(in.Sites) == 0 {
 		return noInventory(e)
 	}
@@ -153,13 +158,14 @@ func cmdFleetBrief(args []string, e env) int {
 		}
 		warn(e, "", "the brief does not answer for everything: "+strings.Join(gaps, ", ")+". Its part coverage says what each means")
 	}
+	fmt.Fprintf(e.stderr, "fleetrune: note: the brief has %s. One whose scan failed may have no inventory and is then not in it: compare the number with your list of sites\n", plural(b.Totals.Sites, "site", "sites"))
 	if in.NotRead > 0 {
 		fmt.Fprintln(e.stderr, "fleetrune: note: to see which files were not read and why, run fleetrune validate or fleet summary on the same folder. They print names")
 	}
 	if n := len(out) / charsPerToken; n > briefTokens {
 		warn(e, "", fmt.Sprintf("the brief is large: about %s tokens. --min-severity=high makes a smaller one", report.FormatInt(n)))
 	}
-	if failed > 0 {
+	if in.NotRead > 0 {
 		return exitPartial
 	}
 	return exitOK
@@ -183,7 +189,7 @@ func readBrief(e env, path string) (*brief.Brief, int) {
 		if errors.Is(err, safeopen.ErrNotExist) {
 			hints = nil
 		}
-		return nil, fail(e, exitFatal, "the brief "+displayPath(path)+" cannot be used: "+decodeReason(err), hints...)
+		return nil, fail(e, exitFatal, "the file given as the brief cannot be used: "+decodeReason(err), hints...)
 	}
 	return b, exitOK
 }
@@ -209,7 +215,7 @@ func decodeReason(err error) string { return report.Sanitize(err.Error()) }
 // namesOf finds the real names behind a brief: the inventories must make exactly
 // the same brief again, so that every name gets the findings of its own site.
 func namesOf(e env, b *brief.Brief, from []string) (brief.Names, int) {
-	in, _ := loadQuietly(from)
+	in := loadQuietly(from)
 	if len(in.Sites) == 0 {
 		return nil, noInventory(e)
 	}
@@ -269,7 +275,7 @@ func cmdCheckAnswer(args []string, e env) int {
 		return code
 	}
 	var a *brief.Answer
-	name := "the answer " + displayPath(pos[1])
+	name := "the file given as the answer"
 	var data []byte
 	if pos[1] == "-" {
 		// An assistant that may not write files can still have its answer checked.
@@ -302,8 +308,13 @@ func cmdCheckAnswer(args []string, e env) int {
 		"Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.\n",
 		b.ID, plural(len(a.Batches), "batch", "batches"), plural(t.Findings, "finding", "findings"), plural(t.Open, "time", "times"),
 		plural(t.SitesWithOpen, "site", "sites"), coverageVerdict(len(b.Coverage.Warnings)))
+	doubts := brief.Doubts(b, a)
 	if !*list {
-		return e.write([]byte(verdict))
+		code := e.write([]byte(verdict))
+		for _, d := range doubts {
+			warn(e, "", "probably bad advice, "+report.Sanitize(d))
+		}
+		return code
 	}
 	var names brief.Names
 	if len(namesFrom) > 0 {
@@ -316,6 +327,9 @@ func cmdCheckAnswer(args []string, e env) int {
 		return code
 	}
 	io.WriteString(e.stderr, verdict)
+	if n := len(doubts); n > 0 {
+		warn(e, "", "probably bad advice in "+plural(n, "place", "places")+". The work list names them at the top")
+	}
 	if names != nil {
 		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", keepNames)
 	}

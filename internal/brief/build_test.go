@@ -51,7 +51,7 @@ func TestBuildFixtures(t *testing.T) {
 		sites []string
 	}{
 		{WarnNotChecked, sorted("dental")}, {WarnComposerListed, sorted("events")}, {WarnPartly, sorted("clinic")}, {WarnNotCompared, sorted("clinic")},
-		{WarnStale, sorted("florist")}, {WarnOldScan, sorted("gallery (2)")}, {WarnSameName, sorted("gallery", "gallery (2)")},
+		{WarnStale, sorted("florist")}, {WarnOldScan, sorted("gallery (gallery-before.json)")}, {WarnSameName, sorted("gallery (gallery-after.json)", "gallery (gallery-before.json)")},
 	} {
 		if w := warning(b, tc.id); w == nil || w.Count != len(tc.sites) || !slices.Equal(w.Sites, tc.sites) {
 			t.Errorf("%s: %+v, want %v", tc.id, w, tc.sites)
@@ -119,7 +119,7 @@ func TestGroups(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 	forms, shop, seo := b.Findings[0], b.Findings[1], b.Findings[2]
-	if forms.Exploited != ExploitedYes || forms.ExploitedSince != "2026-11-02" || !forms.Ransomware || shop.Exploited != ExploitedNotListed {
+	if forms.Exploited != ExploitedYes || forms.ListedSince != "2026-11-02" || !forms.Ransomware || shop.Exploited != ExploitedNotListed {
 		t.Errorf("exploited: %+v, %+v", forms, shop)
 	}
 	if len(shop.Installed) != 2 || shop.Installed[0].Version != "1.0" || len(shop.Installed[0].Sites) != 2 || len(shop.Installed[1].Sites) != 1 {
@@ -219,9 +219,9 @@ func TestLinks(t *testing.T) {
 			t.Errorf("%s: %q, want %q", ref, got, want)
 		}
 	}
-	b := build(site("one", finding("a", "1.0", "a-1", "high", "1.2"), finding("b", "1.0", "a-2", "high", "1.2"),
-		finding("c", "1.0", "a-3", "high", "1.2", func(f *model.Finding) { f.Reference = "https://github.com/advisories/a-3" }),
-		finding("d", "1.0", "a-4", "high", "1.2", func(f *model.Finding) { f.Reference = "https://other.example/title" })))
+	b := build(site("one", finding("a", "1.0", "GHSA-abcd-abcd-0001", "high", "1.2"), finding("b", "1.0", "GHSA-abcd-abcd-0002", "high", "1.2"),
+		finding("c", "1.0", "GHSA-abcd-abcd-0003", "high", "1.2", func(f *model.Finding) { f.Reference = "https://github.com/advisories/GHSA-abcd-abcd-0003" }),
+		finding("d", "1.0", "GHSA-abcd-abcd-0004", "high", "1.2", func(f *model.Finding) { f.Reference = "https://other.example/title" })))
 	for i := range b.Findings {
 		f := &b.Findings[i]
 		want := ""

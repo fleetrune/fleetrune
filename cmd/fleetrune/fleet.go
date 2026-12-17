@@ -303,7 +303,7 @@ func expandPaths(e env, args []string) (out []string, failed int) {
 			out = append(out, a) // fleet.Load reports missing or odd files
 			continue
 		}
-		l, ok := listJSON(a, fleet.MaxFiles+1-len(out))
+		l, ok := listJSON(a, fleet.MaxFiles+1-len(out), maxOdd)
 		switch {
 		case !ok:
 			warn(e, "", "skipped "+displayPath(a)+": directory could not be read")
@@ -343,8 +343,8 @@ const maxOdd = 1000
 
 // listJSON lists up to limit+1 candidate inventory names in dir. Entries are
 // read 256 at a time; scanning stops early when the limit is exceeded (the
-// caller only needs to know that it was).
-func listJSON(dir string, limit int) (folderList, bool) {
+// caller only needs to know that it was). most bounds each of the other lists.
+func listJSON(dir string, limit, most int) (folderList, bool) {
 	var l folderList
 	f, err := os.Open(dir)
 	if err != nil {
@@ -352,7 +352,7 @@ func listJSON(dir string, limit int) (folderList, bool) {
 	}
 	defer f.Close()
 	note := func(to *[]string, name, why string) {
-		if len(*to) < maxOdd {
+		if len(*to) < most {
 			*to = append(*to, report.Sanitize(name)+" ("+why+")")
 		}
 	}
@@ -365,7 +365,7 @@ func listJSON(dir string, limit int) (folderList, bool) {
 			case de.IsDir():
 			case strings.HasSuffix(lower, ".json.old"):
 				note(&l.quiet, n, "from an earlier scan")
-				if len(l.earlier) < maxOdd {
+				if len(l.earlier) < most {
 					l.earlier = append(l.earlier, n[:len(n)-len(".old")])
 				}
 			case !strings.HasSuffix(lower, ".json"):
@@ -396,7 +396,7 @@ func listJSON(dir string, limit int) (folderList, bool) {
 
 // jsonNames is the part of listJSON that is loaded.
 func jsonNames(dir string, limit int) ([]string, bool) {
-	l, ok := listJSON(dir, limit)
+	l, ok := listJSON(dir, limit, maxOdd)
 	return l.names, ok
 }
 

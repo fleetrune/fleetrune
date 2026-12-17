@@ -220,7 +220,7 @@
       ],
       "properties": {
         "warnings": {
-          "description": "Each kind of gap that this brief has. Empty: every site was checked, with current data.",
+          "description": "Each kind of gap that this brief has. Empty: every site in this brief was checked with data that was current then. A site without an inventory, for example because its scan failed, is not in the brief, and nothing here says so: compare totals.sites with your own list.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/warning"
@@ -260,10 +260,12 @@
             "software_not_found",
             "old_data",
             "old_scan",
+            "scan_in_future",
             "composer_not_looked_at",
             "exploited_not_checked",
             "old_exploited_list",
             "same_name_twice",
+            "acceptance_ends_soon",
             "findings_left_out"
           ]
         },
@@ -372,7 +374,7 @@
           "type": "string"
         },
         "advisory_id": {
-          "description": "The source's identifier; null when it has an unusual form.",
+          "description": "The source's identifier: a UUID, or a GHSA, PKSA, MAL, OSV or CVE number. null when it has another form.",
           "type": [
             "string",
             "null"
@@ -423,13 +425,13 @@
             "unknown"
           ]
         },
-        "exploited_since": {
-          "description": "The day it came onto the list.",
+        "on_exploited_list_since": {
+          "description": "The day the list of known exploited vulnerabilities got it. It is not the day on which attacks began: the data does not say that.",
           "type": "string",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         },
         "ransomware": {
-          "description": "true: the list says that ransomware campaigns use it.",
+          "description": "true: the list says that ransomware campaigns have used it, somewhere. It says nothing about these sites.",
           "type": "boolean"
         },
         "malicious": {
@@ -472,7 +474,7 @@
           ]
         },
         "update_to": {
-          "description": "Version that fixes all findings of the component that have a fix. Left out when the inventory does not say it: then take the highest fixed_version of the component.",
+          "description": "Version that clears all findings of the component on these sites that have a fix, informational notices not counted. Left out when the inventories confirm no such version: the highest fixed_version of the component is then only the least that is needed, and can be vulnerable itself.",
           "type": "string"
         },
         "branch_fix": {

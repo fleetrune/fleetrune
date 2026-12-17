@@ -17,19 +17,24 @@ import (
 // "2.1.0-acme". No version contains it.
 const LeftOut = "*"
 
+const versionWords = `alpha|beta|rc|dev|a|b|p|pl|patch|stable|free|pro|lite|hotfix|build|rev|r|ls|sp`
+
 var (
 	// A version of numbers, with the words that releases commonly use. Anything
 	// else could be the name of a client or a message: both are possible in the
 	// header of a plugin.
-	reVersion = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}([-+._~]?(alpha|beta|rc|dev|a|b|p|pl|patch|stable|free|pro|lite|hotfix|build|rev|r|ls|sp)[-._]?[0-9]{0,8}|[-+_~][0-9]{1,8}){0,2}$`)
+	reVersion = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}([-+._~]?(` + versionWords + `)[-._]?[0-9]{0,8}|[-+_~][0-9]{1,8}){0,2}$`)
 	reNumbers = regexp.MustCompile(`^[vV]?[0-9]{1,14}(\.[0-9]{1,14}){0,5}`)
 
 	reSlug    = regexp.MustCompile(`^[a-z0-9_][a-z0-9._-]{0,99}$`)
 	rePackage = regexp.MustCompile(`^[a-z0-9_][a-z0-9._-]{0,99}/[a-z0-9_][a-z0-9._-]{0,99}$`)
-	// Wordfence uses UUIDs, OSV names such as GHSA-xxxx-xxxx-xxxx.
-	reAdvisoryID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$`)
-	reCVE        = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,12}$`)
-	reProgram    = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,63}$`)
+	// Wordfence uses UUIDs, the OSV data the others. The last are those of
+	// FleetRune's synthetic inventories. A dataset of one's own can have IDs that
+	// say whose it is.
+	reAdvisoryID = regexp.MustCompile(`^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|(GHSA|PKSA)(-[0-9a-z]{4}){3}|(CVE|MAL|OSV)-[0-9]{4}-[0-9]{1,12}|` +
+		`wf-(astra|cf7|core|elem|gf|hello|redir|woo)-000[12])$`)
+	reCVE     = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,12}$`)
+	reProgram = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,63}$`)
 	// The pages that the known sources have for their advisories, and those of
 	// FleetRune's synthetic test data. A dataset of one's own could have its
 	// advisories at an address that says whose it is.

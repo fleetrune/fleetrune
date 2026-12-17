@@ -51,6 +51,8 @@ const (
 	WarnNoExploited     = "exploited_not_checked"
 	WarnOldExploited    = "old_exploited_list"
 	WarnSameName        = "same_name_twice"
+	WarnEndsSoon        = "acceptance_ends_soon"
+	WarnFuture          = "scan_in_future"
 	WarnLeftOut         = "findings_left_out"
 )
 
@@ -66,10 +68,12 @@ var warnings = []struct{ id, text string }{
 	{WarnNotFound, "composer.lock names plugins or themes that the scan did not find, so they were not checked."},
 	{WarnStale, "The vulnerability data was old when the site was scanned, so newer vulnerabilities are missing."},
 	{WarnOldScan, fmt.Sprintf("Scanned more than %d days before this brief was made. Updates and vulnerabilities since then are missing.", oldScanDays)},
+	{WarnFuture, "The scan has a date later than this brief, so a clock was wrong and nothing tells how old the scan and its data are."},
 	{WarnComposerSkipped, "The scan did not look for Composer packages, so nothing is known about them."},
 	{WarnNoExploited, "Not compared with a list of known exploited vulnerabilities, so it is not known which findings attackers use."},
 	{WarnOldExploited, "The list of known exploited vulnerabilities was old when the site was scanned."},
 	{WarnSameName, "Several inventories have the same site name. Probably they are scans of one site, whose findings then count more than once."},
+	{WarnEndsSoon, fmt.Sprintf("An acceptance ends within %d days (accepted_until). The finding is open again after that.", policy.ExpiresSoonDays)},
 	{WarnLeftOut, "Open findings below min_severity are left out of this brief."},
 }
 
@@ -79,7 +83,7 @@ const oldScanDays = int(policy.DefaultMaxAdvisoryAge / (24 * time.Hour))
 // inventories give the same brief all day, whatever the order of in.Sites.
 func Build(in Input) (*Brief, Names) {
 	today := in.Now.UTC().Truncate(24 * time.Hour)
-	sites := shuffled(fleet.AsOf(in.Sites, today))
+	sites := shuffled(named(fleet.AsOf(in.Sites, today)))
 	minSeverity := cmp.Or(in.MinSeverity, model.SeverityUnknown)
 	b := &Brief{
 		Format: Format, Version: Version,
@@ -98,6 +102,7 @@ func Build(in Input) (*Brief, Names) {
 	if len(leftOut) > 0 {
 		gaps[WarnLeftOut] = leftOut
 	}
+	gaps[WarnEndsSoon] = b.endingSoon(today)
 	for _, w := range warnings {
 		n := len(gaps[w.id])
 		switch w.id {
@@ -119,6 +124,58 @@ func Build(in Input) (*Brief, Names) {
 	b.Totals.LeftOut = left
 	b.ID = b.makeID()
 	return b, names
+}
+
+// givenName is the name of a site without a number for the second one: its label,
+// else the name of its file, as in the other fleet commands.
+func givenName(s fleet.Site) string {
+	if s.Inv.Label != nil {
+		return fleet.SafeName(*s.Inv.Label)
+	}
+	base := filepath.Base(s.Path)
+	if short := strings.TrimSuffix(base, filepath.Ext(base)); short != "" {
+		base = short
+	}
+	return fleet.SafeName(base)
+}
+
+// named tells sites of the same name apart by their files. The numbers of
+// fleet.Load depend on the order in which the files were given.
+func named(sites []fleet.Site) []fleet.Site {
+	name, file := map[string]int{}, map[string]int{}
+	fileOf := func(s fleet.Site) string { return givenName(s) + " (" + textfmt.Sanitize(filepath.Base(s.Path)) + ")" }
+	for _, s := range sites {
+		name[givenName(s)]++
+		file[fileOf(s)]++
+	}
+	out := slices.Clone(sites)
+	for i, s := range sites {
+		switch {
+		case name[givenName(s)] == 1:
+			out[i].Name = givenName(s)
+		case file[fileOf(s)] == 1:
+			out[i].Name = fileOf(s)
+		default:
+			out[i].Name = givenName(s) + " (" + textfmt.Sanitize(s.Path) + ")"
+		}
+	}
+	return out
+}
+
+// endingSoon lists the sites with an acceptance that counts today and ends
+// within policy.ExpiresSoonDays.
+func (b *Brief) endingSoon(today time.Time) []string {
+	limit := today.AddDate(0, 0, policy.ExpiresSoonDays).Format(time.DateOnly)
+	var out []string
+	for _, f := range b.Findings {
+		for _, in := range f.Installed {
+			if in.AcceptedUntil != "" && in.AcceptedUntil <= limit {
+				out = append(out, in.Sites...)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // shuffled puts the sites into an order that has nothing to do with their names:
@@ -176,14 +233,8 @@ func siteRow(id string, inv *model.Inventory) Site {
 func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string {
 	gaps := map[string][]string{}
 	given := map[string]int{}
-	name := func(s fleet.Site) string {
-		if s.Inv.Label != nil {
-			return *s.Inv.Label
-		}
-		return filepath.Base(s.Path)
-	}
 	for _, s := range sites {
-		given[name(s)]++
+		given[givenName(s)]++
 	}
 	for i, s := range sites {
 		inv, row := s.Inv, b.Sites[i]
@@ -201,14 +252,16 @@ func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string
 		add(WarnNotFound, row.MissingSoftware > 0)
 		add(WarnStale, report.IsStale(inv))
 		if at, ok := report.ParseTime(inv.CollectedAt); ok {
-			add(WarnOldScan, today.Sub(at.Truncate(24*time.Hour)) > policy.DefaultMaxAdvisoryAge)
+			day := at.UTC().Truncate(24 * time.Hour)
+			add(WarnOldScan, today.Sub(day) > policy.DefaultMaxAdvisoryAge)
+			add(WarnFuture, day.After(today))
 		}
 		add(WarnComposerSkipped, inv.Composer == nil && slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
 			return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && (c.Reason == nil || *c.Reason != model.ReasonNotFound)
 		}))
 		add(WarnNoExploited, checked && inv.KnownExploited == nil)
 		add(WarnOldExploited, inv.KnownExploited != nil && inv.KnownExploited.Stale)
-		add(WarnSameName, given[name(s)] > 1)
+		add(WarnSameName, given[givenName(s)] > 1)
 	}
 	return gaps
 }
@@ -355,8 +408,8 @@ func (g *group) add(f model.Finding, site string, listed bool) {
 	g.allListed = g.allListed && listed
 	if e := f.KnownExploited; e != nil {
 		g.Exploited = ExploitedYes
-		if since := safeDay(e.DateAdded); g.ExploitedSince == "" || since != "" && since < g.ExploitedSince {
-			g.ExploitedSince = since
+		if since := safeDay(e.DateAdded); g.ListedSince == "" || since != "" && since < g.ListedSince {
+			g.ListedSince = since
 		}
 		g.Ransomware = g.Ransomware || e.Ransomware
 	}
@@ -496,7 +549,7 @@ func dataOf(sites []fleet.Site, groups []*group) []Data {
 		if m := s.Inv.Advisories; m != nil {
 			add(model.CoversWordPress, m.Source, m.FetchedAt)
 		}
-		if m := s.Inv.ComposerAdvisories; m != nil {
+		if m := s.Inv.ComposerAdvisories; m != nil && s.Inv.Composer != nil {
 			add(model.CoversComposer, m.Source, m.FetchedAt)
 		}
 		if m := s.Inv.KnownExploited; m != nil {

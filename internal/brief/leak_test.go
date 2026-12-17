@@ -185,7 +185,7 @@ func TestNoTextReachesTheBrief(t *testing.T) {
 // TestOnlyDecidedFieldsReachTheBrief uses values that fit the grammars, each one
 // of its own, and compares what comes out with the decisions.
 func TestOnlyDecidedFieldsReachTheBrief(t *testing.T) {
-	for kind, form := range map[string]string{slug: "zq%dzq", id: "zq%dzq", version: "4242.%d.4242", cve: "CVE-2031-%d", "composer": "zq%d/zq%dzq"} {
+	for kind, form := range map[string]string{slug: "zq%dzq", id: "00000000-0000-4000-8000-000000%d", version: "4242.%d.4242", cve: "CVE-2031-%d", "composer": "zq%d/zq%dzq"} {
 		for _, typ := range componentTypes[1:] {
 			inv := &model.Inventory{}
 			values := map[string][]string{}
@@ -202,7 +202,7 @@ func TestOnlyDecidedFieldsReachTheBrief(t *testing.T) {
 			got := outputs(t, fleet.Site{Path: "/x/y.json", Name: "y", Inv: inv})
 			for path, vs := range values {
 				d := decisions[path]
-				may := d == kind || d == verbatim || d == slug || d == id // IDs can look like anything here
+				may := d == kind || d == verbatim || d == slug || d == id && kind == cve // some advisories have only a CVE number
 				for _, v := range vs {
 					if strings.Contains(got, v) && !may {
 						t.Errorf("%s: a value like %s comes out", path, v)
@@ -231,7 +231,7 @@ func FuzzBrief(f *testing.F) {
 	f.Add("\x1b]0;x\x07\u202e<script>", uint8(200))
 	f.Add("acme/acme", uint8(77))
 	f.Fuzz(func(t *testing.T, s string, at uint8) {
-		marker := "Qx" + s + "xQ" // capitals are in no grammar but that of an ID
+		marker := "Qx" + s + "xQ" // capitals are in no grammar
 		inv := &model.Inventory{}
 		i, numbers := 0, map[string]string{}
 		fill(reflect.ValueOf(inv).Elem(), "", func(path string) string {
@@ -247,7 +247,7 @@ func FuzzBrief(f *testing.F) {
 				t.Fatalf("not plain ASCII: %q", line)
 			}
 		}
-		if strings.Contains(out, marker) && !reAdvisoryID.MatchString(marker) {
+		if strings.Contains(out, marker) {
 			t.Fatalf("%q comes out", marker)
 		}
 		var v any

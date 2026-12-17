@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -49,6 +50,9 @@ func (b *Brief) link(f *Finding) string {
 	return ""
 }
 
+// noWarnings is also true when the scan of a site failed and left no inventory.
+const noWarnings = "No warnings: every site in this brief was checked with data that was current then. A site without an inventory is not in it."
+
 func number(n *int) string {
 	if n == nil {
 		return "not known"
@@ -60,8 +64,9 @@ func exploitedText(f *Finding) string {
 	switch f.Exploited {
 	case ExploitedYes:
 		s := "yes"
-		if f.ExploitedSince != "" {
-			s += ", since " + f.ExploitedSince
+		if f.ListedSince != "" {
+			// Not the first day of the attacks: nobody publishes that.
+			s += ", on the list since " + f.ListedSince
 		}
 		if f.Ransomware {
 			s += ", ransomware"
@@ -112,7 +117,7 @@ func (b *Brief) Markdown() []byte {
 
 	o.WriteString("\n## Coverage: what this brief cannot answer\n\n")
 	if len(b.Coverage.Warnings) == 0 {
-		o.WriteString("No warnings: every site was checked with current data.\n")
+		o.WriteString(noWarnings + "\n")
 	} else {
 		w := tf.MarkdownTable{Headers: []string{"Warning", "Count", "What it means", "Sites"}, Right: []bool{false, true}}
 		for _, x := range b.Coverage.Warnings {
@@ -205,16 +210,15 @@ func (b *Brief) NameList(names Names) []byte {
 
 // ---------------------------------------------------------------- work list
 
-// work is one component in one version within a batch.
+// work is one component in one version within a batch, with the sites where
+// exactly these findings are open and the same is known about them. So everything
+// in it holds for each of its findings on each of its sites.
 type work struct {
 	label, version, update string
 	findings               []*Finding
+	rows                   [][]*Installed // of each finding, the open ones
 	sites                  []string
-	notes                  []string
-
-	typ     string
-	highest string // of the fixed versions, when no finding says UpdateTo
-	noFix   bool
+	notes                  []string // that all findings have
 }
 
 // WorkList shows a checked answer with what the brief says about its findings.
@@ -258,81 +262,239 @@ func (l lister) said(s string) string {
 	if l.names == nil {
 		return s
 	}
-	return reTextID.ReplaceAllStringFunc(s, func(id string) string {
-		if name, ok := l.names[strings.ToLower(id)]; ok {
-			return name
+	var o strings.Builder
+	rest, plain := []rune(s), fold(s)
+	end := 0
+	for _, at := range reTextID.FindAllStringIndex(plain, -1) {
+		name, ok := l.names[strings.ToLower(plain[at[0]:at[1]])]
+		if !ok {
+			continue
 		}
-		return id
-	})
+		// fold replaces one character by one, so only the bytes differ.
+		from := utf8.RuneCountInString(plain[end:at[0]])
+		to := from + utf8.RuneCountInString(plain[at[0]:at[1]])
+		o.WriteString(string(rest[:from]) + name)
+		rest, end = rest[to:], at[1]
+	}
+	o.WriteString(string(rest))
+	return o.String()
+}
+
+// component tells the software of a finding in one version from all others.
+func component(f *Finding, version string) string {
+	return f.ComponentType + "\x00" + f.Slug + "\x00" + version
+}
+
+// openOn calls do for every row of f that is open on one of the batch's sites.
+func openOn(batch Batch, f *Finding, do func(in *Installed, site string)) {
+	for i := range f.Installed {
+		in := &f.Installed[i]
+		if in.AcceptedUntil != "" {
+			continue
+		}
+		for _, s := range in.Sites {
+			if batch.Sites == nil || slices.Contains(batch.Sites, s) {
+				do(in, s)
+			}
+		}
+	}
 }
 
 // work lists the components of a batch in the order of its findings.
 func (l lister) work(batch Batch) []*work {
-	var out []*work
-	index := map[string]*work{}
+	// First every component on every site for itself.
+	type place struct{ component, site string }
+	one := map[place]*work{}
+	var order []place
 	for _, id := range batch.Findings {
-		i := slices.IndexFunc(l.b.Findings, func(f Finding) bool { return f.ID == id })
-		f := &l.b.Findings[i]
-		for _, in := range f.Installed {
-			sites := slices.DeleteFunc(slices.Clone(in.Sites), func(s string) bool { return batch.Sites != nil && !slices.Contains(batch.Sites, s) })
-			if in.AcceptedUntil != "" || len(sites) == 0 {
-				continue
-			}
-			key := f.ComponentType + "\x00" + f.Slug + "\x00" + in.Version
-			w := index[key]
+		f := &l.b.Findings[slices.IndexFunc(l.b.Findings, func(f Finding) bool { return f.ID == id })]
+		openOn(batch, f, func(in *Installed, site string) {
+			k := place{component(f, in.Version), site}
+			w := one[k]
 			if w == nil {
-				w = &work{label: f.label(), version: in.Version, typ: f.ComponentType}
-				index[key] = w
-				out = append(out, w)
+				w = &work{label: f.label(), version: in.Version, sites: []string{site}}
+				one[k] = w
+				order = append(order, k)
 			}
-			if !slices.Contains(w.findings, f) {
-				w.findings = append(w.findings, f)
+			if n := len(w.findings); n == 0 || w.findings[n-1] != f {
+				w.findings, w.rows = append(w.findings, f), append(w.rows, nil)
 			}
-			for _, s := range sites {
-				if !slices.Contains(w.sites, s) {
-					w.sites = append(w.sites, s)
+			n := len(w.rows) - 1
+			w.rows[n] = append(w.rows[n], in)
+		})
+	}
+	// What else is open there decides which version is enough.
+	fixes := map[place][]string{}
+	for i := range l.b.Findings {
+		f := &l.b.Findings[i]
+		if f.Severity == model.SeverityUnknown || f.Malicious {
+			continue
+		}
+		openOn(batch, f, func(in *Installed, site string) {
+			if k := (place{component(f, in.Version), site}); one[k] != nil && in.FixedVersion != nil {
+				fixes[k] = append(fixes[k], *in.FixedVersion)
+				if in.UpdateTo != "" {
+					fixes[k] = append(fixes[k], in.UpdateTo)
 				}
 			}
-			for _, n := range in.notes(f, false) {
-				if !slices.Contains(w.notes, n) {
-					w.notes = append(w.notes, n)
-				}
-			}
-			switch {
-			case f.Malicious:
-				w.update = report.MaliciousAdvice
-			case in.FixedVersion == nil:
-				w.noFix = true
-			case in.UpdateTo != "" && w.update == "":
-				w.update = in.UpdateTo
-			case in.UpdateTo == "" && w.highest == "":
-				w.highest = *in.FixedVersion
-			case in.UpdateTo == "":
-				w.highest = advisory.HigherVersion(w.typ, w.highest, *in.FixedVersion)
+		})
+	}
+	// Then the sites where everything is the same together.
+	var out []*work
+	same := map[string]*work{}
+	for _, k := range order {
+		w := one[k]
+		w.update = w.target(fixes[k])
+		key := k.component + "\x00" + w.update
+		for i, rows := range w.rows {
+			key += "\x00" + w.findings[i].ID
+			for _, in := range rows {
+				key += fmt.Sprintf(" %p", in)
 			}
 		}
+		if x := same[key]; x != nil {
+			x.sites = append(x.sites, w.sites...)
+			continue
+		}
+		same[key] = w
+		out = append(out, w)
 	}
 	for _, w := range out {
 		slices.Sort(w.sites)
-		if w.update == "" && w.highest != "" {
-			w.update = "at least " + w.highest
-		}
-		switch {
-		case w.update == "":
-			w.update = "no fix listed"
-		case w.noFix && w.update != report.MaliciousAdvice:
-			w.update += " (some findings have no fix)"
+		w.notes = w.remarks(0)
+		for i := range w.findings {
+			his := w.remarks(i)
+			w.notes = slices.DeleteFunc(w.notes, func(n string) bool { return !slices.Contains(his, n) })
 		}
 	}
 	return out
 }
 
-func (f *Finding) short(withLink string) string {
+// remarks are the notes to the finding with this index.
+func (w *work) remarks(i int) []string {
+	var out []string
+	for _, in := range w.rows[i] {
+		for _, n := range in.notes(w.findings[i], false) {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// target says what to update to. It names a version without "at least" only when
+// the inventories say update_to for it, and it is high enough for every finding
+// here. also are the fixes of the component's other open findings.
+func (w *work) target(also []string) string {
+	typ, to, sure, noFix, highest := w.findings[0].ComponentType, "", true, false, ""
+	higher := func(v string) {
+		if highest == "" {
+			highest = v
+		} else {
+			highest = advisory.HigherVersion(typ, highest, v)
+		}
+	}
+	each := func(do func(in *Installed)) {
+		for _, rows := range w.rows {
+			for _, in := range rows {
+				do(in)
+			}
+		}
+	}
+	for _, f := range w.findings {
+		if f.Malicious {
+			return report.MaliciousAdvice
+		}
+	}
+	each(func(in *Installed) {
+		if in.UpdateTo != "" {
+			sure = sure && (to == "" || to == in.UpdateTo)
+			to = in.UpdateTo
+			higher(to)
+		}
+	})
+	each(func(in *Installed) {
+		switch {
+		case in.FixedVersion == nil:
+			noFix = true
+			return
+		case in.UpdateTo == "":
+			// A notice, which update_to does not speak for.
+			sure = sure && !in.BranchFix && to != "" && advisory.HigherVersion(typ, *in.FixedVersion, to) == to
+		}
+		higher(*in.FixedVersion)
+	})
+	s := to
+	switch {
+	case highest == "":
+		return "no fix listed"
+	case to == "" || !sure:
+		for _, v := range also {
+			higher(v)
+		}
+		s = "at least " + highest
+	}
+	if noFix {
+		s += " (some findings have no fix)"
+	}
+	return s
+}
+
+// line is a finding in the list, with the notes that not all of them have.
+func (w *work) line(i int, withLink string) string {
+	f := w.findings[i]
 	s := report.SeverityLabel(f.Severity) + " " + withLink
 	if f.Exploited == ExploitedYes {
 		s += ", known to be exploited"
 	}
+	for _, n := range w.remarks(i) {
+		if !slices.Contains(w.notes, n) {
+			s += ", " + n
+		}
+	}
 	return s
+}
+
+// overview is a batch in one line: what to do, with what, on how many sites.
+func overview(batch Batch, ws []*work) string {
+	const most = 3
+	// The versions of a component that need the same update stand together.
+	type step struct {
+		update   string
+		versions []string
+	}
+	var names []string
+	steps := map[string][]step{}
+	for _, w := range ws {
+		to := steps[w.label]
+		if to == nil {
+			names = append(names, w.label)
+		}
+		i := slices.IndexFunc(to, func(s step) bool { return s.update == w.update })
+		if i < 0 {
+			i, to = len(to), append(to, step{update: w.update})
+		}
+		if !slices.Contains(to[i].versions, w.version) {
+			to[i].versions = append(to[i].versions, w.version)
+		}
+		steps[w.label] = to
+	}
+	short := func(list []string, sep string) string {
+		if more := len(list) - most; more > 0 {
+			return strings.Join(list[:most], sep) + " and " + report.FormatInt(more) + " more"
+		}
+		return strings.Join(list, sep)
+	}
+	var parts []string
+	for _, n := range names {
+		var to []string
+		for _, s := range steps[n] {
+			to = append(to, short(s.versions, ", ")+" -> "+s.update)
+		}
+		parts = append(parts, n+" "+short(to, " or "))
+	}
+	return batch.Action + ": " + short(parts, "; ") + ", " + plural(batch.SiteCount, "site", "sites")
 }
 
 func (l lister) text(opts report.Options) []byte {
@@ -355,14 +517,25 @@ func (l lister) text(opts report.Options) []byte {
 	para(workNote, "  ", "  ")
 	o.WriteString("\n")
 	para(l.said(l.a.Summary), "  ", "  ")
+	for _, d := range Doubts(l.b, l.a) {
+		para(d, "  WARNING: ", "  ")
+	}
+	if len(l.a.Batches) > 0 {
+		heading("IN SHORT")
+	}
+	work := make([][]*work, len(l.a.Batches))
+	for i, batch := range l.a.Batches {
+		work[i] = l.work(batch)
+		para(overview(batch, work[i]), fmt.Sprintf("  %d. ", i+1), "     ")
+	}
 	for i, batch := range l.a.Batches {
 		heading(fmt.Sprintf("%d. %s [%s, %s]", i+1, l.said(batch.Title), batch.Action, plural(batch.SiteCount, "site", "sites")))
 		para(l.said(batch.Text), "   ", "   ")
-		for _, w := range l.work(batch) {
+		for _, w := range work[i] {
 			o.WriteString("\n")
 			para(w.label+" "+w.version+" -> "+w.update, "   ", "     ")
-			for _, f := range w.findings {
-				para("- "+f.short(f.advisoryName()), "     ", "       ")
+			for i, f := range w.findings {
+				para("- "+w.line(i, f.advisoryName()), "     ", "       ")
 				if link := l.b.link(f); link != "" {
 					o.WriteString("       " + tf.Sanitize(link) + "\n")
 				}
@@ -375,7 +548,7 @@ func (l lister) text(opts report.Options) []byte {
 	}
 	heading("NOT CHECKED")
 	if len(l.b.Coverage.Warnings) == 0 {
-		o.WriteString("  No warnings: every site was checked with current data.\n")
+		para(noWarnings, "  ", "  ")
 	}
 	for _, w := range l.b.Coverage.Warnings {
 		para(l.warning(w), "  - ", "    ")
@@ -406,13 +579,24 @@ func (l lister) acceptedText(n int) string {
 func (l lister) markdown() []byte {
 	var o strings.Builder
 	fmt.Fprintf(&o, "# Work list for brief %s of %s\n\n_%s_\n\n%s\n", md(l.b.ID), md(l.b.MadeOn), md(workNote), md(l.said(l.a.Summary)))
+	for _, d := range Doubts(l.b, l.a) {
+		o.WriteString("\n**Warning:** " + md(d) + "\n")
+	}
+	if len(l.a.Batches) > 0 {
+		o.WriteString("\n## In short\n\n")
+	}
+	work := make([][]*work, len(l.a.Batches))
+	for i, batch := range l.a.Batches {
+		work[i] = l.work(batch)
+		fmt.Fprintf(&o, "%d. %s\n", i+1, md(tf.Capitalize(overview(batch, work[i]))))
+	}
 	for i, batch := range l.a.Batches {
 		fmt.Fprintf(&o, "\n## %d. %s\n\n%s, %s. %s\n\n", i+1, md(l.said(batch.Title)), md(tf.Capitalize(batch.Action)), plural(batch.SiteCount, "site", "sites"), md(l.said(batch.Text)))
 		t := tf.MarkdownTable{Headers: []string{"Component", "Installed", "Update to", "Findings", "Sites"}}
-		for _, w := range l.work(batch) {
+		for _, w := range work[i] {
 			var fs []string
-			for _, f := range w.findings {
-				fs = append(fs, f.short(tf.MarkdownLink(f.advisoryName(), l.b.link(f))))
+			for i, f := range w.findings {
+				fs = append(fs, w.line(i, tf.MarkdownLink(f.advisoryName(), l.b.link(f))))
 			}
 			t.Add(md(w.label), md(w.version), md(strings.Join(append([]string{w.update}, w.notes...), "; ")), strings.Join(fs, "; "), md(strings.Join(l.siteNames(w.sites), ", ")))
 		}
@@ -420,7 +604,7 @@ func (l lister) markdown() []byte {
 	}
 	o.WriteString("\n## Not checked\n\n")
 	if len(l.b.Coverage.Warnings) == 0 {
-		o.WriteString("No warnings: every site was checked with current data.\n")
+		o.WriteString(noWarnings + "\n")
 	}
 	for _, w := range l.b.Coverage.Warnings {
 		o.WriteString("- " + md(l.warning(w)) + "\n")

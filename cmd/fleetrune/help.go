@@ -347,7 +347,9 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
-  - The part coverage says what was not checked, and on which sites.
+  - The part coverage says what was not checked, and on which sites. It cannot
+    know about a site without an inventory, such as one whose scan failed:
+    compare the number of sites with your own list.
   --format=json|markdown   json (default) is what check-answer reads
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief
@@ -356,11 +358,14 @@ fleet brief prints the findings of saved inventories in a small document:
 
 fleet check-answer compares what the assistant wrote with the brief: every ID
 exists, every open finding is in a batch for each of its sites and only once, the
-counts are right, no coverage warning is left out, and the texts name no CVE
-number or version that the brief does not have. It cannot tell whether the
-advice is good. "-" in place of ANSWER reads it from standard input.
-  --work-list              prints the answer as a list of work, with versions,
-                           fixes and links from the brief
+counts are right, no coverage warning is left out, and the texts name no ID of
+an advisory, site or version that the brief does not have for them. It cannot
+tell whether the advice is good, and warns about a few plainly bad cases only, such
+as an exploited finding that comes late. "-" in place of ANSWER reads it from
+standard input.
+  --work-list              prints the answer as a list of work: first a line for
+                           each batch, then versions, fixes and links from the
+                           brief
   --names-from=FILE-OR-DIR the same with the real names of the sites, from the
                            inventories the brief was made from. May be repeated.
                            Keep this output to yourself
@@ -368,8 +373,8 @@ advice is good. "-" in place of ANSWER reads it from standard input.
 
 Neither command prints a name of a site or an inventory, also not in an error,
 unless you ask with --names-for or --names-from. These two work only in a
-terminal, so that an assistant which runs them does not get the names. Other
-commands do print names.
+terminal, which the shell of an assistant usually is not. That avoids an
+accident and is no lock. Other commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json
@@ -735,12 +740,13 @@ fleetrune fleet ...
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
-  fleet brief uses 0, 1, 2 and 4 in the same way: what its sites were not checked
-  for is in the brief, and does not change the exit code. --names-for: also 2
-  without a terminal, and 4 when the inventories do not make that brief.
+  fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
+  files that those commands only name. What its sites were not checked for is in
+  the brief, and does not change the exit code. --names-for: also 2 without a
+  terminal, and 4 when the inventories do not make that brief.
 
 fleetrune fleet check-answer
-  0  The answer matches the brief.
+  0  The answer matches the brief, also with a warning about bad advice.
   2  Invalid usage, or --names-from without a terminal.
   4  It does not, or one of the files cannot be used; with --names-from also: the
      inventories do not make that brief. Nothing is written to stdout.

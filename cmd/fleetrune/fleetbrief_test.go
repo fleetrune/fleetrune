@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/brief"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/fleet"
 )
 
 // briefNames are the names behind testdata/inventories: labels and files.
@@ -212,7 +214,7 @@ func TestBriefNames(t *testing.T) {
 	}
 }
 
-// TestNamesOnlyInATerminal: the shell of an AI assistant has no terminal.
+// TestNamesOnlyInATerminal: the shell of an AI assistant usually has no terminal.
 func TestNamesOnlyInATerminal(t *testing.T) {
 	file := briefFile(t, fleetDir)
 	answer := answerFile(t, file, nil)
@@ -325,5 +327,59 @@ func TestFleetBriefLarge(t *testing.T) {
 	r := runCmd("fleet", "brief", dir)
 	if r.code != 0 || !strings.Contains(r.stderr, "warning: the brief is large: about ") {
 		t.Errorf("code %d, %d bytes, %s", r.code, len(r.stdout), r.stderr)
+	}
+}
+
+// TestFleetBriefCountsEveryFile: neither the limit of files nor that of names to
+// print makes a count too small, and whatever is not read gives exit code 1.
+func TestFleetBriefCountsEveryFile(t *testing.T) {
+	good, err := os.ReadFile(fleetDir + "/dental.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.json")
+	for i := range 1500 {
+		if err := os.Symlink("a.json", filepath.Join(dir, fmt.Sprintf("l%d.json", i))); err != nil {
+			t.Skip(err)
+		}
+		write(fmt.Sprintf("o%d.json.old", i))
+	}
+	r := runCmd("fleet", "brief", dir)
+	for _, want := range []string{`{"id":"inventories_not_read","count":1500,`, `{"id":"sites_not_scanned_again","count":1500,`} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("no %s in %.1500s", want, r.stdout)
+		}
+	}
+	if r.code != 1 {
+		t.Errorf("code %d for files that were not read, want 1", r.code)
+	}
+	if testing.Short() {
+		return
+	}
+	for i := range fleet.MaxFiles + 699 {
+		write(fmt.Sprintf("s%d.json", i))
+	}
+	r = runCmd("fleet", "brief", dir)
+	if want := `{"id":"inventories_not_read","count":2200,`; r.code != 1 || !strings.Contains(r.stdout, want) {
+		t.Errorf("code %d, no %s in %.1500s", r.code, want, r.stdout)
+	}
+}
+
+// TestPathsOfTheTwoFilesAreNotNamed: who gives an inventory in place of the brief
+// would else show its name.
+func TestPathsOfTheTwoFilesAreNotNamed(t *testing.T) {
+	b := briefFile(t, fleetDir)
+	inventory := tempFile(t, "zqclient.json", "{}")
+	for _, args := range [][]string{{inventory, inventory}, {b, inventory}, {inventory, "-"}, {b, inventory + ".missing"}} {
+		r := runCmd(append([]string{"fleet", "check-answer"}, args...)...)
+		if r.code != 4 || strings.Contains(r.stderr+r.stdout, "zqclient") {
+			t.Errorf("%v: code %d, %s", args, r.code, r.stderr)
+		}
 	}
 }
