@@ -135,7 +135,7 @@ repository has them in `examples/`. Without a clone, download them once:
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
-curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.2.0/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp}.sh
+curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.2.0/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly}.sh
 chmod +x ./*.sh
 ```
 
@@ -145,6 +145,7 @@ chmod +x ./*.sh
 | [nightly.sh](../../examples/nightly.sh) | runs `check-sites.sh` and prints only what is new and serious, or is checked less than before |
 | [snapshot-rsync.sh](../../examples/snapshot-rsync.sh) | copies what a scan needs from one site, with `rsync` |
 | [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
+| [upload-nightly.sh](../../examples/upload-nightly.sh) | runs `nightly.sh` and sends its results to [FleetRune Cloud](../guides/upload-to-cloud.md#6-run-it-every-night), which is not publicly available yet |
 
 They are short, so read them before you run them. Use the scripts of the version you
 have installed: they use its flags.
@@ -164,6 +165,7 @@ in it:
 | `inventories/DATE/` | the results of each day, one file for each site |
 | `reported/` | what [nightly.sh](../guides/schedule.md#what-it-compares-with) compares with the next time |
 | `last-report.txt`, `last-run.log` | the last thing `nightly.sh` printed, and the complete output of its last run |
+| `upload-list.txt`, `last-upload.txt` | which report goes to which site of [FleetRune Cloud](../guides/upload-to-cloud.md), and what the last upload said |
 | `snapshots/` | the copies of the sites in `hosting.txt` |
 | `scripts/` | the scripts above, if you downloaded them |
 

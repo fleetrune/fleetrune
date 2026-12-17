@@ -35,7 +35,9 @@ You need to be an admin of your workspace. In this order:
 3. **Sites**, *Add site*: choose its client and the collector. A token can send only
    to the sites of its own collector.
 4. Open the site and choose *Edit site*. The **Site ID** is under *Upload endpoint*:
-   26 letters and digits. You need it in the next step.
+   26 letters and digits. You need it in the next step. For many sites, choose
+   *Export CSV* on the Sites page instead: it has the ID of every site in the list, in
+   the column *Site ID*. [Below](#many-sites) is how to use it.
 
 Put the token into a file that only you can read:
 
@@ -90,6 +92,39 @@ give an old label to a new site.
 `wordpress-2`, that follow the order of the list: after you add or remove a site, they
 mean other sites. `fleetrune-upload` holds such reports back. Scan again with 0.2 or
 newer. It also holds back reports that share a label.
+
+### Many sites
+
+You do not have to copy each ID. When a site has the same name in the service as its
+label in `sites.txt`, the export from the Sites page fills in the list. This is such a
+file, shortened, for the two sites above:
+
+```sh
+printf '%s\r\n' '"Site","Site ID","Client"' '"bakery","01jfz3k8r2x9q4m7v6c5b1n0ta","Bakery Ltd"' \
+  '"florist","01jfz3k8r2x9q4m7v6c5b1n0tb","Florist, Inc."' > "$HOME/fleetrune-demo/fleetrune-sites.csv"
+```
+
+Put the IDs into the list that `--sites-template` makes:
+
+```sh
+fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/template.txt"
+awk -F '\t' -v OFS='\t' '
+  NR == FNR { split($0, cell, /","/); name = substr(cell[1], 2); count[name]++; id[name] = cell[2]; next }
+  $2 == "SITE-ID" && count[$3] == 1 { $2 = id[$3] }
+  { print }' "$HOME/fleetrune-demo/fleetrune-sites.csv" "$HOME/fleetrune-demo/template.txt" > "$HOME/fleetrune-demo/upload-list.txt"
+```
+
+```console
+$ grep -v '^#' "$HOME/fleetrune-demo/upload-list.txt"
+bakery.json	01jfz3k8r2x9q4m7v6c5b1n0ta	bakery
+florist.json	01jfz3k8r2x9q4m7v6c5b1n0tb	florist
+```
+
+A site keeps `SITE-ID` when the export has no site of exactly that name, or has two, such
+as a shop and its staging copy. Fill those in by hand: `fleetrune-upload` does not
+accept the list before. The export has only the sites that the page shows, so clear its
+filters first. Then read the list once: a name that stands for another site in the
+service sends a report to the wrong client.
 
 ## 3. Look at what would be sent
 
@@ -253,46 +288,82 @@ one copy, so after an interrupted run you run the same command again. Use the
 same flags: with other ones the bytes differ, and the service answers that it
 already has a scan from that time.
 
+| Exit code of `fleetrune-upload` | What to do |
+| --- | --- |
+| 0 | nothing |
+| 1 | read the output: at least one report needs you |
+| 2 | fix the command or the list; nothing was sent |
+| 3 | replace the token |
+| 4 | read the message: run it again later, or correct the address |
+
 ## 6. Run it every night
 
-This script scans into a new directory each day and uploads from it. Save it as
-`~/fleetrune/upload.sh`, next to the two lists, and change the address:
+[upload-nightly.sh](../../examples/upload-nightly.sh) runs
+[nightly.sh](schedule.md) and then sends the results that it has just reported. Nothing is
+scanned twice, so the service gets what you got: with your accepted findings, the marks of
+exploited ones and the Composer packages that you choose to send.
 
-<!-- docs-check: skip (needs real sites, a token and the service) -->
+You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` as for
+`nightly.sh`, the three [scripts](../start/install.md#get-the-example-scripts)
+`upload-nightly.sh`, `nightly.sh` and `check-sites.sh` next to each other, and
+`~/fleetrune/upload-list.txt`. Make the list from the results of a day:
+
+<!-- docs-check: skip (your own results) -->
 ```sh
-#!/bin/sh
-PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin
-umask 077
-cd "$HOME/fleetrune" || exit 2
-out="for-cloud/$(date +%F)"        # one directory for each day
-mkdir -p for-cloud
-
-fleetrune scan-all --out="$out" --sites-file=sites.txt --advisories=data/wordfence.json
-scan=$?
-
-fleetrune-upload "$out" --url=https://cloud.example.com --sites=upload-list.txt \
-  --remove-composer --token-file="$HOME/.config/fleetrune/cloud-token" --send
-upload=$?
-
-[ "$upload" -ne 0 ] && exit "$upload"
-[ "$scan" -gt 1 ] && exit "$scan"  # 1: a scan was partial; its report says so
-exit 0
+fleetrune-upload "$HOME/fleetrune/inventories/$(date +%F)" --sites-template > "$HOME/fleetrune/upload-list.txt"
 ```
 
-Run it once by hand, then every night with cron (`crontab -e`). Cron mails you the
-output if mail is set up on the machine; [schedule](schedule.md) has other ways to
-get an alert.
+Run it once by hand without `--send`. It checks all sites and shows what would be sent:
+
+<!-- docs-check: skip (needs your own sites and data) -->
+```sh
+"$HOME/fleetrune/scripts/upload-nightly.sh" "$HOME/fleetrune" --url=https://cloud.example.com \
+  --remove-composer --remove-reasons
+```
+
+Then put it into `crontab -e` **in place of the line for `nightly.sh`**, on one line. The
+[line that fetches the data](schedule.md#with-cron-on-your-own-computer) stays:
 
 <!-- docs-check: skip (crontab entry) -->
 ```text
-30 4 * * *  sh "$HOME/fleetrune/upload.sh"
+30 6 * * *  "$HOME/fleetrune/scripts/upload-nightly.sh" "$HOME/fleetrune" --url=https://cloud.example.com --remove-composer --remove-reasons --token-file="$HOME/.config/fleetrune/cloud-token" --send
 ```
 
-**Do not upload from a directory that you use again every night.** The report of a site
-that you renamed or took off the list is still there and is sent again. The service says
-"already there", and the upload looks successful although nobody has scanned the
-site. In a new directory the report is missing, and the upload says so with exit
-code 1.
+You get the same mail as from `nightly.sh`, and also one when something was not sent. When
+nothing is new and all was sent, it prints nothing. `last-upload.txt` in the folder has what
+the last upload said.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0, 3, 4, 5 | everything on the list was sent. The number is [that of nightly.sh](schedule.md) |
+| 1 | a site on the list was not sent, or a result is not on the list. The output says which, and why |
+| 2 | nothing was sent: the check could not run or could not be compared, or the options or the list are missing |
+
+What happens on a bad night:
+
+- **A site could not be copied or scanned.** Its old result is not sent in its place. The others
+  are sent, the output names the site, and the service keeps its last report with the date.
+- **The data is old.** The results are sent, and they say so themselves.
+- **The check could not run, or no site could be checked.** Nothing is sent, also when there
+  are results from earlier the same day.
+- **Another `nightly.sh` is running.** This one waits for it, then checks the sites itself.
+- **The service does not answer.** The next night sends the results of that night. To try again
+  at once, run the script again.
+
+**Do not send a second scan with fewer options**, for example one without `accepted.json`.
+The service says "not compared" about what such a report did not check, never "fixed", and the
+findings you accepted are open in it.
+
+With several [levels](schedule.md), use `upload-nightly.sh` for one of them and `nightly.sh` for the
+others. The [systemd unit](schedule.md#with-systemd-on-a-server) for the scan has no network on
+purpose, and the token does not belong on a client's server:
+[bring the results to your machine](schedule.md#bring-results-back-from-client-servers) and send
+each server's directory of the day with `fleetrune-upload`.
+
+**In a script of your own, never send from a directory that you use again every night.** The
+report of a site that you renamed or took off the list is still there and is sent again. The
+service says "already there", and the upload looks successful although nobody has scanned the
+site. In a new directory the report is missing, and the upload says so with exit code 1.
 
 `--send` on the command line is the only switch: no variable or file turns sending
 on.
@@ -306,8 +377,8 @@ is 1:
 - a report with Composer packages, when the command has neither
   `--include-composer` nor `--remove-composer`;
 - a report with reasons of accepted findings, when the command has neither
-  `--include-reasons` nor `--remove-reasons`. So if you add `--accepted` to the
-  nightly scan, the upload stops until you have decided;
+  `--include-reasons` nor `--remove-reasons`. So when you make your first `accepted.json`,
+  such reports wait until you have decided;
 - a report in a format newer than this version of the program can show you.
 
 A new plugin on a site you have approved is sent with the next report. That is
@@ -318,14 +389,6 @@ says which label you expect, so a label that you add to the scan later is sent: 
 `--remove-label` if that matters. And findings carry the titles and links of the
 vulnerability data you scan with. If you write such a file yourself, its texts are
 sent too.
-
-| Exit code | What to do |
-| --- | --- |
-| 0 | nothing |
-| 1 | read the output: at least one report needs you |
-| 2 | fix the command or the list; nothing was sent |
-| 3 | replace the token |
-| 4 | read the message: run it again later, or correct the address |
 
 In CI, store the token as a protected secret, pass it to this step only, and do
 not run the step for pull requests from others.

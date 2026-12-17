@@ -96,6 +96,7 @@ steps in order.
 - **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
+  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
 
 ### Changed
 

@@ -21,8 +21,10 @@ func exampleScript(t *testing.T, name string) func(env []string, args ...string)
 		}
 	}
 	bin := t.TempDir()
-	if err := os.Symlink(scanBin, filepath.Join(bin, "fleetrune")); err != nil {
-		t.Fatal(err)
+	for name, program := range map[string]string{"fleetrune": scanBin, "fleetrune-upload": uploadBin} {
+		if err := os.Symlink(program, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return func(env []string, args ...string) (string, int) {
 		t.Helper()
