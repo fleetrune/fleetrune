@@ -168,7 +168,7 @@ func displayOrder(v any) any {
 		x.NotLoaded = sortedNames(x.NotLoaded)
 		return x
 	case DiffResult:
-		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {
+		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated, &x.NotSeen, &x.NotKnown} {
 			*l = slices.Clone(*l)
 			sortChanges(*l, nat)
 		}

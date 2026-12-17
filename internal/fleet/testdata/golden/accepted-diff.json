@@ -56,6 +56,8 @@
       "direction": "downgrade"
     }
   ],
+  "not_seen_now": [],
+  "not_known_before": [],
   "findings_compared": true,
   "findings_resolved": [
     {

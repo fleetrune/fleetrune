@@ -15,15 +15,21 @@ VULNERABILITIES
   1 resolved, 2 new (1 of them accepted), 2 now accepted, 2 no longer accepted (1 expired, 1
   withdrawn).
 
-  CHANGE         SEVERITY  COMPONENT              ADVISORY        TITLE
-  resolved       critical  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
-  new            low       plugin redirection     wf-redir-0001   Missing Authorization
-  new, accepted  low       plugin woocommerce     wf-woo-0005     Synthetic wf-woo-0005
-  accepted       medium    plugin woocommerce     wf-woo-0004     Synthetic wf-woo-0004
-  accepted       low       plugin woocommerce     wf-woo-0002     Information Exposure
-  expired        high      plugin woocommerce     CVE-2023-52222  Authenticated (Shop Manager+) SQL
-                                                                  Injection
-  withdrawn      medium    plugin woocommerce     wf-woo-0003     Synthetic wf-woo-0003
+  CHANGE         SEVERITY  COMPONENT              ADVISORY
+  resolved       critical  plugin contact-form-7  CVE-2020-35489
+    Unrestricted File Upload
+  new            low       plugin redirection     wf-redir-0001
+    Missing Authorization
+  new, accepted  low       plugin woocommerce     wf-woo-0005
+    Synthetic wf-woo-0005
+  accepted       medium    plugin woocommerce     wf-woo-0004
+    Synthetic wf-woo-0004
+  accepted       low       plugin woocommerce     wf-woo-0002
+    Information Exposure
+  expired        high      plugin woocommerce     CVE-2023-52222
+    Authenticated (Shop Manager+) SQL Injection
+  withdrawn      medium    plugin woocommerce     wf-woo-0003
+    Synthetic wf-woo-0003
 
   - plugin woocommerce, wf-woo-0005: accepted until 2027-06-30: No fix exists
   - plugin woocommerce, wf-woo-0004: accepted until 2027-06-30: No fix exists

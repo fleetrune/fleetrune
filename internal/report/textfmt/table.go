@@ -364,6 +364,11 @@ func wrapOwnLine(s string, w int) []string {
 	return wrapCell(s, max(w-2, 1))
 }
 
+// WrapWords breaks clean text into lines of at most w cells: at spaces where it
+// can, and inside a word only when the word alone is wider than w. Unlike Wrap
+// it drops nothing.
+func WrapWords(s string, w int) []string { return wrapCell(s, max(w, 1)) }
+
 // wrapCell breaks s into lines of at most w cells: at spaces where it can,
 // and inside a word only when the word alone is wider than w. Nothing is
 // dropped.

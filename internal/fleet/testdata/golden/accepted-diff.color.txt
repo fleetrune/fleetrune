@@ -15,15 +15,21 @@
   1 resolved, 2 new (1 of them accepted), 2 now accepted, 2 no longer accepted (1 expired, 1
   withdrawn).
 
-  [1mCHANGE[0m         [1mSEVERITY[0m  [1mCOMPONENT[0m              [1mADVISORY[0m        [1mTITLE[0m
-  [32mresolved[0m       [1;31mcritical[0m  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
-  [1;33mnew[0m            [36mlow[0m       plugin redirection     wf-redir-0001   Missing Authorization
-  [1;33mnew, accepted[0m  [36mlow[0m       plugin woocommerce     wf-woo-0005     Synthetic wf-woo-0005
-  [36maccepted[0m       [33mmedium[0m    plugin woocommerce     wf-woo-0004     Synthetic wf-woo-0004
-  [36maccepted[0m       [36mlow[0m       plugin woocommerce     wf-woo-0002     Information Exposure
-  [1;33mexpired[0m        [31mhigh[0m      plugin woocommerce     CVE-2023-52222  Authenticated (Shop Manager+) SQL
-                                                                  Injection
-  [1;33mwithdrawn[0m      [33mmedium[0m    plugin woocommerce     wf-woo-0003     Synthetic wf-woo-0003
+  [1mCHANGE[0m         [1mSEVERITY[0m  [1mCOMPONENT[0m              [1mADVISORY[0m
+  [32mresolved[0m       [1;31mcritical[0m  plugin contact-form-7  CVE-2020-35489
+    Unrestricted File Upload
+  [1;33mnew[0m            [36mlow[0m       plugin redirection     wf-redir-0001
+    Missing Authorization
+  [1;33mnew, accepted[0m  [36mlow[0m       plugin woocommerce     wf-woo-0005
+    Synthetic wf-woo-0005
+  [36maccepted[0m       [33mmedium[0m    plugin woocommerce     wf-woo-0004
+    Synthetic wf-woo-0004
+  [36maccepted[0m       [36mlow[0m       plugin woocommerce     wf-woo-0002
+    Information Exposure
+  [1;33mexpired[0m        [31mhigh[0m      plugin woocommerce     CVE-2023-52222
+    Authenticated (Shop Manager+) SQL Injection
+  [1;33mwithdrawn[0m      [33mmedium[0m    plugin woocommerce     wf-woo-0003
+    Synthetic wf-woo-0003
 
   - plugin woocommerce, wf-woo-0005: accepted until 2027-06-30: No fix exists
   - plugin woocommerce, wf-woo-0004: accepted until 2027-06-30: No fix exists

@@ -1134,36 +1134,18 @@ func (o *textOut) diff(d DiffResult) {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
 	o.b.WriteString("\n")
-	t := tfTable(2, col("CHANGE", 0, 0, false), colK("COMPONENT", 50, 14), col("ENTRY", 50, 10, true),
-		colK("FROM", 24, 7), colK("TO", 24, 7), col("", 0, 0, false))
-	t.Columns[2].OmitEmpty, t.Columns[5].OmitEmpty = true, true
-	add := func(kind string, st tf.Style, c Change) {
-		from, to := "", ""
-		if kind != "added" {
-			from = verText(c.Old)
+	table, parts := componentTable(""), d.components()
+	for _, k := range componentKinds {
+		for _, c := range parts.rows(k) {
+			from, to := k.versions(c)
+			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c)), tf2(from), tf2(to),
+				tf.S(c.Direction, map[string]tf.Style{"downgrade": tf.Yellow}[c.Direction])})
 		}
-		if kind != "removed" {
-			to = verText(c.New)
-		}
-		dir := c.Direction
-		t.Add(tf.S(kind, st), tf2(changeLabel(c)), tf2(oddEntry(c)), tf2(from), tf2(to), tf.S(dir, map[string]tf.Style{"downgrade": tf.Yellow}[dir]))
 	}
-	if d.Core != nil {
-		add("updated", tf.Cyan, *d.Core)
-	}
-	for _, c := range d.Updated {
-		add("updated", tf.Cyan, c)
-	}
-	for _, c := range d.Added {
-		add("added", tf.Green, c)
-	}
-	for _, c := range d.Removed {
-		add("removed", tf.Magenta, c)
-	}
-	if t.Len() == 0 {
-		o.para("No component changes.", "  ", "  ", plain)
+	if len(table.rows) == 0 {
+		o.para(parts.noChanges(), "  ", "  ", plain)
 	} else {
-		t.Render(&o.b, o.width, o.color)
+		table.render(o)
 	}
 	if !d.FindingsCompared {
 		return
@@ -1175,18 +1157,22 @@ func (o *textOut) diff(d DiffResult) {
 		return
 	}
 	o.b.WriteString("\n")
-	ft := tfTable(2, col("CHANGE", 0, 0, false), col("SEVERITY", 0, 0, false), colK("COMPONENT", 36, 12),
-		colK("ADVISORY", 36, 14), col("EXPLOITED", 0, 9, false), col("TITLE", 0, 12, true))
-	ft.Columns[4].OmitEmpty = true
+	ft := findingTable()
 	styles := map[string]tf.Style{"finding_resolved": tf.Green, "finding_unconfirmed": tf.Yellow, "finding_new": tf.BoldYellow, "finding_accepted": tf.Cyan,
 		"finding_now_exploited": tf.BoldRed, "acceptance_suspended": tf.BoldRed,
 		"acceptance_expired": tf.BoldYellow, "acceptance_withdrawn": tf.BoldYellow}
 	for _, c := range changes {
 		f := c.f
-		ft.Add(tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.FindingLabel(f)), tf2(report.AdvisoryLabel(f)),
-			tf.S(map[bool]string{true: "yes"}[f.KnownExploited != nil], tf.BoldRed), tf2(report.ShortTitle(tf.Sanitize(f.Title))))
+		var under []tf.Cell
+		if f.KnownExploited != nil {
+			under = append(under, tf.S("Known to be exploited", tf.BoldRed))
+		}
+		if title := report.ShortTitle(tf.Sanitize(f.Title)); title != "" {
+			under = append(under, tf2(title))
+		}
+		ft.add([]tf.Cell{tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.FindingLabel(f)), tf2(report.AdvisoryLabel(f))}, under...)
 	}
-	ft.Render(&o.b, o.width, o.color)
+	ft.render(o)
 	first := true
 	for _, c := range changes {
 		state, expires, reason := acceptanceCells(c.f)
@@ -1440,16 +1426,15 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			t.Render(&b)
 			p("\n")
 		}
-		updated := x.Updated
-		if x.Core != nil {
-			updated = append([]Change{*x.Core}, updated...)
+		parts, rows := x.components(), 0
+		for _, k := range componentKinds {
+			cs := parts.rows(k)
+			rows += len(cs)
+			section(tf.Capitalize(k.what), cs, k.from, k.to)
 		}
-		if len(updated)+len(x.Added)+len(x.Removed) == 0 {
-			p("No component changes.\n\n")
+		if rows == 0 {
+			p("%s\n\n", parts.noChanges())
 		}
-		section("Updated", updated, true, true)
-		section("Added", x.Added, false, true)
-		section("Removed", x.Removed, true, false)
 		if x.FindingsCompared {
 			p("### Vulnerabilities\n\n%s\n\n", diffHeadline(x))
 			if changes := findingChanges(x); len(changes) > 0 {
@@ -1631,14 +1616,11 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		if x.Core != nil {
 			ch("updated", *x.Core)
 		}
-		for _, c := range x.Updated {
-			ch("updated", c)
-		}
-		for _, c := range x.Added {
-			ch("added", c)
-		}
-		for _, c := range x.Removed {
-			ch("removed", c)
+		parts := x.components()
+		for _, k := range componentKinds {
+			for _, c := range *k.of(parts) {
+				ch(k.kind, c)
+			}
 		}
 		for _, c := range findingChanges(x) {
 			f := c.f

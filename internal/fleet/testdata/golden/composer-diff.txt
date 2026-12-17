@@ -1,7 +1,6 @@
 CHANGES: bedrock
   2026-12-15 09:00 UTC -> 2026-12-15 12:00 UTC
-  ! At least one scan is partial, so some added or removed components may only reflect what could be
-    read.
+  ! At least one scan is partial, so changes may be missing here.
 
   CHANGE   COMPONENT           FROM    TO
   updated  composer twig/twig  3.14.0  3.14.1  upgrade
@@ -9,8 +8,9 @@ CHANGES: bedrock
 VULNERABILITIES
   1 resolved, 0 new.
 
-  CHANGE    SEVERITY  COMPONENT           ADVISORY        TITLE
-  resolved  high      composer twig/twig  CVE-2026-20001  Sandbox bypass in an example function
+  CHANGE    SEVERITY  COMPONENT           ADVISORY
+  resolved  high      composer twig/twig  CVE-2026-20001
+    Sandbox bypass in an example function
 
 Attribution required by the advisory data source: Contains data from an example advisory database
   (synthetic test attribution).

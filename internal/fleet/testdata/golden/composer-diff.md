@@ -2,7 +2,7 @@
 
 Compared scans from 2026-12-15 09:00 UTC and 2026-12-15 12:00 UTC.
 
-> At least one scan is partial, so some added or removed components may only reflect what could be read.
+> At least one scan is partial, so changes may be missing here.
 
 ### Updated
 

@@ -869,6 +869,12 @@ type DiffResult struct {
 	Added    []Change `json:"added"`
 	Removed  []Change `json:"removed"`
 	Updated  []Change `json:"updated"`
+	// NotSeen are components of the "before" scan that are not in the "after"
+	// scan, whose list is missing or incomplete: no proof that they were
+	// removed, so they are not in Removed. NotKnown is the same for Added, when
+	// the list of the "before" scan is missing or incomplete.
+	NotSeen  []Change `json:"not_seen_now"`
+	NotKnown []Change `json:"not_known_before"`
 	// FindingsCompared is false when no advisory dataset covers the same
 	// components in both scans.
 	FindingsCompared bool            `json:"findings_compared"`
@@ -923,7 +929,7 @@ func items(inv *model.Inventory, composer bool) map[string]item {
 			break
 		}
 		v := c.Version
-		m["composer\x00"+c.Name] = item{TypeComposer, c.Name, nil, &v}
+		m["composer\x00"+strings.ToLower(c.Name)] = item{TypeComposer, c.Name, nil, &v}
 	}
 	return m
 }
@@ -976,7 +982,7 @@ func Diff(before, after Site) DiffResult {
 	}
 	d := DiffResult{
 		Site: name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
 		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},
@@ -993,7 +999,11 @@ func Diff(before, after Site) DiffResult {
 		y, ok := bi[k]
 		switch {
 		case !ok:
-			d.Added = append(d.Added, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version})
+			c, to := Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version}, &d.Added
+			if !listComplete(b, x.typ) {
+				to = &d.NotKnown
+			}
+			*to = append(*to, c)
 		case !sameVersion(y.version, x.version):
 			d.Updated = append(d.Updated, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version,
 				Direction: direction(y.version, x.version)})
@@ -1001,12 +1011,17 @@ func Diff(before, after Site) DiffResult {
 	}
 	for k, y := range bi {
 		if _, ok := ai[k]; !ok {
-			d.Removed = append(d.Removed, Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version})
+			c, to := Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version}, &d.Removed
+			if !listComplete(a, y.typ) {
+				to = &d.NotSeen
+			}
+			*to = append(*to, c)
 		}
 	}
-	for _, l := range [][]Change{d.Added, d.Removed, d.Updated} {
+	for _, l := range [][]Change{d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown} {
 		sortChanges(l, strings.Compare)
 	}
+	d.Notes = append(d.Notes, seenNotes(d.components())...)
 
 	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
 	if wp || packages {
@@ -1106,7 +1121,7 @@ func Diff(before, after Site) DiffResult {
 		d.Warnings = append(d.Warnings, w)
 	}
 	if b.Status == model.StatusPartial || a.Status == model.StatusPartial {
-		d.Notes = append(d.Notes, "At least one scan is partial, so some added or removed components may only reflect what could be read.")
+		d.Notes = append(d.Notes, "At least one scan is partial, so changes may be missing here.")
 	}
 	if !composer {
 		d.Notes = append(d.Notes, "Composer packages were not compared: only one of the scans includes them.")

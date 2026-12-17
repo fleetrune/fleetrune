@@ -91,6 +91,8 @@ type SiteDiff struct {
 	Added        []Change `json:"added"`
 	Removed      []Change `json:"removed"`
 	Updated      []Change `json:"updated"`
+	NotSeen      []Change `json:"not_seen_now"`
+	NotKnown     []Change `json:"not_known_before"`
 
 	New       []model.Finding `json:"findings_new"`
 	Exploited []model.Finding `json:"findings_now_exploited"`
@@ -129,7 +131,9 @@ type FleetDiffTotals struct {
 	NoLongerAccepted int `json:"no_longer_accepted"`
 	Accepted         int `json:"findings_accepted"`
 	Resolved         int `json:"findings_resolved"`
-	ComponentChanges int `json:"component_changes"`
+	ComponentChanges int `json:"component_changes"`           // proven ones
+	NotSeen          int `json:"components_not_seen_now"`     // may have been removed, or not
+	NotKnown         int `json:"components_not_known_before"` // may have been added, or not
 	NotComparedFound int `json:"findings_not_compared"`
 	Unsure           int `json:"findings_not_checked_now"`
 }
@@ -212,7 +216,7 @@ func DiffFleets(before, after []Site, exploited bool, notLoaded []string) FleetD
 
 func emptySite(name, state string, problems ...string) SiteDiff {
 	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
 		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}}
 }
@@ -279,7 +283,7 @@ func compareSite(name string, before, after Site, exploited bool) SiteDiff {
 func (d *SiteDiff) findNewProblems() {
 	b, a := d.before, d.after
 	if slices.Contains(d.Problems, ProblemPartial) {
-		d.PartialCauseNew = report.GapCause(append(report.NewGaps(b, a), lostComponents(*d)...))
+		d.PartialCauseNew = report.GapCause(append(report.NewGaps(b, a), lostComponents(d)...))
 	}
 	for _, p := range d.Problems {
 		known := false
@@ -301,29 +305,6 @@ func (d *SiteDiff) findNewProblems() {
 	}
 }
 
-// lostComponents are those of the old scan that are gone from a list that
-// ended early: they may still be there.
-func lostComponents(d SiteDiff) []report.Gap {
-	var out []report.Gap
-	for _, c := range d.Removed {
-		i := slices.IndexFunc(d.after.Checks, func(k model.Check) bool { return k.ID == checkOf[c.ComponentType] })
-		if i < 0 {
-			continue
-		}
-		switch k := d.after.Checks[i]; {
-		case k.Status != model.CheckPartial && k.Status != model.CheckFailed,
-			deref(k.Reason) == model.ReasonUnknownVersion,                        // everything was listed
-			len(k.Skipped) > 0 && deref(k.Reason) != model.ReasonMultipleReasons: // counted
-		default:
-			out = append(out, report.Gap{Text: c.Slug + " (" + c.ComponentType + ") is not in the incomplete list"})
-		}
-	}
-	return out
-}
-
-// checkOf names the check that lists a type of component.
-var checkOf = map[string]string{TypeComposer: model.CheckComposer, model.ComponentTheme: model.CheckThemes, model.ComponentPlugin: model.CheckPlugins}
-
 func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	b, a := before.Inv, after.Inv
 	d := emptySite(name, StateCompared)
@@ -337,7 +318,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		}
 	}
 	x := Diff(before, after)
-	d.Core, d.Added, d.Removed, d.Updated = x.Core, x.Added, x.Removed, x.Updated
+	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
 	switch {
 	case !checked(a):
 		d.State = StateNotCompared
@@ -395,31 +376,26 @@ func checkedNow(inv *model.Inventory, f model.Finding) bool {
 	}):
 		return false
 	}
-	// usable says that the component is there with a version, gone that the
-	// list is there without it.
-	usable, gone, check := false, false, ""
+	// there says that the list has the component, usable that it has a version.
+	there, usable := false, false
 	switch f.ComponentType {
 	case model.ComponentCore:
 		return inv.WordPress.Version != nil
 	case model.ComponentPlugin:
-		check = model.CheckPlugins
 		i := slices.IndexFunc(inv.Plugins, func(p model.Plugin) bool {
 			return p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID)
 		})
-		usable, gone = i >= 0 && inv.Plugins[i].Version != nil, i < 0 && inv.Plugins != nil
+		there = i >= 0
+		usable = there && inv.Plugins[i].Version != nil
 	case model.ComponentTheme:
-		check = model.CheckThemes
 		i := slices.IndexFunc(inv.Themes, func(t model.Theme) bool { return t.Slug == f.Slug })
-		usable, gone = i >= 0 && inv.Themes[i].Version != nil, i < 0 && inv.Themes != nil
+		there = i >= 0
+		usable = there && inv.Themes[i].Version != nil
 	case TypeComposer:
-		check = model.CheckComposer
 		usable = slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return strings.EqualFold(p.Name, f.Slug) })
-		gone = !usable && inv.Composer != nil
+		there = usable
 	}
-	return usable || gone && !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-		return c.ID == check && (c.Status == model.CheckFailed ||
-			c.Status == model.CheckPartial && deref(c.Reason) != model.ReasonUnknownVersion) // which leaves nothing out of the list
-	})
+	return usable || !there && listComplete(inv, f.ComponentType)
 }
 
 func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
@@ -449,6 +425,8 @@ func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
 		t.Accepted += len(s.Accepted)
 		t.Resolved += len(s.Resolved)
 		t.ComponentChanges += len(s.Added) + len(s.Removed) + len(s.Updated)
+		t.NotSeen += len(s.NotSeen)
+		t.NotKnown += len(s.NotKnown)
 		if s.Core != nil {
 			t.ComponentChanges++
 		}
@@ -498,7 +476,10 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		s.Raised = raised
 		if newOnly {
-			s.Core, s.Added, s.Removed, s.Updated = nil, []Change{}, []Change{}, []Change{}
+			s.Core = nil
+			for _, k := range componentKinds {
+				*k.of(s) = []Change{}
+			}
 		}
 	}
 	d.setAttribution()
@@ -728,6 +709,7 @@ func (d FleetDiff) notices() (unanswered, out []string) {
 	if n := d.Totals.NotComparedFound; n > 0 {
 		out = append(out, plural(n, "open finding", "open findings")+" could not be compared and may be new. List them with: fleetrune fleet findings")
 	}
+	out = append(out, d.unreadNotices()...)
 	var stale, unsure []string
 	for _, s := range d.Sites {
 		if s.DatasetStale {
@@ -933,28 +915,26 @@ func (c groupedChange) whatText() string {
 
 // componentChange is the same change of a component on one or more sites.
 type componentChange struct {
-	what  string
+	kind  componentKind
 	c     Change
 	sites []string
 }
 
 func (d FleetDiff) componentChanges() []componentChange {
 	var out []componentChange
-	index := map[string]int{}
-	for _, what := range []string{"updated", "added", "removed"} {
+	for _, kind := range componentKinds {
 		var cs []Change
 		sites := map[string][]string{}
-		for _, s := range d.Sites {
-			l := map[string][]Change{"updated": s.Updated, "added": s.Added, "removed": s.Removed}[what]
-			if what == "updated" && s.Core != nil {
-				l = append([]Change{*s.Core}, l...)
-			}
-			for _, c := range l {
-				k := strings.Join([]string{what, c.ComponentType, c.Slug, deref(c.EntryID), verText(c.Old), verText(c.New)}, "\x00")
+		key := func(c Change) string {
+			return strings.Join([]string{c.ComponentType, c.Slug, deref(c.EntryID), verText(c.Old), verText(c.New)}, "\x00")
+		}
+		for i := range d.Sites {
+			for _, c := range d.Sites[i].rows(kind) {
+				k := key(c)
 				if sites[k] == nil {
 					cs = append(cs, c)
 				}
-				sites[k] = append(sites[k], s.Site)
+				sites[k] = append(sites[k], d.Sites[i].Site)
 			}
 		}
 		slices.SortStableFunc(cs, func(x, y Change) int {
@@ -962,23 +942,24 @@ func (d FleetDiff) componentChanges() []componentChange {
 				tf.NaturalCompare(deref(x.EntryID), deref(y.EntryID)), strings.Compare(verText(x.Old), verText(y.Old)), strings.Compare(verText(x.New), verText(y.New)))
 		})
 		for _, c := range cs {
-			k := strings.Join([]string{what, c.ComponentType, c.Slug, deref(c.EntryID), verText(c.Old), verText(c.New)}, "\x00")
-			if _, seen := index[k]; !seen {
-				index[k] = len(out)
-				out = append(out, componentChange{what: what, c: c, sites: sites[k]})
-			}
+			out = append(out, componentChange{kind: kind, c: c, sites: sites[key(c)]})
 		}
 	}
 	return out
 }
 
+// unseenNote explains the rows of components that one list could not show.
+func unseenNote(cs []componentChange) string {
+	if slices.ContainsFunc(cs, func(c componentChange) bool {
+		return c.kind.kind == "not_seen_now" || c.kind.kind == "not_known_before"
+	}) {
+		return unseenMeansNote
+	}
+	return ""
+}
+
 func (c componentChange) versions() (from, to string) {
-	if c.what != "added" {
-		from = verText(c.c.Old)
-	}
-	if c.what != "removed" {
-		to = verText(c.c.New)
-	}
+	from, to = c.kind.versions(c.c)
 	if c.c.Direction == "downgrade" {
 		to += " (downgrade)"
 	}
@@ -1027,26 +1008,30 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 	other := d.grouped(func(what string) bool { return what != "new" && what != "now exploited" && what != "suspended" })
 	if len(other) > 0 {
 		o.heading("OTHER CHANGES OF FINDINGS")
-		t := tfTable(2, col("CHANGE", 0, 0, false), col("SEVERITY", 0, 0, false), colK("COMPONENT", 36, 12), colK("ADVISORY", 36, 14), col("SITES", 0, 20, true))
+		table := findingTable()
 		styles := map[string]tf.Style{"resolved": tf.Green, "accepted": tf.Cyan, "new, accepted": tf.Cyan}
 		for _, c := range other {
 			st, ok := styles[c.what]
 			if !ok {
 				st = tf.BoldYellow
 			}
-			t.Add(tf.S(c.whatText(), st), tf.S(c.severity(), report.SeverityStyle(c.Severity)), tf2(report.FindingLabel(c.Finding)), tf2(report.AdvisoryLabel(c.Finding)), tf2(siteList(c.sites)))
+			table.add([]tf.Cell{tf.S(c.whatText(), st), tf.S(c.severity(), report.SeverityStyle(c.Severity)), tf2(report.FindingLabel(c.Finding)), tf2(report.AdvisoryLabel(c.Finding))},
+				tf2("on "+siteList(c.sites)))
 		}
-		t.Render(&o.b, o.width, o.color)
+		table.render(o)
 	}
 	if cs := d.componentChanges(); len(cs) > 0 {
 		o.heading("COMPONENTS")
-		t := tfTable(2, col("CHANGE", 0, 0, false), colK("COMPONENT", 50, 14), col("ENTRY", 50, 10, true), colK("FROM", 24, 7), colK("TO", 34, 7), col("SITES", 0, 20, true))
-		t.Columns[2].OmitEmpty, t.Columns[3].OmitEmpty, t.Columns[4].OmitEmpty = true, true, true
+		table := componentTable("SITES")
 		for _, c := range cs {
 			from, to := c.versions()
-			t.Add(tf.S(c.what, map[string]tf.Style{"updated": tf.Cyan, "added": tf.Green, "removed": tf.Magenta}[c.what]), tf2(changeLabel(c.c)), tf2(oddEntry(c.c)), tf2(from), tf2(to), tf2(siteList(c.sites)))
+			table.add([]tf.Cell{tf.S(c.kind.what, c.kind.style), tf2(changeLabel(c.c)), tf2(oddEntry(c.c)), tf2(from), tf2(to), tf2(siteList(c.sites))})
 		}
-		t.Render(&o.b, o.width, o.color)
+		table.render(o)
+		if n := unseenNote(cs); n != "" {
+			o.b.WriteString("\n")
+			o.para(n, "  ", "  ", dim)
+		}
 	}
 	if d.Totals.New > 0 {
 		o.b.WriteString("\n")
@@ -1100,10 +1085,13 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		t := tf.MarkdownTable{Headers: []string{"Change", "Component", "Entry", "From", "To", "Sites"}, OmitEmpty: []bool{false, false, true, true, true}}
 		for _, c := range cs {
 			from, to := c.versions()
-			t.Add(tf.Capitalize(c.what), md(changeLabel(c.c)), md(oddEntry(c.c)), md(from), md(to), md(siteList(c.sites)))
+			t.Add(tf.Capitalize(c.kind.what), md(changeLabel(c.c)), md(oddEntry(c.c)), md(from), md(to), md(siteList(c.sites)))
 		}
 		t.Render(b)
 		p("\n")
+		if n := unseenNote(cs); n != "" {
+			p("%s\n\n", n)
+		}
 	}
 	if d.Totals.New > 0 {
 		p("%s\n", newMeansNote)
@@ -1136,7 +1124,8 @@ func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) 
 	for _, f := range d.NotLoaded {
 		state("", "file_not_loaded", f, 0)
 	}
-	for _, s := range d.Sites {
+	for i := range d.Sites {
+		s := &d.Sites[i]
 		comp := func(kind string, cs []Change) {
 			for _, c := range cs {
 				cells := make([]string, 22)
@@ -1147,9 +1136,9 @@ func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) 
 		if s.Core != nil {
 			comp("updated", []Change{*s.Core})
 		}
-		comp("updated", s.Updated)
-		comp("added", s.Added)
-		comp("removed", s.Removed)
+		for _, k := range componentKinds {
+			comp(k.kind, *k.of(s))
+		}
 	}
 	for _, c := range d.changes() {
 		f := c.Finding
