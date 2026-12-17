@@ -230,13 +230,13 @@ func outDirFailure(e env, out string, err error) int {
 		return fail(e, exitUsage, "--out: "+err.Error(), hint)
 	case errors.Is(err, outdir.ErrInsideRoot):
 		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
-			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/$(date +%F)\"")
+			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\"")
 	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrEmpty):
 		return usageErr(e, "--out: "+err.Error(), "scan-all")
 	case errors.Is(err, outdir.ErrNotOwned), errors.Is(err, outdir.ErrWritableByOthers), errors.Is(err, outdir.ErrAncestorUnsafe):
 		return fail(e, exitUsage, "--out: "+err.Error(),
 			"Other users on this computer could then change or replace the inventories.",
-			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/$(date +%F)\", or fix the permissions (chmod go-w).")
+			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\", or fix the permissions (chmod go-w).")
 	}
 	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
 }
