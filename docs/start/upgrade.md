@@ -89,7 +89,8 @@ JSON. Do these in this order:
 5. **Read CSV columns by name.** There are new ones, not only at the end. The text output of the
    `fleet` commands has changed too; scripts should read CSV or JSON. With these two formats, stderr
    now says which sites were not, or only partly, checked. In the JSON of `fleet diff`,
-   `findings_resolved` has only what is proven to be gone; the rest is in `findings_unconfirmed`.
+   `findings_resolved` and `removed` have only what is proven to be gone; the rest is in
+   `findings_unconfirmed` and `not_seen_now`.
 6. **Replace the systemd units and cron lines** with those of
    [the guide](../guides/schedule.md). They use the new folder, and report only what is new. The site
    list moves from `/etc/fleetrune/sites.txt` to `/var/lib/fleetrune/sites.txt`:
@@ -102,6 +103,9 @@ JSON. Do these in this order:
 
    Remove lines that you added to the units with `systemctl edit` to change `ExecStart=`.
 7. **Copy the [CI template](../guides/ci.md) again.** It now has every setting at the top.
+8. **If you scan copies of sites, get [snapshot-rsync.sh](install.md#get-the-example-scripts) again and
+   make new copies.** The old script, and the rsync command in `fleetrune help snapshots` of 0.1, left
+   out plugins in folders with some names, such as `uploads`, without a word.
 
 The [changelog](../../CHANGELOG.md) has the complete list of changes.
 

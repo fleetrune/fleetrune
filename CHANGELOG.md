@@ -7,224 +7,123 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-Composer packages are checked for known vulnerabilities, findings that attackers are
-known to use are marked and come first, and a finding you cannot fix can be accepted,
-with a reason and an end date. `fleet diff` compares last night's scans with today's, and a
-nightly script stays silent when nothing is new and nothing is checked less than before. The fleet summary works for hundreds of sites.
-Guides and scripts cover sites on shared hosting and on many servers. A new, separate program,
-`fleetrune-upload`, can send inventories to a hosted service; the scanner still has no network
-code.
+Composer packages are checked too, findings that attackers are known to use come first, and
+a finding that you cannot fix can be accepted with a reason and an end date. New scripts
+copy and check all your sites with one command, and a nightly one says only what is new or
+was not checked.
 
-Without the new flags, scans find the same as in 0.1.2 and write the same JSON. Read the
-next section before you upgrade: checks that could pass by mistake now fail, and
-`scan-all` names some sites differently.
+Without the new options a scan finds the same as in 0.1 and writes the same JSON. But some
+checks that could pass by mistake now fail, and `scan-all` names some sites differently, so
+read the next section first. [From 0.1 to 0.2](docs/start/upgrade.md#from-01-to-02) has the
+steps in order.
 
 ### What you may have to change
 
-- **`fleet findings` with both `--min-severity` and `--fail-on` could pass when it should
-  not.** It counted only the findings it printed, so
-  `--min-severity=critical --fail-on=high` ended with exit code 0 although high
-  findings were open. `--fail-on` now counts every finding. All earlier versions are
-  affected. If you use both flags in a script, run the check again. `scan` and
-  `scan-all` were not affected.
-- **`fleet findings --fail-on` could pass for a site that was never checked**: for an
-  inventory scanned without `--advisories`, and for a partial scan. It now ends with
-  exit code 1 in both cases, as `scan` does for a partial scan, and names the sites on
-  stderr. Findings at the threshold still give 5, and without `--fail-on` the exit
-  code does not change. All earlier versions are affected. A script that treats every code except 0
-  as a failure can now fail on a partial scan.
-- **The same command ends with 1 when Composer packages of a site were listed but not
-  checked.** This concerns you if you scan with `--include-composer`: add the new
-  Composer dataset, or leave the flag out. `scan --fail-on` still ends with 0 for such a
-  site, and its report says that the packages were not checked.
-- **`fleet findings --fail-on` could also pass when a folder you named had no inventories**: an
-  empty folder, or one with only symbolic links, hidden files or names such as `a.JSON`. All
-  `fleet` commands now name such a folder on stderr and end with exit code 1. All earlier
-  versions are affected.
-- **`fleet diff` on two files could call a finding resolved when the second scan had not
-  checked the component**: the plugins folder could not be read, a plugin was replaced by a
-  symbolic link, it had no version any more, the package was on a branch, or `composer.lock` was
-  missing or broken. All earlier versions are affected for plugins and themes. Such findings are now
-  counted and listed as "could not be checked now". In JSON they moved from `findings_resolved` to the new
-  field `findings_unconfirmed`, in CSV the change is `finding_unconfirmed`.
-- **The same command listed components as removed or added when one scan could not read them**, for
-  example every plugin when the plugins folder was not readable. All earlier versions are affected. They
-  are now "not seen now" or "not known before". In JSON they moved from `removed` and `added` to the new
-  fields `not_seen_now` and `not_known_before`, in CSV the change has these names.
-- **`scan-all` with an `--out` that already has inventories** left the old inventory of a site in place when
-  the site could not be scanned, so the fleet views took it for today's. It is now renamed to
-  `LABEL.json.old`, which the views do not read, and stderr says so.
-- **Copy `examples/snapshot-rsync.sh` again if you scan copies of sites.** Earlier versions left
-  out every folder called `uploads` or with a name that ends in `.log` or `.sql`, also directly
-  under `plugins` and `themes`. Such a plugin was missing from the copy and from the report
-  without a word. A file with the same size and time as its old copy was not copied again, and a
-  SOURCE without the slash at its end gave an empty copy. The script now compares the copy
-  with the listing of the source, and fails instead of leaving something out. It copies every
-  file in each run, and replaces DEST as a whole: DEST can hold only files that the script
-  itself puts there.
-- **An advisory dataset without records is refused** (exit code 2), by the scanner and by
-  `fleetrune-advisories`. It used to give "no known vulnerabilities matched" for every site.
-- **Default labels and file names of `scan-all`** no longer depend on the order of the
-  sites. Before, two directories named `public_html` became `public_html` and
-  `public_html-2`, and one site's result could be stored under the other's name when
-  the list changed. Now a common directory name (`public_html`, `httpdocs`, `htdocs`,
-  `html`, `www`, `web`, `public`, `wordpress`, `wp`, `site`, `current`), or one that two
-  sites of the run share, gets the name of the directory above in front:
-  `/home/bakery/public_html` is `bakery-public_html`. Sites that still cannot be told
-  apart stop the run with exit code 2, also when one directory is given twice. Sites with
-  a label in `--sites-file` keep it
-  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)).
-  **What to update:** scripts and saved lists that name files such as
-  `public_html.json`; and for the first `fleet diff` or
-  comparison with older inventories, name the old and the new file yourself. Old
-  files stay in a reused `--out`: delete them, or the site is counted twice. The label
-  can now contain the name of a client or an account.
-- **Upgrade the machines that run `fleet` and `validate` before you use the new flags.**
-  Scans with `--accepted`, `--exploited` or a dataset for Composer packages write
-  inventory schema 1.1, which FleetRune 0.1 refuses. Other scans still write 1.0, and
-  this version reads both.
-- **The text of `fleet summary`, `find` and `findings` has changed**, as have some warnings on
-  stderr: those about a partial scan now name the component. Also without new flags, `summary` and
-  `findings` name the sites whose Composer packages were listed but not checked, and `findings`,
-  `find` and `components` those that were only partly checked or have a list that is missing or
-  incomplete. Scripts should read JSON or CSV.
-- **With `--format=csv` and `--format=json`, the fleet views write what they cannot answer to
-  stderr**: the sites that were not, or only partly, checked, and how many findings
-  `--min-severity` leaves out. stdout holds only the CSV or JSON, as before. A job that treats any line on stderr
-  as a failure needs a look.
-- **CSV of the fleet views has more columns**: at the end in `summary` and `find`, and
-  before `attribution`, which stays last, in `findings` and `diff`. Read columns by
-  name, not by position.
+- **Upgrade every machine before you use the new options.** Scans with `--accepted`,
+  `--exploited` or the data for Composer packages write inventory schema 1.1, which 0.1
+  refuses. Other scans still write 1.0, and this version reads both.
+- **`fleet findings --fail-on` ends with exit code 1 or 5 where it ended with 0.** If a
+  script or a pipeline uses it, run it again. All earlier versions could pass although
+  - `--min-severity` kept a finding out of the list, such as a high one with
+    `--min-severity=critical --fail-on=high`;
+  - a site was scanned without `--advisories`, or only partly;
+  - a folder that you named had no inventories. Every `fleet` command now ends with 1 for
+    that;
+  - the Composer packages of a site were listed, not checked. Add the new data for them, or
+    leave `--include-composer` out.
+- **`fleet diff` says "resolved" and "removed" only with proof.** Earlier versions also said
+  so when the second scan could not read the plugins folder or the version, or when a
+  symbolic link had taken the place of a plugin. If you read its JSON, such findings moved
+  from `findings_resolved` to `findings_unconfirmed`, and such components from `removed` and
+  `added` to `not_seen_now` and `not_known_before`. CSV has the changes
+  `finding_unconfirmed`, `not_seen_now` and `not_known_before`.
+- **Copy `examples/snapshot-rsync.sh` again if you scan copies of sites, and make new
+  copies.** It left out plugins and themes in a folder called `uploads`, or with a name that
+  ends in `.log` or `.sql`, without a word. An update that kept the size and time of a file
+  was not copied. Now the script compares the copy with the site and fails when something is
+  missing. It replaces the whole copy each time, so keep no files of your own there. The
+  rsync command in `fleetrune help snapshots` had the same fault, and also left out plugins
+  called `vendor` and symbolic links: copy it again too.
+- **`scan-all` makes other labels and file names for some sites without a label of their
+  own.** `/home/bakery/public_html` was `public_html` and is now `bakery-public_html`,
+  whatever the order of the sites. Sites that still cannot be told apart stop the run
+  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)). Change scripts that name
+  such files, and begin with a new `--out`: in an old one the site is there twice. A label
+  can now contain the name of a client.
+- **In an `--out` that is used again, the old result of a site that cannot be scanned now**
+  is renamed to `LABEL.json.old`. It stayed in place before and passed for a new one.
+- **Vulnerability data without any records is refused** (exit code 2). It gave "no known
+  vulnerabilities" for every site.
+- **Scripts that read the output of the `fleet` commands:** CSV has more columns, not only
+  at the end, so read them by name. The text output has changed: read CSV or JSON. With
+  these two, stderr now says what was not checked or is not shown.
+- **Copy the [CI template](docs/guides/ci.md) and the [systemd
+  units](docs/guides/schedule.md) again.** They use all the data, and the units a new folder
+  and list of sites.
 
 ### Added
 
-- **Known vulnerabilities of Composer packages.** `--advisories` can be given twice: with
-  the Wordfence dataset, and with one made from the OSV export for Packagist (GitHub
-  Advisory Database and OpenSSF malicious packages). With `--include-composer`,
-  vulnerable packages then appear next to plugin findings in every format, for
-  `--fail-on`, the accepted file and the fleet views. Development packages are included
-  and marked. A package locked to a branch is listed as not checked. A vulnerability
-  that both datasets report, with the same CVE number, for a plugin installed through
-  Composer is one finding ([guide](docs/guides/check-composer-packages.md)).
-- **What is new since the last scan.** `fleet diff` also takes two directories and compares the
-  sites by label. `--new-only` leaves out what got better, `--min-severity` filters by level, and
-  `--fail-on` ends with exit code 5 when something new is at the level or became known to be
-  exploited, and with 1 when less was checked than in the old scan: a site is missing or not
-  compared, is partial for a new reason, or has a finding that could not be checked again. A gap that
-  both scans have is named and does not change the exit code. When nothing is new the output is one
-  line ([reference](docs/reference/cli/fleet.md#two-directories)).
-- **`fleetrune report FILE`** shows a saved inventory as the report that `scan` printed, as text or
-  Markdown ([reference](docs/reference/cli/report.md)).
-- **Known exploited vulnerabilities.** `--exploited=FILE` for `scan` and `scan-all` marks
-  findings that are in CISA's catalogue and puts them first, in every format and fleet
-  view. `--fail-on=exploited` stops a pipeline on those alone,
-  `--fail-on=high,exploited` on both
+- **Composer packages are checked for known vulnerabilities**, with a second data file that
+  needs no key. Give `--advisories` twice, with `--include-composer`. A vulnerability that
+  is in both files for a plugin installed through Composer is one finding. Reports also name
+  plugins and themes that `composer.lock` has and the site does not
+  ([guide](docs/guides/check-composer-packages.md)).
+- **Known exploited vulnerabilities.** `--exploited=FILE` marks the findings on the list of
+  the US agency CISA and puts them first. `--fail-on=exploited` fails for those alone,
+  `--fail-on=high,exploited` for both, and `--min-severity` takes the same values
   ([guide](docs/guides/known-exploited.md)).
-- **Accepted findings.** `--accepted=FILE` for `scan` and `scan-all`: a file of findings
-  you have reviewed and accepted, each with a reason and an expiry date at most 12 months
-  ahead, optionally for named sites only. They stay in every report, in a
-  section of their own, and do not count for `--fail-on`. From the day after the
-  expiry date (UTC) they count again and the report says so. A finding that is known to be
-  exploited counts too, unless its entry has `"accept_exploited": true`
+- **Accepted findings.** `--accepted=FILE` names findings that you have reviewed, each with
+  a reason and an end date. They stay in every report and do not count for `--fail-on` until
+  that date, or until attackers are known to use them. `fleet summary` names those that end
+  within 30 days, and `fleetrune validate` checks the file
   ([guide](docs/guides/accept-findings.md)).
-  - A warning names entries that matched nothing, and entries that cover
-    more than one installed component of a site. `scan-all` also warns when an entry was
-    used because it names a label that `scan-all` made itself. A file that is
-    invalid, unreadable, too large or inside a scanned directory stops the scan with
-    exit code 2.
-  - `fleet summary`, `find` and `findings` show accepted findings apart from the open
-    ones, and no longer count an acceptance that has run out since the scan.
-    `fleet diff` shows findings that were accepted, and acceptances that expired or
-    were withdrawn.
-  - `fleetrune validate` also checks an accepted file, and says how many of its entries
-    are current, expire within 30 days or have expired.
-  - There is an example, `examples/accepted.json`, and both CI templates take the
-    optional variable `FLEETRUNE_ACCEPTED`.
-- `fleetrune-advisories` has the sources `osv-packagist` and `cisa-kev`, which need no
-  key, and `fetch --source=all --out-dir=DIR` gets every source in one step. When one
-  fails, its old file and the other sources are not affected.
-- **`fleetrune-upload`** sends inventories to FleetRune Cloud, a hosted service that
-  is **not publicly available yet**. It shows what would be sent and sends
-  nothing without `--send`. A sites file says which report belongs to which site.
-  The label, the Composer packages with the findings about them, and the reasons of
-  accepted findings can be left out; a report with one of the last two is not sent before
-  you decide. The service takes inventory schema 1.0 only for now
-  ([guide](docs/guides/upload-to-cloud.md)).
-- A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
-  freelancers and small agencies without a server of their own.
-- Scripts for a list of sites, on this machine and on other servers. They keep everything in
-  [one folder](docs/start/install.md#one-folder-for-everything).
-  - `examples/check-sites.sh` copies and scans every site with one command. It uses the Composer
-    dataset, the list of known exploited vulnerabilities and `accepted.json` when they are there.
-  - `examples/nightly.sh` runs it, compares the result with the last one, and prints only what is
-    new and high, critical or known to be exploited, and what could not be checked that was
-    checked before, so that cron or systemd sends a mail only then
-    ([guide](docs/guides/schedule.md)).
-  - `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts without `rsync`.
-  - Every script explains itself with `--help`.
-- `fleet summary`, which `scan-all` prints too, names the acceptances that run out within 30 days.
-- `--min-severity` takes the values of `--fail-on`: `exploited`, alone or with a level.
-- Both copying scripts name WordPress sites they find in folders of the one they
-  copy, such as `public_html/blog`. Those need a copy of their own.
-- A [glossary](docs/reference/glossary.md), and what to change
-  [when you come from 0.1](docs/start/upgrade.md#from-01-to-02).
-- The topics `accepted` and `exploited` in `fleetrune help` and `fleetrune schema`.
+- **What is new since the last scan.** `fleet diff` also compares two folders, site by site.
+  With `--new-only --min-severity=high,exploited --fail-on=high,exploited` it shows what is
+  new and serious, and fails for that or when less was checked than before
+  ([reference](docs/reference/cli/fleet.md#two-directories)).
+- **`fleetrune report FILE`** shows a saved result as the report that `scan` printed.
+- **`fleetrune-advisories fetch --source=all --out-dir=DIR`** gets all three data files.
+  When one fails, the old one stays.
+- **Scripts for all your sites**, each with `--help`, in [one
+  folder](docs/start/install.md#one-folder-for-everything):
+  - `check-sites.sh` copies and checks every site on your lists;
+  - `nightly.sh` runs it and prints only what is new and serious, or is checked less than
+    before, so that cron sends a mail only then ([guide](docs/guides/schedule.md));
+  - `snapshot-sftp.sh` copies a site from a host without `rsync`. Both copying scripts also
+    name other WordPress sites in the folders of the one they copy.
+- A guide for [sites on shared hosting](docs/guides/shared-hosting.md) and a
+  [glossary](docs/reference/glossary.md).
+- **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
+  service that is **not publicly available yet**. It sends nothing without `--send`
+  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
 
 ### Changed
 
-- **Both CI templates are new.** They fetch every source, check Composer packages, fail on high,
-  critical and known exploited findings, and have every setting at the top. When a fetch fails
-  they go on with the data of an earlier run, and fail when that is older than 7 days
-  ([guide](docs/guides/ci.md)). Copy them again.
-- The systemd units use `/var/lib/fleetrune/data` and `nightly.sh`, and the list of sites is
-  `/var/lib/fleetrune/sites.txt`. The fetch can write only into `data`
-  ([what to change](docs/start/upgrade.md#from-01-to-02)).
-- **`fleet summary` is made for many sites.** It starts with the critical and high findings and how many
-  sites have them, shows the vulnerable components before the long table, names at most ten sites in a
-  sentence, and keeps a site with a name of up to 40 characters on one line. It says how many findings are repeats: a plugin with several
-  main files has one for each. `fleet findings` names such a plugin's files once, not once for each site.
-- `fleet find` without a match says how many inventories it searched and what to try. A version
-  such as `5.x` is refused with a suggestion.
-- Warnings about a partial scan name the components without a usable version.
-- Common mistakes get an answer: a mistyped command or flag, a `~` that the shell did not replace (also in a
-  sites file, with the line), the arguments of `fleet find` in the wrong order, a folder that only
-  holds dated folders, a feed that still has to be converted, `wp-content` or a folder of sites given to
-  `scan`, and an `--out` whose parent directory does not exist.
-- Tables never break a header in the middle of a word, and fit a terminal of 40 columns. `fleet diff` has
-  the title of a finding below its row, so that names, IDs and titles stay in one piece.
-- Text and Markdown reports print the advisory ID of a finding whose link does not
-  contain it.
-- Inventory schema 1.1 adds three fields at the top and nine in each
-  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Dataset format 1.1 is
-  written only for Composer packages: Wordfence datasets are still 1.0, and existing ones
-  work as before.
-- JSON of the fleet views gains fields: `accepted_findings` and
-  `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
-  `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
-  and the new inventory fields in every finding. Also new are `acceptances_expiring`,
-  `sites_with_critical_or_high` and `findings_repeated` in `summary`, `inventories_searched` and
-  `sites_with_other_versions` in `find`, `findings_left_out` and `partly_checked` in `findings`,
-  `findings_unconfirmed` in `diff`, `incomplete_lists` in `find` and `components`, and `not_checked` in
-  `components`. With `--type=any`, `not_checked` in `find` now also has the sites without a list of Composer packages. For Composer packages and exploited
-  vulnerabilities there are more, such as `composer_checked`,
-  `composer_listed_not_checked`, `known_exploited` and, in `diff`,
-  `findings_now_exploited` and `acceptances_suspended`.
-- When two sites are given the same label, the warning of `scan-all` says that the
-  order of the list decides which file is which.
-- `scan --dry-run` also says whether an accepted file and a list of exploited
-  vulnerabilities would be read.
-- The documentation site has fixed copies of the new schemas, `inventory-v1.1.json`,
-  `advisories-v1.1.json` and `exploited-v1.0.json`.
-- The release archives and the Homebrew cask will hold three programs instead of
-  two. `scripts/verify-release.sh` accepts the old and the new contents.
+- **`fleet summary` is made for many sites**: the critical and high findings first, then the
+  vulnerable components, then the sites. It says how many findings are repeats, because a
+  plugin with several main files has each of them more than once.
+- Warnings name the plugin, theme or package that could not be checked. The `fleet` commands
+  name the sites that were only partly checked, or whose list of plugins, themes or packages
+  is missing or incomplete.
+- Common mistakes get an answer that says what to do: a mistyped command or option, a `~`
+  that was not replaced, the arguments of `fleet find` in the wrong order, a folder of sites
+  given to `scan`.
+- `fleet find` without a match says how many sites it searched and what to try.
+- Tables fit a terminal of 40 columns, and no name is broken in the middle of a word.
+- Reports print the ID of an advisory when its link does not contain it.
+- JSON gains fields and loses none, apart from the ones of `fleet diff` above. `not_checked`
+  of `fleet find --type=any` now also has the sites without a list of Composer packages.
+  [Schema 1.1](docs/reference/inventory-schema.md#what-11-adds) is described in
+  the reference.
+- The release archives and the Homebrew cask hold three programs instead of two.
 
 ### Fixed
 
-- A site with a plugin `foo.php` and a must-use plugin `foo.php` in different versions could not
-  be scanned with `--advisories`: the scan stopped with an internal error. Each is now compared
-  with its own version. All earlier versions are affected.
-- A cell of the CSV output that starts with the full-width form of `=`, `+`, `-` or `@` gets the
-  same protection against spreadsheet formulas as the plain one.
+- A site with a plugin `foo.php` and a must-use plugin `foo.php` in another version could
+  not be scanned with `--advisories`. All earlier versions stopped with an internal error.
+  Each of the two is now compared with its own version.
+- CSV protects against spreadsheet formulas also when a cell starts with the full-width form
+  of `=`, `+`, `-` or `@`.
 
 ## [0.1.2] - 2026-12-16
 
