@@ -611,6 +611,21 @@
           "description": "Plugins and themes that composer.lock names and the scan did not find. Left out when 0.",
           "type": "integer",
           "minimum": 0
+        },
+        "compared": {
+          "description": "The kinds of software of which at least one had a version that was compared with vulnerability data. Left out when none had.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "wordpress",
+              "plugins",
+              "themes",
+              "composer"
+            ]
+          }
         }
       }
     },

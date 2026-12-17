@@ -137,33 +137,18 @@ func (b *Brief) warned(id string) bool {
 }
 
 // compared lists what of the only site was compared with vulnerability data, empty
-// when that is nothing. An empty list is not in it: there was nothing to compare.
+// when that is nothing. A kind is in it when at least one of it had a version that
+// was compared (Site.Compared).
 func compared(b *Brief) []string {
+	names := map[string]string{KindWordPress: "WordPress itself", KindPlugins: "the plugins", KindThemes: "the themes", KindComposer: composerForClient}
+	var out []string
 	if b.Sites[0].Checked == CheckedNo {
 		return nil
 	}
-	s, total := b.Sites[0], 0
-	var out []string
-	add := func(n *int, name string) {
-		if n != nil && *n > 0 {
-			total += *n
-			out = append(out, name)
+	for _, k := range []string{KindWordPress, KindPlugins, KindThemes, KindComposer} {
+		if slices.Contains(b.Sites[0].Compared, k) {
+			out = append(out, names[k])
 		}
-	}
-	if !b.warned(WarnOnlyComposer) {
-		if s.WordPress != nil {
-			one := 1
-			add(&one, "WordPress itself")
-		}
-		add(s.Plugins, "the plugins")
-		add(s.Themes, "the themes")
-	}
-	if !b.warned(WarnComposerListed) {
-		add(s.Packages, composerForClient)
-	}
-	// The brief counts what could not be compared, and does not say what it was.
-	if s.NotCompared >= total {
-		return nil
 	}
 	return out
 }

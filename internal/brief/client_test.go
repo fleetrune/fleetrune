@@ -175,6 +175,7 @@ func TestClientSentencesFollowFromTheData(t *testing.T) {
 						for _, open := range []bool{false, true} {
 							s := site("one")
 							inv := s.Inv
+							inv.Themes[0].Version = ptr("4.0")
 							set := func(i int, state string) (listed bool) {
 								c := &inv.Checks[i]
 								switch state {
@@ -303,5 +304,43 @@ func TestClientNothingCompared(t *testing.T) {
 	out, _, err := ClientReport(b, answerTo(b), nil)
 	if err != nil || !strings.Contains(string(out), "could not be compared") {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// TestClientNamesOnlyWhatWasCompared: a kind of software is named only when one of it
+// had a version that was compared.
+func TestClientNamesOnlyWhatWasCompared(t *testing.T) {
+	claim := func(s fleet.Site) (string, error) {
+		b := build(s)
+		out, _, err := ClientReport(b, answerTo(b), nil)
+		_, c, _ := strings.Cut(string(out), "vulnerabilities: ")
+		c, _, _ = strings.Cut(c, ".")
+		return c, err
+	}
+	// The version of WordPress unknown, no plugins, one theme with a finding.
+	s := site("one", finding("astra", "1.0", "a-1", "high", "1.1", func(f *model.Finding) { f.ComponentType = model.ComponentTheme; f.EntryID = nil }))
+	s.Inv.WordPress.Version, s.Inv.Plugins = nil, nil
+	s.Inv.Themes[0].Version = ptr("1.0")
+	s.Inv.Checks[0].Status, s.Inv.Checks[0].Reason, s.Inv.Status = model.CheckFailed, ptr(model.ReasonUnreadable), model.StatusPartial
+	s.Inv.Checks[1].Status, s.Inv.Checks[1].Reason = model.CheckFailed, ptr(model.ReasonUnreadable)
+	s.Inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentCore, Slug: "wordpress"}}
+	if c, err := claim(s); err != nil || c != "the themes" {
+		t.Errorf("%q, %v", c, err)
+	}
+	// No plugin with a version, and a theme without one.
+	s = site("two")
+	for i := range s.Inv.Plugins {
+		s.Inv.Plugins[i].Version = nil
+	}
+	s.Inv.Themes[0].Version = nil
+	if c, err := claim(s); err != nil || c != "WordPress itself" {
+		t.Errorf("%q, %v", c, err)
+	}
+	// A plugin whose version could not be compared is not one that was.
+	s = site("three")
+	s.Inv.Plugins, s.Inv.Themes = s.Inv.Plugins[:1], nil
+	s.Inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "akismet"}}
+	if c, err := claim(s); err != nil || c != "WordPress itself" {
+		t.Errorf("%q, %v", c, err)
 	}
 }

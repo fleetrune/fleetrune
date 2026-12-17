@@ -502,3 +502,37 @@ func TestForClientNeverSaysMoreThanWasChecked(t *testing.T) {
 	}
 	refused(briefFile(t, scan(broken, data...)), "nothing on this site was compared")
 }
+
+// TestForClientUnreadableVersion: an unreadable version.php is no reason to hide the
+// plugin that was compared.
+func TestForClientUnreadableVersion(t *testing.T) {
+	site := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(site, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"plugins", "themes"} {
+		entries, _ := os.ReadDir(filepath.Join(site, "wp-content", dir))
+		for _, e := range entries {
+			if e.Name() != "acme-premium" {
+				os.RemoveAll(filepath.Join(site, "wp-content", dir, e.Name()))
+			}
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(site, "wp-content", "mu-plugins")); err != nil {
+		t.Fatal(err)
+	}
+	version := filepath.Join(site, "wp-includes", "version.php")
+	if err := os.Chmod(version, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(version, 0o600) })
+	if _, err := os.ReadFile(version); err == nil {
+		t.Skip("permissions do not count here")
+	}
+	r := runCmd("scan", site, "--format=json", "--max-advisory-age=3650d", "--advisories=../../testdata/advisories/sample-advisories.json")
+	file := briefFile(t, tempFile(t, "site.json", r.stdout))
+	r = runCmd("fleet", "check-answer", file, answerFile(t, file, nil), "--for-client")
+	if r.code != 0 || !strings.Contains(r.stdout, "acme-premium (plugin)") || !strings.Contains(r.stdout, "vulnerabilities: the plugins. The exceptions") {
+		t.Errorf("code %d:\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}

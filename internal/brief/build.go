@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -258,6 +259,9 @@ func siteRow(id string, inv *model.Inventory) Site {
 	for _, d := range report.Datasets(inv) {
 		s.NotCompared += len(d.Undetermined)
 	}
+	if fleet.Checked(inv) {
+		s.Compared = comparedKinds(inv)
+	}
 	switch {
 	case !fleet.Checked(inv):
 		s.Checked = CheckedNo
@@ -266,6 +270,43 @@ func siteRow(id string, inv *model.Inventory) Site {
 		s.Checked = CheckedPartly
 	}
 	return s
+}
+
+// comparedKinds returns the kinds of software of which at least one had a
+// usable version that the matcher did not list as undetermined: the same
+// source as NotCompared, so that the two cannot disagree.
+func comparedKinds(inv *model.Inventory) []string {
+	var out []string
+	unsure := func(d *model.AdvisoryMeta, r model.ComponentRef) bool {
+		return slices.ContainsFunc(d.Undetermined, func(u model.ComponentRef) bool {
+			same := func(a, b *string) bool { return a == nil || b == nil || *a == *b }
+			return u.ComponentType == r.ComponentType && u.Slug == r.Slug && same(u.EntryID, r.EntryID) &&
+				same(u.InstalledVersion, r.InstalledVersion)
+		})
+	}
+	usable := func(v *string) bool { return v != nil && advisory.ValidVersion(*v) }
+	if d := inv.Advisories; d != nil {
+		if usable(inv.WordPress.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}) {
+			out = append(out, KindWordPress)
+		}
+		if slices.ContainsFunc(inv.Plugins, func(p model.Plugin) bool {
+			return usable(p.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: p.Slug, EntryID: &p.EntryID})
+		}) {
+			out = append(out, KindPlugins)
+		}
+		if slices.ContainsFunc(inv.Themes, func(t model.Theme) bool {
+			return usable(t.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentTheme, Slug: t.Slug})
+		}) {
+			out = append(out, KindThemes)
+		}
+	}
+	if d := inv.ComposerAdvisories; d != nil && !fleet.ComposerUnchecked(inv) && slices.ContainsFunc(inv.Composer, func(c model.ComposerPackage) bool {
+		return advisory.ComposerComparable(c.Version) &&
+			!unsure(d, model.ComponentRef{ComponentType: model.ComponentComposer, Slug: c.Name, InstalledVersion: &c.Version})
+	}) {
+		out = append(out, KindComposer)
+	}
+	return out
 }
 
 // siteGaps lists the sites of each warning.
