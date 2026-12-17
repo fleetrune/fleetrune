@@ -7,6 +7,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.3.0] - DATE
+
 ### Added
 
 - `fleetrune fleet brief` writes the findings of saved inventories into one small file without names
@@ -527,7 +529,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...main
+[0.3.0]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2

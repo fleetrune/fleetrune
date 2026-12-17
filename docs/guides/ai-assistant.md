@@ -11,7 +11,7 @@ work, and at explaining them. It also leaves things out and makes things up, and
 goes to another company. So FleetRune makes a **brief** without the names of your sites, **checks**
 the answer, and puts the names back on your own computer.
 
-You need a FleetRune newer than 0.2.1: `fleetrune help brief` has to print a help text. Scan the sites again
+You need FleetRune 0.3.0 or later: `fleetrune help brief` has to print a help text. Scan the sites again
 with it: results of 0.2.0 and earlier can miss vulnerabilities of WordPress itself, and the brief cannot say
 from them exactly which version to update to. All of this is optional. There is no AI in FleetRune. It logs in to no AI service and sends nothing.
 

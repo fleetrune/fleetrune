@@ -66,13 +66,14 @@ is wanted but not scheduled.
 Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
 version 1.1.
 
-## In development
+## 0.3 (released)
 
-In the repository, not in a release yet:
-
-- `fleetrune fleet brief` and `fleet check-answer`, and an optional Agent Skill: let an
-  [AI assistant](../guides/ai-assistant.md) sort the findings without the names of your clients, and
-  check its answer.
+- An optional [Agent Skill](../guides/ai-assistant.md) for Claude Code and Codex. `fleetrune fleet brief`
+  gives an AI assistant the findings without the names of your clients, and `fleet check-answer` refuses
+  an answer that leaves something out or invents it.
+- `fleet check-answer --for-client` turns a checked answer into a draft report for the owner of one site,
+  which says only what was checked.
+- `fleetrune scan-all --missing` names the sites on your list that have no result.
 
 ## Planned
 
