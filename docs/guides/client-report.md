@@ -1,7 +1,7 @@
 ---
 title: "Client maintenance report"
-description: "Scan before and after the update window and send the client a list of what changed and which vulnerabilities went away."
-weight: 30
+description: "Compare the site before and after the updates, and send the client a list of what changed and which vulnerabilities went away."
+weight: 90
 ---
 
 # Client maintenance report
@@ -9,21 +9,32 @@ weight: 30
 You get two Markdown files per client and month: a report of the site as it is
 now, and a list of what was updated and which findings went away.
 
-Scan before and after the update window, then diff. Both scans must use the
-same label so `diff` can tell they are the same site, and both should use a
-current dataset.
+You need a saved [inventory](../reference/glossary.md#inventory) from before the updates and one from
+after them. If you [scan your sites](scan-many-sites.md) regularly, you have both already: pick two
+dates. Here for one month:
 
-<!-- docs-check: skip (real site path and dataset) -->
+<!-- docs-check: skip (your own results) -->
 ```sh
-site=/var/www/example.com
-reports="$HOME/fleetrune/reports/example.com"; mkdir -p -m 700 "$HOME/fleetrune" "$reports"
-ds="$HOME/fleetrune/advisories.json"
+cd "$HOME/fleetrune"
+mkdir -p -m 700 reports
+before=inventories/2026-11-30/example.com.json
+after=inventories/2026-12-31/example.com.json
 
-fleetrune scan "$site" --label=example.com --advisories="$ds" --format=json > "$reports/$(date +%F)-before.json"
-# ... update plugins, themes and core ...
-fleetrune scan "$site" --label=example.com --advisories="$ds" --format=json > "$reports/$(date +%F)-after.json"
-fleetrune scan "$site" --label=example.com --advisories="$ds" --format=markdown > "$reports/$(date +%F)-report.md"
-fleetrune fleet diff "$reports/$(date +%F)-before.json" "$reports/$(date +%F)-after.json" --format=markdown > "$reports/$(date +%F)-changes.md"
+fleetrune report "$after" --format=markdown > reports/example.com-report.md
+fleetrune fleet diff "$before" "$after" --format=markdown > reports/example.com-changes.md
+```
+
+`fleetrune report` shows a saved result as the report that the scan would have printed. It does not
+scan again, so it says what was true on that day.
+
+Without saved results, scan the site yourself before and after the update window, with the same
+`--label` both times and current [data](vulnerability-data.md). `diff` needs the label to know that it
+is the same site:
+
+<!-- docs-check: skip (real site path and data) -->
+```sh
+fleetrune scan /var/www/example.com --label=example.com --format=json \
+  --advisories="$HOME/fleetrune/data/wordfence.json" > "$HOME/fleetrune/before.json"
 ```
 
 With the sample inventories (a month apart, so the advisory data differs
@@ -74,8 +85,8 @@ _Attribution required by the advisory data source: Contains vulnerability data f
 "after" one (arguments swapped) and when the two have different labels
 (probably two different sites).
 
-`diff` compares one site. For all sites at once, see
-[compare two dates](scan-many-sites.md#compare-two-dates).
+For all sites at once, give `diff` two directories:
+[see what is new](scan-many-sites.md#see-what-is-new).
 
 Before sending either file to a client:
 
@@ -89,7 +100,7 @@ Before sending either file to a client:
 - If you scan with [`--accepted`](accept-findings.md), the Markdown report has a
   section "Accepted vulnerabilities" with the reason for each finding, word for
   word. Clients read it, so write the reasons for them: what protects the site, and
-  nothing internal. Give all three scans the same accepted file. Then `diff` also
+  nothing internal. Give both scans the same accepted file. Then `diff` also
   lists what was accepted since the last scan, and which acceptances expired.
 - With [`--exploited`](known-exploited.md) the report marks findings that attackers are known to
   use. Tell the client that a finding without the mark can be dangerous too.
@@ -100,5 +111,7 @@ FleetRune makes no PDF. Markdown is plain text: any Markdown editor or converter
 can turn the two files into a PDF or a web page. Check that the attribution
 paragraph and the links are still there.
 
-Clients who want to know what the report means can read
-[how to read a report](../start/read-a-report.md).
+## Next
+
+- [How to read a report](../start/read-a-report.md), for clients who want to know what it means.
+- [Export data](export-data.md) for a spreadsheet or your own template.

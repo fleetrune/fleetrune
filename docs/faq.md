@@ -35,12 +35,11 @@ No. The scanner `fleetrune` contains no network code at all: no
 telemetry, no update check, no DNS lookups. This is checked by tests and
 `make guard`, and you can verify it with `go list -deps`, `go tool nm`,
 `strace` or a container with `--network=none`
-([how](security/isolation.md#checking-it-yourself)). Only
-two other programs connect anywhere. `fleetrune-advisories fetch` connects to
+([how](security/isolation.md#checking-it-yourself)). The second program,
+`fleetrune-advisories fetch`, connects to
 Wordfence, sending the API key, and to the public files of OSV and CISA if you ask for
-those sources. It sends nothing about your sites.
-`fleetrune-upload --send` sends the inventories you have approved to the address
-you give.
+those sources. It sends nothing about your sites. A third one, for
+[FleetRune Cloud](#is-there-a-hosted-version-or-dashboard), sends only what you have approved.
 
 ### Does it work without the advisory dataset?
 
@@ -70,7 +69,7 @@ scan a snapshot or use a read-only mount ([Permissions](security/permissions.md)
 FleetRune is free and Apache-2.0 licensed. The Wordfence Intelligence
 vulnerability data feed is also free of charge, and needs an API key from
 your own wordfence.com account
-([how to fetch](guides/vulnerability-data.md#fetch-the-dataset)). The
+([how to fetch](guides/vulnerability-data.md#fetch-the-data)). The
 data has its own terms, separate from FleetRune's licence. In short: you may
 reuse and redistribute it, also in paid work, if every copy keeps the
 attribution, and you may not share the key. The summary is in
@@ -194,13 +193,12 @@ treats every non-zero exit as failure. Handle it explicitly:
 <!-- docs-check: skip (CI fragment) -->
 ```sh
 code=0
-fleetrune scan . --advisories=/tmp/advisories.json --fail-on=high --format=json > inventory.json || code=$?
-case "$code" in 0|1) ;; *) exit "$code" ;; esac   # 5: findings at or above --fail-on
+fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
+case "$code" in 0|1) ;; *) exit "$code" ;; esac   # 5: findings that count for --fail-on
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the
-advisory data. The full templates are in
-[Run it in CI](guides/ci.md).
+advisory data. The complete templates in [Run it in CI](guides/ci.md) do this already.
 
 ### Can I scan a zip file or a backup?
 
@@ -247,23 +245,22 @@ and pass it to `fleetrune scan-all --sites-file`
 
 ### My sites are on many servers. How do I scan them all?
 
-Copy a small snapshot of each site to your machine with a loop and scan the
-snapshots together ([sites on many servers](guides/scan-many-sites.md#sites-on-many-servers)).
+List them in a file. One script copies the few files a scan needs from each site to your
+machine and scans the copies ([sites on many servers](guides/scan-many-sites.md#sites-on-many-servers)).
 Or scan on each server and
 [bring the results back](guides/schedule.md#bring-results-back-from-client-servers).
 
 ### Can I compare all sites between two dates?
 
-Yes, with a loop: `fleetrune fleet diff` compares two files, so run it once per
-site ([compare two dates](guides/scan-many-sites.md#compare-two-dates)).
+Yes: `fleetrune fleet diff OLDDIR NEWDIR` compares two directories of saved results, site by
+site ([see what is new](guides/scan-many-sites.md#see-what-is-new)).
 
 ### Can it alert me when something new is found?
 
-Not by itself: FleetRune sends nothing. Use the exit code of a scheduled scan
-with `--fail-on=high`, and let systemd, cron or your monitoring send the message
-([get an alert](guides/schedule.md#get-an-alert)). That reports every high or
-critical finding each time. For new ones only,
-[compare two dates](guides/scan-many-sites.md#compare-two-dates).
+Not by itself: FleetRune sends nothing. The script `nightly.sh` checks all sites, compares the
+result with the last one, and prints only what is new and high, critical or known to be
+exploited. Cron or systemd sends that as a mail
+([schedule nightly scans](guides/schedule.md)).
 
 ### Why does it refuse my home directory?
 

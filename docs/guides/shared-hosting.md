@@ -1,7 +1,7 @@
 ---
 title: "Sites on shared hosting"
 description: "For freelancers and small agencies: check client sites on ordinary web hosting from your own computer, over SSH, SFTP or from a backup."
-weight: 45
+weight: 40
 ---
 
 # Sites on shared hosting
@@ -18,8 +18,8 @@ You need:
 
 - a Mac or Linux computer with [both programs installed](../start/install.md).
   On Windows use WSL and follow the Linux steps;
-- the [vulnerability data](vulnerability-data.md), saved as
-  `~/fleetrune/advisories.json`. The key for it is free;
+- the [vulnerability data](vulnerability-data.md) in the folder `~/fleetrune/data`. The key
+  for it is free;
 - the hosting account's SSH or SFTP login, or a backup of the site.
 
 ## Find out what your host allows
@@ -39,20 +39,9 @@ FTP sends your password unencrypted: use a backup instead.
 
 ## Get the scripts
 
-Three small scripts do the copying. They are not in the release archives:
-
-<!-- docs-check: skip (downloads from GitHub) -->
-```sh
-mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
-cd "$HOME/fleetrune/scripts"
-curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/main/examples/{check-sites,snapshot-rsync,snapshot-sftp}.sh
-chmod +x ./*.sh
-```
-
-They are short, so read them before you run them:
-[check-sites.sh](../../examples/check-sites.sh),
-[snapshot-rsync.sh](../../examples/snapshot-rsync.sh) and
-[snapshot-sftp.sh](../../examples/snapshot-sftp.sh).
+Small scripts do the copying. They are not in the release archives. Download them once
+into `~/fleetrune/scripts`:
+[get the example scripts](../start/install.md#get-the-example-scripts).
 
 ## Set up the login once
 
@@ -100,7 +89,7 @@ site in the same account often `public_html/second-site.example` or
 ```sh
 cd "$HOME/fleetrune"
 scripts/snapshot-rsync.sh bakery:public_html/ snapshots/bakery.example
-fleetrune scan snapshots/bakery.example --label=bakery.example --advisories=advisories.json
+fleetrune scan snapshots/bakery.example --label=bakery.example --advisories=data/wordfence.json
 ```
 
 If `rsync` does not work, write `scripts/snapshot-sftp.sh` instead. The rest is
@@ -142,8 +131,8 @@ a clone of the repository. The last site does not exist:
 
 ```sh
 demo="$HOME/fleetrune-hosting-demo"
-mkdir -p -m 700 "$demo"
-cp testdata/advisories/sample-advisories.json "$demo/advisories.json"
+mkdir -p -m 700 "$demo" "$demo/data"
+cp testdata/advisories/sample-advisories.json "$demo/data/wordfence.json"
 printf '%s\n' 'bakery.example rsync testdata/sites/standard' 'shop.example rsync testdata/sites/bedrock' 'old.example rsync testdata/sites/moved-away' > "$demo/hosting.txt"
 ```
 
@@ -165,23 +154,16 @@ Wrote 2 inventories to the output directory; 1 site was not scanned or not writt
 Read the line "not scanned" as "unknown", not as "fine". The script never scans
 an old copy in place of one it could not fetch.
 
-**To see which findings attackers are known to use**, save the [list of known exploited
-vulnerabilities](known-exploited.md) next to the vulnerability data. It needs no key:
-
-<!-- docs-check: skip (needs network) -->
-```sh
-fleetrune-advisories fetch --source=cisa-kev --out-dir="$HOME/fleetrune"
-```
-
-`check-sites.sh` uses the file `~/fleetrune/cisa-kev.json` when it exists, and the findings
-that are on the list come first. Deal with those today.
+If you fetched the data with `--source=all`, as the guide says, the folder also has the
+list of vulnerabilities that attackers are [known to use](known-exploited.md). The script
+uses it, and those findings come first. Deal with them today.
 
 The results are in `~/fleetrune/inventories`, in a folder for each day. To list
 only the serious findings of today, from all sites:
 
 <!-- docs-check: skip (needs your own results) -->
 ```sh
-fleetrune fleet findings "$HOME/fleetrune/inventories/$(date +%F)" --min-severity=high
+fleetrune fleet findings "$HOME/fleetrune/inventories/$(date +%F)" --min-severity=high,exploited
 ```
 
 ## Only a control panel
@@ -198,10 +180,11 @@ This is fine for a site or two each month. For more, ask the host about SFTP.
 
 **Once a week**
 
-1. [Fetch new vulnerability data](vulnerability-data.md#fetch-the-dataset), and the list of
-   known exploited vulnerabilities if you use it.
-2. Run `check-sites.sh`.
-3. Look at the findings that are known to be exploited, then at critical and high ones.
+1. [Fetch new vulnerability data](vulnerability-data.md#fetch-the-data).
+2. Run `nightly.sh` from the same folder as `check-sites.sh`. It checks all sites and
+   prints only what is [new since the last time](scan-many-sites.md#see-what-is-new) and
+   high, critical or known to be exploited. The first time it prints all of them. No
+   output means nothing of that kind is new.
 
 **When there is a finding**
 
@@ -228,46 +211,6 @@ anything: [search the results you already have](find-affected-sites.md).
 
 **Once a month**, the same results make a
 [maintenance report for the client](client-report.md).
-
-## Send the results to FleetRune Cloud
-
-Optional, and **not publicly available yet**: FleetRune Cloud is a hosted service, for
-now only for people who have been given access. It needs a third program,
-[`fleetrune-upload`](upload-to-cloud.md), which sends the results you already have.
-
-1. Add your clients, the sites and a token in the service:
-   [step by step](upload-to-cloud.md#1-set-up-fleetrune-cloud).
-2. Once, make the list that says which result belongs to which site. The labels are
-   those of `hosting.txt`. With the sample sites from above:
-
-   ```console
-   $ fleetrune-upload "$demo/inventories/$(date +%F)" --sites-template > "$demo/upload-list.txt"
-   $ grep -v '^#' "$demo/upload-list.txt"
-   bakery.example.json	SITE-ID	bakery.example
-   shop.example.json	SITE-ID	shop.example
-   ```
-
-   Replace each `SITE-ID`. A site that could not be copied that day is missing: add
-   its line by hand. For your own sites the list is `~/fleetrune/upload-list.txt`.
-3. After each check, look at what would be sent. Nothing leaves your computer before
-   you add `--send`:
-
-   <!-- docs-check: skip (needs your own results and the service) -->
-   ```sh
-   fleetrune-upload "$HOME/fleetrune/inventories/$(date +%F)" --url=https://cloud.example.com \
-     --sites="$HOME/fleetrune/upload-list.txt" --token-file="$HOME/.config/fleetrune/cloud-token"
-   ```
-
-If you have an `accepted.json` or a `cisa-kev.json`, the service refuses the results for now
-([why](upload-to-cloud.md#reports-that-the-service-does-not-take-yet)). Scan the copies once
-more without them and give `fleetrune-upload` that folder instead. This does not connect to your hosts:
-
-<!-- docs-check: skip (needs your own copies) -->
-```sh
-mkdir -p -m 700 "$HOME/fleetrune/for-cloud"
-fleetrune scan-all --out="$HOME/fleetrune/for-cloud/$(date +%F)" \
-  --sites-file="$HOME/fleetrune/scan-list.txt" --advisories="$HOME/fleetrune/advisories.json"
-```
 
 ## What this does not cover
 
@@ -309,15 +252,13 @@ day. It does not prove that a site is secure.
 `snapshot-sftp.sh` supports the standard WordPress layout only. For Bedrock use
 `rsync`.
 
-`check-sites.sh` does not check [Composer packages](check-composer-packages.md). Most sites on
-shared hosting have no `composer.lock`, and the copies do not include it. For a site that
-has one, copy with `snapshot-rsync.sh --composer` and scan that copy by itself with
-`--include-composer` and the dataset for packages.
+A site with a `composer.lock` next to `wp-content` also gets its
+[Composer packages](check-composer-packages.md) checked, if you fetched the data for them
+(`--source=all` does). Most sites on shared hosting have none, and their reports say so.
 
 ## Next
 
-- [Scan a snapshot](scan-a-snapshot.md): exactly what is copied, and how that was
-  tested.
-- [Compare two dates](scan-many-sites.md#compare-two-dates): only what is new
-  since last week.
+- [Scan a snapshot](scan-a-snapshot.md): exactly what is copied.
+- [Schedule it](schedule.md), and get a mail only when something is new.
+- [Export data](export-data.md) to a spreadsheet.
 - [Run it on a server](run-on-a-server.md): when you move to a VPS of your own.

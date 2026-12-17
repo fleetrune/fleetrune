@@ -1,15 +1,20 @@
-# Scans the sites listed in /etc/fleetrune/sites.txt (one "LABEL DIR" per
-# line; see 'fleetrune help scan-all') into
-# /var/lib/fleetrune/inventories/YYYY-MM-DD/, after refreshing the dataset
-# (if fleetrune-fetch.service is installed; it need not be, see there). It
-# runs without network access and cannot write anywhere except
-# /var/lib/fleetrune: systemd enforces both, independently of FleetRune.
+# Checks the sites in /var/lib/fleetrune/sites.txt (one "LABEL DIR" per line)
+# with nightly.sh, after fetching new data (if fleetrune-fetch.service is
+# installed; it need not be, see there). The results go to
+# /var/lib/fleetrune/inventories/YYYY-MM-DD/.
+#
+# nightly.sh prints something, and ends with another code than 0, only when
+# something needs attention: docs/guides/schedule.md says how to have that mailed.
+#
+# The unit runs without network access and cannot write anywhere except
+# /var/lib/fleetrune: systemd enforces both, independently of FleetRune. So it
+# cannot copy sites from other servers (hosting.txt).
 #
 # The fleetrune user must be able to read the site directories, for example
 # by being in the group that owns them (SupplementaryGroups below). Never run
 # it as root.
 [Unit]
-Description=FleetRune: nightly inventory and vulnerability scan
+Description=FleetRune: check all sites
 Wants=fleetrune-fetch.service
 After=fleetrune-fetch.service
 
@@ -19,11 +24,8 @@ User=fleetrune
 Group=fleetrune
 SupplementaryGroups=www-data
 WorkingDirectory=/var/lib/fleetrune
-ExecStartPre=/bin/mkdir -p /var/lib/fleetrune/inventories
-# $$ and %% are systemd's escapes for a literal $ and %.
-ExecStart=/bin/sh -c 'exec /usr/local/bin/fleetrune scan-all --out=/var/lib/fleetrune/inventories/$$(date +%%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt'
-# 1 = some scan was partial; the inventories are still written.
-SuccessExitStatus=1
+# nightly.sh and check-sites.sh must be in the same directory.
+ExecStart=/usr/local/lib/fleetrune/nightly.sh /var/lib/fleetrune
 
 # Hardening: enforced read-only system, no network, no privileges.
 NoNewPrivileges=yes
