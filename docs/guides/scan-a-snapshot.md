@@ -112,8 +112,9 @@ file, do not make a key without a passphrase. Use your ordinary key with its pas
 [nightly.sh](schedule.md) by hand, for example once a week: `ssh-add` asks for the passphrase once, and
 the output is what the mail would say.
 
-Both restrictions were tested with both scripts' commands: `internal-sftp -R` with OpenSSH 10.3, `rrsync`
-from rsync 3.5 with rsync 3.5 and the rsync of macOS.
+How this was tested: `snapshot-sftp.sh` against an OpenSSH 10.3 server with the SFTP line, and
+`snapshot-rsync.sh`, with rsync 3.5 and with the rsync of macOS, against the `rrsync` of rsync 3.5 without
+SSH in between. Your host can differ, so do step 5.
 
 ## What is copied
 
