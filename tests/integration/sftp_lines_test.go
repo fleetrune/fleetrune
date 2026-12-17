@@ -26,6 +26,9 @@ var listingLine = regexp.MustCompile(`^(.)([^ ]{9})[^ ]? +([^ ]+ +[^ ]+ +[^ ]+) 
 //	date     for the date
 //	folders  for the length of folders
 //	joined   without its date, and with the next line behind it
+//	glued    without the blank before its path, and with the next line behind it
+//	glued2   the same, and the next line has no mode
+//	glued3   as glued, and without its date
 //	broken   one entry of one list gets broken in some way; VALUE is the seed
 //
 // Only lines with the text "only" in them change.
@@ -55,6 +58,14 @@ func printListing(form, only string, in io.Reader, out io.Writer) {
 		}
 		if kind == "joined" {
 			lines[i] = fmt.Sprintf("%s %s %8s %s", mode, columns, size, m[6])
+		} else if strings.HasPrefix(kind, "glued") {
+			if kind == "glued3" {
+				date = ""
+			}
+			lines[i] = fmt.Sprintf("%s %s %8s %s%s", mode, columns, size, date, m[6])
+			if kind == "glued2" && i+1 < len(lines) {
+				lines[i+1] = strings.TrimLeft(lines[i+1], "-dlrwx")
+			}
 		} else if kind != "broken" {
 			lines[i] = fmt.Sprintf("%s %s %8s %s %s\n", mode, columns, size, date, m[6])
 		}
@@ -137,7 +148,7 @@ func TestSnapshotSFTPColumns(t *testing.T) {
 		{"columns 1 0 0", copied}, {"columns ? 1002 7001", copied}, {"columns ? owner group", copied}, {"columns ? ? ?", copied}, {"columns 1 owner domain users", copied},
 		{"columns ? AD user    domain users  ", copied}, {"columns ?   a   b  c    d e f  ", copied}, {`columns ? DOMAIN\me DOMAIN\domain users`, copied}, {"columns ? me@example.com domain users@example.com", copied},
 		{"columns ? Müller Domänen-Benutzer", copied}, {`columns ? M\303\274ller Dom\303\244nen-Benutzer`, copied}, {"columns ? " + strings.Repeat("long name ", 400), copied}, {"columns       ", copied}, {"columns ", copied},
-		{"columns ? a/b c/d", copied}, {"columns ? [x] *", copied}, {"columns ? 2020 10:00", copied}, {"columns ? 5 Dec 17", copied}, {"columns ? x 5 Dec 17  2020 y", copied},
+		{"columns ? a/b c/d", copied}, {"columns ? [x] *", copied}, {"columns ? 2020 10:00", copied}, {"columns ? 5 Dec 17", copied}, {"columns ? x 5 Dec 17  2020 y", stops},
 		{"mode +", copied}, {"mode @", copied}, {"mode .", copied}, {"folders 4398046511104", copied}, {"folders 0", copied},
 		{"date Dec 17  2020", copied}, {"date Jan  1 10:00", copied}, {"date Feb 29 23:59", copied},
 		{"date Dec 17 10:00 EET", stops}, {"date Dec 17", stops}, {"date Dec 17 10:00 2020", stops},
@@ -235,15 +246,19 @@ func TestSnapshotSFTPNamesRefused(t *testing.T) {
 			t.Errorf("%q: ok=%v, want %q and %q\n%s", name, ok, want, folder, out)
 		}
 	}
-	// Two entries on one line, of which only the second has a date.
-	for _, only := range []string{"license.txt\n", "wp-content/plugins/one\n", "wp-content/themes/group/.\n"} {
+	// Two entries on one line, of which only the second is whole.
+	for _, tc := range [][2]string{
+		{"joined", "license.txt\n"}, {"joined", "wp-content/plugins/one\n"}, {"joined", "wp-content/themes/group/.\n"},
+		{"glued", "composer.lock\n"}, {"glued", "wp-content/plugins/one\n"}, {"glued2", "composer.lock\n"}, {"glued3", "composer.lock\n"}, {"glued2", "wp-content/plugins/one\n"},
+	} {
+		form, only := tc[0], tc[1]
 		base, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
 		tableSite(t, filepath.Join(base, "site"))
-		if out, ok := copyForm(t, base, filepath.Join(base, "copy"), "joined", only); ok || !strings.Contains(out, "in the list of ") {
-			t.Errorf("joined after %q: ok=%v\n%s", only, ok, out)
+		if out, ok := copyForm(t, base, filepath.Join(base, "copy"), form, only); ok || !strings.Contains(out, "in the list of ") {
+			t.Errorf("%s after %q: ok=%v\n%s", form, only, ok, out)
 		}
 	}
 	// Where a name begins is known.

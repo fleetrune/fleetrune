@@ -173,7 +173,8 @@ run_sftp() { # BATCHFILE
 # So the line is read from both ends: the mode from the left, and from the right
 # the name, the date and the length. The name begins with the folder that was asked
 # for and a slash, also for PATH itself, which is asked for as ".". No name has a
-# slash in it, so a line with two such places stops the script too.
+# slash in it, so a line with two such places stops the script too, and so does one
+# with a mode or a date where the owner and the group are: it can be two entries.
 reached=""
 hint="Most often a file name there has a line end in it; this finds such names on the server: find . -name '*[[:cntrl:]]*'"
 parse() {
@@ -220,6 +221,9 @@ parse() {
     elif [[ $left =~ $columns ]]; then
       type="${BASH_REMATCH[1]}"
       size="${BASH_REMATCH[3]}"
+      # Owner and group that look like a part of an entry: perhaps there are two.
+      left="${BASH_REMATCH[2]}"
+      if [[ $left =~ [-dlbcpsDw?][-rwxsStT?]{9} ]] || [[ $left =~ [0-9]\ $date ]]; then type=""; fi
     fi
     if [ -z "$type" ] || [ -z "$name" ]; then # no name: it begins with a line end
       die "cannot understand a line in the list of $where, so something could be missing: '$line'. $hint"
