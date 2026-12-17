@@ -204,3 +204,38 @@ func TestDiffUnconfirmedSeveral(t *testing.T) {
 		t.Errorf("natural order: p2 at %d, p10 at %d\n%s", x, y, out)
 	}
 }
+
+// TestCheckedNow: each reason on its own, also those that a real scan never
+// writes without another one, so that the judgement does not lean on that.
+func TestCheckedNow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		find   int // the finding of siteWithAll
+		want   bool
+		change func(*model.Inventory)
+	}{
+		{"core", 0, true, func(*model.Inventory) {}},
+		{"plugin", 1, true, func(*model.Inventory) {}},
+		{"theme", 2, true, func(*model.Inventory) {}},
+		{"package", 3, true, func(*model.Inventory) {}},
+		{"no WordPress dataset", 1, false, func(i *model.Inventory) { i.Advisories = nil }},
+		{"no Composer dataset", 3, false, func(i *model.Inventory) { i.ComposerAdvisories = nil }},
+		{"check failed", 1, false, func(i *model.Inventory) {
+			i.Checks[4] = chk(model.CheckAdvisories, model.CheckFailed, model.ReasonLimitReached)
+		}},
+		{"no findings", 1, false, func(i *model.Inventory) { i.Findings = nil }},
+		{"no plugin list", 1, false, func(i *model.Inventory) { i.Plugins = nil }},
+		{"plugin without a version", 1, false, func(i *model.Inventory) { i.Plugins[1].Version = nil }},
+		{"no theme list", 2, false, func(i *model.Inventory) { i.Themes = nil }},
+		{"theme without a version", 2, false, func(i *model.Inventory) { i.Themes[0].Version = nil }},
+		{"no package list", 3, false, func(i *model.Inventory) { i.Composer = nil }},
+		{"no core version", 0, false, func(i *model.Inventory) { i.WordPress.Version = nil }},
+	} {
+		in := siteWithAll("acme", newScan)
+		f := in.Findings[tc.find]
+		tc.change(in)
+		if got := checkedNow(in, f); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+}

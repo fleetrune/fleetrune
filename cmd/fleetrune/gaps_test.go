@@ -323,3 +323,24 @@ func TestFindNoteForCSV(t *testing.T) {
 		}
 	}
 }
+
+// TestDiffFilterOnStderr: with two folders too, CSV and JSON say on stderr
+// which filter was used, and what it leaves out.
+func TestDiffFilterOnStderr(t *testing.T) {
+	wp, _ := gapData(t)
+	s, dir := newGapSite(t), t.TempDir()
+	s.scan(filepath.Join(dir, "old", "shop.json"))
+	s.scan(filepath.Join(dir, "new", "shop.json"), wp)
+	// The old scan had no data, so nothing can be compared; a site only in NEW
+	// makes its two medium findings new.
+	b, err := os.ReadFile(filepath.Join(dir, "new", "shop.json"))
+	s.must(err)
+	s.must(os.WriteFile(filepath.Join(dir, "new", "extra.json"), []byte(strings.Replace(string(b), `"label": "shop"`, `"label": "extra"`, 1)), 0o600))
+	for _, f := range []string{"csv", "json"} {
+		r := runCmd("fleet", "diff", filepath.Join(dir, "old"), filepath.Join(dir, "new"), "--min-severity=high", "--new-only", "--format="+f)
+		const want = "fleetrune: note: 2 other findings that need attention are left out because of --min-severity=high; what got better, what was accepted and changes of components are left out because of --new-only.\n"
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("%s: exit %d, stderr %q", f, r.code, r.stderr)
+		}
+	}
+}
