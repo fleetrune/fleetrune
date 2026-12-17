@@ -6,3 +6,8 @@
   plugin woocommerce         4  [33m8.2.1 (2), 8.2.0 (1), 7.9.0 (1)[0m
   plugin contact-form-7      3  [33m5.3.2 (1), 5.3.1 (2)[0m
   theme storefront           3  [33m4.1.1 (1), 4.1.0 (1), 4.0.0 (1)[0m
+
+  [33m1 site could not answer because its theme list is missing: clinic.[0m
+
+  [33mThe plugin list of 1 site is incomplete (symlink_skipped), so something may be missing from this[0m
+  [33manswer: clinic.[0m

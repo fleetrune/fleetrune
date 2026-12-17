@@ -514,6 +514,8 @@ type FindResult struct {
 	// OtherVersions is how many sites have the component, but only in versions
 	// that the constraint leaves out.
 	OtherVersions int `json:"sites_with_other_versions"`
+	// IncompleteLists are lists that were searched but miss something.
+	IncompleteLists []IncompleteList `json:"incomplete_lists"`
 }
 
 // Find returns the components matching q on every site, ordered by site,
@@ -523,7 +525,7 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
-	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}}
+	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
 	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
 	for _, site := range sites {
 		inv := site.Inv
@@ -532,6 +534,11 @@ func Search(sites []Site, q Query) FindResult {
 			want(TypeComposer) && inv.Composer != nil {
 			res.Searched++
 		}
+		// A site without a composer.lock has no packages to list, which matters
+		// only to someone who asked for packages.
+		missing, incomplete := listGaps(site, want(model.ComponentPlugin), want(model.ComponentTheme),
+			q.Type == TypeComposer || want(TypeComposer) && !noLockfile(inv))
+		res.NotChecked, res.IncompleteLists = append(res.NotChecked, missing...), append(res.IncompleteLists, incomplete...)
 		var matched []model.Finding
 		add := func(typ, slug string, entry, version *string, kind string) {
 			if !globMatch(q.Slug, slug) {
@@ -553,6 +560,9 @@ func Search(sites []Site, q Query) FindResult {
 					h.corePackage = meta != nil
 					meta = nil // the data has nothing about WordPress core
 				}
+			}
+			if !checked(inv) {
+				meta = nil
 			}
 			if meta != nil {
 				for _, u := range meta.Undetermined {
@@ -586,27 +596,16 @@ func Search(sites []Site, q Query) FindResult {
 			add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, "")
 		}
 		if want(model.ComponentPlugin) {
-			if inv.Plugins == nil {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "plugins"})
-			}
 			for _, p := range inv.Plugins {
 				add(model.ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Kind)
 			}
 		}
 		if want(model.ComponentTheme) {
-			if inv.Themes == nil {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "themes"})
-			}
 			for _, t := range inv.Themes {
 				add(model.ComponentTheme, t.Slug, nil, t.Version, "")
 			}
 		}
 		if want(TypeComposer) {
-			// A skipped Composer check is the normal case; only report it
-			// when the user asked about Composer explicitly.
-			if inv.Composer == nil && q.Type == TypeComposer {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "composer"})
-			}
 			for _, c := range inv.Composer {
 				add(TypeComposer, c.Name, nil, &c.Version, c.Group)
 			}
@@ -620,6 +619,14 @@ func Search(sites []Site, q Query) FindResult {
 	}
 	sortHits(res.Hits, strings.Compare)
 	return res
+}
+
+// noLockfile reports whether the scan looked for a composer.lock and there is
+// none.
+func noLockfile(inv *model.Inventory) bool {
+	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.ID == model.CheckComposer && deref(c.Reason) == model.ReasonNotFound
+	})
 }
 
 func deref(p *string) string {
@@ -671,6 +678,10 @@ type ComponentMatrix struct {
 	DriftOnly  bool             `json:"drift_only"`
 	SiteCount  int              `json:"site_count"`
 	Components []ComponentUsage `json:"components"`
+	// NotChecked are the lists of plugins or themes that are not available,
+	// IncompleteLists those that miss something.
+	NotChecked      []NotChecked     `json:"not_checked"`
+	IncompleteLists []IncompleteList `json:"incomplete_lists"`
 }
 
 // Components lists every distinct plugin and theme, by number of sites
@@ -704,7 +715,11 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}}
+	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	for _, s := range sites {
+		missing, incomplete := listGaps(s, true, true, false)
+		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
+	}
 	for _, k := range keys {
 		a := idx[k]
 		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.pairs)}
@@ -750,6 +765,9 @@ type FindingList struct {
 	// Repeated: see Totals.
 	LeftOut  int `json:"findings_left_out"`
 	Repeated int `json:"findings_repeated"`
+	// PartlyChecked are the sites whose scan was partial. Those that were not
+	// checked at all are only in NotChecked.
+	PartlyChecked []PartlyChecked `json:"partly_checked"`
 
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
@@ -788,17 +806,17 @@ func Findings(sites []Site, minSeverity string) FindingList {
 		minSeverity = model.SeverityUnknown
 	}
 	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
-		sites: map[string]*model.Inventory{}}
+		PartlyChecked: partlyChecked(sites), sites: map[string]*model.Inventory{}}
 	shown := func(f model.Finding) bool { return showsSeverity(minSeverity, f) }
 	for _, s := range sites {
 		l.sites[s.Name] = s.Inv
 		if s.Inv.KnownExploited == nil {
 			l.ExploitedNotChecked = append(l.ExploitedNotChecked, s.Name)
 		}
-		if s.Inv.Advisories == nil {
+		if s.Inv.Advisories == nil || !checked(s.Inv) {
 			l.NotChecked = append(l.NotChecked, s.Name)
 		}
-		if s.Inv.ComposerAdvisories == nil {
+		if s.Inv.ComposerAdvisories == nil || !checked(s.Inv) {
 			l.ComposerNotChecked = append(l.ComposerNotChecked, s.Name)
 		}
 		if ComposerUnchecked(s.Inv) {

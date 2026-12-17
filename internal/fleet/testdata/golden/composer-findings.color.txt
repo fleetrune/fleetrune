@@ -40,9 +40,12 @@
                 wf-woo-0002  https://example.test/advisories/wf-woo-0002
                 1 site: acme-shop 8.2.0
 
-  [33mNot checked (no advisory dataset): dental.[0m
+  [33mNot checked for vulnerabilities: dental.[0m
 
   [33mOnly Composer packages checked, not core, plugins and themes: packages.[0m
+
+  [33mOnly partly checked (acme/branch (Composer package) has a version that cannot be compared[0m
+  [33m(dev-main)): bedrock.[0m
 
   [33mComposer packages not listed or checked: acme-shop.[0m
 

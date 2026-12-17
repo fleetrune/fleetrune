@@ -244,5 +244,11 @@
   ],
   "accepted_findings": [],
   "findings_left_out": 0,
-  "findings_repeated": 0
+  "findings_repeated": 0,
+  "partly_checked": [
+    {
+      "site": "bedrock",
+      "cause": "acme/branch (Composer package) has a version that cannot be compared (dev-main)"
+    }
+  ]
 }

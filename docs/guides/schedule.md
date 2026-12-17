@@ -45,8 +45,8 @@ A finding that can no longer be checked looks like one that is gone. So you get 
   last time, or is partial for another plugin, theme, package or reason;
 - a finding of the last run could not be checked again, for example because the plugin has no
   version any more. The mail says how severe it was;
-- the Composer data or the list of known exploited vulnerabilities was there the last time and is
-  not now.
+- the Composer data was there the last time and is not now, or the list of known exploited
+  vulnerabilities when your level has `exploited`.
 
 Each of these is said once. A site that is partial in the same way every night, for example because
 of a must-use plugin without a version, is named in the first mail and not again. The exceptions are

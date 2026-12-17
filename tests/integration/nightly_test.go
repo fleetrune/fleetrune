@@ -192,6 +192,14 @@ func TestNightlyLostChecks(t *testing.T) {
 	n.check("back with less", nil, 4, []string{"Severity then: 1 critical. On: shop."}, []string{"New, with nothing to compare with"})
 	quiet("back with less")
 
+	// Stopped while it replaced what it remembers: the old folder is used.
+	state := filepath.Join(n.base, "reported", "high,exploited")
+	if err := os.Rename(state, state+".old"); err != nil {
+		t.Fatal(err)
+	}
+	quiet("stopped while saving")
+	n.check("not a level", []string{"ALERT_ON=../high"}, 2, []string{"ALERT_ON must be"}, nil)
+
 	// Two runs on one day: a site that only the first had, and a finding that a
 	// run for another level does not show.
 	late := filepath.Join(t.TempDir(), "late")

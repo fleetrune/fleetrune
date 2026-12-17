@@ -16,10 +16,10 @@
 #      to use or that is rated higher now, or an acceptance that ended
 #   4  less was checked than the last time: a site is missing, also when it was
 #      taken off the list; a scan is partial for another component or reason; a
-#      finding could not be checked again; or the Composer packages or the list
-#      of exploited vulnerabilities were left out. Also a site on the list that
-#      could not be copied or scanned, and open findings that the last run could
-#      not have found, because it did not check for them
+#      finding could not be checked again; or the Composer packages, or with
+#      "exploited" the list of exploited vulnerabilities, were left out. Also a
+#      site on the list that could not be copied or scanned, and open findings
+#      that the last run could not have found, because it did not check for them
 #   3  the vulnerability data is too old
 #   2  the check could not run or could not be compared
 # When several are true, all of it is printed and the highest number wins.

@@ -108,7 +108,7 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
-	if code := writeView(e, view, f, *noColor, " (also in the CSV, column \"attribution\")"); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit != (threshold{}), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}
 	code := exitOK
@@ -124,6 +124,13 @@ func cmdFleetDiff(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 	}
 	for _, u := range d.Unanswered() {
+		if !limit.exploited && strings.HasPrefix(u.Text, fleet.ProblemText(fleet.ProblemNoExploitedList)) {
+			// Not what --fail-on asks: text shows it in the view.
+			if f == fleet.FormatCSV || f == fleet.FormatJSON {
+				warn(e, "", u.Text+": "+firstFew(u.Sites))
+			}
+			continue
+		}
 		text := "--fail-on=" + limit.String() + ": " + lowerFirst(u.Text) + ": " + firstFew(u.Sites)
 		if u.Known { // not new, so not what a diff fails on
 			fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", text)
@@ -140,8 +147,10 @@ func cmdFleetDiff(args []string, e env) int {
 
 // writeView renders a fleet view to stdout. CSV has the attribution in its
 // last column when inCSV says so; either way it is shown on stderr, where a
-// person sees it.
-func writeView(e env, view any, f fleet.Format, noColor bool, inCSV string) int {
+// person sees it. With CSV and JSON, stderr also says what text says about the
+// filter and about what was not checked; failOn is true when --fail-on names
+// the sites without an answer.
+func writeView(e env, view any, f fleet.Format, noColor, failOn bool, inCSV string) int {
 	opts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
 	if f == fleet.FormatText {
 		opts.Color = useColor(e.stdoutTTY, noColor, e.getenv)
@@ -156,6 +165,15 @@ func writeView(e env, view any, f fleet.Format, noColor bool, inCSV string) int 
 	if f == fleet.FormatCSV {
 		for _, a := range attributionOf(view) {
 			fmt.Fprintf(e.stderr, "fleetrune: note: attribution required by the advisory data source%s: %s\n", inCSV, report.Sanitize(a))
+		}
+	}
+	if f == fleet.FormatCSV || f == fleet.FormatJSON {
+		for _, m := range fleet.Messages(view, failOn) {
+			if m.Warning {
+				warn(e, "", report.Sanitize(m.Text))
+			} else {
+				fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", report.Sanitize(m.Text))
+			}
 		}
 	}
 	return exitOK

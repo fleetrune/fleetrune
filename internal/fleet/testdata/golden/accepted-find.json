@@ -280,5 +280,12 @@
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
   ],
   "inventories_searched": 6,
-  "sites_with_other_versions": 0
+  "sites_with_other_versions": 0,
+  "incomplete_lists": [
+    {
+      "site": "clinic",
+      "list": "plugins",
+      "cause": "symlink_skipped"
+    }
+  ]
 }

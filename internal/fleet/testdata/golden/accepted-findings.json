@@ -305,5 +305,11 @@
     }
   ],
   "findings_left_out": 0,
-  "findings_repeated": 0
+  "findings_repeated": 0,
+  "partly_checked": [
+    {
+      "site": "clinic",
+      "cause": "plugins check: symlink_skipped; themes check: not_found"
+    }
+  ]
 }

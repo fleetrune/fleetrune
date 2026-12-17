@@ -8,10 +8,12 @@
 | High | events | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
 | High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
 
-5 other open findings are not shown because of --min-severity.
+5 other open findings are not shown because of --min-severity=high.
 
-Not checked (no advisory dataset): dental.
+Not checked for vulnerabilities: dental.
 
 Composer packages listed but not checked for vulnerabilities: events.
+
+Only partly checked (plugins check: symlink\_skipped; themes check: not\_found): clinic.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

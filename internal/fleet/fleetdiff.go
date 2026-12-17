@@ -53,6 +53,16 @@ var problemTexts = []struct{ code, text string }{
 	{ProblemNoExploitedList, "Scanned now without --exploited, so nothing is known about exploited findings"},
 }
 
+// ProblemText explains a problem code in a sentence that the site names follow.
+func ProblemText(code string) string {
+	for _, p := range problemTexts {
+		if p.code == code {
+			return p.text
+		}
+	}
+	return "Not compared"
+}
+
 // RaisedFinding is a finding in both scans that got a higher severity.
 type RaisedFinding struct {
 	Previous string `json:"previous_severity"`
@@ -678,7 +688,7 @@ type SitesWithProblem struct {
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
-	return len(d.notices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
+	return len(d.allNotices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
 }
 
 // knownNotices are the sentences about what the old scan could not check
@@ -697,9 +707,8 @@ func (d FleetDiff) knownNotices() []string {
 }
 
 // notices are the sentences about what was not compared or is checked less
-// than before, and about new sites.
-func (d FleetDiff) notices() []string {
-	var out []string
+// than before, and those about what that means and about new sites.
+func (d FleetDiff) notices() (unanswered, out []string) {
 	var lost report.SeverityCounts
 	for _, s := range d.Sites {
 		for _, f := range s.unsure {
@@ -711,9 +720,9 @@ func (d FleetDiff) notices() []string {
 		case u.Known:
 		case u.Text == textUnsure:
 			n := d.Totals.Unsure
-			out = append(out, plural(n, "finding", "findings")+" of the old scan could not be checked now, so not shown as resolved. Severity then: "+lost.FullBreakdown()+". On: "+someNames(u.Sites)+".")
+			unanswered = append(unanswered, plural(n, "finding", "findings")+" of the old scan could not be checked now, so not shown as resolved. Severity then: "+lost.FullBreakdown()+". On: "+someNames(u.Sites)+".")
 		default:
-			out = append(out, u.Text+": "+someNames(u.Sites)+".")
+			unanswered = append(unanswered, u.Text+": "+someNames(u.Sites)+".")
 		}
 	}
 	if n := d.Totals.NotComparedFound; n > 0 {
@@ -737,7 +746,31 @@ func (d FleetDiff) notices() []string {
 	if names := d.newSites(); len(names) > 0 {
 		out = append(out, "New, with nothing to compare with, so every finding there counts as new: "+someNames(names)+".")
 	}
-	return out
+	return unanswered, out
+}
+
+func (d FleetDiff) allNotices() []string {
+	unanswered, other := d.notices()
+	return append(unanswered, other...)
+}
+
+// filterText says what the flags leave out; "" without a filter.
+func (d FleetDiff) filterText() string {
+	var out []string
+	if d.scope() != "" {
+		n := plural(d.LeftOut, "other finding that needs attention is", "other findings that need attention are")
+		if d.LeftOut == 0 {
+			n = "no finding that needs attention is"
+		}
+		out = append(out, n+" left out because of --min-severity="+d.MinSeverity)
+	}
+	if d.NewOnly {
+		out = append(out, "what got better, what was accepted and changes of components are left out because of --new-only")
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return tf.Capitalize(strings.Join(out, "; ")) + "."
 }
 
 func (d FleetDiff) newSites() []string {
@@ -969,7 +1002,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 	}
 	o.heading("FLEET CHANGES: " + d.period())
 	o.para(d.headline(), "  ", "  ", plain)
-	for _, n := range d.notices() {
+	for _, n := range d.allNotices() {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
 	for _, n := range d.knownNotices() {
@@ -1029,7 +1062,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		return
 	}
 	p("## Changes across the fleet\n\nCompared scans from %s.\n\n%s\n\n", strings.Replace(d.period(), "->", "and", 1), md(d.headline()))
-	notices := append(d.notices(), d.knownNotices()...)
+	notices := append(d.allNotices(), d.knownNotices()...)
 	for _, n := range notices {
 		p("- %s\n", md(n))
 	}

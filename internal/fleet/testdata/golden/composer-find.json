@@ -191,11 +191,21 @@
       "known_exploited": null
     }
   ],
-  "not_checked": [],
+  "not_checked": [
+    {
+      "site": "acme-shop",
+      "list": "composer"
+    },
+    {
+      "site": "dental",
+      "list": "composer"
+    }
+  ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
     "Contains data from an example advisory database (synthetic test attribution)."
   ],
   "inventories_searched": 4,
-  "sites_with_other_versions": 0
+  "sites_with_other_versions": 0,
+  "incomplete_lists": []
 }

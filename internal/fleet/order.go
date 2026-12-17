@@ -136,6 +136,8 @@ func displayOrder(v any) any {
 		sortHits(x.Hits, nat)
 		x.NotChecked = slices.Clone(x.NotChecked)
 		slices.SortStableFunc(x.NotChecked, func(a, b NotChecked) int { return nat(a.Site, b.Site) })
+		x.IncompleteLists = slices.Clone(x.IncompleteLists)
+		slices.SortStableFunc(x.IncompleteLists, func(a, b IncompleteList) int { return nat(a.Site, b.Site) })
 		return x
 	case ComponentMatrix:
 		x.Components = slices.Clone(x.Components)
@@ -143,6 +145,10 @@ func displayOrder(v any) any {
 			x.Components[i].Versions = versionSites(x.Components[i].Versions)
 		}
 		sortUsage(x.Components, nat)
+		x.NotChecked = slices.Clone(x.NotChecked)
+		slices.SortStableFunc(x.NotChecked, func(a, b NotChecked) int { return nat(a.Site, b.Site) })
+		x.IncompleteLists = slices.Clone(x.IncompleteLists)
+		slices.SortStableFunc(x.IncompleteLists, func(a, b IncompleteList) int { return nat(a.Site, b.Site) })
 		return x
 	case FindingList:
 		x.Findings = slices.Clone(x.Findings)
@@ -153,6 +159,8 @@ func displayOrder(v any) any {
 		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
 		x.ExploitedNotChecked = sortedNames(x.ExploitedNotChecked)
 		x.ComposerUnchecked = sortedNames(x.ComposerUnchecked)
+		x.PartlyChecked = slices.Clone(x.PartlyChecked)
+		slices.SortStableFunc(x.PartlyChecked, func(a, b PartlyChecked) int { return nat(a.Site, b.Site) })
 		return x
 	case FleetDiff:
 		x.Sites = slices.Clone(x.Sites)

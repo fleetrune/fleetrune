@@ -278,7 +278,8 @@ more, or was raised to the level; with `exploited`, also when a finding became k
 what `--min-severity` hides. Exit code 1 means that nothing of the kind was found, but less was checked than in
 the old scan: a site was not scanned now, could not be compared or has a gap that the old scan did not
 have, or a finding of the old scan could not be checked again. The same goes for a new site that was
-not fully checked. stderr names the sites. A gap that both scans have is a note on stderr and does not
+not fully checked. A missing list of exploited vulnerabilities counts only with `exploited`. stderr names
+the sites. A gap that both scans have is a note on stderr and does not
 change the exit code: `fleet diff` asks what got worse. To fail on every site that is not fully
 checked, use `fleet findings --fail-on`. Without `--fail-on`, problems are
 shown and the exit code is 0, unless a file could not be loaded.
@@ -289,7 +290,8 @@ printed.
 JSON has one entry per site in `sites`, with `state` (`compared`, `not_compared`, `new_site` or
 `not_scanned_now`), `problems`, and a list for each kind of change. `problems_new` has the problems that
 the old scan did not have, and `partial_cause_new` what in a partial scan is new. `sites_checked_less` in
-`totals` counts the sites that make `--fail-on` end with exit code 1. `totals` counts everything, also what the
+`totals` counts the sites with a new problem, with findings that could not be checked again, or not scanned
+now. `totals` counts everything, also what the
 filters left out. The CSV has a row per change, and a row with the column `problem` for each
 reason why a site was not, or only partly, compared.
 

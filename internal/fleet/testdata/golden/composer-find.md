@@ -18,6 +18,8 @@
 | packages | WordPress core | 6.7.1 | - |  |
 | packages | plugin woocommerce | 8.2.0 | - |  |
 
+2 sites could not answer because their Composer package list is missing: acme-shop, dental.
+
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._
 
 _Attribution required by the advisory data source: Contains data from an example advisory database (synthetic test attribution)._
