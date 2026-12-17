@@ -37,6 +37,11 @@ case "${1:-}" in
 esac
 if [ $# -gt 1 ]; then echo "check-sites.sh: give one directory; see check-sites.sh --help" >&2; exit 2; fi
 
+# Letters are a to z only, in every language setting. Labels are the names of the
+# copies, and a disk can take two spellings for the same name: Acme and acme.
+bad_label() { local LC_ALL=C; case "$1" in *[!A-Za-z0-9._-]* | .* | -*) return 0 ;; esac; return 1; }
+lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
+
 # there: also a link that leads nowhere, so that fleetrune reports it instead
 # of this script going on without the file.
 there() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -69,15 +74,13 @@ trap 'rm -f "$base/scan-list.txt.new"' EXIT
 seen=$'\n'
 while read -r label how src || [ -n "$label" ]; do
   case "$label" in '' | '#'*) continue ;; esac
-  case "$label" in
-    *[!A-Za-z0-9._-]* | .* | -*) echo "check-sites.sh: use only letters, digits, '.', '_' and '-' in the label: $label" >&2; exit 2 ;;
-  esac
+  if bad_label "$label"; then echo "check-sites.sh: use only the letters a to z, digits, '.', '_' and '-' in the label: $label" >&2; exit 2; fi
   case "$how:$src" in
     rsync:?* | sftp:?*) ;;
     *) echo "check-sites.sh: $label: write LABEL, then rsync or sftp, then HOST:PATH" >&2; exit 2 ;;
   esac
-  case "$seen" in *$'\n'"$label"$'\n'*) echo "check-sites.sh: the label is there twice: $label" >&2; exit 2 ;; esac
-  seen="$seen$label"$'\n'
+  case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) echo "check-sites.sh: the label is there twice (capital letters make no difference): $label" >&2; exit 2 ;; esac
+  seen="$seen$(lower "$label")"$'\n'
   printf '%s\t%s\t%s\n' "$label" "$how" "${src%/}"
 done < "$list" > "$base/scan-list.txt.new"
 
