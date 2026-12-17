@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -43,42 +42,6 @@ type installed struct {
 }
 
 type compKey struct{ typ, slug string }
-
-// helloDollySlug is the advisory slug of the plugin WordPress bundles as
-// plugins/hello.php.
-const helloDollySlug = "hello-dolly"
-
-// matchSlug is the slug records are matched on. A theme one level deeper
-// ("group/theme") is registered by WordPress under its directory name, which
-// is what advisories use, so it matches on the last path element; findings
-// keep the full slug.
-//
-// Matching ignores ASCII letter case: advisory slugs are lower case, and a
-// folder named "Akismet" is still the akismet plugin. Missing it would be a
-// silent false negative.
-func matchSlug(typ, slug string) string {
-	if typ == model.ComponentTheme {
-		if i := strings.LastIndexByte(slug, '/'); i >= 0 {
-			slug = slug[i+1:]
-		}
-	}
-	return asciiLower(slug)
-}
-
-func asciiLower(s string) string {
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; c >= 'A' && c <= 'Z' {
-			b := []byte(s)
-			for j := i; j < len(b); j++ {
-				if b[j] >= 'A' && b[j] <= 'Z' {
-					b[j] += 'a' - 'A'
-				}
-			}
-			return string(b)
-		}
-	}
-	return s
-}
 
 // ErrSameCoverage means that two of the datasets cover the same components.
 // Merging them is not possible: each says by omission what it does not know.
@@ -364,7 +327,7 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 	idx := map[compKey][]installed{}
 	// addAs indexes a component under matchAs while the finding keeps slug.
 	addAs := func(typ, matchAs, slug string, entry *string, version *string, confidence string) {
-		key := matchSlug(typ, matchAs)
+		key := model.MatchSlug(typ, matchAs)
 		if !ValidIdentifier(key) {
 			return // cannot equal any valid record slug
 		}
@@ -395,14 +358,14 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 		// but WordPress.org and the advisory feeds know it as "hello-dolly".
 		// The finding keeps the inventory's slug ("hello").
 		if p.Slug == "hello" && p.EntryID == "hello.php" {
-			addAs(model.ComponentPlugin, helloDollySlug, p.Slug, &entry, p.Version, conf)
+			addAs(model.ComponentPlugin, model.HelloDollySlug, p.Slug, &entry, p.Version, conf)
 		}
 	}
 	for _, t := range inv.Themes {
 		add(model.ComponentTheme, t.Slug, nil, t.Version, model.ConfidenceSlugAndVersion)
 	}
 	for _, p := range inv.Composer {
-		k := compKey{model.ComponentComposer, asciiLower(p.Name)}
+		k := compKey{model.ComponentComposer, model.LowerASCII(p.Name)}
 		idx[k] = append(idx[k], installed{
 			ref:        model.ComponentRef{ComponentType: model.ComponentComposer, Slug: p.Name},
 			group:      model.Str(p.Group),
@@ -484,7 +447,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	if err := m.checkClock(); err != nil {
 		return err
 	}
-	comps := m.index[compKey{r.Type, asciiLower(r.Slug)}]
+	comps := m.index[compKey{r.Type, model.LowerASCII(r.Slug)}]
 	if len(comps) > 1 {
 		// Many entries of one slug usually share a version: compare each
 		// distinct version once per record.

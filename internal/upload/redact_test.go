@@ -221,7 +221,8 @@ func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
 		inv.AcceptedFile, inv.Status = true, model.StatusPartial
 		inv.Checks[4].Status, inv.Checks[4].Reason = "partial", s("undetermined")
 		inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "example/branch-lib", Version: "dev-main", Group: model.ComposerDevelopment},
-			model.ComposerPackage{Name: "example/contact-form-7", Version: "5.3.1", Group: model.ComposerRuntime})
+			model.ComposerPackage{Name: "example/contact-form-7", Version: "5.3.1", Group: model.ComposerRuntime},
+			model.ComposerPackage{Name: "wpackagist-plugin/example-gone", Version: "1.0", Group: model.ComposerRuntime})
 		plugin := inv.Findings[0]
 		pkg := model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up", Title: "Problem in private-lib",
 			Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: s("runtime")}
@@ -261,7 +262,10 @@ func TestRedactComposerFindings(t *testing.T) {
 	if f := inv.Findings[1]; f.Severity != "critical" || f.SeveritySource == nil || *f.SeveritySource != "osv-packagist" || bytes.Count(out, []byte("osv-packagist")) != 1 {
 		t.Errorf("the source of the severity is lost: %+v", f)
 	}
-	for _, gone := range []string{"example/", "GHSA-", "dev-main", `"composer_group": "`} {
+	if inv.MissingSoftware == nil || *inv.MissingSoftware != 1 {
+		t.Errorf("nobody learns that a plugin was not found: %v", inv.MissingSoftware)
+	}
+	for _, gone := range []string{"example/", "example-gone", "wpackagist", "GHSA-", "dev-main", `"composer_group": "`} {
 		if bytes.Contains(out, []byte(gone)) {
 			t.Errorf("%q is still in the report", gone)
 		}
@@ -337,7 +341,7 @@ func TestRedactComposerCheck(t *testing.T) {
 			check(inv, "partial", "multiple")
 		}, "partial", "multiple", "partial"},
 		"no themes": {func(inv *M) {
-			inv.Themes = nil
+			inv.Themes, inv.MissingSoftware = nil, nil
 			inv.Checks[2].Status, inv.Checks[2].Reason = "failed", model.Str("unreadable")
 		}, "partial", "undetermined", "partial"},
 		// Findings were cut off, and nobody knows which.

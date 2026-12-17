@@ -378,7 +378,7 @@ func mergeCase(t *testing.T, name string, wp, comp model.AdvisoryRecord) *model.
 	inv := inventory(model.Str("6.8"), []model.Plugin{plugin("woocommerce", "woocommerce/woocommerce.php", model.Str("8.8.4"))},
 		[]model.Theme{{Slug: "storefront", Version: model.Str("8.8.4")}})
 	inv.Composer = []model.ComposerPackage{pkg(name, "8.8.4")}
-	comp.Slug = asciiLower(name)
+	comp.Slug = model.LowerASCII(name)
 	matchAll(t, inv, writeDataset(t, []model.AdvisoryRecord{wp}), writeComposer(t, comp))
 	return inv
 }
@@ -529,7 +529,7 @@ func TestMissingSoftware(t *testing.T) {
 	}
 	names := func() string {
 		var out []string
-		for _, p := range MissingSoftware(inv) {
+		for _, p := range model.MissingSoftware(inv) {
 			out = append(out, p.Name)
 		}
 		return strings.Join(out, " ")

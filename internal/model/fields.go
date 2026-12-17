@@ -40,6 +40,7 @@ var Fields = []Field{
 	{"composer[].name", "string", "Package name, vendor/package. May reveal private package names."},
 	{"composer[].version", "string", "Locked version, e.g. 1.2.3, v2.0.0 or dev-main."},
 	{"composer[].group", "string", `"runtime" (packages) or "development" (packages-dev).`},
+	{"missing_software", "integer|null", "(1.1) How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number."},
 	{"advisories", "object|null", "The dataset that core, plugins and themes were matched against; null when --advisories gave none."},
 	{"advisories.source", "string", `Feed the dataset came from, e.g. "wordfence".`},
 	{"advisories.feed_updated_at", "string|null", "Newest update time reported by the feed, RFC 3339 UTC; null if unknown."},

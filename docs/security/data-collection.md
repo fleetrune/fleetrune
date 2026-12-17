@@ -181,7 +181,7 @@ Where the values come from:
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
 | `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
 | `findings[].component_type`, `slug`, `entry_id`, `installed_version`, `composer_group`, `installed_as` | the matched component of this inventory |
-| `status`, `checks[]`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
+| `status`, `checks[]`, `missing_software`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
 
 `fleetrune scan --list-data-fields` describes each field:
 
@@ -283,6 +283,12 @@ composer[].version  (string)
 
 composer[].group  (string)
     "runtime" (packages) or "development" (packages-dev).
+
+missing_software  (integer|null)
+    (1.1) How many plugins and themes composer.lock names for the live site (packages
+    wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or
+    themes. They were not compared with the advisories for plugins and themes. null when plugins,
+    themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number.
 
 advisories  (object|null)
     The dataset that core, plugins and themes were matched against; null when --advisories gave

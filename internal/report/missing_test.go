@@ -2,6 +2,8 @@ package report
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -41,4 +43,58 @@ func TestMissingSoftwareInReport(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The JSON has the number, so that a reader without our text report knows that
+// something was not compared with the data about plugins and themes.
+func TestMissingSoftwareCount(t *testing.T) {
+	root := loadSchema(t)
+	for _, tc := range []struct {
+		name, path string // "" = valid
+		codeOnly   bool
+		m          func(*model.Inventory)
+	}{
+		{"as counted", "", false, func(*model.Inventory) {}},
+		{"without the packages", "", false, func(i *model.Inventory) { withoutPackages(i) }},
+		{"not known without the packages", "", false, func(i *model.Inventory) { withoutPackages(i); i.MissingSoftware = nil }},
+		{"no plugin list", "", false, func(i *model.Inventory) { i.Plugins, i.Findings, i.MissingSoftware = nil, i.Findings[1:4], nil }},
+		{"too few", "missing_software", true, func(i *model.Inventory) { i.MissingSoftware = ptr(0) }},
+		{"too many", "missing_software", true, func(i *model.Inventory) { i.MissingSoftware = ptr(2) }},
+		{"not said", "missing_software", true, func(i *model.Inventory) { i.MissingSoftware = nil }},
+		{"said without a theme list", "missing_software", true, func(i *model.Inventory) { i.Themes = nil }},
+		{"said without a plugin list", "missing_software", true, func(i *model.Inventory) { i.Plugins = nil }},
+		{"negative", "missing_software", false, func(i *model.Inventory) { withoutPackages(i); i.MissingSoftware = ptr(-1) }},
+		{"over the limit", "missing_software", false, func(i *model.Inventory) { withoutPackages(i); i.MissingSoftware = ptr(5001) }},
+	} {
+		inv := exploitedSite()
+		if inv.MissingSoftware == nil || *inv.MissingSoftware != 1 {
+			t.Fatalf("missing_software = %v", inv.MissingSoftware)
+		}
+		tc.m(inv)
+		err := Validate(inv)
+		var ve *ValidationError
+		if tc.path == "" && err != nil || tc.path != "" && (!errors.As(err, &ve) || ve.Path != tc.path) {
+			t.Errorf("%s: got %v, want an error at %q", tc.name, err, tc.path)
+		}
+		b, err := json.Marshal(inv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := schemaValidate(t, root, b) != nil; got != (tc.path != "" && !tc.codeOnly) {
+			t.Errorf("%s: rejected by the schema = %v", tc.name, got)
+		}
+	}
+	old := completeWithFindings()
+	old.MissingSoftware = ptr(0)
+	var ve *ValidationError
+	if err := Validate(old); !errors.As(err, &ve) || ve.Path != "missing_software" {
+		t.Errorf("in format 1.0: %v", err)
+	}
+}
+
+// withoutPackages leaves out of exploitedSite what --remove-composer does.
+func withoutPackages(i *model.Inventory) {
+	i.Composer, i.ComposerAdvisories = nil, nil
+	i.Findings = []model.Finding{i.Findings[0], i.Findings[5]}
+	i.Findings[0].AlsoReported = []model.OtherReport{}
 }

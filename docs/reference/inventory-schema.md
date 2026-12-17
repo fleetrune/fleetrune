@@ -68,6 +68,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `plugins` | array of object | yes, nullable | at most 5000 items |  |
 | `themes` | array of object | yes, nullable | at most 5000 items |  |
 | `composer` | array of object | yes, nullable | at most 5000 items |  |
+| `missing_software` | integer | no, nullable | 0 to 5000 | Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy. |
 | `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
 | `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
 | `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
@@ -328,10 +329,11 @@ that are there are still correct observations.
 | Field | With which option | Where it is described |
 | --- | --- | --- |
 | `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves`, `severity_source` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
+| `missing_software` | `--include-composer`, with any of the others | [below](#plugins-and-themes-without-a-folder) |
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
 
-Without the option they are `null`, `false` or `[]`. `component_type` can also be `composer`
+`--include-composer` alone still writes 1.0. Without the option the fields are `null`, `false` or `[]`. `component_type` can also be `composer`
 in 1.1.
 
 ## Findings about Composer packages
@@ -352,10 +354,24 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
   `fleetrune-upload --remove-composer` does, so a copy can say "high, rated by osv-packagist"
   without naming a package.
 - `cve` and `other_cves` together are all CVE numbers of the vulnerability.
-- A package of the WordPress Packagist mirror, such as `wpackagist-plugin/NAME` in `composer`,
-  can have no entry in `plugins` or `themes`. It was then not compared with the data about
-  plugins and themes. The text and Markdown reports name such packages; the JSON has no field
-  for them.
+- WordPress core as a package (`roots/wordpress`, `roots/wordpress-full`,
+  `roots/wordpress-no-content`, `johnpbloch/wordpress`, `johnpbloch/wordpress-core`) is never
+  compared as one, and has no entry in `undetermined` either. Show it as "see WordPress core",
+  not as checked.
+
+## Plugins and themes without a folder
+
+`missing_software` counts the packages of the WordPress Packagist mirror
+(`wpackagist-plugin/NAME`, `wpackagist-theme/NAME`) in `composer` that have no plugin or theme
+of that name in `plugins` or `themes`. Only the `runtime` group counts, because development
+packages are often left out of a deployment. Letter case does not matter, and
+`wpackagist-plugin/hello-dolly` is the plugin `hello`. These were not compared with the data
+about plugins and themes: the folder may be missing, have another name or be in a place that
+the scan does not read. So a number above 0 belongs beside the findings.
+
+It is `null` when `plugins`, `themes` or `composer.lock` was not read. `validate` counts again and
+refuses another number. When `composer` is `null` and the number is there, the list was left out
+of this copy with `fleetrune-upload --remove-composer`.
 
 ## Known exploited vulnerabilities
 

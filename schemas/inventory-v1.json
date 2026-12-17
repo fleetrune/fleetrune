@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages; format 1.0 alone is in inventory-v1.0.json. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages; format 1.0 alone is in inventory-v1.0.json. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -88,6 +88,15 @@
         "$ref": "#/$defs/composerPackage"
       }
     },
+    "missing_software": {
+      "description": "Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 5000
+    },
     "advisories": {
       "description": "The dataset that core, plugins and themes were matched against; null when none was given.",
       "anyOf": [
@@ -160,6 +169,7 @@
   "then": {
     "description": "the fields of format 1.1 are there",
     "required": [
+      "missing_software",
       "composer_advisories",
       "known_exploited",
       "accepted_file"
@@ -186,6 +196,7 @@
   "else": {
     "description": "none of them is, and no finding is about a Composer package",
     "properties": {
+      "missing_software": false,
       "composer_advisories": false,
       "known_exploited": false,
       "accepted_file": false,

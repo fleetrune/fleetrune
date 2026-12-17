@@ -107,6 +107,7 @@
     }
   ],
   "composer": null,
+  "missing_software": null,
   "advisories": {
     "source": "wordfence",
     "feed_updated_at": "2026-12-14T06:00:00Z",

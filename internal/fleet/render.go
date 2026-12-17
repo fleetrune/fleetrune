@@ -1342,7 +1342,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
 			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
-				func(f FleetFinding) []string { return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))} })
+				func(f FleetFinding) []string {
+					return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))}
+				})
 		}
 		for i, s := range notCheckedText(x) {
 			p("%s%s\n", map[bool]string{true: "\n"}[i > 0], md(s))

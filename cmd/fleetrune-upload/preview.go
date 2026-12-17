@@ -142,9 +142,12 @@ func describe(b *strings.Builder, it *item) {
 	switch {
 	case inv.Composer != nil:
 		line("%s", plural(len(inv.Composer), "Composer package"))
+		describeMissing(line, inv, "sent, with the names")
 	case it.hadList:
 		line("Composer packages: removed; the report does not claim to have checked them")
 		describePackages(line, it, "removed; the service will not know of them", "removed")
+		describeMissing(line, inv, "the number is sent, without the names")
+		describeRatings(line, inv)
 	default:
 		line("Composer packages: none")
 	}
@@ -205,6 +208,36 @@ func describePackages(line func(string, ...any), it *item, about, names string) 
 	}
 	if it.namePackages > 0 {
 		line("names of Composer packages in %s about plugins and themes: %s", plural(it.namePackages, "finding"), names)
+	}
+}
+
+// describeMissing says how many plugins and themes composer.lock names that the
+// scan did not find, and what the service learns about them.
+func describeMissing(line func(string, ...any), inv *model.Inventory, sent string) {
+	if n := inv.MissingSoftware; n != nil && *n > 0 {
+		what := "plugins or themes"
+		if *n == 1 {
+			what = "plugin or theme"
+		}
+		line("composer.lock names %s %s that the scan did not find: %s", report.FormatInt(*n), what, sent)
+	}
+}
+
+// describeRatings names the sources that findings have their severity from after
+// the reports of those sources were left out.
+func describeRatings(line func(string, ...any), inv *model.Inventory) {
+	n := 0
+	var from []string
+	for _, f := range inv.Findings {
+		if s := f.SeveritySource; s != nil {
+			n++
+			if !slices.Contains(from, *s) {
+				from = append(from, *s)
+			}
+		}
+	}
+	if n > 0 {
+		line("severity of %s about plugins and themes: kept, with the name of its source: %s", plural(n, "finding"), report.Sanitize(strings.Join(from, ", ")))
 	}
 }
 

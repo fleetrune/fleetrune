@@ -72,6 +72,7 @@
       "group": "runtime"
     }
   ],
+  "missing_software": 0,
   "advisories": {
     "source": "wordfence",
     "feed_updated_at": "2026-12-14T06:00:00Z",

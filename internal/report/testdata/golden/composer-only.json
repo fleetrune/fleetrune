@@ -72,6 +72,7 @@
       "group": "runtime"
     }
   ],
+  "missing_software": 0,
   "advisories": null,
   "composer_advisories": {
     "source": "osv-packagist",

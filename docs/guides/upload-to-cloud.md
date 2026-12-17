@@ -149,7 +149,10 @@ packages. The preview says how many:
 ```
 
 A finding that both datasets had stays, without the package's name. It keeps its
-severity, which can be the one from the package's advisory. With `--include-composer`
+severity, which can be the one from the package's advisory. The report then names the source of that
+advisory, such as `osv-packagist`. It also keeps the number of plugins and themes that
+`composer.lock` names and the scan did not find, without their names: they were not checked,
+and the service should know. The preview mentions both. With `--include-composer`
 the preview counts the findings that name packages, and all of it is sent.
 
 **Plugins, themes and the findings about them cannot be left out**, not even custom or unknown

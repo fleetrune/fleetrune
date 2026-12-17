@@ -623,6 +623,7 @@ func TestReasonsNeedADecision(t *testing.T) {
 	edit(func(inv *model.Inventory) {
 		inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}}
 		inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: []model.SkippedCount{}}
+		inv.Extend()
 	})
 	want(t, exec(t, one...), 1, "Composer packages and reasons", "Add --include-composer or --remove-composer, and --include-reasons or --remove-reasons.")
 	want(t, exec(t, append(one, "--remove-composer")...), 1, "has reasons of accepted findings", "Add --include-reasons or --remove-reasons.")
@@ -751,12 +752,14 @@ func packageReport(t *testing.T, path string, edit func(*model.Inventory)) {
 		t.Fatal(err)
 	}
 	s := model.Str
-	inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}, {Name: "example/akismet", Version: "5.3", Group: model.ComposerRuntime}}
+	inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}, {Name: "example/akismet", Version: "5.3", Group: model.ComposerRuntime},
+		{Name: "wpackagist-plugin/gone", Version: "1.0", Group: model.ComposerRuntime}}
 	inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: []model.SkippedCount{}}
 	inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
 	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T12:00:00Z", FetchedAt: "2026-12-15T06:00:00Z", Entries: 5}
 	inv.Findings[3].AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "example/akismet", ComposerGroup: s("runtime"), InstalledVersion: "5.3",
-		AdvisoryID: "GHSA-made-up", Severity: "high", Source: "osv-packagist"}}
+		AdvisoryID: "GHSA-made-up", Severity: "critical", Source: "osv-packagist"}}
+	inv.Findings[3].Severity, inv.Findings[3].SeveritySource = "critical", s("osv-packagist")
 	pkg := model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up-2", Title: "Made-up problem",
 		Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: s("runtime")}
 	marked := pkg
@@ -784,15 +787,17 @@ func TestPreviewOfPackageFindings(t *testing.T) {
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
 	want(t, exec(t, args...), 1, "nobody has decided", "Add --include-composer or --remove-composer.")
 	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages; the service may refuse it"
-	want(t, exec(t, append(args, "--include-composer")...), 0, "  2 Composer packages\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
+	want(t, exec(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
 		"  2 findings about Composer packages: included\n", "  names of Composer packages in 1 finding about plugins and themes: included\n",
 		"  2 findings marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10001, CVE-2026-10002\n",
 		"    Not reachable from outside (1 finding, acceptance until 2027-03-31 suspended: known to be exploited)\n", why)
 	o := exec(t, append(args, "--remove-composer")...)
 	want(t, o, 0, "Composer packages: removed; the report does not claim to have checked them\n", "  2 findings about Composer packages: removed; the service will not know of them\n",
 		"  names of Composer packages in 1 finding about plugins and themes: removed\n", "  4 findings from the advisory source wordfence, 2 of them accepted\n",
+		"  composer.lock names 1 plugin or theme that the scan did not find: the number is sent, without the names\n",
+		"  severity of 1 finding about plugins and themes: kept, with the name of its source: osv-packagist\n",
 		"  1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10002\n", why)
-	if strings.Contains(o.stdout, "included") || strings.Contains(o.stdout, "Not reachable") || strings.Contains(o.stdout, "osv-packagist") {
+	if strings.Contains(o.stdout, "included") || strings.Contains(o.stdout, "Not reachable") || strings.Count(o.stdout, "osv-packagist") != 1 {
 		t.Errorf("shows what is left out as sent: %s", o)
 	}
 	want(t, exec(t, append(args, "--remove-composer", "--send")...), 0, "1 stored")
@@ -800,7 +805,8 @@ func TestPreviewOfPackageFindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := inv.Checks[3]; c.Status != "skipped" || *c.Reason != "not_enabled" || inv.ComposerAdvisories != nil || len(inv.Findings) != 4 || strings.Contains(s.got[idA][0], "example/") {
+	if c := inv.Checks[3]; c.Status != "skipped" || *c.Reason != "not_enabled" || inv.ComposerAdvisories != nil || len(inv.Findings) != 4 || strings.Contains(s.got[idA][0], "example/") ||
+		strings.Contains(s.got[idA][0], "wpackagist") || !strings.Contains(s.got[idA][0], `"missing_software": 1`) {
 		t.Errorf("sent %s", s.got[idA][0])
 	}
 	// A reason that only a suspended acceptance has is asked about too.

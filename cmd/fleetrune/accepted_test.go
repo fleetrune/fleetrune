@@ -112,6 +112,10 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 	}
 	delete(b, "accepted_file")
 	delete(b, "composer_advisories")
+	if n, present := b["missing_software"]; !present || n != nil { // the lock file was not read
+		t.Errorf("missing_software %v, %v", n, present)
+	}
+	delete(b, "missing_software")
 	delete(b, "known_exploited")
 	var marks []string
 	for _, f := range b["findings"].([]any) {

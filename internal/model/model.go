@@ -124,7 +124,13 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
-	Advisories     *AdvisoryMeta     `json:"advisories"` // the dataset for core, plugins and themes
+	// MissingSoftware is the number of plugins and themes that composer.lock
+	// names and that are not in Plugins and Themes (see the function
+	// MissingSoftware): they were not compared with the dataset for plugins and
+	// themes. Null when one of the three lists was not read. It stays when
+	// Composer is left out of a copy.
+	MissingSoftware *int          `json:"missing_software" since:"1.1"`
+	Advisories      *AdvisoryMeta `json:"advisories"` // the dataset for core, plugins and themes
 	// ComposerAdvisories is the dataset for Composer packages; null when none
 	// was given, which means that Composer packages were not checked.
 	ComposerAdvisories *AdvisoryMeta `json:"composer_advisories" since:"1.1"`
@@ -354,9 +360,14 @@ func (a Acceptance) MarshalJSON() ([]byte, error) {
 func (inv *Inventory) Extended() bool { return inv.SchemaVersion == SchemaVersionExtended }
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
-// nothing has filled become [], "none found". Calling it again is harmless.
+// nothing has filled become [], "none found", and the missing software is
+// counted. Calling it again is harmless.
 func (inv *Inventory) Extend() {
 	inv.SchemaVersion = SchemaVersionExtended
+	if inv.Plugins != nil && inv.Themes != nil && inv.Composer != nil {
+		n := len(MissingSoftware(inv))
+		inv.MissingSoftware = &n
+	}
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
 		if f.OtherCVEs == nil {

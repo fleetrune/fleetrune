@@ -288,10 +288,35 @@ func Validate(inv *model.Inventory) error {
 	if err := validateAdvisories(inv); err != nil {
 		return err
 	}
+	if err := validateMissing(inv); err != nil {
+		return err
+	}
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
 	return validateReferences(inv)
+}
+
+// validateMissing checks missing_software against the lists it was counted
+// from. A copy without the Composer packages has only the number.
+func validateMissing(inv *model.Inventory) error {
+	const path = "missing_software"
+	n, listed := inv.MissingSoftware, inv.Plugins != nil && inv.Themes != nil
+	switch {
+	case !inv.Extended() && n != nil:
+		return bad(path, "needs schema version "+model.SchemaVersionExtended)
+	case !inv.Extended() || n == nil && !(listed && inv.Composer != nil):
+		return nil
+	case n == nil:
+		return bad(path, "must be a number when plugins, themes and composer are arrays")
+	case !listed:
+		return bad(path, "must be null when plugins or themes is null")
+	case *n < 0 || *n > policy.MaxComponents:
+		return bad(path, "out of range")
+	case inv.Composer != nil && *n != len(model.MissingSoftware(inv)):
+		return bad(path, "is not the number of such packages in composer")
+	}
+	return nil
 }
 
 // validateReferences checks that every finding and every undetermined

@@ -314,7 +314,8 @@ func TestScanThenUpload(t *testing.T) {
 
 // With --remove-composer, what is sent is what a scan without
 // --include-composer and without the Composer dataset says, whatever was wrong
-// with the packages, the plugins or the datasets.
+// with the packages, the plugins or the datasets. Only the number of plugins
+// and themes that composer.lock names and the scan did not find stays.
 func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 	needScan(t)
 	sample := func(name string) string { return filepath.Join(repoRoot, "testdata", "advisories", name) }
@@ -330,6 +331,7 @@ func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 		change func(*testing.T, string)
 		args   []string // for both scans
 		only   bool     // only packages are checked
+		gone   float64  // plugins that composer.lock names and nobody finds
 		keeps  bool     // a problem with composer.lock itself is still reported
 	}{
 		"as it is":               {},
@@ -338,8 +340,11 @@ func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 		"old data, no version":   {change: noVersion, args: []string{"--max-advisory-age=1m"}},
 		"only packages":          {only: true},
 		"only packages, too old": {only: true, args: []string{"--max-advisory-age=1m"}},
-		"no composer.lock":       {change: func(t *testing.T, dir string) { os.Remove(filepath.Join(dir, "composer.lock")) }, keeps: true},
-		"damaged composer.lock":  {change: func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, "composer.lock"), "{") }, keeps: true},
+		"a plugin is not there": {change: func(t *testing.T, dir string) {
+			os.RemoveAll(filepath.Join(dir, "web", "app", "plugins", "akismet"))
+		}, gone: 1},
+		"no composer.lock":      {change: func(t *testing.T, dir string) { os.Remove(filepath.Join(dir, "composer.lock")) }, keeps: true},
+		"damaged composer.lock": {change: func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, "composer.lock"), "{") }, keeps: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := copySite(t, "bedrock")
@@ -362,6 +367,14 @@ func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 			same := []string{"collected_at"}
 			if c.only { // the other scan has no dataset at all, so format 1.0
 				same = append(same, "schema_version", "composer_advisories", "known_exploited", "accepted_file")
+			}
+			if !c.keeps {
+				// The one thing that stays of the packages: that a plugin was
+				// not found, and so was not checked, but not which.
+				if got["missing_software"] != c.gone {
+					t.Errorf("missing_software: %v, want %v", got["missing_software"], c.gone)
+				}
+				same = append(same, "missing_software")
 			}
 			for _, k := range same {
 				delete(got, k)

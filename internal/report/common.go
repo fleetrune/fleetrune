@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -374,7 +373,7 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 // did not find, or "".
 func missingSoftware(inv *model.Inventory) string {
 	const most = 5
-	ps := advisory.MissingSoftware(inv)
+	ps := model.MissingSoftware(inv)
 	if len(ps) == 0 {
 		return ""
 	}

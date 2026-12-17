@@ -351,6 +351,7 @@ func composerOnly() *model.Inventory {
 // in spite of an acceptance; that of akismet is accepted knowing it.
 func exploitedSite() *model.Inventory {
 	inv := composerSite()
+	inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "wpackagist-plugin/redirection", Version: "5.5.0", Group: model.ComposerRuntime})
 	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T15:00:00Z", FetchedAt: "2026-12-15T05:00:00Z", Entries: 1850}
 	inv.AcceptedFile = true
 	// The package's report rates it higher.

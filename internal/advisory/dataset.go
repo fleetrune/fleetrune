@@ -683,7 +683,7 @@ func ValidateRecord(r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
 			return r, invalid(-1, "slug")
 		}
 	case model.ComponentComposer:
-		if !ValidPackageName(r.Slug) || asciiLower(r.Slug) != r.Slug {
+		if !ValidPackageName(r.Slug) || model.LowerASCII(r.Slug) != r.Slug {
 			return r, invalid(-1, "slug")
 		}
 	default:
