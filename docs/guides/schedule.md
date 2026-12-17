@@ -24,13 +24,18 @@ checked. Otherwise it prints what to look at, and the exit code says what kind o
 | 0 | nothing new at your level, and nothing is checked less than the last time; nothing is printed |
 | 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), or a site on your list could not be copied or scanned |
-| 3 | the vulnerability data is older than 7 days |
+| 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
 | 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid |
 
 When several are true, all of it is printed and the highest number wins. The first run has
 nothing to compare with and prints every finding of your level. To choose another level, set
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
+
+Two levels can have the same time in cron. Only one run works in the folder at a time; the other one
+waits for it, at most three hours (`WAIT_MINUTES`), and then ends with a message and exit code 2. Each run copies and
+scans all sites again. A run that was killed stops nobody. Do not start `check-sites.sh` by hand for the
+same folder while `nightly.sh` runs: it does not wait.
 
 The last report that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
 last run in `last-run.log`. Only the log has what the copying scripts say about a site, such as
@@ -74,13 +79,14 @@ A finding that can no longer be checked looks like one that is gone. So you get 
   version any more. The mail says how severe it was;
 - `composer.lock` names a plugin or theme that was not found in the folders, and the last time it did not.
   It was not checked as a plugin or theme ([what to do](check-composer-packages.md#what-the-report-means));
-- the Composer data was there the last time and is not now, or the list of known exploited
+- the Composer packages of a site were checked the last time and are not now, because the data for them or the
+  site's `composer.lock` is gone, or the list of known exploited
   vulnerabilities when your level has `exploited`.
 
 Each of these is said once. A site that is partial in the same way every night, for example because
 of a must-use plugin without a version, is named in the first mail and not again. The exceptions are
 said every night until you solve them: a site on the list that cannot be copied or scanned, data
-that is too old, and everything with exit code 2.
+that is too old or has a date in the future, and everything with exit code 2.
 
 What is not new is not repeated. Look at the whole list once a week:
 [read the results](#read-the-results). It also names the sites that are only partly checked or have a plugin or theme only in `composer.lock`.

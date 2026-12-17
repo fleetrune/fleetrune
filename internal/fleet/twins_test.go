@@ -49,6 +49,18 @@ func TestTwinMoved(t *testing.T) {
 	}
 }
 
+// TestTwinMovedUndetermined: a plugin that moved and has a version now that
+// nobody can compare is not resolved. It is the same plugin, not its twin.
+func TestTwinMovedUndetermined(t *testing.T) {
+	b, a := twinSite(oldScan, "1.0", ""), twinSite(newScan, "", "trunk")
+	a.Findings = []model.Finding{}
+	a.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "foo", EntryID: ptr("foo.php"), InstalledVersion: ptr("trunk")}}
+	a.Status, a.Checks[len(a.Checks)-1] = model.StatusPartial, chk(model.CheckAdvisories, model.CheckPartial, model.ReasonUndetermined)
+	if d := Diff(Site{Name: "acme", Inv: b}, Site{Name: "acme", Inv: a}); len(d.Resolved) != 0 || len(d.Unconfirmed) != 1 {
+		t.Errorf("%d resolved, %d unconfirmed", len(d.Resolved), len(d.Unconfirmed))
+	}
+}
+
 // TestTwinAcceptance: one finding for two plugins counts again when it was
 // accepted for one of them only, and is newly accepted when one was open.
 func TestTwinAcceptance(t *testing.T) {

@@ -173,7 +173,7 @@ func TestSnapshotSFTPExample(t *testing.T) {
 			t.Errorf("%s: err=%v, want %q in:\n%s", name, err, want, out)
 		}
 	}
-	fails("no WordPress", base, snap, "no WordPress in")
+	fails("no WordPress", base, snap, "cannot list 'wp-includes'")
 	fails("a site as DEST", src, src, "is not a snapshot")
 	fails("other files in DEST", src, filepath.Join(content, "uploads"), "is not a snapshot")
 	if os.Getuid() != 0 {
@@ -181,7 +181,7 @@ func TestSnapshotSFTPExample(t *testing.T) {
 		if err := os.Chmod(locked, 0); err != nil {
 			t.Fatal(err)
 		}
-		fails("unreadable folder", src, snap, "cannot be listed")
+		fails("unreadable folder", src, snap, "cannot list 'wp-content/plugins/big'")
 		if err := os.Chmod(locked, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -298,6 +298,14 @@ func TestCheckSitesExampleOptionalFiles(t *testing.T) {
 	writeFile(t, file, "{")
 	if out, code := run(); code != 2 {
 		t.Errorf("with a broken accepted file: exit %d\n%s", code, out)
+	}
+	// Somebody moved the file that the link led to: not a run without it.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	link(t, file)
+	if out, code := run(); code != 2 || !strings.Contains(out, "accepted file was not found") {
+		t.Errorf("with a link that leads nowhere: exit %d\n%s", code, out)
 	}
 }
 

@@ -112,6 +112,16 @@ func TestSnapshotLosesNothing(t *testing.T) {
 		{"grouped theme uploads", theme("themes/group/uploads/style.css", "1.1"), `"slug":"group/uploads"`},
 		{"links with the names of leftovers", links("plugins/a.old", "plugins/b.zip", "plugins/c.log", "plugins/d.sql.gz", "plugins/uploads", "themes/e.bak", "mu-plugins/f.txt"), `"count":6`},
 		{"links with special characters", links(`plugins/a[1]`, `plugins/b*`, `plugins/c?`, `plugins/d"`, `plugins/e\`, `plugins/f{1}`, "plugins/g ", "plugins/h\tb", "plugins/i\nj"), `"count":9`},
+		{"links with an arrow in the name", links("plugins/a -> b", "plugins/c -> d.php", "plugins/ok/e -> f.php", "themes/g -> h", "mu-plugins/i -> j.php"), `"count":4`},
+		{"a link with an arrow and its first half", func(t *testing.T, c string) {
+			plugin("plugins/a/a.php", "1.1")(t, c)
+			links("plugins/a -> b", "themes/plain -> b")(t, c)
+		}, `"slug":"a"`},
+		{"a link to a name with an arrow", func(t *testing.T, c string) {
+			if err := os.Symlink("x -> y", filepath.Join(c, "plugins", "a")); err != nil {
+				t.Skip("symlinks not supported")
+			}
+		}, `"symlink_skipped"`},
 		{"link inside a plugin folder", links("plugins/a/b.php", `plugins/a/c[].php`), `"count":2`},
 		{"link in a theme group", links("themes/group/child", "themes/group/style"), `"count":2`},
 		{"link in place of a stylesheet", links("themes/a/style.css", "themes/group/b/style.css"), `"count":2`},
@@ -164,6 +174,157 @@ func TestSnapshotLosesNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A plain file can stand where a folder should be. The scan of the copy says the
+// same as that of the site, its content is not copied, and the copy can be made
+// again. A script may also refuse, with the name of what it cannot list.
+func TestSnapshotFileInPlaceOfFolder(t *testing.T) {
+	for _, tool := range []string{"rsync", "sftp"} {
+		for _, name := range []string{"wp-content", "wp-content/plugins", "wp-content/mu-plugins", "wp-content/themes"} {
+			t.Run(tool+"/"+name, func(t *testing.T) {
+				copySite := snapshotScript(t, tool)
+				src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+				emptySite(t, src)
+				file := filepath.Join(src, filepath.FromSlash(name))
+				if err := os.RemoveAll(file); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, file, "PRIVATE")
+				want := scanResult(t, src)
+				for run := 1; run <= 2; run++ {
+					out, ok := copySite(src, dst)
+					if !ok {
+						if tool == "rsync" || !strings.Contains(out, "cannot list '"+name) {
+							t.Fatalf("run %d: %s", run, out)
+						}
+						continue
+					}
+					if got := scanResult(t, dst); got != want {
+						t.Errorf("run %d:\nsite %s\ncopy %s", run, want, got)
+					}
+					if raw, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(name))); err != nil || len(raw) > 0 {
+						t.Errorf("run %d: the copy has %q, %v", run, raw, err)
+					}
+				}
+			})
+		}
+	}
+	// Other files in the target are still no reason to delete it.
+	copySite := snapshotScript(t, "rsync")
+	src := filepath.Join(t.TempDir(), "site")
+	emptySite(t, src)
+	for name, body := range map[string]string{"plugins": "mine", "notes": "", "wp-content/plugins": "mine"} {
+		dst := filepath.Join(t.TempDir(), "copy")
+		writeFile(t, filepath.Join(dst, name), body)
+		if out, ok := copySite(src, dst); ok || !strings.Contains(out, "DEST holds files that no snapshot has") {
+			t.Errorf("%s with %q: %s", name, body, out)
+		}
+	}
+}
+
+// When sftp stops, the message says at what: not being let in is something else
+// than a folder that is not there.
+func TestSnapshotSFTPSaysWhatStopped(t *testing.T) {
+	copySite := snapshotScript(t, "sftp")
+	for _, tc := range []struct {
+		remove    string
+		want, not string
+	}{
+		{"wp-content/themes", "cannot list 'wp-content/themes'", "cannot connect"},
+		{"wp-content/plugins", "cannot list 'wp-content/plugins'", "cannot connect"},
+		{"wp-content", "cannot list 'wp-content'", "cannot connect"},
+		{"wp-includes", "cannot list 'wp-includes'", "cannot connect"},
+	} {
+		src := filepath.Join(t.TempDir(), "site")
+		emptySite(t, src)
+		if err := os.RemoveAll(filepath.Join(src, filepath.FromSlash(tc.remove))); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := copySite(src, filepath.Join(t.TempDir(), "copy")); ok || !strings.Contains(out, tc.want) || strings.Contains(out, tc.not) {
+			t.Errorf("without %s: %s", tc.remove, out)
+		}
+	}
+	bin := t.TempDir()
+	for body, want := range map[string]string{
+		"echo 'Permission denied (publickey).' >&2\nexit 255\n":                                     "cannot connect",
+		"printf 'sftp> cd \"site\"\\n'\necho \"Couldn't canonicalize: No such file\" >&2\nexit 1\n": "cannot open the folder 'site'",
+	} {
+		writeFile(t, filepath.Join(bin, "sftp"), "#!/bin/sh\n"+body)
+		if err := os.Chmod(filepath.Join(bin, "sftp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-sftp.sh"), "web1:site", filepath.Join(t.TempDir(), "copy"))
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), want) {
+			t.Errorf("%v, want %q: %s", err, want, out)
+		}
+	}
+}
+
+// Each file of the list must have arrived, whatever the exit code of the
+// copying program. Without that check a plugin would be missing without a word.
+func TestSnapshotFileDidNotArrive(t *testing.T) {
+	for tool, script := range map[string]string{
+		"rsync": "#!/bin/sh\n\"$REAL\" \"$@\" || exit $?\ncase \" $* \" in *\" --list-only \"*) exit 0 ;; esac\nfor dest; do :; done\nrm -f \"$dest/$LOST\"\n",
+		"sftp":  "#!/bin/sh\nfor batch; do case \"$batch\" in */batch) sed \"\\|^get \\\"$LOST|d\" \"$batch\" > \"$batch.new\" && cat \"$batch.new\" > \"$batch\" ;; esac; done\nexec \"$REAL\" \"$@\"\n",
+	} {
+		for _, lost := range []string{"wp-content/plugins/a/a.php", "wp-content/mu-plugins/b.php", "wp-content/themes/plain/style.css"} {
+			t.Run(tool+"/"+lost, func(t *testing.T) {
+				_ = snapshotScript(t, tool)
+				real, err := exec.LookPath(tool)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bin := t.TempDir()
+				writeFile(t, filepath.Join(bin, tool), script)
+				if err := os.Chmod(filepath.Join(bin, tool), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+				emptySite(t, src)
+				for _, p := range []string{"plugins/a/a.php", "mu-plugins/b.php"} {
+					writeFile(t, filepath.Join(src, "wp-content", p), pluginHeader("1.0"))
+				}
+				if out, ok := snapshotScript(t, tool)(src, dst); !ok {
+					t.Fatalf("with every file:\n%s", out)
+				}
+				before := scanResult(t, dst)
+				lossy := snapshotScript(t, tool, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "REAL="+real, "LOST="+lost)
+				if out, ok := lossy(src, dst); ok || !strings.Contains(out, "not copied: "+lost+"; "+dst+" was not changed") {
+					t.Errorf("ok=%v\n%s", ok, out)
+				}
+				if after := scanResult(t, dst); after != before {
+					t.Errorf("the earlier copy changed:\n%s\n%s", before, after)
+				}
+			})
+		}
+	}
+}
+
+// Some servers do not say whether an entry is a file or a folder. Then nobody
+// knows what is missing, so there is no copy.
+func TestSnapshotSFTPWithoutTypes(t *testing.T) {
+	_ = snapshotScript(t, "sftp")
+	real, err := exec.LookPath("sftp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "sftp"), "#!/bin/bash\nset -o pipefail\n\""+real+"\" \"$@\" | sed -E 's|^[-d][-rwx]{9}(.* wp-content/plugins/a)$|?---------\\1|'\n")
+	if err := os.Chmod(filepath.Join(bin, "sftp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+	emptySite(t, src)
+	writeFile(t, filepath.Join(src, "wp-content", "plugins", "a", "a.php"), pluginHeader("1.0"))
+	out, ok := snapshotScript(t, "sftp", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))(src, dst)
+	if ok || !strings.Contains(out, "does not say whether this is a file or a folder: wp-content/plugins/a") {
+		t.Errorf("ok=%v\n%s", ok, out)
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		t.Error("it made a copy")
 	}
 }
 
@@ -426,9 +587,6 @@ func oddSite(t *testing.T, dir string, r *rand.Rand) string {
 				t.Fatal(err)
 			}
 			fmt.Fprintf(&log, "  folder %q\n", rel)
-			if strings.Contains(rel, " -> ") {
-				return // rsync's list cannot tell what is in it from a link's target
-			}
 			for n := r.Intn(4); n > 0; n-- {
 				put(filepath.Join(p, pick()), depth-1)
 			}

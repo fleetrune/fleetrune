@@ -631,6 +631,13 @@ func TestReasonsNeedADecision(t *testing.T) {
 	want(t, exec(t, append(one, "--include-reasons", "--remove-reasons")...), 2, "not both")
 }
 
+// The help says what is sent in place of a reason: nothing, not a note.
+func TestHelpSaysReasonsAreNull(t *testing.T) {
+	if help := strings.Join(strings.Fields(exec(t, "--help").stdout), " "); !strings.Contains(help, "with null in place of each reason") {
+		t.Errorf("%s", help)
+	}
+}
+
 // With --remove-reasons the service still learns which findings are accepted
 // and until when, in a valid report, but not why.
 func TestReasonsIncludedOrRemoved(t *testing.T) {

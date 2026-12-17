@@ -286,10 +286,11 @@ day. It does not prove that a site is secure.
 | --- | --- |
 | `Permission denied` | The user name, port or key. Connect with `sftp bakery` until that works |
 | `rsync: command not found`, or a message about the protocol | The host has no `rsync` for you: write `sftp` in the list |
-| `cannot connect, or no WordPress in` | The lines above it say which. If you can connect, the path is wrong: it must be the folder that contains `wp-includes` |
+| `cannot connect` | The line above it says why |
+| `cannot open the folder`, or `cannot list 'wp-includes'` | The path is wrong: it must be the folder that contains `wp-includes` |
 | `no wp-includes/version.php in` | The path is wrong, as above |
 | `sending to read-only server is not allowed`, or a path that `rrsync` does not find | The key is [restricted](scan-a-snapshot.md#a-key-that-can-only-read): the path starts at the allowed directory |
-| `a plugin or theme folder cannot be listed`, or `not everything could be copied` | Your login cannot read a file or folder there, or the connection broke. The lines above it say which. The site is not scanned until this is solved |
+| `cannot list` with the name of another folder, or `not everything could be copied` | Your login cannot read a file or folder there, or the connection broke. The lines above it say which. The site is not scanned until this is solved |
 | A plugin is missing, and the scan says `partial` | It is a symbolic link, or its name has characters that FleetRune does not accept: [troubleshooting](../troubleshooting.md) |
 
 `snapshot-sftp.sh` supports the standard WordPress layout only. For Bedrock use

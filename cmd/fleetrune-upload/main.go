@@ -79,7 +79,7 @@ What to send:
                        packages is not sent until you choose one of the two.
   --remove-reasons     Leave out the reasons of accepted findings. The report
                        still says which findings are accepted and until when,
-                       and in place of each reason that it was left out.
+                       with null in place of each reason.
   --include-reasons    Send the reasons as you wrote them in the accepted file.
                        A report that has any, also of an acceptance that has
                        expired or is suspended, is not sent until you choose

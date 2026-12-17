@@ -194,3 +194,43 @@ func TestLockGoneWhenNothingElseIsCompared(t *testing.T) {
 		t.Errorf("%v", s.ProblemsNew)
 	}
 }
+
+// TestComposerDropped: each way in which the packages can be unchecked now is
+// said once, here or as a problem of its own.
+func TestComposerDropped(t *testing.T) {
+	type M = model.Inventory
+	noLock := func(i *M) { i.Composer = nil }
+	noData := func(i *M) { i.ComposerAdvisories = nil }
+	badLock := func(i *M) {
+		i.Composer = nil
+		addReason(i, 3, model.CheckFailed, model.ReasonMalformed)
+	}
+	failed := func(i *M) { i.Findings = nil }
+	for _, tc := range []struct {
+		name          string
+		before, after []func(*M)
+		want          bool
+	}{
+		{"as before", nil, nil, false},
+		{"composer.lock gone", nil, []func(*M){noLock}, true},
+		{"composer.lock and the data gone", nil, []func(*M){noLock, noData}, true},
+		{"no composer.lock, the data gone", []func(*M){noLock}, []func(*M){noLock, noData}, true},
+		{"never a composer.lock", []func(*M){noLock}, []func(*M){noLock}, false},
+		{"only the data gone, which is a problem of its own", nil, []func(*M){noData}, false},
+		{"composer.lock broken, which is a gap of its own", nil, []func(*M){badLock}, false},
+		{"not checked before", []func(*M){noData}, []func(*M){noLock}, false},
+		{"composer.lock gone and no result", nil, []func(*M){noLock, failed}, true},
+		{"never a composer.lock, no result and no data", []func(*M){noLock}, []func(*M){noLock, noData, failed}, false},
+	} {
+		b, a := gapSite(oldScan, false), gapSite(newScan, false)
+		for _, f := range tc.before {
+			f(b)
+		}
+		for _, f := range tc.after {
+			f(a)
+		}
+		if got := composerDropped(b, a); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+}

@@ -160,6 +160,22 @@ list() {
   if [ -n "$p" ]; then printf '%s %s\n' "$type" "$p"; fi
 }
 
+# stopped: what sftp was doing when a list failed, from the commands it repeats.
+stopped() {
+  local last
+  last="$(sed -n 's/^sftp> //p' "$work/listing" | tail -n 1)"
+  case "$last" in
+    "") echo "cannot connect" ;;
+    "cd "*) echo "cannot open the folder '$path': it is not there, or your account may not open it" ;;
+    "ls -ln "*)
+      last="${last#ls -ln }"
+      last="${last#\"}"
+      echo "cannot list '${last%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
+      ;;
+    *) echo "the connection ended while '$path' was listed" ;;
+  esac
+}
+
 # take TYPE PATH: what stands for one entry of the site in the snapshot. A file
 # is copied later, a folder is made, and what the scan skips gets a stand-in
 # that it skips for the same reason. fleetrune accepts letters, digits, '.', '_'
@@ -228,7 +244,7 @@ ls -ln wp-content/themes
 -ls -ln wp-content/mu-plugins
 BATCH
 list "$work/batch" > "$work/top" ||
-  die "cannot connect, or no WordPress in '$path' (it must hold wp-includes and wp-content, and your account must be allowed to list them)"
+  die "$(stopped)"
 if ! grep -q ' wp-includes/version.php$' "$work/top"; then
   die "no wp-includes/version.php in '$path'; give the directory of the WordPress site"
 fi
@@ -253,6 +269,13 @@ while IFS= read -r p; do
   p="${p#* }"
   case "$type $p" in
     ?" wp-includes/version.php") take "$type" "$p" ;;
+    [-x]" wp-content/plugins" | [-x]" wp-content/themes")
+      # Not a folder: the scan says so. Both listings name it.
+      if [ -d "$new/$p" ]; then
+        rmdir "$new/$p"
+        if [ "$type" = - ]; then : > "$new/$p"; else mkfifo "$new/$p"; fi
+      fi
+      ;;
     "d wp-content/themes/CVS") ;;
     "d wp-content/"*/*)
       take d "$p"
@@ -283,7 +306,7 @@ done < "$work/folders"
 
 # Second connection: what is in each of those folders. One that cannot be read
 # is an error here, not an empty folder.
-list "$work/batch" > "$work/inside" || die "a plugin or theme folder cannot be listed; $dest was not changed"
+list "$work/batch" > "$work/inside" || die "$(stopped); $dest was not changed"
 sed -nE 's/^[-l]([^ ]+ +){8}([^/]+)\/wp-includes\/version\.php$/\2/p' "$work/listing" > "$work/others"
 printf 'cd "%s"\n' "$path" > "$work/batch"
 grouped=0
@@ -311,7 +334,7 @@ while IFS= read -r p; do
   esac
 done < "$work/inside"
 if [ "$grouped" -eq 1 ]; then
-  list "$work/batch" > "$work/grouped" || die "a theme folder cannot be listed; $dest was not changed"
+  list "$work/batch" > "$work/grouped" || die "$(stopped); $dest was not changed"
   while IFS= read -r p; do
     case "$p" in
       *" "*/style.css) take "${p%% *}" "${p#* }" ;;

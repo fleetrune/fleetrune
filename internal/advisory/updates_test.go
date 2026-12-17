@@ -67,6 +67,21 @@ func TestVerifiedUpdates(t *testing.T) {
 	}
 }
 
+// TestUpdateNotComparable: a range that cannot be compared confirms nothing. No
+// dataset that loads has one, so this is asked of the matcher itself.
+func TestUpdateNotComparable(t *testing.T) {
+	for _, tc := range []struct {
+		to   string
+		want int
+	}{{"5.8.2", 1}, {"trunk", 0}} {
+		m := &matcher{wantUpdates: true}
+		m.keepForUpdate(model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}, "5.8", "5.8.3", []model.AffectedRange{{To: tc.to, ToInclusive: true}})
+		if got := m.confirmedUpdates(); len(got) != tc.want {
+			t.Errorf("up to %s: confirmed %+v", tc.to, got)
+		}
+	}
+}
+
 // TestUpdateRangesBounded: past the memory bound for kept ranges nothing is
 // confirmed; the findings are unaffected.
 func TestUpdateRangesBounded(t *testing.T) {

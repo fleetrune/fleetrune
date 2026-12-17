@@ -51,7 +51,7 @@ func TestFleetDiffCheckedLess(t *testing.T) {
 			undetermined(b, "mu")
 			undetermined(a, "mu")
 			a.Advisories.Stale, a.Checks[4].Reason = true, ptr(model.ReasonMultipleReasons)
-		}, false, "Checked now with data older than allowed, so recent vulnerabilities are missing: acme. - Not fully checked, as in the old scan: acme."},
+		}, false, "Checked now with data that is too old or has a date in the future, so recent vulnerabilities can be missing: acme. - Not fully checked, as in the old scan: acme."},
 		{"the same component and an unknown reason", func(b, a invs) {
 			undetermined(b, "mu")
 			undetermined(a, "mu")

@@ -80,9 +80,6 @@ src="$1"
 dest="${2%/}"
 [ -n "$dest" ] || die "DEST must not be the root directory"
 if [ -L "$dest" ]; then die "DEST is a symbolic link: $dest"; fi
-if [ -e "$dest" ] && [ -n "$(find "$dest" ! -type d ! -type l ! -type p ! -name '*.php' ! -name style.css ! -name composer.lock | head -n 1)" ]; then
-  die "DEST holds files that no snapshot has, so it is not replaced: $dest"
-fi
 
 for p in "$core_dir" "$content_dir"; do
   case "$p" in
@@ -93,6 +90,7 @@ done
 rules=()    # what is copied; rsync uses the first rule that matches
 listed=()   # the same, and every link and special file that the scan reports
 contents=() # the content directories
+tops=()     # the folders that the scan opens by name, and their parents
 
 both() {
   rules+=("$@")
@@ -109,9 +107,10 @@ add_parents() {
       continue
     fi
     path="$path/$part"
-    # The directory, and the same name as a symlink (copied as a link so
-    # the warning below can name it).
-    both "--include=$path/" "--include=$path"
+    # The directory. Anything else of that name is only listed.
+    both "--include=$path/"
+    listed+=("--include=$path")
+    tops+=("${path#/}")
   done
 }
 
@@ -130,8 +129,10 @@ add_content() {
   contents+=("$c")
   add_parents "$c"
   for d in plugins mu-plugins themes; do
-    # The folder or a link in its place. The scan ignores names with a dot first.
-    both "--include=/$c/$d/" "--include=/$c/$d" "--exclude=/$c/$d/.*" "--exclude=/$c/$d/*/.*"
+    # The scan ignores names with a dot first.
+    both "--include=/$c/$d/" "--exclude=/$c/$d/.*" "--exclude=/$c/$d/*/.*"
+    listed+=("--include=/$c/$d")
+    tops+=("$c/$d")
     # Every folder, whatever its name: one called uploads or old.zip counts too.
     both "--include=/$c/$d/*/"
     listed+=("--include=/$c/$d/*")
@@ -174,6 +175,21 @@ if [ "$composer" -eq 1 ]; then rules+=(--include=/composer.lock); fi
 listed+=(--include=/composer.lock)
 both --exclude='*'
 
+top() { # PATH: whether it is one of those folders
+  local t
+  for t in "${tops[@]}"; do if [ "$t" = "$1" ]; then return 0; fi; done
+  return 1
+}
+
+if [ -e "$dest" ]; then
+  while IFS= read -r p; do
+    # An empty file can stand for one that is in place of a folder.
+    if [ -s "$p" ] || ! top "${p#"$dest"/}"; then
+      die "DEST holds files that no snapshot has, so it is not replaced: $dest"
+    fi
+  done < <(find "$dest" ! -type d ! -type l ! -type p ! -name '*.php' ! -name style.css ! -name composer.lock)
+fi
+
 drop=0
 options=(-a)
 if [ "${RSYNC_LINKS:-}" = "drop" ]; then
@@ -189,8 +205,7 @@ mkdir "$new" "$work/names"
 
 # entries FILE: turn the list that rsync prints into lines "TYPE PATH", where
 # TYPE is the first letter of the mode. A name with a line end in it becomes one
-# line with a '?'. What follows " -> " is the target of a link; a name with that
-# in it is one that the scan does not accept anyway.
+# line with a '?'.
 entries() {
   local LC_ALL=C line type="" entry=""
   local re='^([-dlpscbDS])[^ ]{9,10} +([^ ]+ +)?[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} (.*)$'
@@ -202,15 +217,16 @@ entries() {
     elif [ -n "$type" ]; then
       entry="$entry?$line"
     fi
-    if [ "$type" = l ]; then entry="${entry%% -> *}"; fi
   done < "$1"
   if [ -n "$type" ]; then printf '%s %s\n' "$type" "$entry"; fi
 }
 
 # First what is there. Code 23 means that something cannot be read. If that is
-# something the scan needs, the copy below fails on it too.
+# something the scan needs, the copy below fails on it too. The options are those
+# of -a without -l: then rsync names a link without " -> TARGET", which could also
+# be part of a name.
 code=0
-rsync -a --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
+rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
 if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
 entries "$work/listing" > "$work/entries"
 if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
@@ -272,6 +288,16 @@ compare() {
 }
 while IFS= read -r entry; do
   p="${entry#* }"
+  if top "$p"; then
+    # A link, a file or something else in place of a folder: the scan says so,
+    # and nothing of it is copied.
+    case "$entry" in
+      "d "*) ;;
+      "l "*) if [ "$drop" -eq 0 ]; then ln -s symbolic-link-on-the-server "$new/$p"; fi ;;
+      "- "*) : > "$new/$p" ;;
+      *) mkfifo "$new/$p" ;;
+    esac
+  fi
   for c in "${contents[@]}"; do
     case "$p" in
       "$c"/plugins/* | "$c"/mu-plugins/* | "$c"/themes/*) compare "${entry%% *}" "$p" "${p#"$c"/}" ;;

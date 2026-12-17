@@ -362,12 +362,19 @@ func TestRedactComposerCheck(t *testing.T) {
 		}
 	}
 	// "multiple" can hide that findings were cut off. FleetRune writes no file
-	// as large as this one would be, so it is not a whole report.
-	reason := model.Str("multiple")
-	c := advisoriesWithoutComposer(&M{Advisories: &model.AdvisoryMeta{}, Plugins: []model.Plugin{}, Themes: []model.Theme{}, Findings: make([]model.Finding, policy.MaxFindings)},
-		model.Check{ID: "advisories", Status: "partial", Reason: reason})
-	if c.Status != "partial" || *c.Reason != "limit_reached" || *reason != "multiple" {
-		t.Errorf("as many findings as fit: %s %s", c.Status, *c.Reason)
+	// as large as this one would be, so it is not a whole report. A finding that
+	// several advisories report counts once for each, as in internal/advisory.
+	merged := make([]model.Finding, policy.MaxFindings/2)
+	for i := range merged {
+		merged[i].AlsoReported = make([]model.OtherReport, 1)
+	}
+	for name, fs := range map[string][]model.Finding{"findings": make([]model.Finding, policy.MaxFindings), "merged findings": merged} {
+		reason := model.Str("multiple")
+		c := advisoriesWithoutComposer(&M{Advisories: &model.AdvisoryMeta{}, Plugins: []model.Plugin{}, Themes: []model.Theme{}, Findings: fs},
+			model.Check{ID: "advisories", Status: "partial", Reason: reason})
+		if c.Status != "partial" || c.Reason == nil || *c.Reason != "limit_reached" || *reason != "multiple" {
+			t.Errorf("as many %s as fit: %+v", name, c)
+		}
 	}
 }
 
