@@ -354,3 +354,32 @@ func TestNightlyStoppedRun(t *testing.T) {
 	}
 	n.check("all broken", nil, 2, []string{"no inventory could be loaded", "start again"}, nil)
 }
+
+// Midnight can come between the start of nightly.sh and that of check-sites.sh.
+// The results are then not in the folder of the day before, where those of an
+// earlier run would pass for new ones.
+func TestNightlyMidnight(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("bedrock"), shop)
+	n.list("bakery "+site("standard"), "shop "+shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	asked := filepath.Join(t.TempDir(), "asked")
+	// The day ends after the first question which day it is.
+	env := append(fakeProgram(t, "date", `if [ "$*" = +%F ]; then if [ -e "$ASKED" ]; then echo 2026-03-02; else : > "$ASKED"; echo 2026-03-01; fi; exit; fi; exec "$REAL" "$@"`), "ASKED="+asked)
+	env[0] = strings.Replace(env[0], "PATH=", "PATH="+filepath.Dir(scanBin)+string(os.PathListSeparator), 1)
+	n.check("first run", env, 5, nil, nil)
+	acmePremium(t, shop, "3.1.0")
+	if err := os.Remove(asked); err != nil {
+		t.Fatal(err)
+	}
+	n.check("a new finding at midnight", env, 5, []string{"NEW FINDINGS (1)", "acme-premium"}, nil)
+	if days, _ := filepath.Glob(filepath.Join(n.base, "inventories", "*")); len(days) != 1 || filepath.Base(days[0]) != "2026-03-01" {
+		t.Errorf("results in %q", days)
+	}
+	// A day of its own must be a day.
+	run := exampleScript(t, "check-sites.sh")
+	if out, code := run([]string{"RUN_DATE=../../x"}, n.base); code != 2 || !strings.Contains(out, "RUN_DATE") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}

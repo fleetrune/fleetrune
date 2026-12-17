@@ -171,7 +171,10 @@ until ln -s "$me" "$lock" 2> /dev/null; do
 done
 while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other"; done
 
-new="$base/inventories/$(date +%F)"
+# Asked once: at midnight check-sites.sh would get another answer, and results of
+# an earlier run would pass for those of this one.
+today="$(date +%F)"
+new="$base/inventories/$today"
 # last/ has the sites of the last reported run, gone/ those that were missing
 # from it, when says when that was. work is only used while this script runs.
 state="$base/reported/$alert_on"
@@ -241,7 +244,7 @@ could_not_run() {
   logged
 }
 
-"$here/check-sites.sh" "$base" > "$log" 2>&1
+RUN_DATE="$today" "$here/check-sites.sh" "$base" > "$log" 2>&1
 scan=$?
 # When the log cannot be written, check-sites.sh did not run, or the disk is full and
 # the results are not complete either.

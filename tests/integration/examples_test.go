@@ -234,6 +234,10 @@ func TestSnapshotNamesOtherSites(t *testing.T) {
 			if out := run("alone"); strings.Contains(out, note) {
 				t.Errorf("a note without other sites:\n%s", out)
 			}
+			// sftp writes the name of the third one in its own way.
+			if err := os.MkdirAll(filepath.Join(src, "caf\u00e9"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			for _, d := range []string{"blog", "old shop"} {
 				writeFile(t, filepath.Join(src, d, "wp-includes", "version.php"), "<?php\n")
 			}
