@@ -154,7 +154,7 @@ func TestDecodeAnswerRefuses(t *testing.T) {
 		{"null", strings.Replace(string(good), `"summary":"Start at the top."`, `"summary":null`, 1), "summary"},
 		{"number as text", strings.Replace(string(good), `"sites":2`, `"sites":"2"`, 1), "sites"},
 		{"more after it", string(good) + "{}", ""},
-		{"empty text", strings.Replace(string(good), "Start at the top.", `​ `, 1), "summary is empty"},
+		{"empty text", strings.Replace(string(good), "Start at the top.", `\u200b `, 1), "summary is empty"},
 		{"long text", strings.Replace(string(good), "Start at the top.", strings.Repeat("x", 4001), 1), "4,001 characters; the limit is 4,000"},
 		{"action", strings.Replace(string(good), `"action":"update"`, `"action":"exploit"`, 1), "batch 1: action must be one of update, remove"},
 		{"no finding", `{"format":"fleetrune-answer","version":"1.0","brief_id":"b","totals":{"sites":0,"findings":0,"open":0,"accepted":0,"known_exploited":0},"summary":"x","batches":[{"title":"x","action":"update","findings":[],"site_count":0,"text":"x"}],"coverage":[]}`, "batch 1: findings is empty"},
@@ -213,7 +213,7 @@ func TestDecodeRefuses(t *testing.T) {
 func TestWorkList(t *testing.T) {
 	b, names := Build(Input{Sites: testFleet(t), Now: now, Program: "1.2.3"})
 	a := answerTo(b)
-	a.Summary = "First \x1b[31m site-01\x1b[0m‮ | <b>**x**</b>"
+	a.Summary = "First \x1b[31m site-01\x1b[0m\u202e | <b>**x**</b>"
 	a.Batches[0].Title = "# Title\n## Two"
 	for _, markdown := range []bool{false, true} {
 		without := string(WorkList(b, a, nil, markdown, report.Options{Width: 100}))
@@ -224,7 +224,7 @@ func TestWorkList(t *testing.T) {
 			}
 		}
 		for _, out := range []string{without, with} {
-			if strings.ContainsAny(out, "\x1b‮") {
+			if strings.ContainsAny(out, "\x1b\u202e") {
 				t.Errorf("markdown %v: control characters", markdown)
 			}
 			for _, want := range []string{"contact-form-7", "5.3.1", "at least 5.3.2", "CVE-2020-35489", "no fix listed", "written by an AI assistant", "synthetic test attribution"} {
