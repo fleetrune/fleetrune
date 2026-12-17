@@ -1034,7 +1034,7 @@ func Diff(before, after Site) DiffResult {
 			}
 			return wp
 		}
-		pair := twins{b, a}
+		pair := newTwins(b, a)
 		bf, af := pair.index(b, compared), pair.index(a, compared)
 		for _, f := range a.Findings {
 			f = complete(f)
