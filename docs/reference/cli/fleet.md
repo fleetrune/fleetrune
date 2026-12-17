@@ -201,7 +201,8 @@ not reveal your home directory.
   they cannot be excluded.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
-  bakery, clinic."
+  bakery, clinic." A site whose list is incomplete is named too, with the
+  [reason](../output.md#partial-results-and-reason-codes). `components` does the same.
 - Without a match, the answer says how many inventories were searched, and how many sites have the
   component in another version. With `--format=csv` that note is on stderr.
 

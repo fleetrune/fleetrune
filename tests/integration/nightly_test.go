@@ -197,7 +197,8 @@ func TestNightlyLostChecks(t *testing.T) {
 	if err := os.Rename(state, state+".old"); err != nil {
 		t.Fatal(err)
 	}
-	quiet("stopped while saving")
+	n.check("stopped while saving", nil, 0, nil, nil)
+	n.next()
 	n.check("not a level", []string{"ALERT_ON=../high"}, 2, []string{"ALERT_ON must be"}, nil)
 
 	// Two runs on one day: a site that only the first had, and a finding that a
