@@ -25,7 +25,8 @@
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #
 # Copies go to DIR/snapshots, results to DIR/inventories/DATE. A second run on
-# the same day replaces the results of the first.
+# the same day replaces the results of the first. DATE is today, or RUN_DATE from
+# the environment: nightly.sh sets it, so that both use one date at midnight.
 #
 # The exit code is that of fleetrune scan-all, or 2 when this script stops before
 # the scan. A site that could not be copied is reported as not scanned (exit code
@@ -47,7 +48,12 @@ esac
 if [ $# -gt 1 ]; then die "give one directory; see check-sites.sh --help"; fi
 base="${1:-$HOME/fleetrune}"
 here="$(cd "$(dirname "$0")" && pwd)"
-out="$base/inventories/$(date +%F)"
+today="${RUN_DATE:-$(date +%F)}"
+case "$today" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+  *) die "RUN_DATE must be a date such as 2026-01-31" ;;
+esac
+out="$base/inventories/$today"
 
 # Letters are a to z only, in every language setting. Labels are the names of the
 # copies, and a disk can take two spellings for the same name: Acme and acme.
