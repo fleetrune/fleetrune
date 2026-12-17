@@ -368,7 +368,7 @@ func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, ver
 	}
 	if n := b.Totals.Accepted; n > 0 {
 		warn(e, "", "not in the draft: "+plural(n, "accepted finding", "accepted findings")+". Decide whether the client should know. "+
-			"The texts were searched for their IDs, names and the word accept, not for other words about them")
+			"The texts were searched for their IDs, for their names next to a version or a word such as plugin, and for \"accepted\" next to a risk or a finding, not for other words about them")
 	}
 	ended := 0
 	for _, f := range b.Findings {

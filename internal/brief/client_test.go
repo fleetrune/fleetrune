@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -70,7 +71,10 @@ func TestClientReport(t *testing.T) {
 		"See CVE-2026-91003.":                    false,
 		"The plugin Old stays as it is.":         false,
 		"We accepted the risk until 2027-06-01.": false,
-		"The acceptance ends soon.":              false,
+		"The acceptance ends soon.":              true,
+		"The acceptance of this finding ends.":   false,
+		"Acceptance of CVE-2026-91003 ends.":     false,
+		"The risk stays accepted until June.":    false,
 		"The work list says more.":               false,
 		"The worklist says more.":                false,
 		"The brief says more.":                   false,
@@ -114,8 +118,10 @@ func TestClientNamesOfAccepted(t *testing.T) {
 		finding("forms-pro", "1.0", "a-3", "high", "1.1", cveIs("CVE-2026-91003"), accept), finding("menu", "1.0", "a-4", "high", "1.1", cveIs("CVE-2026-91004"), accept),
 		finding("menu-icons", "1.0", "a-5", "high", "1.1", cveIs("CVE-2026-91005"))))
 	for text, ok := range map[string]bool{
-		"Contact Form 7 stays.": false, "contact-form-7 stays.": false, "The contact form stays.": true, "Forms is updated.": true, "Forms Pro stays.": false,
-		"forms-pro stays.": false, "Menu Icons is updated.": true, "The menu stays.": false, "WordPress is updated.": true,
+		"Contact Form 7 stays.": false, "contact-form-7 stays.": false, "The contact form stays.": true, "Forms is updated.": true, "Forms Pro stays.": true,
+		"forms-pro stays.": false, "forms\u2013pro stays.": false, "forms\u2014pro stays.": false, "forms_pro stays.": false, "The Forms Pro plugin stays.": false,
+		"Menu Icons is updated.": true, "The menu stays.": true, "The menu plugin stays.": false, "Menu 1.0 stays.": false, "The plugin: Menu stays.": false,
+		"The theme (Menu) stays.": false, "Menu (plugin) stays.": false, "Menu Icons plugin is updated.": true, "WordPress is updated.": true,
 	} {
 		a := answerTo(b)
 		a.Summary = text
@@ -342,5 +348,70 @@ func TestClientNamesOnlyWhatWasCompared(t *testing.T) {
 	s.Inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "akismet"}}
 	if c, err := claim(s); err != nil || c != "WordPress itself" {
 		t.Errorf("%q, %v", c, err)
+	}
+}
+
+// TestClientOrdinaryTexts: ordinary texts for a client pass when the brief has accepted
+// findings of components whose names are ordinary words, and leaks of them do not.
+func TestClientOrdinaryTexts(t *testing.T) {
+	accept := func(f *model.Finding) { f.Accepted = &model.Acceptance{Reason: "canary", Expires: "2027-06-01"} }
+	var fs []model.Finding
+	for i, n := range []string{"shop", "forms", "menu", "gallery", "events", "cookie-notice", "contact-form", "maps", "booking", "newsletter", "shop-pro"} {
+		fs = append(fs, finding(n, "2.1", fmt.Sprintf("a-%d", i), "high", "2.2", cveIs(fmt.Sprintf("CVE-2026-9200%d", i)), accept))
+	}
+	fs = append(fs, finding("acme-premium", "3.1.0", "o-1", "critical", "3.2.0", cveIs("CVE-2026-93001")))
+	b := build(site("one", fs...))
+	ordinary := []string{
+		"If you accept this plan, we start on Monday.",
+		"Your shop accepts card payments, and we test a payment afterwards.",
+		"We update Acme Premium to 3.2.0. The shop is closed for ten minutes at night.",
+		"The forms on your website keep working; we send a test message afterwards.",
+		"The menu at the top of the page stays as it is.",
+		"The gallery on the front page may load slowly for a moment.",
+		"Your events calendar is not affected.",
+		"The cookie notice is shown again to visitors after the update.",
+		"We test the contact form after the update.",
+		"The maps on the contact page keep working.",
+		"Bookings made during the update are kept.",
+		"The newsletter goes out as usual on Friday.",
+		"Please accept the new terms in your hosting account if it asks.",
+		"Once you have accepted, we book the work for next week.",
+		"Acceptance testing of the shop is done by your team.",
+		"Update of Acme Premium. We test the shop and the forms afterwards.",
+		"We take a backup of the shop first.",
+		"Your visitors notice nothing, except a short break in the shop.",
+		"The booking page is closed for five minutes.",
+		"The events page and the gallery are checked after the work.",
+		"We look at the menu and the maps after the update.",
+		"Payment by card is accepted again as soon as the update is done.",
+		"The shop pro version of your theme is not touched.",
+		"The risk is that the shop is down for a few minutes.",
+		"A vulnerability in Acme Premium lets an attacker run code on the website.",
+		"After the update we check that orders are accepted.",
+		"The forms send their messages to the same address as before.",
+		"We sign up to the newsletter once to test it.",
+		"The menu, the maps and the gallery look the same afterwards.",
+		"Contact us if you do not accept the time we propose.",
+	}
+	refused := 0
+	for _, text := range ordinary {
+		a := answerTo(b)
+		a.Summary = text
+		if _, _, err := ClientReport(b, a, nil); err != nil {
+			refused++
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	t.Logf("%d of %d ordinary texts refused", refused, len(ordinary))
+	for _, text := range []string{
+		"shop\u2013pro stays.", "Shop-Pro stays as it is.", "The Gallery plugin stays.", "Gallery 2.1 stays.", "The plugin Events stays.",
+		"Cookie Notice (plugin) stays.", "We accepted the risk of CVE-2026-92001.", "The risk of the menu plugin was accepted.",
+		"The accepted vulnerability in Maps stays.", "CVE-2026-92004 stays.", "The theme: Booking stays.",
+	} {
+		a := answerTo(b)
+		a.Summary = text
+		if _, _, err := ClientReport(b, a, nil); err == nil {
+			t.Errorf("%q passed", text)
+		}
 	}
 }

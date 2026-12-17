@@ -60,7 +60,8 @@ Leave out:
 - that something was accepted, that an acceptance expired or is suspended, and why.
 - plans for other clients.
 
-`--for-client` refuses some of this, not all: it does not notice other words for it.
+`--for-client` refuses some of this, not all: it does not notice other words for it, or the
+name of a component in plain words ("Forms Pro") without a version or "plugin" next to it.
 
 What was not checked, in plain words: "We could not read the themes of your website, so we
 do not know whether they have known vulnerabilities", not "themes_check_failed".

@@ -263,12 +263,20 @@ func (b *Brief) foundForClient(w *work, i int) string {
 }
 
 // Words about the developer's own work. "Brief" is an ordinary word too, as in "the
-// brief outage", so it counts only where it can be nothing else. Forms of "accept"
-// count only when the brief has an accepted finding, now or earlier.
+// brief outage", so it counts only where it can be nothing else. "Accepted" and
+// "acceptance" are ordinary words as well ("card payments are accepted"): they count
+// only when the brief has an accepted finding, now or earlier, and a risk, a finding,
+// a vulnerability or a CVE number is at most three words away.
 var (
 	reInternal = regexp.MustCompile(`(?i)\bwork[ -]?lists?\b|\bbrief\.json\b|\baccept(s|ed|ing|ance of)? ((the|this|that|a|these|those) )?(risk|finding|vulnerabilit)[a-z]*|` +
 		`\b(the|this|that|our|your) brief(s|'s)?( (says?|has|and|or|lists?|shows?|names?|tells?|is|was|does|knows?|for|from|of|with)\b|[^ 0-9A-Za-z]|$)`)
-	reAccept = regexp.MustCompile(`(?i)\baccept(s|ed|ing|ances?)?\b`)
+	reAccept = regexp.MustCompile(`(?i)\b(accepted|acceptances?)\b([^0-9a-z]+[0-9a-z]+){0,3}?[^0-9a-z]+(risks?|findings?|vulnerabilit[a-z]*|cve-[0-9])|` +
+		`\b(risks?|findings?|vulnerabilit[a-z]*|cve-[0-9]+-[0-9]+)([^0-9a-z]+[0-9a-z]+){0,3}?[^0-9a-z]+(accepted|acceptances?)\b`)
+	// A name that is an ordinary word is one of a component only next to a word like
+	// "plugin" or a version.
+	kindWords   = `(plugins?|themes?|packages?|extensions?|add-?ons?|modules?)`
+	nextVersion = `(v?[0-9]+(\.[0-9]+)+|v[0-9]+)`
+	dashes      = strings.NewReplacer(enDash, "-", emDash, "-")
 )
 
 // notForClient names what the texts of an answer say that a client cannot know: IDs
@@ -300,15 +308,27 @@ func notForClient(b *Brief, a *Answer) []string {
 			accepting = accepting || in.AcceptedUntil != "" || in.AcceptanceExpired != "" || in.AcceptanceSuspended
 		}
 	}
-	// The longest first: "forms-pro" is not a mention of "forms".
+	// The longest first: "forms-pro" is not a mention of "forms". A name with a digit,
+	// or written as the slug with its dashes ("forms-pro"), is refused anywhere; one in
+	// words ("forms pro", "menu") only next to a word like "plugin" or a version.
 	names := slices.SortedFunc(maps.Keys(slugs), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
-	patterns := make([]*regexp.Regexp, len(names))
+	patterns, leaks := make([]*regexp.Regexp, len(names)), make([]*regexp.Regexp, len(names))
 	for i, n := range names {
 		parts := strings.FieldsFunc(n, func(r rune) bool { return strings.ContainsRune("-_ /", r) })
 		for j := range parts {
 			parts[j] = regexp.QuoteMeta(parts[j])
 		}
-		patterns[i] = regexp.MustCompile(`(?i)(^|[^0-9a-z])` + strings.Join(parts, `[-_ /]*`) + `([^0-9a-z]|$)`)
+		words := strings.Join(parts, `[-_ /]*`)
+		anywhere := `(^|[^0-9a-z])` + words + `([^0-9a-z]|$)`
+		patterns[i] = regexp.MustCompile(`(?i)` + anywhere)
+		leak := `(^|[^0-9a-z])` + kindWords + `[ :("'\x60\[]*` + words + `([^0-9a-z]|$)|(^|[^0-9a-z])` + words + `[ :)"'\x60\],(]*(` + kindWords + `|` + nextVersion + `)([^0-9a-z]|$)`
+		switch {
+		case hasDigit(n):
+			leak = anywhere
+		case len(parts) > 1:
+			leak += `|(^|[^0-9a-z])` + strings.Join(parts, `[-_/]`) + `([^0-9a-z]|$)`
+		}
+		leaks[i] = regexp.MustCompile(`(?i)` + leak)
 	}
 
 	var bad []string
@@ -326,10 +346,11 @@ func notForClient(b *Brief, a *Answer) []string {
 		if w := reInternal.FindString(s); w != "" {
 			bad = append(bad, where+" has internal words, \""+w+"\"")
 		} else if w := reAccept.FindString(s); accepting && w != "" {
-			bad = append(bad, where+" has the word \""+w+"\", and the brief has accepted findings")
+			bad = append(bad, where+" has \""+w+"\", and the brief has accepted findings")
 		}
+		s = dashes.Replace(s)
 		for i, p := range patterns {
-			if !slugs[names[i]] && p.MatchString(s) {
+			if !slugs[names[i]] && leaks[i].MatchString(s) {
 				bad = append(bad, where+" names "+names[i]+", which only an accepted finding has")
 			}
 			s = p.ReplaceAllString(p.ReplaceAllString(s, "$1|$2"), "$1|$2")
