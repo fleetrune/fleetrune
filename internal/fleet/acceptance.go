@@ -119,6 +119,9 @@ func diffHeadline(d DiffResult) string {
 	if len(of) > 0 {
 		s += " (" + strings.Join(of, ", ") + ")"
 	}
+	if n := len(d.Unconfirmed); n > 0 {
+		s += ", " + report.FormatInt(n) + " could not be checked now"
+	}
 	if n := len(d.Exploited) + len(d.Suspended); n > 0 {
 		s += ", " + report.FormatInt(n) + " now known to be exploited"
 	}
@@ -154,6 +157,7 @@ func findingChanges(d DiffResult) []findingChange {
 		}
 	}
 	add("resolved", "finding_resolved", true, d.Resolved)
+	add("not checked now", "finding_unconfirmed", true, d.Unconfirmed)
 	add("new", "finding_new", false, d.New)
 	add("now exploited", "finding_now_exploited", false, d.Exploited)
 	add("suspended", "acceptance_suspended", false, d.Suspended)

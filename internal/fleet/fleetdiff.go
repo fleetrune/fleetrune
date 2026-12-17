@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -353,51 +354,60 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		d.NotCompared += packages
 		d.Problems = append(d.Problems, ProblemComposerNotCompared)
 	case b.ComposerAdvisories != nil && a.ComposerAdvisories == nil && !slices.Contains(d.Problems, ProblemComposerUnchecked),
-		!composerSkipped(b) && composerSkipped(a):
+		b.ComposerAdvisories != nil && b.Composer != nil && a.Composer == nil && !slices.Contains(d.Problems, ProblemPartial):
+		// Without a composer.lock the second scan is complete and says nothing
+		// about the packages.
 		d.Problems = append(d.Problems, ProblemComposerDropped)
 	}
 	d.New, d.Exploited, d.Suspended, d.Raised = x.New, x.Exploited, x.Suspended, x.raised
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
-	for _, f := range x.Resolved {
-		if checkedNow(a, f) {
-			d.Resolved = append(d.Resolved, f)
-		} else {
-			d.Unsure++
-			d.unsure = append(d.unsure, f)
-		}
-	}
+	d.Resolved, d.Unsure = x.Resolved, len(x.Unconfirmed)
+	d.unsure = x.Unconfirmed
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
 	return d
 }
 
-// composerSkipped reports whether a scan did not look for Composer packages or
-// found no composer.lock.
-func composerSkipped(inv *model.Inventory) bool {
-	return !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-		return c.ID == model.CheckComposer && c.Status != model.CheckSkipped
-	})
-}
-
 // checkedNow reports whether a scan without the finding f can be taken as an
-// answer: the component has a version that could be compared, or a complete
-// check did not find the component any more.
+// answer: the component has a version that was compared, or a complete list
+// does not have the component any more.
 func checkedNow(inv *model.Inventory, f model.Finding) bool {
 	meta := inv.Advisories
 	if f.ComponentType == TypeComposer {
 		meta = inv.ComposerAdvisories
 	}
-	if meta != nil && slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
+	switch {
+	case meta == nil || !checked(inv):
+		return false
+	case len(inv.Findings) >= policy.MaxFindings: // the rest was cut off
+		return false
+	case slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
 		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug)
-	}) {
+	}):
 		return false
 	}
-	there := slices.ContainsFunc(inv.Plugins, func(p model.Plugin) bool { return f.ComponentType == model.ComponentPlugin && p.Slug == f.Slug }) ||
-		slices.ContainsFunc(inv.Themes, func(t model.Theme) bool { return f.ComponentType == model.ComponentTheme && t.Slug == f.Slug }) ||
-		slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool {
-			return f.ComponentType == TypeComposer && strings.EqualFold(p.Name, f.Slug)
+	// usable says that the component is there with a version, gone that the
+	// list is there without it.
+	usable, gone, check := false, false, ""
+	switch f.ComponentType {
+	case model.ComponentCore:
+		return inv.WordPress.Version != nil
+	case model.ComponentPlugin:
+		check = model.CheckPlugins
+		i := slices.IndexFunc(inv.Plugins, func(p model.Plugin) bool {
+			return p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID)
 		})
-	return there || !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-		return c.ID == checkOf[f.ComponentType] && (c.Status == model.CheckFailed || c.Status == model.CheckSkipped ||
+		usable, gone = i >= 0 && inv.Plugins[i].Version != nil, i < 0 && inv.Plugins != nil
+	case model.ComponentTheme:
+		check = model.CheckThemes
+		i := slices.IndexFunc(inv.Themes, func(t model.Theme) bool { return t.Slug == f.Slug })
+		usable, gone = i >= 0 && inv.Themes[i].Version != nil, i < 0 && inv.Themes != nil
+	case TypeComposer:
+		check = model.CheckComposer
+		usable = slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return strings.EqualFold(p.Name, f.Slug) })
+		gone = !usable && inv.Composer != nil
+	}
+	return usable || gone && !slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.ID == check && (c.Status == model.CheckFailed ||
 			c.Status == model.CheckPartial && deref(c.Reason) != model.ReasonUnknownVersion) // which leaves nothing out of the list
 	})
 }

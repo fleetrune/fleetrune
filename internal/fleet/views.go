@@ -861,7 +861,7 @@ type DiffResult struct {
 	// "before" scan is newer than the "after" scan, or the labels differ.
 	Warnings []string `json:"warnings"`
 	// Attribution: see FleetSummary. Covers the findings listed: the
-	// "before" dataset for resolved ones, the "after" dataset for the others.
+	// "before" dataset for resolved and unconfirmed ones, the "after" dataset for the others.
 	Attribution []string `json:"attribution"`
 	// Findings in both scans whose acceptance changed, as each scan judged
 	// them on its own day: Accepted did not count as accepted before; Expired
@@ -876,6 +876,10 @@ type DiffResult struct {
 	// Exploited are the others.
 	Exploited []model.Finding `json:"findings_now_exploited"`
 	Suspended []model.Finding `json:"acceptances_suspended"`
+	// Unconfirmed are findings of the "before" scan that are gone although the
+	// "after" scan could not check the component: no proof that they are
+	// resolved, so they are not in Resolved.
+	Unconfirmed []model.Finding `json:"findings_unconfirmed"`
 
 	raised        []RaisedFinding  // open findings in both scans whose severity is higher now; for FleetDiff
 	before, after *model.Inventory // for the attribution of CSV rows
@@ -958,7 +962,7 @@ func Diff(before, after Site) DiffResult {
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
 		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},
-		Exploited: []model.Finding{}, Suspended: []model.Finding{},
+		Exploited: []model.Finding{}, Suspended: []model.Finding{}, Unconfirmed: []model.Finding{},
 		before: b, after: a,
 	}
 	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
@@ -1040,12 +1044,22 @@ func Diff(before, after Site) DiffResult {
 		}
 		for _, f := range b.Findings {
 			keys := findingKeys(f, compared)
-			if len(keys) > 0 && !slices.ContainsFunc(keys, func(k string) bool { return af[k] }) {
+			switch {
+			case slices.ContainsFunc(keys, func(k string) bool { return af[k] }):
+			case len(keys) > 0 && checkedNow(a, f):
 				d.Resolved = append(d.Resolved, complete(f))
+			default:
+				d.Unconfirmed = append(d.Unconfirmed, complete(f))
 			}
 		}
-		for _, l := range []*[]model.Finding{&d.Resolved, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
+		for _, l := range []*[]model.Finding{&d.Resolved, &d.Unconfirmed, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
 			*l = report.SortFindings(*l)
+		}
+		switch n := len(d.Unconfirmed); {
+		case n == 1:
+			d.Notes = append(d.Notes, "1 finding of the \"before\" scan is gone, but the \"after\" scan could not check the component. That is no proof that it is resolved.")
+		case n > 1:
+			d.Notes = append(d.Notes, report.FormatInt(n)+" findings of the \"before\" scan are gone, but the \"after\" scan could not check the components. That is no proof that they are resolved.")
 		}
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")

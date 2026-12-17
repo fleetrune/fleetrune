@@ -133,7 +133,7 @@ func cmdFleet(args []string, e env) int {
 				}
 			}
 		}
-		if failed == 0 {
+		if len(files) == 0 {
 			return fail(e, exitFatal, "no inventory files found (a directory contributes its *.json files)",
 				"Create inventories with: fleetrune scan DIR --label=NAME --format=json > NAME.json")
 		}
@@ -278,56 +278,106 @@ func flagSet(fs *flag.FlagSet, name string) bool {
 // directory is read in chunks and reading stops once more than
 // fleet.MaxFiles names were collected, so a huge directory costs bounded
 // memory; fleet.Load then reports the excess.
-func expandPaths(e env, args []string) ([]string, int) {
-	var out []string
-	failed := 0
+//
+// Every directory that contributes nothing is named on stderr and counted in
+// failed, because the sites the caller expects from it are missing from the
+// answer. Files that look like an inventory and are not read are named too.
+func expandPaths(e env, args []string) (out []string, failed int) {
 	for _, a := range args {
 		st, err := os.Stat(a)
 		if err != nil || !st.IsDir() {
 			out = append(out, a) // fleet.Load reports missing or odd files
 			continue
 		}
-		names, ok := jsonNames(a, fleet.MaxFiles+1-len(out))
-		if !ok {
+		l, ok := listJSON(a, fleet.MaxFiles+1-len(out))
+		switch {
+		case !ok:
 			warn(e, "", "skipped "+displayPath(a)+": directory could not be read")
 			failed++
-			continue
+		case len(l.names) == 0:
+			failed++
+			msg := "skipped " + displayPath(a) + ": no inventory files in it"
+			if odd := append(l.odd, l.quiet...); len(odd) > 0 {
+				msg += ". Not read: " + firstFew(odd)
+			} else {
+				msg += ". " + folderHints(a)[0]
+			}
+			warn(e, "", msg)
+		case len(l.odd) > 0:
+			warn(e, "", displayPath(a)+": not read: "+firstFew(l.odd))
 		}
-		for _, n := range names {
+		for _, n := range l.names {
 			out = append(out, filepath.Join(a, n))
 		}
 	}
 	return out, failed
 }
 
-// jsonNames lists up to limit+1 candidate inventory names in dir, sorted.
-// Entries are read 256 at a time; scanning stops early when the limit is
-// exceeded (the caller only needs to know that it was).
-func jsonNames(dir string, limit int) ([]string, bool) {
+// folderList is what a directory has of inventories.
+type folderList struct {
+	names []string // to be loaded, sorted
+	// What else looks like an inventory, with the reason why it is not read.
+	// quiet is worth naming only when names is empty.
+	odd, quiet []string
+}
+
+// maxOdd bounds the files that are remembered only to be named.
+const maxOdd = 1000
+
+// listJSON lists up to limit+1 candidate inventory names in dir. Entries are
+// read 256 at a time; scanning stops early when the limit is exceeded (the
+// caller only needs to know that it was).
+func listJSON(dir string, limit int) (folderList, bool) {
+	var l folderList
 	f, err := os.Open(dir)
 	if err != nil {
-		return nil, false
+		return l, false
 	}
 	defer f.Close()
-	var names []string
-	for len(names) <= max(limit, 0) {
+	note := func(to *[]string, name, why string) {
+		if len(*to) < maxOdd {
+			*to = append(*to, report.Sanitize(name)+" ("+why+")")
+		}
+	}
+	for len(l.names) <= max(limit, 0) {
 		entries, err := f.ReadDir(256)
 		for _, de := range entries {
 			n := de.Name()
-			if strings.HasPrefix(n, ".") || !strings.HasSuffix(n, ".json") || !de.Type().IsRegular() {
-				continue
+			lower := strings.ToLower(n)
+			switch {
+			case de.IsDir():
+			case strings.HasSuffix(lower, ".json.old"):
+				note(&l.quiet, n, "from an earlier scan")
+			case !strings.HasSuffix(lower, ".json"):
+			case strings.HasPrefix(n, "."):
+				note(&l.quiet, n, "hidden")
+			case de.Type()&os.ModeSymlink != 0:
+				note(&l.odd, n, "a symbolic link")
+			case !de.Type().IsRegular():
+				note(&l.odd, n, "not a regular file")
+			case !strings.HasSuffix(n, ".json"):
+				note(&l.odd, n, `the name must end in ".json"`)
+			default:
+				l.names = append(l.names, n)
 			}
-			names = append(names, n)
 		}
 		if err == io.EOF || (err == nil && len(entries) == 0) {
 			break
 		}
 		if err != nil {
-			return nil, false
+			return folderList{}, false
 		}
 	}
-	sort.Strings(names)
-	return names, true
+	for _, x := range [][]string{l.names, l.odd, l.quiet} {
+		sort.Strings(x)
+	}
+	return l, true
+}
+
+// jsonNames is the part of listJSON that is loaded.
+func jsonNames(dir string, limit int) ([]string, bool) {
+	l, ok := listJSON(dir, limit)
+	return l.names, ok
 }
 
 // loadReason gives the fixed text of a load error; fleet and report errors
@@ -368,10 +418,6 @@ func cmdValidate(args []string, e env) int {
 		files, failed := expandPaths(e, []string{a})
 		if failed > 0 {
 			code = exitFatal // expandPaths said why
-			continue
-		}
-		if len(files) == 0 {
-			code = fail(e, exitFatal, displayPath(a)+": no inventory files (a directory contributes its *.json files)")
 			continue
 		}
 		for _, f := range files {

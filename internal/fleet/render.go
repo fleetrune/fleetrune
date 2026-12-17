@@ -1133,7 +1133,7 @@ func (o *textOut) diff(d DiffResult) {
 	ft := tfTable(2, col("CHANGE", 0, 0, false), col("SEVERITY", 0, 0, false), colK("COMPONENT", 36, 12),
 		colK("ADVISORY", 36, 14), col("EXPLOITED", 0, 9, false), col("TITLE", 0, 12, true))
 	ft.Columns[4].OmitEmpty = true
-	styles := map[string]tf.Style{"finding_resolved": tf.Green, "finding_new": tf.BoldYellow, "finding_accepted": tf.Cyan,
+	styles := map[string]tf.Style{"finding_resolved": tf.Green, "finding_unconfirmed": tf.Yellow, "finding_new": tf.BoldYellow, "finding_accepted": tf.Cyan,
 		"finding_now_exploited": tf.BoldRed, "acceptance_suspended": tf.BoldRed,
 		"acceptance_expired": tf.BoldYellow, "acceptance_withdrawn": tf.BoldYellow}
 	for _, c := range changes {

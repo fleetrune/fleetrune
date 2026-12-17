@@ -217,7 +217,7 @@ func TestFleetDiffNotResolved(t *testing.T) {
 		change           func(a *model.Inventory)
 		resolved, unsure int
 	}{
-		"gone":    {func(a *model.Inventory) { a.Plugins = nil }, 1, 0},
+		"gone":    {func(a *model.Inventory) { a.Plugins = []model.Plugin{} }, 1, 0},
 		"updated": {func(a *model.Inventory) { a.Plugins = []model.Plugin{pl("contact-form-7", "5.3.2")} }, 1, 0},
 		"version unknown now": {func(a *model.Inventory) {
 			a.Plugins = []model.Plugin{pl("contact-form-7", "")}

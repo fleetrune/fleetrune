@@ -122,5 +122,6 @@
   "acceptances_expired": [],
   "acceptances_withdrawn": [],
   "findings_now_exploited": [],
-  "acceptances_suspended": []
+  "acceptances_suspended": [],
+  "findings_unconfirmed": []
 }
