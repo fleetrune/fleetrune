@@ -317,6 +317,14 @@ a download of a public file. Inventories themselves
 can be sensitive (they list what is vulnerable where); see
 [what can still be sensitive](security/data-collection.md#what-can-still-be-sensitive).
 
+### Does it use AI? Can I use it with an AI assistant?
+
+There is no AI in FleetRune, it needs none, and it logs in to no AI service. If you want an
+assistant to sort the findings, `fleetrune fleet brief` writes them into a file without the names of
+your sites, which you can give to one, and `fleetrune fleet check-answer` checks whether the answer is complete and
+invents nothing. Do not give an assistant inventories or reports: they have names in them.
+[Work with an AI assistant](guides/ai-assistant.md) shows what is in the file and what is not.
+
 ### Can I send the report to my client?
 
 Yes; that is what `--format=markdown` is for. Keep the attribution

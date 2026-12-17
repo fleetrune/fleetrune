@@ -144,7 +144,8 @@ func TestGenerate(t *testing.T) {
 
 func TestRequired(t *testing.T) {
 	tests := []struct{ name, overview, want, err string }{
-		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted", ""},
+		{"topics on two lines", strings.Replace(overview, " | exit-codes", " |\n          exit-codes", 1), "help scan|help version|help|help ci|help exit-codes|advisories-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer", ""},
+		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer", ""},
 		{"no commands line", "Topics:   fleetrune help ci\n", "", "no longer lists"},
 		{"no topics line", "Commands: scan\n", "", "no longer lists"},
 		{"unreadable list", "Commands: scan, and more\nTopics:   fleetrune help ci\n", "", `cannot read "and more"`},
@@ -169,7 +170,7 @@ func TestRequired(t *testing.T) {
 // allBlocks is a document that satisfies the coverage check.
 func allBlocks(skip string) string {
 	var b strings.Builder
-	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
+	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer"} {
 		if n != skip {
 			b.WriteString(begin(n) + end + "\n")
 		}
@@ -254,7 +255,7 @@ func TestProcess(t *testing.T) {
 		}
 	})
 
-	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
+	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			dir, _ := write(t, allBlocks(missing))
 			for _, check := range []bool{false, true} {
@@ -393,6 +394,8 @@ func TestRealSchemas(t *testing.T) {
 		"inventory":  {"schema_version", "plugins[].entry_id", "findings[].accepted.reason", "advisories.undetermined[].slug", "checks[].skipped[].count"},
 		"exploited":  {"format", "released_at", "entries[].cve"},
 		"accepted":   {"format", "accepted[].advisory_id", "accepted[].labels"},
+		"brief":      {"brief_id", "coverage.warnings[].count", "findings[].installed[].sites"},
+		"answer":     {"brief_id", "totals.open", "batches[].site_count", "coverage[].id"},
 		"advisories": {"format", "records[].affected[].to_inclusive", "records[].fixed_versions"},
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", name+"-v1.json"))

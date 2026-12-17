@@ -20,14 +20,12 @@ import (
 
 var fleetCommands = []string{"summary", "find", "components", "findings", "diff", "brief", "check-answer"}
 
-const fleetCommandList = "summary, find, components, findings, diff, brief or check-answer"
-
 func cmdFleet(args []string, e env) int {
 	if len(args) == 0 {
 		// A missing subcommand is a usage error: help goes to stderr so a
 		// script that captures stdout gets nothing it could mistake for a view.
 		io.WriteString(e.stderr, reflow(helpFleet, termWidth(e.getenv)))
-		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: "+fleetCommandList)
+		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: summary, find, components, findings, diff, brief or check-answer")
 		return exitUsage
 	}
 	sub, rest := args[0], args[1:]
@@ -43,9 +41,9 @@ func cmdFleet(args []string, e env) int {
 		return e.text(helpFleet)
 	default:
 		if strings.HasPrefix(sub, "-") {
-			return usageErr(e, "fleet needs a subcommand before flags: "+fleetCommandList, "fleet")
+			return usageErr(e, "fleet needs a subcommand before flags: summary, find, components, findings, diff, brief or check-answer", "fleet")
 		}
-		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use " + fleetCommandList + ")"
+		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use summary, find, components, findings, diff, brief or check-answer)"
 		if s := closest(sub, fleetCommands); s != "" {
 			msg = "unknown fleet subcommand " + quoteArg(sub) + "; did you mean: fleetrune fleet " + s + "?"
 		}

@@ -3,7 +3,7 @@
 Adversarial tests for the two FleetRune binaries. They build `fleetrune` and
 `fleetrune-advisories` from this repository (TestMain), run them against
 hostile sites, datasets, inventories and local stand-in servers on
-127.0.0.1, and check the security requirements S-01 to S-15 of the
+127.0.0.1, and check the security requirements S-01 to S-17 of the
 [threat model](../../docs/security/threat-model.md#security-requirements) and
 the acceptance criteria A-06 to A-10, A-14, A-17 and A-18 of
 [tests/README.md](../README.md).

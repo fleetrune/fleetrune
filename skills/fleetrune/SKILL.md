@@ -45,6 +45,7 @@ left nothing out and invented nothing.
 
 You may run these. They print no names of sites:
 
+<!-- docs-check: skip (needs a brief) -->
 ```sh
 fleetrune version
 fleetrune help brief

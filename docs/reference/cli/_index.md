@@ -20,8 +20,9 @@ of a clone, against the made-up sites in `testdata/`.
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, the exploited list, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
+| [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
-| [`fleetrune schema inventory\|advisories\|accepted\|exploited`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
+| [`fleetrune schema inventory\|advisories\|accepted\|exploited\|brief\|answer`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
 | [`fleetrune version`](validate-and-schema.md#fleetrune-version), `fleetrune help` | Version, help pages | nothing |
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download from one or more sources, write a file for each | network, the `--out` file or `--out-dir` |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
@@ -55,7 +56,8 @@ Quick start:
 
 Commands: scan, scan-all, report, fleet, validate, schema, version, help
 Help:     fleetrune help scan | scan-all | report | fleet | validate | schema
-Topics:   fleetrune help advisories | exploited | accepted | exit-codes | security | snapshots | ci
+Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes | security |
+          snapshots | ci
 ```
 
 <!-- END GENERATED -->
@@ -106,7 +108,8 @@ and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 `fleetrune help TOPIC` prints background that belongs to no single command.
 The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
 `accepted` on the page [accepted vulnerabilities file](../accepted-file.md) and `exploited` on
-[known exploited vulnerabilities list](../exploited-list.md).
+[known exploited vulnerabilities list](../exploited-list.md). `brief` is on the page
+[brief and answer](../brief-and-answer.md).
 
 ### fleetrune help advisories
 

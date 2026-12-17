@@ -35,6 +35,7 @@ This is the index for readers on GitHub. Start with
 | [Known exploited](guides/known-exploited.md) | Which findings attackers are known to use |
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
 | [Client report](guides/client-report.md) | A monthly maintenance report |
+| [AI assistant](guides/ai-assistant.md) | Let Claude Code or Codex sort the findings, without the names of your clients, and check its answer |
 | [Export data](guides/export-data.md) | CSV and `jq` |
 | [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
@@ -56,6 +57,7 @@ This is the index for readers on GitHub. Start with
 | [Advisory dataset](reference/advisory-dataset.md) | The dataset format and how the sources are converted |
 | [Exploited list](reference/exploited-list.md) | The format of the file for `--exploited` |
 | [Accepted file](reference/accepted-file.md) | The format of the file for `--accepted` |
+| [Brief and answer](reference/brief-and-answer.md) | What an AI assistant gets, and every rule of the checker |
 | [Matching](reference/matching.md) | How versions are compared, and where the answer can be wrong |
 
 ## Security

@@ -32,6 +32,7 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
                        ├─> internal/accepted ──> internal/report, internal/safeopen, internal/pathid
                        ├─> internal/exploited ──> internal/optionfile, internal/model
                        ├─> internal/fleet ──> internal/report (Decode, Validate)
+                       ├─> internal/brief ──> internal/fleet, internal/report
                        ├─> internal/report
                        ├─> internal/outdir (scan-all --out only) ──> internal/pathid
                        └─> internal/safeopen, internal/pathid, internal/buildinfo
@@ -53,6 +54,7 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
+| `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
 | `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`), and the cancellable atomic write. The only network code. |
@@ -60,7 +62,8 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.0-dev`). |
-| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json` and `exploited-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
+| `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
 ## Data flow of a scan
 
@@ -186,13 +189,16 @@ check (`wp-content/*.php` drop-ins such as `object-cache.php`) as example:
 4. **Scanner.** Call it from `scanner.Run`, add its paths to `Plan` so
    `--dry-run` shows them, and to the `--explain` and `--list-checks` texts.
 5. **Schema.** Update `schemas/inventory-v1.json` and `report.Validate`.
-6. **Renderers.** Text and Markdown in `internal/report`; fleet views if it
+6. **Brief.** Decide in `internal/brief/leak_test.go` whether the field may go into
+   `fleet brief`. The answer is no, unless an assistant needs it and it cannot hold a name
+   or any text of a site.
+7. **Renderers.** Text and Markdown in `internal/report`; fleet views if it
    should be aggregated.
-7. **Fixtures and tests.** Synthetic fixture files in `testdata/sites`,
+8. **Fixtures and tests.** Synthetic fixture files in `testdata/sites`,
    including hostile ones (huge files, symlinks, bad names, control
    characters); table tests; a fuzz target for any new parser; a canary
    file next to it that must never be read.
-8. **Docs.** [Data collection](../security/data-collection.md), [Inventory schema](../reference/inventory-schema.md),
+9. **Docs.** [Data collection](../security/data-collection.md), [Inventory schema](../reference/inventory-schema.md),
    [Command-line reference](../reference/cli/_index.md), CHANGELOG.
 
 What will not be accepted: anything that executes site code, follows

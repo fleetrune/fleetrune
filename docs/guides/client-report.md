@@ -113,5 +113,6 @@ paragraph and the links are still there.
 
 ## Next
 
+- [Work with an AI assistant](ai-assistant.md): a first draft in words for the client, checked against the data.
 - [How to read a report](../start/read-a-report.md), for clients who want to know what it means.
 - [Export data](export-data.md) for a spreadsheet or your own template.

@@ -58,6 +58,7 @@
 With many findings, let `jq` or a short script read `brief.json`, count, and write the
 file. Do not count hundreds of sites by eye. The number of sites of a batch:
 
+<!-- docs-check: skip (needs a brief) -->
 ```sh
 jq --argjson ids '["f-0a1b2c3d", "f-1b2c3d4e"]' '[.findings[] | select(.id | IN($ids[]))
   | .installed[] | select(has("accepted_until") | not) | .sites[]] | unique | length' brief.json

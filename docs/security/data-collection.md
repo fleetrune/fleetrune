@@ -649,6 +649,12 @@ information about a client's site:
 5. Keep the attribution paragraph when findings are included.
 6. Never attach snapshots: they contain whole plugin files.
 
+## Before you give results to an AI assistant
+
+Not a report and not an inventory, but a [brief](../guides/ai-assistant.md):
+`fleetrune fleet brief` leaves out labels, paths, reasons and every component without a finding.
+[How each value is treated](../reference/brief-and-answer.md#how-a-brief-is-made).
+
 ## The same from the program
 
 `fleetrune scan --explain` prints this policy in short form:

@@ -79,26 +79,31 @@ inside the site, or that an entry matches no finding.
 <!-- BEGIN GENERATED: help schema -->
 
 ```text {class=flow}
-Usage: fleetrune schema inventory|advisories|exploited|accepted
+Usage: fleetrune schema inventory|advisories|exploited|accepted|brief|answer
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
   inventory    the output of fleetrune scan --format=json
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
+  brief        the output of fleetrune fleet brief
+  answer       what an AI assistant writes for fleetrune fleet check-answer
 ```
 
 <!-- END GENERATED -->
 
 The output is identical to the files in `schemas/`. The fields are described in
 [inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md),
-[known exploited vulnerabilities list](../exploited-list.md) and [accepted vulnerabilities file](../accepted-file.md).
+[known exploited vulnerabilities list](../exploited-list.md), [accepted vulnerabilities file](../accepted-file.md)
+and [brief and answer](../brief-and-answer.md).
 
 ```sh
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 fleetrune schema advisories
 fleetrune schema exploited
 fleetrune schema accepted
+fleetrune schema brief
+fleetrune schema answer
 ```
 
 ## fleetrune version

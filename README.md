@@ -279,6 +279,10 @@ site directories, or list them in a file with `--sites-file=FILE`
 ([examples/sites-fixtures.txt](examples/sites-fixtures.txt)). FleetRune never
 searches for installations: only the directories you name are scanned.
 
+Want an AI assistant to sort the findings? `fleetrune fleet brief` writes them without the names of
+your sites, and `fleetrune fleet check-answer` checks what comes back. FleetRune itself has no AI in it and
+sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
+
 ## Exit codes, platforms and limits
 
 - **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset,
@@ -325,7 +329,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, export, CI, snapshots, servers |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, snapshots, servers |
 | [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
@@ -333,7 +337,7 @@ The full index is [docs/README.md](docs/README.md).
 | Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
-<scan|scan-all|fleet|validate|schema|advisories|accepted|exploited|exit-codes|security|snapshots|ci>`,
+<scan|scan-all|report|fleet|validate|schema|advisories|accepted|exploited|brief|exit-codes|security|snapshots|ci>`,
 `fleetrune scan --explain`, `--list-checks` and `--list-data-fields`.
 
 ## Licence

@@ -25,6 +25,10 @@ fetcher, `fleetrune-advisories`, connects to the sources you ask it for: Wordfen
 gets your API key, and the public files of OSV and CISA. It sends nothing about your
 sites. The project receives no data from either.
 
+Neither program contains AI or connects to an AI service. If you give a
+[brief](guides/ai-assistant.md) to an AI assistant, its company receives what is in the file, under the
+terms you have with it. The brief has no names of sites, and the page lists what it does have.
+
 - [What FleetRune reads and reports](security/data-collection.md)
 - [What can still be sensitive in a report](security/data-collection.md#what-can-still-be-sensitive)
 

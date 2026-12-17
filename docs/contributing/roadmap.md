@@ -66,6 +66,14 @@ is wanted but not scheduled.
 Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
 version 1.1.
 
+## In development
+
+In the repository, not in a release yet:
+
+- `fleetrune fleet brief` and `fleet check-answer`, and an optional Agent Skill: let an
+  [AI assistant](../guides/ai-assistant.md) sort the findings without the names of your clients, and
+  check its answer.
+
 ## Planned
 
 Each item is a plan with no committed date.
