@@ -59,7 +59,7 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. `Resolve` follows a chain of at most 8 symbolic links for `--advisories`, `--accepted` and `inspect`; the open itself never follows one. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
-| `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.0-dev`). |
+| `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.1-dev`). |
 | `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json` and `exploited-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
 
 ## Data flow of a scan

@@ -7,6 +7,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+**Please upgrade and scan again.** 0.2.0 and earlier miss most known vulnerabilities of WordPress
+itself on sites that run the first release of a series, such as 6.9. The version they said to
+update to could have a known vulnerability too.
+
 ### Fixed
 
 - **Vulnerabilities of WordPress 6.9, 6.8, 7.0 and every other version with two numbers were
@@ -479,7 +485,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...main
+[0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1

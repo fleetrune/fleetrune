@@ -26,7 +26,7 @@ with step 2 in that folder.
    ```
 
    (In your clone, `git pull` comes before the build. Plain builds all say
-   `0.2.0-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
+   `0.2.1-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
    `go version -m bin/fleetrune` shows the commit.)
 
 2. Replace **both** binaries on every machine that uses them. The fetcher
