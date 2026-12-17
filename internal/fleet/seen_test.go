@@ -219,6 +219,26 @@ func TestRowTableLastColumn(t *testing.T) {
 	}
 }
 
+// TestFindingTableLongID: one long ID goes on a line of its own and leaves the
+// other rows as they are.
+func TestFindingTableLongID(t *testing.T) {
+	table := findingTable()
+	table.add([]tf.Cell{tf2("not checked now"), tf2("critical"), tf2("plugin acme-premium"), tf2("00000000-0000-4000-8000-000000000011")}, tf2("One"))
+	table.add([]tf.Cell{tf2("not checked now"), tf2("high"), tf2("plugin agency-tools"), tf2("CVE-2026-90010")}, tf2("Two"))
+	o := &textOut{width: 80}
+	table.render(o)
+	const want = `  CHANGE           SEVERITY  COMPONENT            ADVISORY
+  not checked now  critical  plugin acme-premium
+    00000000-0000-4000-8000-000000000011
+    One
+  not checked now  high      plugin agency-tools  CVE-2026-90010
+    Two
+`
+	if o.b.String() != want {
+		t.Errorf("\n%s", o.b.String())
+	}
+}
+
 // TestRowTableWidths: only names and the last column give way.
 func TestRowTableWidths(t *testing.T) {
 	table := componentTable("SITES")

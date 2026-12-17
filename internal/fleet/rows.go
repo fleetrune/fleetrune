@@ -13,6 +13,7 @@ import (
 type rowTable struct {
 	headers []string
 	long    []bool // columns with names, which give up width
+	lastID  bool   // the last column has IDs: a long one goes on its own line, so that the others keep their columns
 	rows    []rowLine
 }
 
@@ -28,6 +29,7 @@ func (t *rowTable) add(cells []tf.Cell, under ...tf.Cell) {
 const (
 	rowIndent, rowUnder, rowGap = 2, 4, 2
 	rowMinLong, rowMinLast      = 14, 20
+	rowMinID                    = len("CVE-2026-100001")
 )
 
 func (t *rowTable) render(o *textOut) {
@@ -85,8 +87,8 @@ func (t *rowTable) render(o *textOut) {
 }
 
 // widths returns the width of each column, 0 for one without text. When the
-// table is too wide the last column gives way first, down to its longest word,
-// then the long ones. The others keep theirs.
+// table is too wide the last column gives way first, down to its longest word
+// or an ID of usual length, then the long ones. The others keep theirs.
 func (t *rowTable) widths(lines []rowLine, width int) []int {
 	w, word := make([]int, len(t.headers)), make([]int, len(t.headers))
 	total := rowIndent - rowGap
@@ -106,7 +108,11 @@ func (t *rowTable) widths(lines []rowLine, width int) []int {
 			total -= d
 		}
 	}
-	cut(len(w)-1, max(word[len(w)-1], rowMinLast))
+	least := max(word[len(w)-1], rowMinLast)
+	if t.lastID {
+		least = rowMinID
+	}
+	cut(len(w)-1, least)
 	for i, long := range t.long {
 		if long {
 			cut(i, rowMinLong)
@@ -126,7 +132,7 @@ func longestWord(s string) int {
 // findingTable lists changes of findings: a row for what has a column, and
 // below it the title or the sites.
 func findingTable() *rowTable {
-	return &rowTable{headers: []string{"CHANGE", "SEVERITY", "COMPONENT", "ADVISORY"}, long: []bool{false, false, true, false}}
+	return &rowTable{headers: []string{"CHANGE", "SEVERITY", "COMPONENT", "ADVISORY"}, long: []bool{false, false, true, false}, lastID: true}
 }
 
 // componentTable lists changes of components; last is its last column.
