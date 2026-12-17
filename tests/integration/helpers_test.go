@@ -42,6 +42,10 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	if root := os.Getenv("FLEETRUNE_TEST_SFTP_ROOT"); root != "" {
+		serveSFTP(root, os.Getenv("FLEETRUNE_TEST_SFTP_FAULT"), os.Stdin, os.Stdout)
+		return
+	}
 	os.Exit(func() int {
 		root, err := filepath.Abs(filepath.Join("..", ".."))
 		if err != nil {

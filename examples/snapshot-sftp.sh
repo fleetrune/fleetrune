@@ -28,7 +28,9 @@
 # A symbolic link in those folders is not followed: the snapshot gets a link
 # that leads nowhere. A special file (a pipe, a socket) becomes an empty pipe,
 # and a file or folder whose name fleetrune does not accept becomes an empty one
-# called "unsafe name N".
+# called "unsafe name N". A folder is in the snapshot only if the server listed it
+# as a folder and then listed what is in it. So your account must be able to list
+# PATH itself too.
 #
 # Other WordPress sites in folders directly under PATH are not copied. The
 # script names them, so that you can give each its own copy.
@@ -116,89 +118,134 @@ run_sftp() { # BATCHFILE
   fi
 }
 
-# list BATCHFILE: run it and turn the result into lines "TYPE PATH", where TYPE
-# is the first letter of the mode: - for a file, d for a folder, l for a
-# symbolic link, x for anything else. Only folders are listed, never patterns or
-# single files: for those sftp describes what a link points to and does not say
-# it is a link. A name with a line end in it becomes one line with a '?'.
-list() {
-  local LC_ALL=C line p="" type="" skip=0
-  if ! run_sftp "$1" > "$work/listing" 2> "$work/errors"; then
-    tail -n 5 "$work/errors" >&2
-    return 1
-  fi
+# parse FILE: turn what sftp printed into lines. "> FOLDER" starts the listing of
+# a folder, and "TYPE PATH" is an entry of it: TYPE is the first letter of the
+# mode, - for a file, d for a folder, l for a symbolic link, x for anything else.
+# A folder is listed and nothing else: for a single name sftp describes what a
+# link points to and does not say it is a link. A name with a line end in it
+# becomes one line with a '?'.
+#
+# sftp repeats each command before it runs it, and stops at the first one that
+# fails. So a listing is complete when another command follows it, and only then
+# it counts. The last command of each connection lists nothing.
+parse() {
+  local LC_ALL=C line entry="" at="" type name last
+  local root='^([-dlbcpsDw?]).* [0-9]+ +([0-9]{4}|[0-9]{2}:[0-9]{2}) (.*)$'
+  last="$(sed -n '/^sftp> /=' "$1" | tail -n 1)"
   while IFS= read -r line; do
+    type=""
     case "$line" in
       "sftp> "*)
-        if [ -n "$p" ]; then printf '%s %s\n' "$type" "$p"; p=""; fi
-        # What may fail and is not about wp-content is read elsewhere.
-        case "$line" in *"> -ls -ln wp-content"*) skip=0 ;; *"> -"*) skip=1 ;; *) skip=0 ;; esac
-        continue
-        ;;
-      [-dlbcpsDw?][-r][-w]*" wp-content/"* | [-dlbcpsDw?][-r][-w]*" wp-includes/"* | '?'*" wp-content/"*) ;;
-      *)
-        if [ "$skip" -eq 1 ]; then continue; fi
-        [ -n "$p" ] || die "cannot understand what sftp says: $line"
-        p="$p?$line"
+        if [ -n "$entry" ]; then printf '%s\n' "$entry"; entry=""; fi
+        case "$line" in
+          "sftp> ls -ln") at=. ;;
+          "sftp> ls -ln "*) at="${line#sftp> ls -ln \"}"; at="${at%\"}" ;;
+          *) at="" ;; # what it prints is not read here
+        esac
+        if [ -n "$at" ]; then printf '> %s\n' "$at"; fi
         continue
         ;;
     esac
-    if [ "$skip" -eq 1 ]; then continue; fi
-    if [ -n "$p" ]; then printf '%s %s\n' "$type" "$p"; fi
-    case "$line" in
-      *" wp-content/"*) p="wp-content/${line#* wp-content/}" ;;
-      *) p="wp-includes/${line#* wp-includes/}" ;;
-    esac
-    case "/$p/" in */../* | */./*) die "unexpected name from the server: $p" ;; esac
-    type="${line%"${line#?}"}"
-    case "$type" in
-      [-dl]) ;;
-      '?') die "the server does not say whether this is a file or a folder: $p" ;;
-      *) type=x ;;
-    esac
-  done < "$work/listing"
-  if [ -n "$p" ]; then printf '%s %s\n' "$type" "$p"; fi
+    if [ -z "$at" ]; then continue; fi
+    if [ "$at" = . ]; then
+      if [[ $line =~ $root ]]; then
+        type="${BASH_REMATCH[1]}"
+        name="${BASH_REMATCH[3]}"
+        if [ "$type" = l ]; then name="${name%% -> *}"; fi
+      fi
+    else
+      case "$line" in
+        [-dlbcpsDw?][-r][-w]*" $at/"* | '?'*" $at/"*)
+          type="${line%"${line#?}"}"
+          name="$at/${line#* "$at"/}"
+          ;;
+        [-dlbcpsDw?][-r][-w]*" $at") continue ;; # it is no folder, says sftp
+      esac
+    fi
+    if [ -z "$type" ]; then # the rest of a name
+      [ -n "$entry" ] || die "cannot understand what sftp says: $line"
+      entry="$entry?$line"
+      continue
+    fi
+    if [ -n "$entry" ]; then printf '%s\n' "$entry"; fi
+    case "/$name/" in */../* | */./*) die "unexpected name from the server: $name" ;; esac
+    case "$type" in [-dl?]) ;; *) type=x ;; esac
+    entry="$type $name"
+  done < <(head -n "${last:-0}" "$1")
 }
 
-# stopped: what sftp was doing when a list failed, from the commands it repeats.
+# stopped COMMAND: what sftp was doing when it stopped.
 stopped() {
-  local last
-  last="$(sed -n 's/^sftp> //p' "$work/listing" | tail -n 1)"
-  case "$last" in
+  case "$1" in
     "") echo "cannot connect" ;;
     "cd "*) echo "cannot open the folder '$path': it is not there, or your account may not open it" ;;
+    "ls -ln") echo "cannot list the folder '$path': your account may not list it" ;;
     "ls -ln "*)
-      last="${last#ls -ln }"
-      last="${last#\"}"
-      echo "cannot list '${last%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
+      set -- "${1#ls -ln \"}"
+      echo "cannot list '${1%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
       ;;
     *) echo "the connection ended while '$path' was listed" ;;
   esac
 }
 
-# take TYPE PATH: what stands for one entry of the site in the snapshot. A file
-# is copied later, a folder is made, and what the scan skips gets a stand-in
-# that it skips for the same reason. fleetrune accepts letters, digits, '.', '_'
-# and '-' in names.
+# The rule for the copy: it has a folder only where the server listed one AND
+# then listed what is in it. Everything else that stands where the scan looks
+# gets a stand-in that the scan skips for the same reason, or stops this script.
+# So nothing that could not be read can look like an empty folder.
+#
+# take TYPE PATH: one entry of the site. A file is copied later. A folder that
+# the scan opens is put on the list "todo", and opened() makes it. What the scan
+# does not look at is left out.
+todo=()
 files=()
+beside=() # other folders next to wp-content
+core=0
 odd=0
+lock=0
 secrets=""
 take() {
-  local LC_ALL=C type="$1" p="$2" dir name
+  local LC_ALL=C type="$1" p="$2" place="folder" dir name
   dir="${p%/*}"
   name="${p##*/}"
   if [ "$dir" = "$p" ]; then dir=.; fi
+  if [ ! -d "$new/$dir" ] || [ -L "$new/$dir" ]; then return 0; fi # in no folder of the copy
+  case "$p" in
+    composer.lock)
+      lock=1
+      if [ "$composer" -eq 0 ]; then return 0; fi
+      place="file"
+      ;;
+    wp-includes | wp-content | wp-content/plugins | wp-content/mu-plugins | wp-content/themes) ;;
+    wp-includes/version.php) place="file" ;;
+    wp-content/plugins/*/* | wp-content/mu-plugins/*/*)
+      case "$type $name" in d" "*) return 0 ;; *.php) place="file" ;; *) return 0 ;; esac
+      ;;
+    wp-content/plugins/* | wp-content/mu-plugins/*)
+      case "$type $name" in "- "*.php) place="file" ;; "- "*) return 0 ;; esac
+      ;;
+    wp-content/themes/*/style.css) place="file" ;;
+    wp-content/themes/*/*/*) return 0 ;;
+    wp-content/themes/*/*)
+      # A folder without its own style.css can hold themes one level down.
+      case "$type $name" in "d CVS" | [-x]" "*) return 0 ;; esac
+      if grep -qxF -e "- $dir/style.css" -e "l $dir/style.css" -e "d $dir/style.css" -e "x $dir/style.css" -e "? $dir/style.css" "$work/entries"; then return 0; fi
+      ;;
+    wp-content/themes/*)
+      case "$type $name" in "d CVS" | "- "*) return 0 ;; esac
+      ;;
+    *)
+      if [ "$type $dir" = "d ." ]; then beside+=("$p"); fi
+      return 0
+      ;;
+  esac
+  if [ "$type" = "?" ]; then die "the server does not say whether this is a file or a folder: $p"; fi
+  # fleetrune accepts letters, digits, '.', '_' and '-' in names, and skips
+  # others without looking at what they are. sftp is not asked about them either.
   case "$name" in
     *[!A-Za-z0-9._-]* | -*)
       odd=$((odd + 1))
       case "$name" in *.php) name="unsafe name $odd.php" ;; *) name="unsafe name $odd" ;; esac
-      mkdir -p "$new/$dir"
-      case "$type" in
-        -) : > "$new/$dir/$name" ;;
-        d) mkdir "$new/$dir/$name" ;;
-        l) ln -s symbolic-link-on-the-server "$new/$dir/$name" ;;
-        *) mkfifo "$new/$dir/$name" ;;
-      esac
+      stand_in "$type" "$dir/$name"
       return 0
       ;;
   esac
@@ -211,136 +258,114 @@ take() {
   if [ -e "$work/names/$p" ]; then
     die "the disk of $dest takes two names on the server for the same one: $p"
   fi
-  mkdir -p "$new/$dir" "$work/names/$dir"
-  case "$type" in
-    d) mkdir -p "$work/names/$p" "$new/$p" ;;
-    *) : > "$work/names/$p" ;;
-  esac
-  case "$type" in
-    -) files+=("$p") ;;
-    l) ln -s symbolic-link-on-the-server "$new/$p" ;;
-    x) mkfifo "$new/$p" ;;
-  esac
-}
-
-# named PATH: whether sftp can be asked about this folder, which is so for every
-# name that fleetrune accepts.
-named() {
-  local LC_ALL=C
-  case "/$1" in *[!A-Za-z0-9._/-]* | */-*) return 1 ;; esac
-}
-
-# First connection: what is in plugins, themes and mu-plugins. Two of the lines
-# start with '-' and may fail: the site's own folder is read only for more
-# advice, and most sites have no mu-plugins. Whether there is one is in the
-# listing of wp-content, whatever the server says about the folder itself.
-cat > "$work/batch" <<BATCH
-cd "$path"
--ls -ln
-ls -ln wp-includes
-ls -ln wp-content
-ls -ln wp-content/plugins
-ls -ln wp-content/themes
--ls -ln wp-content/mu-plugins
-BATCH
-list "$work/batch" > "$work/top" ||
-  die "$(stopped)"
-if ! grep -q ' wp-includes/version.php$' "$work/top"; then
-  die "no wp-includes/version.php in '$path'; give the directory of the WordPress site"
-fi
-# In the plain listing of the site's own folder; the name is the ninth column.
-type="$(sed -nE 's/^([-dlbcpsDw?])([^ ]+ +){8}composer\.lock( -> .*)?$/\1/p' "$work/listing" | head -n 1)"
-if [ "$composer" -eq 0 ]; then
-  if [ -n "$type" ]; then echo "snapshot-sftp.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2; fi
-else
-  case "$type" in "" | [-dl]) ;; *) type=x ;; esac
-  if [ -n "$type" ]; then
-    take "$type" composer.lock
-  elif ! grep -qE '^[dl]([^ ]+ +){8}wp-content( -> .*)?$' "$work/listing"; then
-    echo "snapshot-sftp.sh: warning: cannot list '$path' itself, so a composer.lock there would be missing from this copy" >&2
+  if [ "$type $place" = "d folder" ]; then
+    mkdir "$work/names/$p"
+    todo+=("$p")
+    return 0
   fi
-fi
-mkdir -p "$new/wp-content/plugins" "$new/wp-content/themes"
-printf 'cd "%s"\n' "$path" > "$work/batch"
-mu=0
-if grep -q '^. wp-content/mu-plugins/' "$work/top"; then mu=1; fi
-while IFS= read -r p; do
-  type="${p%% *}"
-  p="${p#* }"
-  case "$type $p" in
-    ?" wp-includes/version.php") take "$type" "$p" ;;
-    [-x]" wp-content/plugins" | [-x]" wp-content/themes")
-      # Not a folder: the scan says so. Both listings name it.
-      if [ -d "$new/$p" ]; then
-        rmdir "$new/$p"
-        if [ "$type" = - ]; then : > "$new/$p"; else mkfifo "$new/$p"; fi
-      fi
-      ;;
-    "d wp-content/themes/CVS") ;;
-    "d wp-content/"*/*)
-      take d "$p"
-      if named "$p"; then printf 'ls -ln "%s"\n' "$p" >> "$work/batch"; fi
-      ;;
-    [lx]" wp-content/"*/* | "- wp-content/plugins/"*.php | "- wp-content/mu-plugins/"*.php) take "$type" "$p" ;;
-    ?" wp-content/mu-plugins")
-      if [ "$mu" -eq 0 ]; then
-        mu=1
-        # It is there, but nothing came back: it is empty or cannot be listed.
-        case "$type" in
-          d) printf 'ls -ln wp-content/mu-plugins\n' >> "$work/batch" ;;
-          -) : > "$new/$p" ;;
-          *) take "$type" "$p" ;;
-        esac
-      fi
-      ;;
+  : > "$work/names/$p"
+  if [ "$type $place" = "- file" ]; then
+    files+=("$p")
+    if [ "$p" = wp-includes/version.php ]; then core=1; fi
+  else
+    stand_in "$type" "$p"
+  fi
+}
+
+# stand_in TYPE PATH: for what the scan does not open, because of its name or
+# because of what it is.
+stand_in() {
+  case "$1" in
+    -) : > "$new/$2" ;;
+    d) mkdir "$new/$2" ;; # in place of a file, or with a name that is skipped
+    l) ln -s symbolic-link-on-the-server "$new/$2" ;;
+    *) mkfifo "$new/$2" ;;
   esac
-done < "$work/top"
+}
 
-# Ask also which folders next to wp-content are WordPress sites of their own.
-# The names are what follows the eight columns of the plain listing.
-sed -nE 's/^d([^ ]+ +){8}([^/]+)$/\2/p' "$work/listing" > "$work/folders"
-while IFS= read -r p; do
-  case "$p" in . | .. | wp-admin | wp-content | wp-includes) continue ;; esac
-  if ! unsafe "$p"; then printf -- '-ls -ln "%s/wp-includes"\n' "$p" >> "$work/batch"; fi
-done < "$work/folders"
+# no_folder PATH: whether the server listed something else than a folder there,
+# or on the way there.
+no_folder() {
+  local p="$1"
+  while :; do
+    if [ -L "$new/$p" ] || { [ -e "$new/$p" ] && [ ! -d "$new/$p" ]; }; then return 0; fi
+    case "$p" in */*) p="${p%/*}" ;; *) return 1 ;; esac
+  done
+}
 
-# Second connection: what is in each of those folders. One that cannot be read
-# is an error here, not an empty folder.
-list "$work/batch" > "$work/inside" || die "$(stopped); $dest was not changed"
-sed -nE 's/^[-l]([^ ]+ +){8}([^/]+)\/wp-includes\/version\.php$/\2/p' "$work/listing" > "$work/others"
-printf 'cd "%s"\n' "$path" > "$work/batch"
-grouped=0
-# shellcheck disable=SC2094 # the grep in the loop only reads the file
-while IFS= read -r p; do
-  type="${p%% *}"
-  p="${p#* }"
-  case "$type $p" in
-    ?" wp-content/themes/"*/style.css) take "$type" "$p" ;;
-    "d wp-content/themes/"*/CVS) ;;
-    [dl]" wp-content/themes/"*)
-      # A folder without its own style.css can hold themes one level down.
-      css="${p%/*}/style.css"
-      if ! grep -qxF -e "- $css" -e "l $css" -e "d $css" -e "x $css" "$work/inside"; then
+# look FOLDER...: list these folders in one connection, and take what is in them.
+# Those that are not known as folders yet can turn out to be none, and only then
+# it is no error when one cannot be listed.
+look() {
+  local f type p code last
+  while :; do
+    {
+      printf 'cd "%s"\n' "$path"
+      for f; do
+        if [ "$f" = . ]; then echo "ls -ln"; else printf 'ls -ln "%s"\n' "$f"; fi
+      done
+      cat "$work/ask"
+      echo pwd
+    } > "$work/batch"
+    code=0
+    run_sftp "$work/batch" > "$work/listing" 2> "$work/errors" || code=$?
+    parse "$work/listing" > "$work/entries"
+    while IFS= read -r p; do
+      type="${p%% *}"
+      p="${p#* }"
+      if [ "$type" != ">" ]; then
         take "$type" "$p"
-        if [ "$type" = d ] && named "$p"; then
-          printf 'ls -ln "%s"\n' "$p" >> "$work/batch"
-          grouped=1
-        fi
+      elif [ "$p" != . ] && [ -d "$work/names/$p" ]; then
+        mkdir "$new/$p"
       fi
-      ;;
-    [-lx]" wp-content/plugins/"*.php | [-lx]" wp-content/mu-plugins/"*/*.php) take "$type" "$p" ;;
-    ?" wp-content/mu-plugins/"*/*) ;;
-    ?" wp-content/mu-plugins/"*) die "wp-content/mu-plugins changed while it was read; run this again" ;;
-  esac
-done < "$work/inside"
-if [ "$grouped" -eq 1 ]; then
-  list "$work/batch" > "$work/grouped" || die "$(stopped); $dest was not changed"
-  while IFS= read -r p; do
-    case "$p" in
-      *" "*/style.css) take "${p%% *}" "${p#* }" ;;
-    esac
-  done < "$work/grouped"
+    done < "$work/entries"
+    last="$(sed -n 's/^sftp> //p' "$work/listing" | tail -n 1)"
+    if [ "$code $last" = "0 pwd" ]; then return 0; fi
+    f="${last#ls -ln \"}"
+    f="${f%\"}"
+    if [ "$f" = "$last" ] || ! no_folder "$f"; then
+      tail -n 5 "$work/errors" >&2
+      die "$(stopped "$last"); $dest was not changed"
+    fi
+    while [ "$1" != "$f" ]; do shift; done
+    shift
+  done
+}
+
+# First connection: the folders that every site has.
+: > "$work/ask"
+look . wp-includes wp-content wp-content/plugins wp-content/themes
+if [ "$core" -eq 0 ]; then
+  die "no wp-includes/version.php in '$path' that is a file in a folder, and not a link; give the directory of the WordPress site"
 fi
+if [ "$lock" -eq 1 ] && [ "$composer" -eq 0 ]; then
+  echo "snapshot-sftp.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2
+fi
+# The next one also asks which folders next to wp-content are WordPress sites of
+# their own. These lines start with '-', because most of them fail.
+for p in ${beside[@]+"${beside[@]}"}; do
+  if [ "$p" != wp-admin ] && ! unsafe "$p"; then printf -- '-ls -ln "%s/wp-includes"\n' "$p" >> "$work/ask"; fi
+done
+
+# Second and third connection: the folders that were found in those, until there
+# are no more.
+: > "$work/others"
+while :; do
+  more=()
+  for p in ${todo[@]+"${todo[@]}"}; do
+    if [ ! -d "$new/$p" ]; then more+=("$p"); fi
+  done
+  if [ "${#more[@]}" -eq 0 ] && [ ! -s "$work/ask" ]; then break; fi
+  todo=()
+  look ${more[@]+"${more[@]}"}
+  for p in ${more[@]+"${more[@]}"}; do
+    [ -d "$new/$p" ] || die "not listed: $p; $dest was not changed"
+  done
+  if [ -s "$work/ask" ]; then
+    sed -nE 's/^[-l].* [0-9]+ +([0-9]{4}|[0-9]{2}:[0-9]{2}) ([^/]+)\/wp-includes\/version\.php$/\2/p' "$work/listing" > "$work/others"
+    : > "$work/ask"
+  fi
+done
 
 # Last connection: copy.
 {
