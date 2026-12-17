@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 )
@@ -38,47 +40,100 @@ func coreRec(id, sev, fixed string, ranges ...string) string {
 		id, sev, strings.Join(rs, ","), strings.Join(fs, ","))
 }
 
-// TestVerifiedUpdates: the matcher confirms an update target only when it is
-// outside the affected ranges of every matched finding that has a fix.
+// say writes a target in one line: the version, its state and the version that it
+// stands in for.
+func say(ts ...UpdateTarget) string {
+	var out []string
+	for _, t := range ts {
+		s := t.Version + []string{"", " unfixed", " uncertain", " none"}[t.State]
+		if t.Instead != "" {
+			s += " not " + t.Instead
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}
+
+// TestVerifiedUpdates: a target is compared with every record about the
+// component, and a later fix that is clean takes the place of one that is not.
 func TestVerifiedUpdates(t *testing.T) {
 	a := coreRec("a", "high", "5.8.3 5.9.1", "5.8 5.8.2", "5.9 5.9")
+	nofix := coreRec("n", "medium", "", " ") // as CVE-2017-14990
 	for name, tc := range map[string]struct {
 		recs []string
-		want string // "" = not confirmed
+		want string
 	}{
-		"one finding":                    {[]string{a}, "5.8.3"},
-		"highest of two, PHP ordering":   {[]string{a, coreRec("b", "low", "5.8.12", " 5.8.11")}, "5.8.12"},
-		"inside another matched range":   {[]string{a, coreRec("b", "low", "5.9", "5.8 5.8")}, ""}, // 5.9 is affected by a
-		"unfixed finding does not count": {[]string{a, coreRec("b", "medium", "", " ")}, "5.8.3"},
-		"notice does not count":          {[]string{a, coreRec("b", "unknown", "7.0", " 6.9")}, "5.8.3"},
-		"unmatched record is ignored":    {[]string{a, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8")}, "5.8.3"},
-		"nothing fixed":                  {[]string{coreRec("b", "medium", "", " ")}, ""},
+		"one finding":                                   {[]string{a}, "5.8.3"},
+		"highest of two, PHP ordering":                  {[]string{a, coreRec("b", "low", "5.8.12", " 5.8.11")}, "5.8.12"},
+		"inside another matched range":                  {[]string{a, coreRec("b", "low", "5.9", "5.8 5.8")}, "5.9.1 not 5.9"}, // 5.9 is affected by a
+		"a notice does not count":                       {[]string{a, coreRec("b", "unknown", "7.0", " 6.9")}, "5.8.3"},
+		"covered by a record that does not match":       {[]string{a, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8")}, "5.8.9 not 5.8.3"},
+		"later versions are vulnerable, the fix is not": {[]string{a, coreRec("b", "high", "6.7.2", "6.5 6.7.1")}, "5.8.3"},
+		"two steps":                                      {[]string{a, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8"), coreRec("c", "low", "5.8.10", "5.8.9 5.8.9")}, "5.8.10 not 5.8.3"},
+		"an unmatched record without a fix":              {[]string{a, coreRec("b", "high", "", "5.8.1 5.8.8")}, "5.9.1 not 5.8.3"},
+		"an unmatched record without a fix covers all":   {[]string{a, coreRec("b", "high", "", "5.8.1 9")}, "5.8.3 none"},
+		"a finding without a fix covers every version":   {[]string{a, nofix}, "5.8.3 unfixed"},
+		"the same, and the fix is vulnerable itself":     {[]string{a, nofix, coreRec("b", "high", "5.8.9", "5.8.1 5.8.8")}, "5.8.9 unfixed not 5.8.3"},
+		"a finding without a fix that ends":              {[]string{a, coreRec("b", "low", "", "5.8 5.8.5"), coreRec("c", "low", "6.0", "5.9.1 5.9.9")}, "6.0 not 5.8.3"},
+		"the only later fix is of a notice":              {[]string{a, coreRec("b", "high", "", "5.8.1 5.9.8"), coreRec("c", "unknown", "6.0", "5.9 5.9.9")}, "5.8.3 none"},
+		"nothing fixed":                                  {[]string{nofix}, ""},
+		"one fix for each branch, the other is affected": {[]string{a, coreRec("b", "high", "5.8.1 5.9.4", "5.8 5.8", "5.9 5.9.3"), coreRec("c", "low", "5.9", " 5.8.9")}, "5.9.4 not 5.9"},
 	} {
-		got := matchUpdates(t, tc.recs...)
-		if tc.want == "" {
-			if len(got) != 0 {
-				t.Errorf("%s: confirmed %+v", name, got)
-			}
-			continue
+		if got := say(matchUpdates(t, tc.recs...)...); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
-		if len(got) != 1 || got[0].Version != tc.want || got[0].Component.ComponentType != model.ComponentCore {
-			t.Errorf("%s: got %+v, want %s", name, got, tc.want)
+		slices.Reverse(tc.recs)
+		if got := say(matchUpdates(t, tc.recs...)...); got != tc.want {
+			t.Errorf("%s, records reversed: got %q, want %q", name, got, tc.want)
 		}
 	}
 }
 
-// TestUpdateNotComparable: a range that cannot be compared confirms nothing. No
-// dataset that loads has one, so this is asked of the matcher itself.
+// TestUpdateNotComparable: a range that cannot be compared leaves the target
+// uncertain. No dataset that loads has one, so this is asked of the search itself.
 func TestUpdateNotComparable(t *testing.T) {
-	for _, tc := range []struct {
-		to   string
-		want int
-	}{{"5.8.2", 1}, {"trunk", 0}} {
-		m := &matcher{wantUpdates: true}
-		m.keepForUpdate(model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}, "5.8", "5.8.3", []model.AffectedRange{{To: tc.to, ToInclusive: true}})
-		if got := m.confirmedUpdates(); len(got) != tc.want {
-			t.Errorf("up to %s: confirmed %+v", tc.to, got)
+	for to, want := range map[string]string{"5.8.2": "5.8.3", "trunk": "5.8.3 uncertain"} {
+		k := newKnownRecords()
+		k.keep(&model.AdvisoryRecord{Type: model.ComponentCore, Slug: "wordpress", Severity: model.SeverityHigh,
+			Affected: []model.AffectedRange{{To: to, ToInclusive: true}}, FixedVersions: []string{"5.8.3"}})
+		s := targetSearch{k: k, typ: model.ComponentCore, installed: "5.8", about: []*aboutOne{k.by[compKey{model.ComponentCore, "wordpress"}]}}
+		if got, ok := s.find("5.8.3"); !ok || say(got) != want {
+			t.Errorf("up to %s: %s, want %s", to, say(got), want)
 		}
+	}
+}
+
+// TestUpdateWorkBounded: when the search has used up its comparisons or its time, the
+// component has no target. It never costs a finding.
+func TestUpdateWorkBounded(t *testing.T) {
+	var about aboutOne
+	about.records = []keptRecord{{typ: model.ComponentCore, ranges: []model.AffectedRange{{To: "5.8.2", ToInclusive: true}}}}
+	for _, s := range []targetSearch{
+		{k: &knownRecords{work: 3}},
+		{k: &knownRecords{work: 1000}, deadline: time.Now().Add(-time.Second)},
+	} {
+		s.typ, s.installed, s.about = model.ComponentCore, "5.8", []*aboutOne{&about}
+		if got, ok := s.find("5.8.3"); ok {
+			t.Errorf("%+v", got)
+		}
+	}
+}
+
+// TestUpdateManyOfOneName: thousands of plugin files and packages with one name and
+// version cost no more than the bound, and no target is guessed.
+func TestUpdateManyOfOneName(t *testing.T) {
+	inv := withPackages()
+	for i := 0; i < 2500; i++ {
+		inv.Plugins = append(inv.Plugins, plugin("shop", fmt.Sprintf("shop/%d.php", i), model.Str("1.0")))
+		inv.Composer = append(inv.Composer, pkg(fmt.Sprintf("v%d/shop", i), "1.0"))
+	}
+	start := time.Now()
+	got := updatesFor(t, inv, writeDataset(t, []model.AdvisoryRecord{fixedRec("W1", model.ComponentPlugin, "shop", "1.1", span("", "1.1"))}))
+	if len(inv.Findings) != 2500 || len(got) != 0 {
+		t.Errorf("%d findings, %d targets", len(inv.Findings), len(got))
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("took %s", d)
 	}
 }
 
@@ -91,7 +146,7 @@ func TestUpdateRangesBounded(t *testing.T) {
 	}
 	ranges = append(ranges, "5.8 5.8")
 	var recs []string
-	for i := 0; i*MaxRangesPerRecord <= maxKeptRanges; i++ {
+	for i := 0; i*(MaxRangesPerRecord+1) <= maxKeptRanges; i++ {
 		recs = append(recs, coreRec(fmt.Sprint("r", i), "high", "5.8.1", ranges...))
 	}
 	if got := matchUpdates(t, recs...); len(got) != 0 {
@@ -136,7 +191,8 @@ func TestSetUpdates(t *testing.T) {
 		recs []model.AdvisoryRecord
 		want string
 	}{
-		{"the highest, on each with a fix", 0, []model.AdvisoryRecord{low, high, nofix, notice}, "W1:1.10 W2:1.10 W3:<nil> W4:<nil>"},
+		{"the highest, on each with a fix", 0, []model.AdvisoryRecord{low, high, notice}, "W1:1.10 W2:1.10 W4:<nil>"},
+		{"one without a fix covers it", 0, []model.AdvisoryRecord{low, high, nofix, notice}, "W1:<nil> W2:<nil> W3:<nil> W4:<nil>"},
 		{"affected again", 0, []model.AdvisoryRecord{low, high, again}, "W1:<nil> W2:<nil> W5:<nil>"},
 		{"the highest was cut off", 1, []model.AdvisoryRecord{low, high}, "W1:<nil>"},
 	} {

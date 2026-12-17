@@ -17,8 +17,8 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
 
   Next step: update each component to the version under "Update to", or later, and scan again. That
   clears every finding here that has a fix. Update Composer packages with Composer, so that
-  composer.lock changes too. Where it says "at least", one of the findings may still cover that
-  version, so a later one can be needed.
+  composer.lock changes too. Where it says "at least", a later version can be needed: the one named
+  may still have a known vulnerability, one of the findings or another.
 
   [31mhigh[0m          guzzlehttp/guzzle (composer) 7.4.4 · fixed in 7.4.5
                 CURLOPT_HTTPAUTH option not cleared on change of origin

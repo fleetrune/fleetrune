@@ -111,7 +111,7 @@ first. This is the part to act on.
 | INSTALLED | the version on the site |
 | CRIT, HIGH, MED, LOW | number of findings by severity |
 | NO FIX | how many of them have no version that fixes them |
-| UPDATE TO | the version to update to, or later, which clears every finding in the row that has a fix |
+| UPDATE TO | the version to update to, or later. It clears every finding in the row that has a fix, and has no known vulnerability itself |
 
 Severity is the rating the vulnerability source gave it. Deal with critical
 and high first.
@@ -149,11 +149,16 @@ the project's test data
                 Reflected Cross-Site Scripting
 ```
 
-- **At least 2.7.4**: one of the findings may still cover 2.7.4, so a later
-  version can be needed. Update to the newest version offered, not just to
-  that one, and scan again. With real data this is common for WordPress
-  core: security fixes are published separately for each series (6.6, 6.7,
-  6.8), so update to the newest release.
+- **At least 2.7.4**: 2.7.4 is the lowest version to consider, but it has a known
+  vulnerability itself, or may have one. Update to the newest version offered, not
+  just to that one, and scan again. The text below the table says which
+  case it is. With the Wordfence data WordPress itself always says "at least", because
+  one vulnerability without a fix covers all its versions (see the next point).
+- **6.7.2, not 6.7.1**: 6.7.1 would clear the findings, but has a known vulnerability of its
+  own, which the installed version is too old to have. Skip it and update to 6.7.2 or
+  later. Expect this on sites that were not updated for a long time.
+- **Later than 6.7.1**: the same, but the data knows no later version without a
+  known vulnerability. Look for a newer release.
 - **No fix listed**: the source knows no version that fixes it. Updating
   will not clear it. The choices are to [accept it](../guides/accept-findings.md)
   (often right for a low or medium finding), to replace the plugin or theme, or to remove it. With the

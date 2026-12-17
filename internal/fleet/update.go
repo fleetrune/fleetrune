@@ -6,11 +6,12 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
 )
 
 // Which version clears the findings of a component. A finding's fixed version
 // clears that finding only. An inventory of format 1.1 has the version that the
-// scan checked against all findings of the component; for every other one a
+// scan compared with all it knew about the component; for every other one a
 // later version can be needed, and the views say "at least".
 
 // target is what the inventory of a finding says about the component.
@@ -110,7 +111,7 @@ func updateText(e ComponentExposure) string {
 	return s
 }
 
-const atLeastNote = `"At least" means that one of the findings may still cover that version, so a later one can be needed.`
+const atLeastNote = `"At least" means that ` + report.AtLeastMeaning
 
 // atLeastText explains the cells that say "at least"; "" without one.
 func atLeastText(es []ComponentExposure) string {

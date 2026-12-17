@@ -7,6 +7,28 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Update to" could name a version with a known vulnerability.** 0.2.0 compared that version only
+  with the findings of the site, not with the other vulnerabilities in the data. Example: all
+  findings of WordPress 6.4.2 are fixed in 6.7.1, and another vulnerability covers 6.5 to 6.7.1.
+  0.2.0 said "6.7.1" and nothing about the other one.
+  - **Who is affected:** everybody who used "Update to" of `scan`, `report` or the `fleet`
+    commands, or `update_to` in JSON and CSV. Old sites most of all. 0.1 has the same fault in
+    the text and Markdown of `scan`. The findings, their "fixed in" versions and the
+    exit codes were right, and they do not change.
+  - **What to do:** scan the sites again with this version. If you updated to a version that
+    0.2.0 named, a new scan with new data says whether it has a known vulnerability.
+  - **Now:** the version is compared with every vulnerability in the data for that plugin, theme,
+    package or WordPress. When the first one is vulnerable, the report names the next that is not:
+    "6.7.2, not 6.7.1". When there is none, it says "at least" or "later than" and why
+    ([all answers](docs/reference/matching.md#what-to-update-the-action-table)).
+  - **"At least" comes more often.** With Wordfence data WordPress core always has it, because one
+    vulnerability without a fix covers all versions. `update_to` is then `null`. The JSON has no
+    new fields, and 0.2.0 can read it.
+  - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
+    say "at least" for them.
+
 ## [0.2.0] - 2026-12-17
 
 Composer packages are checked too, findings that attackers are known to use come first, and

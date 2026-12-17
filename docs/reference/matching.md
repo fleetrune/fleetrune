@@ -159,23 +159,53 @@ Unknown is never treated as "not affected".
 
 Text and Markdown reports start the vulnerability section with one row per
 component, the worst first: installed version, findings by severity, how many
-of them have no fix, and "Update to". That version is the highest
-`fixed_version` among the component's findings (PHP ordering), so it clears
-every finding that has a fix. While matching, FleetRune checks that it lies
-outside the affected ranges of all those findings. When it does not, or the
-check would need too much memory, the table says "at least": a later version
-may be needed. This happens with WordPress core, where each branch has its own fixes:
-a site on 5.8 can have one finding fixed only in 6.8 and others that still
-cover 6.8.0. Update to the newest release of a branch and scan again.
+of them have no fix, and "Update to".
+
+That version starts as the highest `fixed_version` among the component's findings (PHP ordering),
+so it clears every finding that has a fix. FleetRune then compares it with **every** advisory for
+the component in the data, also with those that do not match the installed version. An old site is
+where this matters: WordPress 6.4.2 can have findings that are all fixed in 6.7.1, while another
+advisory covers 6.5 to 6.7.1. It is no finding, because 6.4.2 is older, but 6.7.1 is no version to
+update to. When an advisory covers the highest fix, FleetRune tries the later versions that the data
+names as a fix, from the lowest up:
+
+| Update to | Meaning |
+| --- | --- |
+| `6.7.2` | Clears every finding that has a fix. No advisory in the data covers it. |
+| `6.7.2, not 6.7.1` | The same. 6.7.1 is the highest fix of the findings, but an advisory covers it. |
+| `at least 6.7.2` | Clears every finding that has a fix, but a finding without a fix covers it too, and the data names no later version that no advisory covers. With Wordfence data WordPress core always says this, because of [CVE-2017-14990](#findings-without-a-fix). It can also say `at least 6.7.2, not 6.7.1`. |
+| `at least 6.7.1`, and the note says "may" | FleetRune does not know more. See below. |
+| `later than 6.7.1` | An advisory covers 6.7.1 and every later version that the data names as a fix. Look for a newer release. |
+
+What counts:
+
+- **Advisories without a fix** count. One that is already a finding of the site does not go away with
+  an update, so the version that clears the others is still named, with "at least". One that is not a
+  finding yet would be new on the site, so a version that it covers is not named.
+- **Malware** counts always. A version that is malicious is never named, also not with "at least". When the installed
+  package is malware the table says "remove it".
+- **Incomplete advisories**, which name versions that could not be converted, can cover any version.
+  The table then says "at least".
+- **Each fix of a branch** is compared with all branches. With fixes in 1.5 and 2.3, version 2.1 is
+  covered by the second range, and 2.3 is named.
+- **Informational notices** do not count, and their fixes are not named.
+- **A plugin or theme that is also a Composer package** is compared with the advisories for both.
+  They are the same software when one vulnerability is reported for both, or when the names match
+  and the version is the same. A later fix in the data about packages counts for the plugin.
+
+The version is compared with the data you scanned with. An advisory published later can cover it, so fetch
+new data before you plan updates, and scan again after them. A version later than the named one was not
+compared.
+
+FleetRune does not know more when the data about the installed components has more than 100,000 ranges, or
+the search would take more than 5 million comparisons. Real data is far below both. The findings are complete also then.
 
 The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
-each finding also has `update_to`: the version from the table, or `null` where the table says
-"at least" or lists no fix. Other than the table, it looks at accepted findings too.
+each finding also has `update_to`: the version from the table when it is the highest `fixed_version`, and `null`
+for every other cell. The other versions that the table can name are not in the JSON. Other than the table, it looks at accepted findings too.
 
-The [fleet views](cli/fleet.md#which-version-to-update-to) use the same answer for many sites.
-
-When a plugin or theme is also a Composer package, and the data about packages lists a later fix
-for the same vulnerability, the version is not certain either.
+The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_to`, so they
+say "at least 6.7.1" where the scan itself said "6.7.2, not 6.7.1".
 
 ## Findings without a fix
 

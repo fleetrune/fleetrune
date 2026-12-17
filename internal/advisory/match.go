@@ -23,7 +23,7 @@ type Options struct {
 	// policy.MaxMatchComparisons, and larger values are lowered to it. Past
 	// it the check fails closed with reason limit_reached.
 	MaxComparisons int
-	// Updates, when set, receives the confirmed update targets: for the action
+	// Updates, when set, receives the versions to update to: for the action
 	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
 }
@@ -128,10 +128,13 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	index := buildIndex(inv)
 	var stale, limited, incomplete bool
 	var findings []model.Finding
-	var updates []UpdateTarget
+	var known *knownRecords
+	if opts.Updates != nil {
+		known = newKnownRecords()
+	}
 	metas := map[string]*model.AdvisoryMeta{}
 	for i, path := range paths {
-		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
+		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
@@ -174,7 +177,6 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		fs, more := m.result()
 		findings = append(findings, fs...)
 		limited = limited || more
-		updates = append(updates, m.confirmedUpdates()...)
 		undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
 		for _, r := range m.undetermined {
 			undetermined = append(undetermined, r)
@@ -213,7 +215,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		inv.Extend()
 	}
 	if opts.Updates != nil {
-		*opts.Updates = updates
+		*opts.Updates = known.targets(inv, index, opts.Deadline)
 	}
 
 	var reasons []string
@@ -424,9 +426,7 @@ type matcher struct {
 	memo        map[string]rangeResult // per record: installed version -> result
 	comparisons int
 
-	wantUpdates bool
-	updates     map[updateKey]*fixedRanges // nil once over maxKeptRanges
-	keptRanges  int
+	known *knownRecords // nil when nobody asked for update targets
 }
 
 // rangeResult is one record's answer for one installed version.
@@ -468,6 +468,9 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		return err
 	}
 	comps := m.index[compKey{r.Type, model.LowerASCII(r.Slug)}]
+	if len(comps) > 0 {
+		m.known.keep(r)
+	}
 	if len(comps) > 1 {
 		// Many entries of one slug usually share a version: compare each
 		// distinct version once per record.
@@ -517,9 +520,6 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		}
 		if !affected {
 			continue
-		}
-		if res.fixed != nil && r.Severity != model.SeverityUnknown && !r.Malicious {
-			m.keepForUpdate(c.ref, c.version, *res.fixed, r.Affected)
 		}
 		m.findings = append(m.findings, model.Finding{
 			ComponentType:               c.ref.ComponentType,

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fleetrune/fleetrune/internal/report"
 )
 
 // has fails unless s has every one of wants.
@@ -77,7 +79,7 @@ func TestReport(t *testing.T) {
 		if saved.code != exitOK || saved.stderr != "" {
 			t.Fatalf("%s: %+v", format, saved)
 		}
-		const note = ` Where it says "at least", one of the findings may still cover that version, so a later one can be needed.`
+		const note = ` Where it says "at least", ` + report.AtLeastMeaning
 		if a, b := flatten(scan.stdout), strings.ReplaceAll(strings.Replace(flatten(saved.stdout), note, "", 1), "at least ", ""); a != b {
 			t.Errorf("%s differs:\n%s\n%s", format, a, b)
 		}

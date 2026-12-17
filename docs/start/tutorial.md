@@ -333,8 +333,8 @@ TOP VULNERABLE COMPONENTS
   plugin agency-tools      1  high             2  at least 2.0.1
   WordPress core           3  medium           4  at least 6.7.2
   theme agency-base        1  low              1  at least 4.2.1
-  "At least" means that one of the findings may still cover that version, so a later one can be
-  needed.
+  "At least" means that a later version can be needed: the one named may still have a known
+  vulnerability, one of the findings or another.
 
 SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
@@ -346,9 +346,12 @@ SITES
 [...]
 ```
 
-`scan` prints one version without "at least" when it has checked that this one clears the findings. A saved
-result has that answer when the scan used the data for Composer packages, the list of known exploited
-vulnerabilities or an accepted file ([why](../reference/cli/fleet.md#which-version-to-update-to)).
+`scan` prints one version without "at least" when it has checked that this one clears the findings that have a fix
+and has no known vulnerability itself. A saved result has that answer when the scan used the data for Composer packages,
+the list of known exploited vulnerabilities or an accepted file
+([why](../reference/cli/fleet.md#which-version-to-update-to)). With the real dataset WordPress core always says "at
+least", because of the vulnerability without a fix from step 4. When the fix of a finding is a vulnerable version itself, `scan` names the
+next one: "6.7.2, not 6.7.1" ([all answers](../reference/matching.md#what-to-update-the-action-table)).
 
 Then ask questions across the fleet:
 

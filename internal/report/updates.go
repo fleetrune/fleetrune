@@ -28,8 +28,11 @@ type componentUpdate struct {
 	packages  bool   // updating means updating a Composer package
 	unfixed   int    // findings that list no fix above the installed version
 	target    string // highest fixed version, "" when nothing has a fix
-	sure      string // the version that the matcher checked against the affected ranges
+	sure      string // the version that the matcher compared with all records
 	confirmed bool   // target is that version
+	// found is what the matcher says when target is not that version. A saved
+	// inventory does not have it.
+	found *advisory.UpdateTarget
 }
 
 func (u componentUpdate) urgent() bool { return u.exploited > 0 || u.malicious }
@@ -43,8 +46,19 @@ func (u componentUpdate) to() string {
 		return "no fix listed"
 	case u.confirmed:
 		return u.target
+	case u.found == nil:
+		return "at least " + u.target
+	case u.found.State == advisory.NoneKnown:
+		return "later than " + u.target
 	}
-	return "at least " + u.target
+	s := u.found.Version
+	if u.found.State != advisory.Clean {
+		s = "at least " + s
+	}
+	if u.found.Instead != "" {
+		s += ", not " + u.found.Instead
+	}
+	return s
 }
 
 // WithoutFix counts rated findings that list no fixed version above the
@@ -61,9 +75,9 @@ func WithoutFix(fs []model.Finding) int {
 
 // componentUpdates groups the rated findings by component: those
 // with an urgent one first (see CompareUrgent), then worst first. Which target
-// is confirmed is in the findings (extended), or only confirmed knows.
-func componentUpdates(fs []model.Finding, extended bool, confirmed []advisory.UpdateTarget) []componentUpdate {
-	to := advisory.ConfirmedUpdates(fs, confirmed)
+// is confirmed is in the findings (extended), or only targets knows.
+func componentUpdates(fs []model.Finding, extended bool, targets []advisory.UpdateTarget) []componentUpdate {
+	to, found := advisory.ConfirmedUpdates(fs, targets), advisory.TargetOf(targets)
 	if extended {
 		to = func(f *model.Finding) string { return deref(f.UpdateTo) }
 	}
@@ -99,9 +113,16 @@ func componentUpdates(fs []model.Finding, extended bool, confirmed []advisory.Up
 		if v := to(&f); v != "" {
 			u.sure = v
 		}
+		u.found = found(&f)
 	}
 	for i := range out {
-		out[i].confirmed = out[i].target != "" && out[i].target == out[i].sure
+		u := &out[i]
+		u.confirmed = u.target != "" && u.target == u.sure
+		// The matcher's answer is about all findings. It says nothing about
+		// the highest fix of some of them, when the others are accepted.
+		if u.found != nil && cmp.Or(u.found.Instead, u.found.Version) != u.target {
+			u.found = nil
+		}
 	}
 	slices.SortStableFunc(out, func(a, b componentUpdate) int {
 		if a.urgent() != b.urgent() {
@@ -118,17 +139,27 @@ func componentUpdates(fs []model.Finding, extended bool, confirmed []advisory.Up
 	return out
 }
 
+// AtLeastMeaning explains "at least" where no more is known. The fleet views use it too.
+const AtLeastMeaning = "a later version can be needed: the one named may still have a known vulnerability, one of the findings or another."
+
 // updateNote explains the table's last columns, as far as this table uses
 // them.
 func updateNote(us []componentUpdate) string {
-	fixable, atLeast, unfixed, malicious, packages := false, false, false, false, false
+	fixable, not, atLeast, covered, none, unfixed, malicious, packages := false, false, false, false, false, false, false, false
 	for _, u := range us {
 		malicious = malicious || u.malicious
 		if u.malicious {
 			continue
 		}
 		fixable = fixable || u.target != ""
-		atLeast = atLeast || u.target != "" && !u.confirmed
+		if cell := u.to(); u.target != "" && !u.confirmed {
+			not = not || strings.Contains(cell, ", not ")
+			none = none || strings.HasPrefix(cell, "later than ")
+			if strings.HasPrefix(cell, "at least ") {
+				known := u.found != nil && u.found.State == advisory.Unfixed
+				covered, atLeast = covered || known, atLeast || !known
+			}
+		}
 		unfixed = unfixed || u.unfixed > 0
 		packages = packages || u.packages && u.target != ""
 	}
@@ -142,8 +173,17 @@ func updateNote(us []componentUpdate) string {
 	if packages {
 		parts = append(parts, textComposerUpdate)
 	}
-	if atLeast {
-		parts = append(parts, "Where it says \"at least\", one of the findings may still cover that version, so a later one can be needed.")
+	if not {
+		parts = append(parts, "The version after \"not\" fixes a finding here, but the data also lists it as affected by a known vulnerability, which the one before it does not have.")
+	}
+	if none {
+		parts = append(parts, "Where it says \"later than\", the data lists every version that it names as a fix as affected by a known vulnerability: look for a newer one.")
+	}
+	switch {
+	case atLeast:
+		parts = append(parts, "Where it says \"at least\", "+AtLeastMeaning)
+	case covered:
+		parts = append(parts, "Where it says \"at least\", that version clears every finding that has a fix, but one without a fix covers it as well, and the data names no version that is free of it.")
 	}
 	if unfixed {
 		parts = append(parts, "\"No fix\" counts findings that list no fixed version, which no update is known to clear; consider replacing a plugin or theme that has one.")

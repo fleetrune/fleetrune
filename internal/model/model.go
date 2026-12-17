@@ -251,9 +251,11 @@ type Finding struct {
 	// it fixes its own branch only, newer branches need their own fix.
 	FixedVersionBranchDependent bool `json:"fixed_version_branch_dependent"`
 	// UpdateTo is the version that clears every finding of this component that
-	// has a fix: the highest FixedVersion of them, outside all their affected
-	// ranges. Each of those findings has it. Null when the highest FixedVersion
-	// may not be enough, and on a finding that no update clears.
+	// has a fix: the highest FixedVersion of them, when no advisory for the
+	// component covers it, whether that one matches InstalledVersion or not. Each
+	// of those findings has it. Null when the highest FixedVersion may have a
+	// known vulnerability, and on a finding that no update clears. 0.2.0 looked
+	// only at the advisories that match (see report.Decode).
 	UpdateTo   *string `json:"update_to" since:"1.1"`
 	Source     string  `json:"source"`
 	Reference  string  `json:"reference"`
