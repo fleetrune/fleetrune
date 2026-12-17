@@ -42,6 +42,10 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	if form := os.Getenv("FLEETRUNE_TEST_SFTP_FORM"); form != "" && len(os.Args) > 1 && os.Args[1] == "form" {
+		printListing(form, os.Getenv("FLEETRUNE_TEST_SFTP_ONLY"), os.Stdin, os.Stdout)
+		return
+	}
 	if root := os.Getenv("FLEETRUNE_TEST_SFTP_ROOT"); root != "" {
 		serveSFTP(root, os.Getenv("FLEETRUNE_TEST_SFTP_FAULT"), os.Stdin, os.Stdout)
 		return

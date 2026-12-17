@@ -476,8 +476,9 @@ func TestSnapshotSFTPNamesLikeOutput(t *testing.T) {
 						if !strings.Contains(string(out), "snapshot-sftp.sh: ") {
 							t.Errorf("no reason given: %s", out)
 						}
-						// A name that only looks odd is no reason to stop.
-						if !strings.Contains(name, "\n") {
+						// A name that only looks odd is no reason to stop, unless
+						// nobody can tell where it begins.
+						if !strings.Contains(name, "\n") && !strings.Contains(string(out), "two ways") {
 							t.Errorf("no copy: %s", out)
 						}
 						return

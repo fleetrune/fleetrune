@@ -111,7 +111,8 @@ func TestSnapshotLosesNothing(t *testing.T) {
 		{"theme folder uploads", theme("themes/uploads/style.css", "1.1"), `"slug":"uploads"`},
 		{"grouped theme uploads", theme("themes/group/uploads/style.css", "1.1"), `"slug":"group/uploads"`},
 		{"links with the names of leftovers", links("plugins/a.old", "plugins/b.zip", "plugins/c.log", "plugins/d.sql.gz", "plugins/uploads", "themes/e.bak", "mu-plugins/f.txt"), `"count":6`},
-		{"links with special characters", links(`plugins/a[1]`, `plugins/b*`, `plugins/c?`, `plugins/d"`, `plugins/e\`, `plugins/f{1}`, "plugins/g ", "plugins/h\tb", "plugins/i\nj"), `"count":9`},
+		{"links with special characters", links(`plugins/a[1]`, `plugins/b*`, `plugins/c?`, `plugins/d"`, `plugins/e\`, `plugins/f{1}`, "plugins/g ", "plugins/h\tb"), `"count":8`},
+		{"names with a line end", links("plugins/i\nj", "plugins/ok/k\nl.php"), `"count":2`},
 		{"links with an arrow in the name", links("plugins/a -> b", "plugins/c -> d.php", "plugins/ok/e -> f.php", "themes/g -> h", "mu-plugins/i -> j.php"), `"count":4`},
 		{"a link with an arrow and its first half", func(t *testing.T, c string) {
 			plugin("plugins/a/a.php", "1.1")(t, c)
@@ -127,7 +128,7 @@ func TestSnapshotLosesNothing(t *testing.T) {
 		{"link in place of a stylesheet", links("themes/a/style.css", "themes/group/b/style.css"), `"count":2`},
 		{"folder in place of a stylesheet", plugin("themes/a/b/style.css/c", "1"), `"reason":"unsafe_entry"`},
 		{"names that are not accepted", func(t *testing.T, c string) {
-			for _, n := range []string{`a[1]`, `b*`, `c?`, `d"`, `e\`, `f{1}`, "g ", " h", "i\nj", "-k", "ä"} {
+			for _, n := range []string{`a[1]`, `b*`, `c?`, `d"`, `e\`, `f{1}`, "g ", " h", "-k", "ä"} {
 				plugin("plugins/"+n+"/a.php", "1.1")(t, c)
 				plugin("plugins/ok/"+n+".php", "1.1")(t, c)
 				plugin("plugins/"+n+".php", "1.1")(t, c)
@@ -165,7 +166,14 @@ func TestSnapshotLosesNothing(t *testing.T) {
 					t.Fatalf("the site itself has no %s:\n%s", tc.want, want)
 				}
 				for run := 1; run <= 2; run++ {
-					if out, ok := copySite(src, dst); !ok {
+					out, ok := copySite(src, dst)
+					if tool == "sftp" && strings.Contains(tc.name, "line end") {
+						if ok || !strings.Contains(out, "has a line end in it") {
+							t.Fatalf("not refused:\n%s", out)
+						}
+						return
+					}
+					if !ok {
 						t.Fatalf("run %d failed:\n%s", run, out)
 					}
 					if got := scanResult(t, dst); got != want {
@@ -530,7 +538,8 @@ func TestSnapshotRandomSites(t *testing.T) {
 				out, ok := copySite(src, dst)
 				unlock(src)
 				if !ok {
-					if !strings.Contains(made, "locked") {
+					// A name with a line end is refused by the script for SFTP.
+					if !strings.Contains(made, "locked") && (tool == "rsync" || !strings.Contains(made, `\n`) || !strings.Contains(out, "line end")) {
 						t.Errorf("seed %d: failed for no reason:\n%s%s", seed, made, out)
 					}
 					failed++
