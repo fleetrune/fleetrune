@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,11 +76,11 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
 	}
+	if sitesFiles.blank() {
+		return req, false, errors.New("--sites-file needs a value (--sites-file=VALUE)")
+	}
 	if advisories.blank() {
 		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
-	}
-	if sitesFiles.blank() {
-		return req, false, errors.New("--sites-file needs a value (--sites-file=FILE)")
 	}
 	if *missing {
 		for name := range set {
@@ -118,12 +119,22 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		}
 		req.sites = append(req.sites, siteArg{dir: p, where: fmt.Sprintf("argument %d", i+1)})
 	}
+	var seen []os.FileInfo
 	for i, path := range sitesFiles {
 		name := "--sites-file"
 		if len(sitesFiles) > 1 {
 			name = fmt.Sprintf("--sites-file number %d", i+1)
+			// The same list twice would scan each of its sites twice, to two files.
+			if fi, err := os.Stat(path); err == nil {
+				if j := slices.IndexFunc(seen, func(o os.FileInfo) bool { return o != nil && os.SameFile(o, fi) }); j >= 0 {
+					return req, false, fmt.Errorf("%s is the same file as number %d: give each list once", name, j+1)
+				}
+				seen = append(seen, fi)
+			} else {
+				seen = append(seen, nil)
+			}
 		}
-		more, err := readSitesFile(path, name)
+		more, err := readSitesFile(path, name, *missing)
 		if err != nil {
 			return req, false, err
 		}
@@ -145,7 +156,12 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 // label, so a directory with spaces needs a label before it. Blank lines
 // and lines starting with '#' are ignored. Bounded by policy.MaxSitesFileBytes
 // and policy.MaxSitesFileLines; errors name a line number, never content.
-func readSitesFile(path, name string) ([]siteArg, error) {
+//
+// With hosting (scan-all --missing), a list of which every line is "LABEL rsync
+// FROM" or "LABEL sftp FROM" is read as examples/check-sites.sh reads its
+// hosting.txt: the label is the first word, whatever spaces and tabs follow it.
+// tests/integration has a test of both.
+func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 	f, _, err := safeopen.Open(path, policy.MaxSitesFileBytes)
 	if err != nil {
 		switch {
@@ -166,7 +182,7 @@ func readSitesFile(path, name string) ([]siteArg, error) {
 	if len(data) > policy.MaxSitesFileBytes {
 		return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
 	}
-	var out []siteArg
+	var out, copied []siteArg
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 4096), policy.MaxSitesFileBytes+1)
 	n := 0
@@ -202,9 +218,15 @@ func readSitesFile(path, name string) ([]siteArg, error) {
 			return nil, fmt.Errorf("%s: invalid label (at most %d characters, no control or invisible characters)", where, policy.MaxLabelLen)
 		}
 		out = append(out, siteArg{label: label, dir: dir, where: where})
+		if w := strings.Fields(t); hosting && len(w) >= 3 && (w[1] == "rsync" || w[1] == "sftp") && scanner.ValidLabel(w[0]) {
+			copied = append(copied, siteArg{label: w[0], dir: strings.Join(w[2:], " "), where: where})
+		}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, errors.New(name + " could not be read")
+	}
+	if len(copied) > 0 && len(copied) == len(out) {
+		return copied, nil
 	}
 	return out, nil
 }

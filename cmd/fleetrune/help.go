@@ -156,7 +156,8 @@ site.
                                 ignored; a # later in a line is part of the label or
                                 directory. With a tab the label may contain spaces; a
                                 directory with spaces needs a label before it. At
-                                most 1 MiB and 5,000 lines. May be repeated.
+                                most 1 MiB and 5,000 lines. May be repeated, but
+                                not with the same file.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -178,8 +179,10 @@ site.
                                 that cannot be read or is of another site. It does
                                 not say how old a result is. Exit code 1 when a site
                                 is named, 0 when every site has a result. The list
-                                hosting.txt of check-sites.sh works too: give
-                                sites.txt first when you have both
+                                hosting.txt of check-sites.sh works too, read as
+                                that script reads it (a list where every line is
+                                LABEL, rsync or sftp, and FROM): give sites.txt
+                                first when you have both
 
 Labels and file names: the label is the one given in --sites-file, else the
 directory's name. When that name is a common one (public_html, httpdocs,

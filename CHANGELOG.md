@@ -20,10 +20,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   warns about a few plainly bad plans and does not judge the advice otherwise.
 - `fleetrune schema brief` and `fleetrune schema answer`, and the help topic `brief`.
 - `fleetrune scan-all --missing` names the sites on your list that have no result in a folder, and scans nothing.
-  `--sites-file` can be given more than once; before, only the last one counted.
 - An optional [Agent Skill](skills/fleetrune/SKILL.md) for Claude Code and Codex, and a guide:
   [work with an AI assistant](docs/guides/ai-assistant.md). FleetRune itself has no AI in it and stays
   offline.
+
+### Changed
+
+- `fleetrune scan-all` reads every `--sites-file` that you give; before, only the last one counted.
+  The same list given twice, under any name, is refused. One list is read as before.
 
 ### Fixed
 

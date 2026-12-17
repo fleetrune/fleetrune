@@ -100,3 +100,29 @@ func sampleData(t *testing.T, dir string, ago time.Duration) {
 		writeFile(t, filepath.Join(dir, to+".json"), dataDates.ReplaceAllString(string(raw), `"$1":"`+at+`"`))
 	}
 }
+
+// scan-all --missing reads hosting.txt as check-sites.sh does: the label is the first
+// word, whatever spaces and tabs follow it. After a run, nothing is missing.
+func TestCheckSitesMissingReadsTheSameLabels(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base := filepath.Join(t.TempDir(), "fleetrune")
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	writeFile(t, filepath.Join(base, "sites.txt"), "local.example\t"+site("standard")+"\n")
+	writeFile(t, filepath.Join(base, "hosting.txt"), "# LABEL HOW FROM\n  # indented\nmix rsync\t"+site("bedrock")+"\n"+
+		"tabbed\t\trsync\t"+site("standard")+"\n  spaced.example   rsync   "+site("bedrock")+"/\n")
+	if out, code := run(nil, base); code != 1 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	day := filepath.Join(base, "inventories", time.Now().Format("2006-01-02"))
+	for _, label := range []string{"local.example", "mix", "tabbed", "spaced.example"} {
+		if _, err := os.Stat(filepath.Join(day, label+".json")); err != nil {
+			t.Errorf("check-sites.sh wrote no %s.json", label)
+		}
+	}
+	missing := exec.Command(scanBin, "scan-all", "--missing", "--out="+day, "--sites-file="+filepath.Join(base, "sites.txt"), "--sites-file="+filepath.Join(base, "hosting.txt"))
+	missing.Env = cleanEnv()
+	out, err := missing.CombinedOutput()
+	if err != nil || string(out) != "Every site on the list has a result in this folder: 4 sites.\n" {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
