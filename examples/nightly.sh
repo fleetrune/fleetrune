@@ -117,25 +117,37 @@ waiting() { # WHAT PID
   sleep 1
 }
 
+cannot_write() { echo "FleetRune: cannot write to $base, so nothing was checked (exit code 2)."; exit 2; }
+clear_away() { rm -f "$1" 2> /dev/null || cannot_write; }
+
+again() { # the lock was free a moment ago, or no file can be made here
+  failed=$((failed + 1))
+  if [ "$failed" -ge 5 ]; then cannot_write; fi
+  sleep 0.2 2> /dev/null || sleep 1
+}
+
 said=""
 failed=0
 until ln -s "$me" "$lock" 2> /dev/null; do
   held="$(readlink "$lock" 2> /dev/null)"
   if [ -z "$held" ]; then # released just now, or it cannot be made
-    failed=$((failed + 1))
-    if [ "$failed" -ge 5 ]; then echo "FleetRune: cannot write to $base, so nothing was checked (exit code 2)."; exit 2; fi
-    sleep 0.2 2> /dev/null || sleep 1
+    again
   elif runs "$held"; then
     failed=0
     waiting "another nightly.sh" "${held%%:*}"
   elif ln -s "$me" "$lock.old" 2> /dev/null; then
     # Only who has this second lock may clear the first one, and looks again.
-    if [ "$(readlink "$lock" 2> /dev/null)" = "$held" ]; then rm -f "$lock"; fi
-    rm -f "$lock.old"
+    if [ "$(readlink "$lock" 2> /dev/null)" = "$held" ]; then clear_away "$lock"; fi
+    clear_away "$lock.old"
   else
     clearing="$(readlink "$lock.old" 2> /dev/null)"
-    if [ -n "$clearing" ] && ! runs "$clearing"; then rm -f "$lock.old"; fi
-    sleep 1
+    if [ -z "$clearing" ]; then
+      again
+    elif runs "$clearing"; then
+      waiting "another nightly.sh" "${clearing%%:*}"
+    else
+      clear_away "$lock.old"
+    fi
   fi
 done
 while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other"; done

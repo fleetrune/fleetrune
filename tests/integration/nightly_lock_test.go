@@ -250,6 +250,23 @@ func TestNightlyLock(t *testing.T) {
 	if out, err := line.CombinedOutput(); err != nil || len(out) > 0 {
 		t.Errorf("both in one line: %v\n%s", err, out)
 	}
+	if os.Getuid() != 0 {
+		if err := os.Chmod(n.base, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		for name, held := range map[string]bool{"no lock": false, "a dead lock": true} {
+			if held {
+				_ = os.Chmod(n.base, 0o700)
+				hold(dead.Process.Pid)
+				_ = os.Chmod(n.base, 0o500)
+			}
+			if out, code := n.run(now, n.base); code != 2 || !strings.Contains(out, "cannot write to "+n.base) {
+				t.Errorf("a folder that cannot be written, %s: exit %d\n%s", name, code, out)
+			}
+		}
+		_ = os.Chmod(n.base, 0o700)
+		_ = os.Remove(lock)
+	}
 	// What a killed nightly.sh started can still be at work.
 	pid = sleeper(t, "check-sites.sh", n.base)
 	ends("check-sites.sh", strconv.Itoa(pid))

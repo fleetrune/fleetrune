@@ -143,7 +143,7 @@ the place of the old one: keep no files of your own in it.
 
 **What the scan skips on the site, it also skips in the copy.** A symbolic link, a pipe, or a name
 that FleetRune does not accept gets a stand-in without content: a link that leads nowhere, an empty
-pipe, or an empty entry called `unsafe name 1`. So the copy gives the same report as the site, with
+pipe, an empty file in place of a folder, or an empty entry called `unsafe name 1`. So the copy gives the same report as the site, with
 the same number of skipped entries, and a comparison with the day before shows no change when the site
 has none. Do not delete the stand-ins.
 
