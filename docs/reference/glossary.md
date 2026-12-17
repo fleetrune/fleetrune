@@ -48,8 +48,9 @@ A file of vulnerability data that a scan reads without a network. FleetRune cont
 
 ## Exit code
 
-A number a program ends with. `0` means that all is well. Scripts, cron and CI systems act on it.
-In FleetRune `1` means [partial](#partial) and `5` means that `--fail-on` found something.
+A number a program ends with. Scripts, cron and CI systems act on it, and take every number except
+`0` as a failure. In FleetRune `0` means that the command did its work, not that there are no
+findings. `1` means [partial](#partial) and `5` means that `--fail-on` found something.
 [All exit codes](exit-codes.md).
 
 ## Finding
