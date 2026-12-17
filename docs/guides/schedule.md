@@ -55,7 +55,7 @@ install -m 0600 /dev/null "$HOME/fleetrune/wordfence.env"
 Run `~/fleetrune/scripts/nightly.sh` once by hand. Then add three lines with `crontab -e`:
 
 <!-- docs-check: skip (crontab entries) -->
-```text {class=flow}
+```text
 MAILTO=you@example.com
 0 6 * * *   . "$HOME/fleetrune/wordfence.env" && export WORDFENCE_API_KEY && out=$(/usr/local/bin/fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m 2>&1) || echo "fetch failed: $out"
 30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh"

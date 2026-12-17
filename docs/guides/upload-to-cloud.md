@@ -282,7 +282,7 @@ output if mail is set up on the machine; [schedule](schedule.md) has other ways 
 get an alert.
 
 <!-- docs-check: skip (crontab entry) -->
-```text {class=flow}
+```text
 30 4 * * *  sh "$HOME/fleetrune/upload.sh"
 ```
 
