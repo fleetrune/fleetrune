@@ -7,6 +7,17 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Fixed
+
+- `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of
+  capital letters in the name, such as `Style.css` of a theme or a folder `MU-Plugins`. WordPress uses
+  them on some servers, and before, nothing said that the copy was without them
+  ([details](docs/guides/scan-a-snapshot.md#what-is-copied)).
+- Both scripts leave out `wp-config.php` in a plugin folder also when its name has capital letters,
+  such as `WP-Config.php`, and name it.
+- `snapshot-sftp.sh` says which name on the server is too long for your disk, and what to do. It
+  stopped with only the message of `mkdir`. The earlier copy stayed, and still does.
+
 ## [0.2.0] - 2026-12-17
 
 Composer packages are checked too, findings that attackers are known to use come first, and

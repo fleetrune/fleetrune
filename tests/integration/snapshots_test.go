@@ -493,7 +493,7 @@ func TestSnapshotNamesConfigFiles(t *testing.T) {
 			copySite := snapshotScript(t, tool)
 			src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
 			emptySite(t, src)
-			names := []string{"wp-content/plugins/old/wp-config.php", "wp-content/mu-plugins/wp-config.php"}
+			names := []string{"wp-content/plugins/old/wp-config.php", "wp-content/mu-plugins/wp-config.php", "wp-content/plugins/older/WP-Config.php", "wp-content/plugins/Wp-config.php"}
 			for _, n := range names {
 				writeFile(t, filepath.Join(src, n), "<?php // SECRET\n")
 			}
@@ -570,6 +570,149 @@ func TestSnapshotNamesThatDifferInCase(t *testing.T) {
 				t.Errorf("ok=%v\n%s", ok, out)
 			}
 		})
+	}
+}
+
+// WordPress and the scan open some files and folders by name. Under a name with
+// other capitals they are there on some servers and not on others, so the scripts
+// do not copy them, and say so.
+func TestSnapshotNamesInCapitals(t *testing.T) {
+	const theme, plugin = "/*\nTheme Name: X\nVersion: 1.1\n*/\n", "<?php\n/*\nPlugin Name: X\nVersion: 1.1\n*/\n"
+	const note = "are not in this copy, because their names have other capital letters"
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string
+		remove string // from the ordinary site
+		noted  string // "" for no note
+		stops  string // the tools that can refuse to make a copy
+	}{
+		{"stylesheet", map[string]string{"wp-content/themes/a/Style.css": theme}, "", "wp-content/themes/a/Style.css (not style.css)", ""},
+		{"stylesheet, all capitals", map[string]string{"wp-content/themes/a/STYLE.CSS": theme}, "", "wp-content/themes/a/STYLE.CSS (not style.css)", ""},
+		{"stylesheet in a group", map[string]string{"wp-content/themes/group/a/Style.css": theme, "wp-content/themes/group/b/style.css": theme}, "", "wp-content/themes/group/a/Style.css (not style.css)", ""},
+		{"must-use folder", map[string]string{"wp-content/MU-Plugins/a.php": plugin}, "", "wp-content/MU-Plugins (not mu-plugins)", ""},
+		{"plugins folder", map[string]string{"wp-content/Plugins/a.php": plugin}, "wp-content/plugins", "wp-content/Plugins (not plugins)", "sftp"},
+		{"themes folder", map[string]string{"wp-content/Themes/a/style.css": theme}, "wp-content/themes", "wp-content/Themes (not themes)", "sftp"},
+		{"content folder", map[string]string{"WP-Content/themes/a/style.css": theme}, "wp-content", "WP-Content (not wp-content)", "sftp"},
+		{"version", map[string]string{"wp-includes/Version.php": "<?php\n$wp_version = '6.8';\n"}, "wp-includes/version.php", "wp-includes/Version.php (not version.php)", "rsync sftp"},
+		{"core folder", map[string]string{"WP-Includes/version.php": "<?php\n$wp_version = '6.8';\n"}, "wp-includes", "WP-Includes (not wp-includes)", "rsync sftp"},
+		{"lock file", map[string]string{"Composer.lock": `{"packages":[]}`}, "", "Composer.lock (not composer.lock)", ""},
+		// Nobody reads these, on any server.
+		{"plugin files", map[string]string{"wp-content/plugins/a/A.PHP": plugin, "wp-content/plugins/B.Php": plugin, "wp-content/mu-plugins/C.PHP": plugin}, "", "", ""},
+		{"stylesheets inside a theme", map[string]string{"wp-content/themes/plain/assets/Style.css": theme, "wp-content/themes/group/a/style.css": theme, "wp-content/themes/group/a/x/Style.css": theme}, "", "", ""},
+		{"stylesheets elsewhere", map[string]string{"wp-content/themes/CVS/Style.css": theme, "wp-content/themes/Style.css": theme, "wp-content/plugins/a/Style.css": theme, "wp-content/uploads/Style.css": theme, "Style.css": theme}, "", "", ""},
+		{"folders with such a name", map[string]string{"wp-content/themes/Style.css/x/y": "x", "wp-content/themes/a/Style.css/y": "x", "wp-content/plugins/Plugins/Themes.php": plugin}, "", "", ""},
+		// Only where a disk tells the two apart. WordPress reads the right one there.
+		{"both", map[string]string{"wp-content/themes/plain/Style.css": theme, "wp-content/Themes/a/style.css": theme, "Composer.lock": "{}", "composer.lock": `{"packages":[]}`}, "", "", ""},
+	} {
+		for _, tool := range []string{"rsync", "sftp"} {
+			t.Run(tool+"/"+tc.name, func(t *testing.T) {
+				copySite := snapshotScript(t, tool)
+				base := os.Getenv("FLEETRUNE_CASE_SENSITIVE_DIR") // a disk image, on macOS
+				if base == "" {
+					base = t.TempDir()
+				}
+				src, err := os.MkdirTemp(base, "site")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = os.RemoveAll(src) }()
+				emptySite(t, src)
+				_, err = os.Stat(filepath.Join(src, "WP-CONTENT"))
+				caseSensitive := err != nil
+				if tc.name == "both" && !caseSensitive {
+					t.Skip("this disk does not tell Style.css from style.css")
+				}
+				if tc.remove != "" {
+					if err := os.RemoveAll(filepath.Join(src, tc.remove)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for name, body := range tc.files {
+					writeFile(t, filepath.Join(src, name), body)
+				}
+				dst := filepath.Join(t.TempDir(), "copy")
+				if tc.name == "folders with such a name" { // the disk of the copy must be like that of the site
+					dst = filepath.Join(src, "copy")
+				}
+				out, ok := copySite(src, dst, "--composer")
+				if !ok && !strings.Contains(tc.stops, tool) {
+					t.Fatalf("no copy:\n%s", out)
+				}
+				if tc.noted == "" && strings.Contains(out, note) || tc.noted != "" && (!strings.Contains(out, note) || strings.Count(out, "    "+tc.noted+"\n") != 1) {
+					t.Errorf("want the note %q once in:\n%s", tc.noted, out)
+				}
+				if !ok {
+					return
+				}
+				// Where the disk of the site has no style.css, the scan of the site
+				// finds none either. Elsewhere it finds what the note is about.
+				live, copied := scanResult(t, src, "--include-composer"), scanResult(t, dst, "--include-composer")
+				if same := live == copied; same != (caseSensitive || tc.noted == "") {
+					t.Errorf("same result: %v\nsite %s\ncopy %s\n%s", same, live, copied, out)
+				}
+			})
+		}
+	}
+}
+
+// The disk of a server can take a longer name than the disk of the copy. The
+// script says which one it is, and the earlier copy stays.
+func TestSnapshotSFTPLongName(t *testing.T) {
+	_ = snapshotScript(t, "sftp")
+	long := "start-" + strings.Repeat("n", 300) + "-end"
+	for _, tc := range []struct{ path, want string }{
+		{"wp-content/plugins/" + long, "in 'wp-content/plugins'"},
+		{"wp-content/plugins/" + long + ".php", "in 'wp-content/plugins'"},
+		{"wp-content/plugins/one/" + long + ".php", "in 'wp-content/plugins/one'"},
+		{"wp-content/mu-plugins/" + long + ".php", "in 'wp-content/mu-plugins'"},
+		{"wp-content/themes/" + long, "in 'wp-content/themes'"},
+		{"wp-content/themes/group/" + long, "in 'wp-content/themes/group'"},
+		// Places where the scan does not look, and a name that it does not accept.
+		{long, ""},
+		{"wp-content/" + long, ""},
+		{"wp-content/themes/zz/" + long, ""},
+		{"wp-content/plugins/one/" + long, ""},
+		{"wp-content/plugins/\x1b[31m" + long, ""},
+		{"wp-content/plugins/\x1b[31m" + long + ".php", ""},
+	} {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(base, "copy")
+		tableSite(t, filepath.Join(base, "site"))
+		run := func(fault string) (string, bool) {
+			cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "snapshot-sftp.sh"), "--composer", "web1:site", dst)
+			cmd.Env = append(os.Environ(), jailedSFTP(t, base, fault)...)
+			out, err := cmd.CombinedOutput()
+			return string(out), err == nil
+		}
+		if out, ok := run(""); !ok {
+			t.Fatalf("without the name:\n%s", out)
+		}
+		writeFile(t, filepath.Join(dst, "wp-content", "plugins", "earlier.php"), pluginHeader("1.0"))
+		before := snapshot(t, dst)
+		out, ok := run("extra /site/" + tc.path)
+		if strings.ContainsAny(out, "\x1b") || strings.Contains(out, "File name too long") || strings.Contains(out, long) {
+			t.Errorf("%.40q: the output has more than the script's own words:\n%q", tc.path, out)
+		}
+		if tc.want == "" {
+			if !ok {
+				t.Errorf("%.40q: no copy:\n%s", tc.path, out)
+			}
+			continue
+		}
+		for _, want := range []string{"snapshot-sftp.sh: the name 'start-nnn", tc.want, "characters long", "Rename or delete it", dst + " was not changed"} {
+			if ok || !strings.Contains(out, want) {
+				t.Errorf("%.40q: ok=%v, want %q in:\n%s", tc.path, ok, want, out)
+			}
+		}
+		if diff := diffSnapshots(before, snapshot(t, dst)); len(diff) > 0 {
+			t.Errorf("%.40q: the earlier copy changed: %v", tc.path, diff)
+		}
+		if left, _ := filepath.Glob(dst + ".*"); len(left) > 0 {
+			t.Errorf("%.40q: left behind: %v", tc.path, left)
+		}
 	}
 }
 

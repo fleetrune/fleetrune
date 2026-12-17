@@ -134,7 +134,8 @@ prints:
 
 A folder is copied whatever its name is: one called `uploads` directly under `plugins` counts as a
 plugin folder. Of its content, only the files above are copied. Files named `wp-config.php` in
-those folders hold passwords; they are left out, and the script names them. Same for Bedrock
+those folders hold passwords, whatever capital letters the name has; they are left out, and the
+script names them. Same for Bedrock
 (`web/wp`, `web/app`), and `--core-dir` / `--content-dir` work like the scanner's flags.
 
 The script lists the folders first and compares the copy with that list. If something is missing
@@ -146,6 +147,21 @@ that FleetRune does not accept gets a stand-in without content: a link that lead
 pipe, an empty file in place of a folder, or an empty entry called `unsafe name 1`. So the copy gives the same report as the site, with
 the same number of skipped entries, and a comparison with the day before shows no change when the site
 has none. Do not delete the stand-ins.
+
+**Names with other capital letters are not copied, and the scripts name them.** WordPress opens
+`style.css`, `mu-plugins` and the other files and folders in the table by exactly these names. Whether it
+finds `Style.css` or `MU-Plugins` depends on the server: not on most of them (Linux), but on one that
+takes capital and small letters for the same (Windows, macOS). The scanner does as the disk does, and the
+scripts cannot see which kind of server it is:
+
+```text
+snapshot-rsync.sh: note: these are not in this copy, because their names have other capital letters than the ones that WordPress looks for:
+    wp-content/themes/bakery/Style.css (not style.css)
+```
+
+The scan of the copy does not mention such a theme. If the site uses it, rename the file on the server to
+the name in brackets and copy again. Plugin files that end in `.PHP` are not named: WordPress takes only
+`.php` for a plugin, on every server.
 
 After copying, the script lists on stderr any symbolic link in the top two
 levels of the snapshot (`find -maxdepth 2 -type l`). A symlinked
@@ -163,7 +179,8 @@ snapshot-rsync.sh: warning: the snapshot has symbolic links near the top;
 **Over SFTP, only what the server shows can be copied.** Your account needs the right to read and to
 enter each folder (`r` and `x`, such as mode 755). A folder that it may read but not enter looks empty
 over SFTP. `snapshot-sftp.sh` notices that, makes no copy and names the folder. It also stops at a
-file name with a line end in it. Three things it cannot notice:
+name with a line end in it, and at one that is too long for the disk of your computer (the most is usually
+255 characters). Three things it cannot notice:
 
 - A server can leave names out of a list without saying so, because it may not look at one file or
   folder, or because its disk had an error. The copy is then without them. `rsync` reports that, so use
