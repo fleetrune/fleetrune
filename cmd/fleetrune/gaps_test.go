@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -138,6 +140,164 @@ func TestDiffNeverResolvedWithoutProof(t *testing.T) {
 			for _, args := range [][]string{{before, after}, {filepath.Dir(before), filepath.Dir(after)}} {
 				if r := runCmd(append([]string{"fleet", "diff", "--fail-on=low"}, args...)...); r.code != exitPartial || !strings.Contains(r.stderr, ": shop") {
 					t.Errorf("--fail-on: exit %d, stderr %q", r.code, r.stderr)
+				}
+			}
+		})
+	}
+}
+
+// TestNothingFoundIsNotNotChecked: "nothing found" and "not checked" never look
+// the same. Each cause hides a vulnerable component from the scan, or a site
+// from the view; each command has to say so in each format: text and Markdown
+// in the view, CSV and JSON in the data or on stderr. The same commands say
+// nothing of the kind about a site that was really updated.
+func TestNothingFoundIsNotNotChecked(t *testing.T) {
+	scanSupported(t)
+	wp, packages := gapData(t)
+	list := "--exploited=" + writeFile(t, "kev.json", `{"format":"fleetrune-exploited","version":"1.0","source":"cisa-kev","released_at":"`+gapNow+`","fetched_at":"`+gapNow+
+		`","entries":[{"cve":"CVE-2020-0001","date_added":"2026-01-01","ransomware":false}]}`)
+	all := []string{wp, packages, list, "--include-composer"}
+
+	const none = "-" // the command does not answer this question, or shows the component as it is
+	commands := []struct {
+		name string
+		args func(old, now string) []string // the folders with the two scans
+	}{
+		{"summary", func(_, now string) []string { return []string{"summary", now} }},
+		{"find", func(_, now string) []string { return []string{"find", "foo", now} }},
+		{"find theme", func(_, now string) []string { return []string{"find", "astra", now, "--type=theme"} }},
+		{"find package", func(_, now string) []string { return []string{"find", "acme/lib", now} }},
+		{"find any", func(_, now string) []string { return []string{"find", "*o*", now, "--type=any"} }},
+		{"components", func(_, now string) []string { return []string{"components", now} }},
+		{"drift", func(_, now string) []string { return []string{"components", now, "--drift"} }},
+		{"findings", func(_, now string) []string { return []string{"findings", now} }},
+		{"critical", func(_, now string) []string { return []string{"findings", now, "--min-severity=critical"} }},
+		{"exploited", func(_, now string) []string { return []string{"findings", now, "--min-severity=exploited"} }},
+		{"gate", func(_, now string) []string { return []string{"findings", now, "--fail-on=critical"} }},
+		{"diff files", func(old, now string) []string { return []string{"diff", old + "/shop.json", now + "/shop.json"} }},
+		{"diff", func(old, now string) []string { return []string{"diff", old, now} }},
+		{"diff new", func(old, now string) []string { return []string{"diff", old, now, "--new-only"} }},
+		{"diff gate", func(old, now string) []string { return []string{"diff", old, now, "--new-only", "--fail-on=critical"} }},
+	}
+	type wants map[string]string // by command; "a|b" is either
+	// with is w with the same answer for several commands.
+	with := func(w wants, text string, names ...string) wants {
+		for _, n := range names {
+			w[n] = text
+		}
+		return w
+	}
+	findings, diffs := []string{"findings", "critical", "exploited", "gate"}, []string{"diff", "diff new", "diff gate"}
+	// others answers for the commands that are not named in w.
+	others := func(w wants, text string) wants {
+		for _, c := range commands {
+			if w[c.name] == "" {
+				w[c.name] = text
+			}
+		}
+		return w
+	}
+	// partial is what a partial scan says about findings.
+	partial := func(cause string, w wants) wants {
+		w = with(with(w, "nly partly checked ("+cause, findings...), "nly partly checked now ("+cause, diffs...)
+		w["summary"], w["diff files"] = `Partial scans: 1|Partial scans:** 1|,partial,|"status": "partial"`, "could not check the component"
+		return w
+	}
+	const noPlugins, noThemes, noPackages = "because its plugin list is missing: shop", "because its theme list is missing: shop", "because its Composer package list is missing: shop"
+	somePlugins, someThemes := "The plugin list of 1 site is incomplete (symlink_skipped)", "The theme list of 1 site is incomplete (symlink_skipped)"
+
+	causes := []struct {
+		name  string
+		flags []string
+		hide  func(s gapSite, now string)
+		// Exit codes of findings --fail-on, diff --fail-on and the others.
+		gate, diffGate, other int
+		want                  wants // nil: nothing is hidden
+	}{
+		{"updated", all, func(s gapSite, _ string) {
+			s.write("wp-content/plugins/foo/foo.php", "<?php\n/*\nPlugin Name: Foo\nVersion: 2.0\n*/\n")
+			s.write("wp-content/themes/astra/style.css", "/*\nTheme Name: Astra\nVersion: 2.0\n*/\n")
+			s.write("composer.lock", gapLock("2.0.0"))
+		}, exitOK, exitOK, exitOK, nil},
+		{"plugins not readable", all, func(s gapSite, _ string) { s.shut("wp-content/plugins") }, exitPartial, exitPartial, exitOK,
+			partial("plugins check: unreadable", wants{"find": noPlugins, "find theme": none, "find package": none, "find any": noPlugins, "components": noPlugins, "drift": noPlugins})},
+		{"plugin is a link", all, func(s gapSite, _ string) { s.link("wp-content/plugins/foo") }, exitPartial, exitPartial, exitOK,
+			partial("plugins check: symlink_skipped", wants{"find": somePlugins, "find theme": none, "find package": none, "find any": somePlugins, "components": somePlugins, "drift": somePlugins})},
+		{"plugin without version", all, func(s gapSite, _ string) {
+			s.write("wp-content/plugins/foo/foo.php", "<?php\n/*\nPlugin Name: Foo\n*/\n")
+		}, exitPartial, exitPartial, exitOK, partial("foo (plugin) has no usable version", wants{
+			"find": `version unknown: check by hand|"undetermined": true|,true,false,`, "find theme": none, "find package": none,
+			"find any": `version unknown: check by hand|"undetermined": true|,true,false,`, "components": `unknown (1)|"version": null|plugin,foo,1,1,,1,`, "drift": none})},
+		{"theme is a link", all, func(s gapSite, _ string) { s.link("wp-content/themes/astra") }, exitPartial, exitPartial, exitOK,
+			partial("themes check: symlink_skipped", wants{"find": none, "find theme": someThemes, "find package": none, "find any": someThemes, "components": someThemes, "drift": someThemes})},
+		{"composer.lock broken", all, func(s gapSite, _ string) { s.write("composer.lock", "{broken") }, exitPartial, exitPartial, exitOK,
+			partial("composer check: malformed", wants{"find": none, "find theme": none, "find package": noPackages, "find any": noPackages, "components": none, "drift": none})},
+		{"composer.lock gone", all, func(s gapSite, _ string) { s.must(os.Remove(s.path("composer.lock"))) }, exitOK, exitPartial, exitOK,
+			// Only the old scan knows that there were packages.
+			others(with(wants{"find package": noPackages, "diff files": "could not check the component"}, "omposer packages no longer checked: shop", diffs...), none)},
+		{"no advisory data", []string{"--include-composer"}, func(gapSite, string) {}, exitPartial, exitPartial, exitOK,
+			others(with(with(wants{"summary": `none was checked|"findings": null|shop,shop.json,6.8,2,1,,,,`, "diff files": "Findings were not compared"},
+				"ot checked for vulnerabilities now: shop", diffs...), "ot checked for vulnerabilities: shop", findings...), none)},
+		{"only packages checked", []string{packages, list, "--include-composer"}, func(gapSite, string) {}, exitPartial, exitPartial, exitOK,
+			others(with(with(wants{"summary": "nothing else was|" + `"dataset_fetched_at": null` + "|,partial,", "diff files": "Only findings about Composer packages were compared"},
+				"nly Composer packages checked now, not core, plugins and themes: shop", diffs...), "nly Composer packages checked, not core, plugins and themes: shop", findings...), none)},
+		{"packages not checked", []string{wp, list, "--include-composer"}, func(gapSite, string) {}, exitPartial, exitPartial, exitOK,
+			others(with(with(wants{"summary": "listed but not checked for vulnerabilities: shop|" + `"composer_listed_not_checked": true` + "|,true\r\n", "diff files": "only one of the scans checked them"},
+				"omposer packages listed but not checked now: shop", diffs...), "omposer packages listed but not checked", findings...), none)},
+		{"packages not listed", []string{wp, list}, func(gapSite, string) {}, exitOK, exitPartial, exitOK,
+			// For findings it is how this fleet is scanned; the diff knows better.
+			others(with(wants{"find package": noPackages, "find any": noPackages, "diff files": "only one of the scans checked them"}, "omposer packages no longer checked: shop", diffs...), none)},
+		{"no list of exploited vulnerabilities", []string{wp, packages, "--include-composer"}, func(gapSite, string) {}, exitOK, exitOK, exitOK,
+			others(with(wants{"exploited": "No site was compared with the list of known exploited vulnerabilities", "diff files": "ran without --exploited, so it does not say"},
+				"Scanned now without --exploited", diffs...), none)},
+		{"a filter", all, func(gapSite, string) {}, exitOK, exitOK, exitOK,
+			others(wants{"critical": "3 other open findings are not shown because of --min-severity=critical", "exploited": "3 other open findings are not shown because of --min-severity=exploited"}, none)},
+		{"another site not loaded", all, func(s gapSite, now string) {
+			s.must(os.WriteFile(filepath.Join(now, "other.json"), []byte("{"), 0o600))
+		}, exitPartial, exitPartial, exitPartial, others(wants{"diff files": none}, "skipped other.json: not valid JSON")},
+		{"another site is a link", all, func(s gapSite, now string) {
+			s.must(os.Symlink(filepath.Join(now, "shop.json"), filepath.Join(now, "other.json")))
+		}, exitOK, exitOK, exitOK, others(wants{"diff files": none}, "not read: other.json (a symbolic link)")},
+	}
+
+	// No format may use words like these about a site that was checked, apart
+	// from the names of fields and columns, a count of 0 and the legend.
+	doubt := regexp.MustCompile(`(?i)partly|partial|incomplete|missing|not checked|not compared|could not|no longer checked|not read|skipped|not scanned now|not shown`)
+	known := regexp.MustCompile(`"[a-z_]+":|^(site|component_type|severity|change),[a-z_,]+|(Partial scans|[Nn]ot checked for vulnerabilities):\W*0|0 partial|"?-"? means not available: .*fleetrune report FILE|"-" means not available: the list could not be read`)
+	for _, c := range causes {
+		t.Run(c.name, func(t *testing.T) {
+			s, out := newGapSite(t), t.TempDir()
+			old, now := filepath.Join(out, "old"), filepath.Join(out, "now")
+			s.scan(filepath.Join(old, "shop.json"), all...)
+			s.must(os.MkdirAll(now, 0o700))
+			c.hide(s, now)
+			s.scan(filepath.Join(now, "shop.json"), c.flags...)
+			for _, cmd := range commands {
+				want, ok := c.want[cmd.name]
+				if c.want != nil && !ok {
+					t.Errorf("%s: the table says nothing", cmd.name)
+				}
+				code := map[string]int{"gate": c.gate, "diff gate": c.diffGate, "diff files": exitOK}[cmd.name]
+				if !strings.Contains(cmd.name, "gate") && cmd.name != "diff files" {
+					code = c.other
+				}
+				for _, format := range []string{"text", "markdown", "csv", "json"} {
+					r := runCmd(append(append([]string{"fleet"}, cmd.args(old, now)...), "--format="+format)...)
+					if r.code != code {
+						t.Errorf("%s as %s: exit %d, want %d; stderr %q", cmd.name, format, r.code, code, r.stderr)
+					}
+					said := r.stdout + r.stderr
+					if format != "csv" {
+						said = flatten(strings.ReplaceAll(said, `\`, ""))
+					}
+					switch {
+					case c.want == nil:
+						if d := doubt.FindString(known.ReplaceAllString(said, "")); d != "" {
+							t.Errorf("%s as %s says %q about a site that was checked:\n%s", cmd.name, format, d, said)
+						}
+					case want != none && !slices.ContainsFunc(strings.Split(want, "|"), func(w string) bool { return strings.Contains(said, w) }):
+						t.Errorf("%s as %s does not say %q:\n%s", cmd.name, format, want, said)
+					}
 				}
 			}
 		})

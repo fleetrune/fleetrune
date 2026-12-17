@@ -32,8 +32,8 @@ func TestMinSeverityValues(t *testing.T) {
 		t.Errorf("exploited,high differs from high, which shows them too:\n%s", r.stdout)
 	}
 	r := runCmd("fleet", "findings", fleetDir, "--min-severity=exploited")
-	has(t, "exploited", r.stdout, "No possible known vulnerabilities that are known to be exploited on the sites that were checked.",
-		"other open findings are not shown because of --min-severity", "No site was compared with the list of known exploited vulnerabilities")
+	has(t, "exploited", r.stdout, "No possible known vulnerabilities that are known to be exploited on the sites that were checked (2 of them only partly).",
+		"16 other open findings are not shown because of --min-severity=exploited.", "No site was compared with the list of known exploited vulnerabilities")
 	if r := runCmd("fleet", "findings", fleetDir, "--min-severity=informational"); r.code != exitOK {
 		t.Errorf("informational: %+v", r)
 	}

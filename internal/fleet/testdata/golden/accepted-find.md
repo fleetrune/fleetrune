@@ -24,4 +24,6 @@
 | florist | plugin akismet |  | 5.3 | 0 |  |
 | florist | plugin woocommerce |  | 8.2.1 | 0 |  |
 
+The plugin list of 1 site is incomplete (symlink\_skipped), so something may be missing from this answer: clinic.
+
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

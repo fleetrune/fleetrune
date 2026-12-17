@@ -13,8 +13,10 @@
 | Low | acme-shop | plugin woocommerce | 8.2.0 | no fix listed | [wf-woo-0002](<https://example.test/advisories/wf-woo-0002>) |  | WooCommerce \<= 8.2.0 - Information Exposure |
 | Informational | Bäckerei Müller | theme hello-elementor | 2.8.1 | 2.8.2 | [wf-hello-0001](<https://example.test/advisories/wf-hello-0001>) |  | Hello Elementor \<= 2.8.1 - Missing Security Headers (informational) |
 
-Not checked (no advisory dataset): dental.
+Not checked for vulnerabilities: dental.
 
 Composer packages listed but not checked for vulnerabilities: events.
+
+Only partly checked (plugins check: symlink\_skipped; themes check: not\_found): clinic.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

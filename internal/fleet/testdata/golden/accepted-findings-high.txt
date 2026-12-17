@@ -1,6 +1,6 @@
 FINDINGS
   3 possible known vulnerabilities at high or above on 3 sites: 1 critical, 2 high.
-  4 other open findings are not shown because of --min-severity.
+  4 other open findings are not shown because of --min-severity=high.
   ! 2 findings count again, as their acceptance has expired.
 
   critical      contact-form-7 (plugin) · fixed in 5.3.2
@@ -36,9 +36,11 @@ ACCEPTED FINDINGS (2)
                 accepted until 2027-06-30: Only admins log in
                 1 site: bakery 3.6.0
 
-  Not checked (no advisory dataset): dental.
+  Not checked for vulnerabilities: dental.
 
   Composer packages listed but not checked for vulnerabilities: events.
+
+  Only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic.
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

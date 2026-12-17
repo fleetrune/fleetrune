@@ -123,13 +123,40 @@
   ],
   "not_checked": [
     {
+      "site": "acme-shop",
+      "list": "composer"
+    },
+    {
+      "site": "Bäckerei Müller",
+      "list": "composer"
+    },
+    {
       "site": "clinic",
       "list": "themes"
+    },
+    {
+      "site": "clinic",
+      "list": "composer"
+    },
+    {
+      "site": "dental",
+      "list": "composer"
+    },
+    {
+      "site": "florist",
+      "list": "composer"
     }
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
   ],
   "inventories_searched": 6,
-  "sites_with_other_versions": 0
+  "sites_with_other_versions": 0,
+  "incomplete_lists": [
+    {
+      "site": "clinic",
+      "list": "plugins",
+      "cause": "symlink_skipped"
+    }
+  ]
 }

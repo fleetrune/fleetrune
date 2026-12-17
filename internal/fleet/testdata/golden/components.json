@@ -219,5 +219,18 @@
         }
       ]
     }
+  ],
+  "not_checked": [
+    {
+      "site": "clinic",
+      "list": "themes"
+    }
+  ],
+  "incomplete_lists": [
+    {
+      "site": "clinic",
+      "list": "plugins",
+      "cause": "symlink_skipped"
+    }
   ]
 }

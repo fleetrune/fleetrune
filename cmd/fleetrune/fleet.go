@@ -159,7 +159,7 @@ func cmdFleet(args []string, e env) int {
 	if sub == "findings" {
 		where = " (also in the CSV, column \"attribution\")"
 	}
-	if code := writeView(e, view, f, *noColor, where); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit != (threshold{}), where); code != exitOK {
 		return code
 	}
 
@@ -169,7 +169,13 @@ func cmdFleet(args []string, e env) int {
 	}
 	if r, ok := view.(fleet.FindResult); ok && f == fleet.FormatCSV && len(r.Hits) == 0 {
 		// The header alone does not say whether anything was searched.
-		fmt.Fprintf(e.stderr, "fleetrune: note: no match in %s\n", plural(r.Searched, "inventory", "inventories"))
+		what := "no match in " + plural(r.Searched, "inventory", "inventories")
+		if r.Searched == 0 {
+			what = "no inventory has the list that was asked for, so this says nothing"
+		} else if r.OtherVersions > 0 {
+			what += "; " + plural(r.OtherVersions, "site has", "sites have") + " it in another version"
+		}
+		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", what)
 	}
 	if sub == "findings" && limit != (threshold{}) {
 		count := func(fs []fleet.FleetFinding) int {

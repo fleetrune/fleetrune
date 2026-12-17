@@ -13,6 +13,10 @@
 | events | WordPress core | 6.5.0 | 1 (medium) |
 | florist | WordPress core | 6.7.1 | 0 |
 
+5 sites could not answer because their Composer package list is missing: Bäckerei Müller, acme-shop, clinic, dental, florist.
+
 1 site could not answer because its theme list is missing: clinic.
+
+The plugin list of 1 site is incomplete (symlink\_skipped), so something may be missing from this answer: clinic.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

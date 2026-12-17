@@ -173,7 +173,7 @@ func TestFindingsExploitedOnly(t *testing.T) {
 	}
 	for _, f := range []Format{FormatText, FormatMarkdown} {
 		for min, wants := range map[string][]string{
-			MinExploited: {"known to be exploited on the sites that were checked", "4 other open findings are not shown because of --min-severity.",
+			MinExploited: {"known to be exploited on the sites that were checked", "4 other open findings are not shown because of --min-severity=exploited.",
 				"No site was compared with the list of known exploited vulnerabilities, so this says nothing about them."},
 			model.SeverityCritical: nil,
 		} {

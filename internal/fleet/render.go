@@ -675,7 +675,7 @@ func (o *textOut) find(r FindResult) {
 		}
 		t.Render(&o.b, o.width, o.color)
 	}
-	for _, line := range notCheckedLines(r.NotChecked) {
+	for _, line := range listGapText(r.NotChecked, r.IncompleteLists, joinNames) {
 		o.b.WriteString("\n")
 		o.para(line, "  ", "  ", tf.Yellow)
 	}
@@ -701,7 +701,7 @@ func hitNote(h Hit) string {
 
 // notCheckedLines groups the unanswered sites by list: "2 sites could not
 // answer because their plugin list is missing: a, b."
-func notCheckedLines(nc []NotChecked) []string {
+func notCheckedLines(nc []NotChecked, join func([]string) string) []string {
 	var lists []string
 	by := map[string][]string{}
 	for _, n := range nc {
@@ -712,13 +712,12 @@ func notCheckedLines(nc []NotChecked) []string {
 	}
 	var out []string
 	for _, l := range lists {
-		what := map[string]string{"plugins": "plugin", "themes": "theme", "composer": "Composer package"}[l]
 		sites := by[l]
 		verb := "sites could not answer because their"
 		if len(sites) == 1 {
 			verb = "site could not answer because its"
 		}
-		out = append(out, fmt.Sprintf("%s %s %s list is missing: %s.", report.FormatInt(len(sites)), verb, what, strings.Join(sites, ", ")))
+		out = append(out, fmt.Sprintf("%s %s %s list is missing: %s.", report.FormatInt(len(sites)), verb, listWords[l], join(sites)))
 	}
 	return out
 }
@@ -742,6 +741,12 @@ func (o *textOut) components(m ComponentMatrix) {
 		o.para(fmt.Sprintf("%s on %s; %s with version drift.",
 			plural(len(m.Components), "distinct plugin or theme", "distinct plugins and themes"), plural(m.SiteCount, "site", "sites"), report.FormatInt(driftCount(m))), "  ", "  ", plain)
 	}
+	defer func() {
+		for _, line := range listGapText(m.NotChecked, m.IncompleteLists, joinNames) {
+			o.b.WriteString("\n")
+			o.para(line, "  ", "  ", tf.Yellow)
+		}
+	}()
 	if len(m.Components) == 0 {
 		return
 	}
@@ -782,7 +787,10 @@ func (o *textOut) findings(l FindingList) {
 	}
 	if rated == 0 {
 		// The notices come before the sentence about proof.
-		s := none + scope + " on the sites that were checked" + info + "."
+		s := none + scope + " " + checkedSites(l) + info + "."
+		if l.nothingChecked() {
+			s = nothingCheckedText
+		}
 		if info == "" {
 			s += " This is not proof they are secure."
 		}
@@ -809,7 +817,8 @@ func (o *textOut) findings(l FindingList) {
 		o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
 		o.findingBlocks(l.Accepted)
 	}
-	for _, s := range notCheckedText(l) {
+	gaps, other := notCheckedText(l, joinNames)
+	for _, s := range append(gaps, other...) {
 		o.b.WriteString("\n")
 		o.para(s, "  ", "  ", tf.Yellow)
 	}
@@ -827,28 +836,63 @@ func scopeText(l FindingList) string {
 	return "at " + l.MinSeverity + " or above"
 }
 
-// leftOutText counts what --min-severity keeps out of the list; "" when that
-// is nothing.
+// leftOutText names the filter and counts what it keeps out of the list; ""
+// without a filter.
 func leftOutText(l FindingList) string {
-	switch l.LeftOut {
-	case 0:
+	filter := "--min-severity=" + l.MinSeverity + "."
+	switch {
+	case l.MinSeverity == "" || l.MinSeverity == model.SeverityUnknown:
 		return ""
-	case 1:
-		return "1 other open finding is not shown because of --min-severity."
+	case l.LeftOut == 0:
+		return "No open finding is left out because of " + filter
+	case l.LeftOut == 1:
+		return "1 other open finding is not shown because of " + filter
 	}
-	return report.FormatInt(l.LeftOut) + " other open findings are not shown because of --min-severity."
+	return report.FormatInt(l.LeftOut) + " other open findings are not shown because of " + filter
+}
+
+const nothingCheckedText = "No site was checked for vulnerabilities, so this says nothing."
+
+// unchecked are the sites where nothing was compared with advisory data.
+func (l FindingList) unchecked() []string {
+	return slices.DeleteFunc(slices.Clone(l.NotChecked), func(s string) bool { return !slices.Contains(l.ComposerNotChecked, s) })
+}
+
+func (l FindingList) nothingChecked() bool {
+	return len(l.sites) > 0 && len(l.unchecked()) == len(l.sites)
+}
+
+// checkedSites says for which sites an empty list is an answer.
+func checkedSites(l FindingList) string {
+	none, partly := l.unchecked(), map[string]bool{}
+	for _, p := range l.PartlyChecked {
+		partly[p.Site] = true
+	}
+	for _, s := range slices.Concat(l.NotChecked, l.ComposerUnchecked) {
+		partly[s] = !slices.Contains(none, s)
+	}
+	n := 0
+	for _, yes := range partly {
+		if yes {
+			n++
+		}
+	}
+	s := "on the sites that were checked"
+	if n > 0 {
+		s += " (" + report.FormatInt(n) + " of them only partly)"
+	}
+	return s
 }
 
 // notCheckedText names the sites the list says nothing, or not everything,
-// about. Sites whose Composer packages were listed but not checked are always
-// named; those without a list only when packages were checked on another
-// site: else it is how the fleet is scanned.
-func notCheckedText(l FindingList) []string {
-	var none, composerOnly, noComposer, out []string
+// about: gaps are those --fail-on does not pass. Sites whose Composer packages
+// were listed but not checked are always named; those without a list only when
+// packages were checked on another site: else it is how the fleet is scanned.
+func notCheckedText(l FindingList, join func([]string) string) (gaps, other []string) {
+	none := l.unchecked()
+	var composerOnly, noComposer []string
 	for _, s := range l.NotChecked {
-		if slices.Contains(l.ComposerNotChecked, s) {
-			none = append(none, s)
-		} else {
+		if !slices.Contains(none, s) {
 			composerOnly = append(composerOnly, s)
 		}
 	}
@@ -858,26 +902,27 @@ func notCheckedText(l FindingList) []string {
 		}
 	}
 	if len(none) > 0 {
-		out = append(out, "Not checked (no advisory dataset): "+strings.Join(none, ", ")+".")
+		gaps = append(gaps, "Not checked for vulnerabilities: "+join(none)+".")
 	}
 	if len(composerOnly) > 0 {
-		out = append(out, "Only Composer packages checked, not core, plugins and themes: "+strings.Join(composerOnly, ", ")+".")
+		gaps = append(gaps, "Only Composer packages checked, not core, plugins and themes: "+join(composerOnly)+".")
 	}
 	// A site where nothing was checked is named as such already.
 	if u := slices.DeleteFunc(slices.Clone(l.ComposerUnchecked), func(s string) bool { return slices.Contains(none, s) }); len(u) > 0 {
-		out = append(out, composerUncheckedText(strings.Join(u, ", ")))
+		gaps = append(gaps, composerUncheckedText(join(u)))
 	}
+	gaps = append(gaps, partlyCheckedText(l.PartlyChecked, join)...)
 	if len(noComposer) > 0 && len(l.ComposerNotChecked) < len(l.sites) {
-		out = append(out, "Composer packages not listed or checked: "+strings.Join(noComposer, ", ")+".")
+		other = append(other, "Composer packages not listed or checked: "+join(noComposer)+".")
 	}
 	// Without the list on any site it is how the fleet is scanned, unless the
 	// question was what is known to be exploited.
 	if n := len(l.ExploitedNotChecked); n > 0 && n == len(l.sites) && l.MinSeverity == MinExploited {
-		out = append(out, "No site was compared with the list of known exploited vulnerabilities, so this says nothing about them. Scan with --exploited=FILE.")
+		other = append(other, "No site was compared with the list of known exploited vulnerabilities, so this says nothing about them. Scan with --exploited=FILE.")
 	} else if n > 0 && n < len(l.sites) {
-		out = append(out, "Not compared with the list of known exploited vulnerabilities: "+strings.Join(l.ExploitedNotChecked, ", ")+".")
+		other = append(other, "Not compared with the list of known exploited vulnerabilities: "+join(l.ExploitedNotChecked)+".")
 	}
-	return out
+	return gaps, other
 }
 
 // ratedFindings counts all findings and those with a severity rating.
@@ -1294,7 +1339,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			t.Render(&b)
 			p("\n")
 		}
-		for _, line := range notCheckedLines(x.NotChecked) {
+		for _, line := range listGapText(x.NotChecked, x.IncompleteLists, joinNames) {
 			p("%s\n\n", md(line))
 		}
 		if !x.Query.Constraint.IsZero() {
@@ -1310,6 +1355,10 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), report.FormatInt(c.Sites), md(versionList(c.Versions)))
 			}
 			t.Render(&b)
+			p("\n")
+		}
+		for _, line := range listGapText(x.NotChecked, x.IncompleteLists, joinNames) {
+			p("%s\n\n", md(line))
 		}
 	case FindingList:
 		p("## Possible known vulnerabilities across the fleet\n\n")
@@ -1321,7 +1370,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
 				none += " " + scopeText(x)
 			}
-			p("%s on the sites that were checked. This is not proof they are secure.\n\n", none)
+			if x.nothingChecked() {
+				p("%s\n\n", nothingCheckedText)
+			} else {
+				p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
+			}
 		} else {
 			if s := exploitedFindings(x.Findings); s != "" {
 				p("> **Known to be exploited:** %s\n\n", md(s))
@@ -1343,7 +1396,8 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string { return []string{md(f.Accepted.Expires), md(f.Accepted.Reason)} })
 		}
-		for i, s := range notCheckedText(x) {
+		gaps, other := notCheckedText(x, joinNames)
+		for i, s := range append(gaps, other...) {
 			p("%s%s\n", map[bool]string{true: "\n"}[i > 0], md(s))
 		}
 		mdAttribution(&b, x.Attribution)

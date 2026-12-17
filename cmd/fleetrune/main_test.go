@@ -466,16 +466,23 @@ func TestStderrQuietWhenNotTTY(t *testing.T) {
 }
 
 func TestFleetCommands(t *testing.T) {
+	const gap = "fleetrune: warning: The plugin list of 1 site is incomplete (symlink_skipped), so something may be missing from this answer: clinic.\n"
 	cases := []struct {
 		args []string
 		want string
+		said string // on stderr for CSV and JSON, which have no sentences
 	}{
-		{[]string{"fleet", "summary", fleetDir}, "Bäckerei"},
-		{[]string{"fleet", "find", "woocommerce", fleetDir, "--version=<8.2.1"}, "7.9.0"},
-		{[]string{"fleet", "find", "woo*", fleetDir, "--type=plugin"}, "woocommerce"},
-		{[]string{"fleet", "components", fleetDir, "--drift"}, "akismet"},
-		{[]string{"fleet", "findings", fleetDir, "--min-severity=high"}, "CVE-2020-35489"},
-		{[]string{"fleet", "diff", fleetDir + "/gallery-before.json", fleetDir + "/gallery-after.json"}, "redirection"},
+		{[]string{"fleet", "summary", fleetDir}, "Bäckerei", ""},
+		{[]string{"fleet", "find", "woocommerce", fleetDir, "--version=<8.2.1"}, "7.9.0", gap},
+		{[]string{"fleet", "find", "woo*", fleetDir, "--type=plugin"}, "woocommerce", gap},
+		{[]string{"fleet", "components", fleetDir, "--drift"}, "akismet", "fleetrune: warning: 1 site could not answer because its theme list is missing: clinic.\n" + gap},
+		{[]string{"fleet", "findings", fleetDir, "--min-severity=high"}, "CVE-2020-35489",
+			"fleetrune: note: 8 other open findings are not shown because of --min-severity=high.\n" +
+				"fleetrune: warning: Not checked for vulnerabilities: dental.\n" +
+				"fleetrune: warning: Composer packages listed but not checked for vulnerabilities: events.\n" +
+				"fleetrune: warning: Only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic.\n"},
+		{[]string{"fleet", "diff", fleetDir + "/gallery-before.json", fleetDir + "/gallery-after.json"}, "redirection",
+			"fleetrune: note: The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.\n"},
 	}
 	for _, c := range cases {
 		for _, format := range []string{"text", "markdown", "csv", "json"} {
@@ -489,6 +496,9 @@ func TestFleetCommands(t *testing.T) {
 					where = ` (also in the CSV, column "attribution")`
 				}
 				wantStderr = "fleetrune: note: attribution required by the advisory data source" + where + ": Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).\n"
+			}
+			if format == "csv" || format == "json" {
+				wantStderr += c.said
 			}
 			if r.code != 0 || r.stderr != wantStderr || !strings.Contains(r.stdout, c.want) {
 				t.Errorf("%q: code %d stderr %q, stdout lacks %q", args, r.code, r.stderr, c.want)
@@ -725,9 +735,16 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 			if r.code != tc.code || stderr != tc.want {
 				t.Errorf("%s, %s: exit %d, stderr %q; want %d, %q", tc.name, format, r.code, stderr, tc.code, tc.want)
 			}
-			// Without --fail-on nothing changes.
-			if r := runCmd(append([]string{"fleet", "findings", "--format=" + format}, tc.files...)...); r.code != exitOK || strings.Contains(r.stderr, "warning") {
-				t.Errorf("%s, %s, no --fail-on: exit %d, stderr %q", tc.name, format, r.code, r.stderr)
+			// Without --fail-on it is no failure. Text names the sites in the view.
+			r = runCmd(append([]string{"fleet", "findings", "--format=" + format}, tc.files...)...)
+			said := r.stderr
+			if format == "text" {
+				said = flatten(r.stdout)
+			}
+			for what, name := range map[string]string{no: "Not checked for vulnerabilities: ", part: "Only partly checked (WordPress core has no usable version, "} {
+				if got := strings.Contains(said, name); r.code != exitOK || got != strings.Contains(tc.want, what) {
+					t.Errorf("%s, %s, no --fail-on: exit %d, %q named: %v\n%s", tc.name, format, r.code, name, got, said)
+				}
 			}
 		}
 	}

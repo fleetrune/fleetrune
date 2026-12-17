@@ -18,6 +18,8 @@
   packages   WordPress core                    6.7.1             -
   packages   plugin woocommerce                8.2.0             -
 
+  [33m2 sites could not answer because their Composer package list is missing: acme-shop, dental.[0m
+
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).
 
