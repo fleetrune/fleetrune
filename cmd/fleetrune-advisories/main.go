@@ -577,6 +577,10 @@ func cmdInspect(args []string, e env) int {
 			return fail(e, exitInvalid, name+": the dataset file is incomplete: it ends in the middle (an interrupted download or copy?)",
 				"Recreate it with fleetrune-advisories fetch (or convert) and copy the whole file again.")
 		}
+		if advisory.IsEmpty(err) {
+			return fail(e, exitInvalid, name+": the dataset has no records, and the scanner refuses it",
+				"Recreate it with fleetrune-advisories fetch (or convert).")
+		}
 		return fail(e, exitInvalid, name+": not a valid FleetRune advisory dataset: "+err.Error(),
 			"Recreate it with fleetrune-advisories fetch (or convert); record numbers count from 1.")
 	}

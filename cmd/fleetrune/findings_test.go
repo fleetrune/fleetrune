@@ -20,6 +20,9 @@ func manyFindings(t *testing.T, n int) string {
 		}
 		recs = append(recs, fmt.Sprintf(`{"id":"id-%02d","type":"core","slug":"wordpress","title":"finding-%02d","cve":null,"cvss":null,"severity":"medium","affected":[{"from":"","from_inclusive":false,"to":"99","to_inclusive":true}],"fixed_versions":[%s],"reference":""}`, i, i, fixed))
 	}
+	if n == 0 { // a dataset needs one record; this is about nothing installed
+		recs = []string{`{"id":"other","type":"plugin","slug":"not-installed-anywhere","title":"x","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"9","to_inclusive":true}],"fixed_versions":[],"reference":""}`}
+	}
 	p := filepath.Join(t.TempDir(), "ds.json")
 	doc := `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[` + strings.Join(recs, ",") + `]}`
 	if err := os.WriteFile(p, []byte(doc), 0o600); err != nil {

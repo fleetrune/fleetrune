@@ -26,6 +26,9 @@ func writeDataset(t testing.TB, recs []model.AdvisoryRecord) string {
 // writeDatasetAt writes a dataset fetched (and feed updated) at fetchedAt.
 func writeDatasetAt(t testing.TB, fetchedAt string, recs []model.AdvisoryRecord) string {
 	t.Helper()
+	if len(recs) == 0 { // a dataset needs one; it is about nothing installed
+		recs = []model.AdvisoryRecord{rec("OTHER", model.ComponentPlugin, "not-installed-anywhere", model.AffectedRange{})}
+	}
 	ds := &model.AdvisoryDataset{
 		Format: model.AdvisoryDatasetFormat, Version: model.AdvisoryDatasetVersion, Source: "wordfence",
 		FeedUpdatedAt: model.Str(fetchedAt), FetchedAt: fetchedAt,
@@ -224,10 +227,10 @@ func TestMatchNoInstalledMatch(t *testing.T) {
 	if c.Status != model.CheckOK || inv.Findings == nil || len(inv.Findings) != 0 || inv.Advisories.Records != 1 {
 		t.Fatalf("check=%+v findings=%#v meta=%+v", c, inv.Findings, inv.Advisories)
 	}
-	// Empty dataset: still ok, [] not nil.
+	// Nothing installed: still ok, [] not nil.
 	inv = inventory(model.Str("6.7"), []model.Plugin{}, []model.Theme{})
 	c = matchNow(t, writeDataset(t, nil), inv)
-	if c.Status != model.CheckOK || inv.Findings == nil || inv.Advisories.Undetermined == nil || inv.Advisories.Records != 0 {
+	if c.Status != model.CheckOK || inv.Findings == nil || inv.Advisories.Undetermined == nil || inv.Advisories.Records != 1 {
 		t.Fatalf("check=%+v inv=%+v", c, inv)
 	}
 }

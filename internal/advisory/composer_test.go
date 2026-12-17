@@ -25,6 +25,9 @@ func composerDataset(recs ...model.AdvisoryRecord) *model.AdvisoryDataset {
 
 func writeComposer(t testing.TB, recs ...model.AdvisoryRecord) string {
 	t.Helper()
+	if len(recs) == 0 { // a dataset needs one; it is about nothing installed
+		recs = []model.AdvisoryRecord{rec("OTHER", model.ComponentComposer, "not-installed/anywhere", span("1.0", "2.0"))}
+	}
 	var buf bytes.Buffer
 	if err := Write(&buf, composerDataset(recs...)); err != nil {
 		t.Fatal(err)
@@ -335,7 +338,7 @@ func TestMatchDatasetCombinations(t *testing.T) {
 }
 
 func TestMatchComposerStale(t *testing.T) {
-	ds := composerDataset()
+	ds := composerDataset(rec("GHSA-1", model.ComponentComposer, "acme/other", span("1.0", "2.0")))
 	ds.FetchedAt = fetched.Add(-30 * 24 * time.Hour).Format(time.RFC3339)
 	ds.FeedUpdatedAt = nil
 	var buf bytes.Buffer

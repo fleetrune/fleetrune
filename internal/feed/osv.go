@@ -340,11 +340,12 @@ func osvSeverityOf(v *osvRecord, vectors []osvSeverity, malicious bool) (string,
 // osvAffectedVersions converts one affected entry. complete is false when
 // some of it could not be represented.
 func osvAffectedVersions(a *osvAffected) (ranges []model.AffectedRange, versions, fixed []string, complete bool) {
-	complete = len(a.Ranges) > 0 || len(a.Versions) > 0
+	// Git ranges list commits, which say nothing about versions; the versions
+	// are then in another range or in the list. An entry with Git ranges only
+	// says nothing that can be compared, however many there are.
+	complete = len(a.Versions) > 0 || slices.ContainsFunc(a.Ranges, func(r osvRange) bool { return r.Type != "GIT" })
 	for _, r := range a.Ranges {
-		// Git ranges list commits, which say nothing about versions; the
-		// versions are then in another range or in the list.
-		if r.Type == "GIT" && (len(a.Ranges) > 1 || len(a.Versions) > 0) {
+		if r.Type == "GIT" {
 			continue
 		}
 		rs, fs, ok := osvEvents(r.Events)

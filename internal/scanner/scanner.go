@@ -475,6 +475,8 @@ func datasetError(err error) *Error {
 		reason = "the advisory dataset is over the size or record limit"
 	case advisory.IsTruncated(err):
 		reason = "the advisory dataset file is incomplete: it ends in the middle (an interrupted download or copy?)"
+	case advisory.IsEmpty(err):
+		reason = "the advisory dataset has no records, so every site would look as if nothing were known against it"
 	case errors.Is(err, advisory.ErrDatasetInvalid):
 		// A DatasetError names a record number and a format field, never
 		// file content.
