@@ -265,6 +265,35 @@ func TestUpdateTo(t *testing.T) {
 		}
 	}
 
+	// An update that leaves findings without a fix says so, also when a filter hides
+	// them. An accepted one is not counted.
+	left := func(label string, fixes ...string) *model.Inventory {
+		i := updateSite(label, true, "1.5", append([]string{"1.2", "1.5"}, fixes...)...)
+		for n := range i.Findings[2:] {
+			i.Findings[2+n].Severity = model.SeverityLow
+		}
+		return i
+	}
+	accepted := left("a", "")
+	accepted.Findings[2].Accepted = &model.Acceptance{Reason: "Reviewed", Expires: "2027-01-01"}
+	for _, c := range []struct {
+		name, line, cell string
+		ss               []*model.Inventory
+	}{
+		{"one", "that have a fix; 1 without a fix remains Shop", "| 1.2 | 1.5 (1 unfixed) |", []*model.Inventory{left("a", "")}},
+		{"two", "that have a fix; 2 without a fix remain Shop", "| 1.2 | 1.5 (2 unfixed) |", []*model.Inventory{left("a", "", "")}},
+		{"sites differ", "that have a fix; some without a fix remain Shop", "| 1.2 | 1.5 |", []*model.Inventory{left("a", ""), left("b")}},
+		{"accepted", "that have a fix Shop", "| 1.2 | 1.5 |", []*model.Inventory{accepted}},
+	} {
+		v := Findings(sites(c.ss...), "high")
+		if got := flat(rendered(t, v, FormatText)); !strings.Contains(got, c.line) {
+			t.Errorf("%s: lacks %q: %s", c.name, c.line, got)
+		}
+		if got := strings.ReplaceAll(rendered(t, v, FormatMarkdown), `\`, ""); !strings.Contains(got, c.cell) {
+			t.Errorf("%s: lacks %q:\n%s", c.name, c.cell, got)
+		}
+	}
+
 	// A finding that the filter hides still counts for the version.
 	a := updateSite("a", false, "", "1.2", "1.5")
 	a.Findings[1].Severity = model.SeverityLow

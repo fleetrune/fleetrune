@@ -3,6 +3,8 @@ package advisory
 import (
 	"strings"
 	"testing"
+
+	"github.com/fleetrune/fleetrune/internal/model"
 )
 
 // phpTable holds results of PHP's version_compare(), generated with PHP 8.4.28
@@ -253,6 +255,12 @@ func FuzzCompareVersions(f *testing.F) {
 		}
 		if c, _ := CompareVersions(a, a); c != 0 {
 			t.Fatalf("not reflexive: cmp(%q,%q)=%d", a, a, c)
+		}
+		for _, typ := range []string{model.ComponentCore, model.ComponentPlugin} {
+			ab, _ := compareFor(typ)(a, b)
+			if ba, _ := compareFor(typ)(b, a); ab != -ba {
+				t.Fatalf("%s: not antisymmetric: %q, %q: %d, %d", typ, a, b, ab, ba)
+			}
 		}
 	})
 }

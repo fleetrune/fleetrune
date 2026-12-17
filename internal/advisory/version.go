@@ -1,6 +1,12 @@
 package advisory
 
-import "github.com/fleetrune/fleetrune/internal/policy"
+import (
+	"regexp"
+	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
 
 // ValidVersion reports whether s matches the contract's version grammar:
 // 1..policy.MaxVersionLen bytes of [A-Za-z0-9.+_~-] containing at least one digit.
@@ -256,3 +262,154 @@ func compareSpecial(a, b string) int {
 	}
 	return 0
 }
+
+// CompareReleases compares two versions by the release they name: a number that
+// is not there is zero, so 6.9, 6.9.0 and 6.9.0.0 are one release, and 6.9-RC1 is
+// older than each of them. "-src" at the end, which WordPress has in its source
+// repository, does not count either, nor does what plainSpelling takes away.
+// Everything else is as in CompareVersions. Advisories write the
+// first release of a series as 6.9.0 and WordPress calls it 6.9, which
+// version_compare() takes for an older one.
+//
+// It is a total preorder: the numbers are compared one by one, then what follows.
+func CompareReleases(a, b string) (cmp int, ok bool) {
+	if !ValidVersion(a) || !ValidVersion(b) {
+		return 0, false
+	}
+	if a == b {
+		return 0, true
+	}
+	a, b = releaseForm(a), releaseForm(b)
+	for startsDigit(a) || startsDigit(b) {
+		x, y := "0", "0"
+		if startsDigit(a) {
+			x, a, _ = strings.Cut(a, ".")
+		}
+		if startsDigit(b) {
+			y, b, _ = strings.Cut(b, ".")
+		}
+		if c := compareNumeric(x, y); c != 0 {
+			return c, true
+		}
+	}
+	return phpVersionCompare("0."+a, "0."+b), true
+}
+
+func releaseForm(v string) string {
+	return canonicalize(strings.TrimSuffix(plainSpelling(v), "-src"))
+}
+
+// comparePlain is CompareVersions without what cannot mean another version.
+func comparePlain(a, b string) (cmp int, ok bool) {
+	if !ValidVersion(a) || !ValidVersion(b) {
+		return 0, false
+	}
+	return phpVersionCompare(plainSpelling(a), plainSpelling(b)), true
+}
+
+// plainSpelling returns v without a "v" in front and with the words of
+// version_compare() as that function knows them: to it v3.4 and 3.4-Beta1 are older
+// than every number and every other pre-release, which nobody means. Any other
+// word stays as it is, because 2.1-Pro would become later than 2.1 in lower case.
+func plainSpelling(v string) string {
+	if v[0] == 'v' || v[0] == 'V' {
+		if rest := strings.TrimPrefix(v[1:], "."); startsDigit(rest) {
+			v = rest
+		}
+	}
+	upper := func(c rune) bool { return c >= 'A' && c <= 'Z' }
+	if !strings.ContainsFunc(v, upper) {
+		return v
+	}
+	return versionWord.ReplaceAllStringFunc(v, func(w string) string {
+		switch l := strings.ToLower(w); l {
+		case "dev", "alpha", "beta", "rc", "pl", "patch":
+			return l
+		}
+		return w
+	})
+}
+
+var versionWord = regexp.MustCompile("[A-Za-z]+")
+
+// versionOrder compares two versions: -1, 0 or 1, and whether both have a place
+// in the order.
+type versionOrder func(a, b string) (int, bool)
+
+var (
+	composerReadings = []versionOrder{CompareComposer}
+	coreReadings     = []versionOrder{CompareReleases}
+	pluginReadings   = []versionOrder{comparePlain, CompareReleases}
+)
+
+// readings returns the ways in which versions of a component type are compared
+// with advisories. Authors of plugins and themes write 2.0 and 2.0.0 for one
+// release, and sometimes for two. Nobody can tell, so both readings count: what is
+// affected in one of them is affected, and only what is not in any is clean. The
+// last one is by release.
+func readings(typ string) []versionOrder {
+	switch typ {
+	case model.ComponentComposer:
+		return composerReadings
+	case model.ComponentCore:
+		return coreReadings
+	}
+	return pluginReadings
+}
+
+// compareRelease returns the order of the releases of a component type.
+func compareRelease(typ string) versionOrder {
+	all := readings(typ)
+	return all[len(all)-1]
+}
+
+// compareFor returns the one order in which versions of a component type are
+// sorted: by release and, for plugins and themes, those of one release as
+// version_compare() has them.
+func compareFor(typ string) versionOrder {
+	if typ == model.ComponentComposer || typ == model.ComponentCore {
+		return compareRelease(typ)
+	}
+	return func(a, b string) (int, bool) {
+		if c, ok := CompareReleases(a, b); c != 0 || !ok {
+			return c, ok
+		}
+		return comparePlain(a, b)
+	}
+}
+
+// SameRelease reports whether two versions are the same release in every reading,
+// however they are written.
+func SameRelease(typ, a, b string) bool {
+	if a == b {
+		return true
+	}
+	for _, compare := range readings(typ) {
+		if c, ok := compare(a, b); !ok || c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// SpellingMatters reports whether FleetRune 0.2.0 and earlier could take v for
+// another release than an advisory means: one or two numbers (6.9 for 6.9.0), a
+// zero at the end, or what Misread says.
+func SpellingMatters(v string) bool {
+	if !ValidVersion(v) {
+		return false
+	}
+	if Misread(v) {
+		return true
+	}
+	form, n, last := releaseForm(v), 0, ""
+	for startsDigit(form) {
+		last, form, _ = strings.Cut(form, ".")
+		n++
+	}
+	return n > 0 && (n <= 2 || trimZeros(last) == "")
+}
+
+// Misread reports whether v is written in a way that FleetRune 0.2.0 and earlier
+// took for a much older version, such as v3.4: they reported what it does not have.
+func Misread(v string) bool { return plainSpelling(v) != v }

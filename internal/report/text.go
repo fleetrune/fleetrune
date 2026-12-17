@@ -106,6 +106,10 @@ func (r *textReport) vulnerabilities() {
 		r.para(textComposerOnly+" See: fleetrune help advisories", "  ! ", "    ", tf.Yellow)
 		r.b.WriteString("\n")
 	}
+	if s := missedCoreText(inv); s != "" {
+		r.para(s, "  ! ", "    ", tf.Yellow)
+		r.b.WriteString("\n")
+	}
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
 	if len(all) == 0 {

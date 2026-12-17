@@ -562,7 +562,7 @@ func TestA11JSONOutput(t *testing.T) {
 	if strip(r1.stdout) != strip(r2.stdout) {
 		t.Error("JSON bytes differ beyond collected_at: ordering is not stable")
 	}
-	if a["label"] != "Acme Ltd" || a["scanner_version"] != "0.0.0-test" || a["schema_version"] != "1.0" {
+	if a["label"] != "Acme Ltd" || a["scanner_version"] != "999.0.0-test" || a["schema_version"] != "1.0" {
 		t.Errorf("label/version: %v %v %v", a["label"], a["scanner_version"], a["schema_version"])
 	}
 	p := filepath.Join(t.TempDir(), "inv.json")

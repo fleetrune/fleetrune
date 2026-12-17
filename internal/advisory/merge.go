@@ -115,10 +115,8 @@ func absorb(f, g *model.Finding) {
 			f.SeveritySource = model.Str(g.Source)
 		}
 	}
-	if f.FixedVersion == nil && g.FixedVersion != nil {
-		if c, ok := CompareVersions(*g.FixedVersion, f.InstalledVersion); ok && c > 0 {
-			f.FixedVersion, f.FixedVersionBranchDependent = g.FixedVersion, g.FixedVersionBranchDependent
-		}
+	if f.FixedVersion == nil && g.FixedVersion != nil && FixedAbove(f.ComponentType, f.InstalledVersion, []string{*g.FixedVersion}) != nil {
+		f.FixedVersion, f.FixedVersionBranchDependent = g.FixedVersion, g.FixedVersionBranchDependent
 	}
 	have := cvesOf(f)
 	for _, c := range cvesOf(g) {

@@ -152,7 +152,7 @@ The rules, from `internal/feed/wordfence.go`:
   bad range drops the whole entry rather than under-reporting), it has no
   ranges, or the advisory ID is not printable ASCII.
 - `fixed_versions` keeps **every** valid entry of `patched_versions` when
-  `patched` is true, sorted with PHP's ordering, duplicates removed
+  `patched` is true, sorted [by release](matching.md#two-spellings-of-one-release), duplicates removed
   (software with several maintained branches, such as WordPress core and
   Jetpack, lists one fix per branch). The limit is 1,024 per record, ten
   times the most seen in the real feed. Should a record exceed it, the lowest
@@ -234,7 +234,8 @@ result was checked:
 - Six sites assembled from real WordPress, plugin and theme releases, and one
   generated site with 3,000 plugins and 500 themes, were scanned with it. An
   independent matcher written in PHP, using PHP's own `version_compare()`,
-  agreed on all 11,044 findings. Time and memory with this dataset are in
+  agreed on all 11,044 findings. Both had the same fault, fixed since: they took WordPress `6.9` for an
+  older version than the `6.9.0` of the advisories ([two spellings](matching.md#two-spellings-of-one-release)). Time and memory with this dataset are in
   [Performance](performance.md).
 - It showed three mistakes that are fixed now: a limit of 64 fixed versions
   per record cut three Jetpack records (they have up to 102 affected

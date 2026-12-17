@@ -19,8 +19,8 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
   First remove the packages marked "remove it": they are malware, and no update makes them safe.
   Next step: update each component to the version under "Update to", or later, and scan again. That
   clears every finding here that has a fix. Update Composer packages with Composer, so that
-  composer.lock changes too. Where it says "at least", one of the findings may still cover that
-  version, so a later one can be needed.
+  composer.lock changes too. Where it says "at least", a later version can be needed: the one named
+  may still have a known vulnerability, one of the findings or another.
 
   [1;31mcritical[0m      evil/intercom (composer) 5.0.2 · [1;31mmalicious package: remove it[0m
                 Malicious code in evil/intercom (Packagist)

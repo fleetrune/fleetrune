@@ -253,6 +253,7 @@ func largeSite() *model.Inventory {
 // and the low finding are accepted, the medium one was until yesterday.
 func withAcceptances() *model.Inventory {
 	inv := completeWithFindings()
+	inv.ScannerVersion = "0.2.1" // update_to of an earlier one is not read
 	inv.AcceptedFile = true
 	inv.Findings[0].Accepted = &model.Acceptance{Reason: "Uploads are switched off in the form. Checked by the | web <b>team</b>.", Expires: "2027-01-31"}
 	inv.Findings[1].ExpiredAcceptance = &model.Acceptance{Reason: "Waiting for the licence renewal", Expires: "2026-12-14"}
@@ -354,6 +355,7 @@ func composerOnly() *model.Inventory {
 // in spite of an acceptance; that of akismet is accepted knowing it.
 func exploitedSite() *model.Inventory {
 	inv := composerSite()
+	inv.ScannerVersion = "0.2.1"
 	inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "wpackagist-plugin/redirection", Version: "5.5.0", Group: model.ComposerRuntime})
 	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T15:00:00Z", FetchedAt: "2026-12-15T05:00:00Z", Entries: 1850}
 	inv.AcceptedFile = true

@@ -37,23 +37,60 @@ Slugs are compared without regard to ASCII letter case: a folder named
 `Akismet` matches advisories for `akismet`, and the finding keeps the
 installed name.
 
-The installed version is compared with each range using a port of PHP's
-`version_compare()`, the function WordPress itself uses, verified against a
-table generated with PHP 8.4 (`TestCompareVersionsPHPTable`). A version is
-affected if it is in **any** range:
+The installed version is compared with each range. The order of versions is that of PHP's
+`version_compare()`, the function WordPress itself uses: a port of it is verified against a
+table generated with PHP 8.4 (`TestCompareVersionsPHPTable`). [Two spellings of one
+release](#two-spellings-of-one-release) are the exception. A version is affected if it is in **any** range:
 
 - `from` empty means no lower bound; `to` empty means no upper bound.
 - `from_inclusive`/`to_inclusive` decide `>=`/`>` and `<=`/`<`.
 
-PHP's rules, which can surprise:
+Rules that can surprise:
 
 | Comparison | Result |
 | --- | --- |
 | `5.2` vs `5.10` | `5.2` is older (numeric, not string) |
 | `6.7` vs `6.7.1` | `6.7` is older |
-| `1.0` vs `1.0.0` | `1.0` is **older** |
+| `6.9` vs `6.9.0` | WordPress core: the same release. Plugins and themes: [both readings count](#two-spellings-of-one-release) |
 | `1.0-beta` vs `1.0` | `1.0-beta` is older (dev < alpha < beta < RC < release < pl) |
 | `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
+| `6.9-RC1` vs `6.9.0` | `6.9-RC1` is older |
+
+### Two spellings of one release
+
+WordPress calls the first release of a series `6.9`, and the advisories write `6.9.0`. For
+`version_compare()` that is a later version. FleetRune compares by release where that matters: a number
+that is not there is zero, and `-src` at the end, which WordPress has in its source repository, does not count.
+
+- **WordPress core** is always compared by release: `6.9`, `6.9.0` and `6.9.0.0` are one.
+- **Plugins and themes** are compared in both ways. Their authors write `2.0` and `2.0.0` for one release,
+  and sometimes for two, and nobody can tell which. The version is affected when it is in the
+  range in **either** reading, and a version to update to counts as clean only when it is clean in
+  **both**.
+- **A `v` in front and capitals** in `dev`, `alpha`, `beta`, `RC`, `pl` and `patch` never count, in no reading:
+  `v3.4.1` is `3.4.1`, and `3.4-Beta1` is `3.4-beta1`. `version_compare()` takes both for older than
+  they are, and nobody means that. Any other word, such as `Pro` in `2.1-Pro`, stays as it is.
+- **Composer packages** have [their own order](#composer-packages), where `1.0` is `1.0.0`.
+
+| Installed plugin | Affected range | Result |
+| --- | --- | --- |
+| `2.0` | from `2.0.0` up to and including `2.0.4` | affected |
+| `2.0.0` | up to and including `2.0` | affected |
+| `2.0` | before `2.0.0`, fixed in `2.0.0` | affected, "fixed in 2.0.0". It may be a false positive: see [below](#false-positives-and-false-negatives) |
+| `2.0.0` | before `2.0` or before `2.0.0` | not affected |
+| `v3.4.1` | before `1.0.2` | not affected |
+
+Reports and JSON show each version as the site or the advisory writes it.
+
+FleetRune 0.2.0 and earlier used `version_compare()` alone and missed findings of such versions. They also
+reported some that a version with a `v` does not have. A
+saved result does not say so by itself, therefore `report` and the `fleet` views name a site when a file of
+such a version is about a WordPress version with two numbers, such as `6.9`. Plugins and themes
+can miss findings there too, and only a new scan tells.
+
+A build from source counts by the version it gives: `0.2.0-3-gabc1234`, from a commit after 0.2.0, is old. One that
+gives no version, such as `dev` or only a commit, counts as old, because it can be. A program
+trusts the files that the same build wrote.
 
 ## Composer packages
 
@@ -72,8 +109,11 @@ those involve three malformed strings that FleetRune calls not comparable.
 (`TestMatchSeparateRanges`).
 
 **A pre-release of the first affected version is affected too.** When an advisory starts at
-5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way. When an
-advisory lists a version as affected and also names it as the fixed one, the fix counts.
+5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way.
+
+**A version that is both affected and fixed.** Some advisories also list the affected versions one by one. When that
+list has the version that a range names as the fix, the fix counts. A range always counts: a fixed version inside
+one is affected.
 
 **A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
 it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
@@ -113,7 +153,8 @@ the same finding as before when only one of the datasets was used in the other s
 A finding's `fixed_version` ("fixed in" in reports) is the **lowest** entry
 of `fixed_versions` that is above the installed version: WordPress 5.8 with
 fixes listed for 4.7.22, 5.8.3 and 5.9 shows "fixed in 5.8.3", the update on
-its own branch. When no listed fix is above the installed version (the
+its own branch. For a plugin with version `2.0`, a fix in `2.0.0` counts as above it
+unless the record says that `2.0.0` is affected. When no listed fix is above the installed version (the
 ranges and the fix list disagree), it is `null`.
 
 Some records give one wide affected range and a fix for each branch: affected
@@ -159,23 +200,54 @@ Unknown is never treated as "not affected".
 
 Text and Markdown reports start the vulnerability section with one row per
 component, the worst first: installed version, findings by severity, how many
-of them have no fix, and "Update to". That version is the highest
-`fixed_version` among the component's findings (PHP ordering), so it clears
-every finding that has a fix. While matching, FleetRune checks that it lies
-outside the affected ranges of all those findings. When it does not, or the
-check would need too much memory, the table says "at least": a later version
-may be needed. This happens with WordPress core, where each branch has its own fixes:
-a site on 5.8 can have one finding fixed only in 6.8 and others that still
-cover 6.8.0. Update to the newest release of a branch and scan again.
+of them have no fix, and "Update to".
+
+That version starts as the highest `fixed_version` among the component's findings (PHP ordering),
+so it clears every finding that has a fix. FleetRune then compares it with **every** advisory for
+the component in the data, also with those that do not match the installed version. An old site is
+where this matters: WordPress 6.4.2 can have findings that are all fixed in 6.7.1, while another
+advisory covers 6.5 to 6.7.1. It is no finding, because 6.4.2 is older, but 6.7.1 is no version to
+update to. When an advisory covers the highest fix, FleetRune tries the later versions that the data
+names as a fix, from the lowest up:
+
+| Update to | Meaning |
+| --- | --- |
+| `6.7.2` | Clears every finding that has a fix. No advisory in the data covers it, apart from findings that nobody has a fix for: NO FIX counts them, and they remain. |
+| `6.7.2, not 6.7.1` | The same. 6.7.1 is the highest fix of the findings, but an advisory covers it. |
+| `at least 6.7.2` | Clears every finding that has a fix, but a finding without one covers it too, and is not certain to have no fix: its advisory names one for an older branch, or the two datasets disagree. The data names no later version without this. Also `at least 6.7.2, not 6.7.1`. |
+| `at least 6.7.1`, and the note says "may" | FleetRune does not know more. See below. |
+| `later than 6.7.1` | An advisory covers 6.7.1 and every later version that the data names as a fix. Look for a newer release. |
+
+What counts:
+
+- **Advisories that name no fix at all** do not count when they are a finding of the site already: an
+  update neither causes nor clears it. [CVE-2017-14990](#findings-without-a-fix), which covers every
+  WordPress version, is one. When such an advisory is no finding yet, it would be new on the site, so a
+  version that it covers is not named. An advisory with a fix for another branch is not without a fix.
+- **Malware** counts always. A version that is malicious is never named, also not with "at least". When the installed
+  package is malware the table says "remove it", whatever other findings it has.
+- **Incomplete advisories**, which name versions that could not be converted, can cover any version.
+  The table then says "at least".
+- **Each fix of a branch** is compared with all branches. With fixes in 1.5 and 2.3, version 2.1 is
+  covered by the second range, and 2.3 is named.
+- **Informational notices** do not count, and their fixes are not named.
+- **A plugin or theme that is also a Composer package** is compared with the advisories for both.
+  They are the same software when one vulnerability is reported for both, or when the names match
+  and the version is the same. A later fix in the data about packages counts for the plugin.
+
+The version is compared with the data you scanned with. An advisory published later can cover it, so fetch
+new data before you plan updates, and scan again after them. A version later than the named one was not
+compared.
+
+FleetRune does not know more when the data about the installed components has more than 100,000 ranges, or
+the search would take more than 5 million comparisons. Real data is far below both. The findings are complete also then.
 
 The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
-each finding also has `update_to`: the version from the table, or `null` where the table says
-"at least" or lists no fix. Other than the table, it looks at accepted findings too.
+each finding also has `update_to`: the version from the table when it is the highest `fixed_version`, and `null`
+for every other cell. The other versions that the table can name are not in the JSON. Other than the table, it looks at accepted findings too.
 
-The [fleet views](cli/fleet.md#which-version-to-update-to) use the same answer for many sites.
-
-When a plugin or theme is also a Composer package, and the data about packages lists a later fix
-for the same vulnerability, the version is not certain either.
+The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_to`, so they
+say "at least 6.7.1" where the scan itself said "6.7.2, not 6.7.1".
 
 ## Findings without a fix
 
@@ -214,6 +286,10 @@ False positives (reported, not actually vulnerable):
 - **Inactive plugins.** Activation is in the database, which is never read.
   An inactive vulnerable plugin is still reported (and is still a risk if
   its files are reachable over the web).
+- **A plugin or theme that writes `2.0` for `2.0.0`.** When an advisory is fixed in `2.0.0`, the version
+  `2.0` can be that release or an older one. FleetRune reports it, with "fixed in 2.0.0". If you
+  already have that release, [accept the finding](../guides/accept-findings.md); it goes away with the next
+  release.
 - **Branch fixes** are handled: with fixes in 1.2.4 and 2.0.1, an
   installed 2.0.0 shows "fixed in 2.0.1" and 1.2.0 shows 1.2.4.
 
@@ -230,6 +306,12 @@ False negatives (vulnerable, not reported):
 - **Not in the feed.** Many premium plugins and most custom code have no
   advisories anywhere.
 - **Published after the fetch**, or the dataset is old.
+- **Pre-releases of an affected release.** `6.9-RC1` is older than `6.9`, so a vulnerability
+  listed from `6.9.0` on is not reported for it, although it can have the flaw. Composer packages are
+  [read more strictly](#composer-packages).
+- **A word of your own in the version**, such as `6.9-custom` or `2.1-free`: as in PHP it is older
+  than `6.9` and `2.1`. That matters only where a range begins at that release: `6.9.1-custom` lies between
+  6.9 and 6.9.1, and is found.
 - **Skipped feed entries** (version bounds outside the grammar); the fetch
   message counts them.
 - **Lying metadata.** A header that claims a fixed version.

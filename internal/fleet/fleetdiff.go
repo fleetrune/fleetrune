@@ -36,6 +36,7 @@ const (
 	ProblemWordPressNotCompared = "wordpress_not_compared"
 	ProblemNoExploitedList      = "no_exploited_list"
 	ProblemMissingSoftware      = "software_not_found"
+	ProblemMissedCore           = "core_findings_missing"
 )
 
 // problemTexts says for people what each problem means, in the order in which
@@ -46,6 +47,7 @@ var problemTexts = []struct{ code, text string }{
 	{ProblemDuplicateLabel, "Not compared, because several inventories in one folder have this label"},
 	{ProblemOldScanNewer, "Not compared, because the old scan is newer than the new one (check the order)"},
 	{ProblemPartial, "Only partly checked now"},
+	{ProblemMissedCore, "Scanned now with FleetRune 0.2.0 or earlier, or a build that does not say its version, which can miss vulnerabilities of a WordPress version such as 6.9 (scan again with a later one)"},
 	{ProblemOnlyComposer, "Only Composer packages checked now, not core, plugins and themes"},
 	{ProblemComposerUnchecked, "Composer packages listed but not checked now"},
 	{ProblemComposerDropped, "Composer packages no longer checked"},
@@ -248,6 +250,9 @@ func gaps(inv *model.Inventory, exploited bool) []string {
 	if inv.Advisories == nil {
 		out = append(out, ProblemOnlyComposer)
 	}
+	if report.MissedCore(inv) != "" {
+		out = append(out, ProblemMissedCore)
+	}
 	if ComposerUnchecked(inv) {
 		out = append(out, ProblemComposerUnchecked)
 	}
@@ -313,6 +318,8 @@ func (d *SiteDiff) findNewProblems() {
 			known = d.PartialCauseNew == ""
 		case ProblemOnlyComposer:
 			known = b.Advisories == nil
+		case ProblemMissedCore:
+			known = report.MissedCore(b) != ""
 		case ProblemComposerUnchecked:
 			known = ComposerUnchecked(b)
 		case ProblemMissingSoftware:
@@ -800,6 +807,7 @@ func (d FleetDiff) notices() (unanswered, out []string) {
 			unsure = append(unsure, s.Site)
 		}
 	}
+	out = append(out, d.oldProgramNotices()...)
 	if len(unsure) > 0 {
 		out = append(out, "Scanned before without --exploited, so what is shown as now exploited may have been so then: "+someNames(unsure)+".")
 	}
@@ -1058,8 +1066,6 @@ func siteList(names []string) string {
 	return plural(len(names), "site", "sites") + ": " + someNames(names)
 }
 
-const newMeansNote = "New means new since the old scan: the site has changed, or the advisory data has."
-
 func (o *textOut) fleetDiff(d FleetDiff) {
 	if d.empty() {
 		o.para(d.nothing(), "", "", plain)
@@ -1119,7 +1125,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 	}
 	if d.Totals.New > 0 {
 		o.b.WriteString("\n")
-		o.para(newMeansNote, "  ", "  ", dim)
+		o.para(d.newMeans(), "  ", "  ", dim)
 	}
 	o.attribution(d.Attribution)
 }
@@ -1178,7 +1184,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		}
 	}
 	if d.Totals.New > 0 {
-		p("%s\n", newMeansNote)
+		p("%s\n", d.newMeans())
 	}
 	mdAttribution(b, d.Attribution)
 }

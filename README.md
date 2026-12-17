@@ -129,7 +129,7 @@ and [every night](docs/guides/schedule.md), with a mail only when something is n
 
 ```text
 FleetRune report
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.2.0
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.2.1
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.

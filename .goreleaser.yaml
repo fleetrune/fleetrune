@@ -292,8 +292,16 @@ release:
   # docker_digest only writes this file; without this it is not uploaded.
   extra_files:
     - glob: ./dist/digests.txt
+  # The notice is for 0.2.1 and its candidates only.
   header: |
-    What is new, and what to change when you upgrade:
+    {{ if and (eq .Major 0) (eq .Minor 2) (eq .Patch 1) }}**Please upgrade and scan your sites again.** FleetRune 0.2.0 and earlier have two faults:
+
+    - They miss most known vulnerabilities of WordPress itself on sites whose WordPress version has two numbers, such as 6.9 or 7.0. Versions with three numbers, such as 6.9.1, were checked correctly. Some plugins and themes with a version such as 2.0 are affected too.
+    - The version under "Update to" could have a known vulnerability of its own.
+
+    Replace the program and scan again. The vulnerability data you have fetched can stay as it is. Expect more findings on the sites concerned, although nothing changed there. Details are in the changelog.
+
+    {{ end }}What is new, and what to change when you upgrade:
     [changelog](https://github.com/fleetrune/fleetrune/blob/{{ .Tag }}/CHANGELOG.md) and
     [upgrade guide](https://docs.fleetrune.com/start/upgrade/).
 

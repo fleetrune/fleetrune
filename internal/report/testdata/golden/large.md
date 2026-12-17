@@ -31,7 +31,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 | plugin plugin-207 | 5.7.0 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
 | plugin plugin-299 | 6.9.2 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
 
-Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Where it says "at least", one of the findings may still cover that version, so a later one can be needed.
+Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Where it says "at least", a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 | Severity | Component | Installed | Fixed in | Advisory | Title |
 | --- | --- | --- | --- | --- | --- |

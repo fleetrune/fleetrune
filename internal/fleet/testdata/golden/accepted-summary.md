@@ -25,7 +25,7 @@
 | plugin gravityforms | 1 | Medium | 1 | at least 2.7.4 |
 | theme astra | 1 | Medium | 1 | at least 4.1.1 |
 
-"At least" means that one of the findings may still cover that version, so a later one can be needed.
+"At least" means that a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 ### Sites
 

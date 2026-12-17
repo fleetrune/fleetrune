@@ -526,7 +526,7 @@ func validateAdvisories(inv *model.Inventory) error {
 // validateUpdates checks update_to: the highest fixed_version of the
 // component, on all of its findings that an update clears or on none.
 func validateUpdates(fs []model.Finding) error {
-	high := advisory.HighestFixes(fs)
+	high := advisory.FormatHighestFixes(fs)
 	has := map[string]bool{}
 	for i := range fs {
 		f := &fs[i]

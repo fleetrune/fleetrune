@@ -90,6 +90,36 @@ func TestUpdateTable(t *testing.T) {
 	}
 }
 
+// TestUpdateCells: what the cell says for each answer of the matcher, and that an answer
+// about other findings than those in the row is not used.
+func TestUpdateCells(t *testing.T) {
+	fs := []model.Finding{vf("core", "wordpress", "", "5.8", "c1", "high", "5.8.3"), vf("core", "wordpress", "", "5.8", "c2", "high", "5.9")}
+	target := func(version, instead string, state advisory.TargetState) []advisory.UpdateTarget {
+		return []advisory.UpdateTarget{{Component: model.ComponentRef{ComponentType: "core", Slug: "wordpress"}, Installed: "5.8", Version: version, Instead: instead, State: state}}
+	}
+	for _, c := range []struct {
+		targets    []advisory.UpdateTarget
+		want, note string
+	}{
+		{target("5.9", "", advisory.Clean), "5.9", ""},
+		{target("6.0", "5.9", advisory.Clean), "6.0, not 5.9", `after "not"`},
+		{target("5.9", "", advisory.Unfixed), "at least 5.9", "one without a fix covers it"},
+		{target("6.0", "5.9", advisory.Unfixed), "at least 6.0, not 5.9", "one without a fix covers it"},
+		{target("5.9", "", advisory.Uncertain), "at least 5.9", AtLeastMeaning},
+		{target("5.9", "", advisory.NoneKnown), "later than 5.9", `"later than"`},
+		{nil, "at least 5.9", AtLeastMeaning},
+		// The finding that needs 6.0 is accepted and not in the row.
+		{target("6.0", "", advisory.Clean), "at least 5.9", AtLeastMeaning},
+		{target("6.1", "6.0", advisory.Clean), "at least 5.9", AtLeastMeaning},
+	} {
+		us := componentUpdates(fs, false, c.targets)
+		note := updateNote(us)
+		if len(us) != 1 || us[0].to() != c.want || !strings.Contains(note, c.note) || strings.Contains(note, "Where it says") != (strings.Contains(c.want, "at least") || strings.Contains(c.want, "later")) {
+			t.Errorf("%+v: %q, want %q; %s", c.targets, us[0].to(), c.want, note)
+		}
+	}
+}
+
 // TestFindingsCut: text shows at most three findings per component, says how
 // many of each severity are hidden, and --all-findings shows them all.
 // Markdown and JSON always hold every finding.

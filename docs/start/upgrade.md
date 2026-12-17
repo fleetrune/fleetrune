@@ -26,7 +26,7 @@ with step 2 in that folder.
    ```
 
    (In your clone, `git pull` comes before the build. Plain builds all say
-   `0.2.0-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
+   `0.2.1-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
    `go version -m bin/fleetrune` shows the commit.)
 
 2. Replace **both** binaries on every machine that uses them. The fetcher
@@ -180,6 +180,10 @@ To see which saved inventories the new version still reads:
 ```sh
 for f in testdata/inventories/*.json; do fleetrune validate "$f" || echo "scan again: $f"; done
 ```
+
+Results of 0.2.0 and earlier miss vulnerabilities of a WordPress version with two numbers, such as `6.9`
+([why](../reference/matching.md#two-spellings-of-one-release)). `report` and `fleet summary` name such a site: scan it again.
+The first `fleet diff` after the upgrade can then show new findings on a site that did not change, and says why.
 
 `fleetrune fleet diff` also compares results of 0.1 (schema 1.0) with those of 0.2 (1.1). What only the
 newer scan checked, such as Composer packages, is not compared, and the output says so.

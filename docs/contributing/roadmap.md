@@ -77,6 +77,7 @@ Each item is a plan with no committed date.
 | Item | What it would do | Notes |
 | --- | --- | --- |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
+| A better `update_to` in the JSON | A later schema version can hold the version that `scan` names in text when the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean. `report` and the `fleet` views could then say it too | Needs a new schema version: readers of 1.1 refuse other values and unknown fields ([today](../reference/inventory-schema.md#which-version-to-update-to)) |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 

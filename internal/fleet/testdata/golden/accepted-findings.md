@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | expired 2026-12-14 | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
 | High | events | plugin elementor | 3.6.0 | 3.6.3 | at least 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
-| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) |  | expired 2026-12-01 | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | 8.2.1 (1 unfixed) | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) |  | expired 2026-12-01 | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
 | Medium | events | WordPress core | 6.5.0 | 6.5.5 | at least 6.5.5 | [CVE-2024-6307](<https://example.test/advisories/wf-core-0001>) |  |  | WordPress Core \< 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API |
 | Medium | events | plugin gravityforms | 2.7.3 | 2.7.4 | at least 2.7.4 | [wf-gf-0001](<https://example.test/advisories/wf-gf-0001>) | low |  | Gravity Forms \<= 2.7.3 - Unauthenticated PHP Object Injection |
 | Medium | events | theme astra | 4.1.0 | 4.1.1 | at least 4.1.1 | [wf-astra-0001](<https://example.test/advisories/wf-astra-0001>) |  |  | Astra \<= 4.1.0 - Reflected Cross-Site Scripting |
