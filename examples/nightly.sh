@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# nightly.sh: check every site with check-sites.sh, compare the result with
-# that of the last run on an earlier day, and print only what needs attention.
+# nightly.sh: check every site with check-sites.sh, compare the result with the
+# last one that this script reported, and print only what needs attention.
 #
 # Usage:
 #   nightly.sh [DIR]            DIR is "$HOME/fleetrune" unless you give one
@@ -10,20 +10,33 @@
 # must be in the same folder. Fetch the data in a job of its own: this script
 # does not need the API key.
 #
-# It prints nothing and ends with 0 when nothing needs attention, so cron sends
-# no mail. Otherwise it prints what to look at, and ends with
+# It prints nothing and ends with 0 only when nothing got worse, so cron sends no
+# mail. Otherwise it prints what to look at, and ends with
 #   5  something is new: a finding, an old finding that attackers are now known
-#      to use or that is rated higher now, an acceptance that ended, or a site
-#      that could not be compared with the last time. Findings that were there
-#      the last time are not repeated
-#   4  a site could not be checked
+#      to use or that is rated higher now, or an acceptance that ended
+#   4  less was checked than the last time: a site is missing, also when it was
+#      taken off the list; a scan is partial for another component or reason; a
+#      finding could not be checked again; or the Composer packages or the list
+#      of exploited vulnerabilities were left out. Also a site on the list that
+#      could not be copied or scanned, and open findings that the last run could
+#      not have found, because it did not check for them
 #   3  the vulnerability data is too old
-#   2  the check could not run at all
+#   2  the check could not run or could not be compared
 # When several are true, all of it is printed and the highest number wins.
-# The first run has nothing to compare with and prints every finding.
 #
-# A partial scan is no reason for a mail. The complete output of the last run is
-# in DIR/last-run.log, and `fleetrune report FILE` shows one saved result.
+# Each thing is said once. These are said on every run until they are solved: a
+# listed site that cannot be scanned, data that is too old, and everything with
+# exit code 2. The first run has nothing to compare with: it prints every finding
+# and names the sites that are only partly checked.
+#
+# DIR/reported holds what the next run compares with: the last result of each
+# site, also of a site that has been missing for days. It changes only after a run
+# has printed its result, so a run that stops halfway loses nothing. Every
+# ALERT_ON has its own. To start again, delete DIR/reported.
+#
+# The complete output of the last run is in DIR/last-run.log, the last thing this
+# script printed in DIR/last-report.txt, and `fleetrune report FILE` shows one
+# saved result.
 #
 # Environment:
 #   ALERT_ON   which findings count: low, medium, high, critical, exploited, or
@@ -45,11 +58,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
 export PATH
 
+case "$alert_on" in
+  *[!a-z,]*) echo "nightly.sh: ALERT_ON must be a level such as high,exploited" >&2; exit 2 ;;
+esac
+
 new="$base/inventories/$(date +%F)"
-old=""
-for day in "$base"/inventories/????-??-??; do
-  if [ "$day" \< "$new" ] && ls "$day"/*.json > /dev/null 2>&1; then old="$day"; fi
-done
+# last/ has the sites of the last reported run, gone/ those that were missing
+# from it, when says when that was. work is only used while this script runs.
+state="$base/reported/$alert_on"
+work="$base/reported/.work"
+if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
 
 log="$base/last-run.log"
 "$here/check-sites.sh" "$base" > "$log" 2>&1
@@ -66,44 +84,82 @@ case "$scan" in
      exit 2 ;;
 esac
 
+# What to compare with: the last run, and the last result of each site that was
+# missing then and is back now.
+cannot() { echo "FleetRune: cannot write to $base/reported, so nothing was compared."; exit 2; }
+rm -rf "$work"
+mkdir -p "$work/old" "$work/next/last" "$work/next/gone" || cannot
+since=""
+if [ -d "$state" ]; then
+  since="$(cat "$state/when")"
+  cp "$state"/last/*.json "$work/old/" || cannot
+  for file in "$state"/gone/*.json; do
+    if [ -f "$new/${file##*/}" ]; then cp "$file" "$work/old/" || cannot; fi
+  done
+fi
+
 status=0
-if [ -n "$old" ]; then
-  news="$(fleetrune fleet diff "$old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
-  compare=$?
-  # Exit code 1 does not say why. Sites that could not be compared need a mail,
-  # partial scans and sites taken off the list do not.
-  if [ "$compare" -eq 1 ] &&
-    fleetrune fleet diff "$old" "$new" --new-only --format=json 2> /dev/null |
-    grep -E '"(findings_)?not_compared": *[1-9]' > /dev/null; then compare=5; fi
+if [ -n "$since" ]; then
+  news="$(fleetrune fleet diff "$work/old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
 else
   news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
-  compare=$?
 fi
-stale="$(sed -n 's/^fleetrune: warning: .*: the \(.* is older than the allowed age (.*)\).*/\1/p' "$log" | sort -u)"
+compare=$?
 case "$compare" in
-  0 | 1) ;;
+  0) ;;
+  1) status=4 ;;
   5) status=5 ;;
   *) status=2 ;;
 esac
+stale="$(sed -n 's/^fleetrune: warning: .*: the \(.* is older than the allowed age (.*)\).*/\1/p' "$log" | sort -u)"
 if [ -n "$stale" ] && [ "$status" -lt 3 ]; then status=3; fi
 if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
-if [ "$status" -eq 0 ]; then exit 0; fi
 
-if [ -n "$old" ]; then
-  echo "FleetRune: ${new##*/} compared with ${old##*/}"
-else
-  echo "FleetRune: ${new##*/}, the first run"
-fi
-if [ -n "$stale" ]; then
+report() {
+  if [ -n "$since" ]; then
+    echo "FleetRune: $(date '+%F %H:%M'), compared with the run of $since"
+  else
+    echo "FleetRune: $(date '+%F %H:%M'), the first run for $alert_on"
+  fi
+  if [ -n "$stale" ]; then
+    echo
+    echo "THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:"
+    printf '%s\n' "$stale" | sed 's/^/  /'
+  fi
+  if [ "$scan" -eq 4 ]; then
+    echo
+    echo "NOT CHECKED:"
+    sed -n 's/^\(.*: COPY FAILED\)$/  \1/p; s/^fleetrune: error: /  /p' "$log"
+  fi
   echo
-  echo "THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:"
-  printf '%s\n' "$stale" | sed 's/^/  /'
+  printf '%s\n' "$news"
+  case "$compare" in
+    0 | 1 | 5) ;;
+    *) echo
+       echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
+  esac
+}
+if [ "$status" -ne 0 ]; then
+  text="$(report)"
+  printf '%s\n' "$text" > "$base/last-report.txt"
+  printf '%s\n' "$text" || exit 2 # not told, so the next run tells it
 fi
-if [ "$scan" -eq 4 ]; then
-  echo
-  echo "NOT CHECKED:"
-  sed -n 's/^\(.*: COPY FAILED\)$/  \1/p; s/^fleetrune: error: /  /p' "$log"
+case "$compare" in 0 | 1 | 5) ;; *) exit "$status" ;; esac
+
+# Told. Remember it for the next run: the results of now, and the last one of
+# each site that has none.
+save() {
+  cp "$new"/*.json "$work/next/last/" || return 1
+  for file in "$state"/last/*.json "$state"/gone/*.json; do
+    if [ -f "$file" ] && [ ! -f "$new/${file##*/}" ]; then cp "$file" "$work/next/gone/" || return 1; fi
+  done
+  date '+%F %H:%M' > "$work/next/when" || return 1
+  rm -rf "$state.old"
+  if [ -d "$state" ]; then mv "$state" "$state.old" || return 1; fi
+  mv "$work/next" "$state" && rm -rf "$state.old" "$work"
+}
+if ! save; then
+  echo "FleetRune: cannot write to $base/reported, so the next run compares with $since again."
+  exit 2
 fi
-echo
-printf '%s\n' "$news"
 exit "$status"

@@ -2,49 +2,72 @@ package integration
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
+// nightly runs examples/nightly.sh on a folder of its own.
+type nightly struct {
+	t    *testing.T
+	run  func(env []string, args ...string) (string, int)
+	base string
+}
+
+func newNightly(t *testing.T) *nightly {
+	return &nightly{t, exampleScript(t, "nightly.sh"), filepath.Join(t.TempDir(), "fleetrune")}
+}
+
+// next makes today's results those of an earlier day.
+func (n *nightly) next() {
+	n.t.Helper()
+	dir := filepath.Join(n.base, "inventories")
+	old := filepath.Join(dir, "2026-01-01")
+	if err := os.RemoveAll(old); err != nil {
+		n.t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, time.Now().Format("2006-01-02")), old); err != nil {
+		n.t.Fatal(err)
+	}
+}
+
+func (n *nightly) check(step string, env []string, want int, has, hasNot []string) {
+	n.t.Helper()
+	out, code := n.run(env, n.base)
+	if code != want {
+		n.t.Fatalf("%s: exit %d, want %d\n%s", step, code, want, out)
+	}
+	if want == 0 && out != "" {
+		n.t.Errorf("%s: printed\n%s", step, out)
+	}
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, w := range has {
+		if !strings.Contains(flat, w) {
+			n.t.Errorf("%s: no %q in\n%s", step, w, out)
+		}
+	}
+	for _, w := range hasNot {
+		if strings.Contains(flat, w) {
+			n.t.Errorf("%s: %q in\n%s", step, w, out)
+		}
+	}
+}
+
+func (n *nightly) list(lines ...string) {
+	writeFile(n.t, filepath.Join(n.base, "sites.txt"), strings.Join(lines, "\n")+"\n")
+}
+
+// acmePremium writes the one plugin of testdata that has a critical finding.
+func acmePremium(t *testing.T, site, version string) {
+	writeFile(t, filepath.Join(site, "web", "app", "plugins", "acme-premium", "acme-premium.php"), "<?php\n/*\nPlugin Name: Acme\nVersion: "+version+"\n*/\n")
+}
+
 // examples/nightly.sh prints only what is new, and nothing when nothing is.
 func TestNightlyExample(t *testing.T) {
-	run := exampleScript(t, "nightly.sh")
-	base := filepath.Join(t.TempDir(), "fleetrune")
-	day := time.Now().Format("2006-01-02")
-	inventories := filepath.Join(base, "inventories")
-	// next makes today's results those of an earlier day.
-	next := func() {
-		t.Helper()
-		old := filepath.Join(inventories, "2026-01-01")
-		if err := os.RemoveAll(old); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(filepath.Join(inventories, day), old); err != nil {
-			t.Fatal(err)
-		}
-	}
-	check := func(step string, env []string, want int, has, hasNot []string) {
-		t.Helper()
-		out, code := run(env, base)
-		if code != want {
-			t.Fatalf("%s: exit %d, want %d\n%s", step, code, want, out)
-		}
-		if want == 0 && out != "" {
-			t.Errorf("%s: printed\n%s", step, out)
-		}
-		for _, w := range has {
-			if !strings.Contains(out, w) {
-				t.Errorf("%s: no %q in\n%s", step, w, out)
-			}
-		}
-		for _, w := range hasNot {
-			if strings.Contains(out, w) {
-				t.Errorf("%s: %q in\n%s", step, w, out)
-			}
-		}
-	}
+	n := newNightly(t)
+	base, next, check := n.base, n.next, n.check
 
 	shop := filepath.Join(t.TempDir(), "shop")
 	copyTree(t, site("bedrock"), shop)
@@ -66,14 +89,13 @@ func TestNightlyExample(t *testing.T) {
 	next()
 
 	writeFile(t, exploited, string(list1))
-	check("now exploited", nil, 5, []string{"compared with 2026-01-01", "CVE-2026-90009"}, []string{"acme-premium"})
+	check("now exploited", nil, 5, []string{"compared with the run of " + time.Now().Format("2006-01-02"), "CVE-2026-90009"}, []string{"acme-premium"})
 	next()
 	check("the day after", nil, 0, nil, nil)
 	next()
 
-	writeFile(t, filepath.Join(shop, "web", "app", "plugins", "acme-premium", "acme-premium.php"), "<?php\n/*\nPlugin Name: Acme\nVersion: 3.1.0\n*/\n")
+	acmePremium(t, shop, "3.1.0")
 	check("new finding", nil, 5, []string{"shop", "acme-premium"}, []string{"NOT CHECKED", "vlucas/phpdotenv"})
-	check("another level", []string{"ALERT_ON=exploited"}, 0, nil, nil)
 	next()
 
 	// An accepted finding is silent until its acceptance ends.
@@ -92,13 +114,167 @@ func TestNightlyExample(t *testing.T) {
 	next()
 
 	writeFile(t, list, "bakery "+site("standard")+"\nshop "+shop+"-moved\n")
-	check("site gone", nil, 4, []string{"NOT CHECKED:", "shop: the scan directory does not exist"}, []string{"acme-premium"})
+	gone := []string{"NOT CHECKED:", "shop: the scan directory does not exist"}
+	check("site gone", nil, 4, append(gone, "Not scanned now: shop."), []string{"acme-premium"})
+	check("still listed, still gone", nil, 4, gone, []string{"Not scanned now"})
 	writeFile(t, list, "bakery "+site("standard")+"\nshop "+shop+"\n")
 	check("site back", nil, 0, nil, nil)
 	next()
 
 	sampleData(t, filepath.Join(base, "data"), 9*24*time.Hour)
 	check("old data", nil, 3, []string{"THE VULNERABILITY DATA IS OLD", "advisory dataset is older than the allowed age"}, []string{"acme-premium"})
+	next()
 	writeFile(t, accepted, "{")
 	check("broken accepted file", nil, 2, []string{"the check could not run", "accepted file"}, nil)
+}
+
+// examples/nightly.sh is silent only when nothing got worse, and that includes
+// what is known about a site. Each loss is said once.
+func TestNightlyLostChecks(t *testing.T) {
+	n := newNightly(t)
+	shop, data := filepath.Join(t.TempDir(), "shop"), filepath.Join(n.base, "data")
+	copyTree(t, site("bedrock"), shop)
+	acmePremium(t, shop, "3.1.0")
+	bakery, listed := "bakery "+site("standard"), "shop "+shop
+	n.list(bakery, listed)
+	sampleData(t, data, time.Hour)
+	quiet := func(step string) {
+		t.Helper()
+		n.next()
+		n.check(step+", the day after", nil, 0, nil, nil)
+		n.next()
+	}
+	n.check("first run", nil, 5, []string{"the first run", "only partly checked"}, nil)
+	quiet("first run") // both sites are partial, as they were
+
+	// A critical finding that can no longer be verified.
+	acmePremium(t, shop, "")
+	n.check("version gone", nil, 4, []string{"Only partly checked now (acme-premium (plugin) has no usable version): shop.", "1 finding of the old scan could not be checked now", "Severity then: 1 critical. On: shop."}, []string{"checked now (cache-control"})
+	quiet("version gone")
+	acmePremium(t, shop, "3.1.0")
+	n.check("version back", nil, 5, []string{"acme-premium"}, nil)
+	quiet("version back")
+
+	// Data that the last run had.
+	for _, c := range []struct {
+		file, want, back string
+		code             int
+	}{
+		{"cisa-kev.json", "Scanned now without --exploited, so nothing is known about exploited findings: bakery, shop.", "NOW KNOWN TO BE EXPLOITED", 5},
+		{"osv-packagist.json", "Composer packages no longer checked: bakery, shop.", "2 open findings could not be compared and may be new.", 4},
+	} {
+		file, path := c.file, filepath.Join(data, c.file)
+		if err := os.Rename(path, path+".away"); err != nil {
+			t.Fatal(err)
+		}
+		n.check("without "+file, nil, 4, []string{c.want}, nil)
+		quiet("without " + file)
+		if err := os.Rename(path+".away", path); err != nil {
+			t.Fatal(err)
+		}
+		n.check("with "+file, nil, c.code, []string{c.back}, nil)
+		quiet("with " + file)
+	}
+
+	// A site that is off the list, by mistake or not.
+	n.list(bakery)
+	n.check("off the list", nil, 4, []string{"Not scanned now: shop."}, []string{"NOT CHECKED"})
+	quiet("off the list")
+	// Back after days: compared with its last result, not taken for a new site.
+	n.list(bakery, listed)
+	n.check("back unchanged", nil, 0, nil, nil)
+	n.next()
+	n.list(bakery)
+	n.check("off again", nil, 4, []string{"Not scanned now: shop."}, nil)
+	quiet("off again")
+	acmePremium(t, shop, "")
+	n.list(bakery, listed)
+	n.check("back with less", nil, 4, []string{"Severity then: 1 critical. On: shop."}, []string{"New, with nothing to compare with"})
+	quiet("back with less")
+
+	// Two runs on one day: a site that only the first had, and a finding that a
+	// run for another level does not show.
+	late := filepath.Join(t.TempDir(), "late")
+	copyTree(t, site("bedrock"), late)
+	acmePremium(t, late, "3.1.0")
+	n.list(bakery, listed, "late "+late)
+	n.check("another level first", []string{"ALERT_ON=exploited"}, 5, []string{"the first run"}, nil)
+	n.check("new site", nil, 5, []string{"late", "acme-premium"}, nil)
+	n.list(bakery, listed)
+	n.check("second run, site missing", nil, 4, []string{"Not scanned now: late."}, nil)
+	quiet("second run")
+}
+
+// The first run names the sites that are only partly checked, also when there
+// is no finding.
+func TestNightlyFirstRunPartial(t *testing.T) {
+	n := newNightly(t)
+	n.list("shop " + site("bedrock"))
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env := []string{"ALERT_ON=critical"}
+	n.check("first run", env, 4, []string{"the first run", "only partly checked (acme/private-toolkit (Composer package) has a version that cannot be compared (dev-main)): shop"}, []string{"NOT CHECKED"})
+	n.next()
+	n.check("the day after", env, 0, nil, nil)
+}
+
+// A run that never told its result is not what the next one compares with.
+func TestNightlyStoppedRun(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("bedrock"), shop)
+	both := []string{"bakery " + site("standard"), "shop " + shop}
+	n.list(both...)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.check("first run", nil, 5, nil, nil)
+	n.next()
+
+	// Stopped after the first of two sites, on a day with a new finding.
+	acmePremium(t, shop, "3.1.0")
+	scripts := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "examples", "nightly.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(scripts, "nightly.sh"), string(raw))
+	writeFile(t, filepath.Join(scripts, "check-sites.sh"), "#!/bin/sh\nday=\"$1/inventories/$(date +%F)\"\nmkdir -p \"$day\"\ncp \"$1/inventories/2026-01-01/bakery.json\" \"$day/\"\nkill -9 $PPID\n")
+	if err := os.Chmod(filepath.Join(scripts, "check-sites.sh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("bash", filepath.Join(scripts, "nightly.sh"), n.base).CombinedOutput()
+	if err == nil || len(out) > 0 {
+		t.Fatalf("the stopped run: %v\n%s", err, out)
+	}
+	n.next()
+
+	// The list was cut short as well.
+	n.list(both[0])
+	n.check("after the stop, one site listed", nil, 4, []string{"Not scanned now: shop."}, nil)
+	n.next()
+	n.list(both...)
+	n.check("after the stop, both sites", nil, 5, []string{"NEW FINDINGS (1)", "acme-premium"}, nil)
+	n.next()
+
+	// A result that could not be printed is told by the next run.
+	acmePremium(t, shop, "")
+	cmd := exec.Command("bash", "-c", `exec bash "$0" "$1" >&-`, filepath.Join(repoRoot, "examples", "nightly.sh"), n.base)
+	cmd.Env = append(cleanEnv(), "PATH="+filepath.Dir(scanBin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("without an output: no error\n%s", out)
+	}
+	n.next()
+	n.check("after a run without an output", nil, 4, []string{"Severity then: 1 critical. On: shop."}, nil)
+	n.next()
+
+	// Saved results that cannot be read are never taken for "nothing new".
+	saved, err := filepath.Glob(filepath.Join(n.base, "reported", "*", "last", "*.json"))
+	if err != nil || len(saved) != 2 {
+		t.Fatalf("%q %v", saved, err)
+	}
+	writeFile(t, saved[0], "{")
+	n.check("one saved result broken", nil, 5, []string{"Files that could not be used"}, nil)
+	n.next()
+	for _, f := range saved {
+		writeFile(t, f, "{")
+	}
+	n.check("all broken", nil, 2, []string{"no inventory could be loaded", "start again"}, nil)
 }
