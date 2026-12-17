@@ -24,7 +24,9 @@ func Gaps(inv *model.Inventory) []Gap {
 		n := len(out)
 		reason := deref(c.Reason)
 		for _, r := range checkRefs(inv, c) {
-			out = append(out, Gap{strings.Join([]string{c.ID, r.ComponentType, strings.ToLower(r.Slug), deref(r.EntryID)}, "\x00"), 1, causeText(inv, r)})
+			for _, x := range causesOf(inv, r) {
+				out = append(out, Gap{strings.Join([]string{c.ID, r.ComponentType, strings.ToLower(r.Slug), deref(r.EntryID), x.kind}, "\x00"), 1, x.text})
+			}
 		}
 		for _, s := range c.Skipped {
 			out = append(out, Gap{c.ID + "\x00skipped\x00" + s.Reason, s.Count, c.ID + " check: " + s.Reason})

@@ -210,18 +210,20 @@ func rated(c *report.SeverityCounts) int {
 // repeated counts the rated findings that repeat another one of the same site:
 // a plugin folder with two main files has every finding twice.
 func repeated(site string, fs []model.Finding) int {
-	seen := map[string]bool{}
+	seen := map[string]string{} // the first main file with the finding
 	n := 0
 	for _, f := range fs {
 		// A must-use plugin can share the slug of a folder; it is another plugin.
+		// So is one with the same main file in the other folder.
 		if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") || f.Severity == model.SeverityUnknown {
 			continue
 		}
 		k := site + "\x00" + f.Slug + "\x00" + f.AdvisoryID
-		if seen[k] {
+		if first, ok := seen[k]; !ok {
+			seen[k] = *f.EntryID
+		} else if first != *f.EntryID {
 			n++
 		}
-		seen[k] = true
 	}
 	return n
 }
@@ -566,7 +568,7 @@ func Search(sites []Site, q Query) FindResult {
 			}
 			if meta != nil {
 				for _, u := range meta.Undetermined {
-					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry) {
+					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
 						h.Undetermined = true
 					}
 				}
@@ -577,7 +579,7 @@ func Search(sites []Site, q Query) FindResult {
 					fs = report.PackageFindings(inv.Findings, model.ComposerPackage{Name: slug, Version: *version, Group: kind})
 				} else {
 					for _, f := range inv.Findings {
-						if f.ComponentType == typ && f.Slug == slug && (entry == nil || f.EntryID == nil || *f.EntryID == *entry) {
+						if f.ComponentType == typ && f.Slug == slug && (entry == nil || f.EntryID == nil || *f.EntryID == *entry && f.InstalledVersion == *version) {
 							fs = append(fs, f)
 						}
 					}
@@ -1032,57 +1034,66 @@ func Diff(before, after Site) DiffResult {
 			}
 			return wp
 		}
-		bf, af := map[string]model.Finding{}, map[string]bool{}
-		for _, f := range b.Findings {
-			f = complete(f)
-			for i, k := range findingKeys(f, compared) {
-				if _, taken := bf[k]; !taken || i == 0 {
-					bf[k] = f
-				}
-			}
-		}
+		pair := twins{b, a}
+		bf, af := pair.index(b, compared), pair.index(a, compared)
 		for _, f := range a.Findings {
 			f = complete(f)
 			keys := findingKeys(f, compared)
 			if len(keys) == 0 {
 				continue
 			}
-			var old model.Finding
-			known := false
-			for _, k := range keys {
-				af[k] = true
-				if o, ok := bf[k]; ok && !known {
-					old, known = o, true
+			// A finding about two plugins of one name is known when both had it.
+			var olds []model.Finding
+			known := true
+			for _, kind := range pair.kinds(a, f) {
+				old, ok := bf.find(keys, kind)
+				known = known && ok
+				olds = append(olds, old)
+			}
+			if !known {
+				d.New = append(d.New, f)
+				continue
+			}
+			was := func(is func(model.Finding) bool) bool { return slices.ContainsFunc(olds, is) }
+			accepted := was(func(old model.Finding) bool { return old.Accepted != nil })
+			for _, old := range olds {
+				if f.Accepted == nil && model.SeverityRank(f.Severity) > model.SeverityRank(old.Severity) {
+					d.raised = append(d.raised, RaisedFinding{Previous: old.Severity, Finding: f})
+					break
 				}
 			}
-			if known && f.Accepted == nil && model.SeverityRank(f.Severity) > model.SeverityRank(old.Severity) {
-				d.raised = append(d.raised, RaisedFinding{Previous: old.Severity, Finding: f})
-			}
 			switch {
-			case !known:
-				d.New = append(d.New, f)
-			case old.Accepted == nil && f.Accepted != nil:
-				d.Accepted = append(d.Accepted, f)
-			case old.Accepted != nil && f.Accepted == nil && f.ExpiredAcceptance != nil:
+			case f.Accepted != nil:
+				if was(func(old model.Finding) bool { return old.Accepted == nil }) {
+					d.Accepted = append(d.Accepted, f)
+				}
+			case accepted && f.ExpiredAcceptance != nil:
 				d.Expired = append(d.Expired, f)
-			case old.Accepted != nil && f.SuspendedAcceptance != nil:
+			case accepted && f.SuspendedAcceptance != nil:
 				d.Suspended = append(d.Suspended, f)
 				continue
-			case old.Accepted != nil && f.Accepted == nil:
+			case accepted:
 				d.Withdrawn = append(d.Withdrawn, f)
 			}
-			if known && old.KnownExploited == nil && f.KnownExploited != nil {
+			if f.KnownExploited != nil && was(func(old model.Finding) bool { return old.KnownExploited == nil }) {
 				d.Exploited = append(d.Exploited, f)
 			}
 		}
 		for _, f := range b.Findings {
 			keys := findingKeys(f, compared)
+			there, unsure := false, len(keys) == 0
+			for _, kind := range pair.kinds(b, f) {
+				if _, ok := af.find(keys, kind); ok {
+					there = true
+				} else if !checkedNow(a, f, kind) {
+					unsure = true
+				}
+			}
 			switch {
-			case slices.ContainsFunc(keys, func(k string) bool { return af[k] }):
-			case len(keys) > 0 && checkedNow(a, f):
-				d.Resolved = append(d.Resolved, complete(f))
-			default:
+			case unsure:
 				d.Unconfirmed = append(d.Unconfirmed, complete(f))
+			case !there:
+				d.Resolved = append(d.Resolved, complete(f))
 			}
 		}
 		for _, l := range []*[]model.Finding{&d.Resolved, &d.Unconfirmed, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {

@@ -1010,7 +1010,8 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		if !slices.Contains(sh.hits, hit) {
 			sh.hits = append(sh.hits, hit)
 		}
-		if f.EntryID != nil {
+		// Two plugins of one name, one of them must-use, have the same entry.
+		if f.EntryID != nil && !slices.Contains(sh.entries, tf.Sanitize(*f.EntryID)) {
 			sh.entries = append(sh.entries, tf.Sanitize(*f.EntryID))
 		}
 	}

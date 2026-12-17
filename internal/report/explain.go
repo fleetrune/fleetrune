@@ -82,8 +82,10 @@ func joinCauses(causes []string) string {
 func checkCauses(inv *model.Inventory, c model.Check) []string {
 	var out []string
 	for _, r := range displayUndetermined(checkRefs(inv, c)) {
-		if s := causeText(inv, r); !slices.Contains(out, s) {
-			out = append(out, s)
+		for _, c := range causesOf(inv, r) {
+			if !slices.Contains(out, c.text) {
+				out = append(out, c.text)
+			}
 		}
 	}
 	return out
@@ -121,15 +123,47 @@ func checkRefs(inv *model.Inventory, c model.Check) []model.ComponentRef {
 	return refs
 }
 
-func causeText(inv *model.Inventory, r model.ComponentRef) string {
-	what, version := causeOf(inv, r)
+// cause is a component without a usable version. kind is that of a plugin.
+type cause struct{ kind, text string }
+
+func causeText(what, version string) string {
 	if version != "" {
 		return what + " has a version that cannot be compared (" + version + ")"
 	}
 	return what + " has no usable version"
 }
 
-// causeOf names a component with its kind, and its version when it has one.
+// causesOf returns what r stands for: one component, or two plugins of one name,
+// plugins/foo.php and mu-plugins/foo.php, when neither has a usable version.
+func causesOf(inv *model.Inventory, r model.ComponentRef) []cause {
+	if r.ComponentType != model.ComponentPlugin {
+		return []cause{{"", causeText(causeOf(inv, r))}}
+	}
+	var unusable, all []cause
+	for _, p := range inv.Plugins {
+		if p.Slug != r.Slug || r.EntryID != nil && p.EntryID != *r.EntryID {
+			continue
+		}
+		name := r.Slug + " (plugin)"
+		if p.Kind == model.PluginMustUse {
+			name = r.Slug + " (must-use plugin)"
+		}
+		c := cause{p.Kind, causeText(name, deref(p.Version))}
+		all = append(all, c)
+		if p.Version == nil || !advisory.ValidVersion(*p.Version) {
+			unusable = append(unusable, c)
+		}
+	}
+	switch {
+	case len(unusable) > 0:
+		return unusable
+	case len(all) > 0: // the advisory data cannot be compared with its version
+		return all
+	}
+	return []cause{{"", causeText(r.Slug+" (plugin)", "")}}
+}
+
+// causeOf names a component that is no plugin, and its version when it has one.
 func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) {
 	switch r.ComponentType {
 	case model.ComponentCore:
@@ -147,21 +181,6 @@ func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) 
 			}
 		}
 		return r.Slug + " (Composer package)", version
-	case model.ComponentPlugin:
-		kind, found := "plugin", false
-		for _, p := range inv.Plugins {
-			if p.Slug == r.Slug && (r.EntryID == nil || p.EntryID == *r.EntryID) {
-				if found && p.Version != nil && advisory.ValidVersion(*p.Version) {
-					continue // plugins/foo.php and mu-plugins/foo.php: the other one is meant
-				}
-				found = true
-				version = deref(p.Version)
-				if p.Kind == model.PluginMustUse {
-					kind = "must-use plugin"
-				}
-			}
-		}
-		return r.Slug + " (" + kind + ")", version
 	}
 	return r.Slug + " (" + r.ComponentType + ")", version
 }

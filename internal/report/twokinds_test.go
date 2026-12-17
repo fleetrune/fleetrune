@@ -55,3 +55,39 @@ func TestTwoPluginsOfOneName(t *testing.T) {
 		t.Errorf("a version that neither has: %v", err)
 	}
 }
+
+// Of two plugins with one name, the one that could not be compared before is
+// not the one that cannot be compared now.
+func TestGapsOfTwoPluginsOfOneName(t *testing.T) {
+	build := func(normal, must string) *model.Inventory {
+		inv := completeWithFindings()
+		inv.Plugins = nil
+		for kind, v := range map[string]string{model.PluginStandard: normal, model.PluginMustUse: must} {
+			p := model.Plugin{Slug: "foo", EntryID: "foo.php", Kind: kind, OriginHint: model.OriginUnknown}
+			if v != "" {
+				p.Version = &v
+			}
+			inv.Plugins = append(inv.Plugins, p)
+		}
+		inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentPlugin, Slug: "foo", EntryID: model.Str("foo.php")}}
+		inv.Checks[4].Status, inv.Checks[4].Reason = model.CheckPartial, model.Str(model.ReasonUndetermined)
+		return inv
+	}
+	for _, tc := range []struct {
+		before, now [2]string
+		want        string
+	}{
+		{[2]string{"", "1.0"}, [2]string{"", "2.0"}, ""},
+		{[2]string{"", "1.0"}, [2]string{"1.0", ""}, "foo (must-use plugin) has no usable version"},
+		{[2]string{"1.0", ""}, [2]string{"", ""}, "foo (plugin) has no usable version"},
+		{[2]string{"", ""}, [2]string{"1.0", "latest"}, "foo (must-use plugin) has a version that cannot be compared (latest)"},
+	} {
+		got := GapCause(NewGaps(build(tc.before[0], tc.before[1]), build(tc.now[0], tc.now[1])))
+		if tc.before == [2]string{} { // still not comparable, in another way
+			got = GapCause(Gaps(build(tc.now[0], tc.now[1])))
+		}
+		if got != tc.want {
+			t.Errorf("%v to %v: %q, want %q", tc.before, tc.now, got, tc.want)
+		}
+	}
+}

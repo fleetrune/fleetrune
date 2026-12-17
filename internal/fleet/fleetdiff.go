@@ -361,7 +361,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 // checkedNow reports whether a scan without the finding f can be taken as an
 // answer: the component has a version that was compared, or a complete list
 // does not have the component any more.
-func checkedNow(inv *model.Inventory, f model.Finding) bool {
+func checkedNow(inv *model.Inventory, f model.Finding, kind string) bool {
 	meta := inv.Advisories
 	if f.ComponentType == TypeComposer {
 		meta = inv.ComposerAdvisories
@@ -372,7 +372,8 @@ func checkedNow(inv *model.Inventory, f model.Finding) bool {
 	case len(inv.Findings) >= policy.MaxFindings: // the rest was cut off
 		return false
 	case slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
-		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug)
+		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug) &&
+			(f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind))
 	}):
 		return false
 	}
@@ -383,7 +384,7 @@ func checkedNow(inv *model.Inventory, f model.Finding) bool {
 		return inv.WordPress.Version != nil
 	case model.ComponentPlugin:
 		i := slices.IndexFunc(inv.Plugins, func(p model.Plugin) bool {
-			return p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID)
+			return p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID) && (kind == "" || p.Kind == kind)
 		})
 		there = i >= 0
 		usable = there && inv.Plugins[i].Version != nil
@@ -933,7 +934,10 @@ func (d FleetDiff) componentChanges() []componentChange {
 				if sites[k] == nil {
 					cs = append(cs, c)
 				}
-				sites[k] = append(sites[k], d.Sites[i].Site)
+				// Two plugins of one name can have the same change.
+				if n := len(sites[k]); n == 0 || sites[k][n-1] != d.Sites[i].Site {
+					sites[k] = append(sites[k], d.Sites[i].Site)
+				}
 			}
 		}
 		slices.SortStableFunc(cs, func(x, y Change) int {
