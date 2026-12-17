@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -95,9 +94,7 @@ func TestSnapshotLosesNothing(t *testing.T) {
 	pipe := func(name string) func(t *testing.T, c string) {
 		return func(t *testing.T, c string) {
 			writeFile(t, filepath.Join(c, filepath.Dir(name), "x"), "")
-			if err := syscall.Mkfifo(filepath.Join(c, name), 0o644); err != nil {
-				t.Skip("no pipes here")
-			}
+			mkfifo(t, filepath.Join(c, name))
 		}
 	}
 	for _, tc := range []struct {
@@ -417,7 +414,7 @@ func oddSite(t *testing.T, dir string, r *rand.Rand) string {
 				fmt.Fprintf(&log, "  locked %q\n", rel)
 			}
 		case kind == 11 || kind == 5:
-			if runtime.GOOS != "windows" && syscall.Mkfifo(p, 0o644) == nil {
+			if exec.Command("mkfifo", p).Run() == nil {
 				fmt.Fprintf(&log, "  pipe   %q\n", rel)
 			}
 		default:

@@ -242,6 +242,8 @@ func TestConvertErrors(t *testing.T) {
 	out := filepath.Join(dir, "o.json")
 	bad := filepath.Join(dir, "bad.json")
 	os.WriteFile(bad, []byte(`<html>not json</html>`), 0o600)
+	nothing := filepath.Join(dir, "nothing.json")
+	os.WriteFile(nothing, []byte(`{}`), 0o600)
 	cases := []struct {
 		in   string
 		code int
@@ -249,6 +251,7 @@ func TestConvertErrors(t *testing.T) {
 		{filepath.Join(dir, "missing.json"), exitUsage},
 		{dir, exitUsage},
 		{bad, exitInvalid},
+		{nothing, exitInvalid},
 	}
 	for _, tc := range cases {
 		r := runCLI(t, nil, "", "convert", "--source=wordfence", "--in="+tc.in, "--out="+out)
@@ -265,6 +268,11 @@ func TestInspectErrorsAndStale(t *testing.T) {
 	r := runCLI(t, nil, "", "inspect", bad)
 	if r.code != exitInvalid || strings.Contains(r.stderr, "\x1b") || strings.Contains(r.stderr, dir) {
 		t.Fatalf("invalid: %+v", r)
+	}
+	empty := filepath.Join(dir, "empty.json")
+	os.WriteFile(empty, []byte(`{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[]}`), 0o600)
+	if r := runCLI(t, nil, "", "inspect", empty); r.code != exitInvalid || r.stdout != "" || !strings.Contains(r.stderr, "empty.json: the dataset has no records") {
+		t.Fatalf("no records: %+v", r)
 	}
 	r = runCLI(t, nil, "", "inspect", filepath.Join(dir, "missing.json"))
 	if r.code != exitUsage || strings.Contains(r.stderr, dir) {

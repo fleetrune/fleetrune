@@ -71,3 +71,16 @@ func TestHelpWarnsAboutMediumGate(t *testing.T) {
 		}
 	}
 }
+
+// TestDatasetWithoutRecords: nothing in the file is not the same as nothing
+// known against the site.
+func TestDatasetWithoutRecords(t *testing.T) {
+	scanSupported(t)
+	p := filepath.Join(t.TempDir(), "empty.json")
+	if err := os.WriteFile(p, []byte(`{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCmd("scan", sites+"/standard", "--advisories="+p); r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, "the advisory dataset has no records") {
+		t.Errorf("%+v", r)
+	}
+}
