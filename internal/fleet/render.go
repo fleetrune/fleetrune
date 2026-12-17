@@ -443,7 +443,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if slices.Contains(tbl.Dropped, "SCANNED") {
 		scannedNote = ""
 	}
-	legend := "- means not available: the list could not be read, or the site was scanned without an advisory dataset." + scannedNote + " DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; open that site's report for details."
+	legend := "- means not available: the list could not be read, or the site was scanned without an advisory dataset." + scannedNote + " DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; see why with: fleetrune report FILE."
 	if t.ComposerChecked > 0 {
 		legend += composerDataNote
 	}

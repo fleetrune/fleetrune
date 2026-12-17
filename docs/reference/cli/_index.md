@@ -18,6 +18,7 @@ of a clone, against the made-up sites in `testdata/`.
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, the exploited list, the accepted file, the sites file; writes only into `OUT` |
+| [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
 | [`fleetrune schema inventory\|advisories\|accepted\|exploited`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
@@ -53,8 +54,8 @@ Quick start:
   fleetrune help advisories        (how to get the free key, what findings mean, and
                                     how to check Composer packages)
 
-Commands: scan, scan-all, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | fleet | validate | schema
+Commands: scan, scan-all, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | exit-codes | security | snapshots | ci
 ```
 
@@ -73,7 +74,11 @@ What the commands print and where: [output](../output.md). What they return:
   a value contains spaces: `--label="Acme Ltd"`.
 - Boolean flags take no value (`--no-color`, not `--no-color=yes`).
 - Unknown flags and bad values are errors (exit 2). Error messages name the
-  flag but never echo its value, in case it was a pasted secret.
+  flag but never echo its value, in case it was a pasted secret. For a mistyped
+  command or flag they suggest the one that was probably meant.
+- The shell replaces `~` only at the start of a word, so `--advisories=~/data.json`
+  reaches `fleetrune` as it is written. It is refused with a message; write
+  `--advisories="$HOME/data.json"`. The same goes for a `~` in a sites file.
 - `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
   also accepts flags after its file), and its error for a bad flag is
   generic ("invalid arguments for fetch (unknown flag or bad value)").
@@ -129,17 +134,18 @@ files), then scans match against that file offline.
 
 2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
      read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-     fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+     mkdir -p -m 700 "$HOME/fleetrune/data"
+     fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
      unset WORDFENCE_API_KEY
    Typed like this the key is not shown, not stored in the shell history and
    not visible in the process list. There is no flag for it. For cron or
    systemd keep it in an environment file that only the fetch user can read
    (mode 0600), never in the crontab line.
-   Keep advisories.json outside every site directory: scan refuses a
-   dataset inside the directory it scans.
+   The file is data/wordfence.json. Keep it outside every site directory: scan
+   refuses a dataset inside the directory it scans.
 
 3. Inspect it
-     fleetrune-advisories inspect "$HOME/fleetrune/advisories.json"
+     fleetrune-advisories inspect "$HOME/fleetrune/data/wordfence.json"
    shows source, feed and fetch time, age, record counts and attribution.
 
 4. Air-gapped machines
@@ -149,7 +155,7 @@ files), then scans match against that file offline.
    The file's modification time becomes the fetch time, so staleness stays honest.
 
 5. Scan
-     fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
+     fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json"
    An unreadable, invalid or oversized dataset is an error (exit code 2): the
    scan never quietly continues without the check.
 
@@ -157,7 +163,7 @@ Composer packages (Bedrock and other sites with a composer.lock)
    A second dataset covers them. It needs no key:
      fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
      fleetrune scan ./bedrock --include-composer \
-       --advisories="$HOME/fleetrune/advisories.json" \
+       --advisories="$HOME/fleetrune/data/wordfence.json" \
        --advisories="$HOME/fleetrune/data/osv-packagist.json"
    With the Wordfence key in the environment, --source=all fetches every source
    in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one

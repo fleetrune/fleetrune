@@ -13,7 +13,7 @@ dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 
 | Binary | Package | Role | Network |
 | --- | --- | --- | --- |
-| `fleetrune` | `cmd/fleetrune` | scan, scan-all, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
+| `fleetrune` | `cmd/fleetrune` | scan, scan-all, report, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
 | `fleetrune-advisories` | `cmd/fleetrune-advisories` | fetch, convert and inspect advisory datasets | yes; never reads a site |
 | `fleetrune-upload` | `cmd/fleetrune-upload` | preview, redact and send inventories to a hosted service | yes, only with `--send`; never reads a site |
 
@@ -167,8 +167,8 @@ just written.
   listed last and never counted as vulnerabilities or by `--fail-on`.
 - An accepted finding keeps its place and severity; only the marks `accepted` and
   `expired_acceptance` are added. A scan's marks are judged by the UTC day of
-  `collected_at`. The fleet views other than `diff` let an acceptance lapse by
-  today's date (`fleet.AsOf`), and never bring one back.
+  `collected_at`. `fleetrune report` and the fleet views other than `diff` let an acceptance lapse by
+  today's date (`report.AsOf`), and never bring one back.
 - Must-use plugins in a `mu-plugins/` subfolder are listed when the PHP
   file has a `Plugin Name` header (slug: the folder).
 

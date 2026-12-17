@@ -23,7 +23,7 @@ SITES
 
   - means not available: the list could not be read, or the site was scanned without an advisory
   dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site
-  was scanned. STATUS partial: some checks were incomplete; open that site's report for details.
+  was scanned. STATUS partial: some checks were incomplete; see why with: fleetrune report FILE.
   With a Composer dataset as well, DATA is the age of the older one.
 
 WORDPRESS VERSIONS

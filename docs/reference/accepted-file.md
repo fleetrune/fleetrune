@@ -134,7 +134,7 @@ Accepted findings
 Some findings cannot be fixed: no fixed version exists, or the vulnerable
 feature is not used. Record that decision in an accepted vulnerabilities file:
 
-  fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json" \
+  fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json" \
     --accepted="$HOME/fleetrune/accepted.json" --fail-on=high
 
 An accepted finding is never hidden. Every report lists it, with your reason

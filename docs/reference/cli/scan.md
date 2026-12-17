@@ -86,7 +86,7 @@ Explain instead of scanning (no site needed, nothing is opened):
 
 Examples:
   fleetrune scan ./example.com
-  fleetrune scan ./example.com --advisories=$HOME/fleetrune/advisories.json --fail-on=high
+  fleetrune scan ./example.com --advisories=$HOME/fleetrune/data/wordfence.json --fail-on=high
   fleetrune scan ./bedrock-site --include-composer --format=markdown > report.md
   fleetrune scan ./bedrock-site --include-composer \
     --advisories=$HOME/fleetrune/data/wordfence.json \

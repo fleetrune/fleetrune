@@ -286,7 +286,7 @@ func cmdScanAll(args []string, e env) int {
 		for _, path := range req.opts.AdvisoryPaths {
 			if in, ok := pathid.Inside(path, s.dir); ok && in {
 				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
-					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+					"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
 			}
 		}
 	}
