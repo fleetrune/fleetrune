@@ -274,8 +274,9 @@ fields and fields given twice are refused. Then:
 - The texts name nothing that is not in the brief. In `summary` that is the whole brief, in the title and the text
   of a batch only the findings of that batch, the sites where it has them open, and their versions:
   - sites (`site-01`), findings (`f-...`), CVE, GHSA, PKSA, MAL and OSV numbers, and UUIDs. Another kind of
-    hyphen, as assistants like to write it, counts as the ordinary one. A long dash (—) ends an ID or a version. A range
-    such as `site-01–04` is refused: every site has to be named
+    hyphen, as assistants like to write it, counts as the ordinary one. A long dash (—) ends an ID or a version,
+    and the shorter one (–) usually does too: what follows is then not checked as a part of the version, except a
+    word such as `rc2`. A range such as `site-01–04` is refused: every site has to be named
   - numbers with a point in them, with everything that is joined to them, such as `6.5-beta1-57700` or `1.4-pl3`. They have
     to be a version or a score from there, with the suffix. So a date has to be written as 2026-12-31: `5.10.2026` could be
     a version. WordPress 6.9 and 6.9.0 are the same, and of a plugin they are not

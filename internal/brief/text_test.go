@@ -63,6 +63,16 @@ func TestSentences(t *testing.T) {
 	if b := build(site("one", finding("menu-2.5-addon", "1.0", "a-1", "high", "1.1"))); said(b, "Update menu-2.5-addon to 1.1.") != "" || said(b, "Update menu-2.5 to 1.1.") == "" {
 		t.Error("the name menu-2.5-addon")
 	}
+	// What follows a name belongs to it when a point or a plus joins it.
+	named := build(site("one", finding("forms-2.5", "1.0", "a-1", "high", "1.1")))
+	for text, ok := range map[string]bool{
+		"Update forms-2.5 to 1.1.": true, "Update forms-2.5.": true, "Update forms-2.5, forms-2.5 forms-2.5": true, "See forms-2.5... then go": true,
+		"forms-2.5.9 fixes it": false, "Update to forms-2.5.9.": false, "forms-2.5+9": false, "forms-2.5.beta2": false, "forms-2.5-9": false,
+	} {
+		if (said(named, text) == "") != ok {
+			t.Errorf("%q: accepted %v, want %v", text, !ok, ok)
+		}
+	}
 }
 
 // TestCoreReleases: WordPress calls the first release of a series 6.9, and the

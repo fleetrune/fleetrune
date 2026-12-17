@@ -296,11 +296,14 @@ func looksNamed(slug string) bool {
 	return hasDigit(slug) && (reTextNumbers.MatchString(slug) || len(idsIn(slug)) > 0) && !onlyDigits(strings.ReplaceAll(slug, ".", ""))
 }
 
-// withoutNames takes out such names where they stand alone.
+// withoutNames takes out such names where they stand alone: in forms-2.5.9 the
+// name forms-2.5 does not. It looks twice, because two names in a row share the
+// space between them.
 func withoutNames(s string, w words) string {
 	for _, slug := range w.names {
 		if !w.ids[slug] {
-			s = regexp.MustCompile(`(?i)(^|[^0-9a-z._-])`+regexp.QuoteMeta(slug)+`([^0-9a-z_-]|$)`).ReplaceAllString(s, "$1 $2")
+			name := regexp.MustCompile(`(?i)(^|[^0-9a-z._-])` + regexp.QuoteMeta(slug) + `([.+]*(?:[^0-9a-z_.+-]|$))`)
+			s = name.ReplaceAllString(name.ReplaceAllString(s, "$1 $2"), "$1 $2")
 		}
 	}
 	return s
