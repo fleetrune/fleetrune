@@ -50,15 +50,16 @@ const minSeverityValues = "--min-severity must be informational, low, medium, hi
 // parseMinSeverity parses a --min-severity value: what --fail-on takes, and
 // informational. It returns the severity for the fleet views, which show what
 // is known to be exploited at every level, so high,exploited is the same as high.
-func parseMinSeverity(s string) (string, bool) {
+// given is the value itself, for the messages.
+func parseMinSeverity(s string) (min, given string, ok bool) {
 	if s == "informational" {
-		return s, true
+		return s, s, true
 	}
 	t, ok := parseThreshold(s)
 	if ok && t.severity == "" {
-		return fleet.MinExploited, true
+		return fleet.MinExploited, t.String(), true
 	}
-	return t.severity, ok
+	return t.severity, t.String(), ok
 }
 
 // met reports whether f counts. Findings without a rating ("unknown") rank

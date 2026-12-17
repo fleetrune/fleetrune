@@ -40,10 +40,10 @@ func cmdFleetDiff(args []string, e env) int {
 			return usageErr(e, "--"+name+" needs a value (--"+name+"=VALUE)", "fleet")
 		}
 	}
-	min, askedExploited := "", strings.Contains(*minSev, "exploited")
+	min, given, askedExploited := "", "", strings.Contains(*minSev, "exploited")
 	if *minSev != "" {
 		var ok bool
-		if min, ok = parseMinSeverity(*minSev); !ok {
+		if min, given, ok = parseMinSeverity(*minSev); !ok {
 			return usageErr(e, minSeverityValues, "fleet")
 		}
 	}
@@ -85,7 +85,9 @@ func cmdFleetDiff(args []string, e env) int {
 			sites[i] = loaded
 		}
 		d = fleet.DiffFleets(sites[0], sites[1], exploited, notLoaded)
-		view = d.Filter(min, *newOnly)
+		shown := d.Filter(min, *newOnly)
+		shown.Given = given
+		view = shown
 	default:
 		sites, loadErrs := fleet.Load(pos)
 		for _, le := range loadErrs {
@@ -104,7 +106,9 @@ func cmdFleetDiff(args []string, e env) int {
 		d = fleet.DiffSites(sites[0], sites[1], exploited)
 		view = one
 		if min != "" || *newOnly {
-			view = d.Filter(min, *newOnly)
+			shown := d.Filter(min, *newOnly)
+			shown.Given = given
+			view = shown
 		}
 	}
 

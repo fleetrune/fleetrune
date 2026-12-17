@@ -150,6 +150,29 @@ func TestSummaryComposerNoList(t *testing.T) {
 	}
 }
 
+// TestSummaryNoComposerLock: where no site has a composer.lock, one sentence
+// says so instead of naming every site. When a composer.lock was there and could
+// not be used, the site is named.
+func TestSummaryNoComposerLock(t *testing.T) {
+	fleet := func(reasons ...string) string {
+		var sites []Site
+		for i, reason := range reasons {
+			inv := packagesOnly("shop", "2026-12-15T09:00:00Z")
+			inv.Composer, inv.Findings = nil, []model.Finding{}
+			inv.Checks = []model.Check{{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: &reason}}
+			sites = append(sites, Site{Name: "shop" + string(rune('a'+i)), Inv: inv})
+		}
+		return composerText(Summary(sites, testNow))
+	}
+	const none = "No Composer packages were checked: no site has a composer.lock."
+	if got := fleet(model.ReasonNotFound, model.ReasonNotFound); !strings.Contains(got, none) || strings.Contains(got, "shopa") {
+		t.Errorf("no composer.lock: %q", got)
+	}
+	if got := fleet(model.ReasonNotFound, model.ReasonMalformed); !strings.Contains(got, "No list of Composer packages on: shopa, shopb.") || strings.Contains(got, none) {
+		t.Errorf("one that could not be read: %q", got)
+	}
+}
+
 func TestFindComposer(t *testing.T) {
 	sites := composerFleet(t)
 	find := func(typ, slug, version string) map[string]Hit {

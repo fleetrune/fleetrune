@@ -150,8 +150,10 @@ type FleetDiff struct {
 	Totals      FleetDiffTotals `json:"totals"`
 	// LeftOut is how many new, raised, now exploited or no longer accepted
 	// findings MinSeverity keeps out of Sites.
-	LeftOut int        `json:"findings_left_out"`
-	Sites   []SiteDiff `json:"sites"`
+	LeftOut int `json:"findings_left_out"`
+	// Given: see FindingList.
+	Given string     `json:"-"`
+	Sites []SiteDiff `json:"sites"`
 	// NotLoaded are the files that could not be used, so that a site may be
 	// missing or look new.
 	NotLoaded   []string `json:"files_not_loaded"`
@@ -808,7 +810,7 @@ func (d FleetDiff) filterText() string {
 		if d.LeftOut == 0 {
 			n = "no finding that needs attention is"
 		}
-		out = append(out, n+" left out because of --min-severity="+d.MinSeverity)
+		out = append(out, n+" left out because of --min-severity="+given(d.MinSeverity, d.Given))
 	}
 	if d.NewOnly {
 		out = append(out, "what got better, what was accepted and changes of components are left out because of --new-only")

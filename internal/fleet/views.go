@@ -62,6 +62,7 @@ type SiteSummary struct {
 	MissingSoftware *int `json:"missing_software"`
 
 	composerListed bool // the site has a list of Composer packages
+	noComposerLock bool // it was asked for, and the site has no composer.lock
 	notFound       bool // to be named for MissingSoftware
 }
 
@@ -263,6 +264,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 
 			ComposerUnchecked: ComposerUnchecked(inv),
 			composerListed:    inv.Composer != nil,
+			noComposerLock:    noLockfile(inv),
 			MissingSoftware:   missingSoftware(inv),
 			notFound:          hasMissing(inv),
 		}
@@ -808,7 +810,19 @@ type FindingList struct {
 	// that the scan did not find, so that they were not checked.
 	MissingSoftware []MissingSoftware `json:"missing_software"`
 
+	// Given is the --min-severity value to name in messages when it says more
+	// than MinSeverity: "high,exploited" shows what "high" does.
+	Given string `json:"-"`
+
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
+}
+
+// given is the --min-severity value that messages name.
+func given(min, asGiven string) string {
+	if asGiven != "" {
+		return asGiven
+	}
+	return min
 }
 
 // MinExploited is the MinSeverity of a list that holds only findings known to be

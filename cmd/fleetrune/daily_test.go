@@ -24,11 +24,11 @@ func flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
 // TestMinSeverityValues: --min-severity takes what --fail-on takes, and what
 // it took before.
 func TestMinSeverityValues(t *testing.T) {
-	high := runCmd("fleet", "findings", fleetDir, "--min-severity=high")
+	high := runCmd("fleet", "findings", fleetDir, "--min-severity=high", "--format=json")
 	if high.code != exitOK {
 		t.Fatalf("%+v", high)
 	}
-	if r := runCmd("fleet", "findings", fleetDir, "--min-severity=exploited,high"); r != high {
+	if r := runCmd("fleet", "findings", fleetDir, "--min-severity=exploited,high", "--format=json"); r.stdout != high.stdout {
 		t.Errorf("exploited,high differs from high, which shows them too:\n%s", r.stdout)
 	}
 	r := runCmd("fleet", "findings", fleetDir, "--min-severity=exploited")

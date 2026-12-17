@@ -48,7 +48,7 @@ func cmdFleet(args []string, e env) int {
 	format := fs.String("format", "text", "")
 	noColor := fs.Bool("no-color", false, "")
 	var typ, minSev, failOn *string
-	var constraint string
+	var constraint, givenSev string
 	versions := 0 // how often --version was given
 	var drift *bool
 	switch sub {
@@ -104,7 +104,7 @@ func cmdFleet(args []string, e env) int {
 	case "findings":
 		if *minSev != "" {
 			var ok bool
-			if *minSev, ok = parseMinSeverity(*minSev); !ok {
+			if *minSev, givenSev, ok = parseMinSeverity(*minSev); !ok {
 				return usageErr(e, minSeverityValues, "fleet")
 			}
 		}
@@ -151,7 +151,9 @@ func cmdFleet(args []string, e env) int {
 	case "components":
 		view = fleet.Components(sites, *drift)
 	case "findings":
-		view = fleet.Findings(sites, *minSev)
+		l := fleet.Findings(sites, *minSev)
+		l.Given = givenSev
+		view = l
 	}
 	// findings carries the attribution in its last column; the other views
 	// hold only counts.

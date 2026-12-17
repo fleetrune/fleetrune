@@ -170,9 +170,13 @@ func datasetAge(s SiteSummary) string {
 // which had them listed only; "" when no site had either.
 func composerText(s FleetSummary) string {
 	var unchecked, noList []string
+	noLock := 0
 	for _, r := range s.Sites {
 		if r.ComposerDatasetFetchedAt != nil && !r.composerListed {
 			noList = append(noList, r.Name)
+		}
+		if r.noComposerLock {
+			noLock++
 		}
 		if r.ComposerUnchecked && r.Findings != nil {
 			unchecked = append(unchecked, r.Name)
@@ -182,7 +186,12 @@ func composerText(s FleetSummary) string {
 	if len(unchecked) > 0 {
 		rest = " " + composerUncheckedText(someNames(unchecked))
 	}
-	if len(noList) > 0 {
+	switch {
+	case len(noList) == 0:
+	case noLock == len(s.Sites):
+		// Ordinary sites, and naming each of them tells nothing.
+		rest += " No Composer packages were checked: no site has a composer.lock."
+	default:
 		rest += " No list of Composer packages on: " + someNames(noList) + "."
 	}
 	rest += missingSummary(s)
@@ -828,7 +837,7 @@ func scopeText(l FindingList) string {
 // leftOutText names the filter and counts what it keeps out of the list; ""
 // without a filter.
 func leftOutText(l FindingList) string {
-	filter := "--min-severity=" + l.MinSeverity + "."
+	filter := "--min-severity=" + given(l.MinSeverity, l.Given) + "."
 	switch {
 	case l.MinSeverity == "" || l.MinSeverity == model.SeverityUnknown:
 		return ""
@@ -911,7 +920,7 @@ func notCheckedText(l FindingList, join func([]string) string) (gaps, other []st
 	}
 	// Without the list on any site it is how the fleet is scanned, unless the
 	// question was what is known to be exploited.
-	if n := len(l.ExploitedNotChecked); n > 0 && n == len(l.sites) && l.MinSeverity == MinExploited {
+	if n := len(l.ExploitedNotChecked); n > 0 && n == len(l.sites) && strings.Contains(given(l.MinSeverity, l.Given), MinExploited) {
 		other = append(other, "No site was compared with the list of known exploited vulnerabilities, so this says nothing about them. Scan with --exploited=FILE.")
 	} else if n > 0 && n < len(l.sites) {
 		other = append(other, "Not compared with the list of known exploited vulnerabilities: "+join(l.ExploitedNotChecked)+".")
