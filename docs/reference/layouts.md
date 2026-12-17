@@ -72,6 +72,7 @@ fleetrune: error: no supported WordPress layout found
   If WordPress lives in a subdirectory, say where core and wp-content are, for example:
     fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
     fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
+  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
   FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
 ```
 

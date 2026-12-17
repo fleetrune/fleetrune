@@ -87,10 +87,10 @@ mkdir -p -m 700 "$demo" "$demo/inventories"
 <!-- docs-check: exit 4 (one site in the list is deliberately ambiguous) -->
 ```console
 $ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --sites-file=examples/sites-fixtures.txt
-fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data.
+fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
-fleetrune: warning: hostile: core check is partial (unknown_version): one or more versions are missing or not in a recognised format.
+fleetrune: warning: hostile: core check is partial (unknown_version): one or more versions are missing or not in a recognised format: WordPress core has no usable version.
 [...]
 hostile: partial, WordPress unknown, 8 plugins, 3 themes, 0 possible known vulnerabilities -> hostile.json
 fleetrune: error: ambiguous: found two WordPress installations in this directory; pick one
@@ -224,6 +224,8 @@ FLEET CHANGES: 2026-12-15 -> 2026-12-16
   high or above, or known to be exploited.
   ! Not scanned now: hostile, subdir.
   ! Only partly checked now (cache-control (must-use plugin) has no usable version): standard.
+  ! Scanned before without --exploited, so what is shown as now exploited may have been so then:
+    bedrock, standard.
   ! New, with nothing to compare with, so every finding there counts as new: new-shop.
 
 NEW FINDINGS (1)
@@ -241,7 +243,7 @@ NOW KNOWN TO BE EXPLOITED (4)
 
 | Option | What it does |
 | --- | --- |
-| `--new-only` | leaves out what got better, and which versions changed |
+| `--new-only` | leaves out what got better and which versions changed |
 | `--min-severity=high,exploited` | shows only findings that are high or critical, or known to be exploited |
 | `--fail-on=high,exploited` | ends with exit code 5 when something of that kind is new. 1 means that a site was not scanned now, could not be compared or was only partly checked |
 

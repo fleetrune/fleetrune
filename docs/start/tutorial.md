@@ -287,7 +287,7 @@ Run it [on the server](../guides/run-on-a-server.md) as the site's user, or on
 
 ```console
 $ fleetrune scan testdata/sites/standard --label=standard-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/standard-site.json"
-fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data.
+fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 ```
 
 Exit code 1, and a warning on stderr that names the site by its label (the
@@ -323,9 +323,18 @@ A directory argument means the `*.json` files directly in it.
 ```console
 $ fleetrune fleet summary "$HOME/fleetrune-tutorial/inventories"
 FLEET SUMMARY
-  3 sites: 3 with possible known vulnerabilities, 1 partial, 0 not checked for vulnerabilities. 8
-  findings in all, 0 without a fix.
+  3 sites: 1 critical and 2 high findings on 1 site. 8 possible known vulnerabilities in all on 3
+  sites, 0 without a fix. 1 of them is a repeat: a plugin with several main files has each finding
+  once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
 
+TOP VULNERABLE COMPONENTS
+  COMPONENT            SITES  WORST     FINDINGS  FIXED IN
+  plugin acme-premium      1  critical         1  3.2.0
+  plugin agency-tools      1  high             2  2.0.1
+  WordPress core           3  medium           4  6.7.2
+  theme agency-base        1  low              1  4.2.1
+
+SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
   standard-site  6.7.1        9       3     1     2    2    1  partial   2026-12-15 (0h)  0h
   bedrock-site   6.6.2        6       1     0     0    1    0  complete  2026-12-15 (0h)  0h

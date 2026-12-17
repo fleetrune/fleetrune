@@ -66,11 +66,11 @@ status=0
 if [ -n "$old" ]; then
   news="$(fleetrune fleet diff "$old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
   compare=$?
-  # Not new for --fail-on, but worth a mail: an acceptance that ended, and sites
-  # or findings that could not be compared with the last time.
-  if [ "$compare" -le 1 ] &&
-    fleetrune fleet diff "$old" "$new" --new-only --min-severity="$alert_on" --format=json 2> /dev/null |
-    grep -E '"acceptances_(expired|withdrawn)": *\[ *($|\{)|"(findings_)?not_compared": *[1-9]' > /dev/null; then compare=5; fi
+  # Exit code 1 does not say why. Sites that could not be compared need a mail,
+  # partial scans and sites taken off the list do not.
+  if [ "$compare" -eq 1 ] &&
+    fleetrune fleet diff "$old" "$new" --new-only --format=json 2> /dev/null |
+    grep -E '"(findings_)?not_compared": *[1-9]' > /dev/null; then compare=5; fi
 else
   news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
   compare=$?

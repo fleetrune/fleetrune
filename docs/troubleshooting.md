@@ -104,6 +104,7 @@ fleetrune: error: no supported WordPress layout found
   If WordPress lives in a subdirectory, say where core and wp-content are, for example:
     fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
     fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
+  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
   FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
 ```
 
@@ -287,9 +288,11 @@ Usage errors (exit 2):
 | `unknown fleet subcommand "bogus" (use summary, find, components, findings or diff)` | |
 | `fleet needs a subcommand before flags: summary, find, components, findings or diff` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
-| `fleet diff takes exactly two inventory files: BEFORE.json AFTER.json` | |
+| `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
+| `fleet diff compares two inventory files, or two directories, not one of each` | |
+| `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
 | `fleet needs a subcommand: summary, find, components, findings or diff` | `fleetrune fleet` alone; the help is printed on stderr |
-| `--min-severity must be informational, low, medium, high or critical` | |
+| `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
@@ -341,7 +344,7 @@ These exit 4.
 | `schema takes one name: inventory, advisories, accepted or exploited` | 2 | |
 | `unknown schema "x" (use inventory, advisories, accepted or exploited)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, fleet, validate, schema, version; topics: accepted, advisories, ci, exit-codes, exploited, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 

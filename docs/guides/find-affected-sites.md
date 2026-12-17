@@ -27,14 +27,13 @@ FIND: plugin contact-form-7 <5.3.2
   clinic       plugin contact-form-7  5.3.1    1 (critical)
   gallery (2)  plugin contact-form-7  5.3.1    1 (critical)
 
-  Version filters use simple numeric ordering for display, not the advisory matcher.
+  This filter compares version numbers only. It does not say whether a version is vulnerable.
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).
 ```
 
-"Simple numeric ordering" means: this filter compares the version numbers and nothing else. It
-does not say whether a version is vulnerable. That is the job of a scan with fresh data.
+Whether a version is vulnerable is the job of a scan with fresh data.
 
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
