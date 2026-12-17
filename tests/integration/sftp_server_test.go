@@ -334,5 +334,7 @@ func jailedSFTP(t *testing.T, root, fault string) []string {
 	if err := os.Chmod(filepath.Join(bin, "sftp"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "FLEETRUNE_TEST_SFTP_ROOT=" + root, "FLEETRUNE_TEST_SFTP_FAULT=" + fault}
+	// With the race detector this program waits a second before it ends, and it
+	// is started many times as the server.
+	return []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "FLEETRUNE_TEST_SFTP_ROOT=" + root, "FLEETRUNE_TEST_SFTP_FAULT=" + fault, "GORACE=atexit_sleep_ms=0"}
 }
