@@ -220,15 +220,15 @@ errors go to stderr, each prefixed with the site's label.
 
 Each site has its own 30-second deadline. A site that cannot be scanned is
 reported and the run continues; an invalid advisory dataset stops the run
-(exit 2), because it would fail every site. An accepted file that cannot be used
-stops it before `--out` is created.
+(exit 2), because it would fail every site. An accepted file or an `--exploited` list that
+cannot be used stops it before `--out` is touched: what is there stays as it is.
 
 In a reused `--out`, the inventory of an earlier run must not pass as the result of this
 one. When a site could not be scanned or written, or the run stopped before its turn, its
 earlier `LABEL.json` is renamed to `LABEL.json.old` (in place of an older one), and a
-warning names the files. The fleet views do not read `.old` files. Symbolic links and
-folders with these names are never followed, renamed or replaced: a warning tells you to
-delete them. A run that is killed cannot rename anything, so use a new directory for each day.
+warning names the files. The fleet views do not read `.old` files. Where one of
+these names is a symbolic link or a folder, nothing is renamed, and a warning tells you to
+delete it. A run that is killed cannot rename anything, so use a new directory for each day.
 
 With `--accepted`, the status line also counts the accepted findings, and one
 warning at the end names the entries that matched on no site of the run.

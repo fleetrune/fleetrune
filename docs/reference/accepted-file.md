@@ -115,8 +115,8 @@ at the end of them is what counts.
 
 With `--accepted`, the JSON has `schema_version` 1.1, and each finding has
 `accepted`, `expired_acceptance` and `suspended_acceptance`
-([inventory schema](inventory-schema.md#accepted-findings)). Without it, the JSON
-is the same as before, in format 1.0.
+([inventory schema](inventory-schema.md#accepted-findings)). Without it there are no
+such fields; `--exploited` and a Composer dataset also make it 1.1, and otherwise it is 1.0.
 
 One entry can cover several findings. Every number in a report, a warning or a fleet
 view counts findings, not entries; also `expired_acceptances` in the JSON and CSV of

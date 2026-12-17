@@ -126,6 +126,7 @@ steps in order.
 - A site with a plugin `foo.php` and a must-use plugin `foo.php` in another version could
   not be scanned with `--advisories`. All earlier versions stopped with an internal error.
   Each of the two is now compared with its own version.
+- `snapshot-rsync.sh` makes the folder above a copy readable only by you, when it was not there.
 - CSV protects against spreadsheet formulas also when a cell starts with the full-width form
   of `=`, `+`, `-` or `@`.
 
