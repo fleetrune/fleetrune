@@ -111,6 +111,7 @@ if [ -f "$base/sites.txt" ]; then
 fi
 while IFS=$'\t' read -r label how src; do
   copy="$base/snapshots/$label"
+  echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
   if ! "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} "$src/" "$copy" < /dev/null; then
     echo "$label: COPY FAILED" >&2
     copy="$base/snapshots/FAILED/$label"

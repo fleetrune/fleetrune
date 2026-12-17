@@ -49,6 +49,7 @@
 #                 (read by rsync itself)
 #   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
 set -euo pipefail
+umask 077
 
 die() {
   echo "snapshot-rsync.sh: $*" >&2

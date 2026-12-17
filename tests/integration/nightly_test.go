@@ -73,7 +73,8 @@ func TestNightlyExample(t *testing.T) {
 	copyTree(t, site("bedrock"), shop)
 	list := filepath.Join(base, "sites.txt")
 	writeFile(t, list, "bakery "+site("standard")+"\nshop "+shop+"\n")
-	check("no data", nil, 2, []string{"the check could not run", "wordfence.json is missing"}, nil)
+	log := "The complete output of this run is in " + filepath.Join(base, "last-run.log")
+	check("no data", nil, 2, []string{"the check could not run (exit code 2). check-sites.sh: ", "wordfence.json is missing", log}, nil)
 
 	sampleData(t, filepath.Join(base, "data"), time.Hour)
 	exploited := filepath.Join(base, "data", "cisa-kev.json")
@@ -125,7 +126,52 @@ func TestNightlyExample(t *testing.T) {
 	check("old data", nil, 3, []string{"THE VULNERABILITY DATA IS OLD", "advisory dataset is older than the allowed age"}, []string{"acme-premium"})
 	next()
 	writeFile(t, accepted, "{")
-	check("broken accepted file", nil, 2, []string{"the check could not run", "accepted file"}, nil)
+	// With a site that was copied: the error is there, not what went well before it.
+	writeFile(t, filepath.Join(base, "hosting.txt"), "copied rsync "+site("standard")+"\n")
+	check("broken accepted file", nil, 2, []string{"the check could not run (exit code 2). fleetrune: error: ", "accepted file", log}, []string{"snapshot in"})
+}
+
+// The mail says why a site could not be copied, and nothing about flags that the
+// person who reads it never gave.
+func TestNightlyMailText(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	hosting := filepath.Join(n.base, "hosting.txt")
+	log := "The complete output of this run is in " + filepath.Join(n.base, "last-run.log")
+	rsh := filepath.Join(t.TempDir(), "rsh")
+	writeFile(t, rsh, "#!/bin/sh\nprintf 'Welcome\\033[31m to web1\\n' >&2\necho 'deploy@web1: Permission denied (publickey).' >&2\nexit 255\n")
+	if err := os.Chmod(rsh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"RSYNC_RSH=" + rsh}
+	empty := t.TempDir()
+	failed := []string{"NOT CHECKED:", "shop: COPY FAILED", "deploy@web1: Permission denied (publickey).", "cannot list web1:shop/",
+		"old: COPY FAILED", "no wp-includes/version.php in " + empty + "/", log}
+	not := []string{"the scan directory does not exist", "snapshot in", "--fail-on", "\x1b"}
+
+	writeFile(t, hosting, "shop rsync web1:shop\nold rsync "+empty+"\n")
+	n.check("no site", env, 4, append([]string{"no site could be checked"}, failed...), not)
+	writeFile(t, hosting, "bakery rsync "+site("standard")+"\nshop rsync web1:shop\nold rsync "+empty+"\n")
+	n.list("gone " + empty + "/gone")
+	n.check("some sites", env, 5, append(failed, "gone: the scan directory does not exist", "not shown because of --min-severity=high,exploited.", "Only partly checked"), []string{"shop: the scan", "snapshot in", "fleetrune: ", "\x1b"})
+	n.next()
+	// Each reason stands under its own site, and only there.
+	out, _ := n.run(env, n.base)
+	shop, old := strings.Index(out, "shop: COPY FAILED"), strings.Index(out, "old: COPY FAILED")
+	if denied, missing := strings.Index(out, "Permission denied"), strings.Index(out, "no wp-includes"); shop < 0 || denied < shop || old < denied || missing < old || strings.Count(out, "Permission denied") != 1 {
+		t.Errorf("order:\n%s", out)
+	}
+	n.next()
+
+	// What the program could not use is still said.
+	writeFile(t, hosting, "bakery rsync "+site("standard")+"\n")
+	if err := os.Remove(filepath.Join(n.base, "sites.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(n.base, "data", "cisa-kev.json")); err != nil {
+		t.Fatal(err)
+	}
+	n.check("a level that asks for a list", []string{"ALERT_ON=critical,exploited"}, 5, []string{"No site was compared with the list of known exploited vulnerabilities"}, []string{"--fail-on"})
 }
 
 // examples/nightly.sh is silent only when nothing got worse, and that includes
@@ -144,7 +190,7 @@ func TestNightlyLostChecks(t *testing.T) {
 		n.check(step+", the day after", nil, 0, nil, nil)
 		n.next()
 	}
-	n.check("first run", nil, 5, []string{"the first run", "only partly checked"}, nil)
+	n.check("first run", nil, 5, []string{"the first run", "Only partly checked"}, nil)
 	quiet("first run") // both sites are partial, as they were
 
 	// A critical finding that can no longer be verified.
@@ -221,7 +267,7 @@ func TestNightlyFirstRunPartial(t *testing.T) {
 	n.list("shop " + site("bedrock"))
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	env := []string{"ALERT_ON=critical"}
-	n.check("first run", env, 4, []string{"the first run", "only partly checked (acme/private-toolkit (Composer package) has a version that cannot be compared (dev-main)): shop"}, []string{"NOT CHECKED"})
+	n.check("first run", env, 4, []string{"the first run", "Only partly checked (acme/private-toolkit (Composer package) has a version that cannot be compared (dev-main)): shop"}, []string{"NOT CHECKED"})
 	n.next()
 	n.check("the day after", env, 0, nil, nil)
 }

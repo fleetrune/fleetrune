@@ -36,7 +36,8 @@
 # has printed its result, so a run that stops halfway loses nothing. Every
 # ALERT_ON has its own. To start again, delete DIR/reported.
 #
-# The complete output of the last run is in DIR/last-run.log, the last thing this
+# When a site could not be copied or scanned, the reason is printed with it. The
+# complete output of the last run is in DIR/last-run.log, the last thing this
 # script printed in DIR/last-report.txt, and `fleetrune report FILE` shows one
 # saved result.
 #
@@ -72,17 +73,54 @@ work="$base/reported/.work"
 if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
 
 log="$base/last-run.log"
+logged() { echo "The complete output of this run is in $log"; }
+# Without control characters: a server that is copied from can send any text.
+clean() { LC_ALL=C tr -d '\000-\010\013-\037\177'; }
+
+# not_checked: each site without a result, with the reason. For a copy that
+# failed these are the last lines of the script that copied it.
+not_checked() {
+  echo "NOT CHECKED:"
+  clean < "$log" | awk '
+    /^check-sites\.sh: copying / { label = $3; n = 0; next }
+    label != "" && $0 == label ": COPY FAILED" {
+      print "  " $0
+      for (i = (n > 5 ? n - 4 : 1); i <= n; i++) print "    " line[i]
+      failed[label] = 1; label = ""; next
+    }
+    label != "" { if ($0 !~ /^(sftp> .*)?$/) line[++n] = $0 }
+    /^fleetrune: error: / {
+      text = substr($0, 19); name = text; sub(/: .*/, "", name)
+      if (!(name in failed)) print "  " text
+    }'
+}
+
+# errors: why a run stopped, without the sites that went well before it.
+errors() {
+  clean < "$log" | awk '
+    /^check-sites\.sh: (copying|using) / { keep = 0; next }
+    /^fleetrune: error: / || /(^|\/)check-sites\.sh: / { keep = 1; print; next }
+    keep && /^  / { print; next }
+    { keep = 0 }'
+}
+
 "$here/check-sites.sh" "$base" > "$log" 2>&1
 scan=$?
 case "$scan" in
   0 | 1) ;;
   4) if ! ls "$new"/*.json > /dev/null 2>&1; then
        echo "FleetRune: no site could be checked."
-       cat "$log"
+       echo
+       not_checked
+       echo
+       logged
        exit 4
      fi ;;
   *) echo "FleetRune: the check could not run (exit code $scan)."
-     cat "$log"
+     why="$(errors)"
+     if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
+     echo
+     logged
      exit 2 ;;
 esac
 
@@ -107,6 +145,8 @@ else
   news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
 fi
 compare=$?
+# These lines repeat what the report says, for who gave that flag.
+news="$(printf '%s\n' "$news" | sed '/^fleetrune: --fail-on=/d; /^fleetrune: note: --fail-on=/d; /^fleetrune: warning: --fail-on=/d')"
 case "$compare" in
   0) ;;
   1) status=4 ;;
@@ -133,8 +173,7 @@ report() {
   fi
   if [ "$scan" -eq 4 ]; then
     echo
-    echo "NOT CHECKED:"
-    sed -n 's/^\(.*: COPY FAILED\)$/  \1/p; s/^fleetrune: error: /  /p' "$log"
+    not_checked
   fi
   echo
   printf '%s\n' "$news"
@@ -143,6 +182,10 @@ report() {
     *) echo
        echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
   esac
+  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ]; then
+    echo
+    logged
+  fi
 }
 if [ "$status" -ne 0 ]; then
   text="$(report)"

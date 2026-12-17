@@ -97,7 +97,7 @@ func TestNightlyWeekOfCopies(t *testing.T) {
 		}
 	}
 
-	day("monday", 5, "the first run", "vlucas/phpdotenv", "only partly checked")
+	day("monday", 5, "the first run", "vlucas/phpdotenv", "Only partly checked")
 	day("tuesday, nothing changed", 0)
 
 	// What is skipped is another thing of the same sort, and what is listed is
@@ -138,7 +138,7 @@ func TestNightlyWeekOfCopies(t *testing.T) {
 	if err := os.Rename(shop, shop+".away"); err != nil {
 		t.Fatal(err)
 	}
-	n.check("sunday, no server", nil, 4, []string{"NOT CHECKED:", "rsynced: COPY FAILED", "rsynced: the scan directory does not exist", "Not scanned now: " + all + "."}, []string{"NEW FINDINGS"})
+	n.check("sunday, no server", nil, 4, []string{"NOT CHECKED:", "rsynced: COPY FAILED", "no wp-includes/version.php in " + shop + "/", "local: the scan directory does not exist", "Not scanned now: " + all + "."}, []string{"NEW FINDINGS", "rsynced: the scan directory"})
 	n.next()
 	n.check("still no server", nil, 4, []string{"rsynced: COPY FAILED"}, []string{"Not scanned now"})
 	n.next()
