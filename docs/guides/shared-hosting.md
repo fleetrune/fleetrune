@@ -69,6 +69,11 @@ Before every check, `ssh-add ~/.ssh/hosting` asks for the passphrase once and
 remembers it until you log out. Without a key the scripts ask for the password, several
 times for each site.
 
+This is for a check that you start yourself. A check that runs at night without you cannot use
+this key, because nobody types the passphrase. It needs
+[a second key that can only read](scan-a-snapshot.md#a-key-that-can-only-read). Many cheap hosts do not
+allow one: then run the check by hand [once a week](#a-routine-that-works-for-one-person).
+
 Then connect once by hand:
 
 <!-- docs-check: skip (real hosting account) -->
@@ -200,13 +205,46 @@ the fix is due. A deactivated plugin still has its files on the server, so
 delete the ones you do not use. [Findings without a
 fix](../reference/matching.md#findings-without-a-fix) has more.
 
-One finding appears on every site: CVE-2017-14990, medium, in WordPress itself.
-The data lists it for all versions with no fix, so no update removes it. Read its
-page once, decide what it means for your sites, and then [accept
-it](accept-findings.md) with a reason and an end date, in the file
-`~/fleetrune/accepted.json`. `check-sites.sh` uses that file when it exists. The
-finding stays in the report, in a section of its own, and new findings are easier to
-notice.
+### The finding that every site has
+
+One finding appears on every site: CVE-2017-14990, medium, in WordPress itself. The data lists it for
+all versions with no fix, so no update removes it. Read its page once (the link is in the report). Then
+you can [accept it](accept-findings.md): it stays in the report, in a section of its own, and
+new findings are easier to notice.
+
+This writes the entry into `accepted.json`, where `check-sites.sh` looks for it. It takes the
+advisory from your results of today, so run the check first. You need `jq`. Say where your results are:
+
+<!-- docs-check: skip (your own results) -->
+```sh
+dir="$HOME/fleetrune"
+```
+
+Or try it with the sample sites from above:
+
+<!-- docs-check: exit 4 (one site cannot be copied on purpose) -->
+```sh
+dir="$demo" && cp testdata/advisories/sample-no-fix.json "$dir/data/wordfence.json" && examples/check-sites.sh "$dir"
+```
+
+```sh
+(set -C; jq -n '{format: "fleetrune-accepted", version: "1.0", accepted: ([inputs.findings[]?
+  | select(.cve == "CVE-2017-14990")
+  | {advisory_id, component_type, slug,
+     reason: "It concerns every WordPress site, and the data lists no fix.",
+     expires: (now + 364 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' \
+  "$dir/inventories/$(date +%F)"/*.json > "$dir/accepted.json")
+```
+
+```console
+$ fleetrune validate "$dir/accepted.json"
+accepted.json: valid accepted vulnerabilities file (1 entry: 1 current)
+```
+
+The reason is true for every site; change it if you have a
+better one, because clients can read it in reports. After a year the finding counts again, and you look
+whether there is a fix by then. If you already have an `accepted.json`, the first command stops
+because the file exists, and changes nothing: add the entry to your file [by hand](accept-findings.md#write-the-file).
 
 **When you read about a vulnerable plugin**, you do not need to connect to
 anything: [search the results you already have](find-affected-sites.md).
@@ -237,7 +275,8 @@ day. It does not prove that a site is secure.
   Mac).
 - Ask the client before you start, for example in the maintenance agreement.
 - An SSH or SFTP login can usually also change the site. The scripts only read,
-  but the key can do more: protect it with a passphrase.
+  but the key can do more: protect it with a passphrase. A key without one must be
+  [restricted to reading](scan-a-snapshot.md#a-key-that-can-only-read) on the server.
 - The Wordfence key belongs to your account. It stays on your computer and
   is never needed at the host.
 
@@ -248,7 +287,8 @@ day. It does not prove that a site is secure.
 | `Permission denied` | The user name, port or key. Connect with `sftp bakery` until that works |
 | `rsync: command not found`, or a message about the protocol | The host has no `rsync` for you: write `sftp` in the list |
 | `cannot connect, or no WordPress in` | The lines above it say which. If you can connect, the path is wrong: it must be the folder that contains `wp-includes` |
-| `no supported WordPress layout found` after `rsync` | The path is wrong, as above |
+| `no wp-includes/version.php in` | The path is wrong, as above |
+| `sending to read-only server is not allowed`, or a path that `rrsync` does not find | The key is [restricted](scan-a-snapshot.md#a-key-that-can-only-read): the path starts at the allowed directory |
 | `a plugin or theme folder cannot be listed`, or `not everything could be copied` | Your login cannot read a file or folder there, or the connection broke. The lines above it say which. The site is not scanned until this is solved |
 | A plugin is missing, and the scan says `partial` | It is a symbolic link, or its name has characters that FleetRune does not accept: [troubleshooting](../troubleshooting.md) |
 

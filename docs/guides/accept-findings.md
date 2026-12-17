@@ -167,7 +167,7 @@ fleetrune scan-all --out="$HOME/fleetrune/inventories/$(date +%F)" --sites-file=
 With Wordfence data, `--fail-on=medium` is of use only with an accepted file:
 CVE-2017-14990 (medium) is in every WordPress version and
 [has no fix](../reference/matching.md#findings-without-a-fix). Accept it once,
-without labels.
+without labels: [a command writes the entry](shared-hosting.md#the-finding-that-every-site-has).
 
 ## Known exploited vulnerabilities
 
@@ -185,6 +185,8 @@ Look at it again. If you knew about the attacks and accept the finding all the s
 
 ## When an entry expires or is no longer needed
 
+- **Ends soon.** `fleet summary` names the acceptances that end within 30 days.
+  [nightly.sh](schedule.md#when-a-mail-comes) says nothing until one has ended.
 - **Expired.** The finding counts again, `--fail-on` fails again, and the report
   says when the acceptance expired. Look at the finding again: a fix may exist by
   now. To go on accepting it, change the reason and the date.

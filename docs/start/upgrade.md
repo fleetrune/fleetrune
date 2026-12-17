@@ -101,6 +101,11 @@ JSON. Do these in this order:
    sudo chmod 0755 /etc/fleetrune
    ```
 
+   If your server used the cron file of 0.1, `/etc/cron.d/fleetrune`, and stays with cron: fetch into
+   `/var/lib/fleetrune/data` with `--source=all --out-dir=/var/lib/fleetrune/data`, and replace the scan line
+   by `/usr/local/lib/fleetrune/nightly.sh /var/lib/fleetrune`, with `nightly.sh` and `check-sites.sh` in
+   that folder.
+
    Remove lines that you added to the units with `systemctl edit` to change `ExecStart=`.
 7. **Copy the [CI template](../guides/ci.md) again.** It now has every setting at the top.
 8. **If you scan copies of sites, get [snapshot-rsync.sh](install.md#get-the-example-scripts) again and
@@ -176,9 +181,8 @@ To see which saved inventories the new version still reads:
 for f in testdata/inventories/*.json; do fleetrune validate "$f" || echo "scan again: $f"; done
 ```
 
-Comparing with `fleetrune fleet diff` needs two inventories of the same
-schema version. If an upgrade changes it, take the "before" scan again with
-the new version before you update the site.
+`fleetrune fleet diff` also compares results of 0.1 (schema 1.0) with those of 0.2 (1.1). What only the
+newer scan checked, such as Composer packages, is not compared, and the output says so.
 
 ## Uninstalling
 

@@ -104,23 +104,36 @@ errors() {
     { keep = 0 }'
 }
 
+# tell TEXT: print it, and keep it for who gets no mail.
+tell() {
+  printf '%s\n' "$1" > "$base/last-report.txt"
+  printf '%s\n' "$1"
+}
+no_site() {
+  echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
+  echo
+  not_checked
+  echo
+  logged
+}
+could_not_run() {
+  local why
+  echo "FleetRune: $(date '+%F %H:%M'), the check could not run (exit code $scan)."
+  why="$(errors)"
+  if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
+  echo
+  logged
+}
+
 "$here/check-sites.sh" "$base" > "$log" 2>&1
 scan=$?
 case "$scan" in
   0 | 1) ;;
   4) if ! ls "$new"/*.json > /dev/null 2>&1; then
-       echo "FleetRune: no site could be checked."
-       echo
-       not_checked
-       echo
-       logged
+       tell "$(no_site)"
        exit 4
      fi ;;
-  *) echo "FleetRune: the check could not run (exit code $scan)."
-     why="$(errors)"
-     if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
-     echo
-     logged
+  *) tell "$(could_not_run)"
      exit 2 ;;
 esac
 
@@ -188,9 +201,7 @@ report() {
   fi
 }
 if [ "$status" -ne 0 ]; then
-  text="$(report)"
-  printf '%s\n' "$text" > "$base/last-report.txt"
-  printf '%s\n' "$text" || exit 2 # not told, so the next run tells it
+  tell "$(report)" || exit 2 # not told, so the next run tells it
 fi
 case "$compare" in 0 | 1 | 5) ;; *) exit "$status" ;; esac
 

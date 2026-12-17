@@ -68,8 +68,8 @@ plugins):
 
 ```text
 $ fleetrune scan current --format=json | jq -c '{plugins: [.plugins[].slug], check: .checks[1]}'
-fleetrune: warning: plugins check is partial (symlink_skipped): one or more symbolic links were not followed.
-{"plugins":["akismet","query-monitor","wordpress-seo","bedrock-autoloader","disallow-indexing","register-theme-directory"],"check":{"id":"plugins","status":"partial","reason":"symlink_skipped"}}
+fleetrune: warning: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
+{"plugins":["akismet","query-monitor","wordpress-seo","bedrock-autoloader","disallow-indexing","register-theme-directory"],"check":{"id":"plugins","status":"partial","reason":"symlink_skipped","skipped":[{"reason":"symlink_skipped","count":1}]}}
 ```
 
 `symlink_skipped` means: there is something where a plugin, must-use plugin

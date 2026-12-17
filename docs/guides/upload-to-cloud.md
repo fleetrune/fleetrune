@@ -289,8 +289,8 @@ get an alert.
 30 4 * * *  sh "$HOME/fleetrune/upload.sh"
 ```
 
-**Do not upload from a directory that you use again every night.** If a site cannot
-be scanned, its old report is still there. It is sent again, the service says
+**Do not upload from a directory that you use again every night.** The report of a site
+that you renamed or took off the list is still there and is sent again. The service says
 "already there", and the upload looks successful although nobody has scanned the
 site. In a new directory the report is missing, and the upload says so with exit
 code 1.

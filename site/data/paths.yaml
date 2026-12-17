@@ -1,12 +1,14 @@
 # The two entry paths on the home page and the 404 page.
 - id: path-sites
-  for: For agency developers
+  for: For people who look after sites
   question: What is on my sites?
   text: List WordPress core, plugins and themes for every site, then see which versions have known vulnerabilities.
   steps:
     - page: /start/install
     - page: /start/tutorial
     - page: /guides/vulnerability-data
+    - page: /guides/shared-hosting
+    - page: /guides/schedule
     - page: /guides/find-affected-sites
     - page: /guides
       label: All guides

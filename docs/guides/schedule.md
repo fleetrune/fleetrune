@@ -32,9 +32,33 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
-The last thing that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
+The last report that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
 last run in `last-run.log`. Only the log has what the copying scripts say about a site, such as
 another WordPress site in one of its folders. Read it after the first run.
+
+### When a mail comes
+
+**A finding.** Do one of these:
+
+1. **Update** to the version after "fixed in", with a backup first, and look at the site afterwards. Then
+   run `nightly.sh` again.
+2. **Accept** it when you cannot update or the problem does not concern you:
+   [an entry in `accepted.json`](accept-findings.md) with a reason and an end date.
+3. **Remove** the plugin or theme, or replace it. A deactivated one still has its files on the server.
+
+**`NOT CHECKED`.** The lines under the site say why, for example that the server did not let you in. The
+site is unknown until that is solved. `last-run.log` has the complete output.
+
+**Less is checked than before.** [Below](#when-less-is-checked) is what that means.
+
+What you will not get a mail about:
+
+- **A fix.** After an update the finding is gone without a word. `fleetrune fleet findings` on
+  [today's results](#read-the-results) shows what is still open.
+- **A finding that you leave.** It is in one mail, and then not again until something about it changes: it is
+  rated higher, attackers are known to use it, or it was gone and came back. Silence does not mean that it is solved.
+- **An acceptance that ends soon.** `fleetrune fleet summary` names those that end within 30 days. The mail
+  comes when one has ended.
 
 ### When less is checked
 
@@ -99,13 +123,17 @@ MAILTO=you@example.com
 30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh"
 ```
 
-- Cron mails what a job prints, if the machine can send mail. Both jobs print only when
+- Cron mails what a job prints, if the machine can send mail. Many laptops cannot: then open
+  `~/fleetrune/last-report.txt` yourself, or run the jobs on a small server. Its first line has the day it is
+  from; a later run that had nothing to say leaves it as it is. Both jobs print only when
   something needs you.
 - The path of `fleetrune-advisories` must be complete. `command -v fleetrune-advisories` prints
   yours; with Homebrew on an Apple silicon Mac it is in `/opt/homebrew/bin`.
 - The computer must be on at that time. Cron does not make up for a run it missed.
-- For sites on other servers the SSH login must work without you:
-  [keys](scan-many-sites.md#sites-on-many-servers).
+- For sites on other servers the SSH login must work without you, and cron does not see your
+  `ssh-agent`. Use a separate key without a passphrase that
+  [the server restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). If your host does not
+  allow that, run `nightly.sh` by hand, for example once a week.
 
 The scripts and the fetch line were run in a shell with test data, the fetch with a
 stand-in program, but not by a cron daemon.

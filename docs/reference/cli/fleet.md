@@ -250,8 +250,8 @@ column for it.
 
 Findings are grouped by advisory: known to be exploited and malicious packages first, then by
 severity. `--min-severity` takes the same values as `--fail-on`, and `informational`. It never hides
-what is known to be exploited, so `high` and `high,exploited` show the same; `exploited` alone shows
-only that. Every format says which filter was used and how many open findings it leaves out.
+what is known to be exploited, so `high` and `high,exploited` show the same findings; `exploited` alone
+shows only that. A value with `exploited` also says when no site was compared with the list of them. Every format says which filter was used and how many open findings it leaves out.
 
 The sites that were not, or only partly, checked are named after the list, with the reason. "No possible
 known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no

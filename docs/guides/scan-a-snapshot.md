@@ -22,8 +22,7 @@ arguments; [Sites on shared hosting](shared-hosting.md) shows how.
 <!-- docs-check: skip (real server) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/snapshots"
-RSYNC_RSH='ssh -i ~/.ssh/fleetrune_readonly' \
-  "$HOME/fleetrune/scripts/snapshot-rsync.sh" --composer \
+"$HOME/fleetrune/scripts/snapshot-rsync.sh" --composer \
   deploy@web1.example.com:/var/www/example.com/ "$HOME/fleetrune/snapshots/example.com"
 fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com --include-composer \
   --advisories="$HOME/fleetrune/data/wordfence.json" \
@@ -35,15 +34,86 @@ fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com --inc
 [Composer packages](check-composer-packages.md). A site without one is fine. Without the option, the
 script says when the site has one.
 
-Use an SSH key that is restricted on the server, for example with rsync's
-`rrsync` helper in read-only mode (`-ro`) as the `command=` of that key in
-`authorized_keys`. An unrestricted SSH key is not read-only just because this
-script only reads.
+## A key that can only read
 
-With `rrsync` the path in the command starts at the directory you allowed, not
-at the root of the server. With `command="rrsync -ro /var/www"`, write
-`deploy@web1.example.com:/example.com/` instead of
-`deploy@web1.example.com:/var/www/example.com/`.
+An ordinary SSH key can also change the site. The scripts only read, but whoever has the key can do
+more. Let the server restrict it.
+
+A check that runs [every night without you](schedule.md) needs a key of its own without a
+passphrase: nobody is there to type one, and cron does not see your `ssh-agent`. Never leave an
+unrestricted key without a passphrase.
+
+1. Make the key. Use it for nothing else:
+
+   <!-- docs-check: skip (writes to ~/.ssh) -->
+   ```sh
+   ssh-keygen -t ed25519 -N '' -f ~/.ssh/fleetrune_readonly
+   ```
+
+2. Add one line to `~/.ssh/authorized_keys` on the server, in the account that can read the site. It
+   is the content of `fleetrune_readonly.pub` with the restriction in front of it. For
+   `snapshot-rsync.sh`:
+
+   ```text
+   restrict,command="/usr/bin/rrsync -ro /var/www/example.com" ssh-ed25519 AAAA...
+   ```
+
+   For `snapshot-sftp.sh`:
+
+   ```text
+   restrict,command="internal-sftp -R" ssh-ed25519 AAAA...
+   ```
+
+   `rrsync` comes with `rsync`; `command -v rrsync` prints its path. Where it is missing, use the SFTP
+   line. Such a key works with only one of the two scripts.
+3. Give the key a name of its own in `~/.ssh/config`. Without `IdentitiesOnly`, SSH can offer another
+   key from your `ssh-agent` first, and then nothing is restricted:
+
+   ```text
+   Host web1-readonly
+     HostName web1.example.com
+     User deploy
+     IdentityFile ~/.ssh/fleetrune_readonly
+     IdentitiesOnly yes
+     ConnectTimeout 20
+   ```
+
+4. Use that name as the host. With `rrsync` the path starts at the directory in the restriction; with
+   SFTP it stays as it was:
+
+   | Restriction | In `hosting.txt` | As the first argument of the script |
+   | --- | --- | --- |
+   | `rrsync -ro /var/www/example.com` | `web1-readonly:/` | `web1-readonly:/` |
+   | `rrsync -ro /var/www`, for several sites | `web1-readonly:/example.com` | `web1-readonly:/example.com/` |
+   | `internal-sftp -R` | `web1-readonly:/var/www/example.com` | `web1-readonly:/var/www/example.com/` |
+
+5. Check that it cannot write. Both commands must fail, the first with
+   `sending to read-only server is not allowed`, the second with `Permission denied`:
+
+   <!-- docs-check: skip (real server) -->
+   ```sh
+   rsync ~/.ssh/fleetrune_readonly.pub web1-readonly:/fleetrune-test       # with rrsync
+   echo 'mkdir fleetrune-test' | sftp -b - web1-readonly                   # with internal-sftp
+   ```
+
+**What a stolen key can do.** It cannot change files or run commands, but it can read more than the
+scripts copy: everything in the allowed directory, and with SFTP everything that the account can read.
+That includes `wp-config.php` with the database password, uploads and backups. So:
+
+- allow the smallest directory that holds the sites;
+- keep the key only on the computer that runs the check, on an encrypted disk, not in a shared folder or
+  a repository;
+- if that computer has a fixed address, add it: `from="203.0.113.7",restrict,command=...`;
+- if the key may have been copied, delete its line from `authorized_keys` and change the passwords and
+  keys in `wp-config.php`.
+
+**If your host allows neither**, because you cannot edit `authorized_keys` or the test in step 5 writes a
+file, do not make a key without a passphrase. Use your ordinary key with its passphrase and run
+[nightly.sh](schedule.md) by hand, for example once a week: `ssh-add` asks for the passphrase once, and
+the output is what the mail would say.
+
+Both restrictions were tested with both scripts' commands: `internal-sftp -R` with OpenSSH 10.3, `rrsync`
+from rsync 3.5 with rsync 3.5 and the rsync of macOS.
 
 ## What is copied
 

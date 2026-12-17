@@ -42,6 +42,11 @@ func (n *nightly) check(step string, env []string, want int, has, hasNot []strin
 	if want == 0 && out != "" {
 		n.t.Errorf("%s: printed\n%s", step, out)
 	}
+	// What was printed can be read later, with the day it is from.
+	if last, _ := os.ReadFile(filepath.Join(n.base, "last-report.txt")); want != 0 && !strings.Contains(out, "ALERT_ON") &&
+		(string(last) != out || !strings.HasPrefix(out, "FleetRune: "+time.Now().Format("2006-01-02"))) {
+		n.t.Errorf("%s: last-report.txt has\n%s\nprinted was\n%s", step, last, out)
+	}
 	flat := strings.Join(strings.Fields(out), " ")
 	for _, w := range has {
 		if !strings.Contains(flat, w) {

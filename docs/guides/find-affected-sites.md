@@ -47,7 +47,8 @@ that data source.
 Check before acting:
 
 - **How old are the inventories?** `fleetrune fleet summary DIR` shows each
-  scan's date. A site updated since its last scan shows its old version.
+  scan's date. In a narrow window it leaves that column out and says so: make the window wider, or
+  add `--format=csv`. A site updated since its last scan shows its old version.
   Rescan the matches (or everything) to confirm.
 - **Unknown versions** are always listed, marked "version unknown: check by
   hand", because they cannot be ruled out.

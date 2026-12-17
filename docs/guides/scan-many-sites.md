@@ -109,8 +109,9 @@ dataset does, because it would fail every site). The precedence is 5 (a
 `--fail-on` hit), then 4, then 1 (a partial scan), then 0.
 
 Use a new directory for each day, as above. In a directory that you use again, the file of
-a site that was renamed, taken off the list or could not be scanned stays there, and the
-summary counts it.
+a site that was renamed or taken off the list stays there, and the summary counts it. The old file
+of a site on the list that could not be scanned is renamed to `LABEL.json.old`, which the `fleet`
+commands do not read.
 
 ## Ask questions
 
@@ -199,9 +200,10 @@ code is 4. The old copy is still on disk, but it is never scanned as if it were 
   so use `rsync` for Bedrock.
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
   replaces them.
-- **Keys.** Use an SSH key that the server [restricts to reading](scan-a-snapshot.md).
-  The paths in the list then start at the allowed directory. For a run without you, load
-  the key into `ssh-agent` or use one without a passphrase. A server that does not answer
+- **Keys.** Use an SSH key that the server
+  [restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). With `rsync` the paths in
+  the list then start at the allowed directory. A run without you needs a key of its own without a
+  passphrase, and only a restricted one is fit for that. A server that does not answer
   should not hold up the others: write `ConnectTimeout 20` for the host into
   `~/.ssh/config`.
 
