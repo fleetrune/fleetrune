@@ -156,8 +156,8 @@ run_sftp() { # BATCHFILE
 #   the content      Nothing but the length. ssh protects it on the way.
 #
 # Without proof, and so a known limit in the text at the top: that a list with
-# "." that came to its end has every other name, that the server does not follow links itself, and that the
-# site stays the same meanwhile.
+# "." that came to its end has every other name, that the server does not follow
+# links itself, and that the site stays the same meanwhile.
 
 # parse FILE 4< BATCH: turn what sftp printed for the commands of BATCH into lines.
 #   > FOLDER     the list of this folder begins
