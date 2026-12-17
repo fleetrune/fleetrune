@@ -92,15 +92,18 @@ For another CI system, this is the core of it:
 <!-- docs-check: skip (fragment for a CI job) -->
 ```sh
 mkdir -p /tmp/data
-fleetrune-advisories fetch --source=all --out-dir=/tmp/data     # a step of its own, with the key
+# A step of its own, with the key
+fleetrune-advisories fetch --source=all --out-dir=/tmp/data
 code=0
 fleetrune scan . --label=bakery-site --include-composer \
   --advisories=/tmp/data/wordfence.json --advisories=/tmp/data/osv-packagist.json \
   --exploited=/tmp/data/cisa-kev.json \
   --fail-on=high,exploited --format=json > /tmp/inventory.json || code=$?
-case "$code" in 0|1|5) ;; *) exit "$code" ;; esac   # 2, 3, 4: no inventory
+# 2, 3, 4: no inventory
+case "$code" in 0|1|5) ;; *) exit "$code" ;; esac
 fleetrune report /tmp/inventory.json
-[ "$code" -ne 5 ] || exit 5                          # findings that count for --fail-on
+# Findings that count for --fail-on
+[ "$code" -ne 5 ] || exit 5
 ```
 
 [Exit code](../reference/exit-codes.md) 1 means that the scan is partial, not that something is

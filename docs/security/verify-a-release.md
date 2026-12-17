@@ -56,7 +56,8 @@ cosign verify-blob \
   --certificate-identity "https://github.com/fleetrune/fleetrune/.github/workflows/release.yml@refs/tags/v$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --bundle checksums.txt.sigstore.json checksums.txt
-sha256sum --ignore-missing -c checksums.txt     # macOS: shasum -a 256 --ignore-missing -c checksums.txt
+# macOS: shasum -a 256 --ignore-missing -c checksums.txt
+sha256sum --ignore-missing -c checksums.txt
 gh attestation verify "fleetrune_${VERSION}_$PLATFORM.tar.gz" --repo fleetrune/fleetrune
 ```
 
@@ -90,7 +91,8 @@ cd fleetrune-0.2.1
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=go1.27.5 go build -trimpath \
   -ldflags "-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.2.1" \
   -o fleetrune-own ./cmd/fleetrune
-sha256sum fleetrune-own ~/Downloads/fleetrune/fleetrune     # macOS: shasum -a 256
+# macOS: shasum -a 256 instead of sha256sum
+sha256sum fleetrune-own ~/Downloads/fleetrune/fleetrune
 ```
 
 The release is built with Go 1.27.5; `go version -m` on a program shows the

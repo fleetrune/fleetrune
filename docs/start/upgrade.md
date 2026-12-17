@@ -38,7 +38,8 @@ with step 2 in that folder.
    <!-- docs-check: skip (installs into system directories) -->
    ```sh
    sudo install -m 0755 fleetrune fleetrune-advisories /usr/local/bin/
-   scp fleetrune deploy@web1.example.com:fleetrune.new   # servers that run the scanner only
+   # Servers that run the scanner only
+   scp fleetrune deploy@web1.example.com:fleetrune.new
    ssh deploy@web1.example.com 'sudo install -m 0755 fleetrune.new /usr/local/bin/fleetrune'
    ```
 
@@ -67,7 +68,8 @@ JSON. Do these in this order:
    <!-- docs-check: skip (needs a real Wordfence API key and network) -->
    ```sh
    mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+   # Paste your key and press Enter. It is not shown and not in the history
+   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
    fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
    unset WORDFENCE_API_KEY
    ```
@@ -204,12 +206,12 @@ only where you told it to.
    sudo rm -f /etc/systemd/system/fleetrune-alert@.service
    sudo systemctl daemon-reload
    sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
-   sudo rm -rf /usr/local/lib/fleetrune          # the scripts
+   sudo rm -rf /usr/local/lib/fleetrune
    ```
 
-   Remove the lines of your own crontab with `crontab -e`.
+   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`.
 
-2. **The API key.** Delete the environment file, and remove
+2. **The API key.** Delete the environment file `wordfence.env`, and remove
    `WORDFENCE_API_KEY` from your CI system's secrets and your password
    manager. If the **Integrations** section of your wordfence.com account,
    where you created the key, lets you delete it, do that too, so that a
@@ -217,28 +219,30 @@ only where you told it to.
 
    <!-- docs-check: skip (removes system files; needs root) -->
    ```sh
-   sudo rm -r /etc/fleetrune        # wordfence.env
+   sudo rm -r /etc/fleetrune
    ```
 
 3. **Data.** Inventories and reports say which client runs what and what is
    vulnerable; snapshots hold whole plugin files. Delete them everywhere you
-   copied them, or archive what your contracts require first:
+   copied them, or archive what your contracts require first. `~/fleetrune` has the data, the key
+   file, your lists, inventories, copies and scripts, and `/var/lib/fleetrune` belongs to the systemd
+   and cron setup:
 
    <!-- docs-check: skip (deletes your data) -->
    ```sh
-   rm -r ~/fleetrune                # data, key file, lists, inventories, copies, scripts
-   sudo rm -r /var/lib/fleetrune    # the systemd and cron setup
+   rm -r ~/fleetrune
+   sudo rm -r /var/lib/fleetrune
    ```
 
    The tutorial and examples use `~/fleetrune-tutorial` and
    `~/fleetrune-demo`. An interrupted run can leave a hidden temporary file
    next to its output, `.fleetrune-*.tmp` or `.fleetrune-advisories-*.tmp`.
-4. **The binaries**, the service user and the images:
+4. **The binaries**, the data on a server, the service user and the images:
 
    <!-- docs-check: skip (removes system files; needs root and Docker) -->
    ```sh
    sudo rm -f /usr/local/bin/fleetrune /usr/local/bin/fleetrune-advisories
-   sudo rm -rf /usr/local/share/fleetrune        # data on a server
+   sudo rm -rf /usr/local/share/fleetrune
    sudo userdel fleetrune
    docker image rm fleetrune:dev fleetrune-advisories:dev
    ```

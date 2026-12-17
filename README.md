@@ -100,7 +100,8 @@ fleetrune scan testdata/sites/bedrock --include-composer \
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # your free key; paste it, press Enter
+# Paste your key and press Enter. It is not shown and not in the history
+read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
 fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
 fleetrune scan /var/www/example.com --include-composer \

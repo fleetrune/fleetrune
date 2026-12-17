@@ -109,14 +109,16 @@ Create a user that can read the sites and write nowhere that matters:
 <!-- docs-check: skip (system administration on a Linux server) -->
 ```sh
 sudo useradd --system --home-dir /var/lib/fleetrune --create-home --shell /usr/sbin/nologin fleetrune
-sudo usermod -aG www-data fleetrune   # assumes sites are group-readable by www-data
+# Assumes sites are group-readable by www-data
+sudo usermod -aG www-data fleetrune
 ```
 
 Check what it can write before trusting it:
 
 <!-- docs-check: skip (system administration on a Linux server) -->
 ```sh
-sudo -u fleetrune find /var/www -writable -print -quit   # should print nothing
+# Expected: nothing
+sudo -u fleetrune find /var/www -writable -print -quit
 ```
 
 If your sites are group-writable, a group membership gives write access

@@ -50,7 +50,8 @@ VERSION=0.2.1
 PLATFORM=linux_amd64
 URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
 curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
-sha256sum --ignore-missing -c checksums.txt     # macOS: shasum -a 256 --ignore-missing -c checksums.txt
+# macOS: shasum -a 256 --ignore-missing -c checksums.txt
+sha256sum --ignore-missing -c checksums.txt
 ```
 
 The checksum finds a damaged download. To check that the files come from this
