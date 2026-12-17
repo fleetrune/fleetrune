@@ -270,3 +270,26 @@ func replace(t *testing.T, at, kind string, file bool, jail, outside string) {
 		t.Cleanup(func() { _ = os.Chmod(at, 0o755) })
 	}
 }
+
+// A folder whose listing never appears in what sftp prints was not looked at,
+// also when sftp ends well. It must not be missing from the copy without a word.
+func TestSnapshotSFTPListingMissing(t *testing.T) {
+	copySite := snapshotScript(t, "sftp")
+	real, bin := needTool(t, "sftp"), t.TempDir()
+	src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+	emptySite(t, src)
+	if err := os.Mkdir(filepath.Join(src, "wp-content", "plugins", "bare"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, ok := copySite(src, dst); !ok {
+		t.Fatalf("%s", out)
+	}
+	writeFile(t, filepath.Join(bin, "sftp"), "#!/bin/bash\nset -o pipefail\n'"+real+"' \"$@\" | grep -v '^sftp> ls -ln .wp-content/plugins/bare'\n")
+	if err := os.Chmod(filepath.Join(bin, "sftp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, ok := snapshotScript(t, "sftp", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))(src, dst)
+	if ok || !strings.Contains(out, "not listed: wp-content/plugins/bare") {
+		t.Errorf("ok=%v\n%s", ok, out)
+	}
+}

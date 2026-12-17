@@ -504,14 +504,16 @@ func TestNightlyCannotWrite(t *testing.T) {
 			noLock(t, n.base)
 		})
 	}
-	// The report cannot be kept, but it is printed, and the exit code is its own.
+	// The report can no longer be kept when the scan is done. It is printed all
+	// the same, and the exit code is its own.
 	acmePremiumIn(t, shop)
-	if _, err := os.Stat("/dev/full"); err == nil {
-		p := filepath.Join(n.base, "last-report.txt")
-		_ = os.Remove(p)
-		full(t, p)
-		if out, code := n.run(nil, n.base); code != 5 || !strings.Contains(out, "acme-premium") || !strings.Contains(out, "cannot write to "+p) {
-			t.Errorf("exit %d\n%s", code, out)
-		}
+	bin, report := t.TempDir(), filepath.Join(n.base, "last-report.txt")
+	writeFile(t, filepath.Join(bin, "fleetrune"), "#!/bin/sh\nrm -f '"+report+"'\nmkdir -p '"+report+"'\nexec '"+scanBin+"' \"$@\"\n")
+	if err := os.Chmod(filepath.Join(bin, "fleetrune"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, code := n.run([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, n.base)
+	if code != 5 || !strings.Contains(out, "acme-premium") || !strings.Contains(out, "cannot write to "+report) {
+		t.Errorf("exit %d\n%s", code, out)
 	}
 }

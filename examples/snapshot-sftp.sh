@@ -126,12 +126,11 @@ run_sftp() { # BATCHFILE
 # becomes one line with a '?'.
 #
 # sftp repeats each command before it runs it, and stops at the first one that
-# fails. So a listing is complete when another command follows it, and only then
-# it counts. The last command of each connection lists nothing.
+# fails. So every listing is complete when the last command was reached, which
+# lists nothing. look() checks that.
 parse() {
-  local LC_ALL=C line entry="" at="" type name last
+  local LC_ALL=C line entry="" at="" type name
   local root='^([-dlbcpsDw?]).* [0-9]+ +([0-9]{4}|[0-9]{2}:[0-9]{2}) (.*)$'
-  last="$(sed -n '/^sftp> /=' "$1" | tail -n 1)"
   while IFS= read -r line; do
     type=""
     case "$line" in
@@ -151,7 +150,6 @@ parse() {
       if [[ $line =~ $root ]]; then
         type="${BASH_REMATCH[1]}"
         name="${BASH_REMATCH[3]}"
-        if [ "$type" = l ]; then name="${name%% -> *}"; fi
       fi
     else
       case "$line" in
@@ -171,7 +169,7 @@ parse() {
     case "/$name/" in */../* | */./*) die "unexpected name from the server: $name" ;; esac
     case "$type" in [-dl?]) ;; *) type=x ;; esac
     entry="$type $name"
-  done < <(head -n "${last:-0}" "$1")
+  done < "$1"
 }
 
 # stopped COMMAND: what sftp was doing when it stopped.

@@ -180,9 +180,7 @@ if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
 
 log="$base/last-run.log"
 last="$base/last-report.txt"
-for file in "$log" "$last"; do
-  if ! { : >> "$file"; } 2> /dev/null; then cannot_write "$file"; fi
-done
+if ! { : >> "$last"; } 2> /dev/null; then cannot_write "$last"; fi
 logged() { echo "The complete output of this run is in $log"; }
 # Without control characters: a server that is copied from can send any text.
 clean() { LC_ALL=C tr -d '\000-\010\013-\037\177'; }
@@ -245,7 +243,8 @@ could_not_run() {
 
 "$here/check-sites.sh" "$base" > "$log" 2>&1
 scan=$?
-# Without this line the disk is full, and then the results are not complete either.
+# When the log cannot be written, check-sites.sh did not run, or the disk is full and
+# the results are not complete either.
 if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; } 2> /dev/null; then cannot_write "$log"; fi
 case "$scan" in
   0 | 1) ;;
