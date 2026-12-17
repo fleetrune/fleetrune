@@ -296,7 +296,7 @@ func TestUndeterminedVersions(t *testing.T) {
 		return model.ComposerPackage{Name: name, Version: version, Group: group}
 	}
 	const run, dev = model.ComposerRuntime, model.ComposerDevelopment
-	inv := withPackages(p("acme/http", "dev-main", dev), p("acme/http", "dev-main", run), p("acme/http", "dev-fix", dev), p("acme/http", "3.0", run), p("acme/aaa", "dev-x", run))
+	inv := withPackages(p("acme/http", "dev-main", dev), p("acme/http", "dev-main", run), p("acme/http", "dev-fix", dev), p("acme/http", "3.0", run), p("acme/aaa", "dev-x", run), p("acme/aaa", "dev-x", dev))
 	matchAll(t, inv, writeComposer(t, r, other))
 	var got []string
 	for _, u := range inv.ComposerAdvisories.Undetermined {

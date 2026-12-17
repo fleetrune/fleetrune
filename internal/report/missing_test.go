@@ -92,6 +92,10 @@ func TestMissingSoftwareCount(t *testing.T) {
 		"no plugins":  {func(i *model.Inventory) { i.Plugins = nil }, nil},
 		"no themes":   {func(i *model.Inventory) { i.Themes = nil }, nil},
 		"no packages": {func(i *model.Inventory) { i.Composer = nil }, nil},
+		"a theme of that name": {func(i *model.Inventory) {
+			i.Composer = append(i.Composer, model.ComposerPackage{Name: "wpackagist-plugin/storefront", Version: "1.0", Group: model.ComposerRuntime})
+			i.Themes = append(i.Themes, theme("storefront", "4.1.0"))
+		}, ptr(2)},
 		"development": {func(i *model.Inventory) { i.Composer[len(i.Composer)-1].Group = model.ComposerDevelopment }, ptr(0)},
 	} {
 		inv := exploitedSite()
