@@ -71,10 +71,12 @@ What to send:
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
   --remove-composer    Leave out the Composer packages: the list, the findings
-                       about them and their names in other findings. The report
-                       then says that they were not checked. It keeps the number
-                       of plugins and themes that composer.lock names and the
-                       scan did not find, without their names.
+                       about them, which of them could not be checked, and
+                       their names in other findings. The report then says that
+                       they were not checked, and can change from partial to
+                       complete; the preview says so. It keeps the number of
+                       plugins and themes that composer.lock names and the scan
+                       did not find, without their names.
   --include-composer   Send all of that. A report with a list of Composer
                        packages is not sent until you choose one of the two.
   --remove-reasons     Leave out the reasons of accepted findings. The report

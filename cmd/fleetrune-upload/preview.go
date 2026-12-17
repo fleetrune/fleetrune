@@ -148,6 +148,7 @@ func describe(b *strings.Builder, it *item) {
 		describePackages(line, it, "removed; the service will not know of them", "removed")
 		describeMissing(line, inv, "the number is sent, without the names")
 		describeRatings(line, inv)
+		describeRemoval(line, it)
 	default:
 		line("Composer packages: none")
 	}
@@ -192,7 +193,7 @@ func describe(b *strings.Builder, it *item) {
 		}
 	}
 	if it.because != "" {
-		line("report format %s, because %s; the service may refuse it, and then stores nothing", inv.SchemaVersion, it.because)
+		line("report format %s, because %s", inv.SchemaVersion, it.because)
 	}
 	line("%s bytes", report.FormatInt(it.size))
 	if it.note != "" {
@@ -201,13 +202,38 @@ func describe(b *strings.Builder, it *item) {
 }
 
 // describePackages says what happens to the findings that name Composer
-// packages.
+// packages, and to the packages that could not be checked.
 func describePackages(line func(string, ...any), it *item, about, names string) {
 	if it.aboutPackages > 0 {
 		line("%s about Composer packages: %s", plural(it.aboutPackages, "finding"), about)
 	}
 	if it.namePackages > 0 {
 		line("names of Composer packages in %s about plugins and themes: %s", plural(it.namePackages, "finding"), names)
+	}
+	if n := len(it.unchecked); n > 0 {
+		const show = 10
+		list := it.unchecked
+		if n > show {
+			list = append(slices.Clone(list[:show]), fmt.Sprintf("and %d more", n-show))
+		}
+		line("%s that could not be checked: %s: %s", plural(n, "Composer package"), about, strings.Join(list, ", "))
+	}
+}
+
+// describeRemoval says what the report that is sent tells about the packages
+// that were left out of it.
+func describeRemoval(line func(string, ...any), it *item) {
+	if it.wasPartial && it.inv.Status == model.StatusComplete {
+		line("your report is partial; without what is removed it is sent as complete")
+	}
+	lock := slices.ContainsFunc(it.inv.Checks, func(c model.Check) bool { return c.ID == model.CheckComposer && c.Status != model.CheckSkipped })
+	switch {
+	case it.inv.MissingSoftware != nil: // a number without a list, also when it is 0
+		line("the report still shows that a list was left out, but not what was in it")
+	case lock:
+		line("the report still shows that the check of composer.lock had a problem, but not that there was a list")
+	default:
+		line("the report does not say that there was a list: it reads like a scan without --include-composer")
 	}
 }
 

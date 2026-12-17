@@ -40,7 +40,9 @@ type item struct {
 	// How many findings were about a Composer package, and how many others
 	// named one, before any removal.
 	aboutPackages, namePackages int
-	because                     string // why the report has format 1.1; "" = 1.0
+	unchecked                   []string // packages that could not be checked, before any removal
+	wasPartial                  bool     // before any removal
+	because                     string   // why the report has format 1.1; "" = 1.0
 	reasons                     reasonState
 	sum                         [sha256.Size]byte // of the bytes that would be sent
 	size                        int
@@ -71,6 +73,8 @@ type loaded struct {
 	reasons  bool             // there were reasons of accepted findings
 	// As in item.
 	aboutPackages, namePackages int
+	unchecked                   []string
+	wasPartial                  bool
 	because                     string
 }
 
@@ -94,6 +98,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 		l.label = *before.Label
 	}
 	l.aboutPackages, l.namePackages = packageFindings(before)
+	l.unchecked, l.wasPartial = uncheckedPackages(before), before.Status == model.StatusPartial
 	l.because = whyExtended(before)
 	l.body, l.inv, err = upload.Redact(data, r)
 	return l, err
@@ -110,6 +115,23 @@ func packageFindings(inv *model.Inventory) (about, name int) {
 		}
 	}
 	return about, name
+}
+
+// uncheckedPackages names the Composer packages that could not be compared with
+// the vulnerability data.
+func uncheckedPackages(inv *model.Inventory) []string {
+	if inv.ComposerAdvisories == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range inv.ComposerAdvisories.Undetermined {
+		name := r.Slug
+		if r.InstalledVersion != nil {
+			name += " " + *r.InstalledVersion
+		}
+		out = append(out, report.Sanitize(name))
+	}
+	return out
 }
 
 // whyExtended says which options of the scan gave the report format 1.1.
@@ -333,6 +355,7 @@ func (it *item) read(req request) {
 	}
 	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
 	it.aboutPackages, it.namePackages, it.because = l.aboutPackages, l.namePackages, l.because
+	it.unchecked, it.wasPartial = l.unchecked, l.wasPartial
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	switch {
 	case !l.reasons:

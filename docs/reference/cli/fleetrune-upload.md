@@ -49,10 +49,12 @@ What to send:
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
   --remove-composer    Leave out the Composer packages: the list, the findings
-                       about them and their names in other findings. The report
-                       then says that they were not checked. It keeps the number
-                       of plugins and themes that composer.lock names and the
-                       scan did not find, without their names.
+                       about them, which of them could not be checked, and
+                       their names in other findings. The report then says that
+                       they were not checked, and can change from partial to
+                       complete; the preview says so. It keeps the number of
+                       plugins and themes that composer.lock names and the scan
+                       did not find, without their names.
   --include-composer   Send all of that. A report with a list of Composer
                        packages is not sent until you choose one of the two.
   --remove-reasons     Leave out the reasons of accepted findings. The report
@@ -114,17 +116,37 @@ needs `--include-composer` or `--remove-composer`. It keeps format 1.1 whatever 
 1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
 takes both formats.
 
-What `--remove-composer` leaves behind is the report of a scan without `--include-composer`
+### What `--remove-composer` leaves behind
+
+It is the report of a scan without `--include-composer`
 and without the dataset for packages: the check of the packages is skipped, and the check
 against the vulnerability data says only how the other components went. If packages were the
-only thing that was checked, the report says that nothing was. Two things stay:
+only thing that was checked, the report says that nothing was. Three things stay:
 
 - a problem with `composer.lock` itself;
+- in format 1.1, when plugins and themes were read, `missing_software`: the number of plugins
+  and themes that `composer.lock` names and the scan did not find;
 - in a finding about a plugin or theme that a package's advisory was merged into: the
   severity, the fixed version, the CVE numbers and the mark of a known exploited
   vulnerability. Some of them may come from the package's advisory, and the file does not say
   which. They describe the plugin or theme and name no package. Without them the finding
   would look less urgent than it is.
+
+What the service can and cannot know from such a report:
+
+| | |
+| --- | --- |
+| The packages were not checked, as far as this report says | yes: the Composer check is `skipped` with `not_enabled`, or has the problem with `composer.lock`, and there is no dataset for packages |
+| A list was left out | yes, when `missing_software` is a number, also 0, while `composer` is `null`. Otherwise the report reads like a scan without `--include-composer`: in format 1.0, or when plugins or themes were not read |
+| A dataset for packages was used | not stated. The format, or the source of a severity, can give it away |
+| How many packages there were, and how many findings about them | no, only that there were at least as many packages as `missing_software` says |
+| That some packages could not be checked, how many and which | no |
+| That the report was partial because of them | no: it is sent as `complete` when nothing else was partial |
+
+The format has no field for the last three. The preview tells you about the findings, the
+packages that could not be checked and the change to complete.
+
+### Labels that are held back
 
 Some labels do not say for certain which site a report is about. Their reports are
 not sent, and `--sites-template` leaves them out:
@@ -211,7 +233,9 @@ Other rules:
 
 - At most 64 KiB of an answer is read. Its text is data: control characters are
   removed, it is cut to a few short lines and marked as the service's words, and
-  nothing in it changes what the program does. A report counts as stored only
+  nothing in it changes what the program does. Only the advice after it differs: about
+  the format when the service names `schema_version`, about the clock when it names
+  `collected_at`. A report counts as stored only
   when the answer has the expected status and an id.
 
 ## The token

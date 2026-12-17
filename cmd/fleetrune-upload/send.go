@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/upload"
 )
 
@@ -92,8 +93,13 @@ func sendAll(e env, req request, items []*item) int {
 			notSent++
 		}
 		hints := advice(f)
-		if f.Kind == upload.Invalid && it.because != "" {
+		// Other reasons have nothing to do with the format. Scanning with fewer
+		// checks would not help, and the report would say less.
+		if f.Names("schema_version") && it.because != "" {
 			hints = append(hints, "This report has format "+it.inv.SchemaVersion+", because "+it.because+". A scan with none of --accepted, --exploited and a Composer dataset has format 1.0.")
+		}
+		if f.Names("collected_at") {
+			hints = append(hints, "The report says that it was scanned "+report.FormatTime(it.inv.CollectedAt)+". Check the clock of this computer, and of the one that made the scan if it was another. Then scan again.")
 		}
 		switch f.Kind {
 		case upload.Unauthorized:
