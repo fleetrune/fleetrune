@@ -32,7 +32,8 @@ fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com --inc
 ```
 
 `--composer` also copies `composer.lock`, for the check of
-[Composer packages](check-composer-packages.md). A site without one is fine.
+[Composer packages](check-composer-packages.md). A site without one is fine. Without the option, the
+script says when the site has one.
 
 Use an SSH key that is restricted on the server, for example with rsync's
 `rrsync` helper in read-only mode (`-ro`) as the `command=` of that key in
@@ -52,10 +53,10 @@ prints:
 | `--dry-run` line | rsync rule |
 | --- | --- |
 | `wp-includes/version.php` (and `web/wp/...`) | `+ /wp-includes/version.php` |
-| `wp-content/plugins/` list, `plugins/*.php` | `+ /wp-content/plugins/*` (every entry, so symlinks there are copied as links and still reported) |
+| `wp-content/plugins/` list, `plugins/*.php` | `+ /wp-content/plugins/*/`, `+ /wp-content/plugins/*.php` |
 | `wp-content/plugins/*/*.php` | `+ /wp-content/plugins/*/*.php` |
-| `wp-content/mu-plugins/*.php`, `mu-plugins/*/*.php` | `+ /wp-content/mu-plugins/*` (every entry), `+ /wp-content/mu-plugins/*/*.php` |
-| `wp-content/themes/*/style.css` | `+ /wp-content/themes/*`, `+ /wp-content/themes/*/style.css` |
+| `wp-content/mu-plugins/*.php`, `mu-plugins/*/*.php` | `+ /wp-content/mu-plugins/*/`, `+ /wp-content/mu-plugins/*.php`, `+ /wp-content/mu-plugins/*/*.php` |
+| `wp-content/themes/*/style.css` | `+ /wp-content/themes/*/`, `+ /wp-content/themes/*/style.css` |
 | `wp-content/themes/*/*/style.css` | `+ /wp-content/themes/*/*/`, `+ /wp-content/themes/*/*/style.css` |
 | `composer.lock` (with `--include-composer`) | `+ /composer.lock` (script option `--composer`) |
 | everything else | `- *` |
@@ -66,7 +67,14 @@ those folders hold passwords; they are left out, and the script names them. Same
 (`web/wp`, `web/app`), and `--core-dir` / `--content-dir` work like the scanner's flags.
 
 The script lists the folders first and compares the copy with that list. If something is missing
-or cannot be read, it fails, and the earlier snapshot stays as it was.
+or cannot be read, it fails, and the earlier snapshot stays as it was. Otherwise the new copy takes
+the place of the old one: keep no files of your own in it.
+
+**What the scan skips on the site, it also skips in the copy.** A symbolic link, a pipe, or a name
+that FleetRune does not accept gets a stand-in without content: a link that leads nowhere, an empty
+pipe, or an empty entry called `unsafe name 1`. So the copy gives the same report as the site, with
+the same number of skipped entries, and a comparison with the day before shows no change when the site
+has none. Do not delete the stand-ins.
 
 After copying, the script lists on stderr any symbolic link in the top two
 levels of the snapshot (`find -maxdepth 2 -type l`). A symlinked
@@ -97,8 +105,8 @@ snapshot-rsync.sh: warning: the snapshot has symbolic links near the top;
   report from the copy as from the original, and no secret file was copied
   ([how it was tested](../contributing/build.md#how-snapshots-were-tested)).
 - FleetRune itself never connects anywhere; the script runs your local `rsync`.
-- `fleetrune help snapshots` shows a simpler exclude-only rsync command. It
-  copies more (all plugin and theme files) and uses `--no-links`.
+- `fleetrune help snapshots` shows a plain rsync command. It copies more (all plugin and theme
+  files) and does not check that nothing is missing.
 
 ## Next
 

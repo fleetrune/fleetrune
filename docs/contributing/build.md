@@ -190,6 +190,10 @@ none of those reached a snapshot. The one hit in `hostile` is a plugin entry
 file whose `Update URI` header contains the canary: entry files are copied
 whole because the scanner reads their headers.
 
+Since 0.2 the test suite does this comparison for both copying scripts, with links, pipes, refused
+names, unreadable folders and randomly made sites (`tests/integration/snapshots_test.go`), and runs
+`nightly.sh` with copies for a simulated week.
+
 ## Cross-compiling
 
 <!-- docs-check: skip (builds into the repository) -->

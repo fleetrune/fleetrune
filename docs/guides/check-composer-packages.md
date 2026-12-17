@@ -85,6 +85,11 @@ and says to update it with Composer. Reports without a CVE number in common stay
 findings, because nothing proves that they are the same; the one about the package names the
 plugin. [The exact rule](../reference/matching.md#composer-packages).
 
+**"composer.lock names 1 plugin or theme that is not among the plugins and themes found".** A
+`wpackagist-plugin/NAME` or `wpackagist-theme/NAME` package has no folder of that name on the
+site, so nothing was compared. The folder may be missing, have another name or be a symbolic link. Find
+it, or check the package by hand. The exit code does not change for this.
+
 ## What is not checked
 
 - **WordPress core as a package.** `roots/wordpress` and similar packages have no
@@ -93,6 +98,9 @@ plugin. [The exact rule](../reference/matching.md#composer-packages).
   so.
 - **Plugins that the data does not know as packages.** `wpackagist-plugin/*` has no
   entries in the data. Those plugins are checked as plugins, with the Wordfence data.
+- **What a package replaces or contains.** Only the names that `composer.lock` lists as installed are
+  compared. A fork under another name, or a package that bundles others, is not found by their
+  advisories ([more](../reference/matching.md#composer-packages)).
 - **Code inside plugins.** Many plugins carry their own `vendor/` folder. FleetRune does
   not read it.
 - **Packages installed differently from the lock file.** `composer.lock` says what

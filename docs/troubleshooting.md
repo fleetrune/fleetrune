@@ -407,9 +407,8 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   fixed `feed_updated_at`. Use `--max-advisory-age=3650d` with the samples.
 - **`--include-composer` on a site without `composer.lock`** gives composer
   `skipped not_found`; the scan is not partial.
-- **A symlinked plugin disappears from a snapshot.** `rsync --no-links`
-  (`RSYNC_LINKS=drop`, and the command in `fleetrune help snapshots`) drops
-  symlinks, so the snapshot scan says `ok` where the live site says
+- **A symlinked plugin disappears from a snapshot.** `RSYNC_LINKS=drop` (and `--no-links` in your
+  own rsync command) drops symlinks, so the snapshot scan says `ok` where the live site says
   `symlink_skipped`.
 - **Text output is 100 columns wide** regardless of the terminal unless
   `COLUMNS` is exported (40 to 300). This applies to help pages too.

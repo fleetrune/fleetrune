@@ -33,7 +33,8 @@ nothing to compare with and prints every finding of your level. To choose anothe
 for another level prints every finding again.
 
 The last thing that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
-last run in `last-run.log`.
+last run in `last-run.log`. Only the log has what the copying scripts say about a site, such as
+another WordPress site in one of its folders. Read it after the first run.
 
 ### When less is checked
 
@@ -243,7 +244,8 @@ then happens on your machine, with one mail for all servers.
 
 ### How this was tested
 
-`nightly.sh` is run by the test suite, with sites on the same machine and each case above. The units, the override
+`nightly.sh` is run by the test suite with each case above, with sites on the same machine and for
+a simulated week with copies by both scripts. The units, the override
 and the alert have not been run on a real systemd, so read the log after the first run. Earlier
 versions of the three units passed `systemd-analyze verify` (systemd 257, Debian 13). In a
 container, a scan as the `fleetrune` user worked with an empty `/home` and one site mounted

@@ -155,8 +155,8 @@ shop.example.com   rsync   deploy@web2.example.com:/srv/shop/current
 florist.example    sftp    florist:public_html
 ```
 
-The label becomes a file name: use letters, digits, `.`, `_` and `-`, and use each label
-once. `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
+The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`, and use each label
+once. `Shop` and `shop` count as the same label. `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
 ([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in
 `sites.txt` at the same time. Then one command copies and scans them all:
 

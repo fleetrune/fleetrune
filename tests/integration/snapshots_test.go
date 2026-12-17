@@ -507,3 +507,49 @@ func TestCheckSitesLabels(t *testing.T) {
 		}
 	}
 }
+
+// The plain rsync command of "fleetrune help snapshots" leaves out no plugin or
+// theme either, and copies no secrets or uploads.
+func TestSnapshotHelpCommand(t *testing.T) {
+	_ = snapshotScript(t, "rsync")
+	help := fleetrune(t, "help", "snapshots").stdout
+	from := strings.Index(help, "rsync -a")
+	to := strings.Index(help, "fleetrune scan")
+	if from < 0 || to < from {
+		t.Fatalf("no rsync command in:\n%s", help)
+	}
+	home, src := t.TempDir(), filepath.Join(t.TempDir(), "site")
+	emptySite(t, src)
+	content := filepath.Join(src, "wp-content")
+	for _, n := range []string{"plugins/uploads", "plugins/x.log", "plugins/vendor", "plugins/one", "mu-plugins/uploads", "mu-plugins/vendor"} {
+		writeFile(t, filepath.Join(content, n, "a.php"), pluginHeader("1.0"))
+	}
+	for _, n := range []string{"themes/uploads", "themes/group/vendor", "themes/group/x.log"} {
+		writeFile(t, filepath.Join(content, n, "style.css"), themeHeader("1.0"))
+	}
+	link(t, filepath.Join(content, "plugins", "linked"))
+	private := []string{"wp-config.php", ".env", "auth.json", "wp-content/debug.log", "wp-content/uploads/plugins/x/a.txt", "wp-content/plugins/one/uploads/a.txt", "wp-content/plugins/one/vendor/a.php", "wp-content/plugins/one/error.log"}
+	for _, n := range private {
+		writeFile(t, filepath.Join(src, n), "secret")
+	}
+	if err := os.Mkdir(filepath.Join(home, "snapshots"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", strings.Replace(help[from:to], "user@server:/var/www/example.com/", "'"+src+"/'", 1))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	copies, _ := filepath.Glob(filepath.Join(home, "snapshots", "*"))
+	if len(copies) != 1 {
+		t.Fatalf("copies: %v", copies)
+	}
+	if want, got := scanResult(t, src), scanResult(t, copies[0]); got != want {
+		t.Errorf("the scan of the copy differs:\nsite %s\ncopy %s", want, got)
+	}
+	for _, n := range private {
+		if _, err := os.Lstat(filepath.Join(copies[0], n)); err == nil {
+			t.Errorf("copied: %s", n)
+		}
+	}
+}

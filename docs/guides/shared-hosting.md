@@ -99,7 +99,7 @@ possible known vulnerabilities, with the version that fixes each one.
 
 The scripts copy `version.php`, the PHP files directly in each plugin's folder
 and the `style.css` of each theme. They do not copy `wp-config.php`, the database,
-uploads or backups.
+uploads or backups. When something they need cannot be read, they fail instead of leaving it out.
 
 A hosting account often has more sites in folders of the first one, such as
 `public_html/blog`. They are separate WordPress sites with their own plugins,
@@ -110,7 +110,8 @@ test site can be attacked like any other. Delete the ones nobody uses.
 ## Check all your sites
 
 Write the list `~/fleetrune/hosting.txt`, one site per line: a label, how to
-copy, and where from.
+copy, and where from. A label has only the letters a to z, digits, `.`, `_` and `-`. `Shop` and
+`shop` count as the same label.
 
 ```text
 # LABEL             HOW     FROM
@@ -248,7 +249,8 @@ day. It does not prove that a site is secure.
 | `rsync: command not found`, or a message about the protocol | The host has no `rsync` for you: write `sftp` in the list |
 | `cannot connect, or no WordPress in` | The lines above it say which. If you can connect, the path is wrong: it must be the folder that contains `wp-includes` |
 | `no supported WordPress layout found` after `rsync` | The path is wrong, as above |
-| A plugin is missing, and the scan says `partial` | It is a symbolic link or cannot be read: [troubleshooting](../troubleshooting.md) |
+| `a plugin or theme folder cannot be listed`, or `not everything could be copied` | Your login cannot read a file or folder there, or the connection broke. The lines above it say which. The site is not scanned until this is solved |
+| A plugin is missing, and the scan says `partial` | It is a symbolic link, or its name has characters that FleetRune does not accept: [troubleshooting](../troubleshooting.md) |
 
 `snapshot-sftp.sh` supports the standard WordPress layout only. For Bedrock use
 `rsync`.

@@ -386,16 +386,17 @@ FleetRune never writes to the site, but the strongest guarantee comes from not
 trusting that: scan a copy, read-only, without network.
 
 1. A sanitized copy with rsync (run from your workstation)
-     rsync -a --no-links --delete \
+     rsync -a --include='*plugins/*/' --include='themes/*/' --include='themes/*/*/' \
        --exclude=wp-config.php --exclude=.env --exclude='.env.*' \
        --exclude=auth.json --exclude=uploads/ --exclude='*.log' \
        --exclude=.git/ --exclude=node_modules/ --exclude=vendor/ \
-       user@server:/var/www/example.com/ "$HOME/snapshots/example.com/"
-     fleetrune scan "$HOME/snapshots/example.com" --label=example.com
-   --no-links drops symlinks; the excludes keep secrets and customer data off
-   your machine. A scan needs only wp-includes/version.php and the plugins,
-   mu-plugins and themes directories (plus composer.lock with
-   --include-composer), so excluding more is fine.
+       user@server:/var/www/example.com/ "$HOME/snapshots/example.com-$(date +%F)/"
+     fleetrune scan "$HOME/snapshots/example.com-$(date +%F)" --label=example.com
+   The excludes keep secrets and customer data off your machine. The includes
+   come first, so that a plugin called uploads or vendor is not left out. Use a
+   new directory for each copy. Symbolic links stay links: the scan does not
+   follow them and says so. examples/snapshot-rsync.sh copies only the files
+   that a scan needs, and checks that none is missing.
 
 2. On the server, as the site user
    Copy the fleetrune binary (one static file) to the server and run it as

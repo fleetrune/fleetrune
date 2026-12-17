@@ -49,16 +49,19 @@ is wanted but not scheduled.
   accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
   stay in every report ([guide](../guides/accept-findings.md)).
 - [Composer packages](../guides/check-composer-packages.md) in `composer.lock` are checked
-  against the OSV export of the GitHub Advisory Database, which needs no key.
+  against the OSV export of the GitHub Advisory Database and a list of malicious packages, which
+  needs no key.
 - `--exploited=FILE`: findings that are in CISA's catalogue of
   [known exploited vulnerabilities](../guides/known-exploited.md) are marked and come first, and
   `--fail-on=exploited` stops a pipeline on those alone.
 - `fleetrune-advisories fetch --source=all` fetches all of it in one step.
 - `fleetrune report` shows a saved inventory as a report, and `fleetrune fleet diff` compares two
   directories of them.
-- Scripts that check sites on other servers and report
+- Scripts that copy what a scan needs from other servers, over rsync or SFTP, and report
   [only what is new](../guides/schedule.md) each night, and complete
-  [CI templates](../guides/ci.md).
+  [CI templates](../guides/ci.md). A copy from which something is missing is not scanned.
+- A comparison calls a finding resolved, or a plugin removed, only when the newer scan proves it.
+  What could not be checked is named instead.
 
 Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
 version 1.1.
@@ -73,7 +76,7 @@ Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
+| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 
