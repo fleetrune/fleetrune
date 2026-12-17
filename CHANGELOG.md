@@ -105,16 +105,29 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   ([guide](docs/guides/upload-to-cloud.md)).
 - A guide for [sites on shared hosting](docs/guides/shared-hosting.md), for
   freelancers and small agencies without a server of their own.
-  `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
-  without `rsync`. `examples/check-sites.sh` copies and scans every site on a
-  list with one command, and uses `accepted.json` and `cisa-kev.json` beside the list if
-  they are there.
+- Scripts for a list of sites, on this machine and on other servers. They keep everything in
+  [one folder](docs/start/install.md#one-folder-for-everything).
+  - `examples/check-sites.sh` copies and scans every site with one command. It uses the Composer
+    dataset, the list of known exploited vulnerabilities and `accepted.json` when they are there.
+  - `examples/nightly.sh` runs it, compares the result with the last one, and prints only what is
+    new and high, critical or known to be exploited, so that cron or systemd sends a mail only then
+    ([guide](docs/guides/schedule.md)).
+  - `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts without `rsync`.
 - Both copying scripts name WordPress sites they find in folders of the one they
   copy, such as `public_html/blog`. Those need a copy of their own.
+- A [glossary](docs/reference/glossary.md), and what to change
+  [when you come from 0.1](docs/start/upgrade.md#from-01-to-02).
 - The topics `accepted` and `exploited` in `fleetrune help` and `fleetrune schema`.
 
 ### Changed
 
+- **Both CI templates are new.** They fetch every source, check Composer packages, fail on high,
+  critical and known exploited findings, and have every setting at the top. When a fetch fails
+  they go on with the data of an earlier run, and fail when that is older than 7 days
+  ([guide](docs/guides/ci.md)). Copy them again.
+- The systemd units use `/var/lib/fleetrune/data` and `nightly.sh`, and the list of sites is
+  `/var/lib/fleetrune/sites.txt`. The fetch can write only into `data`
+  ([what to change](docs/start/upgrade.md#from-01-to-02)).
 - Text and Markdown reports print the advisory ID of a finding whose link does not
   contain it.
 - Inventory schema 1.1 adds three fields at the top and nine in each

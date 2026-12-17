@@ -1,6 +1,6 @@
 # Roadmap
 
-What 0.1 contains, and what is planned. **Plans are plans:** nothing below
+What each version contains, and what is planned. **Plans are plans:** nothing below
 "Planned" exists yet, dates are not promised, and priorities may change.
 
 ## 0.1 (released)
@@ -43,9 +43,7 @@ The problems found in an internal adversarial test pass have been fixed or
 explicitly accepted (see [Threat model](../security/threat-model.md)). An external audit
 is wanted but not scheduled.
 
-## In the next release
-
-Merged, not released yet:
+## 0.2 (released)
 
 - `--accepted=FILE` for `scan` and `scan-all`: findings you have reviewed and
   accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
@@ -56,14 +54,18 @@ Merged, not released yet:
   [known exploited vulnerabilities](../guides/known-exploited.md) are marked and come first, and
   `--fail-on=exploited` stops a pipeline on those alone.
 - `fleetrune-advisories fetch --source=all` fetches all of it in one step.
-- `fleetrune-upload`: a separate program that shows what an inventory holds, can
-  leave out the label, the Composer packages and the reasons of accepted findings,
-  and sends only approved reports to
-  FleetRune Cloud ([guide](../guides/upload-to-cloud.md)). The hosted service is not
-  publicly available yet. The scanner gains no network access.
+- `fleetrune report` shows a saved inventory as a report, and `fleetrune fleet diff` compares two
+  directories of them.
+- Scripts that check sites on other servers and report
+  [only what is new](../guides/schedule.md) each night, and complete
+  [CI templates](../guides/ci.md).
 
 Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
 version 1.1.
+
+`fleetrune-upload`, a separate program that sends approved reports to FleetRune Cloud, is in the
+repository ([guide](../guides/upload-to-cloud.md)). The hosted service is not publicly available
+yet. The scanner gains no network access.
 
 ## Planned
 
@@ -73,7 +75,7 @@ Each item is a plan with no committed date.
 | --- | --- | --- |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
-| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | 0.2 or later |
+| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 
 ## Non-goals
 
