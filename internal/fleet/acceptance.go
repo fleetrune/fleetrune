@@ -187,11 +187,11 @@ func acceptanceText(f model.Finding) string {
 func acceptanceCells(f model.Finding) (state, expires, reason string) {
 	switch {
 	case f.Accepted != nil:
-		return "accepted", f.Accepted.Expires, f.Accepted.Reason
+		return "accepted", f.Accepted.Expires, report.ReasonOf(f.Accepted)
 	case f.ExpiredAcceptance != nil:
-		return "expired", f.ExpiredAcceptance.Expires, f.ExpiredAcceptance.Reason
+		return "expired", f.ExpiredAcceptance.Expires, report.ReasonOf(f.ExpiredAcceptance)
 	case f.SuspendedAcceptance != nil:
-		return "suspended", f.SuspendedAcceptance.Expires, f.SuspendedAcceptance.Reason
+		return "suspended", f.SuspendedAcceptance.Expires, report.ReasonOf(f.SuspendedAcceptance)
 	}
 	return "", "", ""
 }

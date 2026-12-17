@@ -247,7 +247,7 @@ func TestSchemaPatternsAgreeWithCode(t *testing.T) {
 	}{
 		{"version", obj(t, s, "$defs", "version"), ValidVersion},
 		{"slug", slugRules(t, s, "else"), ValidIdentifier},
-		{"package", packages, func(s string) bool { return ValidPackageName(s) && s == asciiLower(s) }},
+		{"package", packages, func(s string) bool { return ValidPackageName(s) && s == model.LowerASCII(s) }},
 		{"other cve", obj(t, rp, "other_cves", "items"), ValidCVE},
 		{"source", obj(t, props, "source"), ValidSource},
 		{"format version", obj(t, props, "version"), validFormatVersion},

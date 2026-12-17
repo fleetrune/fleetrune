@@ -72,6 +72,7 @@
       "group": "runtime"
     }
   ],
+  "missing_software": 0,
   "advisories": null,
   "composer_advisories": {
     "source": "osv-packagist",
@@ -98,8 +99,10 @@
       ],
       "severity": "high",
       "cvss": 7.7,
+      "severity_source": null,
       "fixed_version": "7.4.5",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "osv-packagist",
       "reference": "https://example.test/advisories/GHSA-aaaa-0002-aaaa",
       "confidence": "slug_and_version",

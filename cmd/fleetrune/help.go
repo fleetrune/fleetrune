@@ -333,9 +333,9 @@ Flags:
                            for less -R
   --no-color               no ANSI colour
 
-An inventory does not hold the version that a scan found to be clear of every
-known advisory. Where scan confirms such a version, report therefore gives the
-highest "fixed in" version as "at least".
+An inventory of schema 1.0 does not hold the version that a scan found to clear
+all findings of a component. Where scan confirms such a version, report then
+gives the highest "fixed in" version as "at least". Schema 1.1 has it.
 
 Exit code 0 when the report was printed, also when it has findings; 4 when the
 file cannot be used. For several sites: fleetrune fleet summary DIR.
@@ -1050,7 +1050,11 @@ func listFieldsText(width int) string {
 		b.WriteString(l + "\n")
 	}
 	for _, f := range model.Fields {
-		b.WriteString("\n" + f.Path + "  (" + f.Type + ")\n")
+		sep := "  "
+		if tf.Width(f.Path+sep+f.Type)+2 > width {
+			sep = "\n    "
+		}
+		b.WriteString("\n" + f.Path + sep + "(" + f.Type + ")\n")
 		for _, l := range tf.Wrap(f.Meaning, width, "    ", "    ") {
 			b.WriteString(l + "\n")
 		}

@@ -178,10 +178,10 @@ Where the values come from:
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
-| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
-| `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason` and `expires` in the accepted file |
+| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
+| `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
 | `findings[].component_type`, `slug`, `entry_id`, `installed_version`, `composer_group`, `installed_as` | the matched component of this inventory |
-| `status`, `checks[]`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
+| `status`, `checks[]`, `missing_software`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
 
 `fleetrune scan --list-data-fields` describes each field:
 
@@ -284,6 +284,12 @@ composer[].version  (string)
 composer[].group  (string)
     "runtime" (packages) or "development" (packages-dev).
 
+missing_software  (integer|null)
+    (1.1) How many plugins and themes composer.lock names for the live site (packages
+    wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or
+    themes. They were not compared with the advisories for plugins and themes. null when plugins,
+    themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number.
+
 advisories  (object|null)
     The dataset that core, plugins and themes were matched against; null when --advisories gave
     none.
@@ -355,6 +361,12 @@ composer_advisories.undetermined[].slug  (string)
 composer_advisories.undetermined[].entry_id  (null)
     Always null.
 
+composer_advisories.undetermined[].installed_version  (string)
+    The version in composer.lock. A package that is there in two versions can have two entries.
+
+composer_advisories.undetermined[].composer_group  (string)
+    "runtime" or "development"; "runtime" when both groups have the package in this version.
+
 known_exploited  (object|null)
     (1.1) The list of vulnerabilities known to be exploited that findings were compared with, by CVE
     number; null when --exploited was not given: nothing is known about it.
@@ -414,6 +426,11 @@ findings[].severity  (string)
 findings[].cvss  (number|null)
     CVSS base score 0-10; null when the dataset has none.
 
+findings[].severity_source  (string|null)
+    (1.1) The source that severity and cvss are from when that is not source: the other dataset
+    rates the same vulnerability higher. Else null. It stays when also_reported is left out, as
+    fleetrune-upload --remove-composer does.
+
 findings[].fixed_version  (string|null)
     Lowest listed fix above installed_version (for software with several maintained branches, the
     fix on the installed branch); null when no fix is listed for this version.
@@ -422,6 +439,13 @@ findings[].fixed_version_branch_dependent  (boolean)
     true when the advisory lists several fixes and fixed_version itself lies inside its affected
     ranges: it is the fix of its own branch (for WordPress core, for example 6.3.3 for 6.3.x), and
     newer branches have their own fix; see the advisory. Always false when fixed_version is null.
+
+findings[].update_to  (string|null)
+    (1.1) The version to update this component to: the highest fixed_version of its findings, when
+    that lies outside the affected ranges of all of them. The same on each of its findings that has
+    a fix, accepted or not. null when one of them may still cover that version, so that it is only
+    the lowest to consider, and on a finding without a fix, an informational one and a malicious
+    package.
 
 findings[].source  (string)
     The source of the dataset the finding comes from.
@@ -503,31 +527,44 @@ findings[].accepted  (object|null)
     (1.1) With --accepted, your entry that accepts this finding; null when it is not accepted. An
     accepted finding does not count for --fail-on.
 
-findings[].accepted.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].accepted.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].accepted.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].accepted.accept_exploited  (boolean)
+    true when the entry says that it also covers a vulnerability known to be exploited
+    (accept_exploited).
 
 findings[].expired_acceptance  (object|null)
     (1.1) With --accepted, your entry for this finding when it had expired on the day of the scan,
     else null. The finding counts.
 
-findings[].expired_acceptance.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].expired_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].expired_acceptance.expires  (string)
     Last day the entry counted, YYYY-MM-DD in UTC.
+
+findings[].expired_acceptance.accept_exploited  (boolean)
+    As for accepted.
 
 findings[].suspended_acceptance  (object|null)
     (1.1) With --accepted, your entry for this finding when the vulnerability is known to be
     exploited and the entry does not say accept_exploited, else null. The finding counts.
 
-findings[].suspended_acceptance.reason  (string)
-    The entry's reason. Untrusted free text: escape before display.
+findings[].suspended_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].suspended_acceptance.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].suspended_acceptance.accept_exploited  (boolean)
+    Always false.
 
 checks  (array)
     Exactly five entries, in the order core, plugins, themes, composer, advisories.

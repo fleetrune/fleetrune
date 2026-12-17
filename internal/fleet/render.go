@@ -1066,7 +1066,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 			o.para(s, indent, indent, plain)
 		}
 		if a := f.Accepted; a != nil {
-			o.para("accepted until "+a.Expires+": "+a.Reason, indent, indent, plain)
+			o.para("accepted until "+a.Expires+": "+report.ReasonOf(a), indent, indent, plain)
 		}
 		names := make([]string, len(g.sites))
 		// A plugin with several main files has the same ones on most sites, so
@@ -1382,7 +1382,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
 			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
-				func(f FleetFinding) []string { return []string{md(f.Accepted.Expires), md(f.Accepted.Reason)} })
+				func(f FleetFinding) []string {
+					return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))}
+				})
 		}
 		gaps, other := notCheckedText(x, joinNames)
 		for i, s := range append(gaps, other...) {

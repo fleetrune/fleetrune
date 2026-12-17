@@ -173,7 +173,7 @@ func TestRedactReasons(t *testing.T) {
 	})
 	want := decode(t, in)
 	for _, a := range []*model.Acceptance{want.Findings[0].Accepted, want.Findings[2].ExpiredAcceptance, want.Findings[4].Accepted} {
-		a.Reason = ReasonRemoved
+		a.Reason = ""
 	}
 	out, inv, err := Redact(in, Removal{Reasons: true})
 	if err != nil || !reflect.DeepEqual(inv, want) || !reflect.DeepEqual(decode(t, out), want) || bytes.Contains(out, []byte("Maija")) {
@@ -190,12 +190,18 @@ func TestRedactReasons(t *testing.T) {
 	if out, _, err := Redact(sample(t, nil), Removal{Reasons: true}); err != nil || !bytes.Equal(out, sample(t, nil)) {
 		t.Errorf("changed a report without reasons (err %v)", err)
 	}
-	// The sentence can be longer than the reason was.
+	// One that is null already stays as it is, and the others go.
+	mixed := bytes.Replace(in, []byte(`"reason": "accepted"`), []byte(`"reason": null`), 1)
+	if got, inv, err := Redact(mixed, Removal{Reasons: true}); err != nil || !bytes.Equal(got, out) || !reflect.DeepEqual(inv, want) {
+		t.Errorf("with one left out before: err %v\n%s", err, got)
+	}
+	// null can be longer than the reason was.
 	in = append(in, bytes.Repeat([]byte(" "), policy.MaxOutputBytes-len(in))...)
 	if _, _, err := Redact(in, Removal{}); err != nil {
 		t.Fatal(err)
 	}
 	short := bytes.Replace(in, []byte(`"Ask \"Maija\" \\ the <admin>"`), []byte(`"x"`), 1)
+	short = bytes.Replace(short, []byte(`"reason": "accepted"`), []byte(`"reason": "y"`), 1)
 	short = append(short, bytes.Repeat([]byte(" "), policy.MaxOutputBytes-len(short))...)
 	if _, _, err := Redact(short, Removal{Reasons: true}); !errors.Is(err, report.ErrTooLarge) {
 		t.Errorf("over the limit: %v", err)
@@ -210,12 +216,13 @@ func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
 	return sample(t, func(inv *model.Inventory) {
 		s := model.Str
 		inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "made-up source",
-			Undetermined: []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib"}}}
+			Undetermined: []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib", InstalledVersion: s("dev-main"), ComposerGroup: s("development")}}}
 		inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T12:00:00Z", FetchedAt: "2026-12-15T06:00:00Z", Entries: 5}
 		inv.AcceptedFile, inv.Status = true, model.StatusPartial
 		inv.Checks[4].Status, inv.Checks[4].Reason = "partial", s("undetermined")
 		inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "example/branch-lib", Version: "dev-main", Group: model.ComposerDevelopment},
-			model.ComposerPackage{Name: "example/contact-form-7", Version: "5.3.1", Group: model.ComposerRuntime})
+			model.ComposerPackage{Name: "example/contact-form-7", Version: "5.3.1", Group: model.ComposerRuntime},
+			model.ComposerPackage{Name: "wpackagist-plugin/example-gone", Version: "1.0", Group: model.ComposerRuntime})
 		plugin := inv.Findings[0]
 		pkg := model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up", Title: "Problem in private-lib",
 			Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: s("runtime")}
@@ -226,9 +233,10 @@ func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
 		a.Accepted, b.ExpiredAcceptance = keep, old
 		c.CVE, c.KnownExploited, c.SuspendedAcceptance = s("CVE-2026-10001"), marked, keep
 		merged, suspended := plugin, plugin
-		merged.AdvisoryID, merged.Accepted = "made-up-2", keep
+		merged.AdvisoryID, merged.Accepted = "made-up-2", &model.Acceptance{Reason: keep.Reason, Expires: keep.Expires, AcceptExploited: true}
 		merged.AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "example/contact-form-7", ComposerGroup: s("runtime"), InstalledVersion: "5.3.1",
-			AdvisoryID: "GHSA-made-up-2", Severity: "high", Source: "osv-packagist"}}
+			AdvisoryID: "GHSA-made-up-2", Severity: "critical", Source: "osv-packagist"}}
+		merged.Severity, merged.CVSS, merged.SeveritySource = "critical", nil, s("osv-packagist")
 		// What may have come from the package's report, and stays.
 		merged.CVE, merged.OtherCVEs, merged.KnownExploited = s("CVE-2026-10001"), []string{"CVE-2026-10002"}, marked
 		suspended.AdvisoryID, suspended.CVE, suspended.KnownExploited, suspended.SuspendedAcceptance = "made-up-3", s("CVE-2026-10001"), marked, keep
@@ -251,7 +259,13 @@ func TestRedactComposerFindings(t *testing.T) {
 	if f := inv.Findings[1]; f.KnownExploited == nil || len(f.OtherCVEs) != 1 {
 		t.Errorf("the plugin's finding looks less urgent than it is: %+v", f)
 	}
-	for _, gone := range []string{"example/", "osv-packagist", "GHSA-", "dev-main", `"composer_group": "`} {
+	if f := inv.Findings[1]; f.Severity != "critical" || f.SeveritySource == nil || *f.SeveritySource != "osv-packagist" || bytes.Count(out, []byte("osv-packagist")) != 1 {
+		t.Errorf("the source of the severity is lost: %+v", f)
+	}
+	if inv.MissingSoftware == nil || *inv.MissingSoftware != 1 {
+		t.Errorf("nobody learns that a plugin was not found: %v", inv.MissingSoftware)
+	}
+	for _, gone := range []string{"example/", "example-gone", "wpackagist", "GHSA-", "dev-main", `"composer_group": "`} {
 		if bytes.Contains(out, []byte(gone)) {
 			t.Errorf("%q is still in the report", gone)
 		}
@@ -327,7 +341,7 @@ func TestRedactComposerCheck(t *testing.T) {
 			check(inv, "partial", "multiple")
 		}, "partial", "multiple", "partial"},
 		"no themes": {func(inv *M) {
-			inv.Themes = nil
+			inv.Themes, inv.MissingSoftware = nil, nil
 			inv.Checks[2].Status, inv.Checks[2].Reason = "failed", model.Str("unreadable")
 		}, "partial", "undetermined", "partial"},
 		// Findings were cut off, and nobody knows which.
@@ -397,8 +411,42 @@ func TestRedactSuspendedReason(t *testing.T) {
 		t.Fatal("the reason is not seen")
 	}
 	out, inv, err := Redact(in, Removal{Reasons: true})
-	if err != nil || bytes.Contains(out, []byte("private-lib:")) || inv.Findings[0].SuspendedAcceptance.Reason != ReasonRemoved || inv.Findings[0].KnownExploited == nil {
+	if err != nil || bytes.Contains(out, []byte("private-lib:")) || inv.Findings[0].SuspendedAcceptance.Reason != "" || inv.Findings[0].KnownExploited == nil {
 		t.Errorf("err %v\n%s", err, out)
+	}
+}
+
+// A report without any reason needs no decision, also when findings are
+// accepted. Somebody's own text is a reason whatever it says, such as the
+// sentence that an earlier build wrote in place of one.
+func TestHasReasons(t *testing.T) {
+	const own = "The reason was left out of this upload."
+	in := composerSample(t, func(inv *model.Inventory) {
+		inv.Findings[5].SuspendedAcceptance = &model.Acceptance{Reason: own, Expires: "2027-03-31"}
+	})
+	out, inv, err := Redact(in, Removal{Reasons: true})
+	if err != nil || HasReasons(inv) || HasReasons(decode(t, out)) || bytes.Contains(out, []byte(own)) {
+		t.Errorf("err %v\n%s", err, out)
+	}
+	if inv := decode(t, in); !HasReasons(&model.Inventory{Findings: inv.Findings[5:6]}) {
+		t.Error("a person's own text does not count as a reason")
+	}
+	for _, f := range inv.Findings {
+		if f.Accepted != nil && f.Accepted.Expires == "" {
+			t.Errorf("the acceptance is gone: %+v", f)
+		}
+	}
+}
+
+// --remove-reasons keeps what the entry covers.
+func TestRedactReasonsKeepsTheRest(t *testing.T) {
+	in := composerSample(t, func(inv *model.Inventory) {
+		inv.Findings = inv.Findings[4:5]
+		inv.Findings[0].Accepted = &model.Acceptance{Reason: "x", Expires: "2027-03-31", AcceptExploited: true}
+	})
+	_, inv, err := Redact(in, Removal{Reasons: true})
+	if err != nil || *inv.Findings[0].Accepted != (model.Acceptance{Expires: "2027-03-31", AcceptExploited: true}) {
+		t.Errorf("err %v: %+v", err, inv.Findings[0].Accepted)
 	}
 }
 
@@ -445,7 +493,7 @@ func FuzzRedact(f *testing.F) {
 				t.Fatal("a package is left")
 			}
 			for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance} {
-				if reasons && a != nil && a.Reason != ReasonRemoved {
+				if reasons && a != nil && a.Reason != "" {
 					t.Fatal("a reason is left")
 				}
 			}

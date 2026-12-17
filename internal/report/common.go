@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -105,9 +104,23 @@ func displayUndetermined(us []model.ComponentRef) []model.ComponentRef {
 	out := slices.Clone(us)
 	slices.SortStableFunc(out, func(a, b model.ComponentRef) int {
 		return cmp.Or(cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
-			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)))
+			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)),
+			textfmt.NaturalCompare(deref(a.InstalledVersion), deref(b.InstalledVersion)))
 	})
 	return out
+}
+
+// undeterminedLabel names a component that could not be compared. A package has
+// its version there, because the same one can be installed in another that was.
+func undeterminedLabel(r model.ComponentRef) string {
+	s := ComponentLabel(r.ComponentType, r.Slug)
+	if r.InstalledVersion != nil {
+		s += " " + *r.InstalledVersion
+	}
+	if deref(r.ComposerGroup) == model.ComposerDevelopment {
+		s += " (development)"
+	}
+	return s
 }
 
 func deref(p *string) string {
@@ -261,6 +274,12 @@ func FindingLabel(f model.Finding) string {
 // IsDevelopment reports whether f is about a Composer development package.
 func IsDevelopment(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment }
 
+// ReasonOf returns the reason of an acceptance for a reader, or says that the
+// report has none.
+func ReasonOf(a *model.Acceptance) string {
+	return cmp.Or(a.Reason, "(reason not in this report)")
+}
+
 // MaliciousAdvice stands where a fixed version would for a malicious package.
 const MaliciousAdvice = "malicious package: remove it"
 
@@ -358,7 +377,9 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 	if IsCorePackage(p.Name) {
 		return "not checked here: see WordPress core"
 	}
-	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool { return r.Slug == p.Name }) {
+	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
+		return r.Slug == p.Name && deref(r.InstalledVersion) == p.Version
+	}) {
 		return "could not be checked"
 	}
 	return ""
@@ -368,7 +389,7 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 // did not find, or "".
 func missingSoftware(inv *model.Inventory) string {
 	const most = 5
-	ps := advisory.MissingSoftware(inv)
+	ps := model.MissingSoftware(inv)
 	if len(ps) == 0 {
 		return ""
 	}

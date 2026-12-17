@@ -154,7 +154,10 @@ packages. The preview says how many:
 ```
 
 A finding that both datasets had stays, without the package's name. It keeps its
-severity, which can be the one from the package's advisory. With `--include-composer`
+severity, which can be the one from the package's advisory. The report then names the source of that
+advisory, such as `osv-packagist`. It also keeps the number of plugins and themes that
+`composer.lock` names and the scan did not find, without their names: they were not checked,
+and the service should know. The preview mentions both. With `--include-composer`
 the preview counts the findings that name packages, and all of it is sent.
 
 **Plugins, themes and the findings about them cannot be left out**, not even custom or unknown
@@ -173,7 +176,7 @@ is not sent until you choose:
 | Flag | What the service gets |
 | --- | --- |
 | `--include-reasons` | the reasons as you wrote them |
-| `--remove-reasons` | "The reason was left out of this upload." in place of each. It still gets which findings are accepted and until when |
+| `--remove-reasons` | no reason (`null` in the report). It still gets which findings are accepted, until when, and whether that covers known exploited vulnerabilities |
 
 This also holds for an acceptance that has expired, or that is
 [suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the

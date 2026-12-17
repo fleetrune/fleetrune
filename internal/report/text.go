@@ -132,7 +132,7 @@ func (r *textReport) vulnerabilities() {
 		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
 		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, r.updates), dups)
+			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), dups)
 		}
 		r.findings(fs, dups)
 		if hasLowConfidence(fs) || len(info) > 0 {
@@ -160,7 +160,7 @@ func (r *textReport) vulnerabilities() {
 			if i == maxListedUndetermined {
 				break
 			}
-			names = append(names, ComponentLabel(u.ComponentType, u.Slug))
+			names = append(names, undeterminedLabel(u))
 		}
 		list := strings.Join(names, ", ")
 		if n > maxListedUndetermined {
@@ -391,13 +391,13 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 		r.para(s, findingIndent, findingIndent, tf.Plain)
 	}
 	if a := f.Accepted; a != nil {
-		r.para("accepted until "+a.Expires+": "+a.Reason, findingIndent, findingIndent, tf.Plain)
+		r.para("accepted until "+a.Expires+": "+ReasonOf(a), findingIndent, findingIndent, tf.Plain)
 	}
 	if a := f.SuspendedAcceptance; a != nil {
-		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
+		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
 	}
 	if a := f.ExpiredAcceptance; a != nil {
-		r.para("acceptance expired on "+a.Expires+"; its reason was: "+a.Reason, findingIndent, findingIndent, tf.Yellow)
+		r.para("acceptance expired on "+a.Expires+"; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
 	}
 }
 

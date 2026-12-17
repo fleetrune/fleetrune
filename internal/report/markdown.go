@@ -155,7 +155,7 @@ func (r *mdReport) vulnerabilities() {
 	}
 	if len(fs) > 0 {
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, r.updates))
+			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates))
 		}
 		t := tf.MarkdownTable{
 			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
@@ -189,7 +189,7 @@ func (r *mdReport) vulnerabilities() {
 		}
 		names := make([]string, len(a.Undetermined))
 		for i, u := range displayUndetermined(a.Undetermined) {
-			names[i] = md(ComponentLabel(u.ComponentType, u.Slug))
+			names[i] = md(undeterminedLabel(u))
 		}
 		head := "Could not be checked"
 		if len(names) > 1 {
@@ -259,7 +259,7 @@ func (r *mdReport) accepted() {
 	}
 	for _, f := range fs {
 		t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(FindingLabel(f)), md(f.InstalledVersion),
-			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(f.Accepted.Reason), md(strings.Join(RelatedText(f), " ")), md(f.Title))
+			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(ReasonOf(f.Accepted)), md(strings.Join(RelatedText(f), " ")), md(f.Title))
 	}
 	t.Render(&r.b)
 	r.p("\n")

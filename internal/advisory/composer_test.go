@@ -287,6 +287,26 @@ func TestMatchComposerGroups(t *testing.T) {
 	}
 }
 
+// Two versions of one package are two entries, in the order of findings, and one
+// version in both groups is one entry.
+func TestUndeterminedVersions(t *testing.T) {
+	r := rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0"))
+	other := rec("GHSA-2", model.ComponentComposer, "acme/aaa", span("1.0", "2.0"))
+	p := func(name, version, group string) model.ComposerPackage {
+		return model.ComposerPackage{Name: name, Version: version, Group: group}
+	}
+	const run, dev = model.ComposerRuntime, model.ComposerDevelopment
+	inv := withPackages(p("acme/http", "dev-main", dev), p("acme/http", "dev-main", run), p("acme/http", "dev-fix", dev), p("acme/http", "3.0", run), p("acme/aaa", "dev-x", run), p("acme/aaa", "dev-x", dev))
+	matchAll(t, inv, writeComposer(t, r, other))
+	var got []string
+	for _, u := range inv.ComposerAdvisories.Undetermined {
+		got = append(got, u.Slug+" "+deref(u.InstalledVersion)+" "+deref(u.ComposerGroup))
+	}
+	if want := []string{"acme/aaa dev-x runtime", "acme/http dev-fix development", "acme/http dev-main runtime"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("undetermined = %q, want %q", got, want)
+	}
+}
+
 func TestMatchDatasetCombinations(t *testing.T) {
 	wp := writeDataset(t, []model.AdvisoryRecord{rec("W1", model.ComponentPlugin, "forms", span("", "2.0"))})
 	comp := writeComposer(t, rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0")))
@@ -378,7 +398,7 @@ func mergeCase(t *testing.T, name string, wp, comp model.AdvisoryRecord) *model.
 	inv := inventory(model.Str("6.8"), []model.Plugin{plugin("woocommerce", "woocommerce/woocommerce.php", model.Str("8.8.4"))},
 		[]model.Theme{{Slug: "storefront", Version: model.Str("8.8.4")}})
 	inv.Composer = []model.ComposerPackage{pkg(name, "8.8.4")}
-	comp.Slug = asciiLower(name)
+	comp.Slug = model.LowerASCII(name)
 	matchAll(t, inv, writeDataset(t, []model.AdvisoryRecord{wp}), writeComposer(t, comp))
 	return inv
 }
@@ -401,6 +421,9 @@ func TestMergeReports(t *testing.T) {
 		if f.ComponentType != model.ComponentPlugin || f.AdvisoryID != "W1" || f.Source != "wordfence" || f.Severity != model.SeverityHigh || *f.CVSS != 7.5 || deref(f.FixedVersion) != "8.8.5" {
 			t.Errorf("%s: merged finding = %+v", name, f)
 		}
+		if deref(f.SeveritySource) != "osv-packagist" {
+			t.Errorf("%s: severity_source = %v", name, f.SeveritySource)
+		}
 		if len(f.AlsoReported) != 1 || f.AlsoReported[0].Slug != name || f.AlsoReported[0].AdvisoryID != "GHSA-1" || f.AlsoReported[0].Source != "osv-packagist" {
 			t.Errorf("%s: also_reported = %+v", name, f.AlsoReported)
 		}
@@ -409,8 +432,14 @@ func TestMergeReports(t *testing.T) {
 	// A lower severity of the package's report does not lower the finding.
 	low := comp
 	low.Severity = model.SeverityLow
-	if f := mergeCase(t, "woocommerce/woocommerce", wp, low).Findings[0]; f.Severity != model.SeverityMedium || f.CVSS != nil || f.AlsoReported[0].Severity != model.SeverityLow {
+	if f := mergeCase(t, "woocommerce/woocommerce", wp, low).Findings[0]; f.Severity != model.SeverityMedium || f.CVSS != nil || f.AlsoReported[0].Severity != model.SeverityLow || f.SeveritySource != nil {
 		t.Errorf("lower severity: %+v", f)
+	}
+	// The same one is the finding's own, and so is its score or the lack of one.
+	same := comp
+	same.Severity = wp.Severity
+	if f := mergeCase(t, "woocommerce/woocommerce", wp, same).Findings[0]; f.Severity != wp.Severity || f.CVSS != nil || f.SeveritySource != nil {
+		t.Errorf("same severity: %+v", f)
 	}
 	// Further CVE numbers count too, and none is lost.
 	other := comp
@@ -520,7 +549,7 @@ func TestMissingSoftware(t *testing.T) {
 	}
 	names := func() string {
 		var out []string
-		for _, p := range MissingSoftware(inv) {
+		for _, p := range model.MissingSoftware(inv) {
 			out = append(out, p.Name)
 		}
 		return strings.Join(out, " ")
@@ -531,5 +560,18 @@ func TestMissingSoftware(t *testing.T) {
 	inv.Plugins = nil // not read at all, which the report says in its own place
 	if got := names(); got != "wpackagist-theme/storefront" {
 		t.Errorf("no plugin list: %s", got)
+	}
+}
+
+// Two datasets can have one source. Then the severity is from it in any case.
+func TestSeverityFromTheSameSource(t *testing.T) {
+	f := model.Finding{Severity: model.SeverityLow, Source: "example"}
+	absorb(&f, &model.Finding{Severity: model.SeverityHigh, Source: "example"})
+	if f.Severity != model.SeverityHigh || f.SeveritySource != nil {
+		t.Errorf("%+v", f)
+	}
+	absorb(&f, &model.Finding{Severity: model.SeverityCritical, Source: "other"})
+	if deref(f.SeveritySource) != "other" {
+		t.Errorf("%+v", f)
 	}
 }

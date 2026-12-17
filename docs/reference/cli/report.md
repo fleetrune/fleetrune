@@ -30,9 +30,9 @@ Flags:
                            for less -R
   --no-color               no ANSI colour
 
-An inventory does not hold the version that a scan found to be clear of every
-known advisory. Where scan confirms such a version, report therefore gives the
-highest "fixed in" version as "at least".
+An inventory of schema 1.0 does not hold the version that a scan found to clear
+all findings of a component. Where scan confirms such a version, report then
+gives the highest "fixed in" version as "at least". Schema 1.1 has it.
 
 Exit code 0 when the report was printed, also when it has findings; 4 when the
 file cannot be used. For several sites: fleetrune fleet summary DIR.
@@ -57,9 +57,10 @@ things can differ:
 
 - **Acceptances run out.** An accepted finding whose last day has passed since the scan counts as
   open again, as in the [fleet views](fleet.md#findings). The day is judged in UTC.
-- **"Update to" says "at least" more often.** During a scan, FleetRune checks whether a version is
-  clear of every advisory in the dataset. That answer is not stored in the inventory, so the
-  report gives the highest fixed version among the findings.
+- **"Update to" says "at least" more often for an inventory of schema 1.0.** During a scan,
+  FleetRune checks whether a version clears all findings of a component. Schema 1.0 does not store
+  that answer, so the report gives the highest fixed version among the findings. Schema 1.1 has it
+  in [`update_to`](../inventory-schema.md#which-version-to-update-to).
 
 It never knows about vulnerabilities published after the scan. The line with the age of the advisory
 data says how old the answer is; scan again for a new one.

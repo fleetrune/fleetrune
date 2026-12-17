@@ -2,6 +2,7 @@ package report
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -25,7 +26,6 @@ func acceptanceCases() []acceptanceCase {
 		{"1.0 with an acceptance", "findings[0]", false, func(i *model.Inventory) { i.SchemaVersion, i.AcceptedFile = model.SchemaVersion, false }},
 		{"1.1 without an accepted file", "findings[0]", true, func(i *model.Inventory) { i.AcceptedFile = false }},
 		{"both", "findings[0]", true, func(i *model.Inventory) { i.Findings[0].ExpiredAcceptance = i.Findings[1].ExpiredAcceptance }},
-		{"empty reason", "findings[0].accepted.reason", false, acc("", "2027-01-31")},
 		{"blank reason", "findings[0].accepted.reason", true, acc("   ", "2027-01-31")},
 		{"reason of blank-looking letters", "findings[0].accepted.reason", true, acc("\u3164 \u2800", "2027-01-31")},
 		{"over 12 months after the scan", "findings[0].accepted.expires", true, acc("ok", "2027-12-16")},
@@ -40,6 +40,56 @@ func acceptanceCases() []acceptanceCase {
 		{"expired but current", "findings[1].expired_acceptance.expires", true, func(i *model.Inventory) {
 			i.Findings[1].ExpiredAcceptance.Expires = "2026-12-15"
 		}},
+	}
+}
+
+// TestReasonCanBeMissing: a reason that was left out is null, never a sentence
+// that could be somebody's own, and the human formats say that there is none.
+func TestReasonCanBeMissing(t *testing.T) {
+	root := loadSchema(t)
+	inv := exploitedSite()
+	inv.Findings[0].KnownExploited = nil
+	inv.Findings[0].ExpiredAcceptance = &model.Acceptance{Expires: "2026-12-14"}
+	inv.Findings[2].SuspendedAcceptance.Reason = ""
+	inv.Findings[5].Accepted.Reason = ""
+	doc := render(t, inv, FormatJSON, Options{})
+	if err := schemaValidate(t, root, doc); err != nil {
+		t.Error(err)
+	}
+	got, err := Decode(strings.NewReader(string(doc)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range []*model.Acceptance{got.Findings[0].ExpiredAcceptance, got.Findings[2].SuspendedAcceptance, got.Findings[5].Accepted} {
+		if a == nil || a.Reason != "" {
+			t.Errorf("%d: %+v", i, a)
+		}
+	}
+	// "reason" stays required, and an empty one is not another way to say null.
+	for name, with := range map[string]string{"empty": `"reason": "", "expires"`, "missing": `"expires"`, "number": `"reason": 0, "expires"`} {
+		bad := regexp.MustCompile(`"reason": null,\s+"expires"`).ReplaceAllString(string(doc), with)
+		if bad == string(doc) {
+			t.Fatal("no null reason in the JSON")
+		}
+		if _, err := Decode(strings.NewReader(bad)); err == nil {
+			t.Errorf("%s reason: accepted", name)
+		}
+		if schemaValidate(t, root, []byte(bad)) == nil {
+			t.Errorf("%s reason: accepted by the schema", name)
+		}
+	}
+	for _, f := range []Format{FormatText, FormatMarkdown} {
+		if s := strings.Join(strings.Fields(string(render(t, inv, f, Options{AllFindings: true}))), " "); strings.Count(s, "(reason not in this report)") != map[Format]int{FormatText: 3, FormatMarkdown: 1}[f] {
+			t.Errorf("%s:\n%s", f, s)
+		}
+	}
+}
+
+// TestAcceptExploited: the JSON says which acceptances cover a known exploited
+// vulnerability, and it cannot contradict the state of the finding.
+func TestAcceptExploited(t *testing.T) {
+	if doc := string(render(t, exploitedSite(), FormatJSON, Options{})); strings.Count(doc, `"accept_exploited": true`) != 1 || strings.Count(doc, `"accept_exploited": false`) != 1 {
+		t.Error(doc)
 	}
 }
 

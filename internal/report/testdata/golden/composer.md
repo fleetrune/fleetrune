@@ -39,7 +39,7 @@ First remove the packages marked "remove it": they are malware, and no update ma
 
 Development packages marked "development" count like any other: they reach a server unless Composer installs with --no-dev.
 
-**Could not be checked:** composer acme/mailer. It is locked to a branch such as dev-main, or its advisory could not be read completely, so it was not found safe; check it by hand.
+**Could not be checked:** composer acme/mailer dev-main. It is locked to a branch such as dev-main, or its advisory could not be read completely, so it was not found safe; check it by hand.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 

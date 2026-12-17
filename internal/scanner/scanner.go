@@ -267,12 +267,13 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
 
+	var updates []advisory.UpdateTarget
 	if len(opts.AdvisoryPaths) == 0 {
 		inv.Checks = append(inv.Checks, model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}})
 	} else {
 		// Matching shares the scan's deadline: a hostile site and
 		// dataset cannot make it run unbounded after the reads finished.
-		c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: opts.Updates})
+		c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates})
 		if err != nil {
 			i := 0
 			var fe *advisory.FileError
@@ -292,6 +293,12 @@ func Run(opts Options) (*model.Inventory, error) {
 		// Last, so that nothing above can depend on what is accepted, and an
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
+	}
+	if inv.Extended() {
+		advisory.SetUpdates(inv, updates)
+	}
+	if opts.Updates != nil {
+		*opts.Updates = updates
 	}
 	if err := report.Validate(inv); err != nil {
 		// Every part above produces schema-valid data; reaching this is a

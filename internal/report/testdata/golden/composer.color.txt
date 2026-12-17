@@ -50,8 +50,8 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
   Development packages (composer, development) count like any other: they reach a server unless
   Composer installs with --no-dev.
 
-  Could not be checked: composer acme/mailer. It is locked to a branch such as dev-main, or its
-  advisory could not be read completely, so it was not found safe; check it by hand.
+  Could not be checked: composer acme/mailer dev-main. It is locked to a branch such as dev-main, or
+  its advisory could not be read completely, so it was not found safe; check it by hand.
 
   [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
   [2mfeed updated 2026-12-14 06:00 UTC.[0m

@@ -112,6 +112,10 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 	}
 	delete(b, "accepted_file")
 	delete(b, "composer_advisories")
+	if n, present := b["missing_software"]; !present || n != nil { // the lock file was not read
+		t.Errorf("missing_software %v, %v", n, present)
+	}
+	delete(b, "missing_software")
 	delete(b, "known_exploited")
 	var marks []string
 	for _, f := range b["findings"].([]any) {
@@ -126,7 +130,12 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 			}
 			delete(f, k)
 		}
-		for _, k := range []string{"other_cves", "composer_group", "malicious", "installed_as", "also_reported", "known_exploited", "suspended_acceptance"} {
+		// Here one update clears all of a component's findings: the text report
+		// says so without "at least", and the JSON in this field.
+		if f["update_to"] == nil || f["update_to"] != f["fixed_version"] {
+			t.Errorf("%s: update_to %v, fixed_version %v", f["slug"], f["update_to"], f["fixed_version"])
+		}
+		for _, k := range []string{"other_cves", "severity_source", "update_to", "composer_group", "malicious", "installed_as", "also_reported", "known_exploited", "suspended_acceptance"} {
 			if _, present := f[k]; !present {
 				t.Errorf("%s missing", k)
 			}

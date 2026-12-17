@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -256,6 +257,7 @@ func withAcceptances() *model.Inventory {
 	inv.Findings[0].Accepted = &model.Acceptance{Reason: "Uploads are switched off in the form. Checked by the | web <b>team</b>.", Expires: "2027-01-31"}
 	inv.Findings[1].ExpiredAcceptance = &model.Acceptance{Reason: "Waiting for the licence renewal", Expires: "2026-12-14"}
 	inv.Findings[3].Accepted = &model.Acceptance{Reason: "No fix exists. Only administrators see the page.", Expires: "2026-12-15"}
+	advisory.SetUpdates(inv, confirmedUpdates)
 	inv.Extend()
 	return inv
 }
@@ -268,6 +270,7 @@ func allAccepted() *model.Inventory {
 	f.CVE = ptr("CVE-2012-6707")
 	f.Accepted = &model.Acceptance{Reason: "No fixed version exists.", Expires: "2027-06-30"}
 	inv.Findings = []model.Finding{f}
+	advisory.SetUpdates(inv, confirmedUpdates)
 	inv.Extend()
 	return inv
 }
@@ -313,7 +316,7 @@ func composerSite() *model.Inventory {
 	inv.Status = model.StatusPartial
 	inv.Advisories = advisoryMeta()
 	inv.ComposerAdvisories = composerMeta()
-	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentComposer, Slug: "acme/mailer"}}
+	inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: model.ComponentComposer, Slug: "acme/mailer", InstalledVersion: ptr("dev-main"), ComposerGroup: ptr(rt)}}
 
 	woo := finding(model.ComponentPlugin, "woocommerce", "8.8.4", "6c1f0a2e-0101", model.SeverityMedium, "8.8.5", "WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting")
 	woo.CVE = ptr("CVE-2026-10001")
@@ -351,16 +354,22 @@ func composerOnly() *model.Inventory {
 // in spite of an acceptance; that of akismet is accepted knowing it.
 func exploitedSite() *model.Inventory {
 	inv := composerSite()
+	inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "wpackagist-plugin/redirection", Version: "5.5.0", Group: model.ComposerRuntime})
 	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T15:00:00Z", FetchedAt: "2026-12-15T05:00:00Z", Entries: 1850}
 	inv.AcceptedFile = true
+	// The package's report rates it higher.
+	woo := &inv.Findings[0]
+	woo.AlsoReported[0].Severity, woo.AlsoReported[0].CVSS = model.SeverityHigh, ptr(7.1)
+	woo.Severity, woo.CVSS, woo.SeveritySource = model.SeverityHigh, ptr(7.1), ptr("osv-packagist")
 	inv.Findings[0].KnownExploited = &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-11-20", Ransomware: true}
 	inv.Findings[2].KnownExploited = &model.Exploited{CVE: "CVE-2026-10003", DateAdded: "2026-12-01"}
 	inv.Findings[2].SuspendedAcceptance = &model.Acceptance{Reason: "Requests go to one known host.", Expires: "2027-01-31"}
 	ak := finding(model.ComponentPlugin, "akismet", "5.3", "6c1f0a2e-0102", model.SeverityHigh, "5.3.1", "Akismet <= 5.3 - Unauthenticated Stored Cross-Site Scripting")
 	ak.CVE = ptr("CVE-2026-10004")
 	ak.KnownExploited = &model.Exploited{CVE: "CVE-2026-10004", DateAdded: "2026-12-05"}
-	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31"}
+	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31", AcceptExploited: true}
 	inv.Findings = append(inv.Findings, ak)
+	inv.Findings[2].UpdateTo, inv.Findings[5].UpdateTo = ptr("7.4.5"), ptr("5.3.1")
 	inv.Extend()
 	return inv
 }

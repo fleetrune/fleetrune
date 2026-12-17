@@ -62,7 +62,8 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 // to, with the strictness of Decode. Every field must be present and not
 // null, except that a pointer may be null, a slice may be null (the caller
 // tells by nil), and a field tagged optional:"true" may be left out but not
-// be null. doc names the document in an error about trailing data. The
+// be null; a string tagged nullable:"true" may be null, read as "", but not be
+// empty. doc names the document in an error about trailing data. The
 // caller bounds the size of data.
 func DecodeStrict(data []byte, v any, doc string) error { return decodeStrict(data, v, "", doc) }
 
@@ -171,7 +172,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 		if d, ok := tok.(json.Delim); !ok || d != '{' {
 			return wrongType()
 		}
-		fields := s.fields(t)
+		fields := s.fields(t, path)
 		seen := make(map[string]bool, len(fields))
 		for s.dec.More() {
 			kt, err := s.dec.Token()
@@ -196,6 +197,14 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 			}
 			if tok == nil && isOptional(f) {
 				return bad(fp, "must not be null; leave the field out instead")
+			}
+			if f.Tag.Get("nullable") == "true" {
+				if tok == nil {
+					continue
+				}
+				if tok == "" {
+					return bad(fp, "must not be empty; null says that there is none")
+				}
 			}
 			if err := s.tok(tok, f.Type, fp); err != nil {
 				return err
@@ -256,11 +265,15 @@ func jsonName(f reflect.StructField) string {
 	return name
 }
 
-// fields returns the fields of t that exist in the document's version.
-func (s *shaper) fields(t reflect.Type) map[string]reflect.StructField {
+// fields returns the fields of t that exist in the document's version. One
+// tagged within:"name" exists only below that field of the document.
+func (s *shaper) fields(t reflect.Type, path string) map[string]reflect.StructField {
 	m := make(map[string]reflect.StructField, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
+		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(path, in+".") {
+			continue
+		}
 		if since := f.Tag.Get("since"); since == "" || since == s.version {
 			m[jsonName(f)] = f
 		}

@@ -112,7 +112,10 @@ fi
 for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; done
 # What fleetrune-upload would send after leaving things out.
 "$work/fleetrune-upload" "$work/docs/standard-accepted.json" --remove-label --remove-reasons --print-body >"$work/docs/upload-without-reasons.json"
-grep -q "left out of this upload" "$work/docs/upload-without-reasons.json"
+grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
+	echo "schema-check: fleetrune-upload --remove-reasons left no reason out" >&2
+	exit 1
+}
 "$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
 cp "$ds" "$packages" "$work/data/"
@@ -187,6 +190,11 @@ first = index["accepted"]
 control(inv, "1.0 inventory with accepted findings", marked, lambda d: d.update(schema_version="1.0"))
 control(inv, "1.1 finding without accepted", marked, lambda d: d["findings"][0].pop("accepted"))
 control(inv, "accepted finding without a reason", marked, lambda d: d["findings"][first]["accepted"].pop("reason"))
+control(inv, "accepted finding with an empty reason", marked, lambda d: d["findings"][first]["accepted"].update(reason=""))
+control(inv, "accepted finding without accept_exploited", marked, lambda d: d["findings"][first]["accepted"].pop("accept_exploited"))
+control(inv, "1.1 finding without update_to", marked, lambda d: d["findings"][0].pop("update_to"))
+control(inv, "1.1 finding without severity_source", marked, lambda d: d["findings"][0].pop("severity_source"))
+control(inv, "1.1 inventory without missing_software", marked, lambda d: d.pop("missing_software"))
 entries = load(pathlib.Path(sys.argv[6]) / "scan.json")
 control(acc, "accepted entry without a reason", entries, lambda d: d["accepted"][0].pop("reason"))
 control(acc, "accepted entry without an expiry date", entries, lambda d: d["accepted"][0].pop("expires"))

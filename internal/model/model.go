@@ -8,6 +8,11 @@
 //   - A nil *string means "unknown". Unknown is never "absent", "safe" or "inactive".
 package model
 
+import (
+	"bytes"
+	"encoding/json"
+)
+
 // Inventory schema versions. A scan that uses nothing newer than FleetRune 0.1
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
@@ -119,7 +124,13 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
-	Advisories     *AdvisoryMeta     `json:"advisories"` // the dataset for core, plugins and themes
+	// MissingSoftware is the number of plugins and themes that composer.lock
+	// names and that are not in Plugins and Themes (see the function
+	// MissingSoftware): they were not compared with the dataset for plugins and
+	// themes. Null when one of the three lists was not read. It stays when
+	// Composer is left out of a copy.
+	MissingSoftware *int          `json:"missing_software" since:"1.1"`
+	Advisories      *AdvisoryMeta `json:"advisories"` // the dataset for core, plugins and themes
 	// ComposerAdvisories is the dataset for Composer packages; null when none
 	// was given, which means that Composer packages were not checked.
 	ComposerAdvisories *AdvisoryMeta `json:"composer_advisories" since:"1.1"`
@@ -209,6 +220,11 @@ type ComponentRef struct {
 	ComponentType string  `json:"component_type"`
 	Slug          string  `json:"slug"`     // "wordpress" for core
 	EntryID       *string `json:"entry_id"` // plugins only
+	// InstalledVersion and ComposerGroup tell two entries of one package apart,
+	// in ComposerAdvisories.Undetermined. Anywhere else they are nil, and the
+	// JSON does not have them.
+	InstalledVersion *string `json:"installed_version,omitempty" since:"1.1" within:"composer_advisories"`
+	ComposerGroup    *string `json:"composer_group,omitempty" since:"1.1" within:"composer_advisories"`
 }
 
 // Finding is one possible known vulnerability.
@@ -221,17 +237,27 @@ type Finding struct {
 	Title            string  `json:"title"`
 	CVE              *string `json:"cve"`
 	// OtherCVEs are further CVE numbers of the same vulnerability, ascending.
-	OtherCVEs    []string `json:"other_cves" since:"1.1"`
-	Severity     string   `json:"severity"`
-	CVSS         *float64 `json:"cvss"`
-	FixedVersion *string  `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
+	OtherCVEs []string `json:"other_cves" since:"1.1"`
+	Severity  string   `json:"severity"`
+	CVSS      *float64 `json:"cvss"`
+	// SeveritySource is the source of Severity and CVSS when they are not from
+	// Source but from the report of another dataset (see AlsoReported). It stays
+	// when that report is left out of a copy. Null means that they are from
+	// Source.
+	SeveritySource *string `json:"severity_source" since:"1.1"`
+	FixedVersion   *string `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
 	// FixedVersionBranchDependent: the advisory lists several fixes (one per
 	// maintained branch) and FixedVersion lies inside its affected ranges:
 	// it fixes its own branch only, newer branches need their own fix.
-	FixedVersionBranchDependent bool   `json:"fixed_version_branch_dependent"`
-	Source                      string `json:"source"`
-	Reference                   string `json:"reference"`
-	Confidence                  string `json:"confidence"`
+	FixedVersionBranchDependent bool `json:"fixed_version_branch_dependent"`
+	// UpdateTo is the version that clears every finding of this component that
+	// has a fix: the highest FixedVersion of them, outside all their affected
+	// ranges. Each of those findings has it. Null when the highest FixedVersion
+	// may not be enough, and on a finding that no update clears.
+	UpdateTo   *string `json:"update_to" since:"1.1"`
+	Source     string  `json:"source"`
+	Reference  string  `json:"reference"`
+	Confidence string  `json:"confidence"`
 	// ComposerGroup is the package's group for a finding about a Composer
 	// package, else null.
 	ComposerGroup *string `json:"composer_group" since:"1.1"`
@@ -313,17 +339,45 @@ type OtherReport struct {
 
 // Acceptance is what the accepted vulnerabilities file says about a finding.
 type Acceptance struct {
-	Reason  string `json:"reason"`  // untrusted free text, one line
+	// Reason is untrusted free text on one line. "" is null in the JSON: the
+	// reason was left out, as fleetrune-upload does when asked.
+	Reason  string `json:"reason" nullable:"true"`
 	Expires string `json:"expires"` // YYYY-MM-DD; the last day (UTC) it counts
+	// AcceptExploited: the entry also covers a vulnerability that is known to
+	// be exploited.
+	AcceptExploited bool `json:"accept_exploited"`
+}
+
+// MarshalJSON writes a missing reason as null.
+func (a Acceptance) MarshalJSON() ([]byte, error) {
+	type plain Acceptance
+	out := struct {
+		Reason *string `json:"reason"`
+		plain
+	}{plain: plain(a)}
+	if a.Reason != "" {
+		out.Reason = &a.Reason
+	}
+	// The caller's encoder decides whether to escape HTML.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(out)
+	return b.Bytes(), err
 }
 
 // Extended reports whether inv has the fields tagged since:"1.1".
 func (inv *Inventory) Extended() bool { return inv.SchemaVersion == SchemaVersionExtended }
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
-// nothing has filled become [], "none found". Calling it again is harmless.
+// nothing has filled become [], "none found", and the missing software is
+// counted. Calling it again is harmless.
 func (inv *Inventory) Extend() {
 	inv.SchemaVersion = SchemaVersionExtended
+	if inv.Plugins != nil && inv.Themes != nil && inv.Composer != nil {
+		n := len(MissingSoftware(inv))
+		inv.MissingSoftware = &n
+	}
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
 		if f.OtherCVEs == nil {

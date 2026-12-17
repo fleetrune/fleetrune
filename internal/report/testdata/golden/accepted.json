@@ -107,6 +107,7 @@
     }
   ],
   "composer": null,
+  "missing_software": null,
   "advisories": {
     "source": "wordfence",
     "feed_updated_at": "2026-12-14T06:00:00Z",
@@ -137,8 +138,10 @@
       "other_cves": [],
       "severity": "critical",
       "cvss": 10,
+      "severity_source": null,
       "fixed_version": "5.3.2",
       "fixed_version_branch_dependent": false,
+      "update_to": "5.3.2",
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0002",
       "confidence": "slug_and_version",
@@ -149,7 +152,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "Uploads are switched off in the form. Checked by the | web <b>team</b>.",
-        "expires": "2027-01-31"
+        "expires": "2027-01-31",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -165,8 +169,10 @@
       "other_cves": [],
       "severity": "medium",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "2.7.4",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0001",
       "confidence": "low",
@@ -178,7 +184,8 @@
       "accepted": null,
       "expired_acceptance": {
         "reason": "Waiting for the licence renewal",
-        "expires": "2026-12-14"
+        "expires": "2026-12-14",
+        "accept_exploited": false
       },
       "suspended_acceptance": null
     },
@@ -193,8 +200,10 @@
       "other_cves": [],
       "severity": "high",
       "cvss": 7.5,
+      "severity_source": null,
       "fixed_version": "8.2.1",
       "fixed_version_branch_dependent": false,
+      "update_to": "8.2.1",
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0003",
       "confidence": "slug_and_version",
@@ -218,8 +227,10 @@
       "other_cves": [],
       "severity": "low",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": null,
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0004",
       "confidence": "slug_and_version",
@@ -230,7 +241,8 @@
       "known_exploited": null,
       "accepted": {
         "reason": "No fix exists. Only administrators see the page.",
-        "expires": "2026-12-15"
+        "expires": "2026-12-15",
+        "accept_exploited": false
       },
       "expired_acceptance": null,
       "suspended_acceptance": null
@@ -246,8 +258,10 @@
       "other_cves": [],
       "severity": "unknown",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "4.1.1",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0005",
       "confidence": "slug_and_version",

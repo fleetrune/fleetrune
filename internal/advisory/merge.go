@@ -33,11 +33,11 @@ func mergeReports(inv *model.Inventory, fs []model.Finding) []model.Finding {
 			continue
 		}
 		for _, c := range cvesOf(f) {
-			k := part{softwareSlug(f.ComponentType, f.Slug, f.EntryID), c}
+			k := part{model.SoftwareSlug(f.ComponentType, f.Slug, f.EntryID), c}
 			byCVE[k] = append(byCVE[k], i)
 		}
 	}
-	software := installedSoftware(inv)
+	software := model.InstalledSoftware(inv)
 	out := fs[:0:0]
 	merged := map[int]bool{}
 	for i := range fs {
@@ -45,7 +45,7 @@ func mergeReports(inv *model.Inventory, fs []model.Finding) []model.Finding {
 		if f.ComponentType != model.ComponentComposer {
 			continue
 		}
-		vendor, name, _ := strings.Cut(asciiLower(f.Slug), "/")
+		vendor, name, _ := strings.Cut(model.LowerASCII(f.Slug), "/")
 		if !f.Malicious {
 			into := map[int]bool{}
 			for _, c := range cvesOf(f) {
@@ -90,61 +90,6 @@ func providesType(vendor, typ string) bool {
 	return true
 }
 
-// softwareSlug is the name a package that provides the component has after its
-// vendor: Composer installs a plugin or theme into a folder of that name.
-func softwareSlug(typ, slug string, entry *string) string {
-	if typ == model.ComponentPlugin && slug == "hello" && entry != nil && *entry == "hello.php" {
-		return helloDollySlug
-	}
-	return matchSlug(typ, slug)
-}
-
-// installedSoftware lists the plugins and themes of inv by softwareSlug,
-// plugins first, without entry IDs.
-func installedSoftware(inv *model.Inventory) map[string][]model.ComponentRef {
-	out := map[string][]model.ComponentRef{}
-	add := func(typ, slug string, entry *string) {
-		k := softwareSlug(typ, slug, entry)
-		ref := model.ComponentRef{ComponentType: typ, Slug: slug}
-		if !slices.Contains(out[k], ref) {
-			out[k] = append(out[k], ref)
-		}
-	}
-	for _, p := range inv.Plugins {
-		add(model.ComponentPlugin, p.Slug, &p.EntryID)
-	}
-	for _, t := range inv.Themes {
-		add(model.ComponentTheme, t.Slug, nil)
-	}
-	return out
-}
-
-// MissingSoftware returns the runtime packages of the WordPress Packagist mirror
-// whose plugin or theme is not in inv. Their vendor says that they are one, and
-// the advisories for plugins and themes are only compared with what was found in
-// the folders. Development packages are often left out of a deployment.
-func MissingSoftware(inv *model.Inventory) []model.ComposerPackage {
-	software := installedSoftware(inv)
-	var out []model.ComposerPackage
-	for _, p := range inv.Composer {
-		vendor, name, _ := strings.Cut(asciiLower(p.Name), "/")
-		typ, listed := model.ComponentPlugin, inv.Plugins != nil
-		switch vendor {
-		case "wpackagist-plugin":
-		case "wpackagist-theme":
-			typ, listed = model.ComponentTheme, inv.Themes != nil
-		default:
-			continue
-		}
-		// Without a list the report already says that none was read.
-		if listed && p.Group == model.ComposerRuntime &&
-			!slices.ContainsFunc(software[name], func(r model.ComponentRef) bool { return r.ComponentType == typ }) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // cvesOf returns every CVE number of a finding.
 func cvesOf(f *model.Finding) []string {
 	if f.CVE == nil {
@@ -166,6 +111,9 @@ func absorb(f, g *model.Finding) {
 	})
 	if model.SeverityRank(g.Severity) > model.SeverityRank(f.Severity) {
 		f.Severity, f.CVSS = g.Severity, g.CVSS
+		if g.Source != f.Source {
+			f.SeveritySource = model.Str(g.Source)
+		}
 	}
 	if f.FixedVersion == nil && g.FixedVersion != nil {
 		if c, ok := CompareVersions(*g.FixedVersion, f.InstalledVersion); ok && c > 0 {
