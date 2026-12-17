@@ -24,7 +24,7 @@ fleetrune report "$after" --format=markdown > reports/example.com-report.md
 fleetrune fleet diff "$before" "$after" --format=markdown > reports/example.com-changes.md
 ```
 
-`fleetrune report` shows a saved result as the report that the scan would have printed. It does not
+[`fleetrune report`](../reference/cli/report.md) shows a saved result as the report that the scan would have printed. It does not
 scan again, so it says what was true on that day.
 
 Without saved results, scan the site yourself before and after the update window, with the same

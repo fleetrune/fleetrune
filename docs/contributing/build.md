@@ -315,7 +315,7 @@ make release-check   # goreleaser, syft; Docker for the images
 $ make docs-check
 docs-check: building the programs
 
-docs-check: 68 Markdown files
+docs-check: 69 Markdown files
 [...]
 docs-check: clean
 ```

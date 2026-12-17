@@ -120,7 +120,7 @@ Exit codes:
 <!-- docs-check: skip (needs a real Wordfence API key and network access) -->
 ```sh
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter; not shown, not in history
-fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json" --timeout=15m
+fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/data/wordfence.json" --timeout=15m
 unset WORDFENCE_API_KEY
 ```
 

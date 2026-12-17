@@ -9,10 +9,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 Composer packages are checked for known vulnerabilities, findings that attackers are
 known to use are marked and come first, and a finding you cannot fix can be accepted,
-with a reason and an end date. `fleet diff` compares last night's scans with today's and can
-stay silent when nothing is new, and the fleet summary works for hundreds of sites. A guide and two scripts cover sites on shared hosting. A
-new, separate program, `fleetrune-upload`, can send inventories to a hosted service; the
-scanner still has no network code.
+with a reason and an end date. `fleet diff` compares last night's scans with today's, and a
+nightly script stays silent when nothing is new. The fleet summary works for hundreds of sites.
+Guides and scripts cover sites on shared hosting and on many servers. A new, separate program,
+`fleetrune-upload`, can send inventories to a hosted service; the scanner still has no network
+code.
 
 Without the new flags, scans find the same as in 0.1.2 and write the same JSON. Read the
 next section before you upgrade: two checks that could pass by mistake now fail, and
