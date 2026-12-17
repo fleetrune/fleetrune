@@ -342,5 +342,12 @@ func TestDiffFilterOnStderr(t *testing.T) {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("%s: exit %d, stderr %q", f, r.code, r.stderr)
 		}
+		// With --fail-on, which names the site too, it is there only once.
+		for _, more := range [][]string{nil, {"--fail-on=high"}} {
+			r := runCmd(append([]string{"fleet", "diff", filepath.Join(dir, "old"), filepath.Join(dir, "new"), "--format=" + f}, more...)...)
+			if n := strings.Count(r.stderr, "shop"); n != 1 {
+				t.Errorf("%s %v: the site is named %d times: %q", f, more, n, r.stderr)
+			}
+		}
 	}
 }
