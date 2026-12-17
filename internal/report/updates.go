@@ -63,7 +63,7 @@ func WithoutFix(fs []model.Finding) int {
 func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []componentUpdate {
 	ok := map[string]string{}
 	for _, t := range confirmed {
-		ok[componentKey(t.Component.ComponentType, t.Component.Slug, t.Component.EntryID)] = t.Version
+		ok[componentKey(t.Component.ComponentType, t.Component.Slug, t.Component.EntryID, t.Installed)] = t.Version
 	}
 	idx := map[string]int{}
 	var out []componentUpdate
@@ -71,7 +71,7 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		if f.Severity == model.SeverityUnknown {
 			continue
 		}
-		k := componentKey(f.ComponentType, f.Slug, f.EntryID) + deref(f.ComposerGroup)
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion) + "\x00" + deref(f.ComposerGroup)
 		i, seen := idx[k]
 		if !seen {
 			i = len(out)
@@ -97,7 +97,7 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 	}
 	for i := range out {
 		u := &out[i]
-		u.confirmed = u.target != "" && ok[componentKey(u.typ, u.slug, u.entry)] == u.target
+		u.confirmed = u.target != "" && ok[componentKey(u.typ, u.slug, u.entry, u.installed)] == u.target
 	}
 	slices.SortStableFunc(out, func(a, b componentUpdate) int {
 		if a.urgent() != b.urgent() {

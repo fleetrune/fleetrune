@@ -293,16 +293,20 @@ func relatedText(f model.Finding, oneSite bool) []string {
 	return out
 }
 
-func componentKey(typ, slug string, entry *string) string {
-	return typ + "\x00" + slug + "\x00" + deref(entry)
+// componentKey identifies an installed component. plugins/foo.php and
+// mu-plugins/foo.php have the same type, slug and entry ID, so the version is
+// part of it. Where that is the same too, the same findings are true of both.
+func componentKey(typ, slug string, entry *string, version string) string {
+	return typ + "\x00" + slug + "\x00" + deref(entry) + "\x00" + version
 }
 
-// pluginFindings returns the findings that refer to plugin p. A finding
-// without an entry ID matches every entry with the slug.
+// pluginFindings returns the findings that refer to plugin p (see
+// componentKey). A finding without an entry ID matches every entry with the
+// slug.
 func pluginFindings(fs []model.Finding, p model.Plugin) []model.Finding {
 	var out []model.Finding
 	for _, f := range fs {
-		if f.ComponentType == model.ComponentPlugin && f.Slug == p.Slug && (f.EntryID == nil || *f.EntryID == p.EntryID) {
+		if f.ComponentType == model.ComponentPlugin && f.Slug == p.Slug && (f.EntryID == nil || *f.EntryID == p.EntryID) && f.InstalledVersion == deref(p.Version) {
 			out = append(out, f)
 		}
 	}
@@ -320,13 +324,14 @@ func themeFindings(fs []model.Finding, slug string) []model.Finding {
 }
 
 // PackageFindings returns the findings about p, also those listed under the
-// plugin or theme it installs.
+// plugin or theme it installs. One finding stands for a package that both
+// groups have in the same version.
 func PackageFindings(fs []model.Finding, p model.ComposerPackage) []model.Finding {
 	var out []model.Finding
 	for _, f := range fs {
-		if f.ComponentType == model.ComponentComposer && f.Slug == p.Name && deref(f.ComposerGroup) == p.Group && f.InstalledVersion == p.Version ||
+		if f.ComponentType == model.ComponentComposer && f.Slug == p.Name && f.InstalledVersion == p.Version ||
 			slices.ContainsFunc(f.AlsoReported, func(r model.OtherReport) bool {
-				return r.Slug == p.Name && deref(r.ComposerGroup) == p.Group && r.InstalledVersion == p.Version
+				return r.Slug == p.Name && r.InstalledVersion == p.Version
 			}) {
 			out = append(out, f)
 		}
@@ -363,7 +368,7 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 func distinctComponents(fs []model.Finding) int {
 	seen := map[string]bool{}
 	for _, f := range fs {
-		seen[componentKey(f.ComponentType, f.Slug, nil)] = true
+		seen[componentKey(f.ComponentType, f.Slug, nil, "")] = true
 	}
 	return len(seen)
 }

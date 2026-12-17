@@ -286,7 +286,7 @@ func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 	last := map[string]int{}
 	hide := make([]bool, len(fs))
 	for i, f := range fs {
-		k := componentKey(f.ComponentType, f.Slug, f.EntryID)
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
 		if shown[k]++; r.allFindings || shown[k] <= maxShownPerComponent || f.KnownExploited != nil {
 			last[k] = i
 			continue
@@ -303,7 +303,7 @@ func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 		}
 		r.b.WriteString("\n")
 		r.finding(f, dups)
-		if k := componentKey(f.ComponentType, f.Slug, f.EntryID); hidden[k] != nil && last[k] == i {
+		if k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion); hidden[k] != nil && last[k] == i {
 			r.b.WriteString("\n")
 			r.para(hiddenText(findingName(f, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
 		}

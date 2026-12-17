@@ -212,6 +212,22 @@ func TestMatchComposerBounds(t *testing.T) {
 	}
 }
 
+// A range can leave out its lower bound: ">1.0" starts after 1.0, pre-releases
+// of 1.0 included.
+func TestMatchComposerExclusiveStart(t *testing.T) {
+	for _, inclusive := range []bool{true, false} {
+		r := rec("GHSA-1", model.ComponentComposer, "acme/lib", model.AffectedRange{From: "1.0", FromInclusive: inclusive, To: "2.0"})
+		path := writeComposer(t, r)
+		for version, want := range map[string]bool{"1.0-beta1": inclusive, "1.0.0": inclusive, "1.0-p1": true, "1.0.1": true, "2.0": false} {
+			inv := withPackages(pkg("acme/lib", version))
+			matchAll(t, inv, path)
+			if got := len(inv.Findings) == 1; got != want {
+				t.Errorf("inclusive=%v, %s: affected = %v, want %v", inclusive, version, got, want)
+			}
+		}
+	}
+}
+
 func TestMatchComposerUndetermined(t *testing.T) {
 	ranged := rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0"))
 	half := rec("GHSA-2", model.ComponentComposer, "acme/half", span("1.0", "2.0"))
@@ -230,6 +246,7 @@ func TestMatchComposerUndetermined(t *testing.T) {
 		{"acme/half", "2.5", false, true}, // the record cannot rule 2.5 out
 		{"acme/abandoned", "dev-main", true, false},
 		{"acme/none", "dev-main", false, false}, // no record, nothing to compare
+		{"acme/abandoned", "", false, true},     // no version at all is not "every version"
 	} {
 		inv := withPackages(pkg(c.name, c.version))
 		chk := matchAll(t, inv, writeDataset(t, nil), path)
@@ -254,10 +271,16 @@ func TestMatchComposerGroups(t *testing.T) {
 	if len(inv.Findings) != 1 || deref(inv.Findings[0].ComposerGroup) != model.ComposerDevelopment {
 		t.Fatalf("findings = %+v", inv.Findings)
 	}
-	inv = withPackages(dev, pkg("acme/http", "1.6"))
+	inv = withPackages(dev, pkg("acme/http", "1.5"))
 	matchAll(t, inv, path)
 	if len(inv.Findings) != 1 || deref(inv.Findings[0].ComposerGroup) != model.ComposerRuntime {
 		t.Fatalf("both groups: findings = %+v", inv.Findings)
+	}
+	// Two versions are two installed packages.
+	inv = withPackages(dev, pkg("acme/http", "1.6"))
+	matchAll(t, inv, path)
+	if len(inv.Findings) != 2 || inv.Findings[0].InstalledVersion != "1.5" || inv.Findings[1].InstalledVersion != "1.6" {
+		t.Fatalf("two versions: findings = %+v", inv.Findings)
 	}
 }
 
@@ -393,6 +416,18 @@ func TestMergeReports(t *testing.T) {
 		t.Errorf("other CVE numbers: %+v", fs)
 	}
 
+	// The package and the folder can have different versions. A fix that the
+	// folder already has is no fix for it.
+	behind := comp
+	behind.Affected, behind.FixedVersions = []model.AffectedRange{span("8.0.0", "8.1.0")}, []string{"8.1.0"}
+	inv := inventory(model.Str("6.8"), []model.Plugin{plugin("woocommerce", "woocommerce/woocommerce.php", model.Str("8.8.4"))}, []model.Theme{})
+	inv.Composer = []model.ComposerPackage{pkg("woocommerce/woocommerce", "8.0.1")}
+	behind.Slug = "woocommerce/woocommerce"
+	matchAll(t, inv, writeDataset(t, []model.AdvisoryRecord{wp}), writeComposer(t, behind))
+	if len(inv.Findings) != 1 || inv.Findings[0].FixedVersion != nil || deref(inv.Findings[0].AlsoReported[0].FixedVersion) != "8.1.0" {
+		t.Errorf("fix older than the installed version: %+v", inv.Findings)
+	}
+
 	noCVE := comp
 	noCVE.CVE = nil
 	evil := comp
@@ -457,7 +492,7 @@ func TestComposerUpdateTargets(t *testing.T) {
 	if _, err := Match([]string{writeComposer(t, a, b, evil)}, inv, Options{Now: fetched, Updates: &got}); err != nil {
 		t.Fatal(err)
 	}
-	want := []UpdateTarget{{Component: model.ComponentRef{ComponentType: model.ComponentComposer, Slug: "acme/http"}, Version: "1.10"}}
+	want := []UpdateTarget{{Component: model.ComponentRef{ComponentType: model.ComponentComposer, Slug: "acme/http"}, Installed: "1.2.0", Version: "1.10"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("targets = %+v, want %+v (none for a malicious package)", got, want)
 	}

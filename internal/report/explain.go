@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -138,9 +139,13 @@ func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) 
 		}
 		return r.Slug + " (Composer package)", version
 	case model.ComponentPlugin:
-		kind := "plugin"
+		kind, found := "plugin", false
 		for _, p := range inv.Plugins {
 			if p.Slug == r.Slug && (r.EntryID == nil || p.EntryID == *r.EntryID) {
+				if found && p.Version != nil && advisory.ValidVersion(*p.Version) {
+					continue // plugins/foo.php and mu-plugins/foo.php: the other one is meant
+				}
+				found = true
 				version = deref(p.Version)
 				if p.Kind == model.PluginMustUse {
 					kind = "must-use plugin"

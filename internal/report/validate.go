@@ -303,19 +303,17 @@ func validateReferences(inv *model.Inventory) error {
 		return nil
 	}
 	type key struct{ typ, slug, entry string }
-	versions := map[key]*string{}
-	if inv.WordPress.Version != nil {
-		versions[key{model.ComponentCore, "wordpress", ""}] = inv.WordPress.Version
-	} else {
-		versions[key{model.ComponentCore, "wordpress", ""}] = nil
-	}
+	// Two components can have one key, each with a version of its own:
+	// plugins/foo.php and mu-plugins/foo.php.
+	versions := map[key][]*string{{model.ComponentCore, "wordpress", ""}: {inv.WordPress.Version}}
 	for i := range inv.Plugins {
 		p := &inv.Plugins[i]
-		versions[key{model.ComponentPlugin, p.Slug, p.EntryID}] = p.Version
+		k := key{model.ComponentPlugin, p.Slug, p.EntryID}
+		versions[k] = append(versions[k], p.Version)
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]
-		versions[key{model.ComponentTheme, t.Slug, ""}] = t.Version
+		versions[key{model.ComponentTheme, t.Slug, ""}] = []*string{t.Version}
 	}
 	type pkg struct{ name, version, group string }
 	packages := map[pkg]bool{}
@@ -355,7 +353,7 @@ func validateReferences(inv *model.Inventory) error {
 		if !ok {
 			return bad(p, "refers to a component that is not in the inventory")
 		}
-		if v == nil || *v != f.InstalledVersion {
+		if !slices.ContainsFunc(v, func(v *string) bool { return v != nil && *v == f.InstalledVersion }) {
 			return bad(p+".installed_version", "differs from the component's version")
 		}
 	}

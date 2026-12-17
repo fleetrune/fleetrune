@@ -149,10 +149,11 @@ func ComposerComparable(v string) bool {
 	return ok
 }
 
-// composerFrom compares v with the lower bound of a range. Composer reads
+// composerFrom compares v with the inclusive lower bound of a range. Composer reads
 // ">=8.8.0" as including the pre-releases of 8.8.0, and so does this: the
 // first affected release most likely had the flaw in its betas too. A bound
-// that names a stability itself is taken as written.
+// that names a stability itself is taken as written, and so is an exclusive one:
+// ">8.8.0" leaves out 8.8.0 and everything before it.
 func composerFrom(v, bound string) (cmp int, ok bool) {
 	nv, okv := normalizeComposer(v)
 	nb, okb := normalizeComposer(bound)
