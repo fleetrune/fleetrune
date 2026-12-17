@@ -432,12 +432,21 @@ func TestMissingSoftwareNamed(t *testing.T) {
 	if hasMissing(packages) {
 		t.Error("only packages were checked, which is said already")
 	}
-	// Unknown is not 0.
-	for _, drop := range []func(*model.Inventory){func(i *model.Inventory) { i.Plugins = nil }, func(i *model.Inventory) { i.Themes = nil }} {
-		i := lockSite("unread", newScan, false, "shop")
-		drop(i)
-		if got := missingSoftware(i); got != nil {
-			t.Errorf("a list that was not read: %d", *got)
+	// Unknown is not 0. A plugin that is missing is so whether or not the
+	// themes were read.
+	noPlugins, noThemes := func(i *model.Inventory) { i.Plugins = nil }, func(i *model.Inventory) { i.Themes = nil }
+	for _, tc := range []struct {
+		drop  func(*model.Inventory)
+		names []string
+		want  int
+	}{{noPlugins, []string{"shop"}, -1}, {noThemes, nil, -1}, {noThemes, []string{"shop"}, 1}} {
+		for _, extended := range []bool{false, true} {
+			i := lockSite("unread", newScan, extended, tc.names...)
+			tc.drop(i)
+			i.MissingSoftware = nil
+			if got := missingSoftware(i); (got == nil) != (tc.want < 0) || got != nil && *got != tc.want {
+				t.Errorf("a list that was not read, %v: %v, want %d", tc.names, got, tc.want)
+			}
 		}
 	}
 	plain := scanOf("plain", newScan)

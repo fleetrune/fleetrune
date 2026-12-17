@@ -154,6 +154,30 @@ func TestNightlyTwoAtOnce(t *testing.T) {
 	noLock(t, n.base)
 }
 
+// A plugin that only composer.lock has is said on a site whose themes cannot be
+// read, which is known already.
+func TestNightlyMissingPluginOnPartialSite(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	themes := filepath.Join(shop, "wp-content", "themes")
+	if err := os.Chmod(themes, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(themes, 0o755) })
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.check("first run", nil, 4, []string{"Only partly checked"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(shop, "composer.lock"), `{"packages": [{"name": "wpackagist-plugin/shop-extra", "version": "1.0"}], "packages-dev": []}`)
+	n.check("a plugin only in composer.lock", nil, 4, []string{"not checked (wpackagist-plugin/shop-extra): shop."}, nil)
+	n.next()
+	n.check("the day after", nil, 0, nil, nil)
+}
+
 func noLock(t *testing.T, base string) {
 	t.Helper()
 	left, err := filepath.Glob(filepath.Join(base, ".nightly*"))

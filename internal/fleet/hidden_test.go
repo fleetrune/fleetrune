@@ -72,7 +72,7 @@ var gapKinds = []gapKind{
 		if i.Advisories != nil {
 			undetermined(i)
 		}
-	}, "themes check: unreadable", []string{"a plugin only in composer.lock"}},
+	}, "themes check: unreadable", nil},
 	{"a package on a branch", func(i *model.Inventory) {
 		i.Composer[0].Version = "dev-main"
 		i.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: TypeComposer, Slug: "acme/lib", InstalledVersion: ptr("dev-main"), ComposerGroup: ptr(model.ComposerRuntime)}}
@@ -97,7 +97,7 @@ var gapKinds = []gapKind{
 	}, "Only Composer packages checked now", []string{"no data for packages", "a plugin only in composer.lock", "a plugin without a version", "themes not readable", "plugins not readable", "a package on a branch", "composer.lock broken"}},
 	{"a plugin only in composer.lock", func(i *model.Inventory) {
 		i.Composer = append(i.Composer, cp("wpackagist-plugin/shop", "1.0", model.ComposerRuntime))
-	}, notFoundText, []string{"composer.lock broken", "composer.lock gone", "plugins not readable", "themes not readable", "no data for WordPress"}},
+	}, notFoundText, []string{"composer.lock broken", "composer.lock gone", "plugins not readable", "no data for WordPress"}},
 	{"no list of exploited vulnerabilities", func(i *model.Inventory) { i.KnownExploited = nil }, "Scanned now without --exploited", nil},
 }
 

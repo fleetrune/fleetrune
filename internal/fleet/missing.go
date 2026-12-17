@@ -13,15 +13,18 @@ import (
 // is not partial because of them, and --fail-on of findings and scan lets them
 // pass; a diff says what is new.
 
-// missingSoftware returns how many there are; nil when nobody can tell.
+// missingSoftware returns how many there are; nil when nobody can tell. Where
+// only one of the two lists was read, those of its kind are known for certain,
+// and none of them is no answer.
 func missingSoftware(inv *model.Inventory) *int {
 	if inv.MissingSoftware != nil {
 		return inv.MissingSoftware
 	}
-	if inv.Plugins == nil || inv.Themes == nil || inv.Composer == nil {
+	n := len(model.MissingSoftware(inv))
+	if n == 0 && (inv.Plugins == nil || inv.Themes == nil || inv.Composer == nil) {
 		return nil
 	}
-	return intp(len(model.MissingSoftware(inv))) // format 1.0 has only the lists
+	return &n
 }
 
 // hasMissing reports whether a site is to be named for them. One where no plugin

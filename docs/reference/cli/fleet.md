@@ -201,7 +201,8 @@ many sites Composer packages were checked, and names the sites where they were o
 
 A site where `composer.lock` names plugins or themes that the scan did not find is named, with their number: they
 were [not checked](../../guides/check-composer-packages.md#what-the-report-means). In JSON and CSV it is
-`missing_software`; `null` means that it is not known, for example without `--include-composer`.
+`missing_software`; `null` means that it is not known, for example without `--include-composer`. When only
+the plugins or only the themes could be read, the number is that of the ones that were read.
 
 The status is the inventory's own, `complete` or `partial`, with a line
 explaining `partial`. The `file` field (JSON and CSV) is the path as you gave
