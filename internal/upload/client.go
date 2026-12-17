@@ -20,6 +20,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,6 +129,12 @@ func (f *Failure) Error() string {
 		return fmt.Sprintf("%s (HTTP %d)", string(f.Kind), f.Status)
 	}
 	return string(f.Kind)
+}
+
+// Names reports whether the service gave a reason about this field of the
+// report. Only advice may depend on it: the answer is untrusted.
+func (f *Failure) Names(field string) bool {
+	return slices.ContainsFunc(f.Details, func(d string) bool { return strings.HasPrefix(d, field+": ") })
 }
 
 // retryable: another attempt may succeed. Repeating is safe, because the

@@ -548,7 +548,7 @@ func TestPreviewShowsAcceptedReasons(t *testing.T) {
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
 	want(t, exec(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "these reasons from your accepted file are sent:\n",
 		"    Blocked at the <web> server (2 findings, accepted until 2027-03-31)\n",
-		"    Waiting for the vendor (1 finding, acceptance expired 2026-11-30)\n", "format 1.1", "may refuse")
+		"    Waiting for the vendor (1 finding, acceptance expired 2026-11-30)\n", "  report format 1.1, because it was scanned with --accepted\n")
 	// What was shown is in the body, also after a removal.
 	o := exec(t, append(args, "--remove-label", "--print-body")...)
 	want(t, o, 0, `"label": null`, "Waiting for the vendor", `"schema_version": "1.1"`)
@@ -688,6 +688,40 @@ func TestServiceRefusesFormat11(t *testing.T) {
 	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted. A scan with none of", "2 stored")
 }
 
+// The service's reasons decide which advice follows them. One that is not about
+// the format must not suggest leaving checks out.
+func TestAdviceFitsTheServicesReason(t *testing.T) {
+	const format, clock = "This report has format 1.1", "clock"
+	for name, c := range map[string]struct {
+		errors   string
+		has, not []string
+	}{
+		"format": {`"schema_version":["This report format is newer than FleetRune Cloud accepts."]`, []string{format}, []string{clock}},
+		"date":   {`"collected_at":["Must not be more than 10 minutes in the future."]`, []string{"scanned 2026-12-16 21:00 UTC", "clock of this computer"}, []string{format}},
+		"both":   {`"schema_version":["x"],"collected_at":["x"]`, []string{format, clock}, nil},
+		"other":  {`"plugins[0].version":["Invalid version."]`, nil, []string{format, clock}},
+		// Only the name of the field counts, not what somebody can put in a text.
+		"in a text": {`"label":["schema_version: x collected_at: x"],"not_schema_version":["x"],"advisories.collected_at":["x"]`, nil, []string{format, clock}},
+		"no reason": {``, nil, []string{format, clock}},
+	} {
+		s := newService(t)
+		f := filepath.Join(t.TempDir(), "acme.json")
+		packageReport(t, f, func(inv *model.Inventory) { inv.CollectedAt = "2026-12-16T21:00:00Z" })
+		s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+			w.WriteHeader(422)
+			io.WriteString(w, `{"message":"x","errors":{`+c.errors+`}}`)
+			return true
+		}
+		o := exec(t, f, "--url="+s.URL, "--site="+idA, "--send", "--include-reasons", "--include-composer")
+		want(t, o, 1, append(c.has, "refused the report as invalid")...)
+		for _, not := range c.not {
+			if strings.Contains(o.stdout+o.stderr, not) {
+				t.Errorf("%s: says %q: %s", name, not, o)
+			}
+		}
+	}
+}
+
 func TestFileNamesArePrintedSafely(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)
@@ -793,7 +827,7 @@ func TestPreviewOfPackageFindings(t *testing.T) {
 	packageReport(t, f, nil)
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
 	want(t, exec(t, args...), 1, "nobody has decided", "Add --include-composer or --remove-composer.")
-	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages; the service may refuse it"
+	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages\n"
 	want(t, exec(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
 		"  2 findings about Composer packages: included\n", "  names of Composer packages in 1 finding about plugins and themes: included\n",
 		"  2 findings marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10001, CVE-2026-10002\n",
@@ -832,13 +866,89 @@ func TestPreviewOnlyPackagesChecked(t *testing.T) {
 	})
 	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
 	want(t, exec(t, append(args, "--include-composer")...), 0, "  1 finding from the advisory source osv-packagist\n", "  WordPress, plugins and themes were not checked for vulnerabilities\n",
-		"because it was scanned with a dataset for Composer packages;")
+		"because it was scanned with a dataset for Composer packages\n")
 	o := exec(t, append(args, "--remove-composer")...)
 	want(t, o, 0, "  1 finding about Composer packages: removed", "  not checked for vulnerabilities\n")
 	if strings.Contains(o.stdout, "0 findings") {
 		t.Errorf("looks clear: %s", o)
 	}
 	want(t, exec(t, append(args[:1:1], "--remove-composer", "--print-body")...), 0, `"findings": null`, `"advisories": null`)
+}
+
+// Packages that could not be checked make a report partial. Without them it is
+// sent as complete, so the preview says what goes, and what the service can see.
+func TestPreviewOfUncheckedPackages(t *testing.T) {
+	const (
+		removed  = "that could not be checked: removed; the service will not know of them: "
+		complete = "  your report is partial; without what is removed it is sent as complete\n"
+		seen     = "  the report still shows that a list was left out, but not what was in it\n"
+		problem  = "  the report still shows that the check of composer.lock had a problem, but not that there was a list\n"
+		unseen   = "  the report does not say that there was a list: it reads like a scan without --include-composer\n"
+	)
+	unchecked := func(n int) func(*model.Inventory) {
+		return func(inv *model.Inventory) {
+			for i := range n {
+				p := model.ComposerPackage{Name: fmt.Sprintf("example/lib-%02d", i), Version: "dev-main", Group: model.ComposerRuntime}
+				inv.Composer = append(inv.Composer, p)
+				inv.ComposerAdvisories.Undetermined = append(inv.ComposerAdvisories.Undetermined,
+					model.ComponentRef{ComponentType: "composer", Slug: p.Name, InstalledVersion: &p.Version, ComposerGroup: &p.Group})
+			}
+			inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "partial", model.Str("undetermined"), "partial"
+		}
+	}
+	for name, c := range map[string]struct {
+		edit     func(*model.Inventory)
+		has, not []string
+	}{
+		"two":  {unchecked(2), []string{"  2 Composer packages " + removed + "example/lib-00 dev-main, example/lib-01 dev-main\n", complete, seen, ", complete\n"}, []string{unseen}},
+		"one":  {unchecked(1), []string{"  1 Composer package " + removed + "example/lib-00 dev-main\n", complete}, nil},
+		"many": {unchecked(12), []string{"  12 Composer packages " + removed, "example/lib-09 dev-main, and 2 more\n"}, []string{"example/lib-10"}},
+		"a plugin too": {func(inv *model.Inventory) {
+			unchecked(1)(inv)
+			inv.Advisories.Undetermined = []model.ComponentRef{{ComponentType: "plugin", Slug: inv.Plugins[0].Slug, EntryID: &inv.Plugins[0].EntryID}}
+		}, []string{"  1 Composer package " + removed, ", partial\n"}, []string{complete}},
+		"none": {nil, []string{seen}, []string{"could not be checked", complete}},
+		// 0 is a number too: somebody counted, so there was a list.
+		"nothing missing": {func(inv *model.Inventory) { inv.Composer = inv.Composer[:2] }, []string{seen}, []string{unseen, "composer.lock names"}},
+		// Without the plugins nobody could count what is missing.
+		"no plugins": {func(inv *model.Inventory) {
+			inv.Plugins, inv.Findings = nil, inv.Findings[:2]
+			inv.Checks[1].Status, inv.Checks[1].Reason = "failed", model.Str("unreadable")
+			inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "partial", model.Str("undetermined"), "partial"
+		}, []string{unseen}, []string{seen, complete}},
+		// The check of composer.lock keeps its problem, and the service sees it.
+		"no plugins, half a lock file": {func(inv *model.Inventory) {
+			inv.Plugins, inv.Findings = nil, inv.Findings[:2]
+			inv.Checks[1].Status, inv.Checks[1].Reason = "failed", model.Str("unreadable")
+			inv.Checks[3].Status, inv.Checks[3].Reason = "partial", model.Str("malformed")
+			inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "partial", model.Str("undetermined"), "partial"
+		}, []string{problem}, []string{seen, unseen, complete}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), "acme.json")
+			packageReport(t, f, c.edit)
+			args := []string{f, "--url=https://cloud.example.com", "--site=" + idA, "--include-reasons"}
+			o := exec(t, append(args, "--remove-composer")...)
+			want(t, o, 0, c.has...)
+			for _, not := range c.not {
+				if strings.Contains(o.stdout, not) {
+					t.Errorf("says %q: %s", not, o)
+				}
+			}
+			o = exec(t, append(args, "--include-composer")...)
+			want(t, o, 0)
+			if strings.Contains(o.stdout, "removed") || strings.Contains(o.stdout, "the report still shows") || strings.Contains(o.stdout, "the report does not say") || strings.Contains(o.stdout, complete) {
+				t.Errorf("nothing is left out: %s", o)
+			}
+			if name == "two" {
+				want(t, o, 0, "  2 Composer packages that could not be checked: included: example/lib-00 dev-main, example/lib-01 dev-main\n", ", partial\n")
+			}
+		})
+	}
+	// Format 1.0 has no number of missing plugins and themes.
+	f := filepath.Join(t.TempDir(), "acme.json")
+	inventory(t, f, "Acme", 3)
+	want(t, exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer"), 0, unseen)
 }
 
 // No mark means that a finding is not on the list, and the preview says so.

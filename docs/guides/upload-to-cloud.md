@@ -145,13 +145,23 @@ not changed. If `composer.lock` could not be read completely, the report still s
 stays partial.
 
 With `--remove-composer` the service does not learn that there were findings about
-packages. The preview says how many:
+packages, or that some packages could not be checked. The preview says how many, and
+names the second kind:
 
 ```text
   Composer packages: removed; the report does not claim to have checked them
   2 findings about Composer packages: removed; the service will not know of them
+  1 Composer package that could not be checked: removed; the service will not know of them: example/private-lib dev-main
+  your report is partial; without what is removed it is sent as complete
+  the report still shows that a list was left out, but not what was in it
   1 finding from the advisory source wordfence
 ```
+
+**Complete does not mean that the packages are fine.** A report is partial when a check
+had a problem, and a check that was skipped is not a problem. So follow up the
+packages in your own report: the service cannot remind you.
+[What the service can still see](../reference/cli/fleetrune-upload.md#what---remove-composer-leaves-behind)
+depends on the report.
 
 A finding that both datasets had stays, without the package's name. It keeps its
 severity, which can be the one from the package's advisory. The report then names the source of that
@@ -212,7 +222,8 @@ marked, and no `--remove-` flag changes that. You do not need a scan of its own 
 upload.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
-why, and nothing of that report was stored.
+why, and nothing of that report was stored. Only a reason about the format has to do with
+these options.
 
 ## 5. Send
 
@@ -325,7 +336,7 @@ not run the step for pull requests from others.
 | --- | --- |
 | `the service has no such site for this token` | the id is wrong, or the site is not assigned to this token's collector. The service does not say which |
 | `the service already has a report of this site that is as new or newer` | you sent an older report, or the same scan with other flags. Scan again |
-| `the service refused the report as invalid` | the service's reasons follow, marked as its words. If they are about the format: [accepted findings](#accepted-findings) |
+| `the service refused the report as invalid` | the service's reasons follow, marked as its words. If they are about the format (`schema_version`): [report formats](#report-formats). If they are about the date (`collected_at`): check the clock of the computer that made the scan, and scan again |
 | `the answer is not one that FleetRune Cloud gives` | `--url` is wrong, or a proxy, login page or web server in front of the service answers |
 | `has a label that scan-all may have numbered` | reports of `shop` and `shop-2` are only sent if both are there and made by FleetRune 0.2 or newer. Scan both again, or give them other labels |
 | `not confirmed` | there was no clear answer, so the service may have stored the report. Run the same command again |
