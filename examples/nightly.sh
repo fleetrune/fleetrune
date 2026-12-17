@@ -4,6 +4,7 @@
 #
 # Usage:
 #   nightly.sh [DIR]            DIR is "$HOME/fleetrune" unless you give one
+#   nightly.sh --help
 #
 # DIR holds your lists and data, as check-sites.sh describes them. Both scripts
 # must be in the same folder. Fetch the data in a job of its own: this script
@@ -30,10 +31,13 @@
 set -uo pipefail
 umask 077
 
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
 case "${1:-}" in
-  -h | --help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
-  -*) echo "nightly.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
+  -h | --help) help; exit 0 ;;
+  -*) echo "nightly.sh: unknown option $1; see nightly.sh --help" >&2; exit 2 ;;
 esac
+if [ $# -gt 1 ]; then echo "nightly.sh: give one directory; see nightly.sh --help" >&2; exit 2; fi
 base="${1:-$HOME/fleetrune}"
 alert_on="${ALERT_ON:-high,exploited}"
 here="$(cd "$(dirname "$0")" && pwd)"

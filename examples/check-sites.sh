@@ -4,6 +4,7 @@
 #
 # Usage:
 #   check-sites.sh [DIR]        DIR is "$HOME/fleetrune" unless you give one
+#   check-sites.sh --help
 #
 # The lists, one or both:
 #   DIR/hosting.txt   sites on other servers: a label, how to copy, where from
@@ -19,7 +20,7 @@
 #   DIR/data/cisa-kev.json        if it is there, findings on this list of known
 #                                 exploited vulnerabilities are marked
 # DIR/advisories.json and DIR/cisa-kev.json, where earlier versions of this
-# script had them, are used when DIR/data does not have the file.
+# script had them, still work; a file in DIR/data is used first.
 #
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #
@@ -36,25 +37,33 @@ die() {
   exit 2
 }
 
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
 case "${1:-}" in
-  -h | --help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
-  -*) die "unknown option $1 (see --help)" ;;
+  -h | --help) help; exit 0 ;;
+  -*) die "unknown option $1; see check-sites.sh --help" ;;
 esac
+if [ $# -gt 1 ]; then die "give one directory; see check-sites.sh --help"; fi
 base="${1:-$HOME/fleetrune}"
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$base/inventories/$(date +%F)"
 
-# data NAME OLD-NAME: the path of a data file, or nothing.
-data() {
-  if [ -e "$base/data/$1" ]; then
-    printf '%s\n' "$base/data/$1"
-  elif [ -n "$2" ] && [ -e "$base/$2" ]; then
-    printf '%s\n' "$base/$2"
+# there: also a link that leads nowhere, so that fleetrune reports it instead
+# of this script going on without the file.
+there() { [ -e "$1" ] || [ -L "$1" ]; }
+
+# pick NAME [OLDNAME]: the file to use, data/NAME or else OLDNAME, or nothing.
+pick() {
+  if there "$base/data/$1"; then
+    if [ -n "${2:-}" ] && there "$base/$2"; then echo "check-sites.sh: using data/$1, not the older place $2; remove that file" >&2; fi
+    printf '%s' "$base/data/$1"
+  elif [ -n "${2:-}" ] && there "$base/$2"; then
+    printf '%s' "$base/$2"
   fi
 }
-wordfence="$(data wordfence.json advisories.json)"
-packages="$(data osv-packagist.json '')"
-exploited="$(data cisa-kev.json cisa-kev.json)"
+wordfence="$(pick wordfence.json advisories.json)"
+packages="$(pick osv-packagist.json)"
+exploited="$(pick cisa-kev.json cisa-kev.json)"
 [ -n "$wordfence" ] || die "$base/data/wordfence.json is missing; fetch it with fleetrune-advisories"
 [ -f "$base/hosting.txt" ] || [ -f "$base/sites.txt" ] || die "$base has no sites.txt and no hosting.txt; make a list of your sites"
 
@@ -65,7 +74,7 @@ if [ -n "$packages" ]; then
   composer=(--composer)
 fi
 if [ -n "$exploited" ]; then options+=(--exploited="$exploited"); fi
-if [ -e "$base/accepted.json" ]; then options+=(--accepted="$base/accepted.json"); fi
+if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
 
 mkdir -p "$base/snapshots" "$base/inventories"
 trap 'rm -f "$base/scan-list.txt.new"' EXIT

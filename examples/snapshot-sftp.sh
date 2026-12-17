@@ -39,12 +39,12 @@ die() {
   exit 1
 }
 
-usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$0"; }
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 composer=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --composer) composer=1 ;;
-    -h | --help) usage; exit 0 ;;
+    -h | --help) help; exit 0 ;;
     --) shift; break ;;
     -*) echo "snapshot-sftp.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
     *) break ;;
@@ -52,7 +52,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ $# -ne 2 ]; then
-  usage >&2
+  help >&2
   exit 2
 fi
 src="$1"
