@@ -415,7 +415,7 @@ func TestRenderErrors(t *testing.T) {
 }
 
 func TestCompareDisplay(t *testing.T) {
-	ordered := []string{"1.0-dev", "1.0alpha1", "1.0-beta", "1.0-RC1", "1.0", "1.0.1", "1.0-pl1", "1.2", "1.10", "2", "10.0"}
+	ordered := []string{"1.0-dev", "1.0alpha1", "1.0-beta", "1.0-RC1", "1.0", "1.0-pl1", "1.0.1", "1.2", "1.10", "2", "10.0"}
 	for i := range ordered {
 		for j := range ordered {
 			got := CompareDisplay(ordered[i], ordered[j])
@@ -425,19 +425,35 @@ func TestCompareDisplay(t *testing.T) {
 			}
 		}
 	}
-	if CompareDisplay("1.0", "1.0.0") >= 0 {
-		t.Error("1.0 should sort before 1.0.0 (PHP ordering)")
+	for _, same := range [][2]string{{"1.0", "1.0.0"}, {"6", "6.0.0.0"}, {"v6.9", "6.9.0"}, {"6.9-RC1", "6.9.0-rc1"}, {"01.2", "1.2"}} {
+		if CompareDisplay(same[0], same[1]) != 0 {
+			t.Errorf("%s and %s are one release", same[0], same[1])
+		}
 	}
 	if CompareDisplay("01.2", "1.2") != 0 || CompareDisplay("99999999999999999999", "1") != 1 {
 		t.Error("numeric comparison")
 	}
 	c, _ := ParseConstraint("!=1.0")
-	if c.Match("1.0") || !c.Match("1.1") {
+	if c.Match("plugin", "1.0") || !c.Match("plugin", "1.1") {
 		t.Error("!= constraint")
 	}
 	c, _ = ParseConstraint("2.0")
-	if c.Op != "=" || !c.Match("2.0") {
+	if c.Op != "=" || !c.Match("plugin", "2.0") {
 		t.Error("bare version means =")
+	}
+	// 2.0 of a plugin can be older than 2.0.0, that of WordPress cannot.
+	for _, x := range []struct {
+		filter, typ, v string
+		want           bool
+	}{
+		{"6.9.0", "core", "6.9", true}, {"<6.9.0", "core", "6.9", false}, {">=6.9.0", "core", "6.9", true}, {"<6.9.0", "core", "6.9-RC1", true}, {"!=6.9", "core", "6.9.0", false},
+		{"2.0.0", "plugin", "2.0", true}, {"<2.0.0", "plugin", "2.0", true}, {"<2.0.0", "theme", "2.0", true}, {">=2.0.0", "plugin", "2.0", true}, {"!=2.0.0", "plugin", "2.0", false},
+		{"<2.0.0", "composer", "2.0", false}, {"2.0.0", "composer", "v2.0", true}, {">2.0.0", "plugin", "2.0", false},
+	} {
+		c, err := ParseConstraint(x.filter)
+		if err != nil || c.Match(x.typ, x.v) != x.want {
+			t.Errorf("%s %s matches %s: %v, %v", x.typ, x.v, x.filter, !x.want, err)
+		}
 	}
 }
 

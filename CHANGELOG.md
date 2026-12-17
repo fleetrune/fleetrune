@@ -9,14 +9,34 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- **Vulnerabilities of WordPress 6.9, 6.8, 7.0 and every other version with two numbers were
+  missed.** WordPress calls the first release of a series "6.9", and the vulnerability data
+  calls it "6.9.0". FleetRune 0.2.0 and all earlier versions took 6.9 for an older version, so they
+  left out most of its vulnerabilities and did not say so. With the Wordfence data of December 2026,
+  WordPress 6.9 had 21 findings and 6.9.1 had 73.
+  - **Who is affected:** everybody with a site whose WordPress version has two numbers, such as 6.9.
+    `fleetrune fleet summary DIR` shows the versions. 6.9.1 and other versions with three numbers were
+    checked correctly. Some plugins and themes with a version such as 2.0 or 2.0.0 are affected too.
+  - **What to do:** scan the sites again with this version. The data can stay as it is. Saved results
+    of older versions stay incomplete: `report` and the `fleet` commands now say so for such a WordPress
+    version, and `fleet findings --fail-on` ends with 1 for it instead of 0.
+  - **What you will see:** more findings on these sites, although nothing changed there. `fleet diff`
+    and the nightly script show them as new and say why, once. `--fail-on` can now fail
+    (exit code 5) where it passed.
+  - **Now:** 6.9 and 6.9.0 of WordPress are one release. A pre-release such as 6.9-RC1 is still older. For a
+    plugin or theme, 2.0 can be 2.0.0 or an older version, and nobody can tell: a finding is shown when
+    either is affected ([the rule](docs/reference/matching.md#two-spellings-of-one-release)). No finding about a plugin or theme
+    disappears. One about WordPress 6.9 does when the vulnerability was fixed in 6.9.0: it was wrong.
+  - A version with a "v" in front, such as "v2.1", was also taken for older than every other one. And
+    `fleet find --version=6.9.0` now finds 6.9 as well.
+
 - **"Update to" could name a version with a known vulnerability.** 0.2.0 compared that version only
   with the findings of the site, not with the other vulnerabilities in the data. Example: all
   findings of WordPress 6.4.2 are fixed in 6.7.1, and another vulnerability covers 6.5 to 6.7.1.
   0.2.0 said "6.7.1" and nothing about the other one.
   - **Who is affected:** everybody who used "Update to" of `scan`, `report` or the `fleet`
     commands, or `update_to` in JSON and CSV. Old sites most of all. 0.1 has the same fault in
-    the text and Markdown of `scan`. The findings, their "fixed in" versions and the
-    exit codes were right, and they do not change.
+    the text and Markdown of `scan`. This fault did not change the findings, their "fixed in" versions or the exit codes.
   - **What to do:** scan the sites again with this version. If you updated to a version that
     0.2.0 named, a new scan with new data says whether it has a known vulnerability.
   - **Now:** the version is compared with every vulnerability in the data for that plugin, theme,

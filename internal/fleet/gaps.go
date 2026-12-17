@@ -78,10 +78,10 @@ func listGaps(site Site, plugins, themes, composer bool) (missing []NotChecked, 
 func partlyChecked(sites []Site) []PartlyChecked {
 	out := []PartlyChecked{}
 	for _, s := range sites {
-		if s.Inv.Status != model.StatusPartial || !checked(s.Inv) {
+		if !checked(s.Inv) || s.Inv.Status != model.StatusPartial && report.MissedCore(s.Inv) == "" {
 			continue
 		}
-		cause := report.PartialCause(s.Inv)
+		cause := CheckedPartly(s.Inv)
 		if s.Inv.Advisories == nil && cause == model.CheckAdvisories+" check: "+model.ReasonNoDataset {
 			continue // named as a site where only packages were checked
 		}
@@ -148,6 +148,8 @@ func Messages(v any, failOn bool) []Message {
 		}
 	}
 	switch x := displayOrder(v).(type) {
+	case FleetSummary:
+		add(true, missedSites(x))
 	case FindResult:
 		add(true, listGapText(x.NotChecked, x.IncompleteLists, someNames)...)
 	case ComponentMatrix:

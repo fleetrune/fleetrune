@@ -27,7 +27,8 @@ Commands:
                --type=plugin|theme|composer|core|any   (default: plugin, or
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
-                                      a bare version such as 8.2 means =8.2.
+                                      a bare version such as 8.2 means =8.2,
+                                      and 8.2.0 is the same version.
                                       Give it once; for a range, run one command
                                       per comparison
   components FILES...                 every component and the versions in use
@@ -95,6 +96,11 @@ remain ("unfixed"). It says "at least" when that version may bring another one,
 when the sites need different versions, or when an inventory does not say: one of
 schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
 better version. "Fixed in" is about one finding only.
+
+FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
+two numbers, such as 6.9. The views name the sites with such a result: scan them
+again. The first diff after that can have new findings on a site that did not
+change, and says so.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
@@ -248,7 +254,9 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   error too: for a range, run one command per comparison and keep the sites that
   are in both results.
 - The version filter uses display ordering (numeric parts as numbers,
-  `dev < alpha < beta < RC < release < pl`), not the advisory matcher.
+  `dev < alpha < beta < RC < release < pl`), not the advisory matcher. `6.9` and `6.9.0` are the same
+  version, so `--version=6.9.0` finds both. For a plugin or theme `2.0` can also be older than `2.0.0`
+  ([why](../matching.md#two-spellings-of-one-release)), and `--version='<2.0.0'` finds it.
   Components whose version is unknown are always shown, with a note, because
   they cannot be excluded.
 - A site whose list for the asked type is not available is reported, for
@@ -270,6 +278,9 @@ The sites that were not, or only partly, checked are named after the list, with 
 known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no
 site was checked, the view says only that. With `--format=csv` and `--format=json` the same sentences are on
 stderr. In JSON see also `not_checked`, `composer_listed_not_checked`, `partly_checked` and `missing_software`.
+A site with WordPress `6.9`, or another version of two numbers, that FleetRune 0.2.0 or earlier scanned counts as
+only partly checked, because that version [misses findings](../matching.md#two-spellings-of-one-release) there. `--fail-on` then
+ends with 1. Scan the site again.
 A site with plugins or themes that only `composer.lock` has is named too, but `--fail-on` lets it pass, as `scan` does.
 
 Informational notices (advisories with no severity rating) are never
@@ -342,14 +353,16 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
 | composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
+| Scanned now with FleetRune 0.2.0 or earlier | The new scan [misses vulnerabilities](../matching.md#two-spellings-of-one-release) of this WordPress version. Scan again with a later FleetRune. In JSON: `core_findings_missing` in `problems` |
+| The old scan is from FleetRune 0.2.0 or earlier | The old scan may have missed what is shown as new, so a site that did not change can have new findings. It is said in the first comparison after the upgrade |
 | ... is not in the incomplete list | The old scan had this component. The new one skipped something and cannot say whether it is still there |
 | ..., as in the old scan | The old scan had the same gap |
 | Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
 | With a higher severity | An open finding of both scans that is rated higher now |
 | Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more ([more](#two-inventories)). The line says how severe the findings were |
 
-"New" compares two scans. A new finding can come from a change on the site or from an advisory that
-was published in between.
+"New" compares two scans. A new finding can come from a change on the site, from an advisory that
+was published in between, or from a FleetRune that finds more than the one before.
 
 `--new-only` leaves out what got better, what was accepted, and the changes of components. When
 nothing is left and nothing is checked less than before, the output is one line that says how many

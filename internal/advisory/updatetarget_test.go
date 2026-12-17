@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,31 +50,67 @@ func TestTargetIsCheckedAgainstAllRecords(t *testing.T) {
 
 // ---------------------------------------------------------------- property test
 
-// A second, simple implementation: versions are "major.minor" and compared as
-// two numbers, and every question is answered by looking at every record.
+// A second, simple implementation: versions are up to four numbers, read as one
+// number, and every question is answered by looking at every record.
 
+// verNum is the release: 3, 3.0 and 3.0.0 are the same.
 func verNum(v string) int {
-	var a, b int
-	if n, _ := fmt.Sscanf(v, "%d.%d", &a, &b); n != 2 {
-		panic("not a version of this test: " + v)
+	n := strings.Split(v+".0.0.0.0", ".")[:4]
+	out := 0
+	for _, x := range n {
+		i, err := strconv.Atoi(x)
+		if err != nil || i > 99 {
+			panic("not a version of this test: " + v)
+		}
+		out = out*100 + i
 	}
-	return a*1000 + b
+	return out
+}
+
+// phpNum is the version as version_compare() has it: of two spellings of one
+// release the longer one is later.
+func phpNum(v string) int { return verNum(v)*10 + strings.Count(v, ".") }
+
+// bothNums are the ways to read a version of typ.
+func bothNums(typ string) []func(string) int {
+	if typ == model.ComponentPlugin {
+		return []func(string) int{phpNum, verNum}
+	}
+	return []func(string) int{verNum}
 }
 
 func simplyCovers(r model.AdvisoryRecord, v string) bool {
-	for _, a := range r.Affected {
-		low := a.From == "" || verNum(v) > verNum(a.From) || a.FromInclusive && verNum(v) == verNum(a.From)
-		high := a.To == "" || verNum(v) < verNum(a.To) || a.ToInclusive && verNum(v) == verNum(a.To)
-		if low && high {
-			return true
+	for _, num := range bothNums(r.Type) {
+		for _, a := range r.Affected {
+			low := a.From == "" || num(v) > num(a.From) || a.FromInclusive && num(v) == num(a.From)
+			high := a.To == "" || num(v) < num(a.To) || a.ToInclusive && num(v) == num(a.To)
+			if low && high {
+				return true
+			}
 		}
 	}
-	return slices.Contains(r.AffectedVersions, v)
+	return slices.ContainsFunc(r.AffectedVersions, func(a string) bool { return verNum(a) == verNum(v) })
+}
+
+// simplyLater reports whether v is later than installed in one way to read them.
+func simplyLater(typ, v, installed string) bool {
+	return slices.ContainsFunc(bothNums(typ), func(num func(string) int) bool { return num(v) > num(installed) })
+}
+
+// spelled writes a version of two numbers in one of the ways in which people do.
+func spelled(r *rand.Rand, v string) string {
+	if r.Intn(2) == 0 {
+		return v
+	}
+	if whole, ok := strings.CutSuffix(v, ".0"); ok && r.Intn(3) == 0 {
+		return whole
+	}
+	return v + strings.Repeat(".0", 1+r.Intn(2))
 }
 
 // randomRecord is a record about typ/slug with versions from 1.0 to 5.3.
 func randomRecord(r *rand.Rand, id, typ, slug string) model.AdvisoryRecord {
-	version := func() string { return fmt.Sprintf("%d.%d", 1+r.Intn(5), r.Intn(4)) }
+	version := func() string { return spelled(r, fmt.Sprintf("%d.%d", 1+r.Intn(5), r.Intn(4))) }
 	out := rec(id, typ, slug)
 	out.Affected = []model.AffectedRange{}
 	for n := 1 + r.Intn(3); n > 0; n-- {
@@ -102,6 +140,9 @@ func randomRecord(r *rand.Rand, id, typ, slug string) model.AdvisoryRecord {
 		if r.Intn(3) == 0 {
 			out.AffectedVersions = append(out.AffectedVersions, version())
 		}
+		for i, v := range out.FixedVersions { // see simpleTarget
+			out.FixedVersions[i] = strings.Join(strings.Split(v+".0", ".")[:2], ".")
+		}
 		out.Malicious = r.Intn(12) == 0
 		out.Incomplete = r.Intn(12) == 0
 	}
@@ -126,32 +167,34 @@ func simplyStays(r model.AdvisoryRecord, installed string, inv *model.Inventory)
 // simpleTarget is the answer that say gives for the target, found by trying every
 // listed fix. The records are those about the component that count.
 func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.AdvisoryRecord) string {
-	high, floor := "0.0", "0.0"
+	// Of two spellings of one release the longer one counts as later. Composer
+	// keeps the first, and its fixes are all written in one way.
+	high, floor := "0", "0"
 	for _, g := range inv.Findings {
 		if g.ComponentType != f.ComponentType || g.Slug != f.Slug || !Updatable(&g) {
 			continue
 		}
-		if verNum(*g.FixedVersion) > verNum(high) {
+		if phpNum(*g.FixedVersion) > phpNum(high) {
 			high = *g.FixedVersion
 		}
 		for _, o := range g.AlsoReported {
-			if o.FixedVersion != nil && verNum(*o.FixedVersion) > verNum(floor) {
+			if o.FixedVersion != nil && phpNum(*o.FixedVersion) > phpNum(floor) {
 				floor = *o.FixedVersion
 			}
 		}
 	}
-	if verNum(high) > verNum(floor) {
+	if phpNum(high) > phpNum(floor) {
 		floor = high
 	}
 	tries := []string{floor}
 	for _, r := range records {
 		for _, v := range r.FixedVersions {
-			if verNum(v) > verNum(floor) && (r.Severity != model.SeverityUnknown || r.Malicious) {
+			if simplyLater(f.ComponentType, v, floor) && (r.Severity != model.SeverityUnknown || r.Malicious) {
 				tries = append(tries, v)
 			}
 		}
 	}
-	slices.SortFunc(tries, func(a, b string) int { return verNum(a) - verNum(b) })
+	slices.SortFunc(tries, func(a, b string) int { return phpNum(a) - phpNum(b) })
 	second := ""
 	records = slices.DeleteFunc(slices.Clone(records), func(r model.AdvisoryRecord) bool { return simplyStays(r, f.InstalledVersion, inv) })
 	for _, v := range tries {
@@ -160,7 +203,7 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 			switch {
 			case simplyCovers(r, v):
 				clean = false
-				fix := slices.ContainsFunc(r.FixedVersions, func(x string) bool { return verNum(x) > verNum(f.InstalledVersion) })
+				fix := slices.ContainsFunc(r.FixedVersions, func(x string) bool { return simplyLater(r.Type, x, f.InstalledVersion) })
 				only = only && !fix && !r.Malicious && simplyCovers(r, f.InstalledVersion)
 			case r.Incomplete:
 				clean, unsure = false, true
@@ -185,6 +228,15 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 	return second
 }
 
+var trailingZeros = regexp.MustCompile(`(\.0)+\b`)
+
+func said(typ string, t UpdateTarget) string {
+	if typ == model.ComponentCore {
+		return trailingZeros.ReplaceAllString(say(t), "")
+	}
+	return say(t)
+}
+
 // TestTargetProperty: whatever the data says, a version that is named as the one to
 // update to is not affected by any record that counts about that component, except
 // a finding without a fix that the site has already. The target is the one that the simple implementation finds, and the order of the
@@ -192,12 +244,13 @@ func simpleTarget(f *model.Finding, inv *model.Inventory, records []model.Adviso
 func TestTargetProperty(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	named, states := 0, [5]int{} // each TargetState, and those with a version that another stands in for
-	for round := 0; round < 3000 && !t.Failed(); round++ {
-		version := func() string { return fmt.Sprintf("%d.%d", 1+r.Intn(3), r.Intn(4)) }
-		shop := version()
+	for round := 0; round < 4000 && !t.Failed(); round++ {
+		shop, core := fmt.Sprintf("%d.%d", 1+r.Intn(3), r.Intn(4)), spelled(r, []string{"1.1", "2.0"}[r.Intn(2)])
+		http, shopPkg := spelled(r, "1.2"), spelled(r, shop)
+		shop = spelled(r, shop)
 		inv := func() *model.Inventory {
-			i := inventory(model.Str("1.1"), []model.Plugin{plugin("shop", "shop/shop.php", &shop)}, []model.Theme{})
-			i.Composer = []model.ComposerPackage{pkg("acme/http", "1.2"), pkg("acme/shop", shop)}
+			i := inventory(&core, []model.Plugin{plugin("shop", "shop/shop.php", &shop)}, []model.Theme{})
+			i.Composer = []model.ComposerPackage{pkg("acme/http", http), pkg("acme/shop", shopPkg)}
 			return i
 		}
 		var wp, comp []model.AdvisoryRecord
@@ -235,6 +288,15 @@ func TestTargetProperty(t *testing.T) {
 		if len(plain.Findings) != len(first.Findings) || check.Status == model.CheckFailed {
 			t.Fatalf("round %d: %d findings without targets, %d with", round, len(plain.Findings), len(first.Findings))
 		}
+		for _, x := range append(slices.Clone(wp), comp...) {
+			installed := map[string]string{"wordpress": core, "shop": shop, "acme/http": http, "acme/shop": shopPkg}[x.Slug]
+			there := slices.ContainsFunc(first.Findings, func(f model.Finding) bool {
+				return f.AdvisoryID == x.ID || slices.ContainsFunc(f.AlsoReported, func(o model.OtherReport) bool { return o.AdvisoryID == x.ID })
+			})
+			if want := simplyCovers(x, installed); there != want {
+				t.Errorf("round %d: %s %s: finding %v, want %v from %+v", round, x.Slug, installed, there, want, x)
+			}
+		}
 		for i := range first.Findings {
 			f, g := first.Findings[i], plain.Findings[i]
 			f.UpdateTo = nil
@@ -253,7 +315,10 @@ func TestTargetProperty(t *testing.T) {
 				}
 			}
 			target, want := TargetOf(targets)(&f), simpleTarget(&f, first, records)
-			if target == nil || say(*target) != want {
+			if f.ComponentType == model.ComponentCore { // how a core version is written says nothing
+				want = trailingZeros.ReplaceAllString(want, "")
+			}
+			if target == nil || said(f.ComponentType, *target) != want {
 				t.Errorf("round %d: %s %s: target %+v, want %s from %+v", round, f.Slug, f.InstalledVersion, target, want, records)
 			}
 			if target != nil {

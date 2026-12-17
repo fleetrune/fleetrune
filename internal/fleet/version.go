@@ -5,16 +5,49 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/model"
 )
 
 // CompareDisplay orders two version strings for display: sorting version
 // lists newest first, labelling a diff as upgrade or downgrade, and the
 // optional version filter of Find. It follows the shape of PHP's
 // version_compare (numeric parts compared as numbers; dev < alpha < beta <
-// RC < release < pl) but it is display ordering only. Security decisions
-// (whether a version is affected) belong to the advisory matcher.
+// RC < release < pl), but a number that is not there is zero and a leading "v"
+// does not count: 6.9, v6.9 and 6.9.0 are one release. It is display ordering
+// only. Security decisions (whether a version is affected) belong to the
+// advisory matcher.
 func CompareDisplay(a, b string) int {
 	ta, tb := versionTokens(a), versionTokens(b)
+	if len(ta) > 1 && strings.EqualFold(ta[0].s, "v") && ta[1].num {
+		ta = ta[1:]
+	}
+	if len(tb) > 1 && strings.EqualFold(tb[0].s, "v") && tb[1].num {
+		tb = tb[1:]
+	}
+	return compareTokens(padded(ta, numbers(tb)), padded(tb, numbers(ta)))
+}
+
+// numbers returns how many numbers are at the start of ts.
+func numbers(ts []vtoken) int {
+	for i, t := range ts {
+		if !t.num {
+			return i
+		}
+	}
+	return len(ts)
+}
+
+// padded returns ts with at least n numbers at the start, if it starts with one.
+func padded(ts []vtoken, n int) []vtoken {
+	have := numbers(ts)
+	if have == 0 || have >= n {
+		return ts
+	}
+	return slices.Insert(slices.Clone(ts), have, slices.Repeat([]vtoken{{true, "0"}}, n-have)...)
+}
+
+func compareTokens(ta, tb []vtoken) int {
 	for i := 0; i < len(ta) || i < len(tb); i++ {
 		switch {
 		case i >= len(ta):
@@ -191,14 +224,22 @@ func branchHint(v string) (string, bool) {
 	return "", false
 }
 
-// Match reports whether version v satisfies the constraint, using display
-// ordering.
-func (c Constraint) Match(v string) bool {
-	if c.Op == "" {
+// Match reports whether version v of a component of type typ satisfies the
+// constraint, using display ordering. Like the matcher, it takes 2.0 of a plugin or
+// theme both for 2.0.0 and for an older version, so that <2.0.0 finds it as well.
+func (c Constraint) Match(typ, v string) bool {
+	d := CompareDisplay(v, c.Version)
+	if c.holds(d) {
 		return true
 	}
-	d := CompareDisplay(v, c.Version)
+	return d == 0 && c.Op != "!=" && (typ == model.ComponentPlugin || typ == model.ComponentTheme) &&
+		c.holds(compareTokens(versionTokens(v), versionTokens(c.Version)))
+}
+
+func (c Constraint) holds(d int) bool {
 	switch c.Op {
+	case "":
+		return true
 	case "<":
 		return d < 0
 	case "<=":

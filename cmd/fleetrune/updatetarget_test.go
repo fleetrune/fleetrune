@@ -11,13 +11,11 @@ import (
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 )
 
-// oldSite is the standard fixture with WordPress 6.4.2, and a dataset in which
-// every finding of 6.4.2 is fixed in 6.7.1 at the highest, while another record,
-// which does not match 6.4.2, covers 6.7.1 and is known to be exploited.
-func oldSite(t *testing.T, more ...string) (dir, data, exploited string) {
+// siteOf is the standard fixture with another WordPress version.
+func siteOf(t *testing.T, version string) string {
 	t.Helper()
 	scanSupported(t)
-	dir = filepath.Join(t.TempDir(), "site")
+	dir := filepath.Join(t.TempDir(), "site")
 	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
 		t.Fatal(err)
 	}
@@ -26,17 +24,31 @@ func oldSite(t *testing.T, more ...string) (dir, data, exploited string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(v, []byte(strings.Replace(string(b), "'6.7.1'", "'6.4.2'", 1)), 0o600); err != nil {
+	if err := os.WriteFile(v, []byte(strings.Replace(string(b), "'6.7.1'", "'"+version+"'", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+// oldSite is the standard fixture with WordPress 6.4.2, and a dataset in which
+// every finding of 6.4.2 is fixed in 6.7.1 at the highest, while another record,
+// which does not match 6.4.2, covers 6.7.1 and is known to be exploited.
+func oldSite(t *testing.T, more ...string) (dir, data, exploited string) {
+	t.Helper()
+	dir = siteOf(t, "6.4.2")
 	recs := append([]string{
 		coreRecord("old-a", "CVE-2026-70001", "high", "", "6.4.3", `"6.4.3"`),
 		coreRecord("old-b", "CVE-2026-70002", "medium", "", "6.7.1", `"6.7.1"`),
 		coreRecord("new-c", "CVE-2026-70003", "critical", "6.5", "6.7.2", `"6.7.2"`),
 	}, more...)
-	data = writeFile(t, "data.json", `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[`+strings.Join(recs, ",")+`]}`)
+	data = dataset(t, recs...)
 	exploited = writeFile(t, "exploited.json", `{"format":"fleetrune-exploited","version":"1.0","source":"cisa-kev","released_at":"2026-12-14T15:00:00Z","fetched_at":"2026-12-15T00:00:00Z","entries":[{"cve":"CVE-2026-70003","date_added":"2026-12-01","ransomware":false}]}`)
 	return dir, data, exploited
+}
+
+func dataset(t *testing.T, recs ...string) string {
+	t.Helper()
+	return writeFile(t, "data.json", `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[`+strings.Join(recs, ",")+`]}`)
 }
 
 // coreRecord covers WordPress from up to, but not including, to.

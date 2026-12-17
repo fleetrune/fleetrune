@@ -110,7 +110,7 @@ func TestMatchRangeBoundaries(t *testing.T) {
 		{"prerelease of lower bound excluded", "1.0.0-beta", []model.AffectedRange{r("1.0.0", true, "2.0.0", false)}, false},
 		{"numeric not lexical", "1.10", []model.AffectedRange{r("", false, "1.9", true)}, false},
 		{"php: 1.0 < 1.0.0", "1.0", []model.AffectedRange{r("", false, "1.0.0", false)}, true},
-		{"php: 1.0.0 > 1.0", "1.0.0", []model.AffectedRange{r("", false, "1.0", true)}, false},
+		{"1.0.0 can be 1.0", "1.0.0", []model.AffectedRange{r("", false, "1.0", true)}, true},
 		{"inverted range matches nothing", "1.5", []model.AffectedRange{r("2.0", true, "1.0", true)}, false},
 	}
 	for _, tc := range cases {

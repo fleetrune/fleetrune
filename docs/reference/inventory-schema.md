@@ -385,6 +385,10 @@ on a malicious package.
 the findings. `scanner_version` says who wrote a file. FleetRune itself reads `update_to` as `null` in files from
 0.2.0. Scan again for a checked answer.
 
+They can also have too few findings. 0.2.0 and earlier missed vulnerabilities of a WordPress version with two numbers,
+such as `6.9`, and of some plugins and themes ([why](matching.md#two-spellings-of-one-release)). The format is the same, and
+`installed_version` is always what the site has: `6.9` stays `6.9`.
+
 ```sh
 fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
   --exploited=testdata/advisories/sample-exploited.json --format=json |

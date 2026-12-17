@@ -365,6 +365,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	if s := missedSites(s); s != "" {
+		o.para(s, "  ! ", "    ", tf.Yellow)
+	}
 	if s, attention := exploitedSummary(s); attention {
 		o.para(s, "  ! ", "    ", tf.BoldRed)
 	} else if s != "" {
@@ -1232,6 +1235,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
+		if s := missedSites(x); s != "" {
+			p("> **Warning:** %s\n\n", md(s))
+		}
 		if s, attention := exploitedSummary(x); attention {
 			p("> **Known to be exploited:** %s\n\n", md(s))
 		} else if s != "" {

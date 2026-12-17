@@ -76,7 +76,7 @@ func commonUpdate(typ string, us []target) target {
 			out = u
 			continue
 		}
-		out.sure = out.sure && u.sure && out.version == u.version
+		out.sure = out.sure && u.sure && advisory.SameRelease(typ, out.version, u.version)
 		out.tell = out.tell || u.tell
 		if out.unfixed != u.unfixed {
 			out.unfixed = -1

@@ -1,6 +1,7 @@
 package advisory
 
 import (
+	"cmp"
 	"math/bits"
 	"slices"
 	"strings"
@@ -322,10 +323,17 @@ func (s *targetSearch) find(floor string) (t UpdateTarget, ok bool) {
 	if s.k.work < 0 {
 		return t, false
 	}
-	slices.Sort(later) // of two spellings of one version, always the same is kept
+	// Two spellings of one release are both looked at: a range can end between them.
+	slices.SortFunc(later, func(a, b string) int {
+		c, _ := compareFor(s.typ)(a, b)
+		if c == 0 {
+			c, _ = CompareVersions(a, b)
+		}
+		return cmp.Or(c, strings.Compare(a, b))
+	})
 	best := UpdateTarget{State: NoneKnown}
 	var any, avoid *affectedRange
-	for _, v := range append([]string{floor}, SortVersions(s.typ, later)...) {
+	for _, v := range append([]string{floor}, later...) {
 		if s.k.work -= 2; avoid.covers(v) || best.Version != "" && any.covers(v) {
 			continue
 		}
@@ -410,7 +418,7 @@ func (s *targetSearch) withoutFix(r *keptRecord) bool {
 	if r.malicious {
 		return false
 	}
-	if r.top != "" && FixedAbove(r.typ, s.installed, []string{r.top}) != nil {
+	if r.top != "" && fixFor(r.typ, s.installed, []string{r.top}, nil) != nil {
 		return false
 	}
 	s.k.work -= 2*len(r.ranges) + len(r.versions)
@@ -431,12 +439,32 @@ func findingKey(f *model.Finding) updateKey {
 // HighestFixes returns, for the component of a finding of fs, the highest fixed
 // version of its findings in fs that an update clears, or "".
 func HighestFixes(fs []model.Finding) func(*model.Finding) string {
+	return highestFixes(fs, HigherVersion)
+}
+
+// FormatHighestFixes is HighestFixes as readers of inventory schema 1.1 count, all
+// of them since FleetRune 0.2.0: in the order of version_compare(), except for
+// Composer packages. A file with another update_to is not valid.
+func FormatHighestFixes(fs []model.Finding) func(*model.Finding) string {
+	return highestFixes(fs, func(typ, a, b string) string {
+		compare := CompareVersions
+		if typ == model.ComponentComposer {
+			compare = CompareComposer
+		}
+		if c, ok := compare(b, a); ok && c > 0 {
+			return b
+		}
+		return a
+	})
+}
+
+func highestFixes(fs []model.Finding, higher func(typ, a, b string) string) func(*model.Finding) string {
 	high := map[updateKey]string{}
 	for i := range fs {
 		if f := &fs[i]; Updatable(f) {
 			k := findingKey(f)
 			if v, seen := high[k]; seen {
-				high[k] = HigherVersion(f.ComponentType, v, *f.FixedVersion)
+				high[k] = higher(f.ComponentType, v, *f.FixedVersion)
 			} else {
 				high[k] = *f.FixedVersion
 			}
@@ -480,22 +508,28 @@ func TargetOf(targets []UpdateTarget) func(*model.Finding) *UpdateTarget {
 	return func(f *model.Finding) *UpdateTarget { return by[findingKey(f)] }
 }
 
-// SetUpdates fills UpdateTo in the findings of a schema 1.1 inventory.
+// SetUpdates fills UpdateTo in the findings of a schema 1.1 inventory. It stays
+// null where the format counts another version as the highest fix.
 func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
-	to := ConfirmedUpdates(inv.Findings, targets)
+	to, allowed := ConfirmedUpdates(inv.Findings, targets), FormatHighestFixes(inv.Findings)
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
 		f.UpdateTo = nil
-		if v := to(f); v != "" && Updatable(f) {
+		if v := to(f); v != "" && v == allowed(f) && Updatable(f) {
 			f.UpdateTo = &v
 		}
 	}
 }
 
 // HigherVersion returns the higher of two versions of a component of type
-// typ, a when they are equal or cannot be compared.
+// typ, a when they are equal or cannot be compared. Of two spellings of one
+// release it is always the same one.
 func HigherVersion(typ, a, b string) string {
-	if c, ok := compareFor(typ)(b, a); ok && c > 0 {
+	c, ok := compareFor(typ)(b, a)
+	if ok && c == 0 {
+		c, _ = CompareVersions(b, a)
+	}
+	if ok && c > 0 {
 		return b
 	}
 	return a

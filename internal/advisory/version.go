@@ -1,6 +1,11 @@
 package advisory
 
-import "github.com/fleetrune/fleetrune/internal/policy"
+import (
+	"strings"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
 
 // ValidVersion reports whether s matches the contract's version grammar:
 // 1..policy.MaxVersionLen bytes of [A-Za-z0-9.+_~-] containing at least one digit.
@@ -255,4 +260,119 @@ func compareSpecial(a, b string) int {
 		return 1
 	}
 	return 0
+}
+
+// CompareReleases compares two versions by the release they name: a number that
+// is not there is zero, so 6.9, 6.9.0 and 6.9.0.0 are one release, and 6.9-RC1 is
+// older than each of them. A "v" before the first number, upper case in a word
+// and "-src" at the end, which WordPress has in its source repository, do not
+// count either. Everything else is as in CompareVersions. Advisories write the
+// first release of a series as 6.9.0 and WordPress calls it 6.9, which
+// version_compare() takes for an older one.
+//
+// It is a total preorder: the numbers are compared one by one, then what follows.
+func CompareReleases(a, b string) (cmp int, ok bool) {
+	if !ValidVersion(a) || !ValidVersion(b) {
+		return 0, false
+	}
+	if a == b {
+		return 0, true
+	}
+	a, b = releaseForm(a), releaseForm(b)
+	for startsDigit(a) || startsDigit(b) {
+		x, y := "0", "0"
+		if startsDigit(a) {
+			x, a, _ = strings.Cut(a, ".")
+		}
+		if startsDigit(b) {
+			y, b, _ = strings.Cut(b, ".")
+		}
+		if c := compareNumeric(x, y); c != 0 {
+			return c, true
+		}
+	}
+	return phpVersionCompare("0."+a, "0."+b), true
+}
+
+func releaseForm(v string) string {
+	v = strings.ToLower(v)
+	if len(v) > 1 && v[0] == 'v' && isDigit(v[1]) {
+		v = v[1:]
+	}
+	return canonicalize(strings.TrimSuffix(v, "-src"))
+}
+
+// versionOrder compares two versions: -1, 0 or 1, and whether both have a place
+// in the order.
+type versionOrder func(a, b string) (int, bool)
+
+var (
+	composerReadings = []versionOrder{CompareComposer}
+	coreReadings     = []versionOrder{CompareReleases}
+	pluginReadings   = []versionOrder{CompareVersions, CompareReleases}
+)
+
+// readings returns the ways in which versions of a component type are compared
+// with advisories. Authors of plugins and themes write 2.0 and 2.0.0 for one
+// release, and sometimes for two. Nobody can tell, so both readings count: what is
+// affected in one of them is affected, and only what is not in any is clean. The
+// last one is by release.
+func readings(typ string) []versionOrder {
+	switch typ {
+	case model.ComponentComposer:
+		return composerReadings
+	case model.ComponentCore:
+		return coreReadings
+	}
+	return pluginReadings
+}
+
+// compareRelease returns the order of the releases of a component type.
+func compareRelease(typ string) versionOrder {
+	all := readings(typ)
+	return all[len(all)-1]
+}
+
+// compareFor returns the one order in which versions of a component type are
+// sorted: by release and, for plugins and themes, those of one release as
+// version_compare() has them.
+func compareFor(typ string) versionOrder {
+	if typ == model.ComponentComposer || typ == model.ComponentCore {
+		return compareRelease(typ)
+	}
+	return func(a, b string) (int, bool) {
+		if c, ok := CompareReleases(a, b); c != 0 || !ok {
+			return c, ok
+		}
+		return CompareVersions(a, b)
+	}
+}
+
+// SameRelease reports whether two versions are the same release in every reading,
+// however they are written.
+func SameRelease(typ, a, b string) bool {
+	if a == b {
+		return true
+	}
+	for _, compare := range readings(typ) {
+		if c, ok := compare(a, b); !ok || c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// SpellingMatters reports whether FleetRune 0.2.0 and earlier could take v for
+// another release than an advisory means: one or two numbers (6.9 for 6.9.0), a
+// zero at the end, or a "v" in front.
+func SpellingMatters(v string) bool {
+	if !ValidVersion(v) {
+		return false
+	}
+	form, n, last := releaseForm(v), 0, ""
+	for startsDigit(form) {
+		last, form, _ = strings.Cut(form, ".")
+		n++
+	}
+	return n > 0 && (n <= 2 || trimZeros(last) == "" || !isDigit(v[0]))
 }

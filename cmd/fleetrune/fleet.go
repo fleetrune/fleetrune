@@ -224,8 +224,8 @@ func warnNotChecked(e env, sites []fleet.Site, limit threshold) bool {
 		switch {
 		case s.Inv.Advisories == nil:
 			packagesOnly = append(packagesOnly, name)
-		case s.Inv.Status == model.StatusPartial:
-			partly, causes = append(partly, name), append(causes, report.PartialCause(s.Inv))
+		case fleet.CheckedPartly(s.Inv) != "":
+			partly, causes = append(partly, name), append(causes, fleet.CheckedPartly(s.Inv))
 		}
 		if fleet.ComposerUnchecked(s.Inv) {
 			packagesNot = append(packagesNot, name)

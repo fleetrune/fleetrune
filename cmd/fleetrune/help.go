@@ -225,7 +225,8 @@ Commands:
                --type=plugin|theme|composer|core|any   (default: plugin, or
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
-                                      a bare version such as 8.2 means =8.2.
+                                      a bare version such as 8.2 means =8.2,
+                                      and 8.2.0 is the same version.
                                       Give it once; for a range, run one command
                                       per comparison
   components FILES...                 every component and the versions in use
@@ -294,6 +295,11 @@ when the sites need different versions, or when an inventory does not say: one o
 schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
 better version. "Fixed in" is about one finding only.
 
+FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
+two numbers, such as 6.9. The views name the sites with such a result: scan them
+again. The first diff after that can have new findings on a site that did not
+change, and says so.
+
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
 composer.lock names plugins or themes that were not found is named too;
@@ -350,6 +356,9 @@ component that have a fix, and to bring no other known vulnerability. An invento
 does not hold it, and one made by 0.2.0 can have it wrong. For these, and where
 the highest "fixed in" version is vulnerable itself, report gives that version as
 "at least". Only the report of the scan itself can then name a better one.
+
+FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with two
+numbers, such as 6.9. The report of such a file says so: scan the site again.
 
 Exit code 0 when the report was printed, also when it has findings; 4 when the
 file cannot be used. For several sites: fleetrune fleet summary DIR.
@@ -480,6 +489,10 @@ vulnerability: exposure by version, not proof that the site can be exploited
 (the plugin may be inactive, the vulnerable feature unused, or mitigated).
 Inactive plugins are included, because activation is unknown and their code
 is still reachable on disk.
+
+Two spellings of one version: WordPress 6.9 is the release that advisories call
+6.9.0. For a plugin or theme, 2.0 can be 2.0.0 or an older version. Nobody can
+tell, so a finding is shown when either is affected.
 
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium

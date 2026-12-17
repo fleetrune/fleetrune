@@ -497,7 +497,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 				if err := m.spend(len(r.FixedVersions)); err != nil {
 					return err
 				}
-				res.fixed = FixedAbove(r.Type, c.version, r.FixedVersions)
+				res.fixed = fixFor(r.Type, c.version, r.FixedVersions, r.Affected)
 				if res.fixed != nil && len(r.FixedVersions) > 1 {
 					if err := m.spend(2 * len(r.Affected)); err != nil {
 						return err
@@ -557,15 +557,24 @@ func isAffected(r *model.AdvisoryRecord, v string) (affected, ok bool) {
 	if affected, ok = inRanges(r.Type, v, r.Affected); affected || !ok {
 		return affected, ok
 	}
-	compare := compareFor(r.Type)
 	for _, a := range r.AffectedVersions {
-		if c, ok := compare(v, a); !ok {
-			return false, false
-		} else if c == 0 {
-			return true, true
+		if same, ok := isVersion(r.Type, v, a); same || !ok {
+			return same, ok
 		}
 	}
 	return false, true
+}
+
+// isVersion reports whether v is the version a, in any reading.
+func isVersion(typ, v, a string) (same, ok bool) {
+	for _, compare := range readings(typ) {
+		c, ok := compare(v, a)
+		if !ok {
+			return false, false
+		}
+		same = same || c == 0
+	}
+	return same, true
 }
 
 // coversAll reports whether a Composer record covers every version there is,
@@ -588,36 +597,37 @@ func InRanges(typ, v string, ranges []model.AffectedRange) bool {
 	return in && ok
 }
 
-// inRanges reports whether v lies in any range. An empty bound is open; a
-// range with both bounds empty covers every version.
-func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
-	compare := compareFor(typ)
-	for _, a := range ranges {
-		if a.From != "" {
-			from := compare
-			if typ == model.ComponentComposer && a.FromInclusive {
-				from = composerFrom
-			}
-			c, ok := from(v, a.From)
-			if !ok {
-				return false, false
-			}
-			if c < 0 || (c == 0 && !a.FromInclusive) {
-				continue
+// inRanges reports whether v lies in any range, in any reading of the versions. An
+// empty bound is open; a range with both bounds empty covers every version.
+func inRanges(typ, v string, ranges []model.AffectedRange) (in, ok bool) {
+	for i := range ranges {
+		for _, compare := range readings(typ) {
+			if in, ok := inRange(typ, v, &ranges[i], compare); in || !ok {
+				return in, ok
 			}
 		}
-		if a.To != "" {
-			c, ok := compare(v, a.To)
-			if !ok {
-				return false, false
-			}
-			if c > 0 || (c == 0 && !a.ToInclusive) {
-				continue
-			}
-		}
-		return true, true
 	}
 	return false, true
+}
+
+func inRange(typ, v string, a *model.AffectedRange, compare versionOrder) (in, ok bool) {
+	if a.From != "" {
+		from := compare
+		if typ == model.ComponentComposer && a.FromInclusive {
+			from = composerFrom
+		}
+		c, ok := from(v, a.From)
+		if !ok || c < 0 || c == 0 && !a.FromInclusive {
+			return false, ok
+		}
+	}
+	if a.To != "" {
+		c, ok := compare(v, a.To)
+		if !ok || c > 0 || c == 0 && !a.ToInclusive {
+			return false, ok
+		}
+	}
+	return true, true
 }
 
 // compact sorts, removes duplicate (component entry, version, advisory id)

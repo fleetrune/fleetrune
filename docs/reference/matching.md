@@ -37,23 +37,52 @@ Slugs are compared without regard to ASCII letter case: a folder named
 `Akismet` matches advisories for `akismet`, and the finding keeps the
 installed name.
 
-The installed version is compared with each range using a port of PHP's
-`version_compare()`, the function WordPress itself uses, verified against a
-table generated with PHP 8.4 (`TestCompareVersionsPHPTable`). A version is
-affected if it is in **any** range:
+The installed version is compared with each range. The order of versions is that of PHP's
+`version_compare()`, the function WordPress itself uses: a port of it is verified against a
+table generated with PHP 8.4 (`TestCompareVersionsPHPTable`). [Two spellings of one
+release](#two-spellings-of-one-release) are the exception. A version is affected if it is in **any** range:
 
 - `from` empty means no lower bound; `to` empty means no upper bound.
 - `from_inclusive`/`to_inclusive` decide `>=`/`>` and `<=`/`<`.
 
-PHP's rules, which can surprise:
+Rules that can surprise:
 
 | Comparison | Result |
 | --- | --- |
 | `5.2` vs `5.10` | `5.2` is older (numeric, not string) |
 | `6.7` vs `6.7.1` | `6.7` is older |
-| `1.0` vs `1.0.0` | `1.0` is **older** |
+| `6.9` vs `6.9.0` | WordPress core: the same release. Plugins and themes: [both readings count](#two-spellings-of-one-release) |
 | `1.0-beta` vs `1.0` | `1.0-beta` is older (dev < alpha < beta < RC < release < pl) |
 | `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
+| `6.9-RC1` vs `6.9.0` | `6.9-RC1` is older |
+
+### Two spellings of one release
+
+WordPress calls the first release of a series `6.9`, and the advisories write `6.9.0`. For
+`version_compare()` that is a later version. FleetRune compares by release where that matters: a number
+that is not there is zero, a `v` in front does not count, and neither do upper case in a word such as `RC`
+and `-src` at the end, which WordPress has in its source repository.
+
+- **WordPress core** is always compared by release: `6.9`, `6.9.0` and `6.9.0.0` are one.
+- **Plugins and themes** are compared in both ways. Their authors write `2.0` and `2.0.0` for one release,
+  and sometimes for two, and nobody can tell which. The version is affected when it is in the
+  range in **either** reading, and a version to update to counts as clean only when it is clean in
+  **both**.
+- **Composer packages** have [their own order](#composer-packages), where `1.0` is `1.0.0`.
+
+| Installed plugin | Affected range | Result |
+| --- | --- | --- |
+| `2.0` | from `2.0.0` up to and including `2.0.4` | affected |
+| `2.0.0` | up to and including `2.0` | affected |
+| `2.0` | before `2.0.0`, fixed in `2.0.0` | affected, "fixed in 2.0.0". It may be a false positive: see [below](#false-positives-and-false-negatives) |
+| `2.0.0` | before `2.0` or before `2.0.0` | not affected |
+
+Reports and JSON show each version as the site or the advisory writes it.
+
+FleetRune 0.2.0 and earlier used `version_compare()` alone and missed findings of such versions. A
+saved result does not say so by itself, therefore `report` and the `fleet` views name a site when a file of
+such a version is about a WordPress version with two numbers, such as `6.9`. Plugins and themes
+can miss findings there too, and only a new scan tells.
 
 ## Composer packages
 
@@ -113,7 +142,8 @@ the same finding as before when only one of the datasets was used in the other s
 A finding's `fixed_version` ("fixed in" in reports) is the **lowest** entry
 of `fixed_versions` that is above the installed version: WordPress 5.8 with
 fixes listed for 4.7.22, 5.8.3 and 5.9 shows "fixed in 5.8.3", the update on
-its own branch. When no listed fix is above the installed version (the
+its own branch. For a plugin with version `2.0`, a fix in `2.0.0` counts as above it
+unless the record says that `2.0.0` is affected. When no listed fix is above the installed version (the
 ranges and the fix list disagree), it is `null`.
 
 Some records give one wide affected range and a fix for each branch: affected
@@ -245,6 +275,10 @@ False positives (reported, not actually vulnerable):
 - **Inactive plugins.** Activation is in the database, which is never read.
   An inactive vulnerable plugin is still reported (and is still a risk if
   its files are reachable over the web).
+- **A plugin or theme that writes `2.0` for `2.0.0`.** When an advisory is fixed in `2.0.0`, the version
+  `2.0` can be that release or an older one. FleetRune reports it, with "fixed in 2.0.0". If you
+  already have that release, [accept the finding](../guides/accept-findings.md); it goes away with the next
+  release.
 - **Branch fixes** are handled: with fixes in 1.2.4 and 2.0.1, an
   installed 2.0.0 shows "fixed in 2.0.1" and 1.2.0 shows 1.2.4.
 
@@ -261,6 +295,12 @@ False negatives (vulnerable, not reported):
 - **Not in the feed.** Many premium plugins and most custom code have no
   advisories anywhere.
 - **Published after the fetch**, or the dataset is old.
+- **Pre-releases of an affected release.** `6.9-RC1` is older than `6.9`, so a vulnerability
+  listed from `6.9.0` on is not reported for it, although it can have the flaw. Composer packages are
+  [read more strictly](#composer-packages).
+- **A word of your own in the version**, such as `6.9-custom` or `2.1-free`: as in PHP it is older
+  than `6.9` and `2.1`. That matters only where a range begins at that release: `6.9.1-custom` lies between
+  6.9 and 6.9.1, and is found.
 - **Skipped feed entries** (version bounds outside the grammar); the fetch
   message counts them.
 - **Lying metadata.** A header that claims a fixed version.

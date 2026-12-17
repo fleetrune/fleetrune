@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -61,9 +62,10 @@ type SiteSummary struct {
 	// for it is not available.
 	MissingSoftware *int `json:"missing_software"`
 
-	composerListed bool // the site has a list of Composer packages
-	noComposerLock bool // it was asked for, and the site has no composer.lock
-	notFound       bool // to be named for MissingSoftware
+	composerListed bool   // the site has a list of Composer packages
+	noComposerLock bool   // it was asked for, and the site has no composer.lock
+	notFound       bool   // to be named for MissingSoftware
+	missed         string // see report.MissedCore
 }
 
 // Totals sums the summary rows.
@@ -267,6 +269,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			noComposerLock:    noLockfile(inv),
 			MissingSoftware:   missingSoftware(inv),
 			notFound:          hasMissing(inv),
+			missed:            report.MissedCore(inv),
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -382,11 +385,13 @@ func exposures(sites []Site) []ComponentExposure {
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
-			case e.FixedIn == nil || CompareDisplay(*f.FixedVersion, *e.FixedIn) > 0:
+			case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
+				v := advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion)
+				e.FixedIn = &v
+				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
+			case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
 				v := *f.FixedVersion
 				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
-			case *f.FixedVersion == *e.FixedIn:
-				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
 			}
 		}
 	}
@@ -576,7 +581,7 @@ func Search(sites []Site, q Query) FindResult {
 			if !q.Constraint.IsZero() {
 				if version == nil {
 					h.VersionUnknown = true
-				} else if !q.Constraint.Match(*version) {
+				} else if !q.Constraint.Match(typ, *version) {
 					other = true
 					return
 				}
@@ -1047,7 +1052,7 @@ func Diff(before, after Site) DiffResult {
 		Exploited: []model.Finding{}, Suspended: []model.Finding{}, Unconfirmed: []model.Finding{},
 		before: b, after: a,
 	}
-	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
+	if old, now := b.WordPress.Version, a.WordPress.Version; !sameVersion(old, now) && (old == nil || now == nil || !advisory.SameRelease(model.ComponentCore, *old, *now)) {
 		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
 			Direction: direction(b.WordPress.Version, a.WordPress.Version)}
 	}
@@ -1163,6 +1168,9 @@ func Diff(before, after Site) DiffResult {
 		}
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
+		}
+		if d.missedBefore() {
+			d.Notes = append(d.Notes, "The \"before\" scan is from "+textMissedBefore+" Findings shown as new may have been there before.")
 		}
 		switch {
 		case b.KnownExploited == nil && a.KnownExploited != nil:
