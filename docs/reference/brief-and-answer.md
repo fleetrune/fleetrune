@@ -340,16 +340,18 @@ A client must not read more safety than was checked. So there is no draft, and t
 - nothing on the site was compared with vulnerability data: scanned without `--advisories`, or no list could be read, or no
   version could be compared
 - a text of the answer has a number of the brief (`site-01`, `f-...`, `b-...`), or the CVE number, the ID or the name of a component
-  that only accepted findings have. A name with a digit (`contact-form-7`) or written with its dashes (`forms-pro`, also with
-  a long dash) counts anywhere. A name in words, such as "Forms Pro" or "menu", counts only next to a version or a word
-  such as plugin, theme or package ("the Menu plugin", "Menu 2.1"): "the menu at the top of the page" is fine
+  that only accepted findings have. A name of several parts or with a digit (`forms-pro`, `contact-form-7`) counts anywhere,
+  in any letter case and spacing: "Forms Pro", "FormsPro", "forms_pro", with any dash, soft hyphen or invisible character
+  between. So "the contact form" is refused when only `contact-form` is accepted. A name of one word, such as `menu`,
+  counts only next to a version or a word such as plugin, plug-in, theme, package or add-on ("the Menu plugin", "Menu
+  2.1"): "the menu at the top of the page" is fine
 - a text has internal words: "work list", "the brief" or "brief.json", "accept the risk" and the like. When the brief has
   an accepted finding, also an earlier one, "accepted" and "acceptance" are refused at most three words from a risk, a
   finding, a vulnerability or a CVE number. "A brief interruption" and "card payments are accepted" are fine
 
 "No known vulnerabilities were found in what was checked" is there only without open and accepted findings. "What was checked" names only
-what was compared. **Not noticed:** a text that speaks about an accepted finding in other words, names its
-component in words without a version or a word such as plugin next to it ("Forms Pro stays as it is"), or
+what was compared. **Not noticed:** a text that speaks about an accepted finding in other words, names a
+component of one word without a version or a word such as plugin next to it ("Menu stays as it is"), or
 says that the website is safe. Read the draft before you send it.
 
 What is about your own work is not in the tables, and stderr says so: accepted findings, acceptances that end soon, expired or

@@ -72,7 +72,7 @@ $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
 906d46a3e9dc56b1addc0f9ee6dafc6e9e1b38f451b6e338b39dc9b32c9513e9  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
-eaa8961ce480509193f790aeb2d6992503e6d327445950ea858140b6e4a0a302  references/client-report.md
+956872d2b4ae9731f225ead12f6b6f40b03ab660150cf813d1ee273a38e6ed1b  references/client-report.md
 a09d47fef1d76f9aa28385e66ebb9c8ab2085e52992915440742c7f77e751048  references/partial-scans.md
 ```
 
@@ -286,7 +286,8 @@ There is no draft from a brief made with `--min-severity`, because it would be s
 none when nothing on the site was compared with vulnerability data. Findings that you accepted are not in the tables. Their number
 is on the screen, so that you can decide what the client should know. FleetRune refuses texts with a number of the
 brief, with the name or ID of something that only an accepted finding has, or with words such as "work list". A name
-that is an ordinary word, such as "menu", counts only next to a version or a word such as plugin. It does
+of one word, such as "menu", counts only next to a version or a word such as plugin; one of several parts, such as
+"contact form", counts anywhere. It does
 not notice the same in other words, or a wrong reassurance such as "your website is safe". Read it, correct it and add the greeting before you send it: the
 sentences are the assistant's. The attribution at the end has to stay. The text is shortened here, and is from a site
 whose plugin folder could not be read.

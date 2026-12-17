@@ -61,7 +61,9 @@ Leave out:
 - plans for other clients.
 
 `--for-client` refuses some of this, not all: it does not notice other words for it, or the
-name of a component in plain words ("Forms Pro") without a version or "plugin" next to it.
+name of a component of one word ("Menu") without a version or "plugin" next to it. Names of
+several parts are refused in any spelling, also as ordinary words ("the contact form" when
+`contact-form` is accepted): then write it in other words.
 
 What was not checked, in plain words: "We could not read the themes of your website, so we
 do not know whether they have known vulnerabilities", not "themes_check_failed".

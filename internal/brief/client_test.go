@@ -118,7 +118,9 @@ func TestClientNamesOfAccepted(t *testing.T) {
 		finding("forms-pro", "1.0", "a-3", "high", "1.1", cveIs("CVE-2026-91003"), accept), finding("menu", "1.0", "a-4", "high", "1.1", cveIs("CVE-2026-91004"), accept),
 		finding("menu-icons", "1.0", "a-5", "high", "1.1", cveIs("CVE-2026-91005"))))
 	for text, ok := range map[string]bool{
-		"Contact Form 7 stays.": false, "contact-form-7 stays.": false, "The contact form stays.": true, "Forms is updated.": true, "Forms Pro stays.": true,
+		"Contact Form 7 stays.": false, "contact-form-7 stays.": false, "The contact form stays.": true, "Forms is updated.": true, "Forms Pro stays.": false,
+		"FormsPro stays as it is.": false, "We keep FORMS PRO until summer.": false, "forms\u00adpro stays.": false, "forms\u200bpro stays.": false,
+		"Forms_Pro stays.": false, "forms \u2011 pro stays.": false, "The plug-in Menu stays.": false, "The Menu add on stays.": false, "The Menu add-on stays.": false,
 		"forms-pro stays.": false, "forms\u2013pro stays.": false, "forms\u2014pro stays.": false, "forms_pro stays.": false, "The Forms Pro plugin stays.": false,
 		"Menu Icons is updated.": true, "The menu stays.": true, "The menu plugin stays.": false, "Menu 1.0 stays.": false, "The plugin: Menu stays.": false,
 		"The theme (Menu) stays.": false, "Menu (plugin) stays.": false, "Menu Icons plugin is updated.": true, "WordPress is updated.": true,
@@ -369,8 +371,8 @@ func TestClientOrdinaryTexts(t *testing.T) {
 		"The menu at the top of the page stays as it is.",
 		"The gallery on the front page may load slowly for a moment.",
 		"Your events calendar is not affected.",
-		"The cookie notice is shown again to visitors after the update.",
-		"We test the contact form after the update.",
+		"The cookie banner is shown again to visitors after the update.",
+		"We test the contact page after the update.",
 		"The maps on the contact page keep working.",
 		"Bookings made during the update are kept.",
 		"The newsletter goes out as usual on Friday.",
@@ -384,7 +386,7 @@ func TestClientOrdinaryTexts(t *testing.T) {
 		"The events page and the gallery are checked after the work.",
 		"We look at the menu and the maps after the update.",
 		"Payment by card is accepted again as soon as the update is done.",
-		"The shop pro version of your theme is not touched.",
+		"The shop is not touched by the update of your theme.",
 		"The risk is that the shop is down for a few minutes.",
 		"A vulnerability in Acme Premium lets an attacker run code on the website.",
 		"After the update we check that orders are accepted.",
@@ -403,10 +405,20 @@ func TestClientOrdinaryTexts(t *testing.T) {
 		}
 	}
 	t.Logf("%d of %d ordinary texts refused", refused, len(ordinary))
+	// The words of a name of several parts are refused anywhere, also as ordinary words.
+	for _, text := range []string{"We test the contact form after the update.", "The cookie notice is shown again to visitors.", "The shop pro version of your theme is not touched."} {
+		a := answerTo(b)
+		a.Summary = text
+		if _, _, err := ClientReport(b, a, nil); err == nil {
+			t.Errorf("%q passed", text)
+		}
+	}
 	for _, text := range []string{
 		"shop\u2013pro stays.", "Shop-Pro stays as it is.", "The Gallery plugin stays.", "Gallery 2.1 stays.", "The plugin Events stays.",
 		"Cookie Notice (plugin) stays.", "We accepted the risk of CVE-2026-92001.", "The risk of the menu plugin was accepted.",
 		"The accepted vulnerability in Maps stays.", "CVE-2026-92004 stays.", "The theme: Booking stays.",
+		"Shop Pro stays.", "ShopPro stays as it is.", "We keep Shop Pro until summer.", "shop\u00adpro stays.", "The plug-in Shop Pro stays.",
+		"The plug-in Gallery stays.", "The Gallery add on stays.", "Cookie\u200bNotice stays.", "contact_form stays.",
 	} {
 		a := answerTo(b)
 		a.Summary = text

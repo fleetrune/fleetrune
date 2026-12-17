@@ -274,7 +274,7 @@ var (
 		`\b(risks?|findings?|vulnerabilit[a-z]*|cve-[0-9]+-[0-9]+)([^0-9a-z]+[0-9a-z]+){0,3}?[^0-9a-z]+(accepted|acceptances?)\b`)
 	// A name that is an ordinary word is one of a component only next to a word like
 	// "plugin" or a version.
-	kindWords   = `(plugins?|themes?|packages?|extensions?|add-?ons?|modules?)`
+	kindWords   = `(plug-?ins?|themes?|packages?|extensions?|add[- ]?ons?|modules?)`
 	nextVersion = `(v?[0-9]+(\.[0-9]+)+|v[0-9]+)`
 	dashes      = strings.NewReplacer(enDash, "-", emDash, "-")
 )
@@ -308,9 +308,10 @@ func notForClient(b *Brief, a *Answer) []string {
 			accepting = accepting || in.AcceptedUntil != "" || in.AcceptanceExpired != "" || in.AcceptanceSuspended
 		}
 	}
-	// The longest first: "forms-pro" is not a mention of "forms". A name with a digit,
-	// or written as the slug with its dashes ("forms-pro"), is refused anywhere; one in
-	// words ("forms pro", "menu") only next to a word like "plugin" or a version.
+	// The longest first: "forms-pro" is not a mention of "forms". A name of several
+	// parts or with a digit is refused anywhere, in any spacing and letter case
+	// ("Forms Pro", "FormsPro"; invisible characters are gone already). A name of one
+	// word ("menu") only next to a word like "plugin" or a version.
 	names := slices.SortedFunc(maps.Keys(slugs), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 	patterns, leaks := make([]*regexp.Regexp, len(names)), make([]*regexp.Regexp, len(names))
 	for i, n := range names {
@@ -322,11 +323,8 @@ func notForClient(b *Brief, a *Answer) []string {
 		anywhere := `(^|[^0-9a-z])` + words + `([^0-9a-z]|$)`
 		patterns[i] = regexp.MustCompile(`(?i)` + anywhere)
 		leak := `(^|[^0-9a-z])` + kindWords + `[ :("'\x60\[]*` + words + `([^0-9a-z]|$)|(^|[^0-9a-z])` + words + `[ :)"'\x60\],(]*(` + kindWords + `|` + nextVersion + `)([^0-9a-z]|$)`
-		switch {
-		case hasDigit(n):
+		if len(parts) > 1 || hasDigit(n) {
 			leak = anywhere
-		case len(parts) > 1:
-			leak += `|(^|[^0-9a-z])` + strings.Join(parts, `[-_/]`) + `([^0-9a-z]|$)`
 		}
 		leaks[i] = regexp.MustCompile(`(?i)` + leak)
 	}
