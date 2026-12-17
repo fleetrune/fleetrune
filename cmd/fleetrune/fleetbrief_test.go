@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"github.com/fleetrune/fleetrune/internal/brief"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
 )
 
 // briefNames are the names behind testdata/inventories: labels and files.
@@ -87,7 +90,7 @@ func TestFleetBriefNamesNothing(t *testing.T) {
 		}
 		noNames(t, "stdout", r.stdout)
 		noNames(t, "stderr", r.stderr)
-		if !strings.Contains(r.stderr, "warning: the brief does not answer for everything: not_checked (1), composer_listed_not_checked (1), partial_scan (1)") {
+		if !strings.Contains(r.stderr, "warning: the brief does not answer for everything: not_checked (1), composer_listed_not_checked (1), themes_check_failed (1), partial_scan (1)") {
 			t.Errorf("%v: stderr does not say what is missing: %s", args, r.stderr)
 		}
 	}
@@ -155,6 +158,8 @@ func TestFleetBriefUsage(t *testing.T) {
 		{[]string{"check-answer", file, file, "--format=markdown"}, "add --work-list"},
 		{[]string{"check-answer", file, file, "--work-list", "--format=json"}, "--format must be text or markdown"},
 		{[]string{"check-answer", file, file, "--names-from="}, "--names-from needs a value"},
+		{[]string{"check-answer", file, file, "--for-client", "--work-list"}, "--for-client cannot be combined"},
+		{[]string{"check-answer", file, file, "--for-client", "--format=markdown"}, "--for-client cannot be combined"},
 	} {
 		r := runCmd(append([]string{"fleet"}, tc.args...)...)
 		if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, tc.want) || !strings.Contains(r.stderr, "Run 'fleetrune help brief' for usage.") {
@@ -381,5 +386,66 @@ func TestPathsOfTheTwoFilesAreNotNamed(t *testing.T) {
 		if r.code != 4 || strings.Contains(r.stderr+r.stdout, "zqclient") {
 			t.Errorf("%v: code %d, %s", args, r.code, r.stderr)
 		}
+	}
+}
+
+// TestForClient: a draft for a client has no number of the brief, and the developer
+// reads on stderr what is not in it.
+func TestForClient(t *testing.T) {
+	one := fleetDir + "/acme-shop.json"
+	file := briefFile(t, one)
+	answer := answerFile(t, file, nil)
+	r := runCmd("fleet", "check-answer", file, answer, "--for-client")
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for your website\n") || strings.Contains(r.stdout, "site-0") || strings.Contains(r.stdout, "b-") ||
+		!strings.Contains(r.stderr, "The answer matches brief") || !strings.Contains(r.stderr, "Read it before you send it") {
+		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	noNames(t, "--for-client", r.stdout+r.stderr)
+	if r := runCmd("fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 2 || r.stdout != "" {
+		t.Errorf("names without a terminal: code %d\n%s", r.code, r.stdout)
+	}
+	if r := runAttended(time.Now(), "fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for acme-shop\n") {
+		t.Errorf("with the name: code %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	all := briefFile(t, fleetDir)
+	if r := runCmd("fleet", "check-answer", all, answerFile(t, all, nil), "--for-client"); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "a report for a client is about one") {
+		t.Errorf("a brief of many sites: code %d\n%s", r.code, r.stderr)
+	}
+}
+
+// TestForClientTellsTheDeveloper: what the draft leaves out is said on stderr, and only there.
+func TestForClientTellsTheDeveloper(t *testing.T) {
+	saved, err := os.ReadFile(fleetDir + "/acme-shop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := report.Decode(bytes.NewReader(saved))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.SchemaVersion, inv.AcceptedFile = model.SchemaVersionExtended, true
+	for i := range inv.Findings { // 1.1 has this field, and the file is 1.0
+		inv.Findings[i].OtherCVEs, inv.Findings[i].AlsoReported = []string{}, []model.OtherReport{}
+	}
+	inv.Findings[0].ExpiredAcceptance = &model.Acceptance{Reason: "canary", Expires: "2026-01-01"}
+	inv.Findings[1].Accepted = &model.Acceptance{Reason: "canary", Expires: time.Now().AddDate(0, 0, 5).Format(time.DateOnly)}
+	data, err := json.Marshal(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := report.Decode(bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	file := briefFile(t, tempFile(t, "one.json", string(data)))
+	// Open findings come first in a brief, so the accepted one is the last batch.
+	answer := answerFile(t, file, func(a *brief.Answer) { a.Batches = a.Batches[:len(a.Batches)-1] })
+	r := runCmd("fleet", "check-answer", file, answer, "--for-client")
+	for _, want := range []string{"1 accepted finding", "1 finding was accepted earlier", "acceptance_ends_soon"} {
+		if r.code != 0 || !strings.Contains(r.stderr, want) {
+			t.Errorf("code %d, no %q:\n%s", r.code, want, r.stderr)
+		}
+	}
+	if strings.Contains(strings.ToLower(r.stdout), "accept") || strings.Contains(r.stdout+r.stderr, "canary") {
+		t.Errorf("in the draft:\n%s", r.stdout)
 	}
 }

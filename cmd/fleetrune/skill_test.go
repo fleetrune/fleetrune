@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -166,8 +167,13 @@ func TestSkillAllowsOnlyCommandsWithoutNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(m[1]), "\n")
+	one := briefFile(t, fleetDir+"/acme-shop.json")
+	oneAnswer := answerFile(t, one, nil)
 	for _, line := range lines {
 		args := strings.Fields(strings.NewReplacer("brief.json", file, "answer.json", answer).Replace(line))
+		if strings.Contains(line, "--for-client") {
+			args = strings.Fields(strings.NewReplacer("brief.json", one, "answer.json", oneAnswer).Replace(line))
+		}
 		r := runStdin(string(stdin), time.Now(), nil, false, args[1:]...)
 		if r.code != 0 {
 			t.Errorf("%s: code %d, %s", line, r.code, r.stderr)
@@ -266,6 +272,19 @@ func TestSkillKnowsTheCodes(t *testing.T) {
 	for _, action := range schema.Defs["batch"].Properties["action"].Enum {
 		if !strings.Contains(files["references/answer.md"], "`"+action+"`") {
 			t.Errorf("answer.md does not name the action %s", action)
+		}
+	}
+}
+
+// pastedComment is a comment at a command that people paste. zsh, the shell of macOS, takes
+// it for arguments: "rm -r a # b" deletes b too.
+var pastedComment = regexp.MustCompile(`(?m)^ +(#|(fleetrune|read|mkdir|cd|unset|export|sudo|out=).*\s#).*`)
+
+func TestHelpHasNoCommentsToPaste(t *testing.T) {
+	texts := []string{overview, helpScan, helpScanAll, helpFleet, helpBrief, helpReport, helpValidate, helpSchema}
+	for _, text := range append(texts, slices.Collect(maps.Values(topics))...) {
+		if bad := pastedComment.FindString(text); bad != "" {
+			t.Errorf("put this above the commands: %s", bad)
 		}
 	}
 }

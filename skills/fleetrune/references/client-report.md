@@ -1,40 +1,63 @@
 # Draft a report for one client
 
-A client reads this, not a developer. It needs a brief of that client's site alone.
+A client reads this, not a developer. It needs a brief of that client's site alone, in a
+folder of its own: the plan for all sites and its `answer.json` stay as they are.
 
-1. If `brief.json` has more than one site, ask the developer for one of this client's
-   file only, and stop until it is there:
-
-   ```text
-   fleetrune fleet brief CLIENT-FILE.json > brief.json
-   ```
-
-   Do not ask for the name of the client. Write "your website".
-2. Write `answer.json` as in [answer.md](answer.md), with the differences below. If you may not
-   write files, check it on standard input (`fleetrune fleet check-answer brief.json -`)
-   and then show the whole JSON, for the developer to save as `answer.json`:
-   step 4 needs the file.
-   - `summary`: 3 to 6 sentences for somebody who does not know WordPress: how the
-     site stands, what will be done and in which order, what the client has to
-     decide. No fear, no promises.
-   - batch titles and texts: what is done and what the client notices, such as "the
-     contact form is tested after the update".
-3. Run `fleetrune fleet check-answer brief.json answer.json` and correct what it finds.
-4. Show the developer the result of the check and the summary. Do not write the report a second
-   time in the chat: only `answer.json` is checked, and FleetRune makes the draft from it,
-   with the versions, links and attribution. Give them the
-   command that makes the draft, to run in a terminal of their own:
+1. If the developer has not named a brief with one site (`totals.sites` is 1), ask for it,
+   and stop until it is there. They run this in a terminal of their own:
 
    ```text
-   fleetrune fleet check-answer brief.json answer.json --names-from=CLIENT-FILE.json --format=markdown > draft.md
+   mkdir -p -m 700 report-1
+   fleetrune fleet brief CLIENT-FILE.json > report-1/brief.json
    ```
 
-5. Say what the developer has to do before sending it: read it, put in the name and
-   the greeting, and decide whether the client should read the reasons for accepted
-   findings, which are not in it.
+   Do not ask for the name of the client, and propose no folder with that name. Write
+   "your website". Never overwrite a `brief.json` or an `answer.json` of other work.
+2. Write `report-1/answer.json` as in [answer.md](answer.md), with the rules below. If you may
+   not write files, check it with the form with `printf` in [SKILL.md](../SKILL.md#commands),
+   then show the whole JSON, for the developer to save under that name.
+3. Run this, correct what it finds, and read the draft that it prints as the client
+   would:
 
-Keep the part "Not checked" and the attribution lines at the end. The attribution is
-required by the licence of the vulnerability data.
+   ```text
+   fleetrune fleet check-answer report-1/brief.json report-1/answer.json --for-client
+   ```
+
+   FleetRune makes the draft from your answer: the title, the tables with versions and
+   links, what was not checked, and the attribution, which the licence of the
+   vulnerability data requires. So do not write a second report in the chat: only
+   `answer.json` is checked.
+4. Show the developer the result of the check and the summary, and give them the
+   command for the draft with the name of the site, to run in a terminal of their own:
+
+   ```text
+   fleetrune fleet check-answer report-1/brief.json report-1/answer.json --for-client --names-from=CLIENT-FILE.json > report-1/draft.md
+   ```
+
+5. Say what they have to do before sending it: read it, and put in the greeting. Name what is
+   **not** in the draft and needs their decision: accepted findings
+   (`totals.accepted`), and acceptances that expired or are suspended. They
+   decide what the client should know about these.
+
+## The texts
+
+`summary`: 3 to 6 sentences for somebody who does not know WordPress. How the site stands,
+what will be done and in which order, what the client has to decide, and the most
+important thing that was not checked. No fear, no promises.
+
+Title and text of a batch: what is done and what the client notices. Good: "Update of the
+contact form. We send a test message afterwards." Not: "Batch 1: forms, exploited".
+
+Leave out:
+
+- every number of the brief: `site-01`, `f-...`, `b-...`. `--for-client` refuses them.
+- words from our own work: brief, batch, finding, triage, scan, inventory, partial, coverage,
+  severity codes, names of warnings.
+- that something was accepted, that an acceptance expired or is suspended, and why.
+- plans for other clients.
+
+What was not checked, in plain words: "We could not read the themes of your website, so we
+do not know whether they have known vulnerabilities", not "themes_check_failed".
 
 Wording:
 

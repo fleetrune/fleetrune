@@ -129,7 +129,11 @@ func (b *Brief) Markdown() []byte {
 		o.WriteString("\nChecks that could not finish:\n\n")
 		w := tf.MarkdownTable{Headers: []string{"Check", "Status", "Reasons", "Sites"}}
 		for _, x := range b.Coverage.IncompleteChecks {
-			w.Add(md(x.Check), md(x.Status), md(strings.Join(x.Reasons, ", ")), md(strings.Join(x.Sites, ", ")))
+			status := x.Status
+			if status == model.CheckFailed {
+				status += ": nothing was read"
+			}
+			w.Add(md(x.Check), md(status), md(strings.Join(x.Reasons, ", ")), md(strings.Join(x.Sites, ", ")))
 		}
 		w.Render(&o)
 	}
@@ -568,11 +572,8 @@ func (l lister) text(opts report.Options) []byte {
 		}
 	}
 	heading("NOT CHECKED")
-	if len(l.b.Coverage.Warnings) == 0 {
-		para(noWarnings, "  ", "  ")
-	}
-	for _, w := range l.b.Coverage.Warnings {
-		para(l.warning(w), "  - ", "    ")
+	for _, s := range l.gaps() {
+		para(s, "  - ", "    ")
 	}
 	if n := l.b.Totals.Accepted; n > 0 {
 		o.WriteString("\n")
@@ -585,12 +586,56 @@ func (l lister) text(opts report.Options) []byte {
 	return []byte(o.String())
 }
 
-// warning is a gap in words, with its sites.
-func (l lister) warning(w Warning) string {
-	if len(w.Sites) == 0 {
-		return w.Text + " Number: " + report.FormatInt(w.Count) + "."
+// gaps are the warnings in words, with their sites. That some check could not
+// finish is told for each check, with the reason.
+func (l lister) gaps() []string {
+	var out []string
+	on := func(text string, sites []string) {
+		out = append(out, text+" On "+plural(len(sites), "site", "sites")+": "+strings.Join(l.siteNames(sites), ", ")+".")
 	}
-	return w.Text + " On " + plural(len(w.Sites), "site", "sites") + ": " + strings.Join(l.siteNames(w.Sites), ", ") + "."
+	checks := l.b.Coverage.IncompleteChecks
+	for _, w := range l.b.Coverage.Warnings {
+		switch {
+		case len(w.Sites) == 0:
+			out = append(out, w.Text+" Number: "+report.FormatInt(w.Count)+".")
+			continue
+		case w.ID == WarnPartly && len(checks) > 0:
+			for _, c := range checks {
+				if c.Status != model.CheckFailed {
+					on(report.CheckName(c.Check)+": not finished."+reasonsText(c), c.Sites)
+				} else if failedChecks[c.Check] == "" {
+					on(report.CheckName(c.Check)+": failed as a whole."+reasonsText(c), c.Sites)
+				}
+			}
+			continue
+		}
+		failed := false
+		for _, c := range checks {
+			if c.Status == model.CheckFailed && failedChecks[c.Check] == w.ID {
+				on(w.Text+reasonsText(c), c.Sites)
+				failed = true
+			}
+		}
+		if !failed {
+			on(w.Text, w.Sites)
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, noWarnings)
+	}
+	return append(out, "This list knows "+plural(l.b.Totals.Sites, "site", "sites")+". A site whose scan failed can be missing, and nothing here says so: compare the number with your own list.")
+}
+
+func reasonsText(c IncompleteCheck) string {
+	s := ""
+	for _, r := range c.Reasons {
+		if c.Check == model.CheckAdvisories && r == model.ReasonUndetermined {
+			s += " Something could not be compared with the vulnerability data, or was missing in the lists."
+			continue
+		}
+		s += " " + report.ReasonText(r)
+	}
+	return s
 }
 
 func (l lister) acceptedText(n int) string {
@@ -624,11 +669,8 @@ func (l lister) markdown() []byte {
 		t.Render(&o)
 	}
 	o.WriteString("\n## Not checked\n\n")
-	if len(l.b.Coverage.Warnings) == 0 {
-		o.WriteString(noWarnings + "\n")
-	}
-	for _, w := range l.b.Coverage.Warnings {
-		o.WriteString("- " + md(l.warning(w)) + "\n")
+	for _, s := range l.gaps() {
+		o.WriteString("- " + md(s) + "\n")
 	}
 	if n := l.b.Totals.Accepted; n > 0 {
 		o.WriteString("\n" + md(l.acceptedText(n)) + "\n")

@@ -117,7 +117,8 @@ only you can read:
 <!-- docs-check: skip (opens an editor) -->
 ```sh
 install -m 0600 /dev/null "$HOME/fleetrune/wordfence.env"
-"${EDITOR:-vi}" "$HOME/fleetrune/wordfence.env"     # one line: WORDFENCE_API_KEY=your-key
+# One line: WORDFENCE_API_KEY=your-key
+"${EDITOR:-vi}" "$HOME/fleetrune/wordfence.env"
 ```
 
 Run `~/fleetrune/scripts/nightly.sh` once by hand. Then add three lines with `crontab -e`:
@@ -165,9 +166,11 @@ files and scripts are not in the release archives: run this in a
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->
 ```sh
 sudo useradd --system --home-dir /var/lib/fleetrune --create-home --shell /usr/sbin/nologin fleetrune
-sudo usermod -aG www-data fleetrune          # or whichever group can read your sites
+# Or whichever group can read your sites
+sudo usermod -aG www-data fleetrune
 sudo install -d -m 0700 -o fleetrune -g fleetrune /var/lib/fleetrune /var/lib/fleetrune/data
-sudoedit /var/lib/fleetrune/sites.txt        # LABEL DIR, one site per line
+# One site per line: LABEL DIR
+sudoedit /var/lib/fleetrune/sites.txt
 sudo install -d -m 0755 /usr/local/lib/fleetrune
 sudo install -m 0755 examples/check-sites.sh examples/nightly.sh /usr/local/lib/fleetrune/
 sudo install -m 0644 examples/systemd/fleetrune-scan.service examples/systemd/fleetrune-scan.timer /etc/systemd/system/
@@ -175,7 +178,8 @@ sudo install -m 0644 examples/systemd/fleetrune-scan.service examples/systemd/fl
 # Only on a machine you control: the fetch and the key.
 sudo install -d -m 0755 /etc/fleetrune
 sudo install -m 0600 /dev/null /etc/fleetrune/wordfence.env
-sudoedit /etc/fleetrune/wordfence.env        # one line: WORDFENCE_API_KEY=your-key
+# One line: WORDFENCE_API_KEY=your-key
+sudoedit /etc/fleetrune/wordfence.env
 sudo install -m 0644 examples/systemd/fleetrune-fetch.service /etc/systemd/system/
 
 sudo systemctl daemon-reload

@@ -92,7 +92,8 @@ or attach any output: it contains real site data.
 ```sh
 make build
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+# Paste your key and press Enter. It is not shown and not in the history
+read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
 bin/fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m
 unset WORDFENCE_API_KEY
 bin/fleetrune-advisories inspect "$HOME/fleetrune/data/wordfence.json"

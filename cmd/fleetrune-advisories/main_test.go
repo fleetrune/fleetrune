@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -486,5 +487,12 @@ func TestConvertReportsDroppedFixes(t *testing.T) {
 		if r.code != exitOK || has != warn || (!warn && r.stderr != "") {
 			t.Errorf("%d fixed versions: %+v", n, r)
 		}
+	}
+}
+
+// TestHelpHasNoCommentsToPaste: zsh, the shell of macOS, takes a pasted comment for arguments.
+func TestHelpHasNoCommentsToPaste(t *testing.T) {
+	if bad := regexp.MustCompile(`(?m)^ +(#|(fleetrune|read|mkdir|cd|unset|export).*\s#).*`).FindString(usage); bad != "" {
+		t.Errorf("put this above the commands: %s", bad)
 	}
 }

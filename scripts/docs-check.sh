@@ -33,6 +33,14 @@
 # "unknown flag", "needs a value", "Run 'fleetrune help", "syntax error" or
 # "command not found" is a failure unless exit 2 is expected.
 #
+# Comments. These blocks get pasted into a terminal, and zsh, the shell of
+# macOS, has no comments there: in `rm -r a  # b c` it takes #, b and c for
+# more files to delete. A comment behind a command or inside a statement is a
+# failure, also in a skipped block. One on a line of its own only prints
+# "command not found: #", and is a failure when it has a character that the
+# shell acts on (quotes ` ; & | < > $ ( ) !): an apostrophe swallows the next
+# lines. Put such text above the block, and output in a block of its own.
+#
 # Markers, in an HTML comment on the line before the block (blank lines in
 # between are allowed):
 #   <!-- docs-check: skip (reason) -->  do not run the block; the reason is
@@ -184,6 +192,29 @@ def complete(stmt):
     return subprocess.run(["bash", "-n", "-c", stmt], capture_output=True).returncode == 0
 
 
+def comment_in(stmt):
+    """The first comment in a statement, outside quotes."""
+    quote, word, k = "", True, 0
+    while k < len(stmt):
+        c = stmt[k]
+        if quote:
+            if c == "\\" and quote == '"':
+                k += 1
+            elif c == quote:
+                quote = ""
+        elif c == "\\":
+            k += 1
+            word = word and stmt[k : k + 1] == "\n"
+        elif c == "#" and word:
+            return stmt[k:].split("\n")[0]
+        elif c in "'\"":
+            quote, word = c, False
+        else:
+            word = c in " \t\n;&|("
+        k += 1
+    return ""
+
+
 def is_fr(cmd):
     first = cmd.lstrip().split(None, 1)
     return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories", "fleetrune-upload")
@@ -243,7 +274,11 @@ while i < len(lines):
     else:
         cur, ln0 = "", None
         for k, b in enumerate(body):
-            if not cur and (not b.strip() or b.strip().startswith("#")):
+            if not cur and b.strip().startswith("#"):
+                if re.search(r"""['"`;&|<>$()!]""", b):
+                    out("BAD", "-", start + k + 1, "a pasted comment with a character that the shell acts on: " + b.strip())
+                continue
+            if not cur and not b.strip():
                 continue
             if not cur:
                 ln0 = start + k + 1
@@ -256,6 +291,9 @@ while i < len(lines):
         if cur:
             stmts.append([ln0, cur, ""])
     for ln, s, shown in stmts:
+        if comment_in(s):
+            out("BAD", "-", ln, "a comment behind a command, which zsh takes for arguments: " + comment_in(s))
+            continue
         if mk and mk[1] == "skip":
             out("SKIP", "-", ln, s)
         elif deny.search(s):

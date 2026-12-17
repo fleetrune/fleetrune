@@ -92,8 +92,10 @@ unrestricted key without a passphrase.
 
    <!-- docs-check: skip (real server) -->
    ```sh
-   rsync ~/.ssh/fleetrune_readonly.pub web1-readonly:/fleetrune-test       # with rrsync
-   echo 'mkdir fleetrune-test' | sftp -b - web1-readonly                   # with internal-sftp
+   # With rrsync
+   rsync ~/.ssh/fleetrune_readonly.pub web1-readonly:/fleetrune-test
+   # With internal-sftp
+   echo 'mkdir fleetrune-test' | sftp -b - web1-readonly
    ```
 
 **What a stolen key can do.** It cannot change files or run commands, but it can read more than the

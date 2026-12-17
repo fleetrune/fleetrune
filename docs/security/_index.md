@@ -167,7 +167,8 @@ container has no network interface, no shell and no write access:
 <!-- docs-check: skip (needs Docker) -->
 ```sh
 docker build -t fleetrune:dev .
-chmod -R a+rX "$HOME/fleetrune-trial/site"     # the container runs as nobody
+# The container runs as nobody
+chmod -R a+rX "$HOME/fleetrune-trial/site"
 docker run --rm --pull=never --read-only --network=none --cap-drop=ALL \
   --security-opt=no-new-privileges:true --user=65534:65534 --memory=128m \
   --mount type=bind,src="$HOME/fleetrune-trial/site",dst=/site,readonly \
@@ -185,9 +186,12 @@ against a fixture.
 ```sh
 strace -f -o trace.txt -e trace=network,process,%file \
   bin/fleetrune scan "$HOME/fleetrune-trial/site" --format=json > inventory.json
-grep -cE 'socket|connect|bind|sendto' trace.txt                        # 0
-grep -c 'execve(' trace.txt                                            # 1: the program itself
-grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' trace.txt  # nothing
+# Expected: 0
+grep -cE 'socket|connect|bind|sendto' trace.txt
+# Expected: 1, the program itself
+grep -c 'execve(' trace.txt
+# Expected: nothing
+grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' trace.txt
 grep -vE 'ENOENT' trace.txt | grep -oE 'open[a-z0-9]*\([^,]*, "[^"]*"' | sort -u
 ```
 

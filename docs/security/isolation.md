@@ -45,7 +45,8 @@ in [Scan a snapshot](../guides/scan-a-snapshot.md).
 T=$(mktemp -d)
 examples/snapshot-rsync.sh testdata/sites/standard/ "$T/snapshot"
 cp testdata/advisories/sample-advisories.json "$T/advisories.json"
-chmod -R a+rX "$T/snapshot" && chmod a+r "$T/advisories.json"   # readable by UID 65534
+# Readable by UID 65534
+chmod -R a+rX "$T/snapshot" && chmod a+r "$T/advisories.json"
 ```
 
 For the strongest isolation set `RSYNC_LINKS=drop` so the snapshot has no

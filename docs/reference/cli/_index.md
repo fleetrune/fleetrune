@@ -48,8 +48,8 @@ Most used:
   fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
   fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
 
-Quick start:
-  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+Quick start: the first line waits for the key. Paste it and press Enter.
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
   mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
   fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
   fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
@@ -136,8 +136,9 @@ files), then scans match against that file offline.
    email, must keep the attribution stored in the dataset, which FleetRune
    prints with the findings. Summary: docs/guides/vulnerability-data.md.
 
-2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
-     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
+2. Fetch the dataset (once a day is plenty; the feed is rate-limited). The first
+   line waits for the key: paste it and press Enter.
+     read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
      mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
      fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
      unset WORDFENCE_API_KEY

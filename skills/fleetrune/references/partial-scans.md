@@ -2,7 +2,10 @@
 
 A partial scan is a valid result with gaps. `coverage.incomplete_checks` in the
 brief has the check, the status, the reason codes and the sites. `partial`: the list
-may miss items. `failed`: there is no list.
+may miss items. `failed`: there is no list, so **nothing** of that kind was checked on
+these sites. A warning of its own says so: `core_check_failed`, `plugins_check_failed`,
+`themes_check_failed` or `composer_check_failed`. Tell it first and by its name. "Something may
+be missing" is too little when not one plugin was looked at.
 
 Explain the codes that are there, and say what the developer should look at. They
 look themselves: the names of folders are only in the report of that site, which

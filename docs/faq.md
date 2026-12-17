@@ -194,7 +194,8 @@ treats every non-zero exit as failure. Handle it explicitly:
 ```sh
 code=0
 fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
-case "$code" in 0|1) ;; *) exit "$code" ;; esac   # 5: findings that count for --fail-on
+# 5: findings that count for --fail-on
+case "$code" in 0|1) ;; *) exit "$code" ;; esac
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the

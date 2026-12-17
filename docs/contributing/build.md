@@ -277,8 +277,10 @@ source on an empty `scratch` base, running as `65534:65534`:
 
 <!-- docs-check: skip (needs Docker) -->
 ```sh
-make docker        # fleetrune:dev and fleetrune-advisories:dev
-make docker-test   # the isolated run from docs/security/isolation.md, with assertions
+# fleetrune:dev and fleetrune-advisories:dev
+make docker
+# The isolated run from docs/security/isolation.md, with assertions
+make docker-test
 ```
 
 The scanner image has no shell and no CA certificates (5.3 MB on
@@ -293,9 +295,12 @@ CI runs the first two on every pull request, and also `make docs-check`
 
 <!-- docs-check: skip (downloads packages, needs Docker) -->
 ```sh
-make schema-check    # Python 3.11+; downloads hash-pinned wheels the first time
-make strace          # Docker with ptrace
-make release-check   # goreleaser, syft; Docker for the images
+# Python 3.11 or later. Downloads hash-pinned wheels the first time
+make schema-check
+# Docker with ptrace
+make strace
+# goreleaser and syft, and Docker for the images
+make release-check
 ```
 
 - `make schema-check` runs `scripts/schema-check.sh`. FleetRune's own tests
@@ -369,9 +374,12 @@ pages are in `site/`.
 
 <!-- docs-check: skip (needs Hugo) -->
 ```sh
-make docs-build      # build into site/public; warnings and broken links are errors
-make site-check      # check the built pages (needs Python 3)
-make docs-serve      # preview at http://localhost:1313, updated as you edit
+# Build into site/public. Warnings and broken links are errors
+make docs-build
+# Check the built pages, needs Python 3
+make site-check
+# Preview at http://localhost:1313, updated as you edit
+make docs-serve
 ```
 
 This is enough to work on the documentation. The site then has no search.

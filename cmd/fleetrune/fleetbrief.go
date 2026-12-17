@@ -244,6 +244,7 @@ func cmdCheckAnswer(args []string, e env) int {
 	format := fs.String("format", "text", "")
 	noColor := fs.Bool("no-color", false, "")
 	list := fs.Bool("work-list", false, "")
+	client := fs.Bool("for-client", false, "")
 	var namesFrom listFlag
 	fs.Var(&namesFrom, "names-from", "")
 	pos, err := parseArgs(fs, args)
@@ -259,6 +260,8 @@ func cmdCheckAnswer(args []string, e env) int {
 		return usageErr(e, "--format must be text or markdown for fleet check-answer", "brief")
 	case namesFrom.blank():
 		return usageErr(e, "--names-from needs a value (--names-from=INVENTORY-DIR)", "brief")
+	case *client && (*list || flagSet(fs, "format")):
+		return usageErr(e, "--for-client cannot be combined with --work-list or --format: it prints a draft in Markdown", "brief")
 	case len(pos) != 2:
 		return usageErr(e, "fleet check-answer takes exactly two files: the brief and the answer", "brief")
 	}
@@ -309,7 +312,7 @@ func cmdCheckAnswer(args []string, e env) int {
 		b.ID, plural(len(a.Batches), "batch", "batches"), plural(t.Findings, "finding", "findings"), plural(t.Open, "time", "times"),
 		plural(t.SitesWithOpen, "site", "sites"), coverageVerdict(len(b.Coverage.Warnings)))
 	doubts := brief.Doubts(b, a)
-	if !*list {
+	if !*list && !*client {
 		code := e.write([]byte(verdict))
 		for _, d := range doubts {
 			warn(e, "", "probably bad advice, "+report.Sanitize(d))
@@ -322,6 +325,9 @@ func cmdCheckAnswer(args []string, e env) int {
 			return code
 		}
 	}
+	if *client {
+		return clientReport(e, b, a, names, verdict, doubts)
+	}
 	opts := report.Options{Width: termWidth(e.getenv), Now: e.now(), Color: useColor(e.stdoutTTY, *noColor, e.getenv)}
 	if code := e.write(brief.WorkList(b, a, names, f == fleet.FormatMarkdown, opts)); code != exitOK {
 		return code
@@ -333,6 +339,45 @@ func cmdCheckAnswer(args []string, e env) int {
 	if names != nil {
 		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", keepNames)
 	}
+	return exitOK
+}
+
+// clientReport prints the draft for a client. What only the developer has to know
+// goes to stderr.
+func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, verdict string, doubts []string) int {
+	out, internal, err := brief.ClientReport(b, a, names)
+	if err != nil {
+		return fail(e, exitFatal, report.Sanitize(err.Error()), "Make a brief of this client's inventory file only, and write the texts for somebody who does not know the brief.")
+	}
+	if code := e.write(out); code != exitOK {
+		return code
+	}
+	io.WriteString(e.stderr, verdict)
+	for _, d := range doubts {
+		warn(e, "", "probably bad advice, "+report.Sanitize(d))
+	}
+	if len(internal) > 0 {
+		warn(e, "", "not in the draft, because it is about your own work: "+strings.Join(internal, ", "))
+	}
+	if n := b.Totals.Accepted; n > 0 {
+		warn(e, "", "not in the draft: "+plural(n, "accepted finding", "accepted findings")+". Decide whether the client should know")
+	}
+	ended := 0
+	for _, f := range b.Findings {
+		for _, in := range f.Installed {
+			if in.AcceptanceExpired != "" || in.AcceptanceSuspended {
+				ended++
+				break
+			}
+		}
+	}
+	if ended > 0 {
+		warn(e, "", "not said in the draft: "+plural(ended, "finding was accepted earlier and counts again", "findings were accepted earlier and count again")+". See --work-list")
+	}
+	if names != nil {
+		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", keepNames)
+	}
+	fmt.Fprintln(e.stderr, "fleetrune: note: an AI assistant wrote the order and the texts of this draft. Read it before you send it")
 	return exitOK
 }
 

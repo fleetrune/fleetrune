@@ -15,7 +15,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   results of 0.2.0 and earlier that can miss vulnerabilities of WordPress itself. `--names-for` shows, only in a terminal, which site is which.
 - `fleetrune fleet check-answer` compares an assistant's answer with the brief and refuses it when
   a finding, a site or a warning is missing, a count is wrong, or an ID, a CVE number or a version is
-  not in the brief. `--work-list` and `--names-from` print a correct answer as a list of work. It
+  not in the brief. `--work-list` and `--names-from` print a correct answer as a list of work, and
+  `--for-client` as the draft of a report for the owner of one website. It
   warns about a few plainly bad plans and does not judge the advice otherwise.
 - `fleetrune schema brief` and `fleetrune schema answer`, and the help topic `brief`.
 - An optional [Agent Skill](skills/fleetrune/SKILL.md) for Claude Code and Codex, and a guide:
@@ -86,6 +87,11 @@ update to could have a known vulnerability too.
   - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
     say "at least" for them.
   - A package whose fixes are written in two ways, such as 3.0 and 3.0.0, has one version to update to.
+
+- **Pasted uninstall commands could delete a folder of your own.** In the upgrade guide, comments stood
+  behind the commands. The standard terminal of macOS, zsh, takes the words of a pasted comment for more
+  file names, so `rm -r ~/fleetrune   # data, …, scripts` also deleted a folder or file called `scripts` in
+  the folder you were in. No command in the guides has a comment behind it now.
 
 ## [0.2.0] - 2026-12-17
 
