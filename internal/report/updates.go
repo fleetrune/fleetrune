@@ -61,22 +61,20 @@ func WithoutFix(fs []model.Finding) int {
 // componentUpdates groups the rated findings by component: those
 // with an urgent one first (see CompareUrgent), then worst first.
 func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []componentUpdate {
-	ok := map[string]string{}
-	for _, t := range confirmed {
-		ok[componentKey(t.Component.ComponentType, t.Component.Slug, t.Component.EntryID, t.Installed)] = t.Version
-	}
+	to := advisory.ConfirmedUpdates(fs, confirmed)
 	idx := map[string]int{}
 	var out []componentUpdate
 	for _, f := range fs {
 		if f.Severity == model.SeverityUnknown {
 			continue
 		}
+		sure := to(&f)
 		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion) + "\x00" + deref(f.ComposerGroup)
 		i, seen := idx[k]
 		if !seen {
 			i = len(out)
 			idx[k] = i
-			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion, group: deref(f.ComposerGroup)})
+			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion, group: deref(f.ComposerGroup), confirmed: sure != ""})
 		}
 		u := &out[i]
 		u.counts.Add(f.Severity)
@@ -94,10 +92,6 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		default:
 			u.target = advisory.HigherVersion(u.typ, u.target, *f.FixedVersion)
 		}
-	}
-	for i := range out {
-		u := &out[i]
-		u.confirmed = u.target != "" && ok[componentKey(u.typ, u.slug, u.entry, u.installed)] == u.target
 	}
 	slices.SortStableFunc(out, func(a, b componentUpdate) int {
 		if a.urgent() != b.urgent() {

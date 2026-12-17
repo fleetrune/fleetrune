@@ -72,6 +72,69 @@ next:
 	return out
 }
 
+// Updatable reports whether an update clears f: it has a fix, and it is neither
+// an informational notice nor about malware.
+func Updatable(f *model.Finding) bool {
+	return f.FixedVersion != nil && f.Severity != model.SeverityUnknown && !f.Malicious
+}
+
+func findingKey(f *model.Finding) updateKey {
+	return updateKey{keyOf(model.ComponentRef{ComponentType: f.ComponentType, Slug: f.Slug, EntryID: f.EntryID}), f.InstalledVersion}
+}
+
+// HighestFixes returns, for the component of a finding of fs, the highest fixed
+// version of its findings in fs that an update clears, or "".
+func HighestFixes(fs []model.Finding) func(*model.Finding) string {
+	high := map[updateKey]string{}
+	for i := range fs {
+		if f := &fs[i]; Updatable(f) {
+			k := findingKey(f)
+			if v, seen := high[k]; seen {
+				high[k] = HigherVersion(f.ComponentType, v, *f.FixedVersion)
+			} else {
+				high[k] = *f.FixedVersion
+			}
+		}
+	}
+	return func(f *model.Finding) string { return high[findingKey(f)] }
+}
+
+// ConfirmedUpdates is HighestFixes for the components where that version is a
+// confirmed target, and "" for the others. A report about the package behind a
+// plugin or theme that lists a later fix speaks against it as well.
+func ConfirmedUpdates(fs []model.Finding, targets []UpdateTarget) func(*model.Finding) string {
+	high, ok := HighestFixes(fs), map[updateKey]string{}
+	for _, t := range targets {
+		ok[updateKey{keyOf(t.Component), t.Installed}] = t.Version
+	}
+	for i := range fs {
+		f := &fs[i]
+		for _, r := range f.AlsoReported {
+			if v := high(f); r.FixedVersion != nil && v != "" && HigherVersion(f.ComponentType, v, *r.FixedVersion) != v {
+				delete(ok, findingKey(f))
+			}
+		}
+	}
+	return func(f *model.Finding) string {
+		if v := high(f); v != "" && ok[findingKey(f)] == v {
+			return v
+		}
+		return ""
+	}
+}
+
+// SetUpdates fills UpdateTo in the findings of a schema 1.1 inventory.
+func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
+	to := ConfirmedUpdates(inv.Findings, targets)
+	for i := range inv.Findings {
+		f := &inv.Findings[i]
+		f.UpdateTo = nil
+		if v := to(f); v != "" && Updatable(f) {
+			f.UpdateTo = &v
+		}
+	}
+}
+
 // HigherVersion returns the higher of two versions of a component of type
 // typ, a when they are equal or cannot be compared.
 func HigherVersion(typ, a, b string) string {

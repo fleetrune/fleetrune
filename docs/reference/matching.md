@@ -164,8 +164,12 @@ may be needed. This happens with WordPress core, where each branch has its own f
 a site on 5.8 can have one finding fixed only in 6.8 and others that still
 cover 6.8.0. Update to the newest release of a branch and scan again.
 
-The table is made for the report and is not in the JSON, which holds
-`fixed_version` for every finding.
+The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
+each finding also has `update_to`: the version from the table, or `null` where the table says
+"at least" or lists no fix. Other than the table, it looks at accepted findings too.
+
+When a plugin or theme is also a Composer package, and the data about packages lists a later fix
+for the same vulnerability, the version is not certain either.
 
 ## Findings without a fix
 

@@ -86,3 +86,68 @@ func TestUpdateRangesBounded(t *testing.T) {
 		t.Errorf("under the bound: %+v", got)
 	}
 }
+
+// TestSetUpdates: every finding that an update clears says which one, and only
+// when that version clears all of them.
+func TestSetUpdates(t *testing.T) {
+	low := rec("W1", model.ComponentPlugin, "forms", span("", "1.2"))
+	low.FixedVersions = []string{"1.2"}
+	high := rec("W2", model.ComponentPlugin, "forms", span("", "1.10"))
+	high.FixedVersions = []string{"1.10"}
+	nofix := rec("W3", model.ComponentPlugin, "forms", span("", "9"))
+	notice := rec("W4", model.ComponentPlugin, "forms", span("", "9"))
+	notice.Severity, notice.FixedVersions = model.SeverityUnknown, []string{"9"}
+	// Version 1.10 is affected again, by a finding that has a fix.
+	again := rec("W5", model.ComponentPlugin, "forms", span("", "1.1"), span("1.10", "1.11"))
+	again.FixedVersions = []string{"1.1", "1.11"}
+
+	run := func(cut int, recs ...model.AdvisoryRecord) string {
+		inv := inventory(model.Str("6.8"), []model.Plugin{plugin("forms", "forms/forms.php", model.Str("1.0"))}, []model.Theme{})
+		var targets []UpdateTarget
+		if _, err := Match([]string{writeDataset(t, recs)}, inv, Options{Now: fetched, Updates: &targets}); err != nil {
+			t.Fatal(err)
+		}
+		inv.Findings = inv.Findings[:len(inv.Findings)-cut]
+		SetUpdates(inv, targets)
+		var out []string
+		for _, f := range inv.Findings {
+			out = append(out, f.AdvisoryID+":"+deref(f.UpdateTo))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct {
+		name string
+		cut  int
+		recs []model.AdvisoryRecord
+		want string
+	}{
+		{"the highest, on each with a fix", 0, []model.AdvisoryRecord{low, high, nofix, notice}, "W1:1.10 W2:1.10 W3:<nil> W4:<nil>"},
+		{"affected again", 0, []model.AdvisoryRecord{low, high, again}, "W1:<nil> W2:<nil> W5:<nil>"},
+		{"the highest was cut off", 1, []model.AdvisoryRecord{low, high}, "W1:<nil>"},
+	} {
+		if got := run(c.cut, c.recs...); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// The data about packages can know a later fix than the data about plugins.
+// Then nobody knows that the earlier one is enough.
+func TestUpdateAndThePackagesReport(t *testing.T) {
+	wp := rec("W1", model.ComponentPlugin, "woocommerce", span("", "8.8.5"))
+	wp.CVE, wp.FixedVersions = model.Str("CVE-2026-0001"), []string{"8.8.5"}
+	for fixed, want := range map[string]string{"8.8.5": "8.8.5", "8.8.4": "8.8.5", "8.9.3": "<nil>"} {
+		comp := rec("GHSA-1", model.ComponentComposer, "woocommerce/woocommerce", span("8.0.0", fixed))
+		comp.CVE, comp.FixedVersions = wp.CVE, []string{fixed}
+		inv := inventory(model.Str("6.8"), []model.Plugin{plugin("woocommerce", "woocommerce/woocommerce.php", model.Str("8.8.3"))}, []model.Theme{})
+		inv.Composer = []model.ComposerPackage{pkg("woocommerce/woocommerce", "8.8.3")}
+		var targets []UpdateTarget
+		if _, err := Match([]string{writeDataset(t, []model.AdvisoryRecord{wp}), writeComposer(t, comp)}, inv, Options{Now: fetched, Updates: &targets}); err != nil {
+			t.Fatal(err)
+		}
+		SetUpdates(inv, targets)
+		if f := inv.Findings[0]; len(inv.Findings) != 1 || len(f.AlsoReported) != 1 || deref(f.UpdateTo) != want {
+			t.Errorf("the package is fixed in %s: update_to %q, want %q", fixed, deref(f.UpdateTo), want)
+		}
+	}
+}

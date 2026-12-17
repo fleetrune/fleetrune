@@ -180,6 +180,7 @@
           "required": [
             "other_cves",
             "severity_source",
+            "update_to",
             "composer_group",
             "malicious",
             "installed_as",
@@ -212,6 +213,7 @@
             },
             "other_cves": false,
             "severity_source": false,
+            "update_to": false,
             "composer_group": false,
             "malicious": false,
             "installed_as": false,
@@ -748,6 +750,16 @@
         "fixed_version_branch_dependent": {
           "type": "boolean"
         },
+        "update_to": {
+          "description": "Format 1.1 only. The version to update this component to: the highest fixed_version of its findings, when that lies outside the affected ranges of all of them. null when one may still cover it, and on a finding that no update clears: without a fix, informational or about a malicious package.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
+        },
         "source": {
           "$ref": "#/$defs/identifier"
         },
@@ -844,7 +856,7 @@
           ]
         }
       },
-      "$comment": "Code-only rules as for componentRef; severity_source differs from source, and when also_reported has entries, one has this source, severity and cvss; known_exploited.cve is one of the finding's CVE numbers; at most one of accepted, expired_acceptance and suspended_acceptance, the last only with known_exploited; the last day and the day of collected_at decide about expired_acceptance."
+      "$comment": "Code-only rules as for componentRef; update_to is the highest fixed_version of the component, on all of its findings that an update clears or on none; severity_source differs from source, and when also_reported has entries, one has this source, severity and cvss; known_exploited.cve is one of the finding's CVE numbers; at most one of accepted, expired_acceptance and suspended_acceptance, the last only with known_exploited; the last day and the day of collected_at decide about expired_acceptance."
     },
     "otherReport": {
       "description": "Another dataset's report of a finding's vulnerability.",

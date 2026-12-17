@@ -440,6 +440,13 @@ findings[].fixed_version_branch_dependent  (boolean)
     ranges: it is the fix of its own branch (for WordPress core, for example 6.3.3 for 6.3.x), and
     newer branches have their own fix; see the advisory. Always false when fixed_version is null.
 
+findings[].update_to  (string|null)
+    (1.1) The version to update this component to: the highest fixed_version of its findings, when
+    that lies outside the affected ranges of all of them. The same on each of its findings that has
+    a fix, accepted or not. null when one of them may still cover that version, so that it is only
+    the lowest to consider, and on a finding without a fix, an informational one and a malicious
+    package.
+
 findings[].source  (string)
     The source of the dataset the finding comes from.
 

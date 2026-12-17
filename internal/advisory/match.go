@@ -23,9 +23,8 @@ type Options struct {
 	// policy.MaxMatchComparisons, and larger values are lowered to it. Past
 	// it the check fails closed with reason limit_reached.
 	MaxComparisons int
-	// Updates, when set, receives the confirmed update targets, for the
-	// action table of the text and Markdown reports. They are not part of
-	// the inventory: whoever updates a site scans it again.
+	// Updates, when set, receives the confirmed update targets: for the action
+	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
 }
 

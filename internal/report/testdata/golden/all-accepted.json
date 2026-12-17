@@ -39,6 +39,7 @@
       "severity_source": null,
       "fixed_version": null,
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/6c1f0a2e-0006",
       "confidence": "slug_and_version",

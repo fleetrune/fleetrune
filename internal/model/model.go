@@ -249,10 +249,15 @@ type Finding struct {
 	// FixedVersionBranchDependent: the advisory lists several fixes (one per
 	// maintained branch) and FixedVersion lies inside its affected ranges:
 	// it fixes its own branch only, newer branches need their own fix.
-	FixedVersionBranchDependent bool   `json:"fixed_version_branch_dependent"`
-	Source                      string `json:"source"`
-	Reference                   string `json:"reference"`
-	Confidence                  string `json:"confidence"`
+	FixedVersionBranchDependent bool `json:"fixed_version_branch_dependent"`
+	// UpdateTo is the version that clears every finding of this component that
+	// has a fix: the highest FixedVersion of them, outside all their affected
+	// ranges. Each of those findings has it. Null when the highest FixedVersion
+	// may not be enough, and on a finding that no update clears.
+	UpdateTo   *string `json:"update_to" since:"1.1"`
+	Source     string  `json:"source"`
+	Reference  string  `json:"reference"`
+	Confidence string  `json:"confidence"`
 	// ComposerGroup is the package's group for a finding about a Composer
 	// package, else null.
 	ComposerGroup *string `json:"composer_group" since:"1.1"`

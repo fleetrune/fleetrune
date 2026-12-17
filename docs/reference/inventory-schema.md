@@ -186,6 +186,7 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].severity_source` | string | no, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.1 only. The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Otherwise null. |
 | `findings[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `findings[].fixed_version_branch_dependent` | boolean | yes |  |  |
+| `findings[].update_to` | string | no, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Format 1.1 only. The version to update this component to: the highest fixed\_version of its findings, when that lies outside the affected ranges of all of them. null when one may still cover it, and on a finding that no update clears: without a fix, informational or about a malicious package. |
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
 | `findings[].confidence` | string | yes | one of `slug_and_version`, `low` |  |
@@ -332,6 +333,7 @@ that are there are still correct observations.
 | Field | With which option | Where it is described |
 | --- | --- | --- |
 | `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves`, `severity_source` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
+| `update_to`, in findings | any | [below](#which-version-to-update-to) |
 | `missing_software` | `--include-composer`, with any of the others | [below](#plugins-and-themes-without-a-folder) |
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
@@ -361,6 +363,23 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
   `roots/wordpress-no-content`, `johnpbloch/wordpress`, `johnpbloch/wordpress-core`) is never
   compared as one, and has no entry in `undetermined` either. Show it as "see WordPress core",
   not as checked.
+
+## Which version to update to
+
+`update_to` is the version that clears every finding of a component that has a fix. FleetRune
+took the highest `fixed_version` of them and checked that it lies outside the affected ranges
+of all of them. A reader cannot do that: the ranges are not in the report. Each finding that the
+update clears has the same value, also an accepted one.
+
+`null` on a finding with a `fixed_version` means that the highest one may not be enough:
+another finding can still cover it. Say "at least" then. `update_to` is also `null` on a finding
+without a fix, on an informational one (`severity` `unknown`) and on a malicious package.
+
+```sh
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
+  --exploited=testdata/advisories/sample-exploited.json --format=json |
+  jq -r '[.findings[]? | select(.update_to != null) | "\(.slug) \(.installed_version) -> \(.update_to)"] | unique[]'
+```
 
 ## Plugins and themes without a folder
 

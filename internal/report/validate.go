@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
@@ -519,6 +520,32 @@ func validateAdvisories(inv *model.Inventory) error {
 			return err
 		}
 	}
+	return validateUpdates(inv.Findings)
+}
+
+// validateUpdates checks update_to: the highest fixed_version of the
+// component, on all of its findings that an update clears or on none.
+func validateUpdates(fs []model.Finding) error {
+	high := advisory.HighestFixes(fs)
+	has := map[string]bool{}
+	for i := range fs {
+		f := &fs[i]
+		path := fmt.Sprintf("findings[%d].update_to", i)
+		if !advisory.Updatable(f) {
+			if f.UpdateTo != nil {
+				return bad(path, "must be null on a finding that no update clears")
+			}
+			continue
+		}
+		if f.UpdateTo != nil && *f.UpdateTo != high(f) {
+			return bad(path, "is not the highest fixed_version of the component's findings")
+		}
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
+		if seen, ok := has[k]; ok && seen != (f.UpdateTo != nil) {
+			return bad(path, "is there on some findings of the component only")
+		}
+		has[k] = f.UpdateTo != nil
+	}
 	return nil
 }
 
@@ -577,8 +604,8 @@ func validateInstalled(r model.ComponentRef, want bool, path string) error {
 func validateExtended(inv *model.Inventory, f *model.Finding, path string) error {
 	composer := f.ComponentType == model.ComponentComposer
 	if !inv.Extended() {
-		if len(f.OtherCVEs) > 0 || f.ComposerGroup != nil || f.Malicious || f.InstalledAs != nil || len(f.AlsoReported) > 0 || f.SeveritySource != nil {
-			return bad(path, "other_cves, severity_source, composer_group, malicious, installed_as and also_reported need schema version "+model.SchemaVersionExtended)
+		if len(f.OtherCVEs) > 0 || f.ComposerGroup != nil || f.Malicious || f.InstalledAs != nil || len(f.AlsoReported) > 0 || f.SeveritySource != nil || f.UpdateTo != nil {
+			return bad(path, "other_cves, severity_source, update_to, composer_group, malicious, installed_as and also_reported need schema version "+model.SchemaVersionExtended)
 		}
 		return nil
 	}

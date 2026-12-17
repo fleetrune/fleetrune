@@ -366,6 +366,7 @@ func exploitedSite() *model.Inventory {
 	ak.KnownExploited = &model.Exploited{CVE: "CVE-2026-10004", DateAdded: "2026-12-05"}
 	ak.Accepted = &model.Acceptance{Reason: "Comments are closed and the form is blocked at the proxy.", Expires: "2026-12-31", AcceptExploited: true}
 	inv.Findings = append(inv.Findings, ak)
+	inv.Findings[2].UpdateTo, inv.Findings[5].UpdateTo = ptr("7.4.5"), ptr("5.3.1")
 	inv.Extend()
 	return inv
 }
