@@ -42,7 +42,9 @@ A finding that can no longer be checked looks like one that is gone. So you get 
 - a site of the last run was not scanned now. This is also so when you took it off the list: a list
   that was cut short by mistake looks just the same;
 - a scan is [partial](../reference/output.md#partial-results-and-reason-codes) and was complete the
-  last time, or is partial for another plugin, theme, package or reason;
+  last time, or is partial for another plugin, theme, package or reason. When a scan skips a symbolic
+  link every night, you also get one mail about a plugin that you removed: the scan cannot tell
+  that from a plugin that has become a link;
 - a finding of the last run could not be checked again, for example because the plugin has no
   version any more. The mail says how severe it was;
 - the Composer data was there the last time and is not now, or the list of known exploited

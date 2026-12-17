@@ -280,7 +280,9 @@ NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
 A finding that is gone is resolved only when the new scan could check the
-component. Otherwise diff says that it could not be checked now.
+component. Otherwise diff says that it could not be checked now. In the same way
+a component is "removed" or "added" only when the list of the other scan is
+complete, and else "not seen now" or "not known before".
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it.

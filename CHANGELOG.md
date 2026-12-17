@@ -45,8 +45,12 @@ next section before you upgrade: checks that could pass by mistake now fail, and
   checked the component**: the plugins folder could not be read, a plugin was replaced by a
   symbolic link, it had no version any more, the package was on a branch, or `composer.lock` was
   missing or broken. All earlier versions are affected for plugins and themes. Such findings are now
-  counted and listed as "could not be checked now". In JSON they moved from `findings_resolved` to the new field `findings_unconfirmed`,
-  in CSV the change is `finding_unconfirmed`.
+  counted and listed as "could not be checked now". In JSON they moved from `findings_resolved` to the new
+  field `findings_unconfirmed`, in CSV the change is `finding_unconfirmed`.
+- **The same command listed components as removed or added when one scan could not read them**, for
+  example every plugin when the plugins folder was not readable. All earlier versions are affected. They
+  are now "not seen now" or "not known before". In JSON they moved from `removed` and `added` to the new
+  fields `not_seen_now` and `not_known_before`, in CSV the change has these names.
 - **`scan-all` with an `--out` that already has inventories** left the old inventory of a site in place when
   the site could not be scanned, so the fleet views took it for today's. It is now renamed to
   `LABEL.json.old`, which the views do not read, and stderr says so.
@@ -176,7 +180,8 @@ next section before you upgrade: checks that could pass by mistake now fail, and
   sites file, with the line), the arguments of `fleet find` in the wrong order, a folder that only
   holds dated folders, a feed that still has to be converted, `wp-content` or a folder of sites given to
   `scan`, and an `--out` whose parent directory does not exist.
-- Tables never break a header in the middle of a word, and fit a terminal of 40 columns.
+- Tables never break a header in the middle of a word, and fit a terminal of 40 columns. `fleet diff` has
+  the title of a finding below its row, so that names, IDs and titles stay in one piece.
 - Text and Markdown reports print the advisory ID of a finding whose link does not
   contain it.
 - Inventory schema 1.1 adds three fields at the top and nine in each

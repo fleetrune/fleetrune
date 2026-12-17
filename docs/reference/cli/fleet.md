@@ -83,7 +83,9 @@ NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
 A finding that is gone is resolved only when the new scan could check the
-component. Otherwise diff says that it could not be checked now.
+component. Otherwise diff says that it could not be checked now. In the same way
+a component is "removed" or "added" only when the list of the other scan is
+complete, and else "not seen now" or "not known before".
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it.
@@ -267,6 +269,13 @@ symbolic link, it has no version any more, the package is on a branch, or `compo
 broken. In JSON these are in `findings_unconfirmed`, not in `findings_resolved`; in the CSV the change is
 `finding_unconfirmed`.
 
+The same goes for components. "removed" and "added" mean that a complete list of the other scan does not have
+the component. When that list is incomplete, for example because a symbolic link was skipped, the component is "not
+seen now" or "not known before". When one scan has no list of plugins or themes at all, one line says how many
+components that concerns, instead of a row for each. In JSON see `not_seen_now` and `not_known_before`; the CSV has a
+row for each component, with these names as the change. Composer packages are not compared when only one of the
+scans lists them, and a note says so.
+
 With accepted findings it also shows which findings were accepted between the two
 scans, whose acceptance expired, and which are still found but no longer accepted.
 It compares the scans as they were, whatever today's date is.
@@ -292,7 +301,9 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | New, with nothing to compare with | The site is only in NEW. All its findings count as new |
 | Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
+| ... is not in the incomplete list | The old scan had this component. The new one skipped something and cannot say whether it is still there |
 | ..., as in the old scan | The old scan had the same gap |
+| Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
 | With a higher severity | An open finding of both scans that is rated higher now |
 | Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more ([more](#two-inventories)). The line says how severe the findings were |
 
