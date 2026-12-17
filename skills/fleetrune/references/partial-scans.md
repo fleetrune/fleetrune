@@ -1,0 +1,45 @@
+# Why a scan is partial or failed
+
+A partial scan is a valid result with gaps. `coverage.incomplete_checks` in the
+brief has the check, the status, the reason codes and the sites. `partial`: the list
+may miss items. `failed`: there is no list.
+
+Explain the codes that are there, and say what the developer should look at. They
+look themselves: the names of folders are only in the report of that site, which
+you do not read.
+
+| Code | What happened | What the developer can do |
+| --- | --- | --- |
+| `unreadable` | no permission to read a file or folder, or a read error | scan as a user that may read the files, such as the owner of the site; do not make the files readable for everybody |
+| `symlink_skipped` | a symbolic link was not followed, on purpose | scan the real folder, or a copy with the links resolved |
+| `not_found` | an expected file or folder is missing | check that the folder is the root of WordPress; for an unusual layout, `--core-dir` and `--content-dir` |
+| `unsafe_entry` | a name that is not allowed, or a folder in place of a file | look at that folder by hand |
+| `special_file` | a pipe, socket or device in place of a file | look at that folder by hand; it does not belong there |
+| `limit_reached` | too many entries, or a file that is too large | look for a folder that does not belong there |
+| `malformed` | a file is there, but cannot be read as what it should be | look at the file: damaged, or changed by hand |
+| `unknown_version` | a version is missing or unusual | look up the version by hand |
+| `undetermined` | a version could not be compared with the vulnerability data | compare it by hand with the advisory |
+| `deadline_exceeded` | the scan took longer than its time limit | scan again, or scan a local copy; slow network drives cause this |
+| `stale_dataset` | the vulnerability data was old | get new data with `fleetrune-advisories`, then scan again |
+| `multiple` | several of these | see the other codes next to it |
+
+Other gaps are in `coverage.warnings`, and each has a text. The usual remedies:
+
+- `not_checked`: scan again with `--advisories=FILE`.
+- `inventories_not_read`: the developer runs `fleetrune validate` on the folder.
+- `sites_not_scanned_again`: the last scan of these sites failed. The output of that
+  run says why. They are missing in the brief, so every number is too low.
+- `composer_listed_not_checked`: scan again with the Composer data as well.
+- `old_scan`, `old_data`: scan again with new data.
+
+Give the developer the command for the details. They run it in a terminal of their
+own, after looking up which site it is:
+
+```text
+fleetrune fleet brief INVENTORY-FOLDER --names-for=brief.json
+fleetrune report INVENTORY-FILE
+```
+
+Never propose to scan as root, to loosen permissions on a live site, or to switch a
+check off. Say that everything the check would have listed is unknown for these
+sites, also when their list of findings is short.
