@@ -261,10 +261,16 @@ The test suite uses made-up records in the OSV format and never downloads the ex
 - 6 records are `incomplete`. 1,053 list no fixed version.
 - A separate program in Python read the original records and compared 138,482 combinations of a
   package and a version with the result of `fleetrune scan`. One was different: a version with
-  build metadata (`+build`). That is fixed and has a test; the whole comparison was not
-  repeated after the fix.
+  build metadata (`+build`). That is fixed and has a test.
 - For five widely used packages (Guzzle, PHPMailer, Twig, Dompdf and Symfony HttpFoundation),
   the versions just below and at real fixes were checked by hand against the records.
+- On the same day `fleetrune-advisories fetch` downloaded the export and CISA's list itself, in
+  about 2 seconds: 7,378 records and 1,850 exploited vulnerabilities. A second program, which
+  uses Composer's own library (`composer/semver`), then compared 108,572 packages with a version
+  with the result of the version that became 0.2.0. No vulnerability was missed. All differences
+  were of three kinds: pre-releases of the first affected version, which FleetRune reports
+  ([why](matching.md#composer-packages)); versions that a record lists as affected and also names as
+  the fix; and one version written in two ways (`2019.3.0` and `2019.03.0`).
 
 What this does not show: advisories that are missing or wrong in the database, and changes to
 the export after that day.

@@ -7,6 +7,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 Composer packages are checked too, findings that attackers are known to use come first, and
 a finding that you cannot fix can be accepted with a reason and an end date. New scripts
 copy and check all your sites with one command, and a nightly one says only what is new or
@@ -132,6 +134,8 @@ steps in order.
   of `=`, `+`, `-` or `@`.
 
 ## [0.1.2] - 2026-12-16
+
+Never published: there is a tag, but no release to install. These changes came out with 0.2.0.
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,
 and JSON and CSV output is unchanged. If you copied a CI example, copy it again.
@@ -436,7 +440,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.2...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...main
+[0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fleetrune/fleetrune/releases/tag/v0.1.0
