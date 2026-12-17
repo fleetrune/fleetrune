@@ -80,3 +80,15 @@ func TestDiffOwnReportWins(t *testing.T) {
 		t.Errorf("%d raised: the finding was compared with the one it is merged into", d.Totals.Raised)
 	}
 }
+
+// TestFindingsFailedCheck: an inventory whose advisory check failed is not
+// checked, for packages too, even when it names the datasets.
+func TestFindingsFailedCheck(t *testing.T) {
+	in := siteWithAll("acme", newScan)
+	in.Findings = []model.Finding{}
+	in.Status, in.Checks[4] = model.StatusPartial, chk(model.CheckAdvisories, model.CheckFailed, model.ReasonLimitReached)
+	l := Findings(sites(in), "")
+	if !slices.Equal(l.NotChecked, []string{"acme"}) || !slices.Equal(l.ComposerNotChecked, []string{"acme"}) || len(l.PartlyChecked) != 0 {
+		t.Errorf("not checked %v, packages %v, partly %v", l.NotChecked, l.ComposerNotChecked, l.PartlyChecked)
+	}
+}

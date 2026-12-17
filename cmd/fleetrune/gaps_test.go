@@ -303,3 +303,51 @@ func TestNothingFoundIsNotNotChecked(t *testing.T) {
 		})
 	}
 }
+
+// TestFindNoteForCSV: a CSV with only a header does not say why, so a note does.
+func TestFindNoteForCSV(t *testing.T) {
+	wp, _ := gapData(t)
+	s := newGapSite(t)
+	inv := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp) // without Composer packages
+	for _, c := range []struct {
+		args []string
+		note string
+	}{
+		{[]string{"nosuch"}, "no match in 1 inventory"},
+		{[]string{"foo", "--version=<0.5"}, "no match in 1 inventory; 1 site has it in another version"},
+		{[]string{"acme/lib", "--type=composer"}, "no inventory has the list that was asked for, so this says nothing"},
+	} {
+		r := runCmd(append(append([]string{"fleet", "find"}, c.args...), inv, "--format=csv")...)
+		if r.code != exitOK || !strings.HasSuffix(r.stderr, "fleetrune: note: "+c.note+"\n") {
+			t.Errorf("%v: exit %d, stderr %q", c.args, r.code, r.stderr)
+		}
+	}
+}
+
+// TestDiffFilterOnStderr: with two folders too, CSV and JSON say on stderr
+// which filter was used, and what it leaves out.
+func TestDiffFilterOnStderr(t *testing.T) {
+	wp, _ := gapData(t)
+	s, dir := newGapSite(t), t.TempDir()
+	s.scan(filepath.Join(dir, "old", "shop.json"))
+	s.scan(filepath.Join(dir, "new", "shop.json"), wp)
+	// The old scan had no data, so nothing can be compared; a site only in NEW
+	// makes its two medium findings new.
+	b, err := os.ReadFile(filepath.Join(dir, "new", "shop.json"))
+	s.must(err)
+	s.must(os.WriteFile(filepath.Join(dir, "new", "extra.json"), []byte(strings.Replace(string(b), `"label": "shop"`, `"label": "extra"`, 1)), 0o600))
+	for _, f := range []string{"csv", "json"} {
+		r := runCmd("fleet", "diff", filepath.Join(dir, "old"), filepath.Join(dir, "new"), "--min-severity=high", "--new-only", "--format="+f)
+		const want = "fleetrune: note: 2 other findings that need attention are left out because of --min-severity=high; what got better, what was accepted and changes of components are left out because of --new-only.\n"
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("%s: exit %d, stderr %q", f, r.code, r.stderr)
+		}
+		// With --fail-on, which names the site too, it is there only once.
+		for _, more := range [][]string{nil, {"--fail-on=high"}} {
+			r := runCmd(append([]string{"fleet", "diff", filepath.Join(dir, "old"), filepath.Join(dir, "new"), "--format=" + f}, more...)...)
+			if n := strings.Count(r.stderr, "shop"); n != 1 {
+				t.Errorf("%s %v: the site is named %d times: %q", f, more, n, r.stderr)
+			}
+		}
+	}
+}
