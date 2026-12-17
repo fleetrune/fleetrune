@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.1 is new and has had **no external
+is left over. FleetRune 0.2 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -40,7 +40,8 @@ where the name alone is ambiguous.
   │ site files (any content) │──read──> │ fleetrune (scanner)      │──stdout──> you / your tools
   └──────────────────────────┘          │ no network, no exec,     │
   ┌──────────────────────────┐          │ no writes (scan-all:     │
-  │ advisory dataset file    │──read──> │ only into --out)         │
+  │ advisory dataset file,   │──read──> │ only into --out)         │
+  │ accepted file            │          │                          │
   └──────────────────────────┘          └──────────────────────────┘
               ^
               │ writes (atomic rename)
@@ -50,7 +51,7 @@ where the name alone is ambiguous.
   │ never sees a site        │
   └──────────────────────────┘
 
-  future (not in 0.1): uploader ──> hosted service; SSH/snapshot adapter
+  future: SSH/snapshot adapter
 ```
 
 1. **Site ↔ scanner.** Everything in the site is attacker-controlled: file
@@ -58,16 +59,18 @@ where the name alone is ambiguous.
    The scanner treats it as hostile.
 2. **Dataset ↔ scanner.** The dataset is untrusted input. A hostile dataset
    may produce wrong findings but must not crash the scanner, make it write,
-   or escape its read confinement.
+   or escape its read confinement. The same holds for the accepted file
+   (`--accepted`): you write it, but the scanner does not rely on that. A wrong one
+   can change what `--fail-on` counts, never what a report lists. And for the list of
+   known exploited vulnerabilities (`--exploited`), which can only add marks.
 3. **Scanner ↔ fetcher.** Two binaries, no shared process. The fetcher has
    network code and the API key, takes no site path and reads no site. The
    scanner has no network code and never reads the key.
 4. **Scanner ↔ output consumer.** Terminal, Markdown renderer, spreadsheet,
    `jq`. The scanner escapes what it emits; consumers must still handle it
    as data.
-5. **Future uploader and SSH adapter** (planned, not in 0.1): each will be a
-   separate boundary with its own credentials. The scanner itself will not
-   gain network access for them.
+5. **Future SSH adapter** (planned): a separate boundary with its own
+   credentials. The scanner itself will not gain network access for it.
 
 ## Attacker models
 
@@ -79,7 +82,8 @@ plugin.
 
 **A2. Malicious dataset.** Someone who can replace the dataset file you
 pass to `--advisories` (shared CI cache, writable directory). Goals: crash
-or hang the scanner, inject output, or suppress findings.
+or hang the scanner, inject output, or suppress findings. The same person may be
+able to replace the accepted file, to let a pipeline pass.
 
 **A3. Compromised feed.** The feed provider or someone who has taken it
 over, or a network attacker who defeats TLS. Same goals as A2, at scale,
@@ -110,7 +114,9 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-10 | An isolated run (read-only copy, no network) is documented and tested, whatever the scanner itself does | `make docker-test` ([Isolation](isolation.md)) |
 | S-11 | The fetcher is a separate program: it has network access, takes no site path and reads no site | `TestA18FetcherSeparation`, `TestFetcherTakesNoSitePath` |
 | S-12 | The advisory dataset is untrusted input: validated, bounded, streamed, never printed unescaped. A hostile one can cause wrong findings, not a crash, a write or an escape | `TestHostileDatasets`, `TestHostileDatasetOutput`, `FuzzDatasetRead` |
-| S-13 | The fetcher sends only the API key and the feed request: no inventory, site name or component list | `TestFetchSuccessAndRequestShape`, `TestFetcherTakesNoSitePath` |
+| S-13 | The fetcher sends only the feed request, and the API key to Wordfence alone: no inventory, site name or component list | `TestFetchSuccessAndRequestShape`, `TestFetcherTakesNoSitePath` |
+| S-14 | The accepted file is untrusted input: bounded, strictly decoded, outside every scanned directory, never printed unescaped. It can mark a finding, never remove one or change a check. A file that cannot be used stops the scan | `TestAcceptedPath`, `TestHostileAcceptedFiles`, `TestHostileReasonOutput`, `TestAcceptedChangesNothingElse`, `FuzzParse` (internal/accepted) |
+| S-15 | The list for `--exploited` is untrusted input held to the rules of S-14: bounded, read strictly and as a whole, outside every scanned directory. It can mark a finding, never remove one or change a check. A list that cannot be used stops the scan | `TestExploitedRefused` (cmd/fleetrune), `TestParseRejects`, `TestLoadLocation`, `FuzzParse` (internal/exploited) |
 
 ## Threats, mitigations, tests, residual risk
 
@@ -128,8 +134,11 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Writing to the site | Read-only open flags only; write flags panic. The one writer, `internal/outdir`, is used only by `scan-all` for `--out`, which must be outside every site (device and inode of every parent); the linker's call graph shows no other route to a file-writing call | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestTreeUnchanged`, tests/security `TestScannerLinkGraph`, `TestScanAllRefusals` (cmd/fleetrune), `TestScanAllBinary` (tests/integration), `strace-test.sh` | access times may change (no `O_NOATIME` on macOS or for files you do not own) |
 | Abusing `scan-all --out` | `--out` is created 0700 (only its last component), checked, then held open. An existing directory that another user owns, or that group or others can write to, is refused, and so is any location where another user could rename it: every directory above it, up to `/`, must belong to you or root and not be writable by others unless it has the sticky bit. These checks use the opened handles, not the path. While it runs, every file is created (0600, exclusive) and renamed relative to that handle, so replacing the path with a symlink into a site during the run does not redirect writes; the inside-a-site check is repeated on the held directory, walking its parents by handle; names reduced to `[A-Za-z0-9._-]`, never from the site; symlinks at the target name are replaced, not followed | `TestOpenRefusals`, `TestWriteReplacesSymlinkWithoutFollowing`, `TestWriteUsesTheCheckedDirectory`, `TestOpenChecksOpenedDirectory`, `TestOpenRefusesSharedDirectory`, `TestOpenRefusesOtherOwner` (root only), `TestCheckWritesNothing` (internal/outdir), `TestScanAllOutPermissions`, `TestFileStem` (cmd/fleetrune) | `--out` is your choice: an existing file of the same name there is replaced. The permission checks read the owner and mode bits only: access given by an ACL is not seen, and root, or the owner of a directory above `--out` after a later `chmod`, can still change it. They are Unix only; on Windows no site can be scanned at all. A site subdirectory bind-mounted elsewhere is not recognised as part of the site. An interrupt (Ctrl-C) during a write can leave one hidden `.fleetrune-*.tmp` file in `--out` |
 | Hiding a plugin | Symlinked, unreadable, oddly named entries make the check `partial` with a reason and a count (`checks[].skipped`) instead of disappearing silently; must-use plugins one level down (Bedrock's loader) are read | `TestA04HostileFixture`, `TestSymlinks` | a plugin installed under a different folder name, or deeper than the plugin patterns, is reported under that name or not at all; metadata can lie (a vulnerable plugin can claim a fixed version) |
+| Hiding a plugin from the copy of a site | The copying scripts in `examples/` list the folders first, compare the copy with that list, and fail when something is missing, cannot be read or has the same name as something else on your disk. What a scan skips is an empty stand-in in the copy, so the scan of the copy says the same as one of the site | tests/integration `TestSnapshotLosesNothing`, `TestSnapshotUnreadable`, `TestSnapshotNamesThatDifferInCase`, `TestSnapshotRandomSites` | the server decides what it lists, and a server that was broken into can lie. `RSYNC_LINKS=drop` leaves links out. Files called `wp-config.php` are left out and named. An rsync command of your own has none of these checks |
+| Making a finding look resolved, or a plugin look removed | Between two scans, something that is gone counts as resolved or removed only when the newer scan has a complete list, or a version that was compared. Anything else is counted as not checked, and `fleet diff --fail-on` ends with 1 when that is less than before. A plugin and a must-use plugin of one name are compared each with itself | `TestDiffResolvedNeedsProof`, `TestListComplete` (internal/fleet), tests/integration `TestTwoPluginsOfOneNameInFleetViews`, `TestNightlyLostChecks`, `TestNightlyWeekOfCopies` | an inventory has the number of skipped entries, not their names: a skipped link that takes the place of another skipped link is not noticed. Someone who can write to the site can give a plugin header any version |
 | Making you scan too much | Refuses `/`, `/System/Volumes/Data`, `$HOME`, `/root`, the usual home parents and their ancestors, and your own directory under a home parent; never discovers installations | `TestUnsafeRoots`, `TestUnsafeRootWithoutHome` (internal/fsread), `TestHomeIsRefused`, `TestRunRootSymlinkAndHome`, tests/security `TestHomeGuardFollowsEnvironment` | a home in an unusual place, with `HOME` unset, is not refused. It is a guard against mistakes, not a boundary |
 | Supplying its own advisory data | Dataset path inside the scan directory is refused, by device and inode of each parent directory (`internal/pathid`), so letter case and `..` do not matter. `--advisories` may be a symbolic link: the chain (at most 8) is resolved first, the check applies to the file it leads to, and that file is opened without following a further link | `TestAdvisoriesPath`, `TestDatasetSymlink`, `TestResolve` (internal/safeopen), `TestAdvisoriesInsideRootCaseFold` (tests/security), `TestDatasetInsideRootByIdentity` (internal/scanner), `TestInside`, `TestInsideOtherCase` (internal/pathid) | a hard link to a file inside the site, placed outside it, is a different path and is accepted. Someone who can change a link on the way to the dataset chooses the dataset. Keep datasets and links to them in a directory no site can write |
+| Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
 
 ### A2 and A3: malicious dataset or compromised feed
@@ -139,11 +148,15 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Crash or hang on malformed JSON | Strict streaming decoder, unknown fields rejected, depth and size bounds, 256 MiB / 500,000 records, per-field length limits, at most 4,096 bytes of whitespace between tokens | `TestReadHostile`, `TestReadLimits`, `FuzzDatasetRead`, `TestReadFileFIFO`, `TestHostileDatasetNeverBreaksValidate`, `TestMaxSpace` (jsonguard), tests/security `TestHostileDatasets` (37 hostile datasets), `TestWhitespaceDatasetMemory` | a legitimate limit-sized dataset still needs memory in proportion to its records |
 | Pathological version ranges | Version comparison is a port of PHP `version_compare` with bounded input lengths; findings capped at 20,000; comparisons capped and under the deadline | `FuzzCompareVersions`, `TestCompareVersionsPHPTable`, `TestMatchRangeBoundaries`, `TestMatchFindingCap`, `TestMatchComparisonBudget` | none known |
 | Injecting into output via titles, references, attribution | All dataset text is sanitized before display (control characters, bidi, zero-width removed; Markdown escaped, autolinks neutralised) | `TestMatchHostileTitleSanitized`, `TestHostileStringsNeverReachOutput`, tests/security `TestHostileDatasetOutput` | see A5 |
-| Suppressing or inventing findings | Dataset metadata (source, fetch time, feed update time, record count) shown in every report; stale-data warning when the dataset was fetched, or the feed last updated, more than 7 days ago, or when either date is more than 24 hours in the future | `TestMatchStale`, `TestMatchStaleRule`, `TestStalenessFuture`, tests/security `TestDatasetSuppressionIsResidualRisk` | **a valid but doctored dataset is believed**: it can suppress or invent findings. There is no signature on the dataset. Protect the file like code: write it from a trusted fetch, store it read-only, do not share CI caches with untrusted jobs |
+| Suppressing or inventing findings | Dataset metadata (source, fetch time, feed update time, record count) shown in every report; a dataset without records is refused; stale-data warning when the dataset was fetched, or the feed last updated, more than 7 days ago, or when either date is more than 24 hours in the future | `TestMatchStale`, `TestMatchStaleRule`, `TestStalenessFuture`, tests/security `TestDatasetSuppressionIsResidualRisk` | **a valid but doctored dataset is believed**: it can suppress or invent findings. There is no signature on the dataset. Protect the file like code: write it from a trusted fetch, store it read-only, do not share CI caches with untrusted jobs |
+| Hiding a finding through the accepted file | Entries name one advisory and one component: no wildcards, no rules by severity. Reason and expiry date are required, at most 12 months ahead. Accepted findings stay in every format, counted apart, worst first, and the line about `--fail-on` says how many were not counted. Expired entries have no effect. Two entries that could both apply, an unknown or repeated field, or anything else in doubt refuses the whole file | `TestAcceptedGate`, `TestAcceptedRefused`, `TestAcceptedUnusedEntries` (cmd/fleetrune), tests/security `TestHostileAcceptedFiles`, tests/integration `TestA20AcceptedFindings` | **whoever can edit the file can let a pipeline pass**: an entry with a false reason is believed. It stays visible in the report. Review changes to the file like code |
+| Injecting into output through a reason | One line of at most 500 characters; control, bidi and invisible characters are refused; Markdown, HTML, links, mentions and spreadsheet formulas are defused like dataset text | tests/security `TestHostileReasonOutput`, `FuzzParse`, `FuzzFleetDecode` | see A5 |
 | Attacking the fetcher with a hostile feed | 1 GiB download cap after decompression, whitespace between tokens bounded, strict conversion, unknown fields ignored but bounded, normalized output re-validated before writing; Ctrl-C or SIGTERM cancels the download and the write and removes the temporary file | `TestFetchContentErrors`, `FuzzConvertWordfence`, `TestConvertHostile`, `TestConvertWhitespaceBound`, `TestWriteInterrupted` (internal/feed), `TestInterruptedWriteWritesNothing` (cmd/fleetrune-advisories), tests/security `TestFetchResponseBombs` | SIGKILL or a power cut during the write can still leave a hidden `.fleetrune-advisories-*.tmp` file; the previous dataset is never damaged |
+| Attacking the fetcher with a hostile ZIP file | The OSV export is read in memory, never unpacked to disk, and names inside it are never used as paths. Limits: 64 MiB compressed, 512 MiB unpacked in total, 100,000 entries, 4 MiB per entry, each counted while unpacking and not taken from the ZIP header | `TestOSVHostile`, `TestOSVUnpackedTotal`, `FuzzConvertOSV` (internal/feed) | the publisher of the data is trusted for its content |
+| A list of exploited vulnerabilities with a hole in it, so that a finding lacks its mark | The converter refuses the whole catalogue when one entry is wrong, a number is listed twice or the count does not fit. `scan` refuses a list that is missing, cut off or invalid, and warns when it is old. No output says "not exploited" | `TestKEVRefused`, `FuzzConvertKEV` (internal/feed), `TestParseRejects`, `TestStaleness` (internal/exploited), `TestExploitedRefused` (cmd/fleetrune) | an entry that its publisher has not added, or has removed, cannot be noticed |
 | Network attacker | HTTPS only (TLS 1.2+, system roots), fixed endpoint, redirects refused unless same host (max 3), timeouts | `TestFetchRedirects`, `TestEndpointAndKeyValidation`, tests/security `TestFetchUsesSystemRootsOnly`, `TestFetcherBinaryKeyHandling` | the fetcher trusts its environment: `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` and, on Linux, `SSL_CERT_FILE`/`SSL_CERT_DIR` decide where it connects and which CAs it trusts. Run it with a clean environment |
 | Fetcher sending site data | It takes no site path and sends only the key, `Accept` and `User-Agent` | `TestFetchSuccessAndRequestShape`, `TestA18FetcherSeparation`, tests/security `TestFetcherTakesNoSitePath` | none known |
-| API key leaking | Key only from the environment, `--key` flag rejected, never in errors, logs or the dataset | `TestKeyFlagRejected`, `TestKeyNeverLeaks`, tests/security `TestFetchErrorsNeverLeakKey` | the key is in the fetcher's environment (visible to the same user via `/proc`) and in your shell history if you type it into the command; use `read -rs` as in [how to fetch](../guides/vulnerability-data.md#fetch-the-dataset) |
+| API key leaking | Key only from the environment, `--key` flag rejected, never in errors, logs or the dataset | `TestKeyFlagRejected`, `TestKeyNeverLeaks`, tests/security `TestFetchErrorsNeverLeakKey` | the key is in the fetcher's environment (visible to the same user via `/proc`) and in your shell history if you type it into the command; use `read -rs` as in [how to fetch](../guides/vulnerability-data.md#fetch-the-data) |
 
 ### A4: compromised release or dependency
 
@@ -160,14 +173,14 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | --- | --- | --- | --- |
 | Terminal escape injection | Text output removes control characters, invalid UTF-8, bidi and all Unicode format (Cf) characters; colour only on a TTY. Site names from file names are sanitized when loaded, so every view and format gets a clean name; `--label` refuses every Cf character | `FuzzSanitize`, `TestSanitize`, `TestColorOffHasNoEscapes`, `TestStderrQuietWhenNotTTY`, `TestQuotedArgumentsAreSafe`, `TestHostileNamesEveryView` (internal/fleet), tests/security `TestHostileFleetOutput`, `TestHostileInventoryFiles`, `TestLabelArgument` | none known |
 | Markdown injection | Markdown special characters escaped; `://` and `www.` in untrusted text backslash-escaped and `@name` split by an empty HTML comment, so GitHub-flavoured Markdown makes no autolink or mention; links only from the dataset's reference URL | `TestHostileStringsNeverReachOutput`, `TestEscapeMarkdownAutolinks` (internal/report/textfmt), tests/security `TestHostileDatasetOutput` | a renderer with other autolink rules may still link something; review reports from untrusted datasets before publishing |
-| Spreadsheet formula injection | CSV cells starting with `=`, `+`, `-`, `@`, tab or CR (after spaces) are prefixed with `'` | `TestCSVInjection` | other formats (`jq ... @csv`) are not defused |
+| Spreadsheet formula injection | CSV cells starting with `=`, `+`, `-`, `@` (also in their full-width form), tab or CR (after spaces) are prefixed with `'` | `TestCSVInjection` | other formats (`jq ... @csv`) are not defused |
 | JSON consumers | Valid UTF-8 JSON, strict schema, `fleetrune validate` | `TestDecodeStrict`, `TestDecodeSizeLimit`, `FuzzDecode` | your own tools must treat strings as data (no `eval`, no unescaped HTML) |
 
 ### Robustness
 
 | Problem | What FleetRune does |
 | --- | --- |
-| A full disk or closed pipe on stdout | every command of both programs exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security) |
+| A full disk or closed pipe on stdout | every command exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security) |
 | A scan path longer than the operating system accepts | its own message, "the path is longer than the operating system accepts" (`TestNameTooLong`, internal/fsread) |
 | `composer.lock` with `"packages": null` | a null list counts as missing; both null is `failed malformed` (`TestScan` cases "null lists" and "null packages, dev present", internal/composer) |
 | A forgotten flag value (`--content-dir --format=json`), huge directories given to `fleet`, Go runtime variables | values starting with `-` are refused (`TestUsageErrors`); listings are read 256 entries at a time and stop past the limit (`TestJSONNamesStopsAtLimit`); `/System/Volumes/Data` is refused like `/` (`TestUnsafeRoots`); runtime variables are documented in [environment variables](../reference/cli/_index.md#environment-variables) and accepted |

@@ -1,13 +1,17 @@
 package report
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
@@ -51,6 +55,8 @@ const (
 	// RFC 3339 in UTC with a literal Z; calendar validity is checked in code.
 	patternTimestamp = `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`
 	patternCVE       = `^CVE-[0-9]{4}-[0-9]{4,}$`
+	// A date; calendar validity is checked in code.
+	patternDate = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
 	// Advisory ID: printable ASCII without spaces.
 	patternAdvisoryID = `^[!-~]+$`
 	// Reference: empty, or an https URL made only of RFC 3986 characters
@@ -79,6 +85,7 @@ var (
 	reScannerVersion  = regexp.MustCompile(patternScannerVersion)
 	reTimestamp       = regexp.MustCompile(patternTimestamp)
 	reCVE             = regexp.MustCompile(patternCVE)
+	reDate            = regexp.MustCompile(patternDate)
 	reAdvisoryID      = regexp.MustCompile(patternAdvisoryID)
 	reReference       = regexp.MustCompile(patternReference)
 )
@@ -94,7 +101,7 @@ var (
 	enumPluginKinds      = []string{model.PluginStandard, model.PluginMustUse}
 	enumOriginHints      = []string{model.OriginUnknown, model.OriginCustomUpdateSource}
 	enumComposerGroups   = []string{model.ComposerRuntime, model.ComposerDevelopment}
-	enumComponentTypes   = []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme}
+	enumComponentTypes   = []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer}
 	enumSeverityValues   = []string{model.SeverityUnknown, model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}
 	enumConfidenceValues = []string{model.ConfidenceSlugAndVersion, model.ConfidenceLow}
 )
@@ -144,8 +151,12 @@ func labelRuneOK(r rune) bool {
 	return true
 }
 
-func validLabel(s string) bool {
-	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > policy.MaxLabelLen {
+func validLabel(s string) bool { return validLine(s, policy.MaxLabelLen) }
+
+// validLine accepts 1 to maxRunes characters on one line, without control or
+// invisible formatting characters.
+func validLine(s string, maxRunes int) bool {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > maxRunes {
 		return false
 	}
 	for _, r := range s {
@@ -154,6 +165,61 @@ func validLabel(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidReason reports whether s can be the reason of an accepted finding:
+// the characters of a label, up to policy.MaxReasonLen, and at least one that
+// can be seen.
+func ValidReason(s string) bool {
+	return validLine(s, policy.MaxReasonLen) && strings.ContainsFunc(s, visible)
+}
+
+// visible reports whether r shows something by itself. Unicode calls some
+// blanks letters or symbols: the Hangul fillers, the empty Braille pattern, the
+// null notehead and the blank hieroglyphs. Combining marks and variation
+// selectors need a base.
+func visible(r rune) bool {
+	switch r {
+	case 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800, 0x1d159, 0x13441, 0x13442:
+		return false
+	}
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
+}
+
+// LatestExpiry is the last day an acceptance may have that is made, or used in
+// a scan, at t.
+func LatestExpiry(t time.Time) string {
+	return t.UTC().AddDate(0, policy.MaxAcceptedMonths, 0).Format(time.DateOnly)
+}
+
+// ValidDate reports whether s is a calendar date written YYYY-MM-DD.
+func ValidDate(s string) bool {
+	if !reDate.MatchString(s) {
+		return false
+	}
+	_, err := time.Parse(time.DateOnly, s)
+	return err == nil
+}
+
+// ValidTimestamp reports whether s is an RFC 3339 time in UTC.
+func ValidTimestamp(s string) bool { return validTimestamp(s) }
+
+// ValidLabel reports whether s can be a site label.
+func ValidLabel(s string) bool { return validLabel(s) }
+
+// ValidAdvisoryID reports whether s can be an advisory ID.
+func ValidAdvisoryID(s string) bool { return matchLen(reAdvisoryID, s, maxAdvisoryIDLen) }
+
+// ValidComponent checks a component type and slug with the rules of
+// Finding. The error is a *ValidationError with the path component_type or
+// slug.
+func ValidComponent(typ, slug string) error {
+	err := validateRef(typ, slug, nil, "")
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		ve.Path = strings.TrimPrefix(ve.Path, ".")
+	}
+	return err
 }
 
 // validFreeText bounds text that is displayed only after Sanitize (advisory
@@ -174,7 +240,7 @@ func Validate(inv *model.Inventory) error {
 	if inv == nil {
 		return bad("", "inventory is null")
 	}
-	if inv.SchemaVersion != model.SchemaVersion {
+	if inv.SchemaVersion != model.SchemaVersion && inv.SchemaVersion != model.SchemaVersionExtended {
 		return bad("schema_version", "unsupported schema version")
 	}
 	if !matchLen(reScannerVersion, inv.ScannerVersion, policy.MaxVersionLen) {
@@ -223,10 +289,35 @@ func Validate(inv *model.Inventory) error {
 	if err := validateAdvisories(inv); err != nil {
 		return err
 	}
+	if err := validateMissing(inv); err != nil {
+		return err
+	}
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
 	return validateReferences(inv)
+}
+
+// validateMissing checks missing_software against the lists it was counted
+// from. A copy without the Composer packages has only the number.
+func validateMissing(inv *model.Inventory) error {
+	const path = "missing_software"
+	n, listed := inv.MissingSoftware, inv.Plugins != nil && inv.Themes != nil
+	switch {
+	case !inv.Extended() && n != nil:
+		return bad(path, "needs schema version "+model.SchemaVersionExtended)
+	case !inv.Extended() || n == nil && !(listed && inv.Composer != nil):
+		return nil
+	case n == nil:
+		return bad(path, "must be a number when plugins, themes and composer are arrays")
+	case !listed:
+		return bad(path, "must be null when plugins or themes is null")
+	case *n < 0 || *n > policy.MaxComponents:
+		return bad(path, "out of range")
+	case inv.Composer != nil && *n != len(model.MissingSoftware(inv)):
+		return bad(path, "is not the number of such packages in composer")
+	}
+	return nil
 }
 
 // validateReferences checks that every finding and every undetermined
@@ -234,23 +325,30 @@ func Validate(inv *model.Inventory) error {
 // component's version: a hand-edited or merged file could otherwise report
 // a vulnerability for software that is not there.
 func validateReferences(inv *model.Inventory) error {
-	if inv.Advisories == nil {
+	if inv.Findings == nil {
 		return nil
 	}
 	type key struct{ typ, slug, entry string }
-	versions := map[key]*string{}
-	if inv.WordPress.Version != nil {
-		versions[key{model.ComponentCore, "wordpress", ""}] = inv.WordPress.Version
-	} else {
-		versions[key{model.ComponentCore, "wordpress", ""}] = nil
-	}
+	// Two components can have one key, each with a version of its own:
+	// plugins/foo.php and mu-plugins/foo.php.
+	versions := map[key][]*string{{model.ComponentCore, "wordpress", ""}: {inv.WordPress.Version}}
 	for i := range inv.Plugins {
 		p := &inv.Plugins[i]
-		versions[key{model.ComponentPlugin, p.Slug, p.EntryID}] = p.Version
+		k := key{model.ComponentPlugin, p.Slug, p.EntryID}
+		versions[k] = append(versions[k], p.Version)
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]
-		versions[key{model.ComponentTheme, t.Slug, ""}] = t.Version
+		versions[key{model.ComponentTheme, t.Slug, ""}] = []*string{t.Version}
+	}
+	type pkg struct{ name, version, group string }
+	packages := map[pkg]bool{}
+	for _, c := range inv.Composer {
+		packages[pkg{c.Name, c.Version, c.Group}] = true
+	}
+	folders := map[key]bool{}
+	for k := range versions {
+		folders[key{k.typ, k.slug, ""}] = true
 	}
 	keyOf := func(typ, slug string, entry *string) key {
 		k := key{typ, slug, ""}
@@ -260,18 +358,41 @@ func validateReferences(inv *model.Inventory) error {
 		return k
 	}
 	for i, f := range inv.Findings {
-		v, ok := versions[keyOf(f.ComponentType, f.Slug, f.EntryID)]
 		p := fmt.Sprintf("findings[%d]", i)
+		for j, r := range f.AlsoReported {
+			if !packages[pkg{r.Slug, r.InstalledVersion, deref(r.ComposerGroup)}] {
+				return bad(fmt.Sprintf("%s.also_reported[%d]", p, j), "refers to a package that is not in the inventory")
+			}
+		}
+		if f.ComponentType == model.ComponentComposer {
+			if !packages[pkg{f.Slug, f.InstalledVersion, deref(f.ComposerGroup)}] {
+				return bad(p, "refers to a package that is not in the inventory with this version and group")
+			}
+			if a := f.InstalledAs; a != nil && !folders[key{a.ComponentType, a.Slug, ""}] {
+				return bad(p+".installed_as", "refers to a component that is not in the inventory")
+			}
+			continue
+		}
+		v, ok := versions[keyOf(f.ComponentType, f.Slug, f.EntryID)]
 		if !ok {
 			return bad(p, "refers to a component that is not in the inventory")
 		}
-		if v == nil || *v != f.InstalledVersion {
+		if !slices.ContainsFunc(v, func(v *string) bool { return v != nil && *v == f.InstalledVersion }) {
 			return bad(p+".installed_version", "differs from the component's version")
 		}
 	}
-	for i, r := range inv.Advisories.Undetermined {
-		if _, ok := versions[keyOf(r.ComponentType, r.Slug, r.EntryID)]; !ok {
-			return bad(fmt.Sprintf("advisories.undetermined[%d]", i), "refers to a component that is not in the inventory")
+	if inv.Advisories != nil {
+		for i, r := range inv.Advisories.Undetermined {
+			if _, ok := versions[keyOf(r.ComponentType, r.Slug, r.EntryID)]; !ok {
+				return bad(fmt.Sprintf("advisories.undetermined[%d]", i), "refers to a component that is not in the inventory")
+			}
+		}
+	}
+	if inv.ComposerAdvisories != nil {
+		for i, r := range inv.ComposerAdvisories.Undetermined {
+			if !packages[pkg{r.Slug, deref(r.InstalledVersion), deref(r.ComposerGroup)}] {
+				return bad(fmt.Sprintf("composer_advisories.undetermined[%d]", i), "refers to a package that is not in the inventory with this version and group")
+			}
 		}
 	}
 	return nil
@@ -336,6 +457,10 @@ func validateRef(typ, slug string, entryID *string, path string) error {
 		if !matchLen(rePath, slug, policy.MaxIdentifierLen) {
 			return bad(path+".slug", "invalid identifier")
 		}
+	case model.ComponentComposer:
+		if !matchLen(reComposerName, slug, policy.MaxIdentifierLen) {
+			return bad(path+".slug", "invalid package name")
+		}
 	}
 	if entryID != nil {
 		if typ != model.ComponentPlugin {
@@ -349,8 +474,13 @@ func validateRef(typ, slug string, entryID *string, path string) error {
 }
 
 func validateAdvisories(inv *model.Inventory) error {
-	a := inv.Advisories
-	if a == nil {
+	if !inv.Extended() && (inv.ComposerAdvisories != nil || inv.AcceptedFile || inv.KnownExploited != nil) {
+		return bad("", "composer_advisories, known_exploited and accepted_file need schema version "+model.SchemaVersionExtended)
+	}
+	if err := validateExploitedMeta(inv.KnownExploited); err != nil {
+		return err
+	}
+	if inv.Advisories == nil && inv.ComposerAdvisories == nil {
 		if inv.Findings != nil {
 			return bad("findings", "must be null when advisories is null")
 		}
@@ -359,36 +489,211 @@ func validateAdvisories(inv *model.Inventory) error {
 	if inv.Findings == nil {
 		return bad("findings", "must be an array when advisories is present")
 	}
-	switch {
-	case !matchLen(reIdentifier, a.Source, policy.MaxIdentifierLen):
-		return bad("advisories.source", "invalid identifier")
-	case a.FeedUpdatedAt != nil && !validTimestamp(*a.FeedUpdatedAt):
-		return bad("advisories.feed_updated_at", "invalid timestamp (RFC 3339 UTC required)")
-	case !validTimestamp(a.FetchedAt):
-		return bad("advisories.fetched_at", "invalid timestamp (RFC 3339 UTC required)")
-	case a.Records < 0 || a.Records > policy.MaxAdvisoryRecords:
-		return bad("advisories.records", "out of range")
-	case !validFreeText(a.Attribution, maxAttributionLen):
-		return bad("advisories.attribution", fmt.Sprintf("invalid text (UTF-8, at most %d characters)", maxAttributionLen))
-	case a.Undetermined == nil:
-		return bad("advisories.undetermined", "must be an array")
-	case len(a.Undetermined) > maxUndetermined:
-		return bad("advisories.undetermined", "too many entries")
+	if err := validateMeta(inv.Advisories, "advisories", false); err != nil {
+		return err
 	}
-	for i, r := range a.Undetermined {
-		if err := validateRef(r.ComponentType, r.Slug, r.EntryID, fmt.Sprintf("advisories.undetermined[%d]", i)); err != nil {
-			return err
-		}
+	if err := validateMeta(inv.ComposerAdvisories, "composer_advisories", true); err != nil {
+		return err
 	}
 	if len(inv.Findings) > policy.MaxFindings {
 		return bad("findings", fmt.Sprintf("too many findings (limit %d)", policy.MaxFindings))
 	}
 	for i := range inv.Findings {
-		if err := validateFinding(&inv.Findings[i], fmt.Sprintf("findings[%d]", i)); err != nil {
+		p := fmt.Sprintf("findings[%d]", i)
+		f := &inv.Findings[i]
+		if f.ComponentType == model.ComponentComposer && !inv.Extended() {
+			return bad(p+".component_type", "invalid value in schema version "+model.SchemaVersion)
+		}
+		if err := validateFinding(f, p); err != nil {
+			return err
+		}
+		if f.ComponentType == model.ComponentComposer && inv.ComposerAdvisories == nil || f.ComponentType != model.ComponentComposer && inv.Advisories == nil {
+			return bad(p+".component_type", "no dataset of this inventory covers it")
+		}
+		if err := validateExtended(inv, f, p); err != nil {
+			return err
+		}
+		if err := validateExploited(inv, f, p); err != nil {
+			return err
+		}
+		if err := validateAcceptance(inv, f, p); err != nil {
+			return err
+		}
+	}
+	return validateUpdates(inv.Findings)
+}
+
+// validateUpdates checks update_to: the highest fixed_version of the
+// component, on all of its findings that an update clears or on none.
+func validateUpdates(fs []model.Finding) error {
+	high := advisory.HighestFixes(fs)
+	has := map[string]bool{}
+	for i := range fs {
+		f := &fs[i]
+		path := fmt.Sprintf("findings[%d].update_to", i)
+		if !advisory.Updatable(f) {
+			if f.UpdateTo != nil {
+				return bad(path, "must be null on a finding that no update clears")
+			}
+			continue
+		}
+		if f.UpdateTo != nil && *f.UpdateTo != high(f) {
+			return bad(path, "is not the highest fixed_version of the component's findings")
+		}
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
+		if seen, ok := has[k]; ok && seen != (f.UpdateTo != nil) {
+			return bad(path, "is there on some findings of the component only")
+		}
+		has[k] = f.UpdateTo != nil
+	}
+	return nil
+}
+
+// validateMeta checks one dataset description. composer says which kind of
+// components it lists.
+func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
+	switch {
+	case a == nil:
+		return nil
+	case !matchLen(reIdentifier, a.Source, policy.MaxIdentifierLen):
+		return bad(path+".source", "invalid identifier")
+	case a.FeedUpdatedAt != nil && !validTimestamp(*a.FeedUpdatedAt):
+		return bad(path+".feed_updated_at", "invalid timestamp (RFC 3339 UTC required)")
+	case !validTimestamp(a.FetchedAt):
+		return bad(path+".fetched_at", "invalid timestamp (RFC 3339 UTC required)")
+	case a.Records < 0 || a.Records > policy.MaxAdvisoryRecords:
+		return bad(path+".records", "out of range")
+	case !validFreeText(a.Attribution, maxAttributionLen):
+		return bad(path+".attribution", fmt.Sprintf("invalid text (UTF-8, at most %d characters)", maxAttributionLen))
+	case a.Undetermined == nil:
+		return bad(path+".undetermined", "must be an array")
+	case len(a.Undetermined) > maxUndetermined:
+		return bad(path+".undetermined", "too many entries")
+	}
+	for i, r := range a.Undetermined {
+		if err := validateRef(r.ComponentType, r.Slug, r.EntryID, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
+			return err
+		}
+		if (r.ComponentType == model.ComponentComposer) != composer {
+			return bad(fmt.Sprintf("%s.undetermined[%d].component_type", path, i), "this dataset does not cover it")
+		}
+		if err := validateInstalled(r, composer, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// validateInstalled checks the version and group of a reference, which only one
+// to a Composer package that could not be compared has.
+func validateInstalled(r model.ComponentRef, want bool, path string) error {
+	switch v, g := r.InstalledVersion, r.ComposerGroup; {
+	case !want && (v != nil || g != nil):
+		return bad(path, "installed_version and composer_group are only for packages in composer_advisories")
+	case !want:
+		return nil
+	case v == nil || !matchLen(reComposerVersion, *v, policy.MaxVersionLen):
+		return bad(path+".installed_version", "invalid version")
+	case g == nil || !oneOf(*g, enumComposerGroups):
+		return bad(path+".composer_group", "invalid value")
+	}
+	return nil
+}
+
+// validateExtended checks the fields of schema 1.1 other than acceptances.
+func validateExtended(inv *model.Inventory, f *model.Finding, path string) error {
+	composer := f.ComponentType == model.ComponentComposer
+	if !inv.Extended() {
+		if len(f.OtherCVEs) > 0 || f.ComposerGroup != nil || f.Malicious || f.InstalledAs != nil || len(f.AlsoReported) > 0 || f.SeveritySource != nil || f.UpdateTo != nil {
+			return bad(path, "other_cves, severity_source, update_to, composer_group, malicious, installed_as and also_reported need schema version "+model.SchemaVersionExtended)
+		}
+		return nil
+	}
+	switch {
+	case f.OtherCVEs == nil:
+		return bad(path+".other_cves", "must be an array")
+	case len(f.OtherCVEs) > policy.MaxOtherCVEs || len(f.OtherCVEs) > 0 && f.CVE == nil:
+		return bad(path+".other_cves", "too many entries, or cve is null")
+	case composer != (f.ComposerGroup != nil):
+		return bad(path+".composer_group", "must be set for a Composer package and null for anything else")
+	case composer && !oneOf(*f.ComposerGroup, enumComposerGroups):
+		return bad(path+".composer_group", "invalid value")
+	case f.InstalledAs != nil && !composer:
+		return bad(path+".installed_as", "must be null unless the finding is about a Composer package")
+	case f.AlsoReported == nil:
+		return bad(path+".also_reported", "must be an array")
+	case len(f.AlsoReported) > policy.MaxOtherReports:
+		return bad(path+".also_reported", "too many entries")
+	case len(f.AlsoReported) > 0 && f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
+		return bad(path+".also_reported", "must be empty unless the finding is about a plugin or theme")
+	}
+	if err := validateSeveritySource(f, path); err != nil {
+		return err
+	}
+	for i, c := range f.OtherCVEs {
+		if !matchLen(reCVE, c, maxCVELen) {
+			return bad(fmt.Sprintf("%s.other_cves[%d]", path, i), "invalid CVE id")
+		}
+	}
+	if a := f.InstalledAs; a != nil {
+		if err := validateRef(a.ComponentType, a.Slug, a.EntryID, path+".installed_as"); err != nil {
+			return err
+		}
+		if a.EntryID != nil || a.ComponentType != model.ComponentPlugin && a.ComponentType != model.ComponentTheme {
+			return bad(path+".installed_as", "must name a plugin or theme, without an entry_id")
+		}
+		if err := validateInstalled(*a, false, path+".installed_as"); err != nil {
+			return err
+		}
+	}
+	for i := range f.AlsoReported {
+		r, p := &f.AlsoReported[i], fmt.Sprintf("%s.also_reported[%d]", path, i)
+		if r.ComponentType != model.ComponentComposer || r.ComposerGroup == nil || !oneOf(*r.ComposerGroup, enumComposerGroups) {
+			return bad(p, "must be a report about a Composer package, with its group")
+		}
+		// A report is checked as the finding it would otherwise have been.
+		if err := validateFinding(&model.Finding{ComponentType: r.ComponentType, Slug: r.Slug, InstalledVersion: r.InstalledVersion, AdvisoryID: r.AdvisoryID,
+			Severity: r.Severity, CVSS: r.CVSS, FixedVersion: r.FixedVersion, Source: r.Source, Reference: r.Reference, Confidence: f.Confidence}, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateSeveritySource checks whose severity a finding has. The report it is
+// from is in also_reported, unless that was left out of this copy.
+func validateSeveritySource(f *model.Finding, path string) error {
+	s := f.SeveritySource
+	for _, r := range f.AlsoReported {
+		if model.SeverityRank(r.Severity) > model.SeverityRank(f.Severity) {
+			return bad(path+".severity", "is lower than in also_reported")
+		}
+	}
+	path += ".severity_source"
+	switch {
+	case s == nil:
+		return nil
+	case f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
+		return bad(path, "must be null unless the finding is about a plugin or theme")
+	case !matchLen(reIdentifier, *s, policy.MaxIdentifierLen):
+		return bad(path, "invalid identifier")
+	case *s == f.Source:
+		return bad(path, "must be null when it is the finding's own source")
+	case len(f.AlsoReported) > 0 && !slices.ContainsFunc(f.AlsoReported, func(r model.OtherReport) bool {
+		return r.Source == *s && r.Severity == f.Severity && (r.CVSS == nil) == (f.CVSS == nil) && (r.CVSS == nil || *r.CVSS == *f.CVSS)
+	}):
+		return bad(path, "no report in also_reported has this source, severity and cvss")
+	}
+	return nil
+}
+
+// installedVersion returns the grammar of an installed version. Only a Composer
+// package can be installed from a branch, such as dev-main.
+func installedVersion(typ string) *regexp.Regexp {
+	if typ == model.ComponentComposer {
+		return reComposerVersion
+	}
+	return reVersion
 }
 
 func validateFinding(f *model.Finding, path string) error {
@@ -396,7 +701,7 @@ func validateFinding(f *model.Finding, path string) error {
 		return err
 	}
 	switch {
-	case !matchLen(reVersion, f.InstalledVersion, policy.MaxVersionLen):
+	case !matchLen(installedVersion(f.ComponentType), f.InstalledVersion, policy.MaxVersionLen):
 		return bad(path+".installed_version", "invalid version")
 	case !matchLen(reAdvisoryID, f.AdvisoryID, maxAdvisoryIDLen):
 		return bad(path+".advisory_id", "invalid advisory id")
@@ -418,6 +723,93 @@ func validateFinding(f *model.Finding, path string) error {
 		return bad(path+".reference", `must be "" or an https URL`)
 	case !oneOf(f.Confidence, enumConfidenceValues):
 		return bad(path+".confidence", "invalid value")
+	}
+	return nil
+}
+
+func validateExploitedMeta(m *model.ExploitedMeta) error {
+	switch {
+	case m == nil:
+	case !matchLen(reIdentifier, m.Source, policy.MaxIdentifierLen):
+		return bad("known_exploited.source", "invalid identifier")
+	case !validTimestamp(m.ReleasedAt):
+		return bad("known_exploited.released_at", "invalid timestamp (RFC 3339 UTC)")
+	case !validTimestamp(m.FetchedAt):
+		return bad("known_exploited.fetched_at", "invalid timestamp (RFC 3339 UTC)")
+	case m.Entries < 1 || m.Entries > policy.MaxExploitedEntries:
+		return bad("known_exploited.entries", fmt.Sprintf("out of range (1 to %d)", policy.MaxExploitedEntries))
+	}
+	return nil
+}
+
+// validateExploited checks a finding's mark: it names one of the finding's own
+// CVE numbers.
+func validateExploited(inv *model.Inventory, f *model.Finding, path string) error {
+	e := f.KnownExploited
+	path += ".known_exploited"
+	switch {
+	case e == nil:
+	case !inv.Extended():
+		return bad(path, "needs schema version "+model.SchemaVersionExtended)
+	case inv.KnownExploited == nil:
+		return bad(path, "must be null when the inventory's known_exploited is null")
+	case f.CVE == nil || e.CVE != *f.CVE && !slices.Contains(f.OtherCVEs, e.CVE):
+		return bad(path+".cve", "is not a CVE number of this finding")
+	case !ValidDate(e.DateAdded):
+		return bad(path+".date_added", "invalid date (YYYY-MM-DD)")
+	}
+	return nil
+}
+
+// validateAcceptance checks the fields of schema 1.1. The day of the scan
+// decides between accepted and expired, so an inventory cannot call a lapsed
+// acceptance valid.
+func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) error {
+	a, e, s := f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance
+	n := 0
+	for _, x := range []*model.Acceptance{a, e, s} {
+		if x != nil {
+			n++
+		}
+	}
+	switch {
+	case n == 0:
+		return nil
+	case !inv.Extended():
+		return bad(path, "accepted, expired_acceptance and suspended_acceptance need schema version "+model.SchemaVersionExtended)
+	case !inv.AcceptedFile:
+		return bad(path, "accepted, expired_acceptance and suspended_acceptance need accepted_file to be true")
+	case n > 1:
+		return bad(path, "only one of accepted, expired_acceptance and suspended_acceptance can be set")
+	case s != nil && f.KnownExploited == nil:
+		return bad(path+".suspended_acceptance", "must be null when known_exploited is null")
+	}
+	day, latest := FormatDate(inv.CollectedAt), ""
+	if t, ok := ParseTime(inv.CollectedAt); ok {
+		latest = LatestExpiry(t)
+	}
+	for _, x := range []struct {
+		name string
+		acc  *model.Acceptance
+	}{{"accepted", a}, {"expired_acceptance", e}, {"suspended_acceptance", s}} {
+		p := path + "." + x.name
+		switch {
+		case x.acc == nil:
+		case x.acc.Reason != "" && !ValidReason(x.acc.Reason):
+			return bad(p+".reason", fmt.Sprintf("invalid text (one line, 1 to %d printable characters)", policy.MaxReasonLen))
+		case !ValidDate(x.acc.Expires):
+			return bad(p+".expires", "invalid date (YYYY-MM-DD)")
+		case x.acc != e && x.acc.Expires < day:
+			return bad(p+".expires", "is before the day of the scan")
+		case x.acc.Expires > latest:
+			return bad(p+".expires", fmt.Sprintf("is more than %d months after the scan", policy.MaxAcceptedMonths))
+		case x.acc == e && x.acc.Expires >= day:
+			return bad(p+".expires", "is not before the day of the scan")
+		case x.acc == s && x.acc.AcceptExploited:
+			return bad(p+".accept_exploited", "must be false: the entry would cover this finding")
+		case x.acc == a && f.KnownExploited != nil && !x.acc.AcceptExploited:
+			return bad(p+".accept_exploited", "must be true when known_exploited is set")
+		}
 	}
 	return nil
 }

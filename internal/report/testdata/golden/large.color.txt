@@ -402,8 +402,7 @@ Status: complete
   theme-11  1.11
 
 [1mCOMPOSER (45)[0m
-  [2m45 runtime, 0 development. Composer packages are listed but not checked for vulnerabilities in[0m
-  [2mthis version.[0m
+  [2m45 runtime, 0 development. Composer packages are listed but not checked for vulnerabilities.[0m
   45 packages; use --format=json for the full list.
 
 [1mNOT COVERED BY THIS REPORT[0m

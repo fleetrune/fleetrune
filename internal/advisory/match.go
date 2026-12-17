@@ -2,8 +2,8 @@ package advisory
 
 import (
 	"errors"
+	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -23,9 +23,8 @@ type Options struct {
 	// policy.MaxMatchComparisons, and larger values are lowered to it. Past
 	// it the check fails closed with reason limit_reached.
 	MaxComparisons int
-	// Updates, when set, receives the confirmed update targets, for the
-	// action table of the text and Markdown reports. They are not part of
-	// the inventory: whoever updates a site scans it again.
+	// Updates, when set, receives the confirmed update targets: for the action
+	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
 }
 
@@ -35,6 +34,7 @@ var errStop = errors.New("advisory: matching stopped")
 // installed is one inventory component that records can match.
 type installed struct {
 	ref        model.ComponentRef
+	group      *string // Composer packages only
 	version    string
 	comparable bool // version is known and inside the grammar
 	confidence string
@@ -42,77 +42,75 @@ type installed struct {
 
 type compKey struct{ typ, slug string }
 
-// helloDollySlug is the advisory slug of the plugin WordPress bundles as
-// plugins/hello.php.
-const helloDollySlug = "hello-dolly"
+// ErrSameCoverage means that two of the datasets cover the same components.
+// Merging them is not possible: each says by omission what it does not know.
+var ErrSameCoverage = errors.New("advisory: two datasets cover the same components")
 
-// matchSlug is the slug records are matched on. A theme one level deeper
-// ("group/theme") is registered by WordPress under its directory name, which
-// is what advisories use, so it matches on the last path element; findings
-// keep the full slug.
+// Match streams the datasets at paths, at most one for each thing a dataset
+// covers, and matches them against inv.
 //
-// Matching ignores ASCII letter case: advisory slugs are lower case, and a
-// folder named "Akismet" is still the akismet plugin. Missing it would be a
-// silent false negative.
-func matchSlug(typ, slug string) string {
-	if typ == model.ComponentTheme {
-		if i := strings.LastIndexByte(slug, '/'); i >= 0 {
-			slug = slug[i+1:]
-		}
-	}
-	return asciiLower(slug)
-}
-
-func asciiLower(s string) string {
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; c >= 'A' && c <= 'Z' {
-			b := []byte(s)
-			for j := i; j < len(b); j++ {
-				if b[j] >= 'A' && b[j] <= 'Z' {
-					b[j] += 'a' - 'A'
-				}
-			}
-			return string(b)
-		}
-	}
-	return s
-}
-
-// Match streams the dataset at datasetPath and matches it against inv.
+// On success it sets inv.Findings (non-nil) and, for each dataset given,
+// inv.Advisories or inv.ComposerAdvisories, and returns the "advisories"
+// check. A non-nil error is a *FileError: a dataset was unreadable, invalid
+// or over limits; inv is then left unchanged and the returned check is
+// "failed", for callers that report it.
 //
-// On success it sets inv.Advisories and inv.Findings (both non-nil) and
-// returns the "advisories" check. A non-nil error means the dataset was
-// unreadable, invalid or over limits; inv is then left unchanged and the
-// returned check is "failed", for callers that report it.
+// With a Composer dataset, inv becomes a schema 1.1 inventory, and reports of
+// one vulnerability in software that is both a Composer package and a plugin
+// or theme become one finding (see mergeReports).
 //
 // Check status:
-//   - ok: dataset current and every part of the inventory could be compared.
+//   - ok: datasets current and every part of the inventory could be compared.
 //   - partial/undetermined: some component could not be compared. That is an
 //     installed component with records whose version is unknown or outside
-//     the grammar; a missing or uncomparable core version (always listed in
-//     Undetermined, records or not); or inv.Plugins or inv.Themes being nil,
-//     meaning that part of the inventory was not available (nothing to list).
+//     the grammar, or whose record is incomplete; a missing or uncomparable
+//     core version (always listed in Undetermined, records or not); or a part
+//     of the inventory that a dataset covers not being available (inv.Plugins
+//     or inv.Themes nil, composer.lock not read), which leaves nothing to
+//     list.
+//   - partial/no_dataset: only a Composer dataset was given, so core, plugins
+//     and themes were not compared with anything.
 //   - partial/limit_reached: more than policy.MaxFindings findings; the first
 //     MaxFindings in output order are kept.
-//   - stale/stale_dataset: fetched_at or feed_updated_at is older than MaxAge
-//     and nothing else applies. Findings are still produced. A feed whose
-//     newest record is months old is stale however recently the file was
-//     copied.
+//   - stale/stale_dataset: fetched_at or feed_updated_at of a dataset is older
+//     than MaxAge and nothing else applies. Findings are still produced. A
+//     feed whose newest record is months old is stale however recently the
+//     file was copied.
 //   - failed/deadline_exceeded or failed/limit_reached: matching ran past
-//     opts.Deadline or opts.MaxComparisons. inv.Advisories and inv.Findings
-//     stay nil (fail closed) and the error is nil: the dataset was fine.
+//     opts.Deadline or opts.MaxComparisons. The advisories objects and
+//     inv.Findings stay nil (fail closed) and the error is nil: the datasets
+//     were fine.
 //
 // partial wins over stale: incompleteness must make the inventory partial
-// (the status rule in docs/reference/inventory-schema.md ignores stale checks). When more than one condition
-// applies the reason is "multiple"; staleness stays visible in
-// inv.Advisories.Stale.
-func Match(datasetPath string, inv *model.Inventory, opts Options) (model.Check, error) {
-	return match(datasetPath, inv, opts, Limits{})
+// (the status rule in docs/reference/inventory-schema.md ignores stale checks).
+// When more than one condition applies the reason is "multiple"; staleness
+// stays visible in the advisories objects.
+func Match(paths []string, inv *model.Inventory, opts Options) (model.Check, error) {
+	return match(paths, inv, opts, Limits{})
 }
 
-func match(datasetPath string, inv *model.Inventory, opts Options, lim Limits) (model.Check, error) {
-	if inv == nil {
-		return failedCheck(model.ReasonMalformed), errors.New("advisory: nil inventory")
+// FileError is an error in one of the datasets given to Match.
+type FileError struct {
+	Index int // in paths
+	Err   error
+}
+
+func (e *FileError) Error() string { return e.Err.Error() }
+func (e *FileError) Unwrap() error { return e.Err }
+
+// ReadHeader reads only the header of the dataset at path.
+func ReadHeader(path string) (Header, error) {
+	var hdr Header
+	_, err := ReadFile(path, Limits{}, func(h Header) error { hdr = h; return errStop }, nil)
+	if errors.Is(err, errStop) {
+		err = nil
+	}
+	return hdr, err
+}
+
+func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (model.Check, error) {
+	if inv == nil || len(paths) == 0 {
+		return failedCheck(model.ReasonMalformed), errors.New("advisory: no inventory or no dataset")
 	}
 	now := opts.Now
 	if now.IsZero() {
@@ -123,73 +121,110 @@ func match(datasetPath string, inv *model.Inventory, opts Options, lim Limits) (
 		maxAge = policy.DefaultMaxAdvisoryAge
 	}
 
-	index := buildIndex(inv)
-	var hdr Header
 	budget := opts.MaxComparisons
 	if budget <= 0 || budget > policy.MaxMatchComparisons {
 		budget = policy.MaxMatchComparisons
 	}
-	m := &matcher{index: index, undetermined: map[refKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
-	// An unknown core version is undetermined whether or not the dataset has
-	// core records: core is always installed, so "no finding" would read as
-	// "core not affected".
-	if v := inv.WordPress.Version; v == nil || !ValidVersion(*v) {
-		core := model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}
-		m.undetermined[keyOf(core)] = core
-	}
-	n, err := ReadFile(datasetPath, lim, func(h Header) error {
-		hdr = h
-		m.source = h.Source
-		return nil
-	}, m.record)
-	if errors.Is(err, errStop) {
-		// Fail closed: a partial list of findings would read as "the rest
-		// is not affected".
-		inv.Advisories, inv.Findings = nil, nil
-		return failedCheck(m.stopReason), nil
-	}
-	if err != nil {
-		reason := model.ReasonMalformed
-		switch {
-		case errors.Is(err, ErrDatasetUnreadable):
-			reason = model.ReasonUnreadable
-		case errors.Is(err, ErrDatasetTooLarge):
-			reason = model.ReasonLimitReached
+	index := buildIndex(inv)
+	var stale, limited, incomplete bool
+	var findings []model.Finding
+	var updates []UpdateTarget
+	metas := map[string]*model.AdvisoryMeta{}
+	for i, path := range paths {
+		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
+		var hdr Header
+		n, err := ReadFile(path, lim, func(h Header) error {
+			hdr = h
+			m.source = h.Source
+			if metas[h.Covers] != nil {
+				return ErrSameCoverage
+			}
+			return nil
+		}, m.record)
+		if errors.Is(err, errStop) {
+			// Fail closed: a partial list of findings would read as "the rest
+			// is not affected".
+			inv.Advisories, inv.ComposerAdvisories, inv.Findings = nil, nil, nil
+			return failedCheck(m.stopReason), nil
 		}
-		return failedCheck(reason), err
+		if err != nil {
+			reason := model.ReasonMalformed
+			switch {
+			case errors.Is(err, ErrDatasetUnreadable):
+				reason = model.ReasonUnreadable
+			case errors.Is(err, ErrDatasetTooLarge):
+				reason = model.ReasonLimitReached
+			}
+			return failedCheck(reason), &FileError{Index: i, Err: err}
+		}
+		budget = m.budget
+		if hdr.Covers == model.CoversWordPress {
+			// An unknown core version is undetermined whether or not the
+			// dataset has core records: core is always installed, so "no
+			// finding" would read as "core not affected".
+			if v := inv.WordPress.Version; v == nil || !ValidVersion(*v) {
+				core := model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}
+				m.undetermined[unknownKey{refKey: keyOf(core)}] = core
+			}
+			incomplete = incomplete || inv.Plugins == nil || inv.Themes == nil
+		} else {
+			incomplete = incomplete || composerUnread(inv)
+		}
+
+		fs, more := m.result()
+		findings = append(findings, fs...)
+		limited = limited || more
+		updates = append(updates, m.confirmedUpdates()...)
+		undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
+		for _, r := range m.undetermined {
+			undetermined = append(undetermined, r)
+		}
+		sort.Slice(undetermined, func(i, j int) bool {
+			return refLess(undetermined[i], undetermined[j])
+		})
+		incomplete = incomplete || len(undetermined) > 0
+		old := IsStale(hdr, now, maxAge)
+		stale = stale || old
+		metas[hdr.Covers] = &model.AdvisoryMeta{
+			Source:        hdr.Source,
+			FeedUpdatedAt: hdr.FeedUpdatedAt,
+			FetchedAt:     hdr.FetchedAt,
+			Stale:         old,
+			Records:       n,
+			Attribution:   hdr.Attribution,
+			Undetermined:  undetermined,
+		}
 	}
 
-	findings, limited := m.result()
-	undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
-	for _, r := range m.undetermined {
-		undetermined = append(undetermined, r)
+	inv.Advisories, inv.ComposerAdvisories = metas[model.CoversWordPress], metas[model.CoversComposer]
+	if inv.ComposerAdvisories != nil {
+		findings = mergeReports(inv, findings)
 	}
-	sort.Slice(undetermined, func(i, j int) bool {
-		return refLess(undetermined[i], undetermined[j])
-	})
-
-	stale := IsStale(hdr, now, maxAge)
-	inv.Advisories = &model.AdvisoryMeta{
-		Source:        hdr.Source,
-		FeedUpdatedAt: hdr.FeedUpdatedAt,
-		FetchedAt:     hdr.FetchedAt,
-		Stale:         stale,
-		Records:       n,
-		Attribution:   hdr.Attribution,
-		Undetermined:  undetermined,
+	sort.SliceStable(findings, func(i, j int) bool { return findingLess(&findings[i], &findings[j]) })
+	if len(findings) > policy.MaxFindings {
+		limited = true
+		findings = findings[:policy.MaxFindings:policy.MaxFindings]
+	}
+	if findings == nil {
+		findings = []model.Finding{}
 	}
 	inv.Findings = findings
+	if inv.ComposerAdvisories != nil || slices.ContainsFunc(findings, func(f model.Finding) bool { return len(f.OtherCVEs) > 0 || f.Malicious }) {
+		inv.Extend()
+	}
 	if opts.Updates != nil {
-		*opts.Updates = m.confirmedUpdates()
+		*opts.Updates = updates
 	}
 
-	incomplete := len(undetermined) > 0 || inv.Plugins == nil || inv.Themes == nil
 	var reasons []string
 	if stale {
 		reasons = append(reasons, model.ReasonStaleDataset)
 	}
 	if incomplete {
 		reasons = append(reasons, model.ReasonUndetermined)
+	}
+	if inv.Advisories == nil {
+		reasons = append(reasons, model.ReasonNoDataset)
 	}
 	if limited {
 		reasons = append(reasons, model.ReasonLimitReached)
@@ -198,10 +233,10 @@ func match(datasetPath string, inv *model.Inventory, opts Options, lim Limits) (
 	switch {
 	case len(reasons) == 0:
 		return c, nil
-	case incomplete || limited:
-		c.Status = model.CheckPartial
-	default:
+	case len(reasons) == 1 && stale:
 		c.Status = model.CheckStale
+	default:
+		c.Status = model.CheckPartial
 	}
 	if len(reasons) > 1 {
 		c.Reason = model.Str(model.ReasonMultipleReasons)
@@ -209,6 +244,20 @@ func match(datasetPath string, inv *model.Inventory, opts Options, lim Limits) (
 		c.Reason = model.Str(reasons[0])
 	}
 	return c, nil
+}
+
+// composerUnread reports whether the site may have Composer packages that the
+// inventory does not list. A site without a composer.lock has none to list.
+func composerUnread(inv *model.Inventory) bool {
+	if inv.Composer != nil {
+		return false
+	}
+	for _, c := range inv.Checks {
+		if c.ID == model.CheckComposer {
+			return c.Reason == nil || *c.Reason != model.ReasonNotFound
+		}
+	}
+	return true
 }
 
 func failedCheck(reason string) model.Check {
@@ -277,7 +326,7 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 	idx := map[compKey][]installed{}
 	// addAs indexes a component under matchAs while the finding keeps slug.
 	addAs := func(typ, matchAs, slug string, entry *string, version *string, confidence string) {
-		key := matchSlug(typ, matchAs)
+		key := model.MatchSlug(typ, matchAs)
 		if !ValidIdentifier(key) {
 			return // cannot equal any valid record slug
 		}
@@ -308,11 +357,21 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 		// but WordPress.org and the advisory feeds know it as "hello-dolly".
 		// The finding keeps the inventory's slug ("hello").
 		if p.Slug == "hello" && p.EntryID == "hello.php" {
-			addAs(model.ComponentPlugin, helloDollySlug, p.Slug, &entry, p.Version, conf)
+			addAs(model.ComponentPlugin, model.HelloDollySlug, p.Slug, &entry, p.Version, conf)
 		}
 	}
 	for _, t := range inv.Themes {
 		add(model.ComponentTheme, t.Slug, nil, t.Version, model.ConfidenceSlugAndVersion)
+	}
+	for _, p := range inv.Composer {
+		k := compKey{model.ComponentComposer, model.LowerASCII(p.Name)}
+		idx[k] = append(idx[k], installed{
+			ref:        model.ComponentRef{ComponentType: model.ComponentComposer, Slug: p.Name},
+			group:      model.Str(p.Group),
+			version:    p.Version,
+			comparable: ComposerComparable(p.Version),
+			confidence: model.ConfidenceSlugAndVersion,
+		})
 	}
 	return idx
 }
@@ -320,6 +379,27 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 type refKey struct {
 	typ, slug, entry string
 	hasEntry         bool
+}
+
+// unknownKey is a component that could not be compared. Two of them can be one
+// package in two versions.
+type unknownKey struct {
+	refKey
+	version string
+}
+
+// unknown remembers a component that could not be compared. As for a finding,
+// the runtime group stands for a package that both groups have in one version.
+func (m *matcher) unknown(c *installed) {
+	k, r := unknownKey{refKey: keyOf(c.ref)}, c.ref
+	if r.ComponentType == model.ComponentComposer {
+		k.version = c.version
+		if old, seen := m.undetermined[k]; seen && *old.ComposerGroup == model.ComposerRuntime {
+			return
+		}
+		r.InstalledVersion, r.ComposerGroup = model.Str(c.version), c.group
+	}
+	m.undetermined[k] = r
 }
 
 func keyOf(r model.ComponentRef) refKey {
@@ -335,7 +415,7 @@ type matcher struct {
 	source       string
 	findings     []model.Finding
 	limited      bool
-	undetermined map[refKey]model.ComponentRef
+	undetermined map[unknownKey]model.ComponentRef
 
 	deadline    time.Time
 	budget      int // version comparisons left
@@ -345,7 +425,7 @@ type matcher struct {
 	comparisons int
 
 	wantUpdates bool
-	updates     map[refKey]*fixedRanges // nil once over maxKeptRanges
+	updates     map[updateKey]*fixedRanges // nil once over maxKeptRanges
 	keptRanges  int
 }
 
@@ -387,7 +467,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	if err := m.checkClock(); err != nil {
 		return err
 	}
-	comps := m.index[compKey{r.Type, asciiLower(r.Slug)}]
+	comps := m.index[compKey{r.Type, model.LowerASCII(r.Slug)}]
 	if len(comps) > 1 {
 		// Many entries of one slug usually share a version: compare each
 		// distinct version once per record.
@@ -398,28 +478,28 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	}
 	for i := range comps {
 		c := &comps[i]
-		if !c.comparable {
+		if !c.comparable && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.
-			m.undetermined[keyOf(c.ref)] = c.ref
+			m.unknown(c)
 			continue
 		}
 		res, seen := m.memo[c.version]
 		if len(comps) <= 1 || !seen {
-			if err := m.spend(2 * len(r.Affected)); err != nil {
+			if err := m.spend(2*len(r.Affected) + len(r.AffectedVersions)); err != nil {
 				return err
 			}
 			res = rangeResult{}
-			res.affected, res.ok = inRanges(c.version, r.Affected)
+			res.affected, res.ok = isAffected(r, c.version)
 			if res.ok && res.affected {
 				if err := m.spend(len(r.FixedVersions)); err != nil {
 					return err
 				}
-				res.fixed = FixedAbove(c.version, r.FixedVersions)
+				res.fixed = FixedAbove(r.Type, c.version, r.FixedVersions)
 				if res.fixed != nil && len(r.FixedVersions) > 1 {
 					if err := m.spend(2 * len(r.Affected)); err != nil {
 						return err
 					}
-					res.branch, _ = inRanges(*res.fixed, r.Affected)
+					res.branch, _ = inRanges(r.Type, *res.fixed, r.Affected)
 				}
 			}
 			if len(comps) > 1 {
@@ -427,18 +507,19 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			}
 		}
 		affected, ok := res.affected, res.ok
-		if !ok {
-			// The reader guarantees bounds are in the grammar and the
-			// installed version was checked above, so this is unreachable;
+		if !ok || (!affected && r.Incomplete) {
+			// An incomplete record cannot rule a version out. Otherwise the
+			// reader guarantees bounds are in the grammar and the
+			// installed version was checked above, so !ok is unreachable;
 			// treat it as undetermined rather than "not affected".
-			m.undetermined[keyOf(c.ref)] = c.ref
+			m.unknown(c)
 			continue
 		}
 		if !affected {
 			continue
 		}
-		if res.fixed != nil && r.Severity != model.SeverityUnknown {
-			m.keepForUpdate(c.ref, *res.fixed, r.Affected)
+		if res.fixed != nil && r.Severity != model.SeverityUnknown && !r.Malicious {
+			m.keepForUpdate(c.ref, c.version, *res.fixed, r.Affected)
 		}
 		m.findings = append(m.findings, model.Finding{
 			ComponentType:               c.ref.ComponentType,
@@ -448,6 +529,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			AdvisoryID:                  r.ID,
 			Title:                       r.Title,
 			CVE:                         r.CVE,
+			OtherCVEs:                   r.OtherCVEs,
 			Severity:                    r.Severity,
 			CVSS:                        r.CVSS,
 			FixedVersion:                res.fixed,
@@ -455,6 +537,8 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			Source:                      m.source,
 			Reference:                   r.Reference,
 			Confidence:                  c.confidence,
+			ComposerGroup:               c.group,
+			Malicious:                   r.Malicious,
 		})
 		// Keep memory bounded on a hostile dataset: compact to the first
 		// MaxFindings in output order whenever the buffer doubles.
@@ -465,12 +549,56 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	return nil
 }
 
+// isAffected reports whether version v is one of r's affected versions.
+func isAffected(r *model.AdvisoryRecord, v string) (affected, ok bool) {
+	if coversAll(r) {
+		return true, true
+	}
+	if affected, ok = inRanges(r.Type, v, r.Affected); affected || !ok {
+		return affected, ok
+	}
+	compare := compareFor(r.Type)
+	for _, a := range r.AffectedVersions {
+		if c, ok := compare(v, a); !ok {
+			return false, false
+		} else if c == 0 {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// coversAll reports whether a Composer record covers every version there is,
+// and so also a branch such as dev-main.
+func coversAll(r *model.AdvisoryRecord) bool {
+	if r.Type == model.ComponentComposer {
+		for _, a := range r.Affected {
+			if a.From == "" && a.To == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// InRanges reports whether v, a version of component type typ, lies in one of
+// the ranges. It is false for a version that cannot be compared.
+func InRanges(typ, v string, ranges []model.AffectedRange) bool {
+	in, ok := inRanges(typ, v, ranges)
+	return in && ok
+}
+
 // inRanges reports whether v lies in any range. An empty bound is open; a
 // range with both bounds empty covers every version.
-func inRanges(v string, ranges []model.AffectedRange) (bool, bool) {
+func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
+	compare := compareFor(typ)
 	for _, a := range ranges {
 		if a.From != "" {
-			c, ok := CompareVersions(v, a.From)
+			from := compare
+			if typ == model.ComponentComposer && a.FromInclusive {
+				from = composerFrom
+			}
+			c, ok := from(v, a.From)
 			if !ok {
 				return false, false
 			}
@@ -479,7 +607,7 @@ func inRanges(v string, ranges []model.AffectedRange) (bool, bool) {
 			}
 		}
 		if a.To != "" {
-			c, ok := CompareVersions(v, a.To)
+			c, ok := compare(v, a.To)
 			if !ok {
 				return false, false
 			}
@@ -492,8 +620,8 @@ func inRanges(v string, ranges []model.AffectedRange) (bool, bool) {
 	return false, true
 }
 
-// compact sorts, removes duplicate (component entry, advisory id) pairs
-// keeping the first seen, and truncates to MaxFindings.
+// compact sorts, removes duplicate (component entry, version, advisory id)
+// triples keeping the first seen, and truncates to MaxFindings.
 func (m *matcher) compact() {
 	sort.SliceStable(m.findings, func(i, j int) bool { return findingLess(&m.findings[i], &m.findings[j]) })
 	out := m.findings[:0]
@@ -519,10 +647,12 @@ func (m *matcher) result() ([]model.Finding, bool) {
 	return m.findings, m.limited
 }
 
-var typeRank = map[string]int{model.ComponentCore: 0, model.ComponentPlugin: 1, model.ComponentTheme: 2}
+var typeRank = map[string]int{model.ComponentCore: 0, model.ComponentPlugin: 1, model.ComponentTheme: 2, model.ComponentComposer: 3}
 
-// findingLess orders findings by component type (core, plugin, theme), slug,
-// entry ID (absent first) and advisory ID, as docs/reference/inventory-schema.md says.
+// findingLess orders findings by component type (core, plugin, theme,
+// composer), slug, entry ID (absent first), advisory ID and installed version,
+// as docs/reference/inventory-schema.md says. The version matters only where two
+// components have one name: plugins/foo.php and mu-plugins/foo.php.
 func findingLess(a, b *model.Finding) bool {
 	if ra, rb := typeRank[a.ComponentType], typeRank[b.ComponentType]; ra != rb {
 		return ra < rb
@@ -533,12 +663,19 @@ func findingLess(a, b *model.Finding) bool {
 	if c := cmpEntry(a.EntryID, b.EntryID); c != 0 {
 		return c < 0
 	}
-	return a.AdvisoryID < b.AdvisoryID
+	if a.AdvisoryID != b.AdvisoryID {
+		return a.AdvisoryID < b.AdvisoryID
+	}
+	if a.InstalledVersion != b.InstalledVersion {
+		return a.InstalledVersion < b.InstalledVersion
+	}
+	// A package listed in both groups: the runtime one stands for both.
+	return a.ComposerGroup != nil && b.ComposerGroup != nil && *a.ComposerGroup > *b.ComposerGroup
 }
 
 func sameFinding(a, b *model.Finding) bool {
 	return a.ComponentType == b.ComponentType && a.Slug == b.Slug &&
-		cmpEntry(a.EntryID, b.EntryID) == 0 && a.AdvisoryID == b.AdvisoryID
+		cmpEntry(a.EntryID, b.EntryID) == 0 && a.AdvisoryID == b.AdvisoryID && a.InstalledVersion == b.InstalledVersion
 }
 
 func refLess(a, b model.ComponentRef) bool {
@@ -548,7 +685,10 @@ func refLess(a, b model.ComponentRef) bool {
 	if a.Slug != b.Slug {
 		return a.Slug < b.Slug
 	}
-	return cmpEntry(a.EntryID, b.EntryID) < 0
+	if c := cmpEntry(a.EntryID, b.EntryID); c != 0 {
+		return c < 0
+	}
+	return cmpEntry(a.InstalledVersion, b.InstalledVersion) < 0
 }
 
 func cmpEntry(a, b *string) int {

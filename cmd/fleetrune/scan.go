@@ -9,10 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -20,16 +23,19 @@ import (
 )
 
 type scanFlags struct {
-	format, advisories, failOn, maxAge, coreDir, contentDir, label string
-	includeComposer, offline, dryRun, noColor                      bool
-	explain, listChecks, listFields, allFindings                   bool
-	set                                                            map[string]bool
+	format, accepted, exploited, failOn, maxAge, coreDir, contentDir, label string
+	advisories                                                              listFlag
+	includeComposer, offline, dryRun, noColor                               bool
+	explain, listChecks, listFields, allFindings                            bool
+	set                                                                     map[string]bool
 }
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs := newFlags("scan")
 	fs.StringVar(&f.format, "format", "text", "")
-	fs.StringVar(&f.advisories, "advisories", "", "")
+	fs.Var(&f.advisories, "advisories", "")
+	fs.StringVar(&f.accepted, "accepted", "", "")
+	fs.StringVar(&f.exploited, "exploited", "", "")
 	fs.StringVar(&f.failOn, "fail-on", "", "")
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
 	fs.StringVar(&f.coreDir, "core-dir", "", "")
@@ -51,7 +57,7 @@ type scanRequest struct {
 	info     string // "explain", "list-checks", "list-data-fields" or ""
 	dir      string
 	format   report.Format
-	failOn   string // severity or ""
+	failOn   threshold
 	maxAge   time.Duration
 	opts     scanner.Options
 	dryRun   bool
@@ -114,13 +120,16 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"advisories", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"accepted", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
-			"advisories": f.advisories, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
 			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if f.advisories.blank() {
+		return req, errors.New("--advisories needs a value (--advisories=FILE)")
 	}
 	for name, v := range map[string]string{"core-dir": f.coreDir, "content-dir": f.contentDir} {
 		if strings.HasPrefix(v, "-") {
@@ -129,15 +138,21 @@ func parseScan(args []string) (scanRequest, error) {
 		}
 	}
 	if f.failOn != "" {
-		switch f.failOn {
-		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-			req.failOn = f.failOn
-		default:
-			return req, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
+		var ok bool
+		switch req.failOn, ok = parseThreshold(f.failOn); {
+		case !ok:
+			return req, errors.New(failOnValues)
+		case len(f.advisories) == 0:
+			return req, errors.New(failOnNeedsDataset)
+		case req.failOn.exploited && f.exploited == "":
+			return req, errors.New(failOnNeedsList)
 		}
-		if f.advisories == "" {
-			return req, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')")
-		}
+	}
+	if f.accepted != "" && len(f.advisories) == 0 {
+		return req, errors.New(acceptedNeedsDataset)
+	}
+	if f.exploited != "" && len(f.advisories) == 0 {
+		return req, errors.New(exploitedNeedsDataset)
 	}
 	if req.maxAge, err = parseAge(f.maxAge); err != nil {
 		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
@@ -146,7 +161,8 @@ func parseScan(args []string) (scanRequest, error) {
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
 		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
-		AdvisoriesPath: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
+		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
+		AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
 	return req, nil
 }
@@ -177,6 +193,16 @@ func cmdScan(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
 	}
 	req.opts.Now = e.now()
+	if req.opts.AcceptedPath != "" {
+		if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, []string{req.dir}, req.opts.Now); err != nil {
+			return acceptedFailure(e, err, "the accepted file must be outside the scan directory")
+		}
+	}
+	if req.opts.ExploitedPath != "" {
+		if req.opts.Exploited, err = exploited.Load(req.opts.ExploitedPath, []string{req.dir}); err != nil {
+			return exploitedFailure(e, err, "the list of known exploited vulnerabilities must be outside the scan directory")
+		}
+	}
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
@@ -201,7 +227,61 @@ func cmdScan(args []string, e env) int {
 	if req.format != report.FormatText {
 		scanNotes(e, inv, elapsed, "")
 	}
+	if req.opts.Accepted != nil {
+		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
+		for _, w := range req.opts.Accepted.Warnings(true) {
+			warn(e, siteSubject(deref(inv.Label), ""), w)
+		}
+	}
 	return failOnExit(e, inv, req.failOn, code, "")
+}
+
+const (
+	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
+	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
+)
+
+// warnSeveral names entries of the accepted file that cover more than one
+// installed component of the site just scanned.
+func warnSeveral(e env, subject string, f *accepted.File) {
+	if w := f.Several(); w != "" {
+		warn(e, subject, w)
+	}
+}
+
+// acceptedFailure reports why the accepted file was refused; inside is the
+// message for a file in a site directory. There is no scan without the file:
+// its findings would count, or worse, seem new.
+func acceptedFailure(e env, err error, inside string) int {
+	var ie *accepted.InsideError
+	if errors.As(err, &ie) {
+		return fail(e, exitUsage, inside,
+			"Keep it outside every site tree, e.g. ~/fleetrune/accepted.json, so a site can never accept its own findings.")
+	}
+	reason, hints := "the accepted file could not be used", []string(nil)
+	var ae *accepted.Error
+	if errors.As(err, &ae) {
+		reason, hints = ae.Reason, ae.Hints
+	}
+	return fail(e, exitUsage, reason, append(hints[:len(hints):len(hints)],
+		"FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted")...)
+}
+
+// exploitedFailure is acceptedFailure for the list of known exploited
+// vulnerabilities. A scan without it would look as if nothing were exploited.
+func exploitedFailure(e env, err error, inside string) int {
+	var ie *optionfile.InsideError
+	if errors.As(err, &ie) {
+		return fail(e, exitUsage, inside,
+			"Keep it outside every site tree, e.g. ~/fleetrune/data/cisa-kev.json, so a site can never decide what counts as exploited.")
+	}
+	reason, hints := "the list of known exploited vulnerabilities could not be used", []string(nil)
+	var xe *exploited.Error
+	if errors.As(err, &xe) {
+		reason, hints = xe.Reason, xe.Hints
+	}
+	return fail(e, exitUsage, reason, append(hints[:len(hints):len(hints)],
+		"FleetRune does not fall back to a scan without it. See 'fleetrune help exploited'.")...)
 }
 
 // renderScan renders an inventory for stdout or a file.
@@ -224,18 +304,20 @@ func scanExit(inv *model.Inventory) int {
 	return exitOK
 }
 
-// failOnExit applies --fail-on: informational notices (no severity rating)
-// rank below low and never count.
-func failOnExit(e env, inv *model.Inventory, failOn string, code int, subject string) int {
-	if failOn == "" {
+// failOnExit applies --fail-on.
+func failOnExit(e env, inv *model.Inventory, failOn threshold, code int, subject string) int {
+	if failOn == (threshold{}) {
 		return code
 	}
-	if n := countAtOrAbove(inv.Findings, failOn); n > 0 {
-		msg := fmt.Sprintf("--fail-on=%s: %s at or above %s", failOn, plural(n, "possible known vulnerability", "possible known vulnerabilities"), failOn)
+	open, accepted := report.SplitAccepted(inv.Findings)
+	n := failOn.count(open)
+	if msg := failOn.text(n, failOn.count(accepted), "possible known vulnerability", "possible known vulnerabilities"); msg != "" {
 		if subject != "" {
 			msg = subject + ": " + msg
 		}
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", msg)
+	}
+	if n > 0 {
 		return exitThreshold
 	}
 	return code
@@ -275,7 +357,12 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		s := fmt.Sprintf("fleetrune: WordPress %s, %s, %s", wp, countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins"),
 			countText(len(inv.Themes), inv.Themes == nil, "theme", "themes"))
 		if inv.Findings != nil {
-			s += ", " + plural(len(inv.Findings), "possible known vulnerability", "possible known vulnerabilities")
+			open, acc := report.SplitAccepted(inv.Findings)
+			s += ", " + plural(len(open), "possible known vulnerability", "possible known vulnerabilities")
+			s += exploitedCount(inv, open)
+			if len(acc) > 0 {
+				s += ", " + report.FormatInt(len(acc)) + " accepted"
+			}
 		} else {
 			s += ", no vulnerability check (no --advisories)"
 		}
@@ -288,27 +375,85 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			if c.Status == model.CheckFailed {
 				verb = "failed"
 			}
-			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.ReasonText(deref(c.Reason))))
+			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckText(c)))
+			if s := report.CheckCause(inv, c); s != "" {
+				msg = strings.TrimSuffix(msg, ".") + ": " + s + "."
+			}
 			if st := report.SkippedText(c); st != "" {
 				msg += " " + st
 			}
 			warn(e, subject, msg)
 		}
 	}
+	if sus := report.WithSuspended(inv.Findings); len(sus) > 0 {
+		names := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
+		what := "an accepted finding is known to be exploited, so it counts"
+		if n := len(sus); n > 1 {
+			what = report.FormatInt(n) + " accepted findings are known to be exploited, so they count"
+		}
+		warn(e, subject, what+": "+strings.Join(names, "; "))
+	}
+	if ex := report.WithExpired(inv.Findings); len(ex) > 0 {
+		names := findingNames(ex, func(f model.Finding) string { return f.ExpiredAcceptance.Expires })
+		warn(e, subject, report.CountAgain(len(ex))+": "+strings.Join(names, "; "))
+	}
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".
-	switch {
-	case report.IsStale(inv) && report.DatasetAhead(inv):
-		warn(e, subject, "the advisory dataset is dated more than 24 hours after this scan's time (fetched "+
-			report.FormatTime(inv.Advisories.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
-	case report.IsStale(inv):
+	for _, d := range report.StaleDatasets(inv) {
+		name := "the " + strings.TrimSuffix(d.Name(), "data") + "dataset"
+		if report.DatasetAhead(inv, d) {
+			warn(e, subject, name+" is dated more than 24 hours after this scan's time (fetched "+
+				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
+			continue
+		}
 		// Either date can be the old one, so name both.
-		msg := "the advisory dataset is older than the allowed age (fetched " + report.FormatTime(inv.Advisories.FetchedAt)
-		if f := inv.Advisories.FeedUpdatedAt; f != nil {
+		msg := name + " is older than the allowed age (fetched " + report.FormatTime(d.FetchedAt)
+		if f := d.FeedUpdatedAt; f != nil {
 			msg += ", feed updated " + report.FormatTime(*f)
 		}
 		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
 	}
+	if l := inv.KnownExploited; l != nil && l.Stale {
+		const name = "the list of known exploited vulnerabilities"
+		if report.ExploitedAhead(inv) {
+			warn(e, subject, name+" is dated more than 24 hours after this scan's time (fetched "+
+				report.FormatTime(l.FetchedAt)+"), so it counts as stale; check the clock, or recreate the list with fleetrune-advisories")
+		} else {
+			warn(e, subject, name+" is older than the allowed age (fetched "+report.FormatTime(l.FetchedAt)+", released "+
+				report.FormatTime(l.ReleasedAt)+"); fetch a new one with fleetrune-advisories")
+		}
+	}
+}
+
+// maxWarned bounds the findings one warning lists.
+const maxWarned = 10
+
+// findingNames lists findings for a warning, with more in parentheses. A
+// plugin with several entry files has the same finding for each; it is named
+// once.
+func findingNames(fs []model.Finding, more func(model.Finding) string) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, f := range report.SortFindingsDisplay(fs) {
+		name := fmt.Sprintf("%s, %s (%s)", report.ComponentLabel(f.ComponentType, f.Slug), report.Sanitize(f.AdvisoryID), more(f))
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if rest := len(names) - maxWarned; rest > 0 {
+		names = append(names[:maxWarned], report.FormatInt(rest)+" more")
+	}
+	return names
+}
+
+// exploitedCount is ", 1 known to be exploited" for a status line; "" without
+// a list, about which nothing can be said.
+func exploitedCount(inv *model.Inventory, open []model.Finding) string {
+	if inv.KnownExploited == nil {
+		return ""
+	}
+	return ", " + report.FormatInt(len(report.WithExploited(open))) + " known to be exploited"
 }
 
 func countText(n int, unknown bool, one, many string) string {
@@ -330,18 +475,6 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
-}
-
-// countAtOrAbove counts findings at or above sev. Findings without a rating
-// ("unknown") rank below low and never count.
-func countAtOrAbove(fs []model.Finding, sev string) int {
-	n := 0
-	for _, f := range fs {
-		if model.SeverityRank(f.Severity) >= model.SeverityRank(sev) {
-			n++
-		}
-	}
-	return n
 }
 
 // scanFailure maps a scanner error to its exit code and an actionable
@@ -373,25 +506,40 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		switch se.Field {
 		case scanner.FieldAdvisories:
 			return f(exitUsage, se.Reason,
-				"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+				"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
+		case scanner.FieldAccepted:
+			return acceptedFailure(e, se.Cause, se.Reason)
+		case scanner.FieldExploited:
+			return exploitedFailure(e, se.Cause, se.Reason)
 		case scanner.FieldRoot:
 			return u(se.Reason)
 		}
 		return u("--" + se.Field + " " + se.Reason)
 	case scanner.KindRootNotFound:
 		return f(exitUsage, se.Reason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
+	case scanner.KindDatasets:
+		return f(exitUsage, se.Reason, se.Hints...)
 	case scanner.KindDataset:
+		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json"
+		if n := se.Dataset; n > 0 && n <= len(req.opts.AdvisoryPaths) {
+			reason = "--advisories=" + displayPath(req.opts.AdvisoryPaths[n-1]) + ": " + reason
+			fetch = "Fetch fresh datasets: fleetrune-advisories fetch --source=all --out-dir=DIR"
+		}
 		hints := append([]string{}, se.Hints...)
 		hints = append(hints,
 			"FleetRune does not fall back to a scan without the vulnerability check.",
-			"Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json",
+			fetch,
 			"Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.")
-		return f(exitUsage, se.Reason, hints...)
+		return f(exitUsage, reason, hints...)
 	case scanner.KindUnsupported:
 		if req.opts.CoreDir != "" {
 			return f(exitLayout, fmt.Sprintf("no WordPress core found: --core-dir=%s has no wp-includes/version.php", report.Sanitize(req.opts.CoreDir)),
 				"--core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.",
 				"Preview the paths a scan would read: fleetrune scan "+dir+" --core-dir="+report.Sanitize(req.opts.CoreDir)+" --dry-run")
+		}
+		if filepath.Base(filepath.Clean(req.dir)) == "wp-content" {
+			return f(exitLayout, "no supported WordPress layout found",
+				"This is the wp-content directory. Give the directory above it, which also holds wp-includes.")
 		}
 		return f(exitLayout, "no supported WordPress layout found",
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
@@ -399,6 +547,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
 			"  fleetrune scan "+dir+" --core-dir=wp --content-dir=wp-content",
 			"  fleetrune scan "+dir+" --core-dir=public/wp --content-dir=public/content",
+			"If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/",
 			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",

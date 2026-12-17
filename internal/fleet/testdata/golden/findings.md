@@ -1,18 +1,22 @@
 ## Possible known vulnerabilities across the fleet
 
-| Severity | Site | Component | Installed | Fixed in | Advisory | Confidence | Title |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Critical | acme-shop | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
-| Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
-| High | Bäckerei Müller | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
-| High | events | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
-| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) |  | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
-| Medium | events | WordPress core | 6.5.0 | 6.5.5 | [CVE-2024-6307](<https://example.test/advisories/wf-core-0001>) |  | WordPress Core \< 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API |
-| Medium | events | plugin gravityforms | 2.7.3 | 2.7.4 | [wf-gf-0001](<https://example.test/advisories/wf-gf-0001>) | low | Gravity Forms \<= 2.7.3 - Unauthenticated PHP Object Injection |
-| Medium | events | theme astra | 4.1.0 | 4.1.1 | [wf-astra-0001](<https://example.test/advisories/wf-astra-0001>) |  | Astra \<= 4.1.0 - Reflected Cross-Site Scripting |
-| Low | acme-shop | plugin woocommerce | 8.2.0 | no fix listed | [wf-woo-0002](<https://example.test/advisories/wf-woo-0002>) |  | WooCommerce \<= 8.2.0 - Information Exposure |
-| Informational | Bäckerei Müller | theme hello-elementor | 2.8.1 | 2.8.2 | [wf-hello-0001](<https://example.test/advisories/wf-hello-0001>) |  | Hello Elementor \<= 2.8.1 - Missing Security Headers (informational) |
+| Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Confidence | Title |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Critical | acme-shop | plugin contact-form-7 | 5.3.1 | 5.3.2 | at least 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | at least 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| High | Bäckerei Müller | plugin elementor | 3.6.0 | 3.6.3 | at least 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
+| High | events | plugin elementor | 3.6.0 | 3.6.3 | at least 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
+| High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | at least 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) |  | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
+| Medium | events | WordPress core | 6.5.0 | 6.5.5 | at least 6.5.5 | [CVE-2024-6307](<https://example.test/advisories/wf-core-0001>) |  | WordPress Core \< 6.5.5 - Authenticated (Contributor+) Stored Cross-Site Scripting via HTML API |
+| Medium | events | plugin gravityforms | 2.7.3 | 2.7.4 | at least 2.7.4 | [wf-gf-0001](<https://example.test/advisories/wf-gf-0001>) | low | Gravity Forms \<= 2.7.3 - Unauthenticated PHP Object Injection |
+| Medium | events | theme astra | 4.1.0 | 4.1.1 | at least 4.1.1 | [wf-astra-0001](<https://example.test/advisories/wf-astra-0001>) |  | Astra \<= 4.1.0 - Reflected Cross-Site Scripting |
+| Low | acme-shop | plugin woocommerce | 8.2.0 | no fix listed |  | [wf-woo-0002](<https://example.test/advisories/wf-woo-0002>) |  | WooCommerce \<= 8.2.0 - Information Exposure |
+| Informational | Bäckerei Müller | theme hello-elementor | 2.8.1 | 2.8.2 |  | [wf-hello-0001](<https://example.test/advisories/wf-hello-0001>) |  | Hello Elementor \<= 2.8.1 - Missing Security Headers (informational) |
 
-Not checked (no advisory dataset): dental.
+Not checked for vulnerabilities: dental.
+
+Composer packages listed but not checked for vulnerabilities: events.
+
+Only partly checked (plugins check: symlink\_skipped; themes check: not\_found): clinic.
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._

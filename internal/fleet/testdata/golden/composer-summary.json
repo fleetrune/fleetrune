@@ -1,0 +1,273 @@
+{
+  "sites": [
+    {
+      "name": "bedrock",
+      "file": "bedrock.json",
+      "wordpress": "6.7.1",
+      "plugins": 1,
+      "themes": 0,
+      "findings": {
+        "critical": 1,
+        "high": 2,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 1,
+      "status": "partial",
+      "findings_without_fix": 0,
+      "incomplete_checks": [
+        "advisories"
+      ],
+      "collected_at": "2026-12-15T09:00:00Z",
+      "dataset_fetched_at": "2026-12-14T09:30:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z",
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": 0
+    },
+    {
+      "name": "acme-shop",
+      "file": "acme-shop.json",
+      "wordpress": "6.7.1",
+      "plugins": 4,
+      "themes": 1,
+      "findings": {
+        "critical": 1,
+        "high": 1,
+        "medium": 0,
+        "low": 1,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": 1,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-15T09:00:00Z",
+      "dataset_fetched_at": "2026-12-14T09:30:00Z",
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
+    },
+    {
+      "name": "packages",
+      "file": "packages.json",
+      "wordpress": "6.7.1",
+      "plugins": 1,
+      "themes": 0,
+      "findings": {
+        "critical": 0,
+        "high": 2,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "undetermined": 0,
+      "status": "partial",
+      "findings_without_fix": 0,
+      "incomplete_checks": [
+        "advisories"
+      ],
+      "collected_at": "2026-12-15T09:00:00Z",
+      "dataset_fetched_at": null,
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": "2026-12-13T09:30:00Z",
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": 0
+    },
+    {
+      "name": "dental",
+      "file": "dental.json",
+      "wordpress": "6.4.3",
+      "plugins": 2,
+      "themes": 1,
+      "findings": null,
+      "undetermined": 0,
+      "status": "complete",
+      "findings_without_fix": null,
+      "incomplete_checks": [],
+      "collected_at": "2026-12-10T15:30:00Z",
+      "dataset_fetched_at": null,
+      "dataset_stale": false,
+      "accepted_findings": null,
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
+    }
+  ],
+  "totals": {
+    "sites": 4,
+    "partial": 2,
+    "no_dataset": 1,
+    "sites_with_findings": 3,
+    "plugins": 8,
+    "themes": 2,
+    "findings": {
+      "critical": 2,
+      "high": 5,
+      "medium": 0,
+      "low": 1,
+      "unknown": 0
+    },
+    "findings_without_fix": 1,
+    "accepted_findings": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "unknown": 0
+    },
+    "expired_acceptances": 0,
+    "composer_checked": 2,
+    "composer_only": 1,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0,
+    "sites_with_critical_or_high": 3,
+    "findings_repeated": 0
+  },
+  "top_components": [
+    {
+      "component_type": "composer",
+      "slug": "evil/pack",
+      "sites": [
+        "bedrock"
+      ],
+      "findings": 1,
+      "worst_severity": "critical",
+      "fixed_in": null,
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": true,
+      "malicious": true,
+      "known_exploited": 0,
+      "update_to": null
+    },
+    {
+      "component_type": "plugin",
+      "slug": "contact-form-7",
+      "sites": [
+        "acme-shop"
+      ],
+      "findings": 1,
+      "worst_severity": "critical",
+      "fixed_in": "5.3.2",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
+    },
+    {
+      "component_type": "plugin",
+      "slug": "woocommerce",
+      "sites": [
+        "acme-shop",
+        "bedrock"
+      ],
+      "findings": 3,
+      "worst_severity": "high",
+      "fixed_in": "8.2.1",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": true,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
+    },
+    {
+      "component_type": "composer",
+      "slug": "twig/twig",
+      "sites": [
+        "bedrock",
+        "packages"
+      ],
+      "findings": 2,
+      "worst_severity": "high",
+      "fixed_in": "3.14.1",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": "3.14.1"
+    },
+    {
+      "component_type": "composer",
+      "slug": "woocommerce/woocommerce",
+      "sites": [
+        "packages"
+      ],
+      "findings": 1,
+      "worst_severity": "high",
+      "fixed_in": "8.2.1",
+      "fixed_in_branch_dependent": false,
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": "8.2.1"
+    }
+  ],
+  "core_versions": [
+    {
+      "version": "6.7.1",
+      "count": 3,
+      "sites": [
+        "acme-shop",
+        "bedrock",
+        "packages"
+      ]
+    },
+    {
+      "version": "6.4.3",
+      "count": 1,
+      "sites": [
+        "dental"
+      ]
+    }
+  ],
+  "attribution": [
+    "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "Contains data from an example advisory database (synthetic test attribution)."
+  ],
+  "acceptances_expiring": []
+}

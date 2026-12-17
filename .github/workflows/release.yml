@@ -82,8 +82,8 @@ jobs:
           dirname "$SYFT_CMD" >> "$GITHUB_PATH"
           "$SYFT_CMD" version
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
+      # No QEMU: the images only copy prebuilt binaries, so nothing is run for
+      # the target platform and no emulator image has to be downloaded.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -104,7 +104,9 @@ jobs:
         with:
           distribution: goreleaser
           version: v2.20.6
-          args: release --clean
+          # One build at a time: GoReleaser archives the programs in the order
+          # their builds finish, which would change the bytes of an archive.
+          args: release --clean --parallelism=1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}

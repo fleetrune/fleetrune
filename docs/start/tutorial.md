@@ -35,10 +35,10 @@ mkdir -p -m 700 "$HOME/fleetrune-tutorial" "$HOME/fleetrune-tutorial/inventories
 
 `-m 700` keeps it to yourself; `scan-all` (step 7) refuses to write below a
 directory that others can change. On real machines use something like
-`~/fleetrune`. The one rule is: **never put datasets or reports inside a site
+`~/fleetrune`, with [these names](install.md#one-folder-for-everything). The one rule is: **never put datasets or reports inside a site
 directory.**
 
-The output below is copied from real runs of 0.1.0. Your timestamps will
+The output below is copied from real runs. Your timestamps will
 differ, and from 21 December 2026 reports made with the sample dataset also
 carry a stale-data warning, because its dates are fixed.
 
@@ -78,7 +78,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.1.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
 Status: complete
 
 VULNERABILITIES
@@ -200,7 +200,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.1.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
 Status: complete
 
 VULNERABILITIES
@@ -231,7 +231,8 @@ most three findings per component; a line says how many more there are, and
 `--all-findings` prints them all. With the real dataset expect at least one
 finding on every site, also an updated one: CVE-2017-14990 covers all WordPress
 versions and has no fix
-([why](../reference/matching.md#findings-without-a-fix)).
+([why](../reference/matching.md#findings-without-a-fix)). You can
+[accept it](../guides/accept-findings.md) with a reason and an end date.
 
 Save it. `--label` is the name fleet views show; it is stored in the
 inventory as given and never derived from the site:
@@ -257,7 +258,7 @@ It starts like this:
 ```markdown
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.1.1. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.2.0. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 
@@ -268,28 +269,25 @@ Scanned 2026-12-15 01:30 UTC with FleetRune 0.1.1. The scan reads files only; it
 - **Scan status:** complete
 ```
 
-For real sites keep the inventories in one directory that only you can read:
-
-<!-- docs-check: skip (creates directories for real inventories) -->
-```sh
-mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"
-```
-
-Then the same for a real site, [on the server](../guides/run-on-a-server.md) as the
-site's user or on [a snapshot](../guides/scan-a-snapshot.md):
+The same for a real site, with [real data](../guides/vulnerability-data.md), all of it, in
+`~/fleetrune/data`:
 
 <!-- docs-check: skip (real site path) -->
 ```sh
-fleetrune scan /var/www/example.com --label=example.com \
-  --advisories="$HOME/fleetrune/advisories.json" \
-  --format=json > "$HOME/fleetrune/inventories/example.com.json"
+fleetrune scan /var/www/example.com --label=example.com --include-composer \
+  --advisories="$HOME/fleetrune/data/wordfence.json" \
+  --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+  --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
+
+Run it [on the server](../guides/run-on-a-server.md) as the site's user, or on
+[a copy](../guides/scan-a-snapshot.md) on your own machine.
 
 ## 5. Site two, and what "partial" means
 
 ```console
 $ fleetrune scan testdata/sites/standard --label=standard-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/standard-site.json"
-fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data.
+fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 ```
 
 Exit code 1, and a warning on stderr that names the site by its label (the
@@ -325,9 +323,20 @@ A directory argument means the `*.json` files directly in it.
 ```console
 $ fleetrune fleet summary "$HOME/fleetrune-tutorial/inventories"
 FLEET SUMMARY
-  3 sites: 3 with possible known vulnerabilities, 1 partial, 0 not checked for vulnerabilities. 8
-  findings in all, 0 without a fix.
+  3 sites: 1 critical and 2 high findings on 1 site. 8 possible known vulnerabilities in all on 3
+  sites, 0 without a fix. 1 of them is a repeat: a plugin with several main files has each finding
+  once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
 
+TOP VULNERABLE COMPONENTS
+  COMPONENT            SITES  WORST     FINDINGS  UPDATE TO
+  plugin acme-premium      1  critical         1  at least 3.2.0
+  plugin agency-tools      1  high             2  at least 2.0.1
+  WordPress core           3  medium           4  at least 6.7.2
+  theme agency-base        1  low              1  at least 4.2.1
+  "At least" means that one of the findings may still cover that version, so a later one can be
+  needed.
+
+SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
   standard-site  6.7.1        9       3     1     2    2    1  partial   2026-12-15 (0h)  0h
   bedrock-site   6.6.2        6       1     0     0    1    0  complete  2026-12-15 (0h)  0h
@@ -336,6 +345,10 @@ FLEET SUMMARY
   TOTAL                      17       5     1     2    4    1
 [...]
 ```
+
+`scan` prints one version without "at least" when it has checked that this one clears the findings. A saved
+result has that answer when the scan used the data for Composer packages, the list of known exploited
+vulnerabilities or an accepted file ([why](../reference/cli/fleet.md#which-version-to-update-to)).
 
 Then ask questions across the fleet:
 
@@ -378,22 +391,17 @@ FLEET SUMMARY
 The exit code is 1 here (one scan was partial); a site that cannot be
 scanned at all makes it 4, and the other sites are still scanned. With many
 sites, list them in a file, one `LABEL DIRECTORY` per line, and pass
-`--sites-file=FILE`; see [Scan many sites](../guides/scan-many-sites.md).
+`--sites-file=FILE`.
 
-On real servers:
-
-<!-- docs-check: skip (real site paths) -->
-```sh
-fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
-  --advisories="$HOME/fleetrune/advisories.json" --sites-file="$HOME/fleetrune/sites.txt"
-```
+For real sites there is a script that does this with the folder `~/fleetrune`, also for
+sites on other servers: [scan many sites](../guides/scan-many-sites.md).
 
 ## Next
 
-- [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real dataset.
-- [Scan a snapshot](../guides/scan-a-snapshot.md): scan a remote site without touching
-  production.
-- [Schedule nightly scans](../guides/schedule.md) of a list of sites.
+- [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real data.
+- [Scan many sites](../guides/scan-many-sites.md), also on other servers, and
+  [schedule it](../guides/schedule.md).
+- [Glossary](../reference/glossary.md): slug, dataset, inventory and the other words.
 - [How matching works](../reference/matching.md): what a finding does and does not mean.
 - [How to read a report](read-a-report.md), for a client or colleague.
 

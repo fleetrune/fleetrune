@@ -22,8 +22,7 @@ Status: complete
   twentytwentyfour  1.0
 
 [1mCOMPOSER (5)[0m
-  [2m4 runtime, 1 development. Composer packages are listed but not checked for vulnerabilities in this[0m
-  [2mversion.[0m
+  [2m4 runtime, 1 development. Composer packages are listed but not checked for vulnerabilities.[0m
   [1mPACKAGE[0m                    [1mVERSION[0m   [1mGROUP[0m
   composer/installers        v2.2.0    runtime
   roots/wordpress            6.7.1     runtime

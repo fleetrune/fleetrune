@@ -1,9 +1,9 @@
-// Command fleetrune-advisories downloads a vulnerability feed and writes the
-// normalized advisory dataset that `fleetrune scan --advisories` reads.
+// Command fleetrune-advisories downloads vulnerability data and writes the
+// normalized datasets that `fleetrune scan --advisories` reads.
 //
-// It is the only FleetRune executable with network access. It takes no
-// website path, reads no scan target and sends the feed provider nothing but
-// the API key and the request (S-11 and S-13 in docs/security/threat-model.md).
+// It is the only FleetRune program with network access. It takes no
+// website path, reads no scan target and sends a source nothing but the
+// request and, to Wordfence, the API key (S-11 and S-13 in docs/security/threat-model.md).
 package main
 
 import (
@@ -24,6 +24,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/feed"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
@@ -42,45 +43,69 @@ const (
 
 const keyEnv = "WORDFENCE_API_KEY"
 
-const usage = `fleetrune-advisories downloads a vulnerability feed and writes a FleetRune
-advisory dataset for offline matching with "fleetrune scan --advisories".
+const usage = `fleetrune-advisories downloads public vulnerability data and writes it as files
+that "fleetrune scan" reads offline.
 
 It is the only FleetRune program that uses the network. It never reads
-website files and sends the feed provider only the API key and the request.
+website files and sends a source only the request and, to Wordfence, the API
+key.
 
 Usage:
-  fleetrune-advisories fetch   --source=wordfence --out=FILE [--timeout=5m]
-  fleetrune-advisories convert --source=wordfence --in=FEED.json --out=FILE
+  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
+  fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
+  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
   fleetrune-advisories inspect FILE [--max-age=7d]
   fleetrune-advisories --version | --help
 
+Sources:
+  wordfence      WordPress core, plugins and themes, from Wordfence
+                 Intelligence. Needs a free API key.
+  osv-packagist  Composer packages, from the GitHub Advisory Database and the
+                 OpenSSF list of malicious packages, as exported by OSV. No key.
+  cisa-kev       Which vulnerabilities are known to be exploited, from the
+                 catalogue that CISA, a US government agency, publishes. No
+                 key. Not a dataset of its own: scan --exploited marks findings
+                 with it.
+
 Commands:
-  fetch     Download the Wordfence Intelligence production feed and write the
-            dataset. The API key is read from the WORDFENCE_API_KEY environment
-            variable only; it is never accepted as a flag, never printed and
-            never written to the dataset.
-  convert   Normalize a Wordfence feed file you downloaded yourself, for
-            air-gapped use. fetched_at is taken from the file's modification
-            time, so staleness reflects when it was downloaded.
+  fetch     Download one or more sources and write a dataset for each. With
+            --out-dir the files are DIR/wordfence.json and so on. When one
+            source fails, its existing file stays as it was, the others are
+            still written, and the exit code is that of the first failure.
+            The Wordfence API key is read from the WORDFENCE_API_KEY
+            environment variable only; it is never accepted as a flag, never
+            printed, never written to a dataset and never sent to another
+            source.
+  convert   Make a dataset from a file you downloaded yourself, for air-gapped
+            use: the Wordfence production feed (JSON), OSV's all.zip for
+            Packagist, or CISA's known_exploited_vulnerabilities.json.
+            fetched_at is taken from the file's modification time, so
+            staleness reflects when it was downloaded.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
             than 24 hours in the future; inspect says which. A stale dataset
             is still valid: the exit code is 0. FILE may be a symbolic link to
-            the dataset.
+            the dataset. A list from cisa-kev is stale when it was fetched
+            more than --max-age ago or released more than 30 days ago.
 
 Flags:
-  --source=wordfence   Feed to use (only "wordfence" in this version).
+  --source=NAME        Source to use; for fetch also several, separated by
+                       commas, or "all".
   --out=FILE           Dataset to write. Written atomically with mode 0600;
                        an existing directory, symlink or device is refused.
-  --in=FILE            Feed file to convert (convert only). Must be a regular
+  --out-dir=DIR        Directory for one dataset per source (fetch only). It
+                       must exist.
+  --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
-  --timeout=DURATION   Overall download limit (fetch only; default 5m, max 1h).
+  --timeout=DURATION   Download limit for each source (fetch only; default 5m,
+                       max 1h).
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
 
-The download is limited to 1 GiB after decompression. Ctrl-C (or SIGTERM)
-stops cleanly: no partial dataset or temporary file is left behind.
+A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
+(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -91,10 +116,20 @@ Getting a Wordfence API key (free):
 Examples:
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter:
                           # not shown, not in the shell history
-  fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
+  fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
   unset WORDFENCE_API_KEY
-  fleetrune-advisories inspect advisories.json
-  fleetrune scan ./wordpress --advisories=advisories.json
+  cd "$HOME/fleetrune"
+  fleetrune-advisories inspect data/wordfence.json
+  fleetrune scan /path/to/site --advisories=data/wordfence.json
+
+  # A site managed with Composer, such as Bedrock: both datasets
+  fleetrune scan /path/to/bedrock --include-composer \
+    --advisories=data/wordfence.json --advisories=data/osv-packagist.json \
+    --exploited=data/cisa-kev.json
+
+  # One source, in a file of your choice
+  fleetrune-advisories fetch --source=wordfence --out=advisories.json
 
   # Air-gapped: download the feed on another machine, then
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
@@ -119,6 +154,7 @@ type env struct {
 	now    func() time.Time
 	client *feed.Client
 	ctx    context.Context // cancelled on SIGINT/SIGTERM; nil = Background
+	about  string          // the source a message is about, when there are several
 }
 
 func main() {
@@ -173,6 +209,9 @@ func usageErr(e env, msg string) int {
 }
 
 func fail(e env, code int, msg string, hint string) int {
+	if e.about != "" {
+		msg = e.about + ": " + msg
+	}
 	fmt.Fprintf(e.stderr, "fleetrune-advisories: error: %s\n", msg)
 	if hint != "" {
 		fmt.Fprintf(e.stderr, "  %s\n", hint)
@@ -201,26 +240,61 @@ func parse(fs *flag.FlagSet, args []string, e env) (bool, int) {
 	return true, 0
 }
 
-func checkSource(e env, src string) (bool, int) {
-	switch src {
-	case feed.SourceWordfence:
-		return true, 0
-	case "":
-		return false, usageErr(e, "--source is required (supported: wordfence)")
+// sourceNames lists the supported sources for messages.
+func sourceNames() string {
+	var names []string
+	for _, s := range feed.Sources {
+		names = append(names, s.Name)
 	}
-	return false, usageErr(e, "unsupported --source (supported: wordfence)")
+	return strings.Join(names, ", ")
 }
 
-// checkOut fails early, before any download, when --out cannot be written.
-func checkOut(e env, out string) (bool, int) {
+// sources resolves --source. several allows a list and "all".
+func sources(e env, value string, several bool) ([]feed.Source, int) {
+	choices := sourceNames()
+	if several {
+		choices += ", or all"
+	}
+	if value == "" {
+		return nil, usageErr(e, "--source is required (supported: "+choices+")")
+	}
+	if several && value == "all" {
+		return feed.Sources, 0
+	}
+	names := []string{value}
+	if several {
+		names = strings.Split(value, ",")
+	}
+	var out []feed.Source
+	for _, name := range names {
+		s, ok := feed.SourceByName(strings.TrimSpace(name))
+		if !ok {
+			return nil, usageErr(e, "unsupported --source (supported: "+choices+")")
+		}
+		for _, o := range out {
+			if o.Name == s.Name {
+				return nil, usageErr(e, "--source names "+s.Name+" twice")
+			}
+		}
+		out = append(out, s)
+	}
+	return out, 0
+}
+
+// checkOut fails early, before any download, when the dataset file out cannot
+// be written. option is the flag that named it.
+func checkOut(e env, out, option string) (bool, int) {
 	if out == "" {
 		return false, usageErr(e, "--out is required")
 	}
-	if fi, err := os.Lstat(out); err == nil && !fi.Mode().IsRegular() {
-		return false, fail(e, exitUsage, feed.ErrOutputNotRegular.Error(), "Choose a file path for --out.")
-	}
 	if fi, err := os.Stat(filepath.Dir(out)); err != nil || !fi.IsDir() {
-		return false, fail(e, exitUsage, feed.ErrOutputDir.Error(), "Create the directory first or choose another --out.")
+		return false, fail(e, exitUsage, feed.ErrOutputDir.Error(), "Create the directory first or choose another "+option+".")
+	}
+	if fi, err := os.Lstat(out); err == nil && !fi.Mode().IsRegular() {
+		if option == "--out-dir" {
+			return false, fail(e, exitUsage, displayName(out)+": "+feed.ErrOutputNotRegular.Error(), "Remove it or choose another --out-dir.")
+		}
+		return false, fail(e, exitUsage, feed.ErrOutputNotRegular.Error(), "Choose a file path for --out.")
 	}
 	return true, 0
 }
@@ -229,24 +303,70 @@ func cmdFetch(args []string, e env) int {
 	fs := newFlags("fetch")
 	src := fs.String("source", "", "")
 	out := fs.String("out", "", "")
+	dir := fs.String("out-dir", "", "")
 	timeout := fs.Duration("timeout", 5*time.Minute, "")
 	if ok, code := parse(fs, args, e); !ok {
 		return code
 	}
-	if ok, code := checkSource(e, *src); !ok {
+	srcs, code := sources(e, *src, true)
+	if srcs == nil {
 		return code
 	}
 	if *timeout <= 0 || *timeout > time.Hour {
 		return usageErr(e, "--timeout must be between 1s and 1h")
 	}
-	if ok, code := checkOut(e, *out); !ok {
-		return code
+	switch {
+	case *out != "" && *dir != "":
+		return usageErr(e, "--out and --out-dir cannot be used together")
+	case *dir == "" && len(srcs) > 1:
+		return usageErr(e, "several sources need --out-dir=DIR, which gets one file for each")
 	}
-	key := e.getenv(keyEnv)
-	if err := feed.ValidateKey(key); err != nil {
-		return fetchFail(e, err)
+	outs := make([]string, len(srcs))
+	for i, s := range srcs {
+		option := "--out"
+		outs[i] = *out
+		if *dir != "" {
+			option, outs[i] = "--out-dir", filepath.Join(*dir, s.Name+".json")
+		}
+		if ok, code := checkOut(e, outs[i], option); !ok {
+			return code
+		}
+	}
+	if len(srcs) == 1 {
+		return fetchOne(e, srcs[0], outs[0], *timeout)
 	}
 
+	// One source that fails must not cost the others, nor its own last file.
+	code = exitOK
+	var failed []string
+	for i, s := range srcs {
+		one := e
+		one.about = s.Name
+		if c := fetchOne(one, s, outs[i], *timeout); c != exitOK {
+			failed = append(failed, s.Name)
+			if code == exitOK {
+				code = c
+			}
+		}
+		if e.ctx.Err() != nil {
+			return code
+		}
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(e.stderr, "fleetrune-advisories: %d of %d sources failed: %s. Their files, if any, are the ones from before.\n", len(failed), len(srcs), strings.Join(failed, ", "))
+	}
+	return code
+}
+
+// fetchOne downloads one source and writes its dataset to out.
+func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
+	key := ""
+	if src.NeedsKey {
+		key = e.getenv(keyEnv)
+		if err := feed.ValidateKey(key); err != nil {
+			return fetchFail(e, err)
+		}
+	}
 	c := e.client
 	if c == nil {
 		c = &feed.Client{}
@@ -255,17 +375,17 @@ func cmdFetch(args []string, e env) int {
 	if c.Now == nil {
 		c.Now = e.now
 	}
-	ctx, cancel := context.WithTimeout(e.ctx, *timeout)
+	ctx, cancel := context.WithTimeout(e.ctx, timeout)
 	defer cancel()
-	fmt.Fprintln(e.stderr, "Downloading the Wordfence Intelligence production feed...")
-	ds, st, err := c.FetchWordfence(ctx, key)
+	fmt.Fprintf(e.stderr, "Downloading %s...\n", src.Title)
+	doc, st, err := c.Fetch(ctx, src, key)
 	if err != nil {
 		if e.ctx.Err() != nil {
 			return fail(e, exitNetwork, "interrupted; nothing was written", "")
 		}
 		return fetchFail(e, err)
 	}
-	return writeOut(e, *out, ds, st)
+	return writeOut(e, out, doc, st)
 }
 
 func cmdConvert(args []string, e env) int {
@@ -276,13 +396,14 @@ func cmdConvert(args []string, e env) int {
 	if ok, code := parse(fs, args, e); !ok {
 		return code
 	}
-	if ok, code := checkSource(e, *src); !ok {
+	srcs, code := sources(e, *src, false)
+	if srcs == nil {
 		return code
 	}
 	if *in == "" {
 		return usageErr(e, "--in is required")
 	}
-	if ok, code := checkOut(e, *out); !ok {
+	if ok, code := checkOut(e, *out, "--out"); !ok {
 		return code
 	}
 	// Non-blocking, no final symlink, checked on the open handle: a FIFO or
@@ -298,22 +419,22 @@ func cmdConvert(args []string, e env) int {
 	if now := e.now(); fetched.After(now) {
 		fetched = now
 	}
-	ds, st, err := feed.ConvertWordfence(bufio.NewReaderSize(f, 1<<20), feed.ConvertOptions{FetchedAt: fetched})
+	doc, st, err := srcs[0].Convert(bufio.NewReaderSize(f, 1<<20), feed.ConvertOptions{FetchedAt: fetched})
 	if err != nil {
 		if errors.Is(err, feed.ErrFeedRead) {
 			return fail(e, exitNetwork, "reading --in failed", "")
 		}
 		return fetchFail(e, err)
 	}
-	return writeOut(e, *out, ds, st)
+	return writeOut(e, *out, doc, st)
 }
 
-// writeDataset is feed.WriteDatasetFileContext; tests replace it to
+// writeDataset is feed.WriteFile; tests replace it to
 // simulate a full disk.
-var writeDataset = feed.WriteDatasetFileContext
+var writeDataset = feed.WriteFile
 
-func writeOut(e env, out string, ds *model.AdvisoryDataset, st feed.Stats) int {
-	if err := writeDataset(e.ctx, out, ds); err != nil {
+func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
+	if err := writeDataset(e.ctx, out, doc); err != nil {
 		switch {
 		case errors.Is(err, feed.ErrInterrupted):
 			return fail(e, exitNetwork, err.Error(), "")
@@ -326,10 +447,17 @@ func writeOut(e env, out string, ds *model.AdvisoryDataset, st feed.Stats) int {
 		}
 		return fail(e, exitWrite, err.Error()+"; the previous dataset, if any, is unchanged", "Check free disk space and the permissions of the output directory.")
 	}
+	if l := doc.Exploited; l != nil {
+		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt))
+	}
+	ds := doc.Advisories
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "Wrote %s: %d records from %d advisories", displayName(out), st.Records, st.Advisories)
 	if st.Skipped > 0 {
 		fmt.Fprintf(&b, " (%d software entries skipped: unsupported type, slug or version)", st.Skipped)
+	}
+	if st.Withdrawn > 0 {
+		fmt.Fprintf(&b, "; %d withdrawn left out", st.Withdrawn)
 	}
 	fmt.Fprintln(&b)
 	upd := "unknown"
@@ -346,6 +474,9 @@ func writeOut(e env, out string, ds *model.AdvisoryDataset, st feed.Stats) int {
 		fmt.Fprintf(e.stderr, "fleetrune-advisories: warning: %s more than %d fixed versions; the %d lowest were left out\n"+
 			"  A site on an old branch of that software may be told a later fixed version than its own branch's.\n",
 			who, advisory.MaxFixedVersions, st.FixesDropped)
+	}
+	if st.Incomplete > 0 {
+		fmt.Fprintf(e.stderr, "fleetrune-advisories: note: %s with affected versions that cannot be compared; a scan says so where it concerns an installed package\n", records(st.Incomplete))
 	}
 	return e.write(b.String())
 }
@@ -410,12 +541,15 @@ func cmdInspect(args []string, e env) int {
 	var hdr advisory.Header
 	byType := map[string]int{}
 	bySev := map[string]int{}
-	withFix, withCVE := 0, 0
+	withFix, withCVE, malicious, incomplete := 0, 0, 0, 0
 	// The path may be a symbolic link (advisories.json ->
 	// advisories-2026-12-15.json), as for fleetrune scan --advisories.
 	resolved, err := advisory.ResolvePath(path)
 	if err != nil {
 		return inspectOpenErr(e, displayName(path), err)
+	}
+	if isExploited(resolved) {
+		return inspectExploited(e, resolved, displayName(path), maxAge)
 	}
 	n, err := advisory.ReadFile(resolved, advisory.Limits{}, func(h advisory.Header) error { hdr = h; return nil },
 		func(r *model.AdvisoryRecord) error {
@@ -426,6 +560,12 @@ func cmdInspect(args []string, e env) int {
 			}
 			if r.CVE != nil {
 				withCVE++
+			}
+			if r.Malicious {
+				malicious++
+			}
+			if r.Incomplete {
+				incomplete++
 			}
 			return nil
 		})
@@ -440,6 +580,10 @@ func cmdInspect(args []string, e env) int {
 		if advisory.IsTruncated(err) {
 			return fail(e, exitInvalid, name+": the dataset file is incomplete: it ends in the middle (an interrupted download or copy?)",
 				"Recreate it with fleetrune-advisories fetch (or convert) and copy the whole file again.")
+		}
+		if advisory.IsEmpty(err) {
+			return fail(e, exitInvalid, name+": the dataset has no records, and the scanner refuses it",
+				"Recreate it with fleetrune-advisories fetch (or convert).")
 		}
 		return fail(e, exitInvalid, name+": not a valid FleetRune advisory dataset: "+err.Error(),
 			"Recreate it with fleetrune-advisories fetch (or convert); record numbers count from 1.")
@@ -470,8 +614,18 @@ func cmdInspect(args []string, e env) int {
 		fmt.Fprintf(&w, "Status:        current (fetched and feed updated within %s)\n", limit)
 	}
 	fmt.Fprintf(&w, "Records:       %d (%d with CVE, %d with a fixed version)\n", n, withCVE, withFix)
+	types := []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme}
+	if hdr.Covers == model.CoversComposer {
+		types = []string{model.ComponentComposer}
+		if malicious > 0 {
+			fmt.Fprintf(&w, "Malicious:     %s about packages that are themselves the attack\n", records(malicious))
+		}
+		if incomplete > 0 {
+			fmt.Fprintf(&w, "Incomplete:    %s with affected versions that cannot be compared\n", records(incomplete))
+		}
+	}
 	fmt.Fprintln(&w, "By type:")
-	for _, t := range []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme} {
+	for _, t := range types {
 		fmt.Fprintf(&w, "  %-14s %d\n", t, byType[t])
 	}
 	fmt.Fprintln(&w, "By severity:")
@@ -488,6 +642,66 @@ func cmdInspect(args []string, e env) int {
 	}
 	fmt.Fprintln(&w, "Valid:         yes")
 	return e.write(w.String())
+}
+
+// isExploited reports whether the file says it is a list of known exploited
+// vulnerabilities. Anything else is read, and refused, as a dataset.
+func isExploited(path string) bool {
+	f, _, err := safeopen.Open(path, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	start := make([]byte, 256)
+	n, _ := io.ReadFull(f, start)
+	return exploited.Recognise(start[:n])
+}
+
+func inspectExploited(e env, path, name string, maxAge time.Duration) int {
+	f, err := exploited.Load(path, nil)
+	if err != nil {
+		return fail(e, exitInvalid, name+": "+err.Error(), "Recreate it with fleetrune-advisories fetch (or convert).")
+	}
+	now := e.now()
+	ransomware, newest := 0, ""
+	for _, x := range f.Entries {
+		if x.Ransomware {
+			ransomware++
+		}
+		newest = max(newest, x.DateAdded)
+	}
+	fetched, _ := time.Parse(time.RFC3339, f.FetchedAt)
+	released := ageText(max(maxAge, policy.MaxExploitedReleaseAge))
+	var status string
+	switch exploited.Staleness(&f.ExploitedList, now, maxAge) {
+	case advisory.StaleFetch, advisory.StaleBoth:
+		status = "STALE: fetched more than " + ageText(maxAge) + " ago; fetch a new list"
+	case advisory.StaleFeed:
+		status = "STALE: released more than " + released + " ago, although the file was fetched recently; the source may have stopped updating"
+	case advisory.StaleFuture:
+		status = "STALE: dated more than 24 hours in the future, so its age is unknown; check the clock, or recreate the list"
+	default:
+		status = "current (fetched within " + ageText(maxAge) + ", released within " + released + ")"
+	}
+	var w bytes.Buffer
+	fmt.Fprintf(&w, "File:          %s\n", name)
+	fmt.Fprintf(&w, "Format:        %s %s\n", f.Format, f.Version)
+	fmt.Fprintf(&w, "Source:        %s\n", f.Source)
+	fmt.Fprintf(&w, "Released:      %s\n", f.ReleasedAt)
+	fmt.Fprintf(&w, "Fetched:       %s (age %s)\n", f.FetchedAt, humanAge(now.Sub(fetched)))
+	fmt.Fprintf(&w, "Status:        %s\n", status)
+	fmt.Fprintf(&w, "Entries:       %d vulnerabilities known to be exploited, %d of them in ransomware campaigns\n", len(f.Entries), ransomware)
+	fmt.Fprintf(&w, "Newest entry:  added %s\n", newest)
+	fmt.Fprintln(&w, "Valid:         yes")
+	return e.write(w.String())
+}
+
+// records is "1 record" or "n records".
+func records(n int) string {
+	if n == 1 {
+		return "1 record"
+	}
+	return strconv.Itoa(n) + " records"
 }
 
 // inspectOpenErr reports a dataset path that names no readable file.

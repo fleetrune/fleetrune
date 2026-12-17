@@ -14,9 +14,11 @@ CHANGES: gallery
 VULNERABILITIES
   1 resolved, 1 new.
 
-  CHANGE    SEVERITY  COMPONENT              ADVISORY        TITLE
-  resolved  critical  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
-  new       low       plugin redirection     wf-redir-0001   Missing Authorization
+  CHANGE    SEVERITY  COMPONENT              ADVISORY
+  resolved  critical  plugin contact-form-7  CVE-2020-35489
+    Unrestricted File Upload
+  new       low       plugin redirection     wf-redir-0001
+    Missing Authorization
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

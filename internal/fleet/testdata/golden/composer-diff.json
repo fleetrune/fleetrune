@@ -1,0 +1,64 @@
+{
+  "site": "bedrock",
+  "before_collected_at": "2026-12-15T09:00:00Z",
+  "after_collected_at": "2026-12-15T12:00:00Z",
+  "core": null,
+  "added": [],
+  "removed": [],
+  "updated": [
+    {
+      "component_type": "composer",
+      "slug": "twig/twig",
+      "entry_id": null,
+      "old_version": "3.14.0",
+      "new_version": "3.14.1",
+      "direction": "upgrade"
+    }
+  ],
+  "not_seen_now": [],
+  "not_known_before": [],
+  "findings_compared": true,
+  "findings_resolved": [
+    {
+      "component_type": "composer",
+      "slug": "twig/twig",
+      "entry_id": null,
+      "installed_version": "3.14.0",
+      "advisory_id": "GHSA-aaaa-0001-aaaa",
+      "title": "Sandbox bypass in an example function",
+      "cve": "CVE-2026-20001",
+      "other_cves": [],
+      "severity": "high",
+      "cvss": null,
+      "severity_source": null,
+      "fixed_version": "3.14.1",
+      "fixed_version_branch_dependent": false,
+      "update_to": "3.14.1",
+      "source": "osv-packagist",
+      "reference": "https://example.test/advisories/GHSA-aaaa-0001-aaaa",
+      "confidence": "slug_and_version",
+      "composer_group": "runtime",
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
+    }
+  ],
+  "findings_new": [],
+  "notes": [
+    "At least one scan is partial, so changes may be missing here."
+  ],
+  "warnings": [],
+  "attribution": [
+    "Contains data from an example advisory database (synthetic test attribution)."
+  ],
+  "findings_accepted": [],
+  "acceptances_expired": [],
+  "acceptances_withdrawn": [],
+  "findings_now_exploited": [],
+  "acceptances_suspended": [],
+  "findings_unconfirmed": []
+}

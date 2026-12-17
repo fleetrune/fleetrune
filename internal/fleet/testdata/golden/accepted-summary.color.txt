@@ -1,0 +1,45 @@
+[1mFLEET SUMMARY[0m
+  6 sites: 1 critical and 2 high findings on 3 sites. 7 possible known vulnerabilities in all on 3
+  sites, 1 without a fix. Partial scans: 1. Sites not checked for vulnerabilities: 1. Accepted, not
+  counted here: 3 (1 critical, 1 high, 1 informational). Composer packages listed but not checked
+  for vulnerabilities: events.
+  [33m! 2 findings count again, as their acceptance has expired: clinic, acme-shop.[0m
+  [33m! 1 acceptance expires within 30 days: hello-elementor wf-hello-0001 on 2026-12-15 (1 site).[0m
+
+[1mTOP VULNERABLE COMPONENTS[0m
+  [1mCOMPONENT[0m              [1mSITES[0m  [1mWORST[0m     [1mFINDINGS[0m  [1mUPDATE TO[0m
+  plugin contact-form-7      1  [1;31mcritical[0m         1  5.3.2
+  plugin woocommerce         1  [31mhigh[0m             2  8.2.1 (some unfixed)
+  plugin elementor           1  [31mhigh[0m             1  at least 3.6.3
+  WordPress core             1  [33mmedium[0m           1  at least 6.5.5
+  plugin gravityforms        1  [33mmedium[0m           1  at least 2.7.4
+  theme astra                1  [33mmedium[0m           1  at least 4.1.1
+  [2m"At least" means that one of the findings may still cover that version, so a later one can be[0m
+  [2mneeded.[0m
+
+[1mSITES[0m
+  [1mSITE[0m       [1mWP[0m     [1mPLUGINS[0m  [1mTHEMES[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mACCEPTED[0m  [1mSTATUS[0m    [1mDATA[0m
+  clinic     6.7.1        3       [2m-[0m     [1;31m1[0m     [2m0[0m    [2m0[0m    [2m0[0m         [2m0[0m  [33mpartial[0m   25h
+  events     6.5.0        4       2     [2m0[0m     [31m1[0m    [33m3[0m    [2m0[0m         [2m0[0m  complete  22h
+  acme-shop  6.7.1        4       1     [2m0[0m     [31m1[0m    [2m0[0m    [36m1[0m         1  complete  23h
+  dental     6.4.3        2       1     [2m-[0m     [2m-[0m    [2m-[0m    [2m-[0m         [2m-[0m  complete  [33mnone[0m
+  bakery     6.6.2        4       1     [2m0[0m     [2m0[0m    [2m0[0m    [2m0[0m         2  complete  25h
+  florist    6.7.1        2       1     [2m0[0m     [2m0[0m    [2m0[0m    [2m0[0m         [2m0[0m  complete  [33m12d stale[0m
+  [2m--------------------------------------------------------------------------------------[0m
+  TOTAL                  19       6     1     2    3    1         3
+
+  [33mColumns left out to fit the terminal width: SCANNED. Widen the terminal (COLUMNS) or use[0m
+  [33m--format=csv for every column.[0m
+  [2m- means not available: the list could not be read, or the site was scanned without an advisory[0m
+  [2mdataset. DATA is the advisory data's age when the site was scanned. STATUS partial: some checks[0m
+  [2mwere incomplete; see why with: fleetrune report FILE.[0m
+
+[1mWORDPRESS VERSIONS[0m
+  [1mVERSION[0m  [1mSITES[0m
+  6.7.1        3
+  6.6.2        1
+  6.5.0        1
+  6.4.3        1
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

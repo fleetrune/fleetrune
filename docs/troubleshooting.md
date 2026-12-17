@@ -6,9 +6,9 @@ weight: 60
 
 # Troubleshooting
 
-FleetRune's error messages, what causes them, and what to do. The
-messages below were produced by running each case with 0.1.0; paths are
-shortened. Search this page for the text you see.
+FleetRune's error messages, what causes them, and what to do. Search this page for a part of
+the text you see. `...` stands for text that depends on your files. Automatic tests compare the
+messages with the programs.
 
 Every error has the same shape: `fleetrune: error: <message>` (or
 `fleetrune-advisories: error: ...`) followed by indented hints. Messages do
@@ -34,15 +34,15 @@ All exit 2.
 | `unknown flag --bogus (flags go after the command, e.g. fleetrune scan DIR --format=json)` | a flag before the command (`fleetrune --format=json scan ...`) | put flags after `scan` |
 | `unknown command "scann"` | typo | `fleetrune help` lists commands |
 | `scan needs the WordPress directory to scan: fleetrune scan DIR` | no directory | give one |
-| `scan takes exactly one directory, got 2 arguments (put flag values after '=', e.g. --label="Acme Ltd")` | two directories, or `--label Acme` with a space | one directory per scan; always `--flag=value` |
+| `scan takes exactly one directory, got 2 arguments (put flag values after '=', e.g. --label="Acme Ltd")` | two directories, or a value with a space and no quotes (`--label Acme Ltd`) | one directory per scan; quote the value: `--label="Acme Ltd"` |
 | `the scan directory must not be empty` | an empty argument, often an unset variable (`fleetrune scan "$DIR"`) | set the variable |
 | `unknown flag --bogus` | misspelled flag | `fleetrune help scan` |
 | `--format must be text, json or markdown` | e.g. `--format=csv` (CSV exists only in `fleet` views) | |
-| `--format needs a value (--format=VALUE)` | `--format` with nothing after `=`, or `--format json` | `--format=json` |
-| `--label needs a value (--label=VALUE)` | `--label` or `--label=` | |
+| `--format needs a value (--format=VALUE)` | `--format` as the last word, or with nothing after `=` | `--format=json` |
+| `--label needs a value (--label=VALUE)` | `--label` as the last word, or `--label=` | `--label="Acme Ltd"` |
 | `--label must be 1 to 100 printable characters (no control or invisible formatting characters)` | tab, newline, escape codes, zero-width characters, over 100 characters | plain text; quote spaces: `--label="Acme Ltd"` |
 | `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | `--fail-on` alone | add `--advisories=FILE` |
-| `--fail-on must be low, medium, high or critical (informational notices never count)` | e.g. `--fail-on=severe` | |
+| `--fail-on must be low, medium, high or critical (informational notices never count), exploited, or both, such as high,exploited` | e.g. `--fail-on=severe` | |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
 | `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
@@ -68,7 +68,8 @@ All exit 2.
 
 Example:
 
-```text
+<!-- docs-check: exit 4 -->
+```console
 $ fleetrune scan /
 fleetrune: error: refusing to scan the filesystem root, your home directory or a directory above it
   FleetRune scans exactly one WordPress directory and never searches for installations,
@@ -94,7 +95,8 @@ unless you say where core is.
 
 **No layout found:**
 
-```text
+<!-- docs-check: exit 3 -->
+```console
 $ fleetrune scan testdata/sites/subdir
 fleetrune: error: no supported WordPress layout found
   Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).
@@ -102,6 +104,7 @@ fleetrune: error: no supported WordPress layout found
   If WordPress lives in a subdirectory, say where core and wp-content are, for example:
     fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
     fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
+  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
   FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
 ```
 
@@ -114,7 +117,8 @@ paths in the hint are examples, not detected values.
 
 **Two installations:**
 
-```text
+<!-- docs-check: exit 3 -->
+```console
 $ fleetrune scan testdata/sites/ambiguous
 fleetrune: error: found two WordPress installations in this directory; pick one
     .       standard layout: wp-includes/version.php, content in wp-content
@@ -129,7 +133,8 @@ root to know which one is live.
 
 **Override points nowhere:**
 
-```text
+<!-- docs-check: exit 3 -->
+```console
 $ fleetrune scan testdata/sites/standard --core-dir=web/wp
 fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/version.php
   --core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.
@@ -141,8 +146,9 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 All exit 2: FleetRune never silently falls back to a scan without the
 vulnerability check you asked for.
 
-```text
-$ fleetrune scan testdata/sites/standard --advisories=/missing/advisories.json
+<!-- docs-check: exit 2 -->
+```console
+$ fleetrune scan testdata/sites/standard --advisories=/missing/wordfence.json
 fleetrune: error: the advisory dataset could not be read (missing, not a regular file, or no permission)
   Check the --advisories path (ls -lL it); it must name a regular file, directly or through a symbolic link, not a directory or FIFO.
   FleetRune does not fall back to a scan without the vulnerability check.
@@ -158,9 +164,62 @@ fleetrune: error: the advisory dataset could not be read (missing, not a regular
 | `the advisory dataset is over the size or record limit` | over 256 MiB or 500,000 records | report it if it is a real feed |
 | `the advisory dataset is not a valid FleetRune dataset` | not JSON, or the wrong format (for example the raw Wordfence feed instead of a converted dataset, or a dataset from an earlier 0.1 pre-release build) | `fleetrune-advisories inspect FILE`; re-fetch, or `convert` a raw feed |
 | `the advisory dataset is not a valid FleetRune dataset (record 3, field "severity")` | one record breaks the format (hand-made or third-party datasets) | fix that record. The scanner and `fleetrune-advisories inspect` both count records from 1 |
-| `the advisory dataset must be outside the scan directory` | dataset inside the site tree (checked by device and inode, so another spelling or letter case is caught too) | move it, e.g. to `~/fleetrune/advisories.json`. A site must not be able to supply its own advisory data |
+| `the advisory dataset must be outside the scan directory` | dataset inside the site tree (checked by device and inode, so another spelling or letter case is caught too) | move it, e.g. to `~/fleetrune/data`. A site must not be able to supply its own advisory data |
 
 For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
+
+## Accepted file errors
+
+All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
+alone: `fleetrune validate accepted.json` (exit 4 when it is invalid).
+
+```text
+fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
+  FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted
+```
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `--accepted needs --advisories=FILE: ...` | `--accepted` alone | add the dataset: without one there are no findings |
+| `the accepted file was not found` / `is not a regular file` / `could not be read` | wrong path, a directory or no permission | check the path |
+| `the accepted file must be outside the scan directory`; in `scan-all` `SITE: the accepted file is inside this site directory` | the file is in a site, also through a link or another spelling | move it, e.g. to `~/fleetrune/accepted.json`. In CI, [copy it out of the checkout](guides/ci.md#accept-a-finding-you-have-reviewed) |
+| `the accepted file is not valid JSON: there is more text after the end of the document (line 9)` | two documents in one file, or a bracket too many | put all entries into one `accepted` list |
+| `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
+| `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
+| `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
+| `this is not an accepted vulnerabilities file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
+| `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
+| `entry 3: unknown field "cve"` | a field the format does not have; a hint says what to write instead | |
+| `entries 1 and 4 are for the same advisory and component (...) and can apply to the same site` | a duplicate, or one entry with `labels` and one without | keep one, or give both different `labels` |
+
+### Errors about two datasets and the exploited list
+
+All stop the scan with exit code 2.
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `an --advisories dataset covers Composer packages, but the scan does not read them` | the Composer dataset without `--include-composer` | add the flag |
+| `two --advisories datasets cover the same components (...)` | the same kind of dataset twice | `fleetrune-advisories inspect FILE` says what each covers |
+| `--exploited needs --advisories=FILE: ...` | the list alone | add a dataset: the list only marks findings |
+| `--fail-on with exploited needs --exploited=FILE: ...` | no list | add it |
+| `the list of known exploited vulnerabilities was not found` | wrong path | check the path |
+| `the --exploited file is CISA's own file, which has to be converted first` | the downloaded JSON given directly | `fleetrune-advisories convert --source=cisa-kev` |
+| `the --exploited file is an advisory dataset, ...` / `the advisory dataset is not a valid FleetRune dataset (header field "format")` | the two files are swapped | datasets go to `--advisories`, the list to `--exploited` |
+
+### An accepted finding still counts
+
+A finding that you accepted still fails the job? Look for a warning on stderr:
+
+| Warning | Meaning |
+| --- | --- |
+| `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
+| `an accepted finding is known to be exploited, so it counts: ...` | it is on the list given with `--exploited`. Fix it, or [accept it knowing that](guides/known-exploited.md#accepted-findings) |
+| `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
+| `accepted file: matched nothing: entry 2 (...)` | no such finding: `advisory_id`, `component_type` and `slug` must be exactly those of the finding; or it is fixed |
+| `entry 1 (...) covers 2 installed components: ...` | they have the same type and slug, so one entry accepts the finding for all of them; check that the reason is true for each |
+| `accepted file: entries were used for site labels made by scan-all and not given by you: shop` | [such a label](reference/cli/scan-all.md#labels-and-file-names) can belong to another site when the list changes; write it into `--sites-file` |
+| `entry 2 (...) not used: limited to site labels, and this scan has no --label` | add `--label`, or remove `labels` from the entry |
+| `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 
 ## Partial results and warnings
 
@@ -201,22 +260,24 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | --- | --- | --- | --- |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
+| `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
 | `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
 | `--out: a directory above the output directory belongs to another user or can be written by group or others, ...` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |
 | `--out: the output directory's parent does not exist` | 2 | only the last component of `--out` is created | create the parent first |
 | `--out: the output directory is not writable` | 4 | no permission | fix the permissions or choose another `--out` |
-| `--sites-file could not be read` | 2 | the user running the scan may not read the file or enter its directory | fix the permissions; for `/etc/fleetrune` see [Schedule nightly scans](guides/schedule.md#with-systemd) |
+| `--sites-file could not be read` | 2 | the user running the scan may not read the file or enter its directory | fix the permissions; for `/var/lib/fleetrune` see [Schedule nightly scans](guides/schedule.md#install-the-units) |
 | `--out: the output path exists and is not a directory` | 2 | `--out` names a file | give a directory |
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
+| `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
 | `SITE: could not write SITE.json into the output directory` | 4 (run continues) | disk full, or `--out` changed during the run | free space; the other sites' files are complete |
 
 A site that fails does not stop the run; the exit code is the most serious
-outcome over all sites (5 > 4 > 1 > 0). An invalid dataset stops the run
-before the first site (exit 2), since it would fail every site.
+outcome over all sites (5 > 4 > 1 > 0). An invalid dataset or accepted file stops
+the run before the first site (exit 2), since it would fail every site.
 
 ## fleetrune fleet
 
@@ -227,9 +288,11 @@ Usage errors (exit 2):
 | `unknown fleet subcommand "bogus" (use summary, find, components, findings or diff)` | |
 | `fleet needs a subcommand before flags: summary, find, components, findings or diff` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
-| `fleet diff takes exactly two inventory files: BEFORE.json AFTER.json` | |
+| `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
+| `fleet diff compares two inventory files, or two directories, not one of each` | |
+| `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
 | `fleet needs a subcommand: summary, find, components, findings or diff` | `fleetrune fleet` alone; the help is printed on stderr |
-| `--min-severity must be informational, low, medium, high or critical` | |
+| `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
@@ -249,10 +312,11 @@ fleetrune: warning: skipped nope.json: file not found
 | --- | --- |
 | `file not found` | wrong path |
 | `not valid JSON` | truncated or not JSON (a text report saved as `.json`, for example) |
-| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune. Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune (0.1 cannot read one made with `--accepted`). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
+| `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |
 | `directory could not be read` | you may not list that directory, usually because the inventories belong to another user: a scheduled scan creates its directory for its own user only. Run `fleet` as that user ([schedule nightly scans](guides/schedule.md)). Exit 4 when nothing else loads, else 1 |
 | `file changed while it was being opened` | the file was replaced during loading (a scan writing into the same directory) |
 | `inventory is larger than the 8 MiB limit` | not produced by `fleetrune scan` |
@@ -278,10 +342,10 @@ These exit 4.
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
 | `FILE: cannot read: file not found` (and the other fleet skip reasons) | 4 | |
 | `FILE: invalid: not a valid FleetRune inventory (<field>: <rule>)` | 4 | a schema rule broken, e.g. `(status: must be "partial" when a check is partial or failed)` after hand-editing, or a consistency rule (`findings[0].installed_version: differs from the component's version`) |
-| `schema takes one name: inventory or advisories` | 2 | |
-| `unknown schema "x" (use inventory or advisories)` | 2 | |
+| `schema takes one name: inventory, advisories, accepted or exploited` | 2 | |
+| `unknown schema "x" (use inventory, advisories, accepted or exploited)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, fleet, validate, schema, version; topics: advisories, ci, exit-codes, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 
@@ -295,8 +359,10 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `unknown command (use fetch, convert or inspect)` | 2 | typo | |
 | `invalid arguments for fetch (unknown flag or bad value)` | 2 | unknown flag, including `--key` (the key is accepted only from the environment) | |
 | `fetch takes no positional arguments` | 2 | e.g. a site path. The fetcher never reads sites | |
-| `--source is required (supported: wordfence)` / `unsupported --source (supported: wordfence)` | 2 | | `--source=wordfence` |
+| `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (...)` | 2 | `convert` takes one source, not `all` | name a source |
 | `--out is required` / `--in is required` | 2 | | |
+| `several sources need --out-dir=DIR, which gets one file for each` | 2 | `--source=all` or a list, with `--out` | `--out-dir=DIR` |
+| `--out and --out-dir cannot be used together` | 2 | | use one |
 | `--timeout must be between 1s and 1h` | 2 | | |
 | `inspect takes exactly one dataset file` | 2 | | |
 | `output path exists and is not a regular file (directory, symlink or device); refusing to replace it` | 2 | `--out` is a directory or a symlink | give a file path; remove the symlink |
@@ -315,7 +381,7 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `could not write the output` | 4 | stdout closed or disk full while printing | |
 | `download failed` | 4 | any other download error | retry |
 | `feed exceeds size limits` | 5 | over 1 GiB decompressed, or too deep | report it: the feed has grown past FleetRune's limits |
-| `feed content is not valid Wordfence feed JSON` | 5 | an HTML error page, a cut-off download, the wrong file for `convert`, or a feed format change | re-download; if it persists, the feed format may have changed (please report) |
+| `feed content is not in the format of this source` | 5 | an error page, a cut-off download, the wrong file or `--source` for `convert`, or the source has changed its format. A catalogue or export with one wrong entry is refused as a whole | download it again; if it persists, please report it |
 | `the normalized dataset exceeds the scanner's limits (...)` | 5 | more than 500,000 records or 256 MiB after conversion | report it |
 | `the normalized dataset failed validation: ...` "This is a bug; please report it." | 5 | a bug | report with the FleetRune version |
 | `writing the output file failed; the previous dataset, if any, is unchanged` | 6 | disk full, an I/O error or permissions changed during the write (the `--out` checks happen before downloading; this is a later failure) | free space; the previous dataset is untouched |
@@ -323,7 +389,8 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `FILE: not a valid FleetRune advisory dataset: the file is incomplete ...` | 5 | `inspect` on a truncated file | copy it again or re-fetch |
 | `FILE: not a valid FleetRune advisory dataset: advisory dataset invalid (record 3, field "severity")` | 5 | `inspect` on a broken dataset (records counted from 1) | |
 
-A failed `fetch` never replaces an existing dataset at `--out`.
+A failed `fetch` never replaces an existing dataset at `--out`. With several sources, each is
+tried, the good ones are written, the others keep their old file, and the exit code is not 0.
 
 ## Surprises that are not errors
 
@@ -334,9 +401,8 @@ A failed `fetch` never replaces an existing dataset at `--out`.
   fixed `feed_updated_at`. Use `--max-advisory-age=3650d` with the samples.
 - **`--include-composer` on a site without `composer.lock`** gives composer
   `skipped not_found`; the scan is not partial.
-- **A symlinked plugin disappears from a snapshot.** `rsync --no-links`
-  (`RSYNC_LINKS=drop`, and the command in `fleetrune help snapshots`) drops
-  symlinks, so the snapshot scan says `ok` where the live site says
+- **A symlinked plugin disappears from a snapshot.** `RSYNC_LINKS=drop` (and `--no-links` in your
+  own rsync command) drops symlinks, so the snapshot scan says `ok` where the live site says
   `symlink_skipped`.
 - **Text output is 100 columns wide** regardless of the terminal unless
   `COLUMNS` is exported (40 to 300). This applies to help pages too.
@@ -344,7 +410,8 @@ A failed `fetch` never replaces an existing dataset at `--out`.
   query contains `/`). Use `--type=theme`, `--type=core` or `--type=any`
   for the others.
 - **`fleet diff OLD NEW` with the files swapped** gives a warning on stderr
-  ("BEFORE was scanned after AFTER"); the diff is still printed.
+  (`The "before" inventory is newer than the "after" inventory; check the order of the
+  arguments.`); the diff is still printed.
 - **`... | head` can print "could not write the output"** and exit 4 when
   the output is larger than the pipe buffer (64 KiB on Linux) and `head`
   exits before FleetRune has written everything. That is the write-failure

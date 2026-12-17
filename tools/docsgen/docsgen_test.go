@@ -18,7 +18,7 @@ Commands: scan, version, help
 Topics:   fleetrune help ci | exit-codes
 `
 
-// fakeGenerator answers like the two programs, without building them.
+// fakeGenerator answers like the programs, without building them.
 func fakeGenerator() *generator {
 	outputs := map[string]string{
 		"fleetrune help":                    overview,
@@ -106,13 +106,13 @@ func TestGenerate(t *testing.T) {
 	tests := []struct {
 		name, want, err string
 	}{
-		{name: "help scan", want: "\n```text\nUsage: fleetrune scan DIR\n\n  --label=TEXT  a name\n```\n\n"},
-		{name: "help", want: "\n```text\n" + overview + "```\n\n"},
-		{name: "help ci", want: "\n````text\n```yaml\nrun: x\n```\n````\n\n"},
-		{name: "advisories-help", want: "\n```text\ndownloads\n```\n\n"},
-		{name: "scan --explain", want: "\n```text\nreads\n```\n\n"},
-		{name: "scan --list-checks", want: "\n```text\nchecks\n```\n\n"},
-		{name: "scan --list-data-fields", want: "\n```text\nfields\n```\n\n"},
+		{name: "help scan", want: "\n```text {class=flow}\nUsage: fleetrune scan DIR\n\n  --label=TEXT  a name\n```\n\n"},
+		{name: "help", want: "\n```text {class=flow}\n" + overview + "```\n\n"},
+		{name: "help ci", want: "\n````text {class=flow}\n```yaml\nrun: x\n```\n````\n\n"},
+		{name: "advisories-help", want: "\n```text {class=flow}\ndownloads\n```\n\n"},
+		{name: "scan --explain", want: "\n```text {class=flow}\nreads\n```\n\n"},
+		{name: "scan --list-checks", want: "\n```text {class=flow}\nchecks\n```\n\n"},
+		{name: "scan --list-data-fields", want: "\n```text {class=flow}\nfields\n```\n\n"},
 		{name: "schema-fields inventory", want: "| `a` | string | no |  |  |"},
 		{name: "help nope", err: "no help for it"},
 		{name: "help empty", err: "printed nothing"},
@@ -144,7 +144,7 @@ func TestGenerate(t *testing.T) {
 
 func TestRequired(t *testing.T) {
 	tests := []struct{ name, overview, want, err string }{
-		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|schema-fields inventory|schema-fields advisories", ""},
+		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted", ""},
 		{"no commands line", "Topics:   fleetrune help ci\n", "", "no longer lists"},
 		{"no topics line", "Commands: scan\n", "", "no longer lists"},
 		{"unreadable list", "Commands: scan, and more\nTopics:   fleetrune help ci\n", "", `cannot read "and more"`},
@@ -169,7 +169,7 @@ func TestRequired(t *testing.T) {
 // allBlocks is a document that satisfies the coverage check.
 func allBlocks(skip string) string {
 	var b strings.Builder
-	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "schema-fields inventory", "schema-fields advisories"} {
+	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
 		if n != skip {
 			b.WriteString(begin(n) + end + "\n")
 		}
@@ -254,7 +254,7 @@ func TestProcess(t *testing.T) {
 		}
 	})
 
-	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "schema-fields advisories"} {
+	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			dir, _ := write(t, allBlocks(missing))
 			for _, check := range []bool{false, true} {
@@ -339,6 +339,15 @@ func TestSchemaFields(t *testing.T) {
 		{"either", doc(`"f":{"anyOf":[{"const":""},{"type":"string","maxLength":3}]}`, ""), []string{"| `f` | string | yes | `\"\"`, or at most 3 characters |"}, ""},
 		{"if then", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"b":{"const":"y"}}}}`,
 			[]string{"When `a` is `x`, `b` is `y`."}, ""},
+		{"if then else", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is short","properties":{"b":{"maxLength":1}}},"else":{"properties":{"b":{"const":"y"}}}}`,
+			[]string{"When `a` is `x`, b is short; otherwise `b` is `y`."}, ""},
+		{"then with required fields", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is there","required":["b"],"properties":{"b":true}}}`,
+			[]string{"When `a` is `x`, b is there."}, ""},
+		{"then with another keyword", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b","minProperties":1,"properties":{"b":true}}}`, nil, `unsupported "then"`},
+		{"allOf", `{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"description":"b is there when a is x.","if":{"properties":{"a":{"const":"x"}}},"then":{"required":["b"]}},{"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"c":{"const":"y"}}}}]}`,
+			[]string{"b is there when a is x.", "When `a` is `x`, `c` is `y`."}, ""},
+		{"allOf that is not shown", `{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"properties":{"a":{"maxLength":1}}}]}`, nil, `unsupported "allOf"`},
+		{"then that is not shown", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"a":{"maxLength":1}}}}`, nil, `unsupported "then"`},
 		{"escaping", doc(`"f":{"type":"string","description":"<b>|*x* [y] --label\nand `+"`z`"+`"}`, ""),
 			[]string{"| \\<b\\>\\|\\*x\\* \\[y\\] `--label` and \\`z\\` |"}, ""},
 		{"invisible characters", doc(`"f":{"type":"string","pattern":"^[\u200b]$"}`, ""), []string{"pattern `^[\\u{200B}]$`"}, ""},
@@ -381,7 +390,9 @@ func TestSchemaFields(t *testing.T) {
 // The real schemas must render, down to their innermost objects.
 func TestRealSchemas(t *testing.T) {
 	for name, fields := range map[string][]string{
-		"inventory":  {"schema_version", "plugins[].entry_id", "advisories.undetermined[].slug", "checks[].skipped[].count"},
+		"inventory":  {"schema_version", "plugins[].entry_id", "findings[].accepted.reason", "advisories.undetermined[].slug", "checks[].skipped[].count"},
+		"exploited":  {"format", "released_at", "entries[].cve"},
+		"accepted":   {"format", "accepted[].advisory_id", "accepted[].labels"},
 		"advisories": {"format", "records[].affected[].to_inclusive", "records[].fixed_versions"},
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", name+"-v1.json"))
@@ -429,5 +440,87 @@ func TestOutsideTheBinaries(t *testing.T) {
 		if p != modulePath+"/tools/docsgen" {
 			t.Errorf("docsgen imports %s, which is not in the standard library", p)
 		}
+	}
+}
+
+func TestVersions(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One line for every rule, with the number in place of %.
+	const sample = `FleetRune %M is new. early software (%M)
+VERSION=%R
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v%R
+curl https://github.com/fleetrune/fleetrune/releases/download/v%R/digests.txt
+curl https://raw.githubusercontent.com/fleetrune/fleetrune/v%R/examples/x.sh
+  FLEETRUNE_REF: v%R   # a release
+scripts/verify-release.sh v%R rc
+git clone --branch v%R https://github.com/fleetrune/fleetrune.git fleetrune-%R
+cd fleetrune-%R
+go build -ldflags "-X buildinfo.Version=%R"
+scanned today · FleetRune %R
+Scanned today with FleetRune %R. The scan reads files only.
+"scanner_version": "%R"
+fleetrune %D (go)
+Needs FleetRune 0.1 or newer. Since 0.1.1. Plugin 0.1.1.
+`
+	page := func(minor, release, dev string) string {
+		return strings.NewReplacer("%M", minor, "%R", release, "%D", dev).Replace(sample)
+	}
+	write("site/hugo.toml", "[params]\nrelease = \"2.10.3\"\n")
+	write("internal/buildinfo/buildinfo.go", "package buildinfo\n\nconst development = \"2.11.0-dev\"\n")
+	write("README.md", page("2.10", "2.10.3", "2.11.0-dev"))
+	write("examples/ci.yml", "FLEETRUNE_REF: v0.1.1\n")
+	write("docs/start/install.md", page("0.1", "0.1.1", "0.2.0-dev"))
+	write("docs/contributing/releasing.md", "VERSION=0.1.1\n")
+
+	var out, errOut bytes.Buffer
+	if code := versions(root, true, &out, &errOut); code != 1 {
+		t.Fatalf("check with old numbers: exit %d\n%s", code, errOut.String())
+	}
+	for _, want := range []string{
+		"docs/start/install.md:1: names version 0.1, not 2.10\n",
+		"docs/start/install.md:14: names version 0.2.0-dev, not 2.11.0-dev\n",
+		"examples/ci.yml:1: names version 0.1.1, not 2.10.3\n",
+	} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Errorf("no %q in:\n%s", want, errOut.String())
+		}
+	}
+	if strings.Contains(errOut.String(), "README.md") || strings.Contains(errOut.String(), "releasing.md") {
+		t.Errorf("named a file that is fine:\n%s", errOut.String())
+	}
+	if code := versions(root, false, &out, &errOut); code != 0 {
+		t.Fatalf("write: exit %d\n%s", code, errOut.String())
+	}
+	got, err := os.ReadFile(filepath.Join(root, "docs", "start", "install.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := page("2.10", "2.10.3", "2.11.0-dev"); string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if code := versions(root, true, &out, &errOut); code != 0 {
+		t.Errorf("check after writing: exit %d\n%s", code, errOut.String())
+	}
+
+	// A page that was reworded so that a rule no longer finds it.
+	write("README.md", "nothing\n")
+	write("docs/start/install.md", strings.Replace(page("2.10", "2.10.3", "2.11.0-dev"), "VERSION=2", "RELEASE=2", 1))
+	errOut.Reset()
+	if code := versions(root, true, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "no page matches") {
+		t.Errorf("a rule without a place: exit %d\n%s", code, errOut.String())
+	}
+	write("site/hugo.toml", "[params]\n")
+	if code := versions(root, true, &out, &errOut); code != 2 {
+		t.Errorf("no release line: exit %d", code)
 	}
 }

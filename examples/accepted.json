@@ -1,0 +1,20 @@
+{
+  "format": "fleetrune-accepted",
+  "version": "1.0",
+  "accepted": [
+    {
+      "advisory_id": "00000000-0000-4000-8000-000000000010",
+      "component_type": "plugin",
+      "slug": "agency-tools",
+      "reason": "The settings page is blocked at the web server. Reviewed by the web team.",
+      "expires": "2027-06-30"
+    },
+    {
+      "advisory_id": "00000000-0000-4000-8000-000000000011",
+      "component_type": "plugin",
+      "slug": "acme-premium",
+      "reason": "Our licensed copy has the vendor's patch under the old version number.",
+      "expires": "2027-03-31"
+    }
+  ]
+}

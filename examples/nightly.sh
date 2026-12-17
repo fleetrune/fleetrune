@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+# nightly.sh: check every site with check-sites.sh, compare the result with the
+# last one that this script reported, and print only what needs attention.
+#
+# Usage:
+#   nightly.sh [DIR]            DIR is "$HOME/fleetrune" unless you give one
+#   nightly.sh --help
+#
+# DIR holds your lists and data, as check-sites.sh describes them. Both scripts
+# must be in the same folder. Fetch the data in a job of its own: this script
+# does not need the API key.
+#
+# It prints nothing and ends with 0 only when nothing got worse, so cron sends no
+# mail. Otherwise it prints what to look at, and ends with
+#   5  something is new: a finding, an old finding that attackers are now known
+#      to use or that is rated higher now, or an acceptance that ended
+#   4  less was checked than the last time: a site is missing, also when it was
+#      taken off the list; a scan is partial for another component or reason; a
+#      finding could not be checked again; composer.lock names another plugin or
+#      theme that was not found; or the Composer packages, or with
+#      "exploited" the list of exploited vulnerabilities, were left out. Also a
+#      site on the list that could not be copied or scanned, and open findings
+#      that the last run could not have found, because it did not check for them
+#   3  the vulnerability data is too old, or has a date in the future
+#   2  the check could not run or could not be compared, or DIR cannot be written
+# When several are true, all of it is printed and the highest number wins.
+#
+# Each thing is said once. These are said on every run until they are solved: a
+# listed site that cannot be scanned, data that is too old or has a date in the
+# future, and everything with exit code 2. The first run has nothing to compare with: it prints every finding
+# and names the sites that are only partly checked or miss a plugin or theme that
+# composer.lock names.
+#
+# DIR/reported holds what the next run compares with: the last result of each
+# site, also of a site that has been missing for days. It changes only after a run
+# has printed its result, so a run that stops halfway loses nothing. Every
+# ALERT_ON has its own. To start again, delete DIR/reported.
+#
+# One run at a time works in DIR. Another one waits for it, so that two levels
+# can have the same time in cron, and each copies and scans the sites again. The
+# mark of a run, DIR/.nightly.lock, does not stop later ones when the run was
+# killed. A check-sites.sh of your own for DIR is waited for too, but does not
+# wait itself: do not start one while this script runs. A run in another container
+# or on another computer is not seen.
+#
+# When a site could not be copied or scanned, the reason is printed with it. The
+# complete output of the last run is in DIR/last-run.log, the last thing this
+# script printed in DIR/last-report.txt, and `fleetrune report FILE` shows one
+# saved result.
+#
+# Environment:
+#   ALERT_ON   which findings count: low, medium, high, critical, exploited, or
+#              a severity and "exploited". Default: high,exploited
+#   WAIT_MINUTES  how long to wait for another run. After that this one ends
+#              with 2. Default: 180
+set -uo pipefail
+umask 077
+
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
+case "${1:-}" in
+  -h | --help) help; exit 0 ;;
+  -*) echo "nightly.sh: unknown option $1; see nightly.sh --help" >&2; exit 2 ;;
+esac
+if [ $# -gt 1 ]; then echo "nightly.sh: give one directory; see nightly.sh --help" >&2; exit 2; fi
+base="${1:-$HOME/fleetrune}"
+alert_on="${ALERT_ON:-high,exploited}"
+here="$(cd "$(dirname "$0")" && pwd)"
+# Cron searches only /usr/bin and /bin.
+PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
+export PATH
+
+case "$alert_on" in
+  *[!a-z,]*) echo "nightly.sh: ALERT_ON must be a level such as high,exploited" >&2; exit 2 ;;
+esac
+
+wait_minutes="${WAIT_MINUTES:-180}"
+case "$wait_minutes" in
+  '' | *[!0-9]* | ??????*) echo "nightly.sh: WAIT_MINUTES must be a number of minutes" >&2; exit 2 ;;
+esac
+
+# started PID: when that process started, as text that only this computer can
+# compare. Nothing for one that has ended and is only still in the list.
+started() {
+  local stat
+  stat="$(cat "/proc/$1/stat" 2> /dev/null)"
+  if [ -n "$stat" ]; then # its name can have spaces and brackets
+    printf '%s\n' "${stat##*) }" | awk '$1 !~ /^[ZX]/ { print $20 }'
+  else
+    LC_ALL=C TZ=UTC0 ps -o stat= -o lstart= -p "$1" 2> /dev/null | awk '$1 !~ /^Z/ { gsub(/:/, ""); print $2 $3 $4 $5 $6 }'
+  fi
+}
+
+# The lock is a symbolic link to PID:STARTED:SCRIPT. That makes it at once, with
+# its content, or not at all, on every system.
+lock="$base/.nightly.lock"
+self="$(basename "$0")"
+since_start="$(started "$$")"
+me="$$:$since_start:$self"
+# shellcheck disable=SC2329 # the trap calls it
+release() { if [ "$(readlink "$lock" 2> /dev/null)" = "$me" ]; then rm -f "$lock"; fi; }
+trap release EXIT
+
+# runs PID:STARTED:SCRIPT: whether that run is still there. After a restart another
+# program can have the number. In a container the numbers start again, so it can
+# even be the number of this run, which does not wait for itself. Some small
+# systems do not say when a process started, or have no ps.
+runs() {
+  local pid="${1%%:*}" at args
+  case "$pid" in '' | "$$" | *[!0-9]*) return 1 ;; esac
+  at="${1#*:}"
+  at="${at%%:*}"
+  if [ -n "$at" ] && [ -n "$since_start" ]; then [ "$(started "$pid")" = "$at" ]; return; fi
+  if [ -z "$(ps -ww -p "$$" -o args= 2> /dev/null)" ]; then kill -0 "$pid" 2> /dev/null; return; fi
+  args="$(ps -ww -p "$pid" -o args= 2> /dev/null)"
+  case "$args" in *"${1##*:}"*) return 0 ;; esac
+  return 1
+}
+
+# check_sites: the process ID of a check-sites.sh for the same folder. One that
+# a killed nightly.sh started goes on without it. The shell that runs a line of
+# cron with both scripts in it is none.
+check_sites() {
+  ps -A -ww -o pid= -o args= 2> /dev/null | LC_ALL=C FR_CALL="check-sites.sh $base" awk -v shell="$PPID" '
+    { at = length($0) - length(ENVIRON["FR_CALL"]) + 1 }
+    at > 0 && !seen && $1 != shell && substr($0, at) == ENVIRON["FR_CALL"] { print $1; seen = 1 }'
+}
+
+waiting() { # WHAT PID
+  if [ "$SECONDS" -ge $((wait_minutes * 60)) ]; then
+    echo "FleetRune: $1 is still running for $base (process $2), so this run checked nothing (exit code 2)."
+    echo "It waited $wait_minutes minutes. To see what the other one does: ps -ww -p $2"
+    exit 2
+  fi
+  if [ -t 2 ] && [ -z "$said" ]; then echo "nightly.sh: waiting for $1 (process $2)" >&2; said=1; fi
+  sleep 1
+}
+
+cannot_write() { echo "FleetRune: cannot write to ${1:-$base}, so nothing was checked (exit code 2)."; exit 2; }
+clear_away() { rm -f "$1" 2> /dev/null || cannot_write; }
+
+again() { # the lock was free a moment ago, or no file can be made here
+  failed=$((failed + 1))
+  if [ "$failed" -ge 5 ]; then cannot_write; fi
+  sleep 0.2 2> /dev/null || sleep 1
+}
+
+said=""
+failed=0
+until ln -s "$me" "$lock" 2> /dev/null; do
+  held="$(readlink "$lock" 2> /dev/null)"
+  if [ -z "$held" ]; then # released just now, or it cannot be made
+    again
+  elif runs "$held"; then
+    failed=0
+    waiting "another nightly.sh" "${held%%:*}"
+  elif ln -s "$me" "$lock.old" 2> /dev/null; then
+    # Only who has this second lock may clear the first one, and looks again.
+    if [ "$(readlink "$lock" 2> /dev/null)" = "$held" ]; then clear_away "$lock"; fi
+    clear_away "$lock.old"
+  else
+    clearing="$(readlink "$lock.old" 2> /dev/null)"
+    if [ -z "$clearing" ]; then
+      again
+    elif runs "$clearing"; then
+      waiting "another nightly.sh" "${clearing%%:*}"
+    else
+      clear_away "$lock.old"
+    fi
+  fi
+done
+while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other"; done
+
+# Asked once: at midnight check-sites.sh would get another answer, and results of
+# an earlier run would pass for those of this one.
+today="$(date +%F)"
+new="$base/inventories/$today"
+# last/ has the sites of the last reported run, gone/ those that were missing
+# from it, when says when that was. work is only used while this script runs.
+state="$base/reported/$alert_on"
+work="$base/reported/.work"
+if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
+
+log="$base/last-run.log"
+last="$base/last-report.txt"
+if ! { : >> "$last"; } 2> /dev/null; then cannot_write "$last"; fi
+logged() { echo "The complete output of this run is in $log"; }
+# Without control characters: a server that is copied from can send any text.
+clean() { LC_ALL=C tr -d '\000-\010\013-\037\177'; }
+
+# not_checked: each site without a result, with the reason. For a copy that
+# failed these are the last lines of the script that copied it.
+not_checked() {
+  local why
+  echo "NOT CHECKED:"
+  why="$(reasons)"
+  if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 5 | sed 's/^/  /'; fi
+}
+reasons() {
+  clean < "$log" | awk '
+    /^check-sites\.sh: copying / { label = $3; n = 0; next }
+    label != "" && $0 == label ": COPY FAILED" {
+      print "  " $0
+      for (i = (n > 5 ? n - 4 : 1); i <= n; i++) print "    " line[i]
+      failed[label] = 1; label = ""; next
+    }
+    label != "" { if ($0 !~ /^(sftp> .*)?$/) line[++n] = $0 }
+    /^fleetrune: error: / {
+      text = substr($0, 19); name = text; sub(/: .*/, "", name)
+      if (!(name in failed)) print "  " text
+    }'
+}
+
+# errors: why a run stopped, without the sites that went well before it.
+errors() {
+  clean < "$log" | awk '
+    /^check-sites\.sh: (copying|using) / { keep = 0; next }
+    /^fleetrune: error: / || /(^|\/)check-sites\.sh: / { keep = 1; print; next }
+    keep && /^  / { print; next }
+    { keep = 0 }'
+}
+
+# tell TEXT: print it, and keep it for who gets no mail. It fails when it cannot
+# be printed. One that cannot be kept was still told.
+tell() {
+  local kept=1
+  printf '%s\n' "$1" 2> /dev/null > "$last" || kept=0
+  printf '%s\n' "$1" || return 1
+  if [ "$kept" -eq 0 ]; then echo "FleetRune: cannot write to $last, so it does not have this report."; fi
+}
+no_site() {
+  echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
+  echo
+  not_checked
+  echo
+  logged
+}
+could_not_run() {
+  local why
+  echo "FleetRune: $(date '+%F %H:%M'), the check could not run (exit code $scan)."
+  why="$(errors)"
+  if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
+  echo
+  logged
+}
+
+RUN_DATE="$today" "$here/check-sites.sh" "$base" > "$log" 2>&1
+scan=$?
+# When the log cannot be written, check-sites.sh did not run, or the disk is full and
+# the results are not complete either.
+if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; } 2> /dev/null; then cannot_write "$log"; fi
+case "$scan" in
+  0 | 1) ;;
+  4) if ! ls "$new"/*.json > /dev/null 2>&1; then
+       tell "$(no_site)"
+       exit 4
+     fi ;;
+  *) tell "$(could_not_run)"
+     exit 2 ;;
+esac
+
+# What to compare with: the last run, and the last result of each site that was
+# missing then and is back now.
+cannot() { echo "FleetRune: cannot write to $base/reported, so nothing was compared."; exit 2; }
+rm -rf "$work" || cannot
+mkdir -p "$work/old" "$work/next/last" "$work/next/gone" || cannot
+since=""
+if [ -d "$state" ]; then
+  since="$(cat "$state/when" 2> /dev/null)"
+  if [ -z "$since" ]; then
+    echo "FleetRune: cannot read $state/when, so nothing was compared. Delete $base/reported to start again."
+    exit 2
+  fi
+  cp "$state"/last/*.json "$work/old/" || cannot
+  for file in "$state"/gone/*.json; do
+    if [ -f "$new/${file##*/}" ]; then cp "$file" "$work/old/" || cannot; fi
+  done
+fi
+
+status=0
+if [ -n "$since" ]; then
+  news="$(fleetrune fleet diff "$work/old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+else
+  news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+fi
+compare=$?
+# These lines repeat what the report says, for who gave that flag.
+news="$(printf '%s\n' "$news" | sed '/^fleetrune: --fail-on=/d; /^fleetrune: note: --fail-on=/d; /^fleetrune: warning: --fail-on=/d')"
+case "$compare" in
+  0) ;;
+  1) status=4 ;;
+  5) status=5 ;;
+  *) status=2 ;;
+esac
+# The first run has nothing to compare with, and "fleet findings" ends with 0 for
+# plugins and themes that only composer.lock has. Say it this once.
+if [ -z "$since" ] && [ "$status" -eq 0 ] && cat "$new"/*.json | grep -E '^  "missing_software": [1-9]' > /dev/null; then status=4; fi
+
+# dates old|future: the data that the scans did not take for current. This is
+# read from the results: fleetrune writes each field on a line of its own, and no
+# text in them can look like one. Data counts as stale too when its date is more
+# than 24 hours after the scan.
+dates() {
+  cat "$new"/*.json | LC_ALL=C awk -v want="$1" '
+    function seconds(t,   y, m) {
+      y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0
+      if (m < 3) { y--; m += 12 }
+      return (365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + substr(t, 9, 2)) * 86400 \
+        + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
+    }
+    function value(   v) { v = $0; sub(/^[^:]*: "?/, "", v); sub(/"?,?$/, "", v); return v }
+    function shown(t) { return substr(t, 1, 10) " " substr(t, 12, 5) " UTC" }
+    /^[{]/ { scanned = ""; name = "" }
+    /^  "collected_at": / { scanned = value() }
+    /^  "[a-z_]*": [{]$/ {
+      name = fetched = second = ""; stale = 0
+      if ($1 == "\"advisories\":") name = "advisory dataset"
+      if ($1 == "\"composer_advisories\":") name = "Composer advisory dataset"
+      if ($1 == "\"known_exploited\":") name = "list of known exploited vulnerabilities"
+    }
+    name == "" { next }
+    /^    "fetched_at": "/ { fetched = value() }
+    /^    "feed_updated_at": "/ { second = value(); what = "feed updated" }
+    /^    "released_at": "/ { second = value(); what = "released" }
+    /^    "stale": true/ { stale = 1 }
+    /^  [}]/ {
+      if (stale) {
+        limit = seconds(scanned) + 86401
+        future = seconds(fetched) > limit || second != "" && seconds(second) > limit
+        text = " (fetched " shown(fetched) (second != "" ? ", " what " " shown(second) : "") ")"
+        if (want == "future" && future) print name text
+        if (want == "old" && !future) print name " is older than the allowed age" text
+      }
+      name = ""
+    }' | sort -u
+}
+old="$(dates old)"
+future="$(dates future)"
+if [ -n "$old$future" ] && [ "$status" -lt 3 ]; then status=3; fi
+if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
+
+report() {
+  if [ -n "$since" ]; then
+    echo "FleetRune: $(date '+%F %H:%M'), compared with the run of $since"
+  else
+    echo "FleetRune: $(date '+%F %H:%M'), the first run for $alert_on"
+  fi
+  if [ -n "$old" ]; then
+    echo
+    echo "THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:"
+    printf '%s\n' "$old" | sed 's/^/  /'
+  fi
+  if [ -n "$future" ]; then
+    echo
+    echo "THE VULNERABILITY DATA HAS A DATE IN THE FUTURE, so nobody can tell how old it is."
+    echo "Check the clock of this computer and of the one that fetched it, then fetch it again:"
+    printf '%s\n' "$future" | sed 's/^/  /'
+  fi
+  if [ "$scan" -eq 4 ]; then
+    echo
+    not_checked
+  fi
+  echo
+  printf '%s\n' "$news"
+  case "$compare" in
+    0 | 1 | 5) ;;
+    *) echo
+       echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
+  esac
+  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ]; then
+    echo
+    logged
+  fi
+}
+if [ "$status" -ne 0 ]; then
+  tell "$(report)" || exit 2 # not told, so the next run tells it
+fi
+case "$compare" in 0 | 1 | 5) ;; *) exit "$status" ;; esac
+
+# Told. Remember it for the next run: the results of now, and the last one of
+# each site that has none.
+save() {
+  cp "$new"/*.json "$work/next/last/" || return 1
+  for file in "$state"/last/*.json "$state"/gone/*.json; do
+    if [ -f "$file" ] && [ ! -f "$new/${file##*/}" ]; then cp "$file" "$work/next/gone/" || return 1; fi
+  done
+  date '+%F %H:%M' > "$work/next/when" || return 1
+  rm -rf "$state.old" || return 1
+  if [ -d "$state" ]; then mv "$state" "$state.old" || return 1; fi
+  mv "$work/next" "$state" && rm -rf "$state.old" "$work"
+}
+if ! save; then
+  echo "FleetRune: cannot write to $base/reported, so the next run compares with $since again."
+  exit 2
+fi
+exit "$status"

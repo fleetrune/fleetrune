@@ -47,7 +47,8 @@ $ fleetrune scan testdata/sites/standard --format=json | jq -c .wordpress
 
 Detected automatically. Bedrock's own `web/wp/wp-content/` (bundled themes
 and plugins it does not use) is ignored, because content is `web/app`.
-Composer packages are listed only with `--include-composer`:
+Composer packages are listed only with `--include-composer`, and
+[checked](../guides/check-composer-packages.md) only with a dataset for them:
 
 ```sh
 fleetrune scan testdata/sites/bedrock --include-composer
@@ -71,6 +72,7 @@ fleetrune: error: no supported WordPress layout found
   If WordPress lives in a subdirectory, say where core and wp-content are, for example:
     fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
     fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
+  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
   FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
 ```
 

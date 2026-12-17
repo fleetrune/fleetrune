@@ -35,9 +35,10 @@ No. The scanner `fleetrune` contains no network code at all: no
 telemetry, no update check, no DNS lookups. This is checked by tests and
 `make guard`, and you can verify it with `go list -deps`, `go tool nm`,
 `strace` or a container with `--network=none`
-([how](security/isolation.md#checking-it-yourself)). Only
-`fleetrune-advisories fetch` connects anywhere: to Wordfence, sending the
-API key and nothing about your sites.
+([how](security/isolation.md#checking-it-yourself)). The second program,
+`fleetrune-advisories fetch`, connects to
+Wordfence, sending the API key, and to the public files of OSV and CISA if you ask for
+those sources. It sends nothing about your sites.
 
 ### Does it work without the advisory dataset?
 
@@ -67,7 +68,7 @@ scan a snapshot or use a read-only mount ([Permissions](security/permissions.md)
 FleetRune is free and Apache-2.0 licensed. The Wordfence Intelligence
 vulnerability data feed is also free of charge, and needs an API key from
 your own wordfence.com account
-([how to fetch](guides/vulnerability-data.md#fetch-the-dataset)). The
+([how to fetch](guides/vulnerability-data.md#fetch-the-data)). The
 data has its own terms, separate from FleetRune's licence. In short: you may
 reuse and redistribute it, also in paid work, if every copy keeps the
 attribution, and you may not share the key. The summary is in
@@ -131,10 +132,17 @@ plugin, a fix backported without a version change, or an inactive plugin
 pointing away from WordPress.org have confidence `low`. FleetRune reports
 "possible known vulnerabilities", not proven ones.
 
-If such a finding blocks your pipeline, use a list of accepted advisories with a
-reason and an end date: [accept a finding](guides/ci.md#accept-a-finding-you-have-reviewed).
-FleetRune itself has no ignore list yet; one is
-[planned](contributing/roadmap.md#planned).
+If such a finding blocks your pipeline, accept it with a reason and an end date:
+[accept findings you cannot fix](guides/accept-findings.md).
+
+### Can I hide a finding I have already reviewed?
+
+No, but you can accept it. Name it in a file for `--accepted`, with a reason and
+an end date of at most 12 months ahead. It then has its own section in the
+report, is not counted as open and does not trigger `--fail-on`. After the end date
+it counts again. There is no way to leave a finding out of a report, and no rule
+such as "accept all medium ones": somebody who reads the report should see every
+decision that was made ([how](guides/accept-findings.md)).
 
 ### Are drop-ins such as `object-cache.php` scanned?
 
@@ -161,13 +169,18 @@ A component that has advisories, but whose installed version is unknown
 or cannot be compared, so FleetRune cannot say whether it is affected.
 It is never treated as "not affected". Check those by hand.
 
-### Why are Composer packages not checked?
+### Are Composer packages checked?
 
-In 0.1, `--include-composer` lists packages from `composer.lock` but does
-not match them against advisories; Wordfence's feed covers WordPress
-core, plugins and themes only. Matching Composer packages against OSV is
-planned ([roadmap](contributing/roadmap.md)). WordPress plugins installed via
-`wpackagist-plugin/*` are checked as plugins.
+Yes, from 0.2 on, with a second dataset that needs no key and `--include-composer`
+([how](guides/check-composer-packages.md)). Without that dataset the packages are only
+listed, and the report says so. WordPress plugins installed via
+`wpackagist-plugin/*` are checked as plugins with the Wordfence data.
+
+### Which findings do attackers really use?
+
+`--exploited` marks those in CISA's catalogue of known exploited vulnerabilities and puts
+them first ([how](guides/known-exploited.md)). Few WordPress vulnerabilities are in it. No
+mark does not mean that a vulnerability is not exploited.
 
 ## Running it
 
@@ -179,13 +192,12 @@ treats every non-zero exit as failure. Handle it explicitly:
 <!-- docs-check: skip (CI fragment) -->
 ```sh
 code=0
-fleetrune scan . --advisories=/tmp/advisories.json --fail-on=high --format=json > inventory.json || code=$?
-case "$code" in 0|1) ;; *) exit "$code" ;; esac   # 5: findings at or above --fail-on
+fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
+case "$code" in 0|1) ;; *) exit "$code" ;; esac   # 5: findings that count for --fail-on
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the
-advisory data. The full templates are in
-[Run it in CI](guides/ci.md).
+advisory data. The complete templates in [Run it in CI](guides/ci.md) do this already.
 
 ### Can I scan a zip file or a backup?
 
@@ -195,7 +207,7 @@ backup contains the database or uploads:
 
 <!-- docs-check: skip (needs a real backup archive) -->
 ```sh
-mkdir -p "$HOME/site-copy" && unzip -q backup.zip 'wp-includes/version.php' 'wp-content/plugins/*' 'wp-content/mu-plugins/*' 'wp-content/themes/*' -d "$HOME/site-copy"
+mkdir -p -m 700 "$HOME/site-copy" && unzip -q backup.zip 'wp-includes/version.php' 'wp-content/plugins/*' 'wp-content/mu-plugins/*' 'wp-content/themes/*' -d "$HOME/site-copy"
 fleetrune scan "$HOME/site-copy"
 ```
 
@@ -206,13 +218,13 @@ the extracted copy afterwards.
 
 ### Does it work on shared hosting?
 
-If you can run a binary there (SSH access, Linux), yes: copy the static
-binary, run it as your account against the site directory, and write the
-output outside the web root. Check your host's terms. If you cannot run
-binaries, copy a snapshot with
-[examples/snapshot-rsync.sh](../examples/snapshot-rsync.sh) (needs rsync
-over SSH) or download the files by SFTP and scan them locally. If the site
-is in your home directory root, see
+Yes. Copy the few files the scan needs to your own computer, over SSH or SFTP or
+from a backup, and scan them there: [Sites on shared hosting](guides/shared-hosting.md).
+
+If the host lets you run programs (SSH access, Linux), you can also
+[run FleetRune there](guides/run-on-a-server.md) as your own account, with the
+output outside the web root. Check the host's terms first. If the site is in
+your home directory root, see
 [Troubleshooting](troubleshooting.md#scanning-a-site-that-is-your-home-directory).
 
 ### What about multisite?
@@ -232,23 +244,22 @@ and pass it to `fleetrune scan-all --sites-file`
 
 ### My sites are on many servers. How do I scan them all?
 
-Copy a small snapshot of each site to your machine with a loop and scan the
-snapshots together ([sites on many servers](guides/scan-many-sites.md#sites-on-many-servers)).
+List them in a file. One script copies the few files a scan needs from each site to your
+machine and scans the copies ([sites on many servers](guides/scan-many-sites.md#sites-on-many-servers)).
 Or scan on each server and
 [bring the results back](guides/schedule.md#bring-results-back-from-client-servers).
 
 ### Can I compare all sites between two dates?
 
-Yes, with a loop: `fleetrune fleet diff` compares two files, so run it once per
-site ([compare two dates](guides/scan-many-sites.md#compare-two-dates)).
+Yes: `fleetrune fleet diff OLDDIR NEWDIR` compares two directories of saved results, site by
+site ([see what is new](guides/scan-many-sites.md#see-what-is-new)).
 
 ### Can it alert me when something new is found?
 
-Not by itself: FleetRune sends nothing. Use the exit code of a scheduled scan
-with `--fail-on=high`, and let systemd, cron or your monitoring send the message
-([get an alert](guides/schedule.md#get-an-alert)). That reports every high or
-critical finding each time. For new ones only,
-[compare two dates](guides/scan-many-sites.md#compare-two-dates).
+Not by itself: FleetRune sends nothing. The script `nightly.sh` checks all sites, compares the
+result with the last one, and prints only what is new and high, critical or known to be
+exploited, and what could not be checked that was checked before. Cron or systemd sends that as a mail
+([schedule nightly scans](guides/schedule.md)).
 
 ### Why does it refuse my home directory?
 
@@ -301,7 +312,8 @@ download before you run it.
 ### What data leaves my machine?
 
 None from the scanner. You decide where inventories go. The fetcher sends
-your API key to Wordfence and receives the feed. Inventories themselves
+your API key to Wordfence and receives the feed; the two sources without a key only see
+a download of a public file. Inventories themselves
 can be sensitive (they list what is vulnerable where); see
 [what can still be sensitive](security/data-collection.md#what-can-still-be-sensitive).
 
@@ -333,6 +345,5 @@ Reports of security problems: [SECURITY.md](../SECURITY.md).
 
 ### Is there a hosted version or dashboard?
 
-No. An optional uploader to a hosted service is a possible future addition
-and would be a separate program; the scanner would stay offline
-([roadmap](contributing/roadmap.md)).
+No. A tool to send reports to FleetRune Cloud, a hosted service, is
+[planned](contributing/roadmap.md#planned). The scanner stays offline.

@@ -19,7 +19,22 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-15T09:00:00Z",
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "clinic",
@@ -43,7 +58,22 @@
       ],
       "collected_at": "2026-12-13T10:00:00Z",
       "dataset_fetched_at": "2026-12-12T09:00:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "events",
@@ -64,7 +94,22 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-15T07:45:00Z",
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": true,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": 0
     },
     {
       "name": "Bäckerei Müller",
@@ -85,7 +130,22 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-14T08:00:00Z",
       "dataset_fetched_at": "2026-12-13T07:00:00Z",
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "dental",
@@ -100,7 +160,16 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-10T15:30:00Z",
       "dataset_fetched_at": null,
-      "dataset_stale": false
+      "dataset_stale": false,
+      "accepted_findings": null,
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
     },
     {
       "name": "florist",
@@ -121,7 +190,22 @@
       "incomplete_checks": [],
       "collected_at": "2026-12-12T11:00:00Z",
       "dataset_fetched_at": "2026-11-30T08:00:00Z",
-      "dataset_stale": true
+      "dataset_stale": true,
+      "accepted_findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "expired_acceptances": 0,
+      "composer_dataset_fetched_at": null,
+      "composer_listed_not_checked": false,
+      "known_exploited": null,
+      "suspended_acceptances": 0,
+      "exploited_list_fetched_at": null,
+      "exploited_list_stale": false,
+      "missing_software": null
     }
   ],
   "totals": {
@@ -138,7 +222,22 @@
       "low": 1,
       "unknown": 1
     },
-    "findings_without_fix": 1
+    "findings_without_fix": 1,
+    "accepted_findings": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "unknown": 0
+    },
+    "expired_acceptances": 0,
+    "composer_checked": 0,
+    "composer_only": 0,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0,
+    "sites_with_critical_or_high": 4,
+    "findings_repeated": 0
   },
   "top_components": [
     {
@@ -152,7 +251,10 @@
       "worst_severity": "critical",
       "fixed_in": "5.3.2",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -165,7 +267,10 @@
       "worst_severity": "high",
       "fixed_in": "3.6.3",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -177,7 +282,10 @@
       "worst_severity": "high",
       "fixed_in": "8.2.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": true
+      "some_unfixed": true,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "core",
@@ -189,7 +297,10 @@
       "worst_severity": "medium",
       "fixed_in": "6.5.5",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "plugin",
@@ -201,7 +312,10 @@
       "worst_severity": "medium",
       "fixed_in": "2.7.4",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     },
     {
       "component_type": "theme",
@@ -213,7 +327,10 @@
       "worst_severity": "medium",
       "fixed_in": "4.1.1",
       "fixed_in_branch_dependent": false,
-      "some_unfixed": false
+      "some_unfixed": false,
+      "malicious": false,
+      "known_exploited": 0,
+      "update_to": null
     }
   ],
   "core_versions": [
@@ -250,5 +367,6 @@
   ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "acceptances_expiring": []
 }

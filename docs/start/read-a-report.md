@@ -19,13 +19,13 @@ This is the report of a made-up site in this repository, checked against a
 small made-up vulnerability list. The plugin names and the CVE numbers are
 invented; the layout is what you get for a real site. Parts are cut
 (`[...]`). Reports also come as Markdown for tickets and email, with the
-same parts as tables.
+same parts as tables. Words you do not know are in the [glossary](../reference/glossary.md).
 
 <!-- docs-check: exit 1 (the scan is partial, which is part of the example) -->
 ```console
 $ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json
 FleetRune report: Example client
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.1.1
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.2.0
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.
@@ -155,13 +155,50 @@ the project's test data
   core: security fixes are published separately for each series (6.6, 6.7,
   6.8), so update to the newest release.
 - **No fix listed**: the source knows no version that fixes it. Updating
-  will not clear it. The choices are to accept it (often right for a low or
-  medium finding), to replace the plugin or theme, or to remove it. With the
+  will not clear it. The choices are to [accept it](../guides/accept-findings.md)
+  (often right for a low or medium finding), to replace the plugin or theme, or to remove it. With the
   Wordfence data **every** WordPress site has at least one: CVE-2017-14990,
   medium, in WordPress itself, with no fix. A report with that one finding is
   as good as it gets.
 - **Informational notice**: the source lists it but gives it no severity.
   It is not counted as a vulnerability. Worth reading, not urgent.
+
+## Known to be exploited
+
+A finding can be marked "Known to be exploited", with a date. Attackers are known to use
+this vulnerability. Deal with it before all others, also when another finding has a higher
+severity. "Used by ransomware" means that it is also used for extortion.
+
+The mark comes from a public list that covers all kinds of software. The date is the day the
+vulnerability was added to it. A finding **without** the mark is not on the list; that does not
+mean that nobody exploits it. If the report says nothing about a list, nobody compared the
+findings with one.
+
+## Composer packages
+
+Some sites are built with Composer, a tool that installs PHP packages. The report can list
+those packages, and with the right data also their vulnerabilities.
+
+- **Development** marks a package that is meant for the developers' machines. It is a risk
+  only if it was installed on the server. Ask whether it was.
+- **Malicious package: remove it** means that the package itself is malware. Do not update
+  it. Remove it, and find out what it had access to.
+- **Not checked** next to the packages means that the scan had no data about them.
+
+## Accepted vulnerabilities
+
+A report can have a section "Accepted vulnerabilities". Somebody has looked at
+these findings and decided to leave them for now, for example because no fix
+exists. Each has the reason and the last day the decision counts.
+
+They are still there: the code is installed, and the finding is as serious as its
+rating says. They are only left out of the number at the top ("3 possible known
+vulnerabilities [...]; 1 accepted"). After that last day the finding is counted
+with the others again, and the report says that the acceptance has expired. The same happens
+when the vulnerability is known to be exploited, unless the decision was made knowing that.
+
+If a reason does not convince you, ask. FleetRune prints what was written and cannot
+tell whether it is true.
 
 ## The details of each finding
 
@@ -239,8 +276,9 @@ Before acting on a report, or forwarding it:
 1. Is the scan newer than the last round of updates?
 2. How old is the vulnerability data? More than a week: scan again.
 3. Is it partial? If so, what is missing, and does it matter?
-4. Which rows have critical or high findings? When can they be updated?
+4. Is anything known to be exploited? That comes first. Then: which rows have critical or high findings? When can they be updated?
 5. Which have no fix? Accept, replace or remove, and who decides?
+6. Which are accepted? Is each reason still true?
 
 More detail, for developers: [how matching works](../reference/matching.md) and where it can be
 wrong, and [every reason](../reference/output.md#partial-results-and-reason-codes) a check can be partial.

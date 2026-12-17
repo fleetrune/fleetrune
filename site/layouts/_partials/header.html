@@ -1,7 +1,7 @@
 <header class="header">
 <div class="wrap bar">
 <a class="brand" href="{{ site.Home.RelPermalink }}" aria-label="FleetRune docs home">{{ partial "brand.html" . }}<span class="brand-docs">docs</span></a>
-<span class="version">{{ site.Params.version }}</span>
+<span class="version">{{ delimit (first 2 (split site.Params.release ".")) "." }}</span>
 {{- if site.Params.search }}
 <button class="search-button" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Search (Ctrl K or &#8984;K)" hidden><svg aria-hidden="true"><use href="#i-search"/></svg><span>Search</span></button>
 {{- end }}

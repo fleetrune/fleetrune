@@ -14,9 +14,25 @@
       "low": 0,
       "unknown": 0
     },
-    "findings_without_fix": 0
+    "findings_without_fix": 0,
+    "accepted_findings": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "unknown": 0
+    },
+    "expired_acceptances": 0,
+    "composer_checked": 0,
+    "composer_only": 0,
+    "exploited_checked": 0,
+    "known_exploited": 0,
+    "suspended_acceptances": 0,
+    "sites_with_critical_or_high": 0,
+    "findings_repeated": 0
   },
   "top_components": [],
   "core_versions": [],
-  "attribution": []
+  "attribution": [],
+  "acceptances_expiring": []
 }

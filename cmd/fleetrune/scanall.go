@@ -11,9 +11,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -33,7 +36,7 @@ type siteArg struct {
 type scanAllRequest struct {
 	out      string
 	sites    []siteArg
-	failOn   string
+	failOn   threshold
 	opts     scanner.Options // shared options; Root and Label are set per site
 	composer bool
 	dryRun   bool
@@ -43,7 +46,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var req scanAllRequest
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
-	advisories := fs.String("advisories", "", "")
+	var advisories listFlag
+	fs.Var(&advisories, "advisories", "")
+	acceptedPath := fs.String("accepted", "", "")
+	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	sitesFile := fs.String("sites-file", "", "")
@@ -60,23 +66,33 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "advisories": *advisories, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if advisories.blank() {
+		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
 	}
 	if *out == "" {
 		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
 	}
 	if *failOn != "" {
-		switch *failOn {
-		case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
-		default:
-			return req, false, errors.New("--fail-on must be low, medium, high or critical (informational notices never count)")
+		var ok bool
+		switch req.failOn, ok = parseThreshold(*failOn); {
+		case !ok:
+			return req, false, errors.New(failOnValues)
+		case len(advisories) == 0:
+			return req, false, errors.New(failOnNeedsDataset)
+		case req.failOn.exploited && *exploitedPath == "":
+			return req, false, errors.New(failOnNeedsList)
 		}
-		if *advisories == "" {
-			return req, false, errors.New("--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on")
-		}
+	}
+	if *acceptedPath != "" && len(advisories) == 0 {
+		return req, false, errors.New(acceptedNeedsDataset)
+	}
+	if *exploitedPath != "" && len(advisories) == 0 {
+		return req, false, errors.New(exploitedNeedsDataset)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -101,8 +117,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if len(req.sites) > policy.MaxSitesFileLines {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
-	req.out, req.failOn, req.composer, req.dryRun = *out, *failOn, *composer, *dryRun
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoriesPath: *advisories, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.out, req.composer, req.dryRun = *out, *composer, *dryRun
+	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -161,6 +177,9 @@ func readSitesFile(path string) ([]siteArg, error) {
 		if dir == "" {
 			return nil, fmt.Errorf("%s: no directory after the label", where)
 		}
+		if tilde(dir) {
+			return nil, fmt.Errorf("%s: the directory starts with ~, which is not replaced in a file; write the whole path", where)
+		}
 		if label != "" && !scanner.ValidLabel(label) {
 			return nil, fmt.Errorf("%s: invalid label (at most %d characters, no control or invisible characters)", where, policy.MaxLabelLen)
 		}
@@ -200,33 +219,62 @@ func fileStem(label string) string {
 	return s
 }
 
-// defaultLabel is the base name of a site directory. The home directory is
-// refused as a site, but a dry run still names it: not by its base name.
-func defaultLabel(dir string) string {
-	if pathid.IsHome(dir) {
-		return "home"
-	}
-	b := filepath.Base(filepath.Clean(dir))
-	if b == "." || b == string(filepath.Separator) || !scanner.ValidLabel(b) {
-		return fileStem(b)
-	}
-	return b
-}
-
 // outDirFailure reports why the --out directory was refused.
-func outDirFailure(e env, err error) int {
+func outDirFailure(e env, out string, err error) int {
 	switch {
+	case errors.Is(err, outdir.ErrParentMissing):
+		// mkdir -m sets the mode only of the folders it is given.
+		missing := "FOLDER FOLDER/SUBFOLDER"
+		if p := filepath.Dir(filepath.Clean(out)); shellArg(p) == p {
+			missing = p
+			for up := filepath.Dir(p); up != "." && !exists(up); up = filepath.Dir(up) {
+				missing = up + " " + missing
+			}
+		}
+		return fail(e, exitUsage, "--out: "+err.Error(),
+			"Create every missing folder above it first, so that only you can read them: mkdir -p -m 700 "+missing)
 	case errors.Is(err, outdir.ErrInsideRoot):
 		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
-			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/$(date +%F)\"")
-	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrParentMissing), errors.Is(err, outdir.ErrEmpty):
+			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\"")
+	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrEmpty):
 		return usageErr(e, "--out: "+err.Error(), "scan-all")
 	case errors.Is(err, outdir.ErrNotOwned), errors.Is(err, outdir.ErrWritableByOthers), errors.Is(err, outdir.ErrAncestorUnsafe):
 		return fail(e, exitUsage, "--out: "+err.Error(),
 			"Other users on this computer could then change or replace the inventories.",
-			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/$(date +%F)\", or fix the permissions (chmod go-w).")
+			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\", or fix the permissions (chmod go-w).")
 	}
 	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
+}
+
+func insideSite(s siteArg, what string) string {
+	return siteSubject(s.label, s.dir) + ": " + what + " is inside this site directory"
+}
+
+// checkGivenLabels refuses a run in which an entry of the accepted file names
+// a label that was given to two sites: it could apply to the wrong one.
+func checkGivenLabels(e env, f *accepted.File, sites []siteArg) int {
+	where := map[string][]string{}
+	for _, s := range sites {
+		if s.label != "" {
+			where[s.label] = append(where[s.label], s.where)
+		}
+	}
+	for _, s := range sites {
+		if w := where[s.label]; len(w) > 1 {
+			if name := f.Names(s.label); name != "" {
+				return fail(e, exitUsage, "accepted file: "+name+" is limited to the label "+siteSubject(s.label, "")+", which more than one site has ("+firstFew(w)+")",
+					"Give each site a label of its own in --sites-file, and name the right one in labels.")
+			}
+		}
+	}
+	return exitOK
+}
+
+func firstFew(s []string) string {
+	if more := len(s) - maxWarned; more > 0 {
+		s = append(s[:maxWarned:maxWarned], report.FormatInt(more)+" more")
+	}
+	return strings.Join(s, ", ")
 }
 
 func cmdScanAll(args []string, e env) int {
@@ -240,11 +288,54 @@ func cmdScanAll(args []string, e env) int {
 	roots := make([]string, len(req.sites))
 	for i, s := range req.sites {
 		roots[i] = s.dir
-		if req.opts.AdvisoriesPath != "" {
-			if in, ok := pathid.Inside(req.opts.AdvisoriesPath, s.dir); ok && in {
+		for _, path := range req.opts.AdvisoryPaths {
+			if in, ok := pathid.Inside(path, s.dir); ok && in {
 				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
-					"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+					"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
 			}
+		}
+	}
+	// The accepted file and the list of known exploited vulnerabilities are read
+	// once, before anything is created: a mistake in one must not leave half a
+	// run behind. A dry run only checks their place.
+	if req.opts.AcceptedPath != "" {
+		if req.dryRun {
+			for i, r := range roots {
+				if in, ok := pathid.Inside(req.opts.AcceptedPath, r); ok && in {
+					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i], "the accepted file"))
+				}
+			}
+		} else if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, roots, e.now()); err != nil {
+			inside := ""
+			var ie *accepted.InsideError
+			if errors.As(err, &ie) {
+				inside = insideSite(req.sites[ie.Root], "the accepted file")
+			}
+			return acceptedFailure(e, err, inside)
+		}
+	}
+	if path := req.opts.ExploitedPath; path != "" {
+		if req.dryRun {
+			err = optionfile.CheckOutside(path, roots)
+		} else {
+			req.opts.Exploited, err = exploited.Load(path, roots)
+		}
+		if err != nil {
+			inside := ""
+			var ie *optionfile.InsideError
+			if errors.As(err, &ie) {
+				inside = insideSite(req.sites[ie.Root], "the list of known exploited vulnerabilities")
+			}
+			return exploitedFailure(e, err, inside)
+		}
+	}
+	names, labelWarnings, problem := nameSites(req.sites)
+	if problem != "" {
+		return fail(e, exitUsage, problem, "Give each site a label of its own in --sites-file; a line is the label, a tab and the directory.")
+	}
+	if f := req.opts.Accepted; f != nil {
+		if rc := checkGivenLabels(e, f, req.sites); rc != exitOK {
+			return rc
 		}
 	}
 	var dir *outdir.Dir
@@ -252,41 +343,25 @@ func cmdScanAll(args []string, e env) int {
 	if req.dryRun {
 		// The same rules as a run, without creating or writing anything.
 		if outExists, err = outdir.Check(req.out, roots); err != nil {
-			return outDirFailure(e, err)
+			return outDirFailure(e, req.out, err)
 		}
 	} else {
 		if dir, err = outdir.Open(req.out, roots); err != nil {
-			return outDirFailure(e, err)
+			return outDirFailure(e, req.out, err)
 		}
 		defer dir.Close()
 	}
 
-	// Labels and file names, unique within the run.
-	usedStem := map[string]bool{}
-	usedLabel := map[string]bool{}
+	for _, w := range labelWarnings {
+		warn(e, "", w)
+	}
 	type job struct {
 		siteArg
 		label, file string
 	}
 	jobs := make([]job, len(req.sites))
 	for i, s := range req.sites {
-		label := s.label
-		if label == "" {
-			label = defaultLabel(s.dir)
-		}
-		stem := fileStem(label)
-		base := stem
-		for n := 2; usedStem[strings.ToLower(stem)]; n++ {
-			stem = fmt.Sprintf("%s-%d", base, n)
-		}
-		usedStem[strings.ToLower(stem)] = true
-		if s.label == "" && stem != base {
-			label = stem // a defaulted label follows its file name
-		} else if usedLabel[label] {
-			warn(e, siteSubject(label, ""), s.where+": the label is used by an earlier site too; its file is "+stem+".json")
-		}
-		usedLabel[label] = true
-		jobs[i] = job{siteArg: s, label: label, file: stem + ".json"}
+		jobs[i] = job{siteArg: s, label: names[i].label, file: names[i].file}
 	}
 
 	if req.dryRun {
@@ -307,6 +382,29 @@ func cmdScanAll(args []string, e env) int {
 		}
 	}
 	var sites []fleet.Site
+	// However the run ends, the inventory that an earlier run left for a site
+	// must not pass as the result of this one.
+	written := map[string]bool{}
+	defer func() {
+		var renamed, left []string
+		for _, j := range jobs {
+			if written[j.file] {
+				continue
+			}
+			if done, err := dir.Retire(j.file); err != nil {
+				left = append(left, j.file)
+			} else if done {
+				renamed = append(renamed, j.file)
+			}
+		}
+		if len(renamed) > 0 {
+			warn(e, "", "not scanned or not written now, so their earlier inventories were renamed to NAME.json.old, which the fleet views do not read: "+firstFew(renamed))
+		}
+		if len(left) > 0 {
+			warn(e, "", "not scanned or not written now, and what is there from an earlier run could not be renamed: "+firstFew(left)+
+				". Delete it: the fleet views can take it for a new inventory")
+		}
+	}()
 	// Status lines are written as each site finishes, so a long run shows
 	// progress; a failed stdout write ends the run (exit code 4).
 	say := func(format string, args ...any) bool {
@@ -320,8 +418,8 @@ func cmdScanAll(args []string, e env) int {
 		inv, err := scanner.Run(opts)
 		if err != nil {
 			var se *scanner.Error
-			if errors.As(err, &se) && se.Kind == scanner.KindDataset {
-				// The same dataset would fail every site: stop here.
+			if errors.As(err, &se) && (se.Kind == scanner.KindDataset || se.Kind == scanner.KindDatasets) {
+				// The same datasets would fail every site: stop here.
 				scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, "")
 				if len(sites) > 0 {
 					fmt.Fprintf(e.stderr, "fleetrune: %s written before the dataset error are still in the output directory\n",
@@ -352,13 +450,37 @@ func cmdScanAll(args []string, e env) int {
 			}
 			continue
 		}
+		written[j.file] = true
 		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject)
+		if opts.Accepted != nil {
+			warnSeveral(e, subject, opts.Accepted)
+		}
 		sc := scanExit(inv)
 		sc = failOnExit(e, inv, req.failOn, sc, subject)
 		worse(sc)
 		sites = append(sites, fleet.Site{Path: j.file, Name: fleet.SafeName(j.label), Inv: inv})
 		if !say("%s: %s -> %s\n", subject, siteLine(inv), j.file) {
 			return exitFatal
+		}
+	}
+
+	if f := req.opts.Accepted; f != nil {
+		if len(sites) < len(jobs) {
+			f.Incomplete()
+		}
+		for _, w := range f.Warnings(false) {
+			warn(e, "", w)
+		}
+		// A default label never equals a given one, so the label is enough.
+		var made []string
+		for _, j := range jobs {
+			if j.siteArg.label == "" && f.UsedLabel(j.label) {
+				made = append(made, siteSubject(j.label, ""))
+			}
+		}
+		if len(made) > 0 {
+			warn(e, "", "accepted file: entries were used for site labels made by scan-all and not given by you: "+firstFew(made)+
+				". Another site can get such a label when the list changes; set them in --sites-file")
 		}
 	}
 
@@ -371,7 +493,7 @@ func cmdScanAll(args []string, e env) int {
 	if len(sites) > 0 {
 		status.WriteString("\n")
 		ropts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
-		if err := fleet.Render(&status, fleet.Summary(sites), fleet.FormatText, ropts); err != nil {
+		if err := fleet.Render(&status, fleet.Summary(sites, e.now()), fleet.FormatText, ropts); err != nil {
 			return fail(e, exitFatal, "could not render the fleet summary")
 		}
 	}
@@ -392,10 +514,18 @@ func siteLine(inv *model.Inventory) string {
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"
 	}
-	rated, info := report.SplitInformational(inv.Findings)
+	open, acc := report.SplitAccepted(inv.Findings)
+	rated, info := report.SplitInformational(open)
 	s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
 	if len(info) > 0 {
 		s += " (+" + plural(len(info), "informational notice", "informational notices") + ")"
+	}
+	if inv.Advisories == nil {
+		s += " (only Composer packages checked)"
+	}
+	s += exploitedCount(inv, open)
+	if len(acc) > 0 {
+		s += ", " + report.FormatInt(len(acc)) + " accepted"
 	}
 	return s
 }

@@ -7,7 +7,130 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+Composer packages are checked too, findings that attackers are known to use come first, and
+a finding that you cannot fix can be accepted with a reason and an end date. New scripts
+copy and check all your sites with one command, and a nightly one says only what is new or
+was not checked.
+
+Without the new options a scan finds the same as in 0.1 and writes the same JSON. But some
+checks that could pass by mistake now fail, and `scan-all` names some sites differently, so
+read the next section first. [From 0.1 to 0.2](docs/start/upgrade.md#from-01-to-02) has the
+steps in order.
+
+### What you may have to change
+
+- **Upgrade every machine before you use the new options.** Scans with `--accepted`,
+  `--exploited` or the data for Composer packages write inventory schema 1.1, which 0.1
+  refuses. Other scans still write 1.0, and this version reads both.
+- **`fleet findings --fail-on` ends with exit code 1 or 5 where it ended with 0.** If a
+  script or a pipeline uses it, run it again. All earlier versions could pass although
+  - `--min-severity` kept a finding out of the list, such as a high one with
+    `--min-severity=critical --fail-on=high`;
+  - a site was scanned without `--advisories`, or only partly;
+  - a folder that you named had no inventories. Every `fleet` command now ends with 1 for
+    that;
+  - the Composer packages of a site were listed, not checked. Add the new data for them, or
+    leave `--include-composer` out.
+- **`fleet diff` says "resolved" and "removed" only with proof.** Earlier versions also said
+  so when the second scan could not read the plugins folder or the version, or when a
+  symbolic link had taken the place of a plugin. If you read its JSON, such findings moved
+  from `findings_resolved` to `findings_unconfirmed`, and such components from `removed` and
+  `added` to `not_seen_now` and `not_known_before`. CSV has the changes
+  `finding_unconfirmed`, `not_seen_now` and `not_known_before`.
+- **Copy `examples/snapshot-rsync.sh` again if you scan copies of sites, and make new
+  copies.** It left out plugins and themes in a folder called `uploads`, or with a name that
+  ends in `.log` or `.sql`, without a word. An update that kept the size and time of a file
+  was not copied. Now the script compares the copy with the site and fails when something is
+  missing. It replaces the whole copy each time, so keep no files of your own there. The
+  rsync command in `fleetrune help snapshots` had the same fault, and also left out plugins
+  called `vendor` and symbolic links: copy it again too.
+- **`scan-all` makes other labels and file names for some sites without a label of their
+  own.** `/home/bakery/public_html` was `public_html` and is now `bakery-public_html`,
+  whatever the order of the sites. Sites that still cannot be told apart stop the run
+  ([rules](docs/reference/cli/scan-all.md#labels-and-file-names)). Change scripts that name
+  such files, and begin with a new `--out`: in an old one the site is there twice. A label
+  can now contain the name of a client.
+- **In an `--out` that is used again, the old result of a site that cannot be scanned now**
+  is renamed to `LABEL.json.old`. It stayed in place before and passed for a new one.
+- **Vulnerability data without any records is refused** (exit code 2). It gave "no known
+  vulnerabilities" for every site.
+- **Scripts that read the output of the `fleet` commands:** CSV has more columns, not only
+  at the end, so read them by name. The text output has changed: read CSV or JSON. With
+  these two, stderr now says what was not checked or is not shown.
+- **Copy the [CI template](docs/guides/ci.md) and the [systemd
+  units](docs/guides/schedule.md) again.** They use all the data, and the units a new folder
+  and list of sites.
+
+### Added
+
+- **Composer packages are checked for known vulnerabilities**, with a second data file that
+  needs no key. Give `--advisories` twice, with `--include-composer`. A vulnerability that
+  is in both files for a plugin installed through Composer is one finding. Reports and the
+  `fleet` commands also name plugins and themes that `composer.lock` has and the site does not
+  ([guide](docs/guides/check-composer-packages.md)).
+- **Known exploited vulnerabilities.** `--exploited=FILE` marks the findings on the list of
+  the US agency CISA and puts them first. `--fail-on=exploited` fails for those alone,
+  `--fail-on=high,exploited` for both, and `--min-severity` takes the same values
+  ([guide](docs/guides/known-exploited.md)).
+- **Accepted findings.** `--accepted=FILE` names findings that you have reviewed, each with
+  a reason and an end date. They stay in every report and do not count for `--fail-on` until
+  that date, or until attackers are known to use them. `fleet summary` names those that end
+  within 30 days, and `fleetrune validate` checks the file
+  ([guide](docs/guides/accept-findings.md)).
+- **What is new since the last scan.** `fleet diff` also compares two folders, site by site.
+  With `--new-only --min-severity=high,exploited --fail-on=high,exploited` it shows what is
+  new and serious, and fails for that or when less was checked than before
+  ([reference](docs/reference/cli/fleet.md#two-directories)).
+- **`fleetrune report FILE`** shows a saved result as the report that `scan` printed.
+- **`fleetrune-advisories fetch --source=all --out-dir=DIR`** gets all three data files.
+  When one fails, the old one stays.
+- **Scripts for all your sites**, each with `--help`, in [one
+  folder](docs/start/install.md#one-folder-for-everything):
+  - `check-sites.sh` copies and checks every site on your lists;
+  - `nightly.sh` runs it and prints only what is new and serious, or is checked less than
+    before, so that cron sends a mail only then ([guide](docs/guides/schedule.md));
+  - `snapshot-sftp.sh` copies a site from a host without `rsync`. Both copying scripts also
+    name other WordPress sites in the folders of the one they copy.
+- A guide for [sites on shared hosting](docs/guides/shared-hosting.md) and a
+  [glossary](docs/reference/glossary.md).
+
+### Changed
+
+- **`fleet summary` is made for many sites**: the critical and high findings first, then the
+  vulnerable components, then the sites. It says how many findings are repeats, because a
+  plugin with several main files has each of them more than once.
+- **The `fleet` commands say which version to update to.** It clears all findings of the plugin
+  that have a fix, not only one of them. Where a later version can be needed they say "at
+  least", and always for results with schema 1.0
+  ([details](docs/reference/cli/fleet.md#which-version-to-update-to)).
+- Warnings name the plugin, theme or package that could not be checked. The `fleet` commands
+  name the sites that were only partly checked, or whose list of plugins, themes or packages
+  is missing or incomplete.
+- Common mistakes get an answer that says what to do: a mistyped command or option, a `~`
+  that was not replaced, the arguments of `fleet find` in the wrong order, a folder of sites
+  given to `scan`.
+- `fleet find` without a match says how many sites it searched and what to try.
+- Tables fit a terminal of 40 columns, and no name is broken in the middle of a word.
+- Reports print the ID of an advisory when its link does not contain it.
+- JSON gains fields and loses none, apart from the ones of `fleet diff` above. `not_checked`
+  of `fleet find --type=any` now also has the sites without a list of Composer packages.
+  [Schema 1.1](docs/reference/inventory-schema.md#what-11-adds) is described in
+  the reference.
+
+### Fixed
+
+- A site with a plugin `foo.php` and a must-use plugin `foo.php` in another version could
+  not be scanned with `--advisories`. All earlier versions stopped with an internal error.
+  Each of the two is now compared with its own version.
+- `snapshot-rsync.sh` makes the folder above a copy readable only by you, when it was not there.
+- CSV protects against spreadsheet formulas also when a cell starts with the full-width form
+  of `=`, `+`, `-` or `@`.
+
 ## [0.1.2] - 2026-12-16
+
+Never published: there is a tag, but no release to install. These changes came out with 0.2.0.
 
 Clearer fleet tables and better CI examples. Scans find the same as in 0.1.1,
 and JSON and CSV output is unchanged. If you copied a CI example, copy it again.
@@ -312,7 +435,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.1.2...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...main
+[0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fleetrune/fleetrune/releases/tag/v0.1.0

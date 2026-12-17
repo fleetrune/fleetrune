@@ -30,12 +30,16 @@ type result struct {
 
 // runWith runs the command in-process with a fixed clock and environment.
 func runWith(vars map[string]string, tty bool, args ...string) result {
+	return runAt(time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC), vars, tty, args...)
+}
+
+func runAt(now time.Time, vars map[string]string, tty bool, args ...string) result {
 	var out, errb bytes.Buffer
 	e := env{
 		stdout: &out, stderr: &errb,
 		getenv:    func(k string) string { return vars[k] },
 		stdoutTTY: tty, stderrTTY: tty,
-		now: func() time.Time { return time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC) },
+		now: func() time.Time { return now },
 	}
 	code := run(args, e)
 	return result{code, out.String(), errb.String()}
@@ -108,6 +112,12 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "a", "--format"}, "--format needs a value", "help scan"},
 		{[]string{"scan", "a", "--no-color=" + secret}, "--no-color takes no value", "help scan"},
 		{[]string{"scan", "a", "--fail-on=high"}, "--fail-on needs --advisories", "help scan"},
+		{[]string{"scan", "a", "--accepted=x"}, "--accepted needs --advisories", "help scan"},
+		{[]string{"scan", "a", "--accepted=x", "--dry-run"}, "--accepted needs --advisories", "help scan"},
+		{[]string{"scan", "a", "--accepted="}, "--accepted needs a value", "help scan"},
+		{[]string{"scan", "--explain", "--accepted=x"}, "cannot be combined", "help scan"},
+		{[]string{"scan-all", "a", "--out=o", "--accepted=x"}, "--accepted needs --advisories", "help scan-all"},
+		{[]string{"scan-all", "a", "--out=o", "--accepted="}, "--accepted needs a value", "help scan-all"},
 		{[]string{"scan", "a", "--fail-on=" + secret, "--advisories=x"}, "--fail-on must be", "help scan"},
 		{[]string{"scan", "a", "--max-advisory-age=" + secret}, "--max-advisory-age must be", "help scan"},
 		{[]string{"scan", "a", "--max-advisory-age=-1h"}, "--max-advisory-age must be", "help scan"},
@@ -123,7 +133,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"fleet", secret}, "unknown fleet subcommand", "help fleet"},
 		{[]string{"fleet", "summary"}, "needs at least one inventory", "help fleet"},
 		{[]string{"fleet", "find"}, "fleet find needs a slug", "help fleet"},
-		{[]string{"fleet", "diff", "a.json"}, "exactly two inventory files", "help fleet"},
+		{[]string{"fleet", "diff", "a.json"}, "exactly two inventory files or two directories", "help fleet"},
 		{[]string{"fleet", "summary", fleetDir, "--format=xml"}, "--format must be text, markdown, csv or json", "help fleet"},
 		{[]string{"fleet", "findings", fleetDir, "--min-severity=" + secret}, "--min-severity must be", "help fleet"},
 		{[]string{"fleet", "find", "woo*", fleetDir, "--type=" + secret}, "fleet find:", "help fleet"},
@@ -276,7 +286,7 @@ func TestJSONNamesStopsAtLimit(t *testing.T) {
 }
 
 func TestHelpPages(t *testing.T) {
-	for _, name := range []string{"scan", "scan-all", "fleet", "validate", "schema", "version", "help", "advisories", "exit-codes", "security", "snapshots", "ci"} {
+	for _, name := range []string{"scan", "scan-all", "fleet", "validate", "schema", "version", "help", "advisories", "accepted", "exit-codes", "security", "snapshots", "ci"} {
 		r := runCmd("help", name)
 		if r.code != 0 || len(r.stdout) < 40 || r.stderr != "" {
 			t.Errorf("help %s: code %d, %d bytes, stderr %q", name, r.code, len(r.stdout), r.stderr)
@@ -320,7 +330,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestSchemaCommand(t *testing.T) {
-	for _, n := range []string{"inventory", "advisories"} {
+	for _, n := range []string{"inventory", "advisories", "accepted"} {
 		r := runCmd("schema", n)
 		var v map[string]any
 		if r.code != 0 || json.Unmarshal([]byte(r.stdout), &v) != nil || v["$schema"] == nil {
@@ -456,16 +466,23 @@ func TestStderrQuietWhenNotTTY(t *testing.T) {
 }
 
 func TestFleetCommands(t *testing.T) {
+	const gap = "fleetrune: warning: The plugin list of 1 site is incomplete (symlink_skipped), so something may be missing from this answer: clinic.\n"
 	cases := []struct {
 		args []string
 		want string
+		said string // on stderr for CSV and JSON, which have no sentences
 	}{
-		{[]string{"fleet", "summary", fleetDir}, "Bäckerei"},
-		{[]string{"fleet", "find", "woocommerce", fleetDir, "--version=<8.2.1"}, "7.9.0"},
-		{[]string{"fleet", "find", "woo*", fleetDir, "--type=plugin"}, "woocommerce"},
-		{[]string{"fleet", "components", fleetDir, "--drift"}, "akismet"},
-		{[]string{"fleet", "findings", fleetDir, "--min-severity=high"}, "CVE-2020-35489"},
-		{[]string{"fleet", "diff", fleetDir + "/gallery-before.json", fleetDir + "/gallery-after.json"}, "redirection"},
+		{[]string{"fleet", "summary", fleetDir}, "Bäckerei", ""},
+		{[]string{"fleet", "find", "woocommerce", fleetDir, "--version=<8.2.1"}, "7.9.0", gap},
+		{[]string{"fleet", "find", "woo*", fleetDir, "--type=plugin"}, "woocommerce", gap},
+		{[]string{"fleet", "components", fleetDir, "--drift"}, "akismet", "fleetrune: warning: 1 site could not answer because its theme list is missing: clinic.\n" + gap},
+		{[]string{"fleet", "findings", fleetDir, "--min-severity=high"}, "CVE-2020-35489",
+			"fleetrune: note: 8 other open findings are not shown because of --min-severity=high.\n" +
+				"fleetrune: warning: Not checked for vulnerabilities: dental.\n" +
+				"fleetrune: warning: Composer packages listed but not checked for vulnerabilities: events.\n" +
+				"fleetrune: warning: Only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic.\n"},
+		{[]string{"fleet", "diff", fleetDir + "/gallery-before.json", fleetDir + "/gallery-after.json"}, "redirection",
+			"fleetrune: note: The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.\n"},
 	}
 	for _, c := range cases {
 		for _, format := range []string{"text", "markdown", "csv", "json"} {
@@ -479,6 +496,9 @@ func TestFleetCommands(t *testing.T) {
 					where = ` (also in the CSV, column "attribution")`
 				}
 				wantStderr = "fleetrune: note: attribution required by the advisory data source" + where + ": Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).\n"
+			}
+			if format == "csv" || format == "json" {
+				wantStderr += c.said
 			}
 			if r.code != 0 || r.stderr != wantStderr || !strings.Contains(r.stdout, c.want) {
 				t.Errorf("%q: code %d stderr %q, stdout lacks %q", args, r.code, r.stderr, c.want)
@@ -625,5 +645,136 @@ func TestHelpPagesNarrow(t *testing.T) {
 				t.Errorf("COLUMNS=%s help exit-codes merges two exit codes on one line:\n%s", cols, page)
 			}
 		}
+	}
+}
+
+// TestFleetFailOnCountsHiddenFindings: --min-severity chooses what is shown,
+// never what --fail-on counts.
+func TestFleetFailOnCountsHiddenFindings(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	r := runCmd("scan", sites+"/standard", "--advisories="+manyFindings(t, 2), "--format=json", "--accepted="+acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", "")))
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(r.stdout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"text", "markdown", "csv", "json"} {
+		r := runCmd("fleet", "findings", dir, "--min-severity=critical", "--fail-on=medium", "--format="+format)
+		if r.code != exitThreshold || !strings.Contains(r.stderr, "--fail-on=medium: 1 finding at or above medium; 1 accepted and not counted") {
+			t.Errorf("%s: %+v", format, r)
+		}
+		if strings.Contains(r.stdout, "finding-0") {
+			t.Errorf("%s: --min-severity no longer filters the view", format)
+		}
+	}
+	// On the fixtures, the filter changes neither the code nor the message.
+	for _, on := range []string{"low", "medium", "high", "critical"} {
+		all := runCmd("fleet", "findings", fleetDir, "--fail-on="+on)
+		for _, min := range []string{"informational", "low", "medium", "high", "critical"} {
+			if r := runCmd("fleet", "findings", fleetDir, "--fail-on="+on, "--min-severity="+min); r.code != all.code || r.stderr != all.stderr {
+				t.Errorf("--fail-on=%s --min-severity=%s: exit %d, %q; want %d, %q", on, min, r.code, r.stderr, all.code, all.stderr)
+			}
+		}
+	}
+}
+
+// TestFleetFailOnNeedsAnAnswer: with --fail-on, a site without an advisory
+// result, or with a partial scan, is never a pass. Code 1, as for scan.
+func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	save := func(name, site string, args ...string) string {
+		r := runCmd(append([]string{"scan", sites + "/" + site, "--format=json", "--label=" + name}, args...)...)
+		p := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(p, []byte(r.stdout), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	none, medium := "--advisories="+manyFindings(t, 0), "--advisories="+manyFindings(t, 1)
+	checked := save("checked", "bedrock", none)
+	stale := save("stale", "bedrock", none, "--max-advisory-age=1h")
+	found := save("found", "bedrock", medium)
+	unchecked := save("unchecked", "bedrock")
+	partial := save("partial", "hostile", none)
+	b, err := os.ReadFile(unchecked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(b), `"status": "complete"`, `"status": "partial"`, 1)
+	i := strings.Index(s, `"id": "advisories"`)
+	s = s[:i] + strings.NewReplacer(`"skipped",`, `"failed",`, "no_dataset", "limit_reached").Replace(s[i:])
+	failedCheck := filepath.Join(dir, "failed.json")
+	if err := os.WriteFile(failedCheck, []byte(strings.Replace(s, `"unchecked"`, `"failed"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	emptyList := copyInv(t, "florist.json", filepath.Join(dir, "empty.json"), `"label": "florist"`, `"label": "empty"`, `"status": "complete"`, `"status": "partial"`)
+	b, err = os.ReadFile(emptyList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = string(b)
+	i = strings.Index(s, `"id": "advisories"`)
+	s = s[:i] + strings.Replace(strings.Replace(s[i:], `"status": "stale"`, `"status": "failed"`, 1), "stale_dataset", "limit_reached", 1)
+	if err := os.WriteFile(emptyList, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const no = "fleetrune: warning: --fail-on=high: not checked for vulnerabilities: "
+	const part = "fleetrune: warning: --fail-on=high: only partly checked (WordPress core has no usable version, " +
+		"ansi-version (plugin) has no usable version, bad-utf8 (plugin) has no usable version, huge (plugin) has no usable version, " +
+		"long-values (plugin) has no usable version; plugins check: multiple; themes check: malformed): "
+	for _, tc := range []struct {
+		name  string
+		files []string
+		code  int
+		want  string // all of stderr
+	}{
+		{"all checked", []string{checked}, exitOK, ""},
+		{"findings below the threshold", []string{checked, found}, exitOK, ""},
+		{"stale data, as for scan", []string{stale}, exitOK, ""},
+		{"no advisory data", []string{checked, unchecked}, exitPartial, no + "unchecked. Scan with --advisories=FILE\n"},
+		{"failed check", []string{failedCheck, checked}, exitPartial, no + "failed. Scan with --advisories=FILE\n"},
+		{"failed check with a list", []string{emptyList, checked}, exitPartial, no + "empty. Scan with --advisories=FILE\n"},
+		{"partial scan", []string{partial, checked}, exitPartial, part + "partial\n"},
+		{"all of them", []string{unchecked, partial, failedCheck}, exitPartial, no + "unchecked, failed. Scan with --advisories=FILE\n" + part + "partial\n"},
+	} {
+		for _, format := range []string{"text", "csv", "json"} {
+			r := runCmd(append([]string{"fleet", "findings", "--fail-on=high", "--format=" + format}, tc.files...)...)
+			stderr := r.stderr
+			if i := strings.Index(stderr, "fleetrune: note: attribution"); i == 0 { // csv
+				stderr = stderr[strings.Index(stderr, "\n")+1:]
+			}
+			if r.code != tc.code || stderr != tc.want {
+				t.Errorf("%s, %s: exit %d, stderr %q; want %d, %q", tc.name, format, r.code, stderr, tc.code, tc.want)
+			}
+			// Without --fail-on it is no failure. Text names the sites in the view.
+			r = runCmd(append([]string{"fleet", "findings", "--format=" + format}, tc.files...)...)
+			said := r.stderr
+			if format == "text" {
+				said = flatten(r.stdout)
+			}
+			for what, name := range map[string]string{no: "Not checked for vulnerabilities: ", part: "Only partly checked (WordPress core has no usable version, "} {
+				if got := strings.Contains(said, name); r.code != exitOK || got != strings.Contains(tc.want, what) {
+					t.Errorf("%s, %s, no --fail-on: exit %d, %q named: %v\n%s", tc.name, format, r.code, name, got, said)
+				}
+			}
+		}
+	}
+	// A finding at the threshold wins, and the sites are still named.
+	if r := runCmd("fleet", "findings", "--fail-on=medium", unchecked, found); r.code != exitThreshold || !strings.Contains(r.stderr, "not checked for vulnerabilities: unchecked") {
+		t.Errorf("5 over 1: %+v", r)
+	}
+	// scan gives the same code for the same partial site.
+	if r := runCmd("scan", sites+"/hostile", none, "--fail-on=high"); r.code != exitPartial {
+		t.Errorf("scan of the partial site: exit %d", r.code)
+	}
+	// A long list is cut.
+	var many []string
+	for i := range 13 {
+		many = append(many, save(fmt.Sprintf("site%02d", i), "bedrock"))
+	}
+	if r := runCmd(append([]string{"fleet", "findings", "--fail-on=high"}, many...)...); r.code != exitPartial || !strings.Contains(r.stderr, "site09, 3 more. ") || strings.Contains(r.stderr, "site10") {
+		t.Errorf("long list: %+v", r.stderr)
 	}
 }

@@ -14,9 +14,11 @@
 [1mVULNERABILITIES[0m
   1 resolved, 1 new.
 
-  [1mCHANGE[0m    [1mSEVERITY[0m  [1mCOMPONENT[0m              [1mADVISORY[0m        [1mTITLE[0m
-  [32mresolved[0m  [1;31mcritical[0m  plugin contact-form-7  CVE-2020-35489  Unrestricted File Upload
-  [1;33mnew[0m       [36mlow[0m       plugin redirection     wf-redir-0001   Missing Authorization
+  [1mCHANGE[0m    [1mSEVERITY[0m  [1mCOMPONENT[0m              [1mADVISORY[0m
+  [32mresolved[0m  [1;31mcritical[0m  plugin contact-form-7  CVE-2020-35489
+    Unrestricted File Upload
+  [1;33mnew[0m       [36mlow[0m       plugin redirection     wf-redir-0001
+    Missing Authorization
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

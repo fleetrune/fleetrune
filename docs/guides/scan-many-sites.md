@@ -1,14 +1,20 @@
 ---
 title: "Scan many sites"
-description: "Scan a list of sites in one command, also on many servers, get a fleet summary and compare two dates."
-weight: 40
+description: "Scan a list of sites in one command, also on many servers, get a fleet summary and see what is new since the last scan."
+weight: 20
 ---
 
 # Scan many sites
 
 `fleetrune scan-all` scans the sites you list one after another, saves one
-inventory per site and prints a summary of them all. The saved inventories
-answer later questions without another scan.
+[inventory](../reference/glossary.md#inventory) per site and prints a summary of them
+all. The saved inventories answer later questions without another scan.
+
+| Your sites are | Do this |
+| --- | --- |
+| on this machine | [make a list](#make-a-list) and [scan](#scan) |
+| on other servers or web hosts | [copy and scan them](#sites-on-many-servers) with one script |
+| checked every night | [schedule it](schedule.md), and get a mail only for what is new |
 
 List the sites explicitly. FleetRune never discovers installations, and a
 script that does (`find / -name wp-config.php`) would scan things you did not
@@ -16,12 +22,26 @@ mean to, including backups and staging copies.
 
 ## Make a list
 
-One site per line: a label, a tab or space, and the directory; or only the
-directory, and the label is its base name. A line that starts with `#` is a
-comment. Do not put a comment after the directory: it becomes part of the path,
-and the site is not found.
-[examples/sites-fixtures.txt](../../examples/sites-fixtures.txt) lists the sample sites. With `--dry-run`
-you see each site's paths and file name without scanning or writing.
+One site per line: a label, a tab or space, and the directory. The guides and scripts
+keep the list in `~/fleetrune/sites.txt`, in
+[one folder with everything else](../start/install.md#one-folder-for-everything).
+
+```text
+# LABEL           DIRECTORY
+bakery.example    /var/www/bakery.example
+shop.example      /srv/shop/current
+```
+
+The label names the site in every result and is the name of its file. A line with only
+a directory gets a label [made from its
+path](../reference/cli/scan-all.md#labels-and-file-names): `bakery-public_html` for
+`/home/bakery/public_html`. Labels of your own are better: they stay the same when the
+list changes, and they keep account names out of the inventories.
+
+A line that starts with `#` is a comment. Do not put a comment after the directory: it
+becomes part of the path, and the site is not found. `~` is not expanded: write the
+whole path. With `--dry-run` you see each site's paths and file name without scanning
+or writing.
 
 ## Make a place for the inventories
 
@@ -31,7 +51,7 @@ systems where new directories are group-writable (umask 002, common on Debian
 and Ubuntu); for a directory you already have, use `chmod go-w`:
 
 ```sh
-mkdir -p -m 700 "$HOME/fleetrune-demo"
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"
 ```
 
 The directory must belong to you and lie outside every site; otherwise
@@ -40,13 +60,37 @@ The directory must belong to you and lie outside every site; otherwise
 
 ## Scan
 
+With your own list and [data](vulnerability-data.md):
+
+<!-- docs-check: skip (real sites and data) -->
+```sh
+fleetrune scan-all --sites-file="$HOME/fleetrune/sites.txt" \
+  --out="$HOME/fleetrune/inventories/$(date +%F)" \
+  --include-composer \
+  --advisories="$HOME/fleetrune/data/wordfence.json" \
+  --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+  --exploited="$HOME/fleetrune/data/cisa-kev.json"
+```
+
+The script [check-sites.sh](../start/install.md#get-the-example-scripts) does the same
+with fewer words: `~/fleetrune/scripts/check-sites.sh`.
+
+To see what it looks like, try it in a clone of the repository with the sample sites, which
+[examples/sites-fixtures.txt](../../examples/sites-fixtures.txt) lists. The results go to
+a folder of their own:
+
+```sh
+demo="$HOME/fleetrune-demo"
+mkdir -p -m 700 "$demo" "$demo/inventories"
+```
+
 <!-- docs-check: exit 4 (one site in the list is deliberately ambiguous) -->
 ```console
-$ fleetrune scan-all --out="$HOME/fleetrune-demo/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --sites-file=examples/sites-fixtures.txt
-fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data.
+$ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --sites-file=examples/sites-fixtures.txt
+fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
-fleetrune: warning: hostile: core check is partial (unknown_version): one or more versions are missing or not in a recognised format.
+fleetrune: warning: hostile: core check is partial (unknown_version): one or more versions are missing or not in a recognised format: WordPress core has no usable version.
 [...]
 hostile: partial, WordPress unknown, 8 plugins, 3 themes, 0 possible known vulnerabilities -> hostile.json
 fleetrune: error: ambiguous: found two WordPress installations in this directory; pick one
@@ -56,8 +100,6 @@ ambiguous: not scanned (see the error above)
 Wrote 3 inventories to the output directory; 1 site was not scanned or not written.
 
 FLEET SUMMARY
-  3 sites: 2 with possible known vulnerabilities, 2 partial, 0 not checked for vulnerabilities. 7
-  findings in all, 0 without a fix.
 [...]
 ```
 
@@ -66,18 +108,23 @@ saved anyway; a site that fails never stops the run (an invalid advisory
 dataset does, because it would fail every site). The precedence is 5 (a
 `--fail-on` hit), then 4, then 1 (a partial scan), then 0.
 
+Use a new directory for each day, as above. In a directory that you use again, the file of
+a site that was renamed or taken off the list stays there, and the summary counts it. The old file
+of a site on the list that could not be scanned is renamed to `LABEL.json.old`, which the `fleet`
+commands do not read.
+
 ## Ask questions
 
-The inventories are ordinary `scan --format=json` output, so every `fleet`
-command works on the directory:
+Every `fleet` command works on the directory:
 
 ```sh
-fleetrune fleet findings "$HOME/fleetrune-demo/2026-12-15" --min-severity=high
+fleetrune fleet summary "$demo/inventories/2026-12-15"
+fleetrune fleet findings "$demo/inventories/2026-12-15" --min-severity=high
+fleetrune fleet find akismet "$demo/inventories/2026-12-15"
 ```
 
-Keep one inventory per site in a directory, and date the directories
-(`--out="$HOME/fleetrune/$(date +%F)"`); otherwise the summary counts a site
-twice.
+[Find affected sites](find-affected-sites.md) has more. For a spreadsheet or a script,
+see [export data](export-data.md).
 
 ## Sites with an unusual layout
 
@@ -86,66 +133,57 @@ those per site in the list; scan it on its own into the same directory:
 
 ```sh
 fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir \
-  --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-demo/2026-12-15/subdir.json"
+  --advisories=testdata/advisories/sample-advisories.json --format=json > "$demo/inventories/2026-12-15/subdir.json"
 ```
 
 ## Sites on many servers
 
 Copy a [snapshot](scan-a-snapshot.md) of each site to your own machine and scan
-the snapshots together. FleetRune does not run on the servers. You need SSH
-access, `rsync` on both sides and
-[examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh). It is not in the
-release archives: run the commands from a clone, or download the file and change
-its path in the loop.
+the snapshots together. FleetRune does not run on the servers.
+[check-sites.sh](../../examples/check-sites.sh) does both. It works for servers of your
+own and for ordinary [web hosting](shared-hosting.md), and you need:
 
-Make a list, `servers.txt`: a label, a space, then `HOST:PATH`.
+- the four [example scripts](../start/install.md#get-the-example-scripts);
+- the [data](vulnerability-data.md) in `~/fleetrune/data`;
+- an SSH login for each server, and `rsync` there, or only SFTP;
+- the list `~/fleetrune/hosting.txt`, one site per line: a label, `rsync` or `sftp`, and
+  where the site is.
 
 ```text
-# LABEL            HOST:PATH
-www.example.com    deploy@web1.example.com:/var/www/www.example.com
-shop.example.com   deploy@web2.example.com:/var/www/shop.example.com
+# LABEL            HOW     FROM
+www.example.com    rsync   deploy@web1.example.com:/var/www/www.example.com
+shop.example.com   rsync   deploy@web2.example.com:/srv/shop/current
+florist.example    sftp    florist:public_html
 ```
 
-The label becomes a directory name and a file name: use letters, digits, `.`,
-`_` and `-`, and use each label once. A second site with the same label would
-replace the first.
+The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`, and use each label
+once. `Shop` and `shop` count as the same label. `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
+([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in
+`sites.txt` at the same time. Then one command copies and scans them all:
 
-To try the loop without a server, use local directories. Here the last one does
-not exist:
+<!-- docs-check: skip (real servers) -->
+```sh
+"$HOME/fleetrune/scripts/check-sites.sh"
+```
+
+To try it without a server, use local directories in a clone. Here the last one does not
+exist:
 
 ```sh
-base="$HOME/fleetrune-demo"
-mkdir -p -m 700 "$base" "$base/snapshots" "$base/inventories"
-printf '%s\n' 'www.example.com testdata/sites/standard' 'shop.example.com testdata/sites/bedrock' 'old.example.com testdata/sites/moved-away' > "$base/servers.txt"
+mkdir -p -m 700 "$demo/data"
+cp testdata/advisories/sample-advisories.json "$demo/data/wordfence.json"
+cp testdata/advisories/sample-composer-advisories.json "$demo/data/osv-packagist.json"
+cp testdata/advisories/sample-exploited.json "$demo/data/cisa-kev.json"
+printf '%s\n' 'www.example.com rsync testdata/sites/standard' 'shop.example.com rsync testdata/sites/bedrock' 'old.example.com rsync testdata/sites/moved-away' > "$demo/hosting.txt"
 ```
 
-The loop copies every site and writes the list for `scan-all`. For your own
-sites set `base="$HOME/fleetrune"`, and use your own `advisories.json` in the
-scan after it:
-
-```sh
-export RSYNC_RSH='ssh -i ~/.ssh/fleetrune_readonly -o BatchMode=yes -o ConnectTimeout=20'
-out="$base/inventories/$(date +%F)"
-: > "$base/sites.txt"
-while read -r label src || [ -n "$label" ]; do
-  case "$label" in '' | '#'*) continue ;; esac
-  snapshot="$base/snapshots/$label"
-  if [ -z "$src" ] || ! examples/snapshot-rsync.sh "${src%/}/" "$snapshot"; then
-    echo "$label: SNAPSHOT FAILED" >&2
-    snapshot="$base/snapshots/FAILED/$label"
-    rm -f "$out/$label.json"
-  fi
-  printf '%s\t%s\n' "$label" "$snapshot" >> "$base/sites.txt"
-done < "$base/servers.txt"
-```
-
-Then one scan of them all:
-
-<!-- docs-check: exit 4 (one snapshot failed on purpose) -->
+<!-- docs-check: exit 4 (one site cannot be copied on purpose) -->
 ```console
-$ fleetrune scan-all --out="$out" --advisories=testdata/advisories/sample-advisories.json --sites-file="$base/sites.txt"
+$ examples/check-sites.sh "$demo"
 [...]
-shop.example.com: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> shop.example.com.json
+old.example.com: COPY FAILED
+[...]
+shop.example.com: partial, WordPress 6.6.2, 6 plugins, 1 theme, 3 possible known vulnerabilities, 2 known to be exploited -> shop.example.com.json
 fleetrune: error: old.example.com: the scan directory does not exist
 [...]
 old.example.com: not scanned (see the error above)
@@ -154,70 +192,89 @@ Wrote 2 inventories to the output directory; 1 site was not scanned or not writt
 [...]
 ```
 
-The snapshot script returns a non-zero exit code when `rsync` or `ssh` fails,
-also when only some files were copied. The loop then puts a path that does not
-exist in the list, and removes the inventory of an earlier run on the same day.
-So the site is reported as not scanned and the exit code is 4. The old snapshot
-is still on disk, but it is not scanned as if it were new.
+A site that could not be copied, or only in part, is reported as not scanned and the exit
+code is 4. The old copy is still on disk, but it is never scanned as if it were new.
 
-`BatchMode=yes` makes a connection that asks for a password fail instead of
-waiting. Load the key into `ssh-agent`, or use a key without a passphrase that
-the server [restricts to reading](scan-a-snapshot.md). With such a key the paths in
-`servers.txt` start at the allowed directory.
+- **Composer packages** are checked when `data/osv-packagist.json` exists: the scripts then
+  copy each site's `composer.lock` too. `sftp` supports the standard WordPress layout only,
+  so use `rsync` for Bedrock.
+- **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
+  replaces them.
+- **Keys.** Use an SSH key that the server
+  [restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). With `rsync` the paths in
+  the list then start at the allowed directory. A run without you needs a key of its own without a
+  passphrase, and only a restricted one is fit for that. A server that does not answer
+  should not hold up the others: write `ConnectTimeout 20` for the host into
+  `~/.ssh/config`.
 
-## Compare two dates
+## See what is new
 
-`fleetrune fleet diff` compares two files, not two directories. To compare the
-whole fleet, run it once per site. This uses the directory from
-[Scan](#scan) and a second one, where one site is new and two are gone:
-
-```sh
-printf '%s\n' 'standard testdata/sites/standard' 'bedrock testdata/sites/bedrock' 'new-shop testdata/sites/bedrock' > "$HOME/fleetrune-demo/sites-new.txt"
-fleetrune scan-all --out="$HOME/fleetrune-demo/2026-12-16" --advisories=testdata/advisories/sample-advisories.json --sites-file="$HOME/fleetrune-demo/sites-new.txt"
-```
-
-```sh
-old="$HOME/fleetrune-demo/2026-12-15"
-new="$HOME/fleetrune-demo/2026-12-16"
-for f in "$new"/*.json; do
-  name=$(basename "$f")
-  if [ -f "$old/$name" ]; then
-    fleetrune fleet diff "$old/$name" "$f"
-  else
-    echo "NEW SITE: ${name%.json} (no inventory in $old)"
-  fi
-done
-for f in "$old"/*.json; do
-  name=$(basename "$f")
-  [ -f "$new/$name" ] || echo "MISSING: ${name%.json} (no inventory in $new)"
-done
-```
-
-"Missing" means that the site was taken off the list, its label changed, or it
-could not be scanned that day. Check which.
-
-To see only new findings rated high or critical, one line each:
+`fleet diff` compares two dates, site by site. Give it two directories, the older one first. To
+try it, scan the sample sites again as if a day had passed. One site is off the list, one is new,
+and the list of known exploited vulnerabilities is used for the first time:
 
 ```sh
-for f in "$new"/*.json; do
-  name=$(basename "$f")
-  [ -f "$old/$name" ] || { echo "${name%.json}: new site, not compared"; continue; }
-  fleetrune fleet diff "$old/$name" "$f" --format=json | jq -r '
-    .site as $site
-    | if .findings_compared then
-        .findings_new[] | select(.severity == "high" or .severity == "critical")
-        | [$site, .severity, .slug, .installed_version, (.cve // .advisory_id)] | @tsv
-      else "\($site): not compared, a scan had no advisory data" end'
-done
+printf '%s\n' 'standard testdata/sites/standard' 'bedrock testdata/sites/bedrock' 'new-shop testdata/sites/bedrock' > "$demo/sites.txt"
+fleetrune scan-all --out="$demo/inventories/2026-12-16" --advisories="$demo/data/wordfence.json" --exploited="$demo/data/cisa-kev.json" --sites-file="$demo/sites.txt"
 ```
 
-A finding can be new because the site changed or because the advisory was
-published between the two scans. A site without an old inventory has nothing to
-compare with: look at it with `fleetrune fleet findings`. The new findings of a
-[scheduled scan](schedule.md#get-an-alert) can be mailed this way.
+<!-- docs-check: exit 5 -->
+```console
+$ fleetrune fleet diff "$demo/inventories/2026-12-15" "$demo/inventories/2026-12-16" --new-only --min-severity=high,exploited --fail-on=high,exploited
+FLEET CHANGES: 2026-12-15 -> 2026-12-16
+  2 sites compared. 1 new finding (1 medium), 4 now known to be exploited; shown is only what is at
+  high or above, or known to be exploited.
+  ! Not scanned now: hostile, subdir.
+  ! Scanned before without --exploited, so what is shown as now exploited may have been so then:
+    bedrock, standard.
+  ! New, with nothing to compare with, so every finding there counts as new: new-shop.
+  - Not fully checked, as in the old scan: standard.
+
+NEW FINDINGS (1)
+
+  medium        WordPress core · fixed in 6.7.2
+                Known to be exploited (on the list since 2026-12-10)
+                Authenticated (Author+) Path Traversal in media handling
+                CVE-2026-90009
+                https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000009?source=api-prod
+                1 site: new-shop 6.6.2
+
+NOW KNOWN TO BE EXPLOITED (4)
+[...]
+```
+
+| Option | What it does |
+| --- | --- |
+| `--new-only` | leaves out what got better and which versions changed, and has one line for the sites that are no more checked than before |
+| `--min-severity=high,exploited` | shows only findings that are high or critical, or known to be exploited |
+| `--fail-on=high,exploited` | ends with exit code 5 when something of that kind is new. 1 means that less was checked than in the older scan: a site is missing or cannot be compared, is partial for a new reason, or has a finding that could not be checked again |
+
+Without options you see every change, also updates and removed plugins. When nothing is new, one
+line says how many sites were compared.
+
+- Sites are matched by label. "Not scanned now" means that the site was taken off the list, its
+  label changed, or it could not be scanned. Check which.
+- "!" marks what is new or less checked than before, "-" what the older scan could not check either.
+- A finding can be new because the site changed, or because the advisory was published between the
+  two scans.
+
+### Every night, without reading it
+
+[nightly.sh](../../examples/nightly.sh) runs `check-sites.sh`, compares the result with the last
+one it reported, and prints something only when something is new or
+[less is checked](schedule.md#when-less-is-checked): the output above, with the sites that could not
+be scanned and a warning when the data is old at the top. Run it by hand
+whenever you like, or [schedule it](schedule.md) and get a mail:
+
+<!-- docs-check: skip (your own sites) -->
+```sh
+"$HOME/fleetrune/scripts/nightly.sh"
+```
 
 ## Next
 
-- [Schedule nightly scans](schedule.md) with cron or systemd, and get an alert.
+- [Schedule nightly scans](schedule.md) with cron or systemd.
 - [Find affected sites](find-affected-sites.md) from the saved inventories.
+- [Show or send one site's report](client-report.md).
 - [`fleetrune scan-all`](../reference/cli/scan-all.md) and [`fleetrune fleet`](../reference/cli/fleet.md) in the reference.
+

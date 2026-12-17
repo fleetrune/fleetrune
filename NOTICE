@@ -5,7 +5,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes software developed by The Go Authors:
 
-  golang.org/x/sys (v0.47.0), used for confined file access on Linux and
+  golang.org/x/sys (v0.51.0), used for confined file access on Linux and
   macOS, distributed under the following BSD 3-Clause licence. Binaries
   built from this product also contain the Go standard library and
   runtime, distributed by The Go Authors under the same licence.
@@ -41,4 +41,9 @@ This product includes software developed by The Go Authors:
 Vulnerability data is not part of this product. Datasets produced by
 fleetrune-advisories from Wordfence Intelligence are subject to the terms
 of their provider (Defiant Inc.), not to the Apache License, and carry the
-attribution text that must stay in every copy of them.
+attribution text that must stay in every copy of them. Datasets produced
+from the OSV export for Packagist contain data of the GitHub Advisory
+Database (CC BY 4.0) and of OpenSSF Malicious Packages (Apache License
+2.0) and carry their attribution likewise. The list of known exploited
+vulnerabilities is made from a catalogue that CISA publishes under CC0 1.0;
+CISA does not endorse this product.

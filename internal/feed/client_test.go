@@ -308,3 +308,75 @@ func TestFetchConnectionCut(t *testing.T) {
 		t.Fatalf("err = %v, want %v", err, ErrFeedInvalid)
 	}
 }
+
+// TestFetchWithoutAKey: the source that needs no key gets none, even when one
+// is given, and its own Accept header.
+func TestFetchWithoutAKey(t *testing.T) {
+	body := osvSample(t)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header["Authorization"]; ok || r.Header.Get("Accept") != "application/zip" {
+			t.Errorf("headers %v", r.Header)
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	src, _ := SourceByName(SourceOSV)
+	c := &Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{SourceOSV: {srv.URL}}, Now: func() time.Time { return sampleFetched }}
+	doc, st, err := c.Fetch(context.Background(), src, testKey)
+	if err != nil || st.Records != 8 || doc.Advisories.Source != SourceOSV {
+		t.Fatalf("%+v %v", st, err)
+	}
+	c.MaxBytes = 100
+	if _, _, err := c.Fetch(context.Background(), src, ""); !errors.Is(err, ErrFeedTooLarge) {
+		t.Errorf("over the limit: %v", err)
+	}
+}
+
+// TestFetchMirror: the second location is asked only after the first failed.
+func TestFetchMirror(t *testing.T) {
+	body := osvSample(t)
+	var asked []string
+	first := http.StatusOK
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.URL.Path == "/first" && first != http.StatusOK {
+			w.WriteHeader(first)
+			return
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	src, _ := SourceByName(SourceOSV)
+	c := &Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{SourceOSV: {srv.URL + "/first", srv.URL + "/mirror"}}}
+	if _, _, err := c.Fetch(context.Background(), src, ""); err != nil || strings.Join(asked, " ") != "/first" {
+		t.Errorf("asked %v, %v", asked, err)
+	}
+	asked, first = nil, http.StatusForbidden
+	if _, _, err := c.Fetch(context.Background(), src, ""); err != nil || strings.Join(asked, " ") != "/first /mirror" {
+		t.Errorf("asked %v, %v", asked, err)
+	}
+}
+
+// TestFetchMirrorAfterTimeout: a first location that never answers leaves
+// time for the mirror.
+func TestFetchMirrorAfterTimeout(t *testing.T) {
+	body, err := os.ReadFile(kevSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/first" {
+			<-r.Context().Done()
+			return
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	src, _ := SourceByName(SourceKEV)
+	c := &Client{HTTPClient: srv.Client(), Endpoints: map[string][]string{SourceKEV: {srv.URL + "/first", srv.URL + "/mirror"}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if doc, _, err := c.Fetch(ctx, src, ""); err != nil || len(doc.Exploited.Entries) != 5 {
+		t.Errorf("%v", err)
+	}
+}

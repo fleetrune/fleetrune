@@ -1,6 +1,6 @@
 # Roadmap
 
-What 0.1 contains, and what is planned. **Plans are plans:** nothing below
+What each version contains, and what is planned. **Plans are plans:** nothing below
 "Planned" exists yet, dates are not promised, and priorities may change.
 
 ## 0.1 (released)
@@ -43,18 +43,40 @@ The problems found in an internal adversarial test pass have been fixed or
 explicitly accepted (see [Threat model](../security/threat-model.md)). An external audit
 is wanted but not scheduled.
 
+## 0.2 (released)
+
+- `--accepted=FILE` for `scan` and `scan-all`: findings you have reviewed and
+  accepted, each with a reason and an expiry date, stop triggering `--fail-on` but
+  stay in every report ([guide](../guides/accept-findings.md)).
+- [Composer packages](../guides/check-composer-packages.md) in `composer.lock` are checked
+  against the OSV export of the GitHub Advisory Database and a list of malicious packages, which
+  needs no key.
+- `--exploited=FILE`: findings that are in CISA's catalogue of
+  [known exploited vulnerabilities](../guides/known-exploited.md) are marked and come first, and
+  `--fail-on=exploited` stops a pipeline on those alone.
+- `fleetrune-advisories fetch --source=all` fetches all of it in one step.
+- `fleetrune report` shows a saved inventory as a report, and `fleetrune fleet diff` compares two
+  directories of them.
+- Scripts that copy what a scan needs from other servers, over rsync or SFTP, and report
+  [only what is new](../guides/schedule.md) each night, and complete
+  [CI templates](../guides/ci.md). A copy from which something is missing is not scanned.
+- A comparison calls a finding resolved, or a plugin removed, only when the newer scan proves it.
+  What could not be checked is named instead.
+
+Inventories made with `--accepted`, `--exploited` or a Composer dataset have schema
+version 1.1.
+
 ## Planned
 
 Each item is a plan with no committed date.
 
+A tool to send reports to FleetRune Cloud, a hosted service, is planned too.
+
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| Accepted vulnerabilities file | A file you pass explicitly that lists vulnerabilities you have reviewed and accepted, each with a reason and an expiry date. Accepted findings stop triggering `--fail-on` but stay visible in every report, in their own section | Aimed at 0.2. Never read from a scanned site; expired entries count again. Until then, use `--fail-on=high` (see [findings without a fix](../reference/matching.md#findings-without-a-fix)) and, in CI, a [list of accepted findings](../guides/ci.md#accept-a-finding-you-have-reviewed) |
-| Composer advisories via OSV | Match `composer.lock` packages against OSV advisories (Packagist ecosystem) | Aimed at 0.2. The fetcher would gain an OSV source; the scanner stays offline |
-| Report sanitizer and uploader | A separate program that reviews and redacts inventories and uploads only approved ones to a hosted service | 0.2 or later. A separate binary and trust boundary; the scanner gains no network access |
-| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions |
+| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
-| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | 0.2 or later |
+| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 
 ## Non-goals
 

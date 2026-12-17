@@ -1,5 +1,5 @@
 // Package integration runs the built fleetrune and fleetrune-advisories
-// binaries as black boxes (acceptance tests A-01 to A-19, defined in
+// binaries as black boxes (acceptance tests A-01 to A-23, defined in
 // tests/README.md).
 //
 // TestMain builds both binaries into a temporary directory with `go build`;
@@ -41,6 +41,14 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	if form := os.Getenv("FLEETRUNE_TEST_SFTP_FORM"); form != "" && len(os.Args) > 1 && os.Args[1] == "form" {
+		printListing(form, os.Getenv("FLEETRUNE_TEST_SFTP_ONLY"), os.Stdin, os.Stdout)
+		return
+	}
+	if root := os.Getenv("FLEETRUNE_TEST_SFTP_ROOT"); root != "" {
+		serveSFTP(root, os.Getenv("FLEETRUNE_TEST_SFTP_FAULT"), os.Stdin, os.Stdout)
+		return
+	}
 	os.Exit(func() int {
 		root, err := filepath.Abs(filepath.Join("..", ".."))
 		if err != nil {

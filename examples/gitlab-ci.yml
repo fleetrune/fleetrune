@@ -1,40 +1,48 @@
 # FleetRune vulnerability gate for a WordPress site repository (GitLab CI).
 #
-# Copy into the site repository's .gitlab-ci.yml (or include it).
+# 1. Copy this file into the repository's .gitlab-ci.yml, or include it. If you
+#    have a deploy job, put it in a stage after "scan", so that findings stop it.
+# 2. Create the CI/CD variable WORDFENCE_API_KEY, a free key from wordfence.com:
+#    Masked, Protected, with Environment scope "advisories". Without the scope
+#    every job can read it. The key belongs to your account and may not be
+#    shared: use this in a project your organisation administers, not in a
+#    client's.
+# 3. Look at the settings below. Nothing else needs a change.
+# 4. Add a schedule (Build > Pipeline schedules), daily, to catch newly
+#    published advisories.
 #
-# - Builds FleetRune from source at a pinned release. FLEETRUNE_REF can also
-#   be the full SHA of a commit you have reviewed. Do not use a branch name.
-# - The fetch job is the only job that needs WORDFENCE_API_KEY. GitLab
-#   exposes a project variable to every job unless you scope it: create the
-#   variable as Masked and Protected with Environment scope "advisories";
-#   the fetch job below declares that environment, so the scan job never
-#   sees the key. The key belongs to your Wordfence account and may not be
-#   shared: use this in a project your organisation administers, not in a
-#   client's. There, supply the dataset file and drop the fetch job.
-# - The jobs run only on the default branch (pushes, merges, schedules and
-#   pipelines started by hand). A Protected variable reaches only protected
-#   branches and tags, and the default branch is protected unless you changed
-#   that. On any other branch the fetch would have no key and fail. Put your
-#   deploy job in a later stage, so that findings stop it. Add a schedule
-#   (Build > Pipeline schedules) to catch newly published advisories.
-# - The scan fails on findings at or above "high" (exit code 5); a partial
-#   scan (exit code 1) passes with a warning.
-# - The checkout is scanned in place. FleetRune refuses a dataset inside the
-#   directory it scans, and GitLab artifacts must live inside the project
-#   directory, so the scan job moves the dataset (and the binaries) to /tmp
-#   before scanning and copies the inventory back afterwards.
-#
-# Bedrock/Composer sites: run `composer install` before the scan (see the
-# commented line), or scan the build artifact you deploy instead.
+# What the jobs do, every setting and every case in which they fail:
+# https://docs.fleetrune.com/guides/ci/
 
 stages:
   - prepare
   - scan
 
 variables:
-  FLEETRUNE_REF: v0.1.1   # a release of github.com/fleetrune/fleetrune
-  FAIL_ON: high
+  # --- Settings ---------------------------------------------------------------
+  # The release to build, or the full SHA of a commit you have reviewed. Not a
+  # branch name.
+  FLEETRUNE_REF: v0.2.0
+  # What fails the job: low, medium, high, critical, exploited, or a severity
+  # and "exploited".
+  FAIL_ON: high,exploited
+  # "true" for Bedrock and other sites whose repository has no WordPress or
+  # plugins in it until Composer has run. For private packages, create the
+  # CI/CD variable COMPOSER_AUTH (the content of an auth.json file).
+  COMPOSER_INSTALL: "false"
+  # The folder of the site in the repository.
+  SITE_DIR: .
+  # More options for `fleetrune scan`, for example: --core-dir=wp --content-dir=content
+  SCAN_OPTIONS: ""
+  # Data older than this fails the job: nothing newer was checked.
+  MAX_DATA_AGE: 7d
+  # Optional, not set here: the CI/CD variable FLEETRUNE_ACCEPTED of type File
+  # with the findings you have accepted
+  # (docs.fleetrune.com/guides/accept-findings/).
+  # ----------------------------------------------------------------------------
 
+# Only the default branch: a Protected variable reaches no other, and without
+# the key the fetch fails.
 .fleetrune-rules:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -49,6 +57,21 @@ fleetrune-build:
     paths: [.fleetrune-bin/]
     expire_in: 1 day
 
+# The packages are only read, never run: no scripts, and it does not matter
+# which PHP extensions the image has.
+fleetrune-composer:
+  stage: prepare
+  image: composer:2
+  rules:
+    - if: $COMPOSER_INSTALL == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - cd "$SITE_DIR" && composer install --no-dev --no-scripts --ignore-platform-reqs --no-interaction --no-progress --prefer-dist
+  artifacts:
+    untracked: true
+    expire_in: 1 day
+
+# The only job that gets the key. The cache keeps the data of the last run: it is
+# fetched once a day, and an earlier day's is there in case the fetch fails.
 fleetrune-advisories:
   extends: .fleetrune-rules
   stage: prepare
@@ -57,40 +80,86 @@ fleetrune-advisories:
   environment:
     name: advisories        # WORDFENCE_API_KEY is scoped to this environment
     action: prepare
+  cache:
+    key: fleetrune-data
+    paths: [.fleetrune-data/]
   script:
-    - .fleetrune-bin/fleetrune-advisories fetch --source=wordfence --out=/tmp/advisories.json --timeout=15m
-    - .fleetrune-bin/fleetrune-advisories inspect /tmp/advisories.json
-    # Artifacts must be inside the project directory. The scan job moves the
-    # file out of the tree again before scanning.
-    - mkdir -p .fleetrune-data && mv /tmp/advisories.json .fleetrune-data/advisories.json
+    - |
+      data=.fleetrune-data
+      today=$(date -u +%F)
+      mkdir -p "$data"
+      if [ "$(cat "$data/complete" 2> /dev/null)" = "$today" ]; then
+        echo "The vulnerability data was already fetched today."
+      elif .fleetrune-bin/fleetrune-advisories fetch --source=all --out-dir="$data" --timeout=15m; then
+        echo "$today" > "$data/complete"
+      else
+        # A source that failed keeps the file of an earlier day, if there is one.
+        missing=
+        for source in wordfence osv-packagist cisa-kev; do
+          [ -f "$data/$source.json" ] || missing="$missing $source"
+        done
+        if [ -n "$missing" ]; then
+          echo "FAILED: not checked, there is no vulnerability data from$missing. The lines above say why."
+          exit 1
+        fi
+        echo "WARNING: some vulnerability data could not be renewed. The scan uses the data of an earlier day."
+      fi
   artifacts:
-    paths: [.fleetrune-data/advisories.json]
+    paths: [.fleetrune-data/]
     expire_in: 1 day
 
 fleetrune-scan:
   extends: .fleetrune-rules
   stage: scan
   image: golang:1.27
-  needs: [fleetrune-build, fleetrune-advisories]
+  needs:
+    - fleetrune-build
+    - fleetrune-advisories
+    - job: fleetrune-composer
+      optional: true
+  # 77 is what the script below ends with after a partial scan: the pipeline goes
+  # on, and the job is shown with a warning.
+  allow_failure:
+    exit_codes: 77
   script:
-    # - composer install --no-dev --no-interaction --no-progress --prefer-dist
-    - mv .fleetrune-data/advisories.json /tmp/advisories.json
-    - mv .fleetrune-bin /tmp/fleetrune-bin
+    # Artifacts arrive in the project directory, but FleetRune refuses data
+    # inside the directory it scans.
+    - mv .fleetrune-data /tmp/fleetrune-data && mv .fleetrune-bin /tmp/fleetrune-bin
     - |
+      PATH="/tmp/fleetrune-bin:$PATH"
+      data=/tmp/fleetrune-data
       code=0
-      /tmp/fleetrune-bin/fleetrune scan . --label="$CI_PROJECT_NAME" \
-        --advisories=/tmp/advisories.json --fail-on="$FAIL_ON" \
-        --format=json > /tmp/inventory.json || code=$?
-      if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
-        cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json"
-        /tmp/fleetrune-bin/fleetrune fleet findings /tmp/inventory.json --min-severity="$FAIL_ON"
-      fi
+      # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
+      fleetrune scan "$SITE_DIR" --label="$CI_PROJECT_NAME" --include-composer \
+        --advisories="$data/wordfence.json" --advisories="$data/osv-packagist.json" \
+        --exploited="$data/cisa-kev.json" --max-advisory-age="$MAX_DATA_AGE" \
+        ${FLEETRUNE_ACCEPTED:+--accepted="$FLEETRUNE_ACCEPTED"} $SCAN_OPTIONS \
+        --fail-on="$FAIL_ON" --format=json > /tmp/inventory.json || code=$?
+
+      old=
+      for source in wordfence osv-packagist; do
+        if fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" |
+          grep '^Status: *STALE' > /dev/null; then old="$old $source"; fi
+      done
       case "$code" in
-        0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
-        1) echo "WARNING: FleetRune scan is partial; see the warnings above." ;;
-        5) echo "FAILED: findings at or above $FAIL_ON; see the list above."; exit 5 ;;
-        *) echo "FAILED: FleetRune could not scan (exit code $code)."; exit "$code" ;;
+        0) result="PASSED: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
+        1) result="PASSED WITH A WARNING: the scan is partial, something could not be checked." ;;
+        5) result="FAILED: open findings count for FAIL_ON ($FAIL_ON)." ;;
+        *) result="FAILED: not scanned (exit code $code). The lines above say why." ;;
       esac
+      if [ "$code" -le 1 ] && [ -n "$old" ]; then
+        result="FAILED: the vulnerability data is older than $MAX_DATA_AGE:$old. Newer vulnerabilities were not checked."
+        code=1
+      elif [ "$code" -eq 1 ]; then
+        code=77
+      fi
+      if [ -s /tmp/inventory.json ]; then
+        cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json"
+        fleetrune report /tmp/inventory.json
+      fi
+      echo
+      echo "$result"
+      exit "$code"
   artifacts:
     when: always
     paths: [inventory.json]

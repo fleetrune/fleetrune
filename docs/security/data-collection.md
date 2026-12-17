@@ -14,14 +14,20 @@ fixtures. To see the exact paths for one directory, without opening anything in
 it, run `fleetrune scan DIR --dry-run`.
 
 The path patterns and limits are compiled in; no flag, environment variable
-or file changes them. Four flags decide what they are applied to:
+or file changes them. Six flags decide what they are applied to:
 
 - `--core-dir` and `--content-dir` choose the core and content directories.
   They must be inside the scan directory. Point `--content-dir` only at the
   real content directory: given `wp-content/uploads`, FleetRune would look
   for `plugins/` and `themes/` in there.
 - `--include-composer` adds one file, `composer.lock`.
-- `--advisories` adds the dataset, which is outside the site.
+- `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
+  components and one for Composer packages.
+- `--exploited` adds the list of [known exploited
+  vulnerabilities](../guides/known-exploited.md), outside the site, at most 8 MiB, read whole
+  before the site is opened.
+- `--accepted` adds your list of [accepted findings](../guides/accept-findings.md),
+  also outside the site, at most 1 MiB. It is read whole, before the site is opened.
 
 `fleetrune scan-all` applies the same policy to each site; it also reads
 its `--sites-file` (outside the sites, at most 1 MiB) and is the only
@@ -52,7 +58,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `CONTENT/themes/*/` | list, only when that folder has no `style.css` | shares the budget | grouped themes |
 | `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
-| the `--advisories` file (must be outside the scan directory) | streamed | refused above 256 MiB or 500,000 records | vulnerability matching |
+| the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
 
 Entry rules, mirroring what WordPress itself does (`get_plugins()`,
 `get_mu_plugins()`, `search_theme_directories()`):
@@ -102,7 +108,9 @@ Only these headers are parsed, with WordPress's own header grammar
 | `style.css` | `Template` | parent theme slug, if it matches the slug grammar | `themes[].parent` |
 | `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
-| dataset | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `findings[]` |
+| datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
+| list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
+| accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
 
 Version grammar: 1 to 64 bytes of `[A-Za-z0-9.+_~-]` with at least one
 digit. Everything else (spaces, escape codes, 5,000-byte values) becomes
@@ -127,7 +135,8 @@ The scanner does not open, and so cannot output:
   WordPress does not fix the name of a plugin's main file. If a plugin keeps
   settings or keys in such a file (`plugins/NAME/config.php`), its first 8 KiB
   are read into memory, and only header values can be output
-- anything outside the scan directory, except the `--advisories` file
+- anything outside the scan directory, except the files you name with
+  `--advisories`, `--exploited` and `--accepted`
 - anything reached through a symbolic link below the scan directory
 - FIFOs, sockets, device files
 
@@ -136,8 +145,9 @@ And it does not produce, at any point:
 - hostnames, domains, IP addresses, URLs of the site
 - absolute paths (error messages show relative paths as you typed them, and
   absolute paths by their last element only; warnings of `scan` name a site by
-  its label, or not at all without one; `scan-all` uses the directory's base
-  name when a site has no label)
+  its label, or not at all without one; for a site without a label `scan-all`
+  uses the directory's name, if needed with
+  [up to three names above it](../reference/cli/scan-all.md#labels-and-file-names))
 - user accounts, email addresses, customer records
 - environment variables, credentials, API keys
 - file hashes, raw file content, raw OS error messages
@@ -151,7 +161,7 @@ opened.
 
 ## Output, field by field
 
-Every field of `--format=json` (schema 1.0). Text and Markdown reports show
+Every field of `--format=json` (schema 1.0, or [1.1](../reference/inventory-schema.md#what-11-adds)). Text and Markdown reports show
 a subset of the same data, never more.
 
 Where the values come from:
@@ -160,27 +170,31 @@ Where the values come from:
 | --- | --- |
 | `schema_version`, `scanner_version`, every `active` | constants of the program |
 | `collected_at` | the local clock |
-| `label` | you (`--label`), never the site |
+| `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
-| `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution` | the dataset |
-| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference` | the matching record in the dataset |
-| `findings[].component_type`, `slug`, `entry_id`, `installed_version` | the matched component of this inventory |
-| `status`, `checks[]`, `advisories.stale`, `advisories.undetermined`, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
+| `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
+| `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
+| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
+| `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
+| `findings[].component_type`, `slug`, `entry_id`, `installed_version`, `composer_group`, `installed_as` | the matched component of this inventory |
+| `status`, `checks[]`, `missing_software`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
 
 `fleetrune scan --list-data-fields` describes each field:
 
 <!-- BEGIN GENERATED: scan --list-data-fields -->
 
-```text
-Fields of 'fleetrune scan --format=json' (schema 1.0; full schema: fleetrune schema inventory)
+```text {class=flow}
+Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
+Composer dataset; full schema: fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
-    Inventory format version, "1.0".
+    Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
+    Composer packages was given. Fields marked (1.1) are only there in 1.1.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -189,7 +203,9 @@ collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
 
 label  (string|null)
-    Your --label text (for example a site name); null when not given. Never derived from the site.
+    Your --label text (for example a site name); null when not given. For a site without a label,
+    scan-all uses the name of its directory, with names above it when needed. Never read from the
+    site's files.
 
 status  (string)
     "complete", or "partial" when any check is partial or failed: lists may be missing items.
@@ -268,8 +284,16 @@ composer[].version  (string)
 composer[].group  (string)
     "runtime" (packages) or "development" (packages-dev).
 
+missing_software  (integer|null)
+    (1.1) How many plugins and themes composer.lock names for the live site (packages
+    wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or
+    themes. They were not compared with the advisories for plugins and themes. null when plugins,
+    themes or composer.lock was not read. The number stays in a copy of the report without the list
+    of packages.
+
 advisories  (object|null)
-    The advisory dataset the scan was matched against; null when --advisories was not given.
+    The dataset that core, plugins and themes were matched against; null when --advisories gave
+    none.
 
 advisories.source  (string)
     Feed the dataset came from, e.g. "wordfence".
@@ -303,21 +327,85 @@ advisories.undetermined[].slug  (string)
 advisories.undetermined[].entry_id  (string|null)
     Plugin entry_id; null for core and themes.
 
+composer_advisories  (object|null)
+    (1.1) The dataset that Composer packages were matched against; null when --advisories gave none:
+    the packages were not checked.
+
+composer_advisories.source  (string)
+    Feed the dataset came from, e.g. "osv-packagist".
+
+composer_advisories.feed_updated_at  (string|null)
+    As for advisories.
+
+composer_advisories.fetched_at  (string)
+    As for advisories.
+
+composer_advisories.stale  (boolean)
+    As for advisories.
+
+composer_advisories.records  (integer)
+    As for advisories.
+
+composer_advisories.attribution  (string)
+    As for advisories: the credit and licence text of this source.
+
+composer_advisories.undetermined  (array)
+    Packages that have advisories but whose version has no place in Composer's version order, such
+    as dev-main, or whose advisory could not be read completely: check them by hand. [] if none.
+
+composer_advisories.undetermined[].component_type  (string)
+    Always "composer".
+
+composer_advisories.undetermined[].slug  (string)
+    Package name, vendor/package.
+
+composer_advisories.undetermined[].entry_id  (null)
+    Always null.
+
+composer_advisories.undetermined[].installed_version  (string)
+    The version in composer.lock. A package that is there in two versions can have two entries.
+
+composer_advisories.undetermined[].composer_group  (string)
+    "runtime" or "development"; "runtime" when both groups have the package in this version.
+
+known_exploited  (object|null)
+    (1.1) The list of vulnerabilities known to be exploited that findings were compared with, by CVE
+    number; null when --exploited was not given: nothing is known about it.
+
+known_exploited.source  (string)
+    Where the list came from, e.g. "cisa-kev".
+
+known_exploited.released_at  (string)
+    When its publisher released this edition, RFC 3339 UTC.
+
+known_exploited.fetched_at  (string)
+    When it was downloaded, RFC 3339 UTC.
+
+known_exploited.stale  (boolean)
+    true when it was fetched longer than --max-advisory-age before the scan, or released more than
+    30 days before it.
+
+known_exploited.entries  (integer)
+    Number of CVE numbers on the list.
+
+accepted_file  (boolean)
+    (1.1) true when --accepted was given, whether or not an entry matched.
+
 findings  (array|null)
     Possible known vulnerabilities, by installed version. null when no dataset was given; [] when
     none matched (which does not mean the site is secure).
 
 findings[].component_type  (string)
-    "core", "plugin" or "theme".
+    "core", "plugin" or "theme"; (1.1) also "composer".
 
 findings[].slug  (string)
-    Component slug; "wordpress" for core.
+    Component slug; "wordpress" for core, vendor/package for a Composer package.
 
 findings[].entry_id  (string|null)
-    Plugin entry_id; null for core and themes.
+    Plugin entry_id; null for anything else.
 
 findings[].installed_version  (string)
-    The version found on disk that falls in an affected range.
+    The version found on disk, or in composer.lock, that falls in an affected range.
 
 findings[].advisory_id  (string)
     The source's advisory identifier.
@@ -328,11 +416,21 @@ findings[].title  (string)
 findings[].cve  (string|null)
     CVE identifier; null when the advisory has none.
 
+findings[].other_cves  (array)
+    (1.1) Further CVE identifiers of the same vulnerability, ascending; [] when there is at most
+    one.
+
 findings[].severity  (string)
-    "critical", "high", "medium", "low" or "unknown" (no rating in the dataset).
+    "critical", "high", "medium", "low" or "unknown" (no rating in the dataset). The highest one
+    when also_reported has entries.
 
 findings[].cvss  (number|null)
     CVSS base score 0-10; null when the dataset has none.
+
+findings[].severity_source  (string|null)
+    (1.1) The source that severity and cvss are from when that is not source: the other dataset
+    rates the same vulnerability higher. Else null. It stays in a copy of the report without
+    also_reported.
 
 findings[].fixed_version  (string|null)
     Lowest listed fix above installed_version (for software with several maintained branches, the
@@ -343,8 +441,15 @@ findings[].fixed_version_branch_dependent  (boolean)
     ranges: it is the fix of its own branch (for WordPress core, for example 6.3.3 for 6.3.x), and
     newer branches have their own fix; see the advisory. Always false when fixed_version is null.
 
+findings[].update_to  (string|null)
+    (1.1) The version to update this component to: the highest fixed_version of its findings, when
+    that lies outside the affected ranges of all of them. The same on each of its findings that has
+    a fix, accepted or not. null when one of them may still cover that version, so that it is only
+    the lowest to consider, and on a finding without a fix, an informational one and a malicious
+    package.
+
 findings[].source  (string)
-    Same as advisories.source.
+    The source of the dataset the finding comes from.
 
 findings[].reference  (string)
     https URL of the advisory page, or "".
@@ -352,6 +457,115 @@ findings[].reference  (string)
 findings[].confidence  (string)
     "slug_and_version", or "low" when the plugin has a custom update source and may be a different
     product with the same slug.
+
+findings[].composer_group  (string|null)
+    (1.1) For a Composer package "runtime" or "development", else null.
+
+findings[].malicious  (boolean)
+    (1.1) true when the installed package is itself malware: remove it, do not update it.
+
+findings[].installed_as  (object|null)
+    (1.1) For a Composer package, the installed plugin or theme with the package's name: probably
+    the same software. Else null.
+
+findings[].installed_as.component_type  (string)
+    "plugin" or "theme".
+
+findings[].installed_as.slug  (string)
+    Its slug.
+
+findings[].installed_as.entry_id  (null)
+    Always null.
+
+findings[].also_reported  (array)
+    (1.1) For a plugin or theme, reports of the same vulnerability (a common CVE) about the Composer
+    package of the same name. Not findings of their own. [] if none.
+
+findings[].also_reported[].component_type  (string)
+    Always "composer".
+
+findings[].also_reported[].slug  (string)
+    Package name, vendor/package.
+
+findings[].also_reported[].composer_group  (string)
+    "runtime" or "development".
+
+findings[].also_reported[].installed_version  (string)
+    The version in composer.lock.
+
+findings[].also_reported[].advisory_id  (string)
+    The advisory identifier in the other dataset.
+
+findings[].also_reported[].severity  (string)
+    The severity in the other dataset.
+
+findings[].also_reported[].cvss  (number|null)
+    The CVSS base score in the other dataset.
+
+findings[].also_reported[].fixed_version  (string|null)
+    The fixed version in the other dataset.
+
+findings[].also_reported[].source  (string)
+    The other dataset's source.
+
+findings[].also_reported[].reference  (string)
+    https URL of the other advisory page, or "".
+
+findings[].known_exploited  (object|null)
+    (1.1) The list's entry for one of this finding's CVE numbers. null when none is on the list,
+    when the finding has no CVE number, or without --exploited: it never means "not exploited".
+
+findings[].known_exploited.cve  (string)
+    The CVE number on the list. Of several, the one with ransomware true, else the one added first.
+
+findings[].known_exploited.date_added  (string)
+    When the publisher added it to the list, YYYY-MM-DD.
+
+findings[].known_exploited.ransomware  (boolean)
+    true when the list says that ransomware campaigns use it; false when it does not know of any.
+
+findings[].accepted  (object|null)
+    (1.1) With --accepted, your entry that accepts this finding; null when it is not accepted. An
+    accepted finding does not count for --fail-on.
+
+findings[].accepted.reason  (string|null)
+    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
+    escape before display.
+
+findings[].accepted.expires  (string)
+    Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].accepted.accept_exploited  (boolean)
+    true when the entry says that it also covers a vulnerability known to be exploited
+    (accept_exploited).
+
+findings[].expired_acceptance  (object|null)
+    (1.1) With --accepted, your entry for this finding when it had expired on the day of the scan,
+    else null. The finding counts.
+
+findings[].expired_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
+    escape before display.
+
+findings[].expired_acceptance.expires  (string)
+    Last day the entry counted, YYYY-MM-DD in UTC.
+
+findings[].expired_acceptance.accept_exploited  (boolean)
+    As for accepted.
+
+findings[].suspended_acceptance  (object|null)
+    (1.1) With --accepted, your entry for this finding when the vulnerability is known to be
+    exploited and the entry does not say accept_exploited, else null. The finding counts.
+
+findings[].suspended_acceptance.reason  (string|null)
+    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
+    escape before display.
+
+findings[].suspended_acceptance.expires  (string)
+    Last day the entry counts, YYYY-MM-DD in UTC.
+
+findings[].suspended_acceptance.accept_exploited  (boolean)
+    Always false.
 
 checks  (array)
     Exactly five entries, in the order core, plugins, themes, composer, advisories.
@@ -398,6 +612,12 @@ information about a client's site:
   fixture). That is why it is opt-in.
 - **`--label`** is whatever you type; if it is a domain, the inventory now
   contains a domain.
+- **Default labels of `scan-all`** are made from the path. For
+  `/home/bakery/public_html` the label and the file name are `bakery-public_html`,
+  so the inventory can now contain the name of a client or of a hosting account.
+  Give each site a label in `--sites-file` if it should not.
+- **Reasons of accepted findings** are whatever you wrote in the accepted file,
+  copied word for word into every format. They can say how a site is protected.
 - **`origin_hint: custom_update_source`** says the plugin is updated from
   somewhere other than WordPress.org: a hint that it is premium or custom.
 - **Crafted metadata.** Names and versions are restricted to short ASCII
@@ -424,8 +644,10 @@ information about a client's site:
    `jq 'del(.plugins[] | select(.slug=="x"))'` makes the file invalid until
    its findings and `undetermined` entries are removed too. A scan without
    `--include-composer` is the clean way to leave Composer data out.
-4. Keep the attribution paragraph when findings are included.
-5. Never attach snapshots: they contain whole plugin files.
+4. Read the reasons of accepted findings as the recipient will. To leave one out of a
+   JSON file, set it to `null`; the finding stays accepted.
+5. Keep the attribution paragraph when findings are included.
+6. Never attach snapshots: they contain whole plugin files.
 
 ## The same from the program
 
@@ -433,7 +655,7 @@ information about a client's site:
 
 <!-- BEGIN GENERATED: scan --explain -->
 
-```text
+```text {class=flow}
 What 'fleetrune scan DIR' does
 
 FleetRune parses a few small, fixed files below DIR as text and prints an
@@ -462,7 +684,13 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      16 MiB: package name, version, group
-   The --advisories file             outside DIR, streamed, up to 256 MiB
+   The --advisories files            outside DIR, streamed, up to 256 MiB
+                                     each; at most one for WordPress and one for
+                                     Composer packages
+   The --exploited file              outside DIR, whole file up to 8 MiB: CVE
+                                     numbers known to be exploited
+   The --accepted file               outside DIR, whole file up to 1 MiB: the
+                                     findings you accept, with reason and expiry
    From headers only Version, Requires PHP, Requires at least, Template and
    whether an Update URI points away from WordPress.org are kept. Plugin and
    theme names, descriptions, authors, URLs and licence keys are read past,
@@ -479,7 +707,8 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the dataset), and anything behind a symbolic link below DIR.
+   (except the files you name: datasets, --exploited and --accepted), and
+   anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
 4. What is output (to stdout only; scan creates no files. scan-all writes
@@ -489,7 +718,9 @@ opens a network connection and never asks a question.
    version, requirements and update-source hint; each theme's slug, version,
    parent and requirements; Composer packages when asked; dataset metadata,
    possible known vulnerabilities and components that could not be checked
-   when --advisories is given; and the status of each check with a stable
+   when --advisories is given; with --exploited, which findings are on that
+   list, since when, and its dates; with --accepted, your reason and expiry date
+   for the findings you accept; and the status of each check with a stable
    reason code. No paths, hostnames, contents, secrets or telemetry.
    Fields: fleetrune scan --list-data-fields
 
@@ -502,6 +733,8 @@ opens a network connection and never asks a question.
      declare their own update source).
    - Vulnerabilities missing from the dataset or published after it was
      fetched, and anything about the server, PHP or database.
+   - Whether a vulnerability is exploited when it is not on the --exploited
+     list, and whether code bundled inside plugins is vulnerable.
    - Plugins installed under a renamed folder: advisories are matched by
      folder name, so such a plugin is not matched.
    - Must-use code loaded by custom loaders beyond one subfolder level, and

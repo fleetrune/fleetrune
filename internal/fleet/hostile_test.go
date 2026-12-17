@@ -68,12 +68,15 @@ func TestHostileNamesEveryView(t *testing.T) {
 		t.Fatal(err)
 	}
 	views := map[string]any{
-		"summary":    Summary(sites),
+		"summary":    Summary(sites, testNow),
 		"find":       Search(sites, q),
 		"components": Components(sites, false),
 		"findings":   Findings(sites, ""),
 		"diff":       Diff(sites[1], sites[0]),
 		"diff2":      Diff(sites[0], sites[1]),
+		"fleetdiff":  DiffFleets(sites[1:2], sites[:1], false, []string{"x.json"}),
+		"fleetdiff2": DiffSites(sites[0], sites[1], true),
+		"fleetdiff3": DiffFleets(sites, sites[1:], false, nil).Filter(model.SeverityHigh, true),
 	}
 	for name, v := range views {
 		for _, f := range []Format{FormatText, FormatMarkdown, FormatCSV} {
@@ -196,12 +199,12 @@ func TestDiffWarnings(t *testing.T) {
 
 func TestAttributionDeduplicated(t *testing.T) {
 	sites := loadFleet(t, "acme-shop.json", "bakery.json", "dental.json", "florist.json")
-	s := Summary(sites)
+	s := Summary(sites, testNow)
 	if len(s.Attribution) != 1 {
 		t.Errorf("summary attribution = %q, want one deduplicated text", s.Attribution)
 	}
 	sites[1].Inv.Advisories.Attribution = "Other source attribution."
-	if got := Summary(sites).Attribution; len(got) != 2 {
+	if got := Summary(sites, testNow).Attribution; len(got) != 2 {
 		t.Errorf("two sources: attribution = %q", got)
 	}
 	// No finding shown, no attribution.
@@ -209,7 +212,7 @@ func TestAttributionDeduplicated(t *testing.T) {
 		t.Errorf("critical filter: attribution = %q, want only acme-shop's source", got)
 	}
 	clean := loadFleet(t, "florist.json", "dental.json")
-	if got := Summary(clean).Attribution; len(got) != 0 {
+	if got := Summary(clean, testNow).Attribution; len(got) != 0 {
 		t.Errorf("no findings: attribution = %q", got)
 	}
 }
@@ -239,8 +242,9 @@ func TestAttributionTravelsWithAdvisoryContent(t *testing.T) {
 	}
 	squash := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "\\", "")), " ") }
 	views := map[string]any{
-		"summary": Summary(sites), "find": Search(sites, q), "components": Components(sites, false),
+		"summary": Summary(sites, testNow), "find": Search(sites, q), "components": Components(sites, false),
 		"findings": Findings(sites, ""), "findings-high": Findings(sites, model.SeverityHigh), "diff": Diff(pair[0], pair[1]),
+		"fleetdiff": DiffSites(pair[0], pair[1], false), "fleetdiff-new": DiffSites(pair[0], pair[1], false).Filter("", true), "fleetdiff-fleet": DiffFleets(sites[:1], sites, false, nil),
 	}
 	checked := 0
 	for name, v := range views {
@@ -318,7 +322,7 @@ func checkCSVAttribution(t *testing.T, name string, out []byte, want ...string) 
 func TestInformationalNotCounted(t *testing.T) {
 	sites := loadFleet(t, "bakery.json")
 	sites[0].Inv.Findings = sites[0].Inv.Findings[1:] // only the informational notice
-	s := Summary(sites)
+	s := Summary(sites, testNow)
 	if s.Totals.SitesWithFindings != 0 || len(s.TopComponents) != 0 {
 		t.Errorf("informational counted: %+v, top %v", s.Totals, s.TopComponents)
 	}

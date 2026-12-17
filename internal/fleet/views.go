@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -29,6 +30,40 @@ type SiteSummary struct {
 	CollectedAt      string   `json:"collected_at"`
 	DatasetFetchedAt *string  `json:"dataset_fetched_at"`
 	DatasetStale     bool     `json:"dataset_stale"`
+	// AcceptedFindings counts the accepted findings, which Findings and
+	// WithoutFix leave out; null when no advisory dataset was used.
+	AcceptedFindings *report.SeverityCounts `json:"accepted_findings"`
+	// ExpiredAcceptances is how many of Findings count again because their
+	// acceptance has expired.
+	ExpiredAcceptances int `json:"expired_acceptances"`
+	// ComposerDatasetFetchedAt is when the advisory data for Composer packages
+	// was fetched; null without such data. DatasetFetchedAt is
+	// about core, plugins and themes, and DatasetStale and Undetermined are
+	// about both.
+	ComposerDatasetFetchedAt *string `json:"composer_dataset_fetched_at"`
+	// ComposerUnchecked says that Composer packages were listed but not checked
+	// for vulnerabilities, so Findings says nothing about them.
+	ComposerUnchecked bool `json:"composer_listed_not_checked"`
+	// KnownExploited is how many of Findings are on the list of known
+	// exploited vulnerabilities; null when the site was scanned without one,
+	// so that nothing is known.
+	KnownExploited *int `json:"known_exploited"`
+	// SuspendedAcceptances is how many of Findings count in spite of an
+	// acceptance, because they are known to be exploited.
+	SuspendedAcceptances int `json:"suspended_acceptances"`
+	// ExploitedListFetchedAt is when that list was fetched, null without one;
+	// ExploitedListStale says that it was too old at scan time.
+	ExploitedListFetchedAt *string `json:"exploited_list_fetched_at"`
+	ExploitedListStale     bool    `json:"exploited_list_stale"`
+
+	// MissingSoftware is how many plugins and themes composer.lock names that
+	// the scan did not find, so that they were not checked; null when a list
+	// for it is not available.
+	MissingSoftware *int `json:"missing_software"`
+
+	composerListed bool // the site has a list of Composer packages
+	noComposerLock bool // it was asked for, and the site has no composer.lock
+	notFound       bool // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -41,6 +76,34 @@ type Totals struct {
 	Themes            int                   `json:"themes"`
 	Findings          report.SeverityCounts `json:"findings"`
 	WithoutFix        int                   `json:"findings_without_fix"`
+	// See SiteSummary.
+	AcceptedFindings   report.SeverityCounts `json:"accepted_findings"`
+	ExpiredAcceptances int                   `json:"expired_acceptances"`
+	// ComposerChecked is how many sites had their Composer packages checked
+	// (a site without a list of them had none to check and is not counted),
+	// ComposerOnly how many of those had nothing else checked.
+	ComposerChecked int `json:"composer_checked"`
+	ComposerOnly    int `json:"composer_only"`
+	// ExploitedChecked is how many sites were compared with the list of known
+	// exploited vulnerabilities. KnownExploited counts those sites only.
+	ExploitedChecked     int `json:"exploited_checked"`
+	KnownExploited       int `json:"known_exploited"`
+	SuspendedAcceptances int `json:"suspended_acceptances"`
+	// SitesWithUrgent is how many sites have an open critical or high finding.
+	SitesWithUrgent int `json:"sites_with_critical_or_high"`
+	// Repeated is how many of the rated open findings repeat another one of
+	// the same site and advisory, because the plugin has several main files.
+	Repeated int `json:"findings_repeated"`
+}
+
+// ExpiringAcceptance is an acceptance that counts today and ends soon.
+type ExpiringAcceptance struct {
+	ComponentType string   `json:"component_type"`
+	Slug          string   `json:"slug"`
+	AdvisoryID    string   `json:"advisory_id"`
+	CVE           *string  `json:"cve"`
+	Expires       string   `json:"expires"`
+	Sites         []string `json:"sites"`
 }
 
 // ComponentExposure is one vulnerable component across the fleet.
@@ -58,6 +121,19 @@ type ComponentExposure struct {
 	FixedInBranchDependent bool `json:"fixed_in_branch_dependent"`
 	// SomeUnfixed is true when at least one matched advisory lists no fix.
 	SomeUnfixed bool `json:"some_unfixed"`
+	// Malicious is true for a package that is malware: the answer is to remove
+	// it, not to update it.
+	Malicious bool `json:"malicious"`
+	// KnownExploited is how many of Findings are known to be exploited, on the
+	// sites that were compared with the list.
+	KnownExploited int `json:"known_exploited"`
+	// UpdateTo is the version that clears all findings of the component that
+	// have a fix, on every one of Sites; null when an inventory does not say so
+	// (one of format 1.0 never does) or the sites need different versions.
+	UpdateTo *string `json:"update_to"`
+
+	updates []target
+	atLeast string // without UpdateTo: the highest version that a site needs
 }
 
 // VersionCount is one version and the sites that run it.
@@ -73,29 +149,69 @@ type FleetSummary struct {
 	Totals        Totals              `json:"totals"`
 	TopComponents []ComponentExposure `json:"top_components"`
 	CoreVersions  []VersionCount      `json:"core_versions"`
-	// TopComponents leaves out informational notices (no severity rating).
+	// TopComponents leaves out informational notices (no severity rating)
+	// and accepted findings.
 	// Attribution lists the distinct attribution texts of the advisory data
 	// behind the findings shown; [] when no finding is shown.
 	Attribution []string `json:"attribution"`
+	// Expiring are the acceptances that end within policy.ExpiresSoonDays,
+	// the first one first.
+	Expiring []ExpiringAcceptance `json:"acceptances_expiring"`
 }
 
-// attribution returns the distinct, non-empty attribution texts of the
-// sites that contributed at least one shown finding, in first-seen order.
-func attribution(sites []Site, shown func(Site) bool) []string {
-	out := []string{}
-	seen := map[string]bool{}
-	for _, s := range sites {
-		a := s.Inv.Advisories
-		if a == nil || a.Attribution == "" || seen[a.Attribution] || !shown(s) {
-			continue
+// attributions returns the attribution texts that cover one finding of inv: of
+// the data it comes from, and of other data that reports the same.
+func attributions(inv *model.Inventory, f model.Finding) []string {
+	var out []string
+	add := func(a *model.AdvisoryMeta) {
+		if a != nil && a.Attribution != "" {
+			out = append(out, a.Attribution)
 		}
-		seen[a.Attribution] = true
-		out = append(out, a.Attribution)
+	}
+	composer := f.ComponentType == model.ComponentComposer
+	if !composer {
+		add(inv.Advisories)
+	}
+	if composer || len(f.AlsoReported) > 0 {
+		add(inv.ComposerAdvisories)
 	}
 	return out
 }
 
-func hasFindings(s Site) bool { return len(s.Inv.Findings) > 0 }
+// attribution returns the distinct attribution texts of the shown findings, in
+// first-seen order.
+func attribution(sites []Site, shown func(Site, model.Finding) bool) []string {
+	out := []string{}
+	for _, s := range sites {
+		for _, f := range s.Inv.Findings {
+			if shown(s, f) {
+				out = addTexts(out, attributions(s.Inv, f))
+			}
+		}
+	}
+	return out
+}
+
+func addTexts(to, texts []string) []string {
+	for _, t := range texts {
+		if !slices.Contains(to, t) {
+			to = append(to, t)
+		}
+	}
+	return to
+}
+
+// complete returns f with empty lists instead of null ones, which a finding
+// from an inventory of schema 1.0 has.
+func complete(f model.Finding) model.Finding {
+	if f.OtherCVEs == nil {
+		f.OtherCVEs = []string{}
+	}
+	if f.AlsoReported == nil {
+		f.AlsoReported = []model.OtherReport{}
+	}
+	return f
+}
 
 // rated counts findings other than informational notices.
 func rated(c *report.SeverityCounts) int {
@@ -105,14 +221,36 @@ func rated(c *report.SeverityCounts) int {
 	return c.Total() - c.Unknown
 }
 
+// repeated counts the rated findings that repeat another one of the same site:
+// a plugin folder with two main files has every finding twice.
+func repeated(site string, fs []model.Finding) int {
+	seen := map[string]string{} // the first main file with the finding
+	n := 0
+	for _, f := range fs {
+		// A must-use plugin can share the slug of a folder; it is another plugin.
+		// So is one with the same main file in the other folder.
+		if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") || f.Severity == model.SeverityUnknown {
+			continue
+		}
+		k := site + "\x00" + f.Slug + "\x00" + f.AdvisoryID
+		if first, ok := seen[k]; !ok {
+			seen[k] = *f.EntryID
+		} else if first != *f.EntryID {
+			n++
+		}
+	}
+	return n
+}
+
 func intp(n int) *int { return &n }
 
 // Summary builds the fleet overview. Sites are ordered worst first: most
 // critical findings, then high, medium, low, unrated; sites that were not
 // checked for vulnerabilities come after every site with findings and before
-// clean sites, because unknown is not safe; then by name.
-func Summary(sites []Site) FleetSummary {
-	s := FleetSummary{Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+// clean sites, because unknown is not safe; then by name. now decides which
+// acceptances end soon; AsOf has to take care of those that have ended.
+func Summary(sites []Site, now time.Time) FleetSummary {
+	s := FleetSummary{Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	for _, site := range sites {
 		inv := site.Inv
 		row := SiteSummary{
@@ -123,6 +261,12 @@ func Summary(sites []Site) FleetSummary {
 			IncompleteChecks: []string{},
 			CollectedAt:      inv.CollectedAt,
 			DatasetStale:     report.IsStale(inv),
+
+			ComposerUnchecked: ComposerUnchecked(inv),
+			composerListed:    inv.Composer != nil,
+			noComposerLock:    noLockfile(inv),
+			MissingSoftware:   missingSoftware(inv),
+			notFound:          hasMissing(inv),
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -135,21 +279,46 @@ func Summary(sites []Site) FleetSummary {
 		for _, c := range report.IncompleteChecks(inv) {
 			row.IncompleteChecks = append(row.IncompleteChecks, c.ID)
 		}
-		if inv.Advisories != nil {
-			c := report.CountFindings(inv.Findings)
-			row.Findings = &c
-			row.WithoutFix = intp(report.WithoutFix(inv.Findings))
+		if inv.Findings != nil {
+			open, accepted := report.SplitAccepted(inv.Findings)
+			c, ac := report.CountFindings(open), report.CountFindings(accepted)
+			row.Findings, row.AcceptedFindings = &c, &ac
+			row.WithoutFix = intp(report.WithoutFix(open))
+			row.ExpiredAcceptances = len(report.WithExpired(open))
 			s.Totals.WithoutFix += *row.WithoutFix
-			row.DatasetFetchedAt = &inv.Advisories.FetchedAt
-			row.Undetermined = len(inv.Advisories.Undetermined)
-			for _, sev := range []string{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
-				for i := 0; i < c.Get(sev); i++ {
-					s.Totals.Findings.Add(sev)
+			s.Totals.ExpiredAcceptances += row.ExpiredAcceptances
+			if l := inv.KnownExploited; l != nil {
+				row.KnownExploited = intp(len(report.WithExploited(open)))
+				row.SuspendedAcceptances = len(report.WithSuspended(open))
+				row.ExploitedListFetchedAt, row.ExploitedListStale = &l.FetchedAt, l.Stale
+				s.Totals.ExploitedChecked++
+				s.Totals.KnownExploited += *row.KnownExploited
+				s.Totals.SuspendedAcceptances += row.SuspendedAcceptances
+			}
+			for _, d := range report.Datasets(inv) {
+				row.Undetermined += len(d.Undetermined)
+			}
+			if inv.Advisories != nil {
+				row.DatasetFetchedAt = &inv.Advisories.FetchedAt
+			}
+			if inv.ComposerAdvisories != nil {
+				row.ComposerDatasetFetchedAt = &inv.ComposerAdvisories.FetchedAt
+				if inv.Composer != nil {
+					s.Totals.ComposerChecked++
+					if inv.Advisories == nil {
+						s.Totals.ComposerOnly++
+					}
 				}
 			}
+			addCounts(&s.Totals.Findings, c)
+			addCounts(&s.Totals.AcceptedFindings, ac)
 			if rated(&c) > 0 {
 				s.Totals.SitesWithFindings++
 			}
+			if c.Critical+c.High > 0 {
+				s.Totals.SitesWithUrgent++
+			}
+			s.Totals.Repeated += repeated(site.Name, open)
 		} else {
 			s.Totals.NoDataset++
 		}
@@ -162,18 +331,19 @@ func Summary(sites []Site) FleetSummary {
 	sortSites(s.Sites, strings.Compare)
 	s.TopComponents = exposures(sites)
 	s.CoreVersions = coreVersions(sites)
-	s.Attribution = attribution(sites, hasFindings)
+	s.Attribution = attribution(sites, func(Site, model.Finding) bool { return true })
 	return s
 }
 
-// exposureGroup: 0 = has possible vulnerabilities, 1 = not checked, 2 =
-// checked, none found (informational notices only count as none).
+// exposureGroup: 0 = has possible vulnerabilities, 1 = core, plugins and
+// themes not checked, 2 = checked, none found (informational notices only count
+// as none).
 func exposureGroup(s SiteSummary) int {
 	switch {
-	case s.Findings == nil:
-		return 1
 	case rated(s.Findings) > 0:
 		return 0
+	case s.DatasetFetchedAt == nil:
+		return 1
 	}
 	return 2
 }
@@ -182,10 +352,10 @@ func exposures(sites []Site) []ComponentExposure {
 	idx := map[string]*ComponentExposure{}
 	var keys []string
 	for _, site := range sites {
-		seen := map[string]bool{}
+		seen, to := map[string]bool{}, updatesOf(site.Inv)
 		for _, f := range site.Inv.Findings {
-			if f.Severity == model.SeverityUnknown {
-				continue // informational notices are not vulnerabilities
+			if f.Severity == model.SeverityUnknown || f.Accepted != nil {
+				continue // neither an informational notice nor an accepted finding is open
 			}
 			k := f.ComponentType + "\x00" + f.Slug
 			e := idx[k]
@@ -202,6 +372,13 @@ func exposures(sites []Site) []ComponentExposure {
 			if model.SeverityRank(f.Severity) > model.SeverityRank(e.Worst) || e.Worst == "" {
 				e.Worst = f.Severity
 			}
+			e.Malicious = e.Malicious || f.Malicious
+			if f.KnownExploited != nil {
+				e.KnownExploited++
+			}
+			if u := to(f); u.version != "" {
+				e.updates = append(e.updates, u)
+			}
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
@@ -215,7 +392,13 @@ func exposures(sites []Site) []ComponentExposure {
 	}
 	out := make([]ComponentExposure, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, *idx[k])
+		e := idx[k]
+		if u := commonUpdate(e.ComponentType, e.updates); u.sure {
+			e.UpdateTo = &u.version
+		} else {
+			e.atLeast = u.version
+		}
+		out = append(out, *e)
 	}
 	sortExposures(out, strings.Compare)
 	return out
@@ -321,7 +504,7 @@ type Hit struct {
 	EntryID       *string `json:"entry_id"`
 	Version       *string `json:"version"`
 	Kind          string  `json:"kind"`     // plugin kind, composer group, else ""
-	Findings      *int    `json:"findings"` // null when the site had no dataset or for composer
+	Findings      *int    `json:"findings"` // null when no dataset covered the component
 	Worst         string  `json:"worst_severity"`
 	// Undetermined is true when the scan could not compare this component's
 	// version with the advisory data; Findings is then null, not 0.
@@ -329,6 +512,14 @@ type Hit struct {
 	// VersionUnknown marks hits included only because the version is unknown
 	// while a version constraint was given: they need a manual check.
 	VersionUnknown bool `json:"version_unknown"`
+	// AcceptedFindings counts the accepted findings, which Findings and
+	// Worst leave out; null whenever Findings is.
+	AcceptedFindings *int `json:"accepted_findings"`
+	// KnownExploited is how many of Findings are known to be exploited; null
+	// when Findings is, or when the site was scanned without the list.
+	KnownExploited *int `json:"known_exploited"`
+
+	corePackage bool // installs WordPress core, on a site whose packages were checked
 }
 
 // NotChecked names a site where a query could not be answered because the
@@ -345,6 +536,14 @@ type FindResult struct {
 	NotChecked []NotChecked `json:"not_checked"`
 	// Attribution: see FleetSummary. Set when a hit reports findings.
 	Attribution []string `json:"attribution"`
+	// Searched is how many inventories had at least one of the lists the query
+	// asks for.
+	Searched int `json:"inventories_searched"`
+	// OtherVersions is how many sites have the component, but only in versions
+	// that the constraint leaves out.
+	OtherVersions int `json:"sites_with_other_versions"`
+	// IncompleteLists are lists that were searched but miss something.
+	IncompleteLists []IncompleteList `json:"incomplete_lists"`
 }
 
 // Find returns the components matching q on every site, ordered by site,
@@ -354,11 +553,21 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
-	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}}
-	withFindings := map[string]bool{}
+	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
 	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
 	for _, site := range sites {
 		inv := site.Inv
+		before, other := len(res.Hits), false
+		if want(model.ComponentCore) || want(model.ComponentPlugin) && inv.Plugins != nil || want(model.ComponentTheme) && inv.Themes != nil ||
+			want(TypeComposer) && inv.Composer != nil {
+			res.Searched++
+		}
+		// A site without a composer.lock has no packages to list, which matters
+		// only to someone who asked for packages.
+		missing, incomplete := listGaps(site, want(model.ComponentPlugin), want(model.ComponentTheme),
+			q.Type == TypeComposer || want(TypeComposer) && !noLockfile(inv))
+		res.NotChecked, res.IncompleteLists = append(res.NotChecked, missing...), append(res.IncompleteLists, incomplete...)
+		var matched []model.Finding
 		add := func(typ, slug string, entry, version *string, kind string) {
 			if !globMatch(q.Slug, slug) {
 				return
@@ -368,28 +577,46 @@ func Search(sites []Site, q Query) FindResult {
 				if version == nil {
 					h.VersionUnknown = true
 				} else if !q.Constraint.Match(*version) {
+					other = true
 					return
 				}
 			}
-			if inv.Advisories != nil && typ != TypeComposer {
-				for _, u := range inv.Advisories.Undetermined {
-					if u.ComponentType == typ && u.Slug == slug && (entry == nil || u.EntryID == nil || *u.EntryID == *entry) {
+			meta := inv.Advisories
+			if typ == TypeComposer {
+				meta = inv.ComposerAdvisories
+				if report.IsCorePackage(slug) {
+					h.corePackage = meta != nil
+					meta = nil // the data has nothing about WordPress core
+				}
+			}
+			if !checked(inv) {
+				meta = nil
+			}
+			if meta != nil {
+				for _, u := range meta.Undetermined {
+					if u.ComponentType == typ && u.Slug == slug && (u.InstalledVersion == nil || *u.InstalledVersion == deref(version)) && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
 						h.Undetermined = true
 					}
 				}
 			}
-			if typ != TypeComposer && inv.Findings != nil && !h.Undetermined {
+			if meta != nil && !h.Undetermined {
 				var fs []model.Finding
-				for _, f := range inv.Findings {
-					if f.ComponentType == typ && f.Slug == slug && (entry == nil || f.EntryID == nil || *f.EntryID == *entry) {
-						fs = append(fs, f)
+				if typ == TypeComposer {
+					fs = report.PackageFindings(inv.Findings, model.ComposerPackage{Name: slug, Version: *version, Group: kind})
+				} else {
+					for _, f := range inv.Findings {
+						if f.ComponentType == typ && f.Slug == slug && (entry == nil || f.EntryID == nil || *f.EntryID == *entry && f.InstalledVersion == *version) {
+							fs = append(fs, f)
+						}
 					}
 				}
-				h.Findings = intp(len(fs))
-				h.Worst = report.CountFindings(fs).Worst()
-				if len(fs) > 0 {
-					withFindings[site.Name] = true
+				open, accepted := report.SplitAccepted(fs)
+				h.Findings, h.AcceptedFindings = intp(len(open)), intp(len(accepted))
+				h.Worst = report.CountFindings(open).Worst()
+				if inv.KnownExploited != nil {
+					h.KnownExploited = intp(len(report.WithExploited(open)))
 				}
+				matched = append(matched, fs...)
 			}
 			res.Hits = append(res.Hits, h)
 		}
@@ -397,35 +624,37 @@ func Search(sites []Site, q Query) FindResult {
 			add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, "")
 		}
 		if want(model.ComponentPlugin) {
-			if inv.Plugins == nil {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "plugins"})
-			}
 			for _, p := range inv.Plugins {
 				add(model.ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Kind)
 			}
 		}
 		if want(model.ComponentTheme) {
-			if inv.Themes == nil {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "themes"})
-			}
 			for _, t := range inv.Themes {
 				add(model.ComponentTheme, t.Slug, nil, t.Version, "")
 			}
 		}
 		if want(TypeComposer) {
-			// A skipped Composer check is the normal case; only report it
-			// when the user asked about Composer explicitly.
-			if inv.Composer == nil && q.Type == TypeComposer {
-				res.NotChecked = append(res.NotChecked, NotChecked{Site: site.Name, List: "composer"})
-			}
 			for _, c := range inv.Composer {
 				add(TypeComposer, c.Name, nil, &c.Version, c.Group)
 			}
 		}
+		if other && len(res.Hits) == before {
+			res.OtherVersions++
+		}
+		for _, f := range matched {
+			res.Attribution = addTexts(res.Attribution, attributions(inv, f))
+		}
 	}
 	sortHits(res.Hits, strings.Compare)
-	res.Attribution = attribution(sites, func(s Site) bool { return withFindings[s.Name] })
 	return res
+}
+
+// noLockfile reports whether the scan looked for a composer.lock and there is
+// none.
+func noLockfile(inv *model.Inventory) bool {
+	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.ID == model.CheckComposer && deref(c.Reason) == model.ReasonNotFound
+	})
 }
 
 func deref(p *string) string {
@@ -477,6 +706,10 @@ type ComponentMatrix struct {
 	DriftOnly  bool             `json:"drift_only"`
 	SiteCount  int              `json:"site_count"`
 	Components []ComponentUsage `json:"components"`
+	// NotChecked are the lists of plugins or themes that are not available,
+	// IncompleteLists those that miss something.
+	NotChecked      []NotChecked     `json:"not_checked"`
+	IncompleteLists []IncompleteList `json:"incomplete_lists"`
 }
 
 // Components lists every distinct plugin and theme, by number of sites
@@ -510,7 +743,11 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}}
+	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	for _, s := range sites {
+		missing, incomplete := listGaps(s, true, true, false)
+		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
+	}
 	for _, k := range keys {
 		a := idx[k]
 		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.pairs)}
@@ -529,30 +766,90 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 type FleetFinding struct {
 	Site string `json:"site"`
 	model.Finding
+
+	target target
 }
 
-// FindingList is every finding across the fleet at or above a severity.
+// MissingSoftware is a site with plugins and themes that only composer.lock has.
+type MissingSoftware struct {
+	Site  string `json:"site"`
+	Count int    `json:"count"`
+
+	cause string
+}
+
+// FindingList is every finding across the fleet at or above a severity, and
+// those known to be exploited whatever their severity.
 type FindingList struct {
 	MinSeverity string         `json:"min_severity"`
 	Findings    []FleetFinding `json:"findings"`
-	NotChecked  []string       `json:"not_checked"` // sites without an advisory dataset
+	// NotChecked are the sites whose core, plugins and themes were not checked,
+	// ComposerNotChecked those whose Composer packages were not.
+	NotChecked         []string `json:"not_checked"`
+	ComposerNotChecked []string `json:"composer_not_checked"`
+	// ExploitedNotChecked are the sites scanned without the list of known
+	// exploited vulnerabilities.
+	ExploitedNotChecked []string `json:"exploited_not_checked"`
+	// ComposerUnchecked are those of ComposerNotChecked whose packages were
+	// listed: there is something to check. For the others it is not known
+	// whether the site has any.
+	ComposerUnchecked []string `json:"composer_listed_not_checked"`
 	// Attribution: see FleetSummary.
 	Attribution []string `json:"attribution"`
+	// Accepted are the accepted findings, chosen by the same rule. They are
+	// not in Findings.
+	Accepted []FleetFinding `json:"accepted_findings"`
+	// LeftOut is how many open findings MinSeverity keeps out of Findings.
+	// Repeated: see Totals.
+	LeftOut  int `json:"findings_left_out"`
+	Repeated int `json:"findings_repeated"`
+	// PartlyChecked are the sites whose scan was partial. Those that were not
+	// checked at all are only in NotChecked.
+	PartlyChecked []PartlyChecked `json:"partly_checked"`
+	// MissingSoftware are the sites where composer.lock names plugins or themes
+	// that the scan did not find, so that they were not checked.
+	MissingSoftware []MissingSoftware `json:"missing_software"`
 
-	// attributionBySite is the text that covers each site's findings; the
-	// CSV renderer needs it per row.
-	attributionBySite map[string]string
+	// Given is the --min-severity value to name in messages when it says more
+	// than MinSeverity: "high,exploited" shows what "high" does.
+	Given string `json:"-"`
+
+	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
 
-// ParseSeverity validates a --min-severity value ("" means all).
+// given is the --min-severity value that messages name.
+func given(min, asGiven string) string {
+	if asGiven != "" {
+		return asGiven
+	}
+	return min
+}
+
+// MinExploited is the MinSeverity of a list that holds only findings known to be
+// exploited.
+const MinExploited = "exploited"
+
+// ParseSeverity validates a severity for Findings ("" means all).
 func ParseSeverity(s string) (string, error) {
 	switch s {
 	case "", model.SeverityUnknown, "informational", "unrated":
 		return model.SeverityUnknown, nil
-	case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical:
+	case model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical, MinExploited:
 		return s, nil
 	}
-	return "", fmt.Errorf("invalid severity (use informational, low, medium, high or critical)")
+	return "", fmt.Errorf("invalid severity (use informational, low, medium, high, critical or exploited)")
+}
+
+// ComposerUnchecked reports whether a site's Composer packages were listed but
+// not checked for vulnerabilities.
+func ComposerUnchecked(inv *model.Inventory) bool {
+	return len(inv.Composer) > 0 && inv.ComposerAdvisories == nil
+}
+
+// showsSeverity reports whether a list with this MinSeverity shows f. What is
+// known to be exploited is always shown.
+func showsSeverity(min string, f model.Finding) bool {
+	return f.KnownExploited != nil || min != MinExploited && model.SeverityRank(f.Severity) >= model.SeverityRank(min)
 }
 
 // Findings flattens the findings of all sites, worst severity first, then
@@ -561,26 +858,49 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	if minSeverity == "" {
 		minSeverity = model.SeverityUnknown
 	}
-	min := model.SeverityRank(minSeverity)
-	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}}
-	shown := map[string]bool{}
-	l.attributionBySite = map[string]string{}
+	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
+		PartlyChecked: partlyChecked(sites), MissingSoftware: []MissingSoftware{}, sites: map[string]*model.Inventory{}}
+	shown := func(f model.Finding) bool { return showsSeverity(minSeverity, f) }
 	for _, s := range sites {
-		if s.Inv.Advisories == nil {
-			l.NotChecked = append(l.NotChecked, s.Name)
-			continue
+		l.sites[s.Name] = s.Inv
+		if s.Inv.KnownExploited == nil {
+			l.ExploitedNotChecked = append(l.ExploitedNotChecked, s.Name)
 		}
+		if s.Inv.Advisories == nil || !checked(s.Inv) {
+			l.NotChecked = append(l.NotChecked, s.Name)
+		}
+		if s.Inv.ComposerAdvisories == nil || !checked(s.Inv) {
+			l.ComposerNotChecked = append(l.ComposerNotChecked, s.Name)
+		}
+		if ComposerUnchecked(s.Inv) {
+			l.ComposerUnchecked = append(l.ComposerUnchecked, s.Name)
+		}
+		if hasMissing(s.Inv) {
+			l.MissingSoftware = append(l.MissingSoftware, MissingSoftware{s.Name, *missingSoftware(s.Inv), missingCause(s.Inv, missingNames(s.Inv))})
+		}
+		var open []model.Finding
+		to := updatesOf(s.Inv)
 		for _, f := range s.Inv.Findings {
-			if model.SeverityRank(f.Severity) >= min {
-				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: f})
-				shown[s.Name] = true
-				l.attributionBySite[s.Name] = s.Inv.Advisories.Attribution
+			switch {
+			case shown(f) && f.Accepted != nil:
+				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
+			case shown(f):
+				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
+				open = append(open, f)
+			case f.Accepted == nil:
+				l.LeftOut++
 			}
 		}
+		l.Repeated += repeated(s.Name, open)
 	}
 	slices.Sort(l.NotChecked)
+	slices.Sort(l.ComposerNotChecked)
+	slices.Sort(l.ExploitedNotChecked)
+	slices.Sort(l.ComposerUnchecked)
+	slices.SortFunc(l.MissingSoftware, func(a, b MissingSoftware) int { return strings.Compare(a.Site, b.Site) })
 	sortFleetFindings(l.Findings, strings.Compare)
-	l.Attribution = attribution(sites, func(s Site) bool { return shown[s.Name] })
+	sortFleetFindings(l.Accepted, strings.Compare)
+	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })
 	return l
 }
 
@@ -607,7 +927,14 @@ type DiffResult struct {
 	Added    []Change `json:"added"`
 	Removed  []Change `json:"removed"`
 	Updated  []Change `json:"updated"`
-	// FindingsCompared is false when either scan had no advisory dataset.
+	// NotSeen are components of the "before" scan that are not in the "after"
+	// scan, whose list is missing or incomplete: no proof that they were
+	// removed, so they are not in Removed. NotKnown is the same for Added, when
+	// the list of the "before" scan is missing or incomplete.
+	NotSeen  []Change `json:"not_seen_now"`
+	NotKnown []Change `json:"not_known_before"`
+	// FindingsCompared is false when no advisory dataset covers the same
+	// components in both scans.
 	FindingsCompared bool            `json:"findings_compared"`
 	Resolved         []model.Finding `json:"findings_resolved"`
 	New              []model.Finding `json:"findings_new"`
@@ -616,10 +943,28 @@ type DiffResult struct {
 	// "before" scan is newer than the "after" scan, or the labels differ.
 	Warnings []string `json:"warnings"`
 	// Attribution: see FleetSummary. Covers the findings listed: the
-	// "before" dataset for resolved ones, the "after" dataset for new ones.
+	// "before" dataset for resolved and unconfirmed ones, the "after" dataset for the others.
 	Attribution []string `json:"attribution"`
+	// Findings in both scans whose acceptance changed, as each scan judged
+	// them on its own day: Accepted did not count as accepted before; Expired
+	// was accepted before and its last day passed; Withdrawn was accepted
+	// before and no entry covers it any more. The last two count again. A new
+	// finding that is accepted at once is in New.
+	Accepted  []model.Finding `json:"findings_accepted"`
+	Expired   []model.Finding `json:"acceptances_expired"`
+	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
+	// Findings in both scans that are known to be exploited only in the second.
+	// Suspended are those whose acceptance no longer counts for that reason;
+	// Exploited are the others.
+	Exploited []model.Finding `json:"findings_now_exploited"`
+	Suspended []model.Finding `json:"acceptances_suspended"`
+	// Unconfirmed are findings of the "before" scan that are gone although the
+	// "after" scan could not check the component: no proof that they are
+	// resolved, so they are not in Resolved.
+	Unconfirmed []model.Finding `json:"findings_unconfirmed"`
 
-	resolvedAttribution, newAttribution string // for the CSV rows
+	raised        []RaisedFinding  // open findings in both scans whose severity is higher now; for FleetDiff
+	before, after *model.Inventory // for the attribution of CSV rows
 }
 
 type item struct {
@@ -642,7 +987,7 @@ func items(inv *model.Inventory, composer bool) map[string]item {
 			break
 		}
 		v := c.Version
-		m["composer\x00"+c.Name] = item{TypeComposer, c.Name, nil, &v}
+		m["composer\x00"+strings.ToLower(c.Name)] = item{TypeComposer, c.Name, nil, &v}
 	}
 	return m
 }
@@ -664,8 +1009,25 @@ func direction(a, b *string) string {
 	return ""
 }
 
-func findingKey(f model.Finding) string {
-	return f.ComponentType + "\x00" + f.Slug + "\x00" + deref(f.EntryID) + "\x00" + f.AdvisoryID
+// findingKeys are the names a finding is recognised by in another scan: its
+// own, and those of the reports merged into it, because the other scan may
+// have used only one of the datasets. Names of components that were not
+// checked in both scans are left out; a finding without any is not compared.
+func findingKeys(f model.Finding, compared func(typ string) bool) []string {
+	var out []string
+	add := func(typ, slug, entry, id string) {
+		if compared(typ) {
+			if typ == TypeComposer {
+				slug = strings.ToLower(slug)
+			}
+			out = append(out, typ+"\x00"+slug+"\x00"+entry+"\x00"+id)
+		}
+	}
+	add(f.ComponentType, f.Slug, deref(f.EntryID), f.AdvisoryID)
+	for _, r := range f.AlsoReported {
+		add(r.ComponentType, r.Slug, "", r.AdvisoryID)
+	}
+	return out
 }
 
 // Diff compares two scans of the same site, typically before and after a
@@ -678,9 +1040,12 @@ func Diff(before, after Site) DiffResult {
 	}
 	d := DiffResult{
 		Site: name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
+		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},
+		Exploited: []model.Finding{}, Suspended: []model.Finding{}, Unconfirmed: []model.Finding{},
+		before: b, after: a,
 	}
 	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
 		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
@@ -692,7 +1057,11 @@ func Diff(before, after Site) DiffResult {
 		y, ok := bi[k]
 		switch {
 		case !ok:
-			d.Added = append(d.Added, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version})
+			c, to := Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version}, &d.Added
+			if !listComplete(b, x.typ) {
+				to = &d.NotKnown
+			}
+			*to = append(*to, c)
 		case !sameVersion(y.version, x.version):
 			d.Updated = append(d.Updated, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version,
 				Direction: direction(y.version, x.version)})
@@ -700,33 +1069,115 @@ func Diff(before, after Site) DiffResult {
 	}
 	for k, y := range bi {
 		if _, ok := ai[k]; !ok {
-			d.Removed = append(d.Removed, Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version})
+			c, to := Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version}, &d.Removed
+			if !listComplete(a, y.typ) {
+				to = &d.NotSeen
+			}
+			*to = append(*to, c)
 		}
 	}
-	for _, l := range [][]Change{d.Added, d.Removed, d.Updated} {
+	for _, l := range [][]Change{d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown} {
 		sortChanges(l, strings.Compare)
 	}
+	d.Notes = append(d.Notes, seenNotes(d.components())...)
 
-	if b.Advisories != nil && a.Advisories != nil {
+	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
+	if wp || packages {
 		d.FindingsCompared = true
-		bf, af := map[string]bool{}, map[string]bool{}
-		for _, f := range b.Findings {
-			bf[findingKey(f)] = true
+		compared := func(typ string) bool {
+			if typ == TypeComposer {
+				return packages
+			}
+			return wp
 		}
+		pair := newTwins(b, a)
+		bf, af := pair.index(b, compared), pair.index(a, compared)
 		for _, f := range a.Findings {
-			af[findingKey(f)] = true
-			if !bf[findingKey(f)] {
+			f = complete(f)
+			keys := findingKeys(f, compared)
+			if len(keys) == 0 {
+				continue
+			}
+			// A finding about two plugins of one name is known when both had it.
+			var olds []model.Finding
+			known := true
+			for _, kind := range pair.kinds(a, f) {
+				old, ok := bf.find(keys, kind)
+				known = known && ok
+				olds = append(olds, old)
+			}
+			if !known {
 				d.New = append(d.New, f)
+				continue
+			}
+			was := func(is func(model.Finding) bool) bool { return slices.ContainsFunc(olds, is) }
+			accepted := was(func(old model.Finding) bool { return old.Accepted != nil })
+			for _, old := range olds {
+				if f.Accepted == nil && model.SeverityRank(f.Severity) > model.SeverityRank(old.Severity) {
+					d.raised = append(d.raised, RaisedFinding{Previous: old.Severity, Finding: f})
+					break
+				}
+			}
+			switch {
+			case f.Accepted != nil:
+				if was(func(old model.Finding) bool { return old.Accepted == nil }) {
+					d.Accepted = append(d.Accepted, f)
+				}
+			case accepted && f.ExpiredAcceptance != nil:
+				d.Expired = append(d.Expired, f)
+			case accepted && f.SuspendedAcceptance != nil:
+				d.Suspended = append(d.Suspended, f)
+				continue
+			case accepted:
+				d.Withdrawn = append(d.Withdrawn, f)
+			}
+			if f.KnownExploited != nil && was(func(old model.Finding) bool { return old.KnownExploited == nil }) {
+				d.Exploited = append(d.Exploited, f)
 			}
 		}
 		for _, f := range b.Findings {
-			if !af[findingKey(f)] {
-				d.Resolved = append(d.Resolved, f)
+			keys := findingKeys(f, compared)
+			there, unsure := false, len(keys) == 0
+			for _, kind := range pair.kinds(b, f) {
+				if _, ok := af.find(keys, kind); ok {
+					there = true
+				} else if !checkedNow(b, a, f, kind) {
+					unsure = true
+				}
+			}
+			switch {
+			case unsure:
+				d.Unconfirmed = append(d.Unconfirmed, complete(f))
+			case !there:
+				d.Resolved = append(d.Resolved, complete(f))
 			}
 		}
-		d.Resolved, d.New = report.SortFindings(d.Resolved), report.SortFindings(d.New)
-		if b.Advisories.FetchedAt != a.Advisories.FetchedAt {
+		for _, l := range []*[]model.Finding{&d.Resolved, &d.Unconfirmed, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
+			*l = report.SortFindings(*l)
+		}
+		switch n := len(d.Unconfirmed); {
+		case n == 1:
+			d.Notes = append(d.Notes, "1 finding of the \"before\" scan is gone, but the \"after\" scan could not check the component. That is no proof that it is resolved.")
+		case n > 1:
+			d.Notes = append(d.Notes, report.FormatInt(n)+" findings of the \"before\" scan are gone, but the \"after\" scan could not check the components. That is no proof that they are resolved.")
+		}
+		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
+			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
+		}
+		switch {
+		case b.KnownExploited == nil && a.KnownExploited != nil:
+			d.Notes = append(d.Notes, "The \"before\" scan ran without --exploited, so findings shown as now known to be exploited may have been exploited before.")
+		case b.KnownExploited != nil && a.KnownExploited == nil:
+			d.Notes = append(d.Notes, "The \"after\" scan ran without --exploited, so it does not say which findings are known to be exploited.")
+		}
+		if wp && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
+		}
+		switch {
+		case !wp:
+			d.Notes = append(d.Notes, "Only findings about Composer packages were compared: at least one scan ran without an advisory dataset for core, plugins and themes.")
+		case !packages && (b.ComposerAdvisories != nil || a.ComposerAdvisories != nil):
+			d.Notes = append(d.Notes, "Findings about Composer packages were not compared: only one of the scans checked them.")
 		}
 	} else {
 		d.Notes = append(d.Notes, "Findings were not compared: at least one scan ran without an advisory dataset.")
@@ -737,7 +1188,10 @@ func Diff(before, after Site) DiffResult {
 		d.Warnings = append(d.Warnings, w)
 	}
 	if b.Status == model.StatusPartial || a.Status == model.StatusPartial {
-		d.Notes = append(d.Notes, "At least one scan is partial, so some added or removed components may only reflect what could be read.")
+		d.Notes = append(d.Notes, "At least one scan is partial, so changes may be missing here.")
+	}
+	if hasMissing(a) {
+		d.Notes = append(d.Notes, "In the \"after\" scan, "+textMissing+" ("+missingCause(a, missingNames(a))+").")
 	}
 	if !composer {
 		d.Notes = append(d.Notes, "Composer packages were not compared: only one of the scans includes them.")
@@ -749,19 +1203,18 @@ func Diff(before, after Site) DiffResult {
 			d.Warnings = append(d.Warnings, w)
 		}
 	}
-	var used []Site
-	if len(d.Resolved) > 0 {
-		used = append(used, before)
-		d.resolvedAttribution = b.Advisories.Attribution
-	}
-	if len(d.New) > 0 {
-		used = append(used, after)
-		d.newAttribution = a.Advisories.Attribution
-	}
-	if len(used) > 0 {
-		d.Attribution = attribution(used, func(Site) bool { return true })
+	for _, c := range findingChanges(d) {
+		d.Attribution = addTexts(d.Attribution, d.attributions(c))
 	}
 	return d
+}
+
+// attributions returns the texts that cover a row of the diff.
+func (d DiffResult) attributions(c findingChange) []string {
+	if c.before {
+		return attributions(d.before, c.f)
+	}
+	return attributions(d.after, c.f)
 }
 
 func changeRank(t string) int {

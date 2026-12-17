@@ -1,0 +1,27 @@
+[1mFIND: *w*o*[0m
+  13 matches on 4 sites.
+
+  [1mSITE[0m       [1mCOMPONENT[0m                         [1mVERSION[0m  [1mKIND[0m     [1mFINDINGS[0m  [1mNOTE[0m
+  acme-shop  WordPress core                    6.7.1             0
+  acme-shop  plugin woocommerce                8.2.0             [31m2 (high)[0m
+  acme-shop  plugin wordpress-seo              21.5              0
+  bedrock    composer roots/wordpress          6.7.1    runtime  -         [33mchecked as WordPress[0m
+                                                                           [33mcore, not as a package[0m
+  bedrock    composer woocommerce/woocommerce  8.2.0    runtime  [31m1 (high)[0m
+  bedrock    WordPress core                    6.7.1             0
+  bedrock    plugin woocommerce                8.2.0             [31m1 (high)[0m
+  dental     WordPress core                    6.4.3             -
+  dental     plugin woocommerce                7.9.0             -
+  packages   composer roots/wordpress          6.7.1    runtime  -         [33mchecked as WordPress[0m
+                                                                           [33mcore, not as a package[0m
+  packages   composer woocommerce/woocommerce  8.2.0    runtime  [31m1 (high)[0m
+  packages   WordPress core                    6.7.1             -
+  packages   plugin woocommerce                8.2.0             -
+
+  [33m2 sites could not answer because their Composer package list is missing: acme-shop, dental.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).
+
+Attribution required by the advisory data source: Contains data from an example advisory database
+  (synthetic test attribution).

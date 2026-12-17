@@ -55,8 +55,8 @@ func TestUpdateTable(t *testing.T) {
 	inv := neglected()
 	forms := "forms/forms.php"
 	verified := []advisory.UpdateTarget{
-		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "forms", EntryID: &forms}, Version: "1.10"},
-		{Component: model.ComponentRef{ComponentType: "core", Slug: "wordpress"}, Version: "5.8.11"}, // another version: not a confirmation
+		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "forms", EntryID: &forms}, Installed: "1.0", Version: "1.10"},
+		{Component: model.ComponentRef{ComponentType: "core", Slug: "wordpress"}, Installed: "5.8", Version: "5.8.11"}, // another version: not a confirmation
 	}
 	text := string(render(t, inv, FormatText, Options{Updates: verified}))
 	md := string(render(t, inv, FormatMarkdown, Options{Updates: verified}))
@@ -159,7 +159,7 @@ func TestReportLengthBounded(t *testing.T) {
 var confirmedUpdates = func() []advisory.UpdateTarget {
 	cf7, woo := "contact-form-7/contact-form-7.php", "woocommerce/woocommerce.php"
 	return []advisory.UpdateTarget{
-		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "contact-form-7", EntryID: &cf7}, Version: "5.3.2"},
-		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "woocommerce", EntryID: &woo}, Version: "8.2.1"},
+		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "contact-form-7", EntryID: &cf7}, Installed: "5.3.1", Version: "5.3.2"},
+		{Component: model.ComponentRef{ComponentType: "plugin", Slug: "woocommerce", EntryID: &woo}, Installed: "8.2.0", Version: "8.2.1"},
 	}
 }()

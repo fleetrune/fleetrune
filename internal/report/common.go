@@ -22,12 +22,15 @@ func typeRank(t string) int {
 		return 0
 	case model.ComponentPlugin:
 		return 1
+	case model.ComponentTheme:
+		return 2
 	}
-	return 2
+	return 3
 }
 
-// SortFindings returns a copy of fs ordered worst severity first, then by
-// component type (core, plugin, theme), slug, entry ID and advisory ID, in
+// SortFindings returns a copy of fs ordered with the urgent ones first (see
+// CompareUrgent), then worst severity first, then by
+// component type (core, plugin, theme, composer), slug, entry ID and advisory ID, in
 // byte order (for data formats).
 func SortFindings(fs []model.Finding) []model.Finding { return sortFindings(fs, strings.Compare) }
 
@@ -41,6 +44,7 @@ func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Findin
 	out := slices.Clone(fs)
 	slices.SortStableFunc(out, func(a, b model.Finding) int {
 		return cmp.Or(
+			CompareUrgent(a, b),
 			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
 			cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
 			name(a.Slug, b.Slug),
@@ -49,6 +53,18 @@ func sortFindings(fs []model.Finding, name func(a, b string) int) []model.Findin
 		)
 	})
 	return out
+}
+
+// CompareUrgent orders what attackers use before everything else, whatever its
+// severity: findings known to be exploited and malicious packages.
+func CompareUrgent(a, b model.Finding) int {
+	rank := func(f model.Finding) int {
+		if f.KnownExploited != nil || f.Malicious {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Compare(rank(a), rank(b))
 }
 
 // displayPlugins, displayThemes, displayComposer and displayUndetermined
@@ -88,9 +104,23 @@ func displayUndetermined(us []model.ComponentRef) []model.ComponentRef {
 	out := slices.Clone(us)
 	slices.SortStableFunc(out, func(a, b model.ComponentRef) int {
 		return cmp.Or(cmp.Compare(typeRank(a.ComponentType), typeRank(b.ComponentType)),
-			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)))
+			textfmt.NaturalCompare(a.Slug, b.Slug), textfmt.NaturalCompare(deref(a.EntryID), deref(b.EntryID)),
+			textfmt.NaturalCompare(deref(a.InstalledVersion), deref(b.InstalledVersion)))
 	})
 	return out
+}
+
+// undeterminedLabel names a component that could not be compared. A package has
+// its version there, because the same one can be installed in another that was.
+func undeterminedLabel(r model.ComponentRef) string {
+	s := ComponentLabel(r.ComponentType, r.Slug)
+	if r.InstalledVersion != nil {
+		s += " " + *r.InstalledVersion
+	}
+	if deref(r.ComposerGroup) == model.ComposerDevelopment {
+		s += " (development)"
+	}
+	return s
 }
 
 func deref(p *string) string {
@@ -157,8 +187,14 @@ func (c SeverityCounts) Worst() string {
 // severities. Informational notices (unknown) are counted apart; see
 // Headline.
 func (c SeverityCounts) Breakdown() string {
+	c.Unknown = 0
+	return c.FullBreakdown()
+}
+
+// FullBreakdown is Breakdown with the informational notices.
+func (c SeverityCounts) FullBreakdown() string {
 	var parts []string
-	for _, s := range severityOrder[:len(severityOrder)-1] {
+	for _, s := range severityOrder {
 		if n := c.Get(s); n > 0 {
 			parts = append(parts, FormatInt(n)+" "+severityLabel(s))
 		}
@@ -225,16 +261,72 @@ func ComponentLabel(typ, slug string) string {
 	return typ + " " + slug
 }
 
-func componentKey(typ, slug string, entry *string) string {
-	return typ + "\x00" + slug + "\x00" + deref(entry)
+// FindingLabel is ComponentLabel for the component of f, which says when it is
+// a development package.
+func FindingLabel(f model.Finding) string {
+	s := ComponentLabel(f.ComponentType, f.Slug)
+	if IsDevelopment(f) {
+		s += " (development)"
+	}
+	return s
 }
 
-// pluginFindings returns the findings that refer to plugin p. A finding
-// without an entry ID matches every entry with the slug.
+// IsDevelopment reports whether f is about a Composer development package.
+func IsDevelopment(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment }
+
+// ReasonOf returns the reason of an acceptance for a reader, or says that the
+// report has none.
+func ReasonOf(a *model.Acceptance) string {
+	return cmp.Or(a.Reason, "(reason not in this report)")
+}
+
+// MaliciousAdvice stands where a fixed version would for a malicious package.
+const MaliciousAdvice = "malicious package: remove it"
+
+// RelatedText explains how a finding and the other dataset's view of the same
+// software relate: "" for most findings, else sentences for the finding's
+// details.
+func RelatedText(f model.Finding) []string { return relatedText(f, true) }
+
+// RelatedFleetText is RelatedText for a finding shown for several sites, which
+// can have the package in different versions.
+func RelatedFleetText(f model.Finding) []string { return relatedText(f, false) }
+
+func relatedText(f model.Finding, oneSite bool) []string {
+	var out []string
+	if f.Malicious {
+		out = append(out, "The package itself is malware. Remove it, do not update it, and treat what it could reach (files, database, keys) as exposed.")
+	}
+	if a := f.InstalledAs; a != nil {
+		out = append(out, "Probably the same software as "+ComponentLabel(a.ComponentType, a.Slug)+", which is installed too.")
+	}
+	for _, r := range f.AlsoReported {
+		s := "Same vulnerability as " + r.AdvisoryID + " (" + severityLabel(r.Severity) + ", " + r.Source + ") in the Composer package " + r.Slug
+		if oneSite {
+			s += " " + r.InstalledVersion
+		}
+		if oneSite && r.FixedVersion != nil {
+			s += ", fixed in " + *r.FixedVersion
+		}
+		out = append(out, s+". Update it with Composer.")
+	}
+	return out
+}
+
+// componentKey identifies an installed component. plugins/foo.php and
+// mu-plugins/foo.php have the same type, slug and entry ID, so the version is
+// part of it. Where that is the same too, the same findings are true of both.
+func componentKey(typ, slug string, entry *string, version string) string {
+	return typ + "\x00" + slug + "\x00" + deref(entry) + "\x00" + version
+}
+
+// pluginFindings returns the findings that refer to plugin p (see
+// componentKey). A finding without an entry ID matches every entry with the
+// slug.
 func pluginFindings(fs []model.Finding, p model.Plugin) []model.Finding {
 	var out []model.Finding
 	for _, f := range fs {
-		if f.ComponentType == model.ComponentPlugin && f.Slug == p.Slug && (f.EntryID == nil || *f.EntryID == p.EntryID) {
+		if f.ComponentType == model.ComponentPlugin && f.Slug == p.Slug && (f.EntryID == nil || *f.EntryID == p.EntryID) && f.InstalledVersion == deref(p.Version) {
 			out = append(out, f)
 		}
 	}
@@ -251,12 +343,82 @@ func themeFindings(fs []model.Finding, slug string) []model.Finding {
 	return out
 }
 
+// PackageFindings returns the findings about p, also those listed under the
+// plugin or theme it installs. One finding stands for a package that both
+// groups have in the same version.
+func PackageFindings(fs []model.Finding, p model.ComposerPackage) []model.Finding {
+	var out []model.Finding
+	for _, f := range fs {
+		if f.ComponentType == model.ComponentComposer && f.Slug == p.Name && f.InstalledVersion == p.Version ||
+			slices.ContainsFunc(f.AlsoReported, func(r model.OtherReport) bool {
+				return r.Slug == p.Name && r.InstalledVersion == p.Version
+			}) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// corePackages are the Composer packages that install WordPress core. The
+// Composer data has no advisories for them, so an empty note would read as
+// "checked".
+var corePackages = []string{"johnpbloch/wordpress", "johnpbloch/wordpress-core", "roots/wordpress", "roots/wordpress-full", "roots/wordpress-no-content"}
+
+// IsCorePackage reports whether the Composer package name installs WordPress
+// core.
+func IsCorePackage(name string) bool { return slices.Contains(corePackages, strings.ToLower(name)) }
+
+// packageNote is the note about a Composer package in the package lists: its
+// advisories, or why there may be more than the list shows.
+func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Finding) string {
+	if v := vulnNote(fs); v != "" || inv.ComposerAdvisories == nil {
+		return v
+	}
+	if IsCorePackage(p.Name) {
+		return "not checked here: see WordPress core"
+	}
+	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
+		return r.Slug == p.Name && deref(r.InstalledVersion) == p.Version
+	}) {
+		return "could not be checked"
+	}
+	return ""
+}
+
+// missingSoftware says which plugins and themes composer.lock names and the scan
+// did not find, or "".
+func missingSoftware(inv *model.Inventory) string {
+	const most = 5
+	ps := model.MissingSoftware(inv)
+	n := len(ps)
+	if inv.Composer == nil && inv.MissingSoftware != nil {
+		n = *inv.MissingSoftware // a copy without the list
+	}
+	if n == 0 {
+		return ""
+	}
+	one := n == 1
+	text := fmt.Sprintf("composer.lock names %s that %s not among the plugins and themes found%%s. %s not checked as %s.",
+		plural(n, "plugin or theme", "plugins or themes"), pick(one, "is", "are"), pick(one, "It was", "They were"), pick(one, "a plugin or theme", "plugins or themes"))
+	if len(ps) == 0 {
+		return fmt.Sprintf(text, "") + " " + pick(one, "Its name was", "Their names were") + " left out of this copy."
+	}
+	var names []string
+	for _, p := range ps[:min(len(ps), most)] {
+		names = append(names, Sanitize(p.Name+" "+p.Version))
+	}
+	if n > most {
+		names = append(names, FormatInt(n-most)+" more")
+	}
+	return fmt.Sprintf(text, ": "+strings.Join(names, ", ")) + " The folder may be missing, have another name or be in a place that the scan does not read."
+}
+
 // distinctComponents counts components by type and slug: two entry files of
 // one plugin directory are one component to the reader.
 func distinctComponents(fs []model.Finding) int {
 	seen := map[string]bool{}
 	for _, f := range fs {
-		seen[componentKey(f.ComponentType, f.Slug, nil)] = true
+		seen[componentKey(f.ComponentType, f.Slug, nil, "")] = true
 	}
 	return len(seen)
 }
@@ -387,16 +549,24 @@ func requiresText(php, wp *string) string {
 }
 
 func vulnNote(fs []model.Finding) string {
+	if open, accepted := SplitAccepted(fs); len(accepted) > 0 {
+		s := FormatInt(len(accepted)) + " accepted"
+		if len(open) > 0 {
+			s = vulnNote(open) + ", " + s
+		}
+		return s
+	}
 	if len(fs) == 0 {
 		return ""
 	}
 	// Short on purpose: it sits in a table column next to other notes. The
 	// vulnerability section above spells out "possible known vulnerability".
 	rated, info := SplitInformational(fs)
+	exploited := pick(len(WithExploited(fs)) > 0, ", known to be exploited", "")
 	if len(rated) == 0 {
-		return plural(len(info), "informational notice", "informational notices")
+		return plural(len(info), "informational notice", "informational notices") + exploited
 	}
-	return fmt.Sprintf("%s (%s)", plural(len(rated), "advisory", "advisories"), severityLabel(CountFindings(rated).Worst()))
+	return fmt.Sprintf("%s (%s%s)", plural(len(rated), "advisory", "advisories"), severityLabel(CountFindings(rated).Worst()), exploited)
 }
 
 // Headline summarises findings: "5 possible known vulnerabilities in 3
@@ -404,11 +574,16 @@ func vulnNote(fs []model.Finding) string {
 // notices". The
 // informational notices (no severity rating) are not counted as
 // vulnerabilities. With only notices it reads "No known vulnerabilities
-// matched, plus 2 informational notices".
+// matched, plus 2 informational notices". Accepted findings are left out of
+// all these numbers and counted at the end: "; 2 accepted (1 high, 1 low)".
 func Headline(fs []model.Finding) string {
-	rated, info := SplitInformational(fs)
+	open, accepted := SplitAccepted(fs)
+	rated, info := SplitInformational(open)
+	acceptedRated, _ := SplitInformational(accepted)
 	var s string
-	if len(rated) == 0 {
+	if len(rated) == 0 && len(acceptedRated) > 0 {
+		s = "No open known vulnerabilities"
+	} else if len(rated) == 0 {
 		s = "No known vulnerabilities matched"
 	} else {
 		s = fmt.Sprintf("%s in %s: %s",
@@ -422,17 +597,24 @@ func Headline(fs []model.Finding) string {
 	if len(info) > 0 {
 		s += ", plus " + plural(len(info), "informational notice", "informational notices") + " (no severity rating)"
 	}
+	if len(accepted) > 0 {
+		s += "; " + acceptedPhrase(accepted)
+	}
 	return s
 }
 
 // Wording shared by the text and markdown reports.
 const (
-	textNoDataset     = "Vulnerability check not run (no advisory dataset). See: fleetrune help advisories"
-	textNoFindings    = "No known vulnerabilities matched. This is not proof the site is secure."
-	textLowConfidence = "Low confidence: the plugin declares its own update source (Update URI), so it may be a premium or forked plugin that only shares its slug with the one the advisory covers."
-	textInformational = "Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are listed last, are not counted as vulnerabilities and never trigger --fail-on."
-	textStale         = "The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch"
-	textStaleFuture   = "The advisory data is dated more than 24 hours after this scan's time, so its age is unknown and it counts as stale. Check the clock of this computer and of the one that fetched it, or recreate the dataset with: fleetrune-advisories fetch"
+	textNoDataset        = "Vulnerability check not run (no advisory dataset). See: fleetrune help advisories"
+	textNoFindings       = "No known vulnerabilities matched. This is not proof the site is secure."
+	textLowConfidence    = "Low confidence: the plugin declares its own update source (Update URI), so it may be a premium or forked plugin that only shares its slug with the one the advisory covers."
+	textInformational    = "Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are listed last, are not counted as vulnerabilities and never trigger --fail-on."
+	textStale            = "The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch"
+	textComposerOnly     = "No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages were checked."
+	textDevelopment      = "Development packages (composer, development) count like any other: they reach a server unless Composer installs with --no-dev."
+	textComposerUpdate   = "Update Composer packages with Composer, so that composer.lock changes too."
+	textComposerCoverage = "Composer packages: only those in composer.lock are checked, at the version locked there. WordPress core is never checked as a package, only by its installed version, and code bundled inside plugins is not checked."
+	textStaleFuture      = "The advisory data is dated more than 24 hours after this scan's time, so its age is unknown and it counts as stale. Check the clock of this computer and of the one that fetched it, or recreate the dataset with: fleetrune-advisories fetch"
 )
 
 var textLimits = []string{

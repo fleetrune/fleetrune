@@ -279,6 +279,10 @@ release:
   extra_files:
     - glob: ./dist/digests.txt
   header: |
+    What is new, and what to change when you upgrade:
+    [changelog](https://github.com/fleetrune/fleetrune/blob/{{ .Tag }}/CHANGELOG.md) and
+    [upgrade guide](https://docs.fleetrune.com/start/upgrade/).
+
     ## Verify before use
 
     Every artifact is listed in `checksums.txt`, which is signed keylessly

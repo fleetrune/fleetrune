@@ -1,6 +1,10 @@
 # accepted-gate.jq: let a CI job pass when every high or critical finding is
 # on a list of findings you have reviewed and accepted.
 #
+# For FleetRune 0.1. From 0.2 on use `fleetrune scan --accepted=FILE` instead: it
+# also marks the findings in the report. Its file has another format; see
+# docs/guides/accept-findings.md.
+#
 #   jq -e -r --slurpfile accepted accepted.json -f accepted-gate.jq inventory.json
 #
 # inventory.json is the output of `fleetrune scan --advisories=... --format=json`.

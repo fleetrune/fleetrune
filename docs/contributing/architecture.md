@@ -13,7 +13,7 @@ dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 
 | Binary | Package | Role | Network |
 | --- | --- | --- | --- |
-| `fleetrune` | `cmd/fleetrune` | scan, scan-all, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
+| `fleetrune` | `cmd/fleetrune` | scan, scan-all, report, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
 | `fleetrune-advisories` | `cmd/fleetrune-advisories` | fetch, convert and inspect advisory datasets | yes; never reads a site |
 
 They share types (`internal/model`), the dataset reader/writer
@@ -27,7 +27,10 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
   (CLI, exit codes,    │                     ├─> internal/wordpress ─┐
    help, fleet CLI)    │                     ├─> internal/composer ──┤ (take an fsread.FS)
                        │                     ├─> internal/advisory   │
+                       │                     ├─> internal/accepted ──┤ (marks findings)
                        │                     └─> internal/report     │
+                       ├─> internal/accepted ──> internal/report, internal/safeopen, internal/pathid
+                       ├─> internal/exploited ──> internal/optionfile, internal/model
                        ├─> internal/fleet ──> internal/report (Decode, Validate)
                        ├─> internal/report
                        ├─> internal/outdir (scan-all --out only) ──> internal/pathid
@@ -45,22 +48,27 @@ cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──>
 | `internal/fsread` | The **only** code that touches the scan target. `Open(root)` returns a confined, read-only `FS` (`Kind`, `ReadHead`, `ReadAll`, `ReadDir`) with a directory-entry budget and a deadline. Linux: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`; macOS: `O_NOFOLLOW_ANY`; fallback: per-component `O_NOFOLLOW` walk; other OSes: refuse. `MemFS` is an in-memory `FS` for tests. Design and residual risks: `root_doc.go`. |
 | `internal/wordpress` | Layout detection (standard, Bedrock, overrides), core version from `version.php`, plugin, must-use plugin and theme discovery and header parsing with WordPress's `get_file_data()` grammar. Returns the `core`, `plugins` and `themes` checks. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
-| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Match` (findings, undetermined, `advisories` check, and the update targets it confirmed for the report's action table), dataset `Write`. No network imports. |
+| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Match` (findings, undetermined, `advisories` check, and the update targets it confirmed for the report's action table), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
+| `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
-| `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
+| `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
-| `internal/feed` | HTTP client for the Wordfence feed and the streaming Wordfence-to-dataset converter; cancellable atomic dataset write. The only network code. |
-| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, inventories, `convert --in`, `--sites-file`) with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. `Resolve` follows a chain of at most 8 symbolic links for `--advisories` and `inspect`; the open itself never follows one. Errors are path-free sentinels. |
-| `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset and for `scan-all --out`. |
+| `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
+| `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
+| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`), and the cancellable atomic write. The only network code. |
+| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. `Resolve` follows a chain of at most 8 symbolic links for `--advisories`, `--accepted` and `inspect`; the open itself never follows one. Errors are path-free sentinels. |
+| `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by device and inode of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.2.0-dev`). |
-| `schemas/` | `inventory-v1.json` and `advisories-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json` and `exploited-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
 
 ## Data flow of a scan
 
 ```text
 argv ─> cmd/fleetrune: parse flags (strict), build scanner.Options
         │  usage error ─> exit 2
+        │  accepted.Load(file, roots) if --accepted: read once, outside every
+        │  root, valid as a whole ─> else exit 2
         v
 scanner.Run
   1. ValidateOptions (label grammar, override grammar, max age)
@@ -73,17 +81,22 @@ scanner.Run
        mu-plugins, themes likewise
        each part ─> a Check {status, reason}
   5. composer.Scan(fs) if --include-composer
-  6. advisory.Match(dataset, inventory) if --advisories: stream records,
+  6. advisory.Match(datasets, inventory) if --advisories: one dataset after
+     the other; join reports of one vulnerability; stream records,
      look each up in a (type, slug) index of the components, compare
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
   7. status = partial if any check partial/failed
-  8. report.Validate(inventory) ─> internal error if it ever fails
+     exploited.List marks findings if --exploited
+  8. accepted.File.Apply(inventory) if --accepted: after everything else is
+     settled, so it cannot change it; sets schema version 1.1
+  9. report.Validate(inventory) ─> internal error if it ever fails
         v
 cmd/fleetrune: report.Render to stdout (8 MiB cap ─> exit 4, nothing written)
-        warnings to stderr; exit 0 / 1 (partial) / 5 (--fail-on)
+        warnings to stderr; exit 0 / 1 (partial) / 5 (--fail-on,
+        open findings only)
 ```
 
 `scan` writes nothing except stdout and stderr; a failed stdout write is
@@ -102,6 +115,7 @@ just written.
 | Rule | Enforcement |
 | --- | --- |
 | The scanner never imports network, subprocess or plugin code, or `internal/feed` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` runs all three kinds for five platforms with the fetcher as positive control |
+| The fetcher contains no code that reads a site or runs a program | `TestA18FetcherSeparation`, `make guard` |
 | The scanner writes files only through `internal/outdir` | `TestScannerLinkGraph` fails if any scanner code other than `internal/outdir` can reach a call that creates, renames, removes or changes the mode of a file; `tests/security/strace-test.sh` allows write-type system calls only on paths inside the `scan-all --out` directory |
 | Only `internal/fsread` touches the scan target | Parsers take an `fsread.FS`, never a path; `TestPlanOpensNothing`, `TestDryRunReadsNothing`; code review (no automated import check for `os.Open` in other packages) |
 | `golang.org/x/sys` only in `internal/fsread` and `internal/outdir` | `go.mod` has one requirement; code review |
@@ -143,6 +157,10 @@ just written.
   (`textfmt.NaturalCompare`), applied only when rendering.
 - Informational notices are findings with severity `unknown`. They are
   listed last and never counted as vulnerabilities or by `--fail-on`.
+- An accepted finding keeps its place and severity; only the marks `accepted` and
+  `expired_acceptance` are added. A scan's marks are judged by the UTC day of
+  `collected_at`. `fleetrune report` and the fleet views other than `diff` let an acceptance lapse by
+  today's date (`report.AsOf`), and never bring one back.
 - Must-use plugins in a `mu-plugins/` subfolder are listed when the PHP
   file has a `Plugin Name` header (slug: the folder).
 

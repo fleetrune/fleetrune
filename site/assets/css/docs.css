@@ -1097,6 +1097,12 @@ html:has(.search[open]) {
   .path {
     padding: 22px 20px 10px;
   }
+  /* Help texts wrap. Commands and output keep their lines and scroll: a break
+     after "--" or in a table is harder to read. */
+  .code .flow pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 420px) {
   .search-button {

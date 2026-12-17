@@ -10,6 +10,15 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
+// PlanFile is a file the scan reads from outside the scan directory.
+type PlanFile struct {
+	Path string // as given
+	// InsideRoot is a lexical (no I/O) warning that the path looks like it is
+	// inside the scan directory; Run checks again by file identity (symlinks,
+	// letter case and bind mounts included) and refuses.
+	InsideRoot bool
+}
+
 // PlanInfo describes what a scan with the given options would do. Plan
 // builds it from the options and the fixed policy alone: it opens nothing,
 // and it is an explanation, not a promise that detection will succeed.
@@ -18,14 +27,14 @@ type PlanInfo struct {
 	Detection  string       // how the layout is chosen, one sentence
 	Candidates []LayoutPlan // layouts that may be used, in detection order
 	Composer   *ReadRule    // nil when --include-composer is not given
-	Advisories string       // dataset path as given; "" when none
-	// AdvisoriesInsideRoot is a lexical (no I/O) warning that the dataset
-	// path looks like it is inside the scan directory; Run checks again by
-	// file identity (symlinks, letter case and bind mounts included) and
-	// refuses.
-	AdvisoriesInsideRoot bool
-	NeverRead            []string
-	Limits               []string
+	Advisories []PlanFile   // the datasets, as given
+	// Accepted and AcceptedInsideRoot are the same for the accepted
+	// vulnerabilities file.
+	Accepted           string
+	AcceptedInsideRoot bool
+	Exploited          *PlanFile // the list of known exploited vulnerabilities; nil = none
+	NeverRead          []string
+	Limits             []string
 }
 
 // LayoutPlan is one layout candidate with the exact paths it reads.
@@ -50,7 +59,16 @@ type ReadRule struct {
 
 // Plan returns the scan plan for opts. It performs no filesystem access.
 func Plan(opts Options) PlanInfo {
-	p := PlanInfo{Root: opts.Root, Advisories: opts.AdvisoriesPath}
+	p := PlanInfo{
+		Root:     opts.Root,
+		Accepted: opts.AcceptedPath, AcceptedInsideRoot: looksInside(opts.AcceptedPath, opts.Root),
+	}
+	for _, d := range opts.AdvisoryPaths {
+		p.Advisories = append(p.Advisories, PlanFile{Path: d, InsideRoot: looksInside(d, opts.Root)})
+	}
+	if opts.ExploitedPath != "" {
+		p.Exploited = &PlanFile{Path: opts.ExploitedPath, InsideRoot: looksInside(opts.ExploitedPath, opts.Root)}
+	}
 	switch {
 	case opts.CoreDir != "":
 		content := opts.ContentDir
@@ -77,16 +95,19 @@ func Plan(opts Options) PlanInfo {
 		p.Composer = &ReadRule{Pattern: policy.ComposerLock, Action: "read whole", MaxBytes: policy.MaxComposerLockBytes,
 			Check: model.CheckComposer, Purpose: "package names, versions and groups from packages and packages-dev"}
 	}
-	if opts.AdvisoriesPath != "" {
-		if r, err := filepath.Abs(opts.Root); err == nil {
-			if d, err := filepath.Abs(opts.AdvisoriesPath); err == nil {
-				p.AdvisoriesInsideRoot = d == r || strings.HasPrefix(d, r+string(filepath.Separator))
-			}
-		}
-	}
 	p.NeverRead = NeverRead()
 	p.Limits = Limits()
 	return p
+}
+
+// looksInside compares the spelling of two paths, without any I/O.
+func looksInside(path, root string) bool {
+	if path == "" {
+		return false
+	}
+	r, rerr := filepath.Abs(root)
+	p, perr := filepath.Abs(path)
+	return rerr == nil && perr == nil && (p == r || strings.HasPrefix(p, r+string(filepath.Separator)))
 }
 
 func defaultContent(core string) string {
@@ -128,7 +149,7 @@ func NeverRead() []string {
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"PHP files other than the plugin entry candidates above, and anything deeper than shown",
-		"anything outside the scan directory, except the --advisories dataset file",
+		"anything outside the scan directory, except the --advisories dataset files, the --exploited list and the --accepted file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }
@@ -142,6 +163,8 @@ func Limits() []string {
 		"directory entries listed per scan: " + itoa(policy.MaxDirEntries),
 		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
 		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),
+		"accepted vulnerabilities file: " + mib(policy.MaxAcceptedBytes) + ", " + itoa(policy.MaxAcceptedEntries) + " entries, expiry at most " + itoa(policy.MaxAcceptedMonths) + " months ahead",
+		"list of known exploited vulnerabilities: " + mib(policy.MaxExploitedBytes) + ", " + itoa(policy.MaxExploitedEntries) + " entries",
 		"JSON output: " + mib(policy.MaxOutputBytes),
 		"advisory matching: " + itoa(policy.MaxMatchComparisons) + " version comparisons, within the scan deadline",
 		"scan deadline: " + policy.ScanDeadline.Round(time.Second).String(),

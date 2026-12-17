@@ -5,22 +5,32 @@
 //
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
-// readlink only) and the file-identity location check of the dataset
-// (internal/pathid, which only stats the path, its ancestors and the root). It never writes, and it
-// has no network or subprocess code.
+// readlink only) and the file-identity location check of the dataset, the
+// accepted vulnerabilities file and the list of known exploited ones
+// (internal/pathid, which only stats the path, its ancestors and the root).
+// It also reads the start of a file given as a dataset that is not one, to say
+// what it is (rawFeedHint).
+// The caller reads the last two (internal/accepted, internal/exploited). It
+// never writes, and it has no network or subprocess
+// code.
 package scanner
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/composer"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
@@ -34,14 +44,26 @@ import (
 type Options struct {
 	Root, CoreDir, ContentDir string
 	IncludeComposer           bool
-	AdvisoriesPath            string        // "" = no vulnerability check
-	MaxAdvisoryAge            time.Duration // 0 = policy default
-	Label                     string        // "" = no label
-	Version                   string        // scanner version; "" = buildinfo.Version
-	Now                       time.Time     // collection time; zero = time.Now()
+	// AdvisoryPaths are the datasets to match against, at most one for
+	// WordPress and one for Composer packages; none = no vulnerability check.
+	AdvisoryPaths  []string
+	MaxAdvisoryAge time.Duration // 0 = policy default
+	Label          string        // "" = no label
+	Version        string        // scanner version; "" = buildinfo.Version
+	Now            time.Time     // collection time; zero = time.Now()
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates *[]advisory.UpdateTarget
+	// AcceptedPath is the accepted vulnerabilities file as given, "" for
+	// none, and Accepted is what accepted.Load read from it. Both or neither:
+	// the caller reads the file once for all its scans, and Run refuses a
+	// path that was not read.
+	AcceptedPath string
+	Accepted     *acceptedfile.File
+	// ExploitedPath and Exploited are the same for the list of known exploited
+	// vulnerabilities, read by exploited.Load.
+	ExploitedPath string
+	Exploited     *exploited.File
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -50,7 +72,7 @@ type Kind int
 
 // Error kinds.
 const (
-	KindUsage          Kind = iota + 1 // invalid option: label, override, dataset location, age
+	KindUsage          Kind = iota + 1 // invalid option: label, override, location of a file outside the site, age
 	KindRootNotFound                   // the scan directory does not exist or is not a directory
 	KindDataset                        // the advisory dataset is unreadable, invalid or over limits
 	KindUnsupported                    // no supported WordPress layout found
@@ -58,6 +80,7 @@ const (
 	KindUnsafeRoot                     // the filesystem root, the home directory or above it
 	KindRootUnreadable                 // the scan directory could not be opened
 	KindPlatform                       // confined reads are not supported on this OS
+	KindDatasets                       // the datasets do not fit together, or not the options
 	KindFatal                          // no usable result (internal error)
 )
 
@@ -68,6 +91,8 @@ const (
 	FieldContentDir = "content-dir"
 	FieldAdvisories = "advisories"
 	FieldMaxAge     = "max-advisory-age"
+	FieldAccepted   = "accepted"
+	FieldExploited  = "exploited"
 	FieldRoot       = "root"
 )
 
@@ -77,6 +102,9 @@ type Error struct {
 	Field string // for KindUsage: which option (Field* constants)
 	// Reason is a fixed, controlled description safe to print.
 	Reason string
+	// Dataset is, for an error about one of several datasets, its number in
+	// Options.AdvisoryPaths counted from 1; else 0.
+	Dataset int
 	// Hints are fixed follow-up lines safe to print; may be empty.
 	Hints []string
 	// Cause is the underlying sentinel (fsread, wordpress or advisory
@@ -111,6 +139,12 @@ func ValidateOptions(opts Options) error {
 	}
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
+	}
+	if (opts.AcceptedPath != "" || opts.Accepted != nil) && len(opts.AdvisoryPaths) == 0 {
+		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
+	}
+	if (opts.ExploitedPath != "" || opts.Exploited != nil) && len(opts.AdvisoryPaths) == 0 {
+		return usage(FieldExploited, "needs --advisories=FILE: without a dataset there are no findings to mark")
 	}
 	return nil
 }
@@ -154,6 +188,22 @@ func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
+	if (opts.AcceptedPath != "") != (opts.Accepted != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the accepted file was not read; please report this"}
+	}
+	if opts.Accepted != nil {
+		if err := opts.Accepted.CheckOutside(opts.Root); err != nil {
+			return nil, &Error{Kind: KindUsage, Field: FieldAccepted, Reason: err.Error(), Cause: err}
+		}
+	}
+	if (opts.ExploitedPath != "") != (opts.Exploited != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the list of known exploited vulnerabilities was not read; please report this"}
+	}
+	if opts.Exploited != nil {
+		if err := opts.Exploited.CheckOutside(opts.Root); err != nil {
+			return nil, &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
+		}
+	}
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -162,23 +212,27 @@ func Run(opts Options) (*model.Inventory, error) {
 	if version == "" {
 		version = buildinfo.Version
 	}
-	if opts.AdvisoriesPath != "" {
+	opts.AdvisoryPaths = slices.Clone(opts.AdvisoryPaths)
+	for i, path := range opts.AdvisoryPaths {
 		// The path may be a symbolic link; the location rule applies to the
 		// file it names, and Match opens exactly that file (a link swapped in
 		// later is refused, not followed).
-		resolved, err := advisory.ResolvePath(opts.AdvisoriesPath)
+		resolved, err := advisory.ResolvePath(path)
 		if err != nil {
 			// A path that cannot be resolved may still be inside the root by
 			// its directory; say that first, as before.
-			if lerr := checkDatasetLocation(opts.Root, opts.AdvisoriesPath); lerr != nil {
+			if lerr := checkDatasetLocation(opts.Root, path); lerr != nil {
 				return nil, lerr
 			}
-			return nil, datasetError(err)
+			return nil, datasetErrorOf(opts, i, err)
 		}
 		if err := checkDatasetLocation(opts.Root, resolved); err != nil {
 			return nil, err
 		}
-		opts.AdvisoriesPath = resolved
+		opts.AdvisoryPaths[i] = resolved
+	}
+	if err := checkCoverage(opts); err != nil {
+		return nil, err
 	}
 
 	dl := deadline()
@@ -213,19 +267,39 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
 
-	if opts.AdvisoriesPath == "" {
+	var updates []advisory.UpdateTarget
+	if len(opts.AdvisoryPaths) == 0 {
 		inv.Checks = append(inv.Checks, model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}})
 	} else {
 		// Matching shares the scan's deadline: a hostile site and
 		// dataset cannot make it run unbounded after the reads finished.
-		c, err := advisory.Match(opts.AdvisoriesPath, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: opts.Updates})
+		c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates})
 		if err != nil {
-			return nil, datasetError(err)
+			i := 0
+			var fe *advisory.FileError
+			if errors.As(err, &fe) {
+				i = fe.Index
+			}
+			return nil, datasetErrorOf(opts, i, err)
 		}
 		inv.Checks = append(inv.Checks, c)
 	}
 
 	inv.Status = statusOf(inv.Checks)
+	if opts.Exploited != nil {
+		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)
+	}
+	if opts.Accepted != nil {
+		// Last, so that nothing above can depend on what is accepted, and an
+		// acceptance can depend on what is known to be exploited.
+		opts.Accepted.Apply(inv)
+	}
+	if inv.Extended() {
+		advisory.SetUpdates(inv, updates)
+	}
+	if opts.Updates != nil {
+		*opts.Updates = updates
+	}
 	if err := report.Validate(inv); err != nil {
 		// Every part above produces schema-valid data; reaching this is a
 		// bug, and an invalid inventory is no usable result.
@@ -283,6 +357,34 @@ func checkDatasetLocation(root, dataset string) error {
 	return nil
 }
 
+// checkCoverage reads what each dataset covers before the site is opened. Two
+// datasets about the same components are refused, and so is a Composer dataset
+// for a scan that does not read composer.lock: its result would say nothing
+// about the packages.
+func checkCoverage(opts Options) error {
+	seen := map[string]bool{}
+	for i, path := range opts.AdvisoryPaths {
+		h, err := advisory.ReadHeader(path)
+		if err != nil {
+			return datasetErrorOf(opts, i, err)
+		}
+		what := "core, plugins and themes"
+		if h.Covers == model.CoversComposer {
+			what = "Composer packages"
+		}
+		if seen[h.Covers] {
+			return &Error{Kind: KindDatasets, Reason: "two --advisories datasets cover the same components (" + what + ")",
+				Hints: []string{"Give one dataset for core, plugins and themes and one for Composer packages; 'fleetrune-advisories inspect FILE' says what a dataset covers."}}
+		}
+		seen[h.Covers] = true
+		if h.Covers == model.CoversComposer && !opts.IncludeComposer {
+			return &Error{Kind: KindDatasets, Reason: "an --advisories dataset covers Composer packages, but the scan does not read them",
+				Hints: []string{"Add --include-composer, so that the scan reads composer.lock."}}
+		}
+	}
+	return nil
+}
+
 func rootError(err error) *Error {
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):
@@ -320,6 +422,52 @@ var recreateHint = []string{
 	"Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).",
 }
 
+// datasetErrorOf is datasetError for dataset i, which it names when the scan
+// was given several.
+func datasetErrorOf(opts Options, i int, err error) *Error {
+	e := datasetError(err)
+	if errors.Is(err, advisory.ErrDatasetInvalid) && !advisory.IsTruncated(err) {
+		if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
+			e.Hints = []string{hint}
+		}
+	}
+	if len(opts.AdvisoryPaths) > 1 {
+		e.Dataset = i + 1
+	}
+	return e
+}
+
+// rawFeedHint recognises a feed as its publisher offers it, by the start of the
+// file, and says how to make a dataset of it; "" for any other file.
+func rawFeedHint(path string) string {
+	f, _, err := safeopen.Open(path, 0)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err != nil || bytes.Contains(b, []byte(`"fleetrune-`)) {
+		return ""
+	}
+	has := func(keys ...string) bool {
+		for _, k := range keys {
+			if !bytes.Contains(b, []byte(`"`+k+`"`)) {
+				return false
+			}
+		}
+		return true
+	}
+	switch {
+	case bytes.HasPrefix(b, []byte("PK\x03\x04")):
+		return "It is a zip file. If it is OSV's all.zip for Packagist, make a dataset of it first: fleetrune-advisories convert --source=osv-packagist --in=FILE --out=osv-packagist.json"
+	case has("catalogVersion", "vulnerabilities"):
+		return "It looks like CISA's own file. Make a list of it first: fleetrune-advisories convert --source=cisa-kev --in=FILE --out=cisa-kev.json; then give that with --exploited=FILE."
+	case has("software", "affected_versions"):
+		return "It looks like the feed as Wordfence publishes it. Make a dataset of it first: fleetrune-advisories convert --source=wordfence --in=FILE --out=wordfence.json"
+	}
+	return ""
+}
+
 func datasetError(err error) *Error {
 	reason := "the advisory dataset is not a valid FleetRune dataset"
 	hints := recreateHint
@@ -334,6 +482,8 @@ func datasetError(err error) *Error {
 		reason = "the advisory dataset is over the size or record limit"
 	case advisory.IsTruncated(err):
 		reason = "the advisory dataset file is incomplete: it ends in the middle (an interrupted download or copy?)"
+	case advisory.IsEmpty(err):
+		reason = "the advisory dataset has no records, so every site would look as if nothing were known against it"
 	case errors.Is(err, advisory.ErrDatasetInvalid):
 		// A DatasetError names a record number and a format field, never
 		// file content.
@@ -341,6 +491,9 @@ func datasetError(err error) *Error {
 		if errors.As(err, &de) {
 			if w := de.Where(); w != "" {
 				reason += " (" + w + ")"
+				if de.Field == "format" && de.Record < 0 {
+					hints = append([]string{"The list from fleetrune-advisories --source=cisa-kev is given with --exploited=FILE instead."}, recreateHint...)
+				}
 			}
 		}
 	}

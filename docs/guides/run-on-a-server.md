@@ -1,7 +1,7 @@
 ---
 title: "Run it on a server"
 description: "Copy one static binary to the web server and run it as the site's own user, never as root."
-weight: 60
+weight: 130
 ---
 
 # Run it on a server
@@ -20,23 +20,26 @@ own machine, `linux_amd64` for most servers (`uname -m` on the server says
 <!-- docs-check: skip (real server) -->
 ```sh
 scp fleetrune deploy@web1.example.com:fleetrune
-scp "$HOME/fleetrune/advisories.json" deploy@web1.example.com:advisories.json
+rsync -rt "$HOME/fleetrune/data/" deploy@web1.example.com:fleetrune-data/
 ssh deploy@web1.example.com 'sudo install -m 0755 fleetrune /usr/local/bin/fleetrune &&
   sudo install -d -m 0755 /usr/local/share/fleetrune &&
-  sudo install -m 0644 advisories.json /usr/local/share/fleetrune/advisories.json'
-ssh deploy@web1.example.com 'sudo -u www-data fleetrune scan /var/www/example.com --label=example.com --advisories=/usr/local/share/fleetrune/advisories.json --format=json' > example.com.json
+  sudo install -m 0644 fleetrune-data/*.json /usr/local/share/fleetrune/'
+ssh deploy@web1.example.com 'cd /usr/local/share/fleetrune &&
+  sudo -u www-data fleetrune scan /var/www/example.com --label=example.com --include-composer \
+    --advisories=wordfence.json --advisories=osv-packagist.json --exploited=cisa-kev.json \
+    --format=json' > example.com.json
 ```
 
 Notes:
 
-- Copy the dataset, as above, never the Wordfence API key: it belongs to
+- Copy the [data](vulnerability-data.md), as above, never the Wordfence API key: it belongs to
   your account and must not be put on a client's server
   ([licence and attribution](vulnerability-data.md#licence-and-attribution)).
-- The two `install` lines put the binary and the dataset where the site user
+- The `install` lines put the program and the data where the site user
   can read them: `www-data` usually cannot read `deploy`'s home directory, and
-  FleetRune writes the dataset readable by its owner only. The dataset is
+  `fleetrune-advisories` makes its files readable by their owner only. They hold
   public advisory data, so mode 0644 gives nothing away.
-- Neither file may be inside the site directory (the dataset is refused there; a binary there
+- None of them may be inside the site directory (the data is refused there; a program there
   would be served by the web server).
 - Redirect output on your side of the SSH connection, as above, or to a path
   outside the site. Never `> /var/www/example.com/inventory.json`.
@@ -51,5 +54,10 @@ Notes:
 
 The site's own user can usually also write the site. A dedicated user that can
 only read, a read-only mount or a container is safer:
-[least privilege](../security/permissions.md#least-privilege-from-easiest-to-strongest). To run it every night, see
-[schedule nightly scans](schedule.md).
+[least privilege](../security/permissions.md#least-privilege-from-easiest-to-strongest).
+
+## Next
+
+- [Schedule it](schedule.md#on-a-clients-server) on the server, every night.
+- `fleetrune report example.com.json` shows the saved result as a [report](../start/read-a-report.md).
+- [Export it](export-data.md) to a spreadsheet or another tool.

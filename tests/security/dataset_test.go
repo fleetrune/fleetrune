@@ -103,16 +103,21 @@ func TestHostileDatasets(t *testing.T) {
 }
 
 // TestDatasetSuppressionIsResidualRisk documents that a dataset is trusted
-// for what it says: an empty but valid dataset gives "no known
-// vulnerabilities" (exit 0). Integrity is the user's responsibility;
+// for what it says: one that leaves out what is known gives "no known
+// vulnerabilities" (exit 0). Only a dataset with nothing at all is refused.
+// Integrity is the user's responsibility;
 // docs/security/threat-model.md lists it as a residual risk.
 func TestDatasetSuppressionIsResidualRisk(t *testing.T) {
 	site := copySite(t, "standard")
-	p := filepath.Join(t.TempDir(), "empty.json")
-	writeFile(t, p, strings.Replace(dsHeader, "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)+"]}")
-	r := scan(t, site, "--advisories="+p, "--format=json")
-	if r.code != 0 {
+	p := filepath.Join(t.TempDir(), "cut.json")
+	header := strings.Replace(dsHeader, "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	writeFile(t, p, header+`{"id":"other","type":"plugin","slug":"not-installed-anywhere","title":"x","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"9","to_inclusive":true}],"fixed_versions":[],"reference":""}]}`)
+	if r := scan(t, site, "--advisories="+p, "--format=json"); r.code != 0 {
 		t.Fatalf("%s", r)
+	}
+	writeFile(t, p, header+"]}")
+	if r := scan(t, site, "--advisories="+p, "--format=json"); r.code != 2 || len(r.stdout) != 0 {
+		t.Errorf("nothing at all: %s", r)
 	}
 	doc, err := os.ReadFile(filepath.Join(repoRoot, "docs", "security", "threat-model.md"))
 	if err != nil {

@@ -1,179 +1,177 @@
 ---
 title: "Run it in CI"
-description: "Fail a pipeline on high or critical findings with --fail-on, with templates for GitHub Actions and GitLab CI."
-weight: 80
+description: "Stop a deploy on high, critical or known exploited findings, with complete templates for GitHub Actions and GitLab CI."
+weight: 110
 ---
 
 # Run it in CI
 
-`--fail-on=high` makes a scan exit with code 5 when it finds a possible
-vulnerability rated high or critical, so a pipeline can stop a deploy.
+A CI job can scan the site in your repository and stop a deploy when it has a possible
+vulnerability that is high, critical or [known to be exploited](known-exploited.md).
 
-Complete templates. Both build FleetRune with `go install` from a pinned
-release:
+## Set it up
 
-- GitHub Actions: [examples/github-actions.yml](../../examples/github-actions.yml)
-- GitLab CI: [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml)
+Two complete templates: copy one, add your key, done. Everything you may want to change is in the
+settings at the top of the file.
 
-Both were tested with v0.1.1 and test data in place of the Wordfence fetch. The
-GitHub template was run on GitHub: push, pull request and manual runs, the daily
-cache, the secret and the stored inventory work. The daily schedule was not
-tested. The script steps of the GitLab template were run on a local machine in
-the image it names, but not on GitLab, so its artifact, variable, environment
-and `rules` settings are untested.
+### GitHub Actions
 
-`FLEETRUNE_REF` in the template is the release to use. Go checks it against its
-public checksum database, so a tag always gives the same code. You can also
-set the full SHA of a commit you have reviewed. Do not use a branch name.
+1. Copy [examples/github-actions.yml](../../examples/github-actions.yml) to
+   `.github/workflows/fleetrune.yml` in the site's repository.
+2. Add the secret `WORDFENCE_API_KEY` (Settings > Secrets and variables > Actions), a
+   [free key](vulnerability-data.md#get-a-key).
 
-What they do, and why:
+It runs on pull requests, on pushes to `main`, once a day and by hand.
 
-- Both keep the API key as a secret of the CI system. Use them in
-  repositories your own organisation administers; in a client's CI, supply
-  the dataset file instead and leave out the fetch
-  ([why](vulnerability-data.md#licence-and-attribution)).
-- Fetch the dataset in a separate step or job so `WORDFENCE_API_KEY` is never
-  in the scanner's environment. GitHub caches it per day; GitLab passes it as
-  a one-day artifact, with the key scoped to an `advisories` environment.
-- Keep the dataset outside the checkout (`$RUNNER_TEMP`, `/tmp`): the scanner
-  refuses a dataset inside the directory it scans.
-- `FAIL_ON` is `high`. Do not lower it to `medium` with Wordfence data:
-  CVE-2017-14990 (medium) covers every WordPress version and has no fix, so
-  the job would fail for every site, also a fully updated one
-  ([more](../reference/matching.md#findings-without-a-fix)).
-- Exit codes: 5 fails the job; 1 (partial) passes with a warning; 2, 3, 4
-  fail the job because there is no inventory.
-- Bedrock and other Composer sites have no core or plugins in the checkout
-  until `composer install` has run; both templates carry a commented step.
+### GitLab CI
 
-The core of it, for any CI system:
+1. Copy the content of [examples/gitlab-ci.yml](../../examples/gitlab-ci.yml) into the
+   repository's `.gitlab-ci.yml`. If you have a deploy job, put it in a stage after `scan`.
+2. Create the CI/CD variable `WORDFENCE_API_KEY` (Settings > CI/CD > Variables), a
+   [free key](vulnerability-data.md#get-a-key): Masked, Protected, with the environment scope
+   `advisories`.
+3. Add a daily schedule (Build > Pipeline schedules).
+
+It runs on the default branch.
+
+Use the templates in repositories your own organisation administers. The key is
+[yours alone](vulnerability-data.md#licence-and-attribution) and must not be in a client's CI.
+
+## The settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `FLEETRUNE_REF` | `v0.2.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
+| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, or a severity and `exploited` |
+| `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
+| `SITE_DIR` | `.` | the folder of the site in the repository |
+| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp` |
+| `MAX_DATA_AGE` | `7d` | vulnerability data older than this fails the job |
+
+With Wordfence data, `medium` fails for every site, also a fully updated one, until you
+[accept the finding that has no fix](#accept-a-finding-you-have-reviewed): CVE-2017-14990
+(medium) covers every WordPress version
+([more](../reference/matching.md#findings-without-a-fix)).
+
+With private Composer packages, also set `COMPOSER_AUTH` to the content of an `auth.json` file:
+as a secret on GitHub, as a masked variable on GitLab.
+
+## What the job says
+
+The first line of the job summary (GitHub) or the last line of the log (GitLab) is the result.
+The report is next to it, and the [inventory](../reference/glossary.md#inventory) is stored with
+the job.
+
+| What happened | The job |
+| --- | --- |
+| No open finding counts for `FAIL_ON` | passes. Other findings are in the report |
+| An open finding counts for `FAIL_ON` | fails |
+| The scan is [partial](../reference/output.md#partial-results-and-reason-codes): something could not be checked | passes with a warning |
+| No WordPress found, or a wrong option or accepted file | fails: nothing was scanned |
+| The fetch failed, and there is data of an earlier run | goes on with that data and a warning |
+| That data is older than `MAX_DATA_AGE` | fails, also without findings: newer vulnerabilities were not checked |
+| The fetch failed, and there is no earlier data | fails: nothing was checked |
+
+A site without a `composer.lock` and a job without accepted findings need no change: the
+templates always look for both.
+
+## How the templates work
+
+- **The scanner never sees the key.** The fetch is a step (GitHub) or job (GitLab) of its own.
+- **The data is fetched once a day** and kept in the cache of the CI system.
+- **The data, the accepted file and the result are outside the checkout** (`$RUNNER_TEMP`,
+  `/tmp`): the scanner refuses the first two inside the directory it scans.
+- **The scan has a label**: on GitHub the repository name without the owner (`bakery-site` for
+  `acme/bakery-site`), on GitLab `$CI_PROJECT_NAME`.
+- **`composer install` runs no scripts** of the packages. Its only purpose is to put WordPress and
+  the plugins where the scan finds them. The packages are checked by `composer.lock`, where
+  development packages [count too](check-composer-packages.md#what-the-report-means).
+
+For another CI system, this is the core of it:
 
 <!-- docs-check: skip (fragment for a CI job) -->
 ```sh
+mkdir -p /tmp/data
+fleetrune-advisories fetch --source=all --out-dir=/tmp/data     # a step of its own, with the key
 code=0
-fleetrune scan . --advisories=/tmp/advisories.json --fail-on=high --format=json > /tmp/inventory.json || code=$?
+fleetrune scan . --label=bakery-site --include-composer \
+  --advisories=/tmp/data/wordfence.json --advisories=/tmp/data/osv-packagist.json \
+  --exploited=/tmp/data/cisa-kev.json \
+  --fail-on=high,exploited --format=json > /tmp/inventory.json || code=$?
 case "$code" in 0|1|5) ;; *) exit "$code" ;; esac   # 2, 3, 4: no inventory
-fleetrune fleet findings /tmp/inventory.json --min-severity=high
-[ "$code" -ne 5 ] || exit 5                          # findings at or above --fail-on
+fleetrune report /tmp/inventory.json
+[ "$code" -ne 5 ] || exit 5                          # findings that count for --fail-on
 ```
 
-Exit code 1 means the scan is partial, not that something is vulnerable, but a
-CI system fails the job on any code except 0. That is why the script handles
-it. Common causes in CI are a symlinked plugin and a version FleetRune could
-not compare with the advisory data ([reason codes](../reference/output.md#partial-results-and-reason-codes)).
-
-## Runs without the key
-
-Some runs do not get `WORDFENCE_API_KEY`. The fetch then stops with exit code 3,
-`WORDFENCE_API_KEY is not set`, and the job fails. It never passes without a
-scan.
-
-| Run | Why there is no key | What happens |
-| --- | --- | --- |
-| GitHub, pull request from a fork | GitHub gives forks no secrets | Fails at "Fetch advisories", unless a run on the base branch has already cached the dataset of that day (UTC) |
-| GitHub, run started by Dependabot | Dependabot has its own secrets | The same. Add the key under Settings > Secrets and variables > Dependabot |
-| GitLab, branch that is not protected | a Protected variable reaches only protected branches and tags | No FleetRune jobs: the template runs them only on the default branch |
-
-- **GitHub.** For a pull request from a fork, run the workflow once on the default
-  branch that day (the daily schedule does it), then run the failed job again. Do
-  not switch to `pull_request_target`: it gives the key to a job that works on
-  code from outside.
-- **GitLab.** `rules` in the template limit the jobs to the default branch, also
-  for scheduled pipelines. So a merge request gets no FleetRune result; the scan
-  runs after the merge and stops a deploy job in a later stage. To scan every
-  branch, remove the `rules` and the Protected flag. Anyone who can push a branch
-  can then read the key by changing the CI file.
-
-These rules come from the documentation of GitHub and GitLab. Runs without the
-key were not tested there.
+[Exit code](../reference/exit-codes.md) 1 means that the scan is partial, not that something is
+vulnerable, but a CI system fails the job on any code except 0. That is why the script handles it.
 
 ## Accept a finding you have reviewed
 
-A false positive, or a finding you have decided to live with, makes
-`--fail-on=high` fail on every run. FleetRune 0.1 has no ignore list; one is
-[planned](../contributing/roadmap.md#planned). Until then, let a small `jq` filter
-decide after the scan:
-[examples/accepted-gate.jq](../../examples/accepted-gate.jq). It passes only when
-every high or critical finding is on your list.
+A false positive, or a finding you have decided to live with, would fail the job on every run.
+Put it on a list of [accepted findings](accept-findings.md), with a reason and an end date. It
+stays in the report, the job summary and the saved inventory, and counts again after the end date.
 
-The list says which advisory, why, and until when:
+Both templates take the list from a variable named `FLEETRUNE_ACCEPTED`:
 
-```json
-[
-  {
-    "advisory_id": "00000000-0000-4000-8000-000000000010",
-    "reason": "Patched in our fork; reviewed by the security lead, ticket 123",
-    "until": "2027-03-31"
-  }
-]
-```
+- **GitHub:** create a repository **variable** (Settings > Secrets and variables >
+  Actions > Variables) and paste the file as its value.
+- **GitLab:** create a CI/CD variable of type **File** (Settings > CI/CD > Variables).
+  One marked Protected reaches only protected branches.
 
-All three fields are required. After the `until` date the finding fails the job
-again, so somebody has to look at it again. An entry counts for every component
-with that advisory. Print the advisory ids of a saved inventory:
+Check the file before you paste it: `fleetrune validate accepted.json`. A file for one
+repository needs no `labels`; if an entry has them, they must be exactly the label above.
 
+If a run does not get the variable, the accepted findings count and the job fails. It never
+passes by mistake.
+
+Why not a file in the repository? A pull request could then add its own findings to
+the list and pass. If you want the list in the repository, where changes to it are
+reviewed and have a history, take it from the default branch and copy it out of the
+checkout:
+
+<!-- docs-check: skip (fragment for the scan step of the GitHub template) -->
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high --format=json > "$HOME/inventory.json"
-jq -r '.findings[] | select(.severity == "high" or .severity == "critical") | [.advisory_id, .severity, .slug, .title] | @tsv' "$HOME/inventory.json"
+git fetch --depth=1 origin main
+ACCEPTED=$(git show FETCH_HEAD:.github/fleetrune-accepted.json)
 ```
 
-Try it with a list that accepts only the findings of one plugin. The other one
-still fails:
+These two lines go to the start of the script in the step "Scan". On GitLab the template runs only
+on the default branch, so `FLEETRUNE_ACCEPTED=/tmp/accepted.json` and
+`cp .gitlab/fleetrune-accepted.json /tmp/accepted.json` before the scan do the same.
 
-```sh
-jq '[.findings[] | select(.slug == "agency-tools") | {advisory_id, reason: "demo", until: "2099-12-31"}]' "$HOME/inventory.json" > "$HOME/accepted.json"
-```
+Whoever can change the list, or the workflow file, can switch off the gate, so limit
+who may change the variable and the branch. Keep the file where the web server does not serve it:
+it names vulnerabilities you have not fixed.
 
-<!-- docs-check: exit 5 (one critical finding is not on the list) -->
-```console
-$ jq -e -r --slurpfile accepted "$HOME/accepted.json" -f examples/accepted-gate.jq "$HOME/inventory.json"
-jq: error (at inventory.json:275): high or critical findings that are not accepted:
-  critical acme-premium 3.1.0 00000000-0000-4000-8000-000000000011
-```
+## Runs without the key
 
-With both on the list, the exit code is 0:
+Some runs do not get `WORDFENCE_API_KEY`. The fetch then fails, and the job goes on only when the
+cache has data of an earlier run. Otherwise it fails. It never passes without a check.
 
-```sh
-jq '[.findings[] | {advisory_id, reason: "demo", until: "2099-12-31"}]' "$HOME/inventory.json" > "$HOME/accepted.json"
-```
+| Run | Why there is no key | What to do |
+| --- | --- | --- |
+| GitHub, pull request from a fork | GitHub gives forks no secrets | Nothing, when the daily run on the default branch works: the job uses its data |
+| GitHub, run started by Dependabot | Dependabot has its own secrets | The same, or add the key under Settings > Secrets and variables > Dependabot |
+| GitLab, branch that is not protected | a Protected variable reaches only protected branches and tags | No FleetRune jobs: the template runs them only on the default branch |
 
-```console
-$ jq -e -r --slurpfile accepted "$HOME/accepted.json" -f examples/accepted-gate.jq "$HOME/inventory.json"
-Every high or critical finding is on the accepted list. Scan status: partial.
-```
+- **GitHub.** Do not switch to `pull_request_target`: it gives the key to a job that works on
+  code from outside.
+- **GitLab.** A merge request gets no FleetRune result; the scan runs after the merge and stops a
+  deploy job in a later stage. To scan every branch, remove the `rules` and the Protected flag.
+  Anyone who can push a branch can then read the key by changing the CI file.
 
-To use it in the templates, copy the filter and your list into the repository
-and replace the `5)` line of the scan step. For GitHub:
+## What was tested
 
-<!-- docs-check: skip (fragment for the case block of the template) -->
-```sh
-5) jq -e -r --slurpfile accepted .github/fleetrune-accepted.json -f .github/accepted-gate.jq "$RUNNER_TEMP/inventory.json" ||
-     { echo "::error::Findings at or above $FAIL_ON; see the job summary."; exit 5; } ;;
-```
-
-For GitLab, install `jq` first (`apt-get update && apt-get install -y jq` as the
-first script line; the image does not have it):
-
-<!-- docs-check: skip (fragment for the case block of the template) -->
-```sh
-5) jq -e -r --slurpfile accepted .gitlab/fleetrune-accepted.json -f .gitlab/accepted-gate.jq /tmp/inventory.json ||
-     { echo "FAILED: findings at or above $FAIL_ON; see the list above."; exit 5; } ;;
-```
-
-- **Keep `-e` and the `||`.** Then everything that goes wrong fails the job: a
-  missing or broken list, an entry without a reason or date, an empty inventory,
-  a scan without advisory data, no `jq`.
-- **A partial scan** passes, as in the templates, and the message says `partial`.
-  The gate knows only what the scan could see.
-- **The filter counts high and critical**, like `FAIL_ON: high`. If you change
-  one, change the other.
-- **Review changes to the list like code.** Whoever can change it can switch off
-  the gate. Keep it where the web server does not serve it: it names
-  vulnerabilities you have not fixed.
-- Accepted findings stay in every report, in the job summary and in the saved
-  inventory.
+The test suite runs the scripts of both templates in a shell, with test data and a stand-in for the
+fetch: a clean site, findings, accepted findings, a partial scan, a failed fetch with and without
+earlier data, old data, with and without `composer.lock`. The templates themselves have not been run on GitHub or
+GitLab in this version, so caches, artifacts, variables, environments and `rules` are untested. An earlier
+version of the GitHub template was run there. The rules about secrets come from the documentation
+of GitHub and GitLab.
 
 ## Next
 
 - [Exit codes](../reference/exit-codes.md) of every command.
 - [Which findings trigger `--fail-on`](../reference/matching.md#severity-confidence-and-undetermined).
+- [Export data](export-data.md) from the stored inventory.

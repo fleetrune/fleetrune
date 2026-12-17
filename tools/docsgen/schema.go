@@ -201,14 +201,47 @@ func orRoot(path string) string {
 	return path
 }
 
-// conditional renders "if one field has this value, then another has that".
+// conditional renders "if one field has this value, then another has that",
+// and an else. A then or else that says more than constant values must carry
+// a description, which is shown instead.
+//
+// A list of conditions (allOf) is shown one by one. A condition that says more
+// than conditional can show must carry a description, which is shown instead.
 func conditional(path string, o *object) (string, error) {
-	if !o.has("if") && !o.has("then") {
+	if o.has("allOf") {
+		list, _ := o.get("allOf").([]any)
+		var out strings.Builder
+		for _, v := range list {
+			part, _ := v.(*object)
+			if part == nil || !part.has("if") {
+				return "", errors.New("unsupported \"allOf\"")
+			}
+			if d := part.str("description"); d != "" {
+				out.WriteString("\n" + prose(d) + "\n")
+				continue
+			}
+			s, err := conditional(path, part)
+			if err != nil {
+				return "", err
+			}
+			out.WriteString(s)
+		}
+		return out.String(), nil
+	}
+	if !o.has("if") && !o.has("then") && !o.has("else") {
 		return "", nil
 	}
-	var parts [2][]string
-	for i, key := range []string{"if", "then"} {
+	var parts [3][]string
+	for i, key := range []string{"if", "then", "else"} {
 		part, _ := o.get(key).(*object)
+		if key == "else" && !o.has(key) {
+			continue
+		}
+		if part != nil && key != "if" && part.str("description") != "" && part.has("properties") &&
+			!slices.ContainsFunc(part.keys, func(k string) bool { return k != "description" && k != "properties" && k != "required" }) {
+			parts[i] = []string{prose(part.str("description"))}
+			continue
+		}
 		if part == nil || len(part.keys) != 1 {
 			return "", fmt.Errorf("unsupported %q", key)
 		}
@@ -224,7 +257,11 @@ func conditional(path string, o *object) (string, error) {
 			parts[i] = append(parts[i], code(strings.TrimPrefix(path+"."+name, "."))+" is "+code(literal(p.get("const"))))
 		}
 	}
-	return "\nWhen " + strings.Join(parts[0], " and ") + ", " + strings.Join(parts[1], " and ") + ".\n", nil
+	s := "\nWhen " + strings.Join(parts[0], " and ") + ", " + strings.Join(parts[1], " and ")
+	if len(parts[2]) > 0 {
+		s += "; otherwise " + strings.Join(parts[2], " and ")
+	}
+	return s + ".\n", nil
 }
 
 // describe summarises the schema of one value, following references.
@@ -275,8 +312,8 @@ func (w *schemaWriter) describe(v any) (field, error) {
 		f.desc = "" // shown above the object's own table
 		return f, nil
 	}
-	if s.has("if") || s.has("then") {
-		return f, errors.New("if and then are supported only in objects")
+	if s.has("if") || s.has("then") || s.has("else") || s.has("allOf") {
+		return f, errors.New("allOf, if, then and else are supported only in objects")
 	}
 	if isType("array") {
 		if len(f.types) > 1 {
@@ -469,7 +506,7 @@ func (w *schemaWriter) resolve(ref string) (*object, error) {
 }
 
 var keywords = []string{
-	"$comment", "$ref", "additionalProperties", "anyOf", "const", "description", "enum", "format", "if", "items",
+	"$comment", "$ref", "additionalProperties", "allOf", "anyOf", "const", "description", "else", "enum", "format", "if", "items",
 	"maxItems", "maxLength", "maximum", "minItems", "minLength", "minimum", "pattern", "prefixItems", "properties",
 	"required", "then", "type",
 }

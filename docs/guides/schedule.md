@@ -1,64 +1,188 @@
 ---
 title: "Schedule nightly scans"
-description: "Fetch the dataset and scan every site each night with a systemd timer or cron, read the results and get an alert."
-weight: 70
+description: "Fetch the data and check every site each night with cron or a systemd timer, and get a mail only when something is new or could not be checked."
+weight: 50
 ---
 
 # Schedule nightly scans
 
-Every night: fetch a fresh dataset, scan the listed sites, keep the inventories
-in a dated directory. Pick systemd if you can: it makes sure that the scan has
-no network and writes only to its own directory. Cron does not.
+Every night: fetch new data, check every site on your list, compare the result with the
+last one, and send a mail only when something needs you. Two jobs do it:
 
-## With systemd
+1. **The fetch** gets the [vulnerability data](vulnerability-data.md). It needs the network
+   and the API key, and never reads a site.
+2. **[nightly.sh](../../examples/nightly.sh)** runs
+   [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
+   [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
+   reported. It needs no key.
+
+`nightly.sh` prints nothing only when nothing got worse, and that includes how much could be
+checked. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | nothing new at your level, and nothing is checked less than the last time; nothing is printed |
+| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
+| 4 | less was checked than the last time ([below](#when-less-is-checked)), or a site on your list could not be copied or scanned |
+| 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
+| 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
+
+When several are true, all of it is printed and the highest number wins. The first run has
+nothing to compare with and prints every finding of your level. To choose another level, set
+`ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
+for another level prints every finding again.
+
+Two levels can have the same time in cron. Only one run works in the folder at a time; the other one
+waits for it, at most three hours (`WAIT_MINUTES`), and then ends with a message and exit code 2. Each run copies and
+scans all sites again. A run that was killed stops nobody. Do not start `check-sites.sh` by hand for the
+same folder while `nightly.sh` runs: it does not wait.
+
+The last report that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
+last run in `last-run.log`. Only the log has what the copying scripts say about a site, such as
+another WordPress site in one of its folders. Read it after the first run.
+
+### When a mail comes
+
+**A finding.** Do one of these:
+
+1. **Update** to the version after "fixed in", with a backup first, and look at the site afterwards. Then
+   run `nightly.sh` again.
+2. **Accept** it when you cannot update or the problem does not concern you:
+   [an entry in `accepted.json`](accept-findings.md) with a reason and an end date.
+3. **Remove** the plugin or theme, or replace it. A deactivated one still has its files on the server.
+
+**`NOT CHECKED`.** The lines under the site say why, for example that the server did not let you in. The
+site is unknown until that is solved. `last-run.log` has the complete output.
+
+**Less is checked than before.** [Below](#when-less-is-checked) is what that means.
+
+What you will not get a mail about:
+
+- **A fix.** After an update the finding is gone without a word. `fleetrune fleet findings` on
+  [today's results](#read-the-results) shows what is still open.
+- **A finding that you leave.** It is in one mail, and then not again until something about it changes: it is
+  rated higher, attackers are known to use it, or it was gone and came back. Silence does not mean that it is solved.
+- **An acceptance that ends soon.** `fleetrune fleet summary` names those that end within 30 days. The mail
+  comes when one has ended.
+
+### When less is checked
+
+A finding that can no longer be checked looks like one that is gone. So you get a mail when
+
+- a site of the last run was not scanned now. This is also so when you took it off the list: a list
+  that was cut short by mistake looks just the same;
+- a scan is [partial](../reference/output.md#partial-results-and-reason-codes) and was complete the
+  last time, or is partial for another plugin, theme, package or reason. When a scan skips a symbolic
+  link every night, you also get one mail about a plugin that you removed: the scan cannot tell
+  that from a plugin that has become a link;
+- a finding of the last run could not be checked again, for example because the plugin has no
+  version any more. The mail says how severe it was;
+- `composer.lock` names a plugin or theme that was not found in the folders, and the last time it did not.
+  It was not checked as a plugin or theme ([what to do](check-composer-packages.md#what-the-report-means));
+- the Composer packages of a site were checked the last time and are not now, because the data for them or the
+  site's `composer.lock` is gone, or the list of known exploited
+  vulnerabilities when your level has `exploited`.
+
+Each of these is said once. A site that is partial in the same way every night, for example because
+of a must-use plugin without a version, is named in the first mail and not again. The exceptions are
+said every night until you solve them: a site on the list that cannot be copied or scanned, data
+that is too old or has a date in the future, and everything with exit code 2.
+
+What is not new is not repeated. Look at the whole list once a week:
+[read the results](#read-the-results). It also names the sites that are only partly checked or have a plugin or theme only in `composer.lock`.
+
+### What it compares with
+
+`nightly.sh` keeps the last result of every site in `reported/`, apart from the results of each day:
+
+- A site that was missing for some days is compared with its last result when it is back. What was
+  found before is not new again, and not called resolved.
+- A second run on the same day compares with the first one. What the first one printed is not
+  repeated.
+- A run that stops halfway, or that cannot print its result, does not change `reported/`. The next
+  run compares with the last one that told you its result.
+
+To start again with a first run, delete `reported/`.
+
+Use cron on your own computer, or when the sites are on other servers. Use systemd when
+the sites are on the same Linux server: it makes sure that the scan has no network and writes
+only to its own directory. Cron does not.
+
+## With cron on your own computer
+
+You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
+list, the [scripts](../start/install.md#get-the-example-scripts) and the key in a file that
+only you can read:
+
+<!-- docs-check: skip (opens an editor) -->
+```sh
+install -m 0600 /dev/null "$HOME/fleetrune/wordfence.env"
+"${EDITOR:-vi}" "$HOME/fleetrune/wordfence.env"     # one line: WORDFENCE_API_KEY=your-key
+```
+
+Run `~/fleetrune/scripts/nightly.sh` once by hand. Then add three lines with `crontab -e`:
+
+<!-- docs-check: skip (crontab entries) -->
+```text
+MAILTO=you@example.com
+0 6 * * *   . "$HOME/fleetrune/wordfence.env" && export WORDFENCE_API_KEY && out=$(/usr/local/bin/fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m 2>&1) || echo "fetch failed: $out"
+30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh"
+```
+
+- Cron mails what a job prints, if the machine can send mail. Many laptops cannot: then open
+  `~/fleetrune/last-report.txt` yourself, or run the jobs on a small server. Its first line has the day it is
+  from; a later run that had nothing to say leaves it as it is. Both jobs print only when
+  something needs you.
+- The path of `fleetrune-advisories` must be complete. `command -v fleetrune-advisories` prints
+  yours; with Homebrew on an Apple silicon Mac it is in `/opt/homebrew/bin`.
+- The computer must be on at that time. Cron does not make up for a run it missed.
+- For sites on other servers the SSH login must work without you, and cron does not see your
+  `ssh-agent`. Use a separate key without a passphrase that
+  [the server restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). If your host does not
+  allow that, run `nightly.sh` by hand, for example once a week.
+
+The scripts and the fetch line were run in a shell with test data, the fetch with a
+stand-in program, but not by a cron daemon.
+
+## With systemd on a server
 
 Three systemd units in [examples/systemd/](../../examples/systemd/) run the
-whole job with independent enforcement:
+same two jobs, each with only the access it needs:
 
 | Unit | Does | Enforced by systemd |
 | --- | --- | --- |
-| `fleetrune-fetch.service` | Fetches the dataset to `/var/lib/fleetrune/advisories.json` | Only unit with network and the API key (`EnvironmentFile`, root-only); writes only `/var/lib/fleetrune` |
-| `fleetrune-scan.service` | Runs `fleetrune scan-all --sites-file=/etc/fleetrune/sites.txt` into `/var/lib/fleetrune/inventories/YYYY-MM-DD/` | `PrivateNetwork=yes`, `ProtectSystem=strict`, writable only `/var/lib/fleetrune`, no capabilities, memory and task limits |
+| `fleetrune-fetch.service` | Fetches the data to `/var/lib/fleetrune/data` | Only unit with network and the API key (`EnvironmentFile`, root-only); writes only that directory |
+| `fleetrune-scan.service` | Runs `nightly.sh` for the sites in `/var/lib/fleetrune/sites.txt` | `PrivateNetwork=yes`, `ProtectSystem=strict`, writable only `/var/lib/fleetrune`, no capabilities, memory and task limits |
 | `fleetrune-scan.timer` | Starts the scan nightly at 03:30 (+ up to 30 min random delay); the scan pulls in the fetch first | |
-
-Install the fetch unit, and the key, only on a machine you control. On a
-client's server install just the scan unit and its timer: the scan unit asks
-for the fetch unit with `Wants=`, which systemd ignores when it is not
-installed. Then send `advisories.json` there from your own machine, for
-example every night before the scan. `/var/lib/fleetrune` belongs to the
-`fleetrune` user, so copy to your own account first and let root install it:
-
-<!-- docs-check: skip (real server) -->
-```sh
-scp "$HOME/fleetrune/advisories.json" deploy@web1.example.com:advisories.json
-ssh deploy@web1.example.com 'sudo install -o fleetrune -g fleetrune -m 0600 advisories.json /var/lib/fleetrune/advisories.json'
-```
-
-All three pass `systemd-analyze verify` (systemd 257, Debian 13 container);
-they have not been run on a production host.
 
 ### Install the units
 
-Install the programs in `/usr/local/bin` first ([install](../start/install.md)):
-both of them on your own machine, only `fleetrune` on a client's server. The unit
-files are not in the release archives. Run the commands from a clone, or download
-[fleetrune-scan.service](../../examples/systemd/fleetrune-scan.service),
-[fleetrune-scan.timer](../../examples/systemd/fleetrune-scan.timer) and
-[fleetrune-fetch.service](../../examples/systemd/fleetrune-fetch.service), and
-change the paths in the last `install` line. On a client's server leave out the
-two `wordfence.env` lines and the fetch unit.
+Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
+files and scripts are not in the release archives: run this in a
+[clone of the repository](../start/install.md#build-from-source). On a client's server, see
+[below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->
 ```sh
 sudo useradd --system --home-dir /var/lib/fleetrune --create-home --shell /usr/sbin/nologin fleetrune
 sudo usermod -aG www-data fleetrune          # or whichever group can read your sites
-sudo install -d -m 0750 -g fleetrune /etc/fleetrune   # the fleetrune user reads sites.txt here
+sudo install -d -m 0700 -o fleetrune -g fleetrune /var/lib/fleetrune /var/lib/fleetrune/data
+sudoedit /var/lib/fleetrune/sites.txt        # LABEL DIR, one site per line
+sudo install -d -m 0755 /usr/local/lib/fleetrune
+sudo install -m 0755 examples/check-sites.sh examples/nightly.sh /usr/local/lib/fleetrune/
+sudo install -m 0644 examples/systemd/fleetrune-scan.service examples/systemd/fleetrune-scan.timer /etc/systemd/system/
+
+# Only on a machine you control: the fetch and the key.
+sudo install -d -m 0755 /etc/fleetrune
 sudo install -m 0600 /dev/null /etc/fleetrune/wordfence.env
-sudoedit /etc/fleetrune/wordfence.env       # WORDFENCE_API_KEY=...
-sudoedit /etc/fleetrune/sites.txt           # LABEL DIR, one site per line
-sudo install -m 0644 examples/systemd/fleetrune-*.service examples/systemd/fleetrune-scan.timer /etc/systemd/system/
+sudoedit /etc/fleetrune/wordfence.env        # one line: WORDFENCE_API_KEY=your-key
+sudo install -m 0644 examples/systemd/fleetrune-fetch.service /etc/systemd/system/
+
 sudo systemctl daemon-reload
 ```
+
+The lists (`sites.txt` and, if you use it, `accepted.json`) must be readable by the
+`fleetrune` user. `sudo -u fleetrune cat /var/lib/fleetrune/sites.txt` shows whether they are.
 
 ### Before you enable it
 
@@ -82,6 +206,8 @@ SupplementaryGroups=nginx
 ProtectHome=tmpfs
 BindReadOnlyPaths=/home/example/public_html
 BindReadOnlyPaths=/home/shop/public_html
+# Optional: another level than high,exploited.
+Environment=ALERT_ON=critical,exploited
 ```
 
 `ProtectHome=tmpfs` with one `BindReadOnlyPaths=` line per site is the tightest
@@ -91,50 +217,95 @@ sites, `ProtectHome=read-only` is shorter. It shows all of `/home` to the scan,
 limited only by file permissions, and the `fleetrune` user must then be able to
 enter every directory on the way to a site.
 
-Then run it once, read the log, and enable the timer when every site was scanned:
+Then run it once, read the log, and enable the timer when every site was checked:
 
 <!-- docs-check: skip (needs root and systemd) -->
 ```sh
 sudo systemctl start fleetrune-scan.service
 sudo journalctl -u fleetrune-fetch -u fleetrune-scan --since today
+sudo cat /var/lib/fleetrune/last-run.log
 sudo systemctl enable --now fleetrune-scan.timer
 ```
 
-The override and the alert below have not been run on a real systemd. In a
-container, a scan as the `fleetrune` user worked with an empty `/home` and one
-site mounted read-only in it, which is what these two settings set up.
+`systemctl` says that the unit failed whenever `nightly.sh` has something to report. After
+the first run that is normal when there are findings or partly checked sites: all of them are new.
 
-Old inventory directories are not deleted automatically; keep as many months as
-your contracts require.
+### Get the mail
 
-## With cron
+A unit that ends with another exit code than 0 counts as failed, and systemd can start
+another unit then. Create `/etc/systemd/system/fleetrune-alert@.service`. It needs a working
+`mail` command; replace it with whatever your monitoring uses. The mail names sites and what
+is vulnerable there.
 
-No sandboxing; the key file is sourced only for the fetch line:
+```ini
+[Unit]
+Description=FleetRune: send what %i reported
 
-<!-- docs-check: skip (crontab entries) -->
-```text
-# /etc/cron.d/fleetrune
-0 3 * * *  fleetrune  sh -c '. /etc/fleetrune/wordfence.env && export WORDFENCE_API_KEY && exec /usr/local/bin/fleetrune-advisories fetch --source=wordfence --out=/var/lib/fleetrune/advisories.json --timeout=15m'
-30 3 * * * fleetrune  mkdir -p -m 700 /var/lib/fleetrune/inventories && /usr/local/bin/fleetrune scan-all --out=/var/lib/fleetrune/inventories/$(date +\%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt
+[Service]
+Type=oneshot
+# Only what the program printed in its last run.
+ExecStart=/bin/sh -c 'journalctl _SYSTEMD_INVOCATION_ID=$$(systemctl show -p InvocationID --value %i) -o cat --no-pager | mail -s "%i on %H" admin@example.com'
 ```
 
-The key file must be readable by the `fleetrune` user (`chown root:fleetrune`,
-mode 0640), and so must the directory, as created above. `%` must be written `\%` in a crontab.
+Add this with `sudo systemctl edit`, once for `fleetrune-scan.service` and once
+for `fleetrune-fetch.service`:
+
+```ini
+[Unit]
+OnFailure=fleetrune-alert@%n.service
+```
+
+Send yourself a test: `sudo systemctl start fleetrune-alert@fleetrune-scan.service`.
+
+### On a client's server
+
+The API key is [yours alone](vulnerability-data.md#licence-and-attribution) and must not be
+put there. Install only the program `fleetrune`, the two scripts, the scan unit and its timer. The
+scan unit asks for the fetch unit with `Wants=`, which systemd ignores when it is not
+installed. Send the data from your own machine, every night before the scan.
+`/var/lib/fleetrune` belongs to the `fleetrune` user, so copy to your own account first and let
+root install it:
+
+<!-- docs-check: skip (real server) -->
+```sh
+rsync -rt "$HOME/fleetrune/data/" deploy@web1.example.com:fleetrune-data/
+ssh deploy@web1.example.com 'sudo install -o fleetrune -g fleetrune -m 0600 fleetrune-data/*.json /var/lib/fleetrune/data/'
+```
+
+When the data stops arriving, `nightly.sh` says so after 7 days.
+
+If you do not need a scan on the server itself,
+[copies](scan-many-sites.md#sites-on-many-servers) are simpler: everything
+then happens on your machine, with one mail for all servers.
+
+### How this was tested
+
+`nightly.sh` is run by the test suite with each case above, with sites on the same machine and for
+a simulated week with copies by both scripts. The units, the override
+and the alert have not been run on a real systemd, so read the log after the first run. Earlier
+versions of the three units passed `systemd-analyze verify` (systemd 257, Debian 13). In a
+container, a scan as the `fleetrune` user worked with an empty `/home` and one site mounted
+read-only in it, which is what those settings set up.
 
 ## Read the results
 
-The inventories are private to the `fleetrune` user. Read them as that user:
+On your own computer:
+
+<!-- docs-check: skip (your own results) -->
+```sh
+today="$HOME/fleetrune/inventories/$(date +%F)"
+fleetrune fleet summary "$today"
+fleetrune fleet findings "$today" --min-severity=high,exploited
+```
+
+On a server the inventories are private to the `fleetrune` user. Read them as that user:
 
 <!-- docs-check: skip (needs sudo and the scheduled scans) -->
 ```sh
-sudo ls /var/lib/fleetrune/inventories
-sudo -u fleetrune /usr/local/bin/fleetrune fleet summary "/var/lib/fleetrune/inventories/$(date +%F)"
-sudo -u fleetrune /usr/local/bin/fleetrune fleet findings "/var/lib/fleetrune/inventories/$(date +%F)" --min-severity=high
+sudo -u fleetrune /usr/local/bin/fleetrune fleet findings "/var/lib/fleetrune/inventories/$(date +%F)" --min-severity=high,exploited
 ```
 
-Look at the `DATA` column of the summary. It is the age of the advisory data,
-and `stale` means older than 7 days: the fetch, or your copy to this server, has
-stopped working.
+Old inventory directories are not deleted; keep as many months as your contracts require.
 
 ### Bring results back from client servers
 
@@ -155,98 +326,10 @@ fleetrune fleet summary "$HOME/fleetrune/collected/$day"/*
 
 `rsync` must be installed on the servers, and `deploy` must be allowed to run it
 as `fleetrune` without a password. The loop was tested with local directories in
-place of the servers. If you do not need a scan on the server itself,
-[snapshots](scan-many-sites.md#sites-on-many-servers) are simpler: everything
-then happens on your machine.
-
-## Get an alert
-
-Let the scan fail, and have the failure sent to you. The exit code of `scan-all`
-decides:
-
-| Exit code | Meaning | The systemd unit |
-| --- | --- | --- |
-| 0 | every site scanned completely | succeeds |
-| 1 | some scan was partial | succeeds (`SuccessExitStatus=1`) |
-| 2 | wrong options, or the dataset is missing or invalid | fails |
-| 4 | a site could not be scanned, or its inventory not written | fails |
-| 5 | a finding at or above `--fail-on` | fails |
-
-Neither the unit nor the cron line has `--fail-on`, so findings alone do not make
-them fail. With `--fail-on=high` they fail every night until the last high or
-critical finding is gone. To hear only about what is new, compare the last two
-dates instead: [new findings only](scan-many-sites.md#compare-two-dates).
-
-Old advisory data does not change the exit code. Alert on the fetch too.
-
-### With systemd
-
-Create `/etc/systemd/system/fleetrune-alert@.service`. It needs a working `mail`
-command; replace it with whatever your monitoring uses. The log it sends names
-sites and what is vulnerable there.
-
-```ini
-[Unit]
-Description=FleetRune: report that %i failed
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'journalctl -u %i -n 100 --no-pager | mail -s "%i failed on %H" admin@example.com'
-```
-
-Add this with `sudo systemctl edit`, once for `fleetrune-scan.service` and once
-for `fleetrune-fetch.service`:
-
-```ini
-[Unit]
-OnFailure=fleetrune-alert@%n.service
-```
-
-To fail on findings, also add this to the override of the scan unit. The empty
-`ExecStart=` removes the original command:
-
-```ini
-[Service]
-ExecStart=
-ExecStart=/bin/sh -c 'exec /usr/local/bin/fleetrune scan-all --fail-on=high --out=/var/lib/fleetrune/inventories/$$(date +%%F) --advisories=/var/lib/fleetrune/advisories.json --sites-file=/etc/fleetrune/sites.txt'
-```
-
-Send yourself a test: `sudo systemctl start fleetrune-alert@fleetrune-scan.service`.
-
-### With cron
-
-Cron looks at output, not at exit codes. It mails what a job prints to `MAILTO`,
-if the machine can send mail. The two lines above print every night, so
-`MAILTO=admin@example.com` above them gives you a mail every night. For a mail
-only when something needs attention, save this as
-`/usr/local/bin/fleetrune-nightly` (mode 0755) and call it from the second line
-in place of `/usr/local/bin/fleetrune scan-all ...`:
-
-<!-- docs-check: skip (uses the scheduled setup in /var/lib/fleetrune) -->
-```sh
-#!/bin/sh
-out=$(/usr/local/bin/fleetrune scan-all --fail-on=high \
-  --out="/var/lib/fleetrune/inventories/$(date +%F)" \
-  --advisories=/var/lib/fleetrune/advisories.json \
-  --sites-file=/etc/fleetrune/sites.txt 2>&1)
-code=$?
-[ "$code" -le 1 ] || printf 'fleetrune scan-all: exit code %s\n%s\n' "$code" "$out"
-exit "$code"
-```
-
-The fetch prints a line every night too. This version of its crontab line prints
-only when the fetch fails:
-
-<!-- docs-check: skip (crontab entry) -->
-```text
-0 3 * * *  fleetrune  sh -c '. /etc/fleetrune/wordfence.env && export WORDFENCE_API_KEY && out=$(/usr/local/bin/fleetrune-advisories fetch --source=wordfence --out=/var/lib/fleetrune/advisories.json --timeout=15m 2>&1) || echo "fetch failed: $out"'
-```
-
-The script and this line were run in a shell in a container, the fetch with a
-stand-in program, but not by a cron daemon.
+place of the servers.
 
 ## Next
 
-- [`fleetrune fleet`](../reference/cli/fleet.md): questions across the saved inventories.
-- [Compare two dates](scan-many-sites.md#compare-two-dates) for the whole fleet.
+- [Accept a finding](accept-findings.md) you cannot fix: `accepted.json` in the same folder.
+- [Export the results](export-data.md) to a spreadsheet or another tool.
 - [Uninstall](../start/upgrade.md#uninstalling): removing the jobs, the key and the data.

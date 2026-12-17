@@ -26,7 +26,7 @@ func inventoryWith(h advisory.Header, r model.AdvisoryRecord) *model.Inventory {
 	inv.Advisories = &model.AdvisoryMeta{Source: h.Source, FeedUpdatedAt: h.FeedUpdatedAt, FetchedAt: h.FetchedAt,
 		Records: 1, Attribution: h.Attribution, Undetermined: []model.ComponentRef{}}
 	f := model.Finding{ComponentType: r.Type, Slug: r.Slug, InstalledVersion: "1.0", AdvisoryID: r.ID, Title: r.Title,
-		CVE: r.CVE, Severity: r.Severity, CVSS: r.CVSS, FixedVersion: advisory.FixedAbove("1.0", r.FixedVersions), Source: h.Source,
+		CVE: r.CVE, Severity: r.Severity, CVSS: r.CVSS, FixedVersion: advisory.FixedAbove(r.Type, "1.0", r.FixedVersions), Source: h.Source,
 		Reference: r.Reference, Confidence: model.ConfidenceSlugAndVersion}
 	// The finding must refer to a component in the inventory.
 	switch r.Type {
@@ -194,7 +194,7 @@ func TestHostileDatasetNeverBreaksValidate(t *testing.T) {
 		c := *inv
 		c.Advisories, c.Findings = nil, nil
 		c.Checks = append([]model.Check{}, inv.Checks[:4]...)
-		check, err := advisory.Match(path, &c, advisory.Options{Now: sampleNow})
+		check, err := advisory.Match([]string{path}, &c, advisory.Options{Now: sampleNow})
 		if err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}

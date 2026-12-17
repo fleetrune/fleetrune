@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -76,8 +77,12 @@ func TestFixturesThroughAllPackages(t *testing.T) {
 			for _, ds := range []string{"", dataset} {
 				name := fmt.Sprintf("%s/core=%q/composer=%v/dataset=%v", f.name, f.core, composer, ds != "")
 				t.Run(name, func(t *testing.T) {
+					var paths []string
+					if ds != "" {
+						paths = []string{ds}
+					}
 					inv, err := Run(Options{Root: filepath.Join(sites, f.name), CoreDir: f.core, ContentDir: f.content,
-						IncludeComposer: composer, AdvisoriesPath: ds, Label: "Fixture " + f.name, Version: "0.1.0", Now: sampleNow})
+						IncludeComposer: composer, AdvisoryPaths: paths, Label: "Fixture " + f.name, Version: "0.1.0", Now: sampleNow})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -186,7 +191,7 @@ func checkInvariants(t *testing.T, inv *model.Inventory, composer, ds bool) {
 // TestStandardWithSampleDataset pins the findings the sample dataset was
 // written to produce against the standard fixture.
 func TestStandardWithSampleDataset(t *testing.T) {
-	inv, err := Run(Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: dataset, Now: sampleNow})
+	inv, err := Run(Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{dataset}, Now: sampleNow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +227,7 @@ func TestStandardWithSampleDataset(t *testing.T) {
 	}
 
 	// Stale: same scan 30 days later.
-	inv, err = Run(Options{Root: filepath.Join(sites, "bedrock"), AdvisoriesPath: dataset, Now: sampleNow.Add(30 * 24 * time.Hour)})
+	inv, err = Run(Options{Root: filepath.Join(sites, "bedrock"), AdvisoryPaths: []string{dataset}, Now: sampleNow.Add(30 * 24 * time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +235,7 @@ func TestStandardWithSampleDataset(t *testing.T) {
 		t.Fatalf("stale: check %+v status %s", c, inv.Status)
 	}
 	// A larger --max-advisory-age makes it current again.
-	inv, _ = Run(Options{Root: filepath.Join(sites, "bedrock"), AdvisoriesPath: dataset, Now: sampleNow.Add(30 * 24 * time.Hour), MaxAdvisoryAge: 40 * 24 * time.Hour})
+	inv, _ = Run(Options{Root: filepath.Join(sites, "bedrock"), AdvisoryPaths: []string{dataset}, Now: sampleNow.Add(30 * 24 * time.Hour), MaxAdvisoryAge: 40 * 24 * time.Hour})
 	if c := inv.Checks[4]; c.Status != model.CheckOK {
 		t.Fatalf("max age: %+v", c)
 	}
@@ -272,11 +277,11 @@ func TestRunErrors(t *testing.T) {
 		{"content dotdot inner", Options{Root: "x", ContentDir: "web/../../x"}, KindUsage, FieldContentDir, nil},
 		{"content backslash", Options{Root: "x", ContentDir: `web\app`}, KindUsage, FieldContentDir, nil},
 		{"negative age", Options{Root: "x", MaxAdvisoryAge: -time.Hour}, KindUsage, FieldMaxAge, nil},
-		{"dataset inside root", Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: inside}, KindUsage, FieldAdvisories, nil},
-		{"dataset symlink into root", Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: link}, KindUsage, FieldAdvisories, nil},
-		{"dataset missing", Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: filepath.Join(tmp, "none.json")}, KindDataset, "", advisory.ErrDatasetUnreadable},
-		{"dataset invalid", Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: bad}, KindDataset, "", advisory.ErrDatasetInvalid},
-		{"dataset bad cve", Options{Root: filepath.Join(sites, "standard"), AdvisoriesPath: badCVE}, KindDataset, "", advisory.ErrDatasetInvalid},
+		{"dataset inside root", Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{inside}}, KindUsage, FieldAdvisories, nil},
+		{"dataset symlink into root", Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{link}}, KindUsage, FieldAdvisories, nil},
+		{"dataset missing", Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{filepath.Join(tmp, "none.json")}}, KindDataset, "", advisory.ErrDatasetUnreadable},
+		{"dataset invalid", Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{bad}}, KindDataset, "", advisory.ErrDatasetInvalid},
+		{"dataset bad cve", Options{Root: filepath.Join(sites, "standard"), AdvisoryPaths: []string{badCVE}}, KindDataset, "", advisory.ErrDatasetInvalid},
 		{"root missing", Options{Root: filepath.Join(tmp, "nope")}, KindRootNotFound, "", fsread.ErrNotExist},
 		{"root is file", Options{Root: dataset}, KindRootNotFound, "", fsread.ErrSpecial},
 		{"root slash", Options{Root: "/"}, KindUnsafeRoot, "", fsread.ErrUnsafePath},
@@ -458,11 +463,11 @@ func TestEntryIDLengthBothSides(t *testing.T) {
 }
 
 func TestPlanOpensNothing(t *testing.T) {
-	p := Plan(Options{Root: "/definitely/not/here", IncludeComposer: true, AdvisoriesPath: "/definitely/not/here/a.json"})
+	p := Plan(Options{Root: "/definitely/not/here", IncludeComposer: true, AdvisoryPaths: []string{"/definitely/not/here/a.json"}})
 	if len(p.Candidates) != 2 || p.Candidates[0].Requires != "wp-includes/version.php" || p.Candidates[1].Requires != "web/wp/wp-includes/version.php" {
 		t.Fatalf("candidates = %+v", p.Candidates)
 	}
-	if p.Composer == nil || p.Composer.MaxBytes != policy.MaxComposerLockBytes || !p.AdvisoriesInsideRoot {
+	if p.Composer == nil || p.Composer.MaxBytes != policy.MaxComposerLockBytes || len(p.Advisories) != 1 || !p.Advisories[0].InsideRoot {
 		t.Fatalf("plan = %+v", p)
 	}
 	if got := p.Candidates[1].Reads[2].Pattern; got != "web/app/plugins/*.php" {
@@ -502,7 +507,7 @@ func TestDatasetInsideRootByIdentity(t *testing.T) {
 		paths = append(paths, filepath.Join(upper, "wp-content", "ds.json"))
 	}
 	for _, p := range paths {
-		_, err := Run(Options{Root: root, AdvisoriesPath: p, Now: sampleNow})
+		_, err := Run(Options{Root: root, AdvisoryPaths: []string{p}, Now: sampleNow})
 		var se *Error
 		if !errors.As(err, &se) || se.Kind != KindUsage || se.Field != FieldAdvisories {
 			t.Errorf("%s: err = %v, want the inside-root refusal", p, err)
@@ -549,7 +554,7 @@ func TestDatasetSymlink(t *testing.T) {
 		{"dangling", link("gone.json", "nope.json"), KindDataset, "", "could not be read"},
 		{"loop", link("a.json", "b.json"), KindDataset, "", "symbolic links"},
 	} {
-		inv, err := Run(Options{Root: root, AdvisoriesPath: c.path, Now: sampleNow})
+		inv, err := Run(Options{Root: root, AdvisoryPaths: []string{c.path}, Now: sampleNow})
 		if c.kind == 0 {
 			if err != nil || inv.Advisories == nil || inv.Advisories.Records == 0 {
 				t.Errorf("%s: err %v, want a vulnerability check", c.name, err)
@@ -585,5 +590,39 @@ func copyTree(t *testing.T, src, dst string) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestAcceptedFailsClosed: Run never scans with a file that was named but not
+// read, or that lies inside the site.
+func TestAcceptedFailsClosed(t *testing.T) {
+	site := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(site, os.DirFS(filepath.Join(sites, "standard"))); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(site, "accepted.json")
+	if err := os.WriteFile(inside, []byte(`{"format":"fleetrune-accepted","version":"1.0","accepted":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := acceptedfile.Load(inside, nil, sampleNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		opts  Options
+		kind  Kind
+		field string
+	}{
+		"not read":        {Options{AdvisoryPaths: []string{dataset}, AcceptedPath: inside}, KindFatal, ""},
+		"no path":         {Options{AdvisoryPaths: []string{dataset}, Accepted: file}, KindFatal, ""},
+		"no dataset":      {Options{AcceptedPath: inside, Accepted: file}, KindUsage, FieldAccepted},
+		"inside the site": {Options{AdvisoryPaths: []string{dataset}, AcceptedPath: inside, Accepted: file}, KindUsage, FieldAccepted},
+	} {
+		c.opts.Root, c.opts.Now = site, sampleNow
+		inv, err := Run(c.opts)
+		var se *Error
+		if inv != nil || !errors.As(err, &se) || se.Kind != c.kind || se.Field != c.field {
+			t.Errorf("%s: %v, %v", name, inv != nil, err)
+		}
 	}
 }

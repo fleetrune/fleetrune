@@ -34,16 +34,23 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	if len(data) > policy.MaxOutputBytes {
 		return nil, ErrTooLarge
 	}
-	if err := checkShape(data); err != nil {
-		return nil, err
+	// Which fields must be there depends on the version. Any other version
+	// is read as the oldest one and refused by Validate or for its fields.
+	version := model.SchemaVersion
+	var head struct {
+		SchemaVersion json.RawMessage `json:"schema_version"`
+	}
+	if json.Unmarshal(data, &head) == nil && string(head.SchemaVersion) == `"`+model.SchemaVersionExtended+`"` {
+		version = model.SchemaVersionExtended
 	}
 	var inv model.Inventory
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&inv); err != nil {
-		// checkShape accepted the structure, so this is a value that does
-		// not fit its Go type (an integer overflow, for example).
-		return nil, &ValidationError{Reason: "value out of range for its type"}
+	if err := decodeStrict(data, &inv, version, "inventory document"); err != nil {
+		return nil, err
+	}
+	if inv.Extended() != (version == model.SchemaVersionExtended) {
+		// The version was written with escapes, so the wrong set of fields
+		// was checked. No FleetRune writes it like that.
+		return nil, bad("schema_version", "unsupported schema version")
 	}
 	if err := Validate(&inv); err != nil {
 		return nil, err
@@ -51,24 +58,50 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	return &inv, nil
 }
 
-// checkShape walks the token stream against the model types.
-func checkShape(data []byte) error {
+// DecodeStrict decodes exactly one JSON document into the struct v points
+// to, with the strictness of Decode. Every field must be present and not
+// null, except that a pointer may be null, a slice may be null (the caller
+// tells by nil), and a field tagged optional:"true" may be left out but not
+// be null; a string tagged nullable:"true" may be null, read as "", but not be
+// empty. doc names the document in an error about trailing data. The
+// caller bounds the size of data.
+func DecodeStrict(data []byte, v any, doc string) error { return decodeStrict(data, v, "", doc) }
+
+func decodeStrict(data []byte, v any, version, doc string) error {
+	if err := checkShape(data, reflect.TypeOf(v).Elem(), version, doc); err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		// checkShape accepted the structure, so this is a value that does
+		// not fit its Go type (an integer overflow, for example).
+		return &ValidationError{Reason: "value out of range for its type"}
+	}
+	return nil
+}
+
+// checkShape walks the token stream against a Go type.
+func checkShape(data []byte, t reflect.Type, version, doc string) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	s := shaper{dec: dec}
-	if err := s.value(reflect.TypeFor[model.Inventory](), ""); err != nil {
+	s := shaper{dec: dec, version: version}
+	if err := s.value(t, ""); err != nil {
 		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		if err == nil {
-			return &ValidationError{Reason: "unexpected data after the inventory document"}
+			return &ValidationError{Reason: "unexpected data after the " + doc}
 		}
 		return s.syntax(err)
 	}
 	return nil
 }
 
-type shaper struct{ dec *json.Decoder }
+type shaper struct {
+	dec     *json.Decoder
+	version string // fields tagged since:"..." exist only in that version
+}
 
 func (s *shaper) syntax(err error) error {
 	var se *json.SyntaxError
@@ -139,7 +172,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 		if d, ok := tok.(json.Delim); !ok || d != '{' {
 			return wrongType()
 		}
-		fields := jsonFields(t)
+		fields := s.fields(t, path)
 		seen := make(map[string]bool, len(fields))
 		for s.dec.More() {
 			kt, err := s.dec.Token()
@@ -147,7 +180,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 				return s.syntax(err)
 			}
 			key, _ := kt.(string)
-			ft, known := fields[key]
+			f, known := fields[key]
 			if !known {
 				// The key is attacker-controlled: name it only in a
 				// reduced, bounded form (safe characters, 40 at most).
@@ -158,7 +191,22 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 				return bad(fp, "duplicate field")
 			}
 			seen[key] = true
-			if err := s.value(ft, fp); err != nil {
+			tok, err := s.dec.Token()
+			if err != nil {
+				return s.syntax(err)
+			}
+			if tok == nil && isOptional(f) {
+				return bad(fp, "must not be null; leave the field out instead")
+			}
+			if f.Tag.Get("nullable") == "true" {
+				if tok == nil {
+					continue
+				}
+				if tok == "" {
+					return bad(fp, "must not be empty; null says that there is none")
+				}
+			}
+			if err := s.tok(tok, f.Type, fp); err != nil {
 				return err
 			}
 		}
@@ -166,7 +214,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 			return s.syntax(err)
 		}
 		for _, name := range fieldOrder(t) {
-			if !seen[name] {
+			if f, ok := fields[name]; ok && !seen[name] && !isOptional(f) {
 				return bad(joinPath(path, name), "missing required field")
 			}
 		}
@@ -217,14 +265,23 @@ func jsonName(f reflect.StructField) string {
 	return name
 }
 
-func jsonFields(t reflect.Type) map[string]reflect.Type {
-	m := make(map[string]reflect.Type, t.NumField())
+// fields returns the fields of t that exist in the document's version. One
+// tagged within:"name" exists only below that field of the document.
+func (s *shaper) fields(t reflect.Type, path string) map[string]reflect.StructField {
+	m := make(map[string]reflect.StructField, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		m[jsonName(f)] = f.Type
+		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(path, in+".") {
+			continue
+		}
+		if since := f.Tag.Get("since"); since == "" || since == s.version {
+			m[jsonName(f)] = f
+		}
 	}
 	return m
 }
+
+func isOptional(f reflect.StructField) bool { return f.Tag.Get("optional") == "true" }
 
 func fieldOrder(t reflect.Type) []string {
 	names := make([]string, t.NumField())

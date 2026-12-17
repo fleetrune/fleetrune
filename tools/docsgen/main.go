@@ -11,17 +11,20 @@
 //	help [COMMAND|TOPIC]                                 fleetrune help ...
 //	advisories-help                                      fleetrune-advisories --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
-//	schema-fields inventory|advisories                   tables from schemas/*-v1.json
+//	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
 // help of fleetrune-advisories, or one of the schemas has no block in docs/.
+//
+// It also writes the number of the current release, which site/hugo.toml names,
+// into the commands and samples of README.md, docs/ and examples/ (versions.go).
 //
 // It is a development tool: neither released binary imports it.
 //
 // Usage: go run ./tools/docsgen [-check] [-root DIR] [-docs DIR]
 //
-// Exit status: 0 up to date (or written), 1 stale blocks with -check or
-// missing blocks, 2 a bad marker, an unknown name or another error. Nothing
+// Exit status: 0 up to date (or written), 1 stale blocks or version numbers
+// with -check, or missing blocks, 2 a bad marker, an unknown name or another error. Nothing
 // is written when any file has an error.
 package main
 
@@ -85,7 +88,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return os.ReadFile(filepath.Join(*root, "schemas", name+"-v1.json"))
 		},
 	}
-	return process(g, *docs, *check, stdout, stderr)
+	status := process(g, *docs, *check, stdout, stderr)
+	return max(status, versions(*root, *check, stdout, stderr))
 }
 
 // buildBinaries builds both programs into dir with the fixed version.

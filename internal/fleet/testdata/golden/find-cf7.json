@@ -18,7 +18,9 @@
       "findings": 1,
       "worst_severity": "critical",
       "undetermined": false,
-      "version_unknown": false
+      "version_unknown": false,
+      "accepted_findings": 0,
+      "known_exploited": null
     },
     {
       "site": "clinic",
@@ -30,11 +32,22 @@
       "findings": 1,
       "worst_severity": "critical",
       "undetermined": false,
-      "version_unknown": false
+      "version_unknown": false,
+      "accepted_findings": 0,
+      "known_exploited": null
     }
   ],
   "not_checked": [],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
+  ],
+  "inventories_searched": 6,
+  "sites_with_other_versions": 1,
+  "incomplete_lists": [
+    {
+      "site": "clinic",
+      "list": "plugins",
+      "cause": "symlink_skipped"
+    }
   ]
 }

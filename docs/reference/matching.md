@@ -14,7 +14,7 @@ answer.
 ## Matching rules
 
 For each record, every installed component with the same **type** and
-**slug** is checked:
+**[slug](glossary.md#slug)** is checked:
 
 | Component | Slug used |
 | --- | --- |
@@ -27,7 +27,11 @@ For each record, every installed component with the same **type** and
 | Grouped theme (`themes/group/theme/style.css`) | the theme's own folder name (`theme`), as WordPress registers it; findings keep the slug `group/theme` |
 
 A plugin folder with several entry files (several files with a
-`Plugin Name` header) is matched once per entry file.
+`Plugin Name` header) is matched once per entry file. A plugin in one file
+(`plugins/foo.php`) and a must-use plugin of the same name (`mu-plugins/foo.php`)
+have the same slug and entry ID. Each is compared with its own version, and
+`installed_version` says which of them a finding is about. When both have the
+same version, one finding stands for both.
 
 Slugs are compared without regard to ASCII letter case: a folder named
 `Akismet` matches advisories for `akismet`, and the finding keeps the
@@ -50,6 +54,58 @@ PHP's rules, which can surprise:
 | `1.0` vs `1.0.0` | `1.0` is **older** |
 | `1.0-beta` vs `1.0` | `1.0-beta` is older (dev < alpha < beta < RC < release < pl) |
 | `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
+
+## Composer packages
+
+The rules differ from those above in these points.
+
+**Names** are those in `composer.lock`, compared without regard to letter case. Packages that
+contain WordPress core, such as `roots/wordpress`, are never compared: the version of core is.
+
+**Versions** follow Composer's order, not PHP's: `1.0` equals `1.0.0` and `1.0.0.0`, a leading
+`v` is ignored, and `1.0-beta1` < `1.0-RC1` < `1.0` < `1.0-patch1`. The order was compared with
+Composer's own library (`composer/semver`) on 200,000 pairs of versions. All but 13 agreed;
+those involve three malformed strings that FleetRune calls not comparable.
+
+**Ranges are never merged.** CVE-2024-37297 affects `woocommerce/woocommerce` from 8.8.0 before
+8.8.5 and from 8.9.0 before 8.9.3, so 8.8.4 and 8.9.2 are affected, 8.8.5 and 8.9.3 are not
+(`TestMatchSeparateRanges`).
+
+**A pre-release of the first affected version is affected too.** When an advisory starts at
+5.0.0, `5.0.0-RC1` gets a finding, because Composer reads `>=5.0.0` in the same way. When an
+advisory lists a version as affected and also names it as the fixed one, the fix counts.
+
+**A branch** such as `dev-main` or `2.x-dev` cannot be compared. When the package has advisories
+it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
+version still gives a finding. A package is also undetermined when one of its advisories could
+not be converted completely and does not clearly affect the installed version.
+
+**One vulnerability in two datasets.** WordPress plugins and themes can be installed as
+Composer packages. A package provides the plugin with the name after the slash when that
+plugin is installed. Then:
+
+- When the report about the plugin and the one about the package have a CVE number in common,
+  they become one finding, under the plugin. `also_reported` has the package, its advisory and
+  its severity. The higher of the two severities counts.
+- Without a CVE number in common they stay two findings, because nothing proves that they are
+  the same. The finding about the package names the plugin in `installed_as`.
+- A malicious package always has a finding of its own.
+
+**What a package contains is not looked at.** A package can say in its own `composer.json`
+that it takes the place of another one (`replace`) or offers the same as another one
+(`provide`). A fork under another name and a package that bundles several others do this.
+FleetRune compares only the names that `composer.lock` lists as installed, so an advisory for
+a replaced or provided package is not found.
+
+**A plugin that only the lock file has.** Packages called `wpackagist-plugin/NAME` and
+`wpackagist-theme/NAME` have no advisories of their own. What they install is checked by its
+folder. When no such plugin or theme was found, the text and Markdown reports name the
+package and say that it was not checked. Development packages are left out, because many
+deployments do not install them. The exit code does not change. For packages with other names,
+FleetRune cannot tell that they are a plugin.
+
+`fleet find` shows a merged finding for the plugin and for the package. `fleet diff` treats it as
+the same finding as before when only one of the datasets was used in the other scan.
 
 ## Which fix is shown
 
@@ -75,7 +131,7 @@ read the advisory for that branch's fix.
 ([conversion rules](advisory-dataset.md#how-the-wordfence-feed-is-converted)). Findings with
 severity `unknown` are **informational notices**: shown last, labelled as
 such, left out of the vulnerability counts and headline, and never counted
-for `--fail-on`; `fleet findings --min-severity` shows them only at
+for `--fail-on` (except for `exploited`); `fleet findings --min-severity` shows them only at
 `informational`.
 
 **Confidence** per finding:
@@ -112,8 +168,14 @@ may be needed. This happens with WordPress core, where each branch has its own f
 a site on 5.8 can have one finding fixed only in 6.8 and others that still
 cover 6.8.0. Update to the newest release of a branch and scan again.
 
-The table is made for the report and is not in the JSON, which holds
-`fixed_version` for every finding.
+The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
+each finding also has `update_to`: the version from the table, or `null` where the table says
+"at least" or lists no fix. Other than the table, it looks at accepted findings too.
+
+The [fleet views](cli/fleet.md#which-version-to-update-to) use the same answer for many sites.
+
+When a plugin or theme is also a Composer package, and the data about packages lists a later fix
+for the same vulnerability, the version is not certain either.
 
 ## Findings without a fix
 
@@ -127,12 +189,13 @@ Storage of wp_signups.activation_key") covers all known WordPress versions
 and has no fix, so with Wordfence data:
 
 - no site is ever without findings, also a fully updated one;
-- `--fail-on=medium` and `--fail-on=low` always exit 5. Use
-  `--fail-on=high` as a gate.
+- `--fail-on=medium` and `--fail-on=low` always exit 5, unless you accept it.
+  Use `--fail-on=high` as a gate, or an accepted file.
 
-FleetRune does not hide such findings and has no ignore list. A file of
-accepted vulnerabilities is planned; see [roadmap](../contributing/roadmap.md#planned).
-Until then, a CI job can [accept findings you have reviewed](../guides/ci.md#accept-a-finding-you-have-reviewed).
+FleetRune does not hide such findings. With `--accepted=FILE` you can record that
+you have reviewed one: it stays in the report with your reason, and does not count
+for `--fail-on` until the end date you set. See
+[accept findings you cannot fix](../guides/accept-findings.md).
 
 ## False positives and false negatives
 
@@ -170,5 +233,12 @@ False negatives (vulnerable, not reported):
 - **Skipped feed entries** (version bounds outside the grammar); the fetch
   message counts them.
 - **Lying metadata.** A header that claims a fixed version.
-- **Composer packages** are listed but not checked in 0.1.
+- **Composer packages** without [a dataset for them](../guides/check-composer-packages.md),
+  those that another package [replaces or provides](#composer-packages), and code inside a
+  plugin's own `vendor/` folder.
+- **No mark for exploitation** on a finding whose CVE number is missing or not in
+  [the list](exploited-list.md).
 - **Informational notices** (unknown severity) do not trigger `--fail-on`.
+- **Accepted findings** do not trigger `--fail-on` either, until the acceptance
+  expires or the vulnerability is known to be exploited. An entry covers an advisory for a component in every version, so it also
+  covers a newer version that the advisory still applies to.

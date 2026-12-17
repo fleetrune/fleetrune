@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -14,7 +15,7 @@ type generator struct {
 }
 
 // schemaNames are the arguments of `fleetrune schema`.
-var schemaNames = []string{"inventory", "advisories"}
+var schemaNames = []string{"inventory", "advisories", "exploited", "accepted"}
 
 // generate returns the lines between the markers for one block name.
 func (g *generator) generate(name string) (string, error) {
@@ -24,7 +25,7 @@ func (g *generator) generate(name string) (string, error) {
 		return g.command("fleetrune-advisories", "--help")
 	case name == "scan --explain", name == "scan --list-checks", name == "scan --list-data-fields":
 		return g.command("fleetrune", "scan", arg)
-	case name == "schema-fields inventory", name == "schema-fields advisories":
+	case kind == "schema-fields" && slices.Contains(schemaNames, arg):
 		data, err := g.schema(arg)
 		if err != nil {
 			return "", err
@@ -42,7 +43,7 @@ func (g *generator) generate(name string) (string, error) {
 		}
 		return out, nil
 	}
-	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, scan --explain, scan --list-checks, scan --list-data-fields, schema-fields inventory, schema-fields advisories)", name)
+	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, scan --explain, scan --list-checks, scan --list-data-fields, schema-fields %s)", name, strings.Join(schemaNames, "|"))
 }
 
 // command returns the output of a program as a fenced text block.
@@ -64,7 +65,7 @@ func (g *generator) command(bin string, args ...string) (string, error) {
 	for strings.Contains(out, fence) {
 		fence += "`"
 	}
-	return "\n" + fence + "text\n" + strings.TrimRight(out, "\n") + "\n" + fence + "\n\n", nil
+	return "\n" + fence + "text {class=flow}\n" + strings.TrimRight(out, "\n") + "\n" + fence + "\n\n", nil
 }
 
 var (

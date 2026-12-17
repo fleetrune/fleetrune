@@ -27,6 +27,11 @@ func loadSchema(t testing.TB) node {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return parseSchema(t, b)
+}
+
+func parseSchema(t testing.TB, b []byte) node {
+	t.Helper()
 	var s node
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
@@ -113,9 +118,24 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 			for _, r := range n["required"].([]any) {
 				req = append(req, r.(string))
 			}
-			names := fieldOrder(rt)
-			if !slices.Equal(req, names) {
-				t.Errorf("%s: required = %v, model fields = %v", path, req, names)
+			var names []string
+			// Fields of 1.1 are required by the root's then, not here; see
+			// TestSchemaVersionsAndFields.
+			var always []string
+			here := map[string]bool{}
+			for i, name := range fieldOrder(rt) {
+				in := rt.Field(i).Tag.Get("within")
+				if in != "" && !strings.HasPrefix(path, in+".") {
+					continue // the JSON has the field only there
+				}
+				names = append(names, name)
+				here[name] = true
+				if rt.Field(i).Tag.Get("since") == "" || in != "" {
+					always = append(always, name)
+				}
+			}
+			if !slices.Equal(req, always) {
+				t.Errorf("%s: required = %v, model fields = %v", path, req, always)
 			}
 			var keys []string
 			for k := range props {
@@ -131,7 +151,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				f := rt.Field(i)
 				name := jsonName(f)
 				fn, ok := props[name].(node)
-				if !ok {
+				if !ok || !here[name] {
 					continue
 				}
 				fp := joinPath(path, name)
@@ -141,16 +161,18 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				// always present ([] when empty); every other slice and
 				// pointer is nullable.
 				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
-					fp != "checks" && fp != "advisories.undetermined" && fp != "checks[].skipped"
+					fp != "checks" && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
+					fp != "findings[].other_cves" && fp != "findings[].also_reported" && fp != "findings[].also_reported[].composer_group"
+				wantNull = wantNull && f.Tag.Get("within") == "" || f.Tag.Get("nullable") == "true"
 				if nullOK != wantNull {
 					t.Errorf("%s: schema nullable=%v, model nullable=%v", fp, nullOK, wantNull)
 				}
 				if ft.Kind() == reflect.Pointer {
 					ft = ft.Elem()
 				}
-				if fp == "plugins[].active" || fp == "themes[].active" {
+				if fp == "plugins[].active" || fp == "themes[].active" || fp == "composer_advisories.undetermined[].entry_id" {
 					if !slices.Equal(typesOf(fn), []string{"null"}) {
-						t.Errorf("%s: must be type null in schema 1.0", fp)
+						t.Errorf("%s: must be type null", fp)
 					}
 					continue
 				}
@@ -226,8 +248,8 @@ func TestSchemaEnumsMatchModel(t *testing.T) {
 			t.Errorf("%s: schema enum %v, model %s block %v", path, got, block, blocks[block])
 		}
 	}
-	if at(root, "properties/schema_version")["const"] != model.SchemaVersion {
-		t.Errorf("schema_version const differs from model.SchemaVersion")
+	if got := enumOf(at(root, "properties/schema_version")); !slices.Equal(got, []string{model.SchemaVersion, model.SchemaVersionExtended}) {
+		t.Errorf("schema_version enum %v differs from the versions in internal/model", got)
 	}
 }
 
@@ -263,37 +285,44 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/finding/properties/advisory_id":       patternAdvisoryID,
 		"$defs/finding/properties/cve":               patternCVE,
 		"$defs/finding/properties/fixed_version":     patternVersion,
+		"$defs/finding/properties/installed_version": patternComposerVersion,
+		"$defs/finding/properties/other_cves/items":  patternCVE,
 		"$defs/finding/properties/reference":         patternReference,
+		"$defs/acceptance/properties/expires":        patternDate,
 	} {
 		if got := at(root, path)["pattern"]; got != want {
 			t.Errorf("%s: schema pattern %q, code %q", path, got, want)
 		}
 	}
 	for path, want := range map[string]int{
-		"$defs/identifier/maxLength":                         policy.MaxIdentifierLen,
-		"$defs/path/maxLength":                               policy.MaxIdentifierLen,
-		"$defs/version/maxLength":                            policy.MaxVersionLen,
-		"properties/scanner_version/maxLength":               policy.MaxVersionLen,
-		"properties/label/maxLength":                         policy.MaxLabelLen,
-		"$defs/plugin/properties/version/maxLength":          policy.MaxVersionLen,
-		"$defs/theme/properties/parent/maxLength":            policy.MaxIdentifierLen,
-		"$defs/composerPackage/properties/name/maxLength":    policy.MaxIdentifierLen,
-		"$defs/composerPackage/properties/version/maxLength": policy.MaxVersionLen,
-		"$defs/finding/properties/title/maxLength":           policy.MaxTitleLen,
-		"$defs/finding/properties/advisory_id/maxLength":     maxAdvisoryIDLen,
-		"$defs/finding/properties/cve/maxLength":             maxCVELen,
-		"$defs/finding/properties/reference/maxLength":       maxReferenceLen,
-		"$defs/finding/properties/cvss/maximum":              10,
-		"$defs/advisories/properties/attribution/maxLength":  maxAttributionLen,
-		"$defs/advisories/properties/records/maximum":        policy.MaxAdvisoryRecords,
-		"$defs/advisories/properties/undetermined/maxItems":  maxUndetermined,
-		"properties/plugins/maxItems":                        policy.MaxComponents,
-		"properties/themes/maxItems":                         policy.MaxComponents,
-		"properties/composer/maxItems":                       policy.MaxComponents,
-		"properties/findings/maxItems":                       policy.MaxFindings,
-		"properties/checks/maxItems":                         numChecks,
-		"properties/checks/minItems":                         numChecks,
-		"$defs/check/properties/skipped/maxItems":            len(model.SkippedReasons),
+		"$defs/identifier/maxLength":                          policy.MaxIdentifierLen,
+		"$defs/path/maxLength":                                policy.MaxIdentifierLen,
+		"$defs/version/maxLength":                             policy.MaxVersionLen,
+		"properties/scanner_version/maxLength":                policy.MaxVersionLen,
+		"properties/label/maxLength":                          policy.MaxLabelLen,
+		"$defs/plugin/properties/version/maxLength":           policy.MaxVersionLen,
+		"$defs/theme/properties/parent/maxLength":             policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/name/maxLength":     policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/version/maxLength":  policy.MaxVersionLen,
+		"$defs/finding/properties/title/maxLength":            policy.MaxTitleLen,
+		"$defs/finding/properties/advisory_id/maxLength":      maxAdvisoryIDLen,
+		"$defs/finding/properties/cve/maxLength":              maxCVELen,
+		"$defs/finding/properties/reference/maxLength":        maxReferenceLen,
+		"$defs/finding/properties/cvss/maximum":               10,
+		"$defs/finding/properties/other_cves/maxItems":        policy.MaxOtherCVEs,
+		"$defs/finding/properties/other_cves/items/maxLength": maxCVELen,
+		"$defs/finding/properties/also_reported/maxItems":     policy.MaxOtherReports,
+		"$defs/acceptance/properties/reason/maxLength":        policy.MaxReasonLen,
+		"$defs/advisories/properties/attribution/maxLength":   maxAttributionLen,
+		"$defs/advisories/properties/records/maximum":         policy.MaxAdvisoryRecords,
+		"$defs/advisories/properties/undetermined/maxItems":   maxUndetermined,
+		"properties/plugins/maxItems":                         policy.MaxComponents,
+		"properties/themes/maxItems":                          policy.MaxComponents,
+		"properties/composer/maxItems":                        policy.MaxComponents,
+		"properties/findings/maxItems":                        policy.MaxFindings,
+		"properties/checks/maxItems":                          numChecks,
+		"properties/checks/minItems":                          numChecks,
+		"$defs/check/properties/skipped/maxItems":             len(model.SkippedReasons),
 	} {
 		i := strings.LastIndex(path, "/")
 		if got := num(at(root, path[:i]), path[i+1:]); got != want {
@@ -309,6 +338,9 @@ func ecmaToRE2(p string) string {
 
 func TestSchemaLabelPatternMatchesCode(t *testing.T) {
 	root := loadSchema(t)
+	if at(root, "$defs/acceptance/properties/reason")["pattern"] != at(root, "properties/label")["pattern"] {
+		t.Error("a reason and a label allow different characters")
+	}
 	re := regexp.MustCompile(ecmaToRE2(at(root, "properties/label")["pattern"].(string)))
 	for r := rune(0); r <= utf8.MaxRune; r++ {
 		if r >= 0xd800 && r <= 0xdfff {
@@ -334,6 +366,17 @@ func schemaCheck(root, n node, v any, path string) error {
 		}
 	}
 	n = resolve(root, n)
+	if cond, ok := n["if"].(node); ok {
+		branch := "then"
+		if schemaCheck(root, cond, v, path) != nil {
+			branch = "else"
+		}
+		if b, ok := n[branch].(node); ok {
+			if err := schemaCheck(root, b, v, path); err != nil {
+				return err
+			}
+		}
+	}
 	if alts, ok := n["anyOf"].([]any); ok {
 		for _, a := range alts {
 			if schemaCheck(root, a.(node), v, path) == nil {
@@ -429,6 +472,9 @@ func schemaCheck(root, n node, v any, path string) error {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
+			if props[k] == false {
+				return fmt.Errorf("%s: %s is not allowed here", path, k)
+			}
 			if pn, ok := props[k].(node); ok {
 				if err := schemaCheck(root, pn, x[k], joinPath(path, k)); err != nil {
 					return err
@@ -490,12 +536,75 @@ func TestSchemaRejectsWhatValidateRejects(t *testing.T) {
 		}
 		inv := completeWithFindings()
 		tc.m(inv)
-		b, err := json.Marshal(inv)
+		var doc any = inv
+		if !inv.Extended() && inv.SchemaVersion == model.SchemaVersion {
+			doc = asV10(inv) // as MarshalJSON writes it
+		}
+		b, err := json.Marshal(doc)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		if schemaValidate(t, root, b) == nil {
 			t.Errorf("%s: schema accepts what Validate rejects", tc.name)
+		}
+	}
+}
+
+// TestSchemaRejectsBadAcceptance does the same for the fields of schema 1.1.
+func TestSchemaRejectsBadAcceptance(t *testing.T) {
+	root := loadSchema(t)
+	for _, tc := range acceptanceCases() {
+		inv := withAcceptances()
+		tc.m(inv)
+		b, err := json.Marshal(inv)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := schemaValidate(t, root, b) != nil; got == tc.codeOnly {
+			t.Errorf("%s: rejected by the schema = %v, code-only rule = %v", tc.name, got, tc.codeOnly)
+		}
+	}
+}
+
+// TestSchemaVersionsAndFields: the published schema requires the 1.1 fields
+// in a 1.1 inventory and refuses them in a 1.0 one, like Decode; and the
+// saved 1.0 schema accepts what a scan without --accepted writes.
+func TestSchemaVersionsAndFields(t *testing.T) {
+	root := loadSchema(t)
+	v10 := string(render(t, completeWithFindings(), FormatJSON, Options{}))
+	v11 := string(render(t, withAcceptances(), FormatJSON, Options{}))
+	for name, tc := range map[string]struct {
+		doc string
+		ok  bool
+	}{
+		"1.0":                         {v10, true},
+		"1.1":                         {v11, true},
+		"1.1 fields in a 1.0 file":    {strings.Replace(v11, `"schema_version": "1.1"`, `"schema_version": "1.0"`, 1), false},
+		"1.1 file without its fields": {strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.1"`, 1), false},
+		"1.2":                         {strings.Replace(v11, `"schema_version": "1.1"`, `"schema_version": "1.2"`, 1), false},
+		"escaped 1.1":                 {strings.Replace(v11, `"schema_version": "1.1"`, `"schema_version": "1\u002e1"`, 1), false},
+	} {
+		if _, err := Decode(strings.NewReader(tc.doc)); (err == nil) != tc.ok {
+			t.Errorf("%s: Decode: %v", name, err)
+		}
+		if name == "escaped 1.1" {
+			continue // the schema sees the decoded string
+		}
+		if err := schemaValidate(t, root, []byte(tc.doc)); (err == nil) != tc.ok {
+			t.Errorf("%s: schema: %v", name, err)
+		}
+	}
+
+	b, err := os.ReadFile(filepath.Join("..", "..", "schemas", "inventory-v1.0.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := parseSchema(t, b)
+	for _, c := range cases {
+		inv := c.inv()
+		err := schemaValidate(t, old, render(t, inv, FormatJSON, Options{}))
+		if (err == nil) == inv.Extended() {
+			t.Errorf("%s: schema 1.0: %v", c.name, err)
 		}
 	}
 }

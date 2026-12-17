@@ -2,11 +2,14 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
 // reasonText explains each stable reason code in plain English. A test makes
@@ -36,6 +39,14 @@ func ReasonText(reason string) string {
 	return "Unrecognised reason code."
 }
 
+// CheckText explains why a check is not complete, in one sentence.
+func CheckText(c model.Check) string {
+	if c.ID == model.CheckAdvisories && c.Status == model.CheckPartial && deref(c.Reason) == model.ReasonNoDataset {
+		return textComposerOnly
+	}
+	return ReasonText(deref(c.Reason))
+}
+
 // checkHint adds check-specific advice for skipped checks.
 func checkHint(c model.Check) string {
 	if c.Reason == nil {
@@ -50,6 +61,144 @@ func checkHint(c model.Check) string {
 		return "No advisory dataset given. See: fleetrune help advisories"
 	}
 	return ReasonText(*c.Reason)
+}
+
+// maxCauses bounds the components one message names.
+const maxCauses = 5
+
+// CheckCause names the components that made a check incomplete because their
+// version is unknown or cannot be compared; "" when there is none to name.
+func CheckCause(inv *model.Inventory, c model.Check) string {
+	return joinCauses(checkCauses(inv, c))
+}
+
+func joinCauses(causes []string) string {
+	if more := len(causes) - maxCauses; more > 0 {
+		causes = append(causes[:maxCauses:maxCauses], FormatInt(more)+" more")
+	}
+	return textfmt.Sanitize(strings.Join(causes, ", "))
+}
+
+func checkCauses(inv *model.Inventory, c model.Check) []string {
+	var out []string
+	for _, r := range displayUndetermined(checkRefs(inv, c)) {
+		for _, c := range causesOf(inv, r) {
+			if !slices.Contains(out, c.text) {
+				out = append(out, c.text)
+			}
+		}
+	}
+	return out
+}
+
+// checkRefs returns the components that made a check incomplete because their
+// version is unknown or cannot be compared.
+func checkRefs(inv *model.Inventory, c model.Check) []model.ComponentRef {
+	var refs []model.ComponentRef
+	switch c.ID {
+	case model.CheckAdvisories:
+		for _, d := range Datasets(inv) {
+			refs = append(refs, d.Undetermined...)
+		}
+	case model.CheckCore:
+		if inv.WordPress.Version == nil {
+			refs = append(refs, model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"})
+		}
+	case model.CheckPlugins:
+		for _, p := range inv.Plugins {
+			if p.Version == nil {
+				refs = append(refs, model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: p.Slug, EntryID: &p.EntryID})
+			}
+		}
+	case model.CheckThemes:
+		for _, t := range inv.Themes {
+			if t.Version == nil {
+				refs = append(refs, model.ComponentRef{ComponentType: model.ComponentTheme, Slug: t.Slug})
+			}
+		}
+	}
+	if c.ID != model.CheckAdvisories && deref(c.Reason) != model.ReasonUnknownVersion && deref(c.Reason) != model.ReasonMultipleReasons {
+		return nil
+	}
+	return refs
+}
+
+// cause is a component without a usable version. kind is that of a plugin.
+type cause struct{ kind, text string }
+
+func causeText(what, version string) string {
+	if version != "" {
+		return what + " has a version that cannot be compared (" + version + ")"
+	}
+	return what + " has no usable version"
+}
+
+// causesOf returns what r stands for: one component, or two plugins of one name,
+// plugins/foo.php and mu-plugins/foo.php, when neither has a usable version.
+func causesOf(inv *model.Inventory, r model.ComponentRef) []cause {
+	if r.ComponentType != model.ComponentPlugin {
+		return []cause{{"", causeText(causeOf(inv, r))}}
+	}
+	var unusable, all []cause
+	for _, p := range inv.Plugins {
+		if p.Slug != r.Slug || r.EntryID != nil && p.EntryID != *r.EntryID {
+			continue
+		}
+		name := r.Slug + " (plugin)"
+		if p.Kind == model.PluginMustUse {
+			name = r.Slug + " (must-use plugin)"
+		}
+		c := cause{p.Kind, causeText(name, deref(p.Version))}
+		all = append(all, c)
+		if p.Version == nil || !advisory.ValidVersion(*p.Version) {
+			unusable = append(unusable, c)
+		}
+	}
+	switch {
+	case len(unusable) > 0:
+		return unusable
+	case len(all) > 0: // the advisory data cannot be compared with its version
+		return all
+	}
+	return []cause{{"", causeText(r.Slug+" (plugin)", "")}}
+}
+
+// causeOf names a component that is no plugin, and its version when it has one.
+func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) {
+	switch r.ComponentType {
+	case model.ComponentCore:
+		return "WordPress core", deref(inv.WordPress.Version)
+	case model.ComponentTheme:
+		for _, t := range inv.Themes {
+			if t.Slug == r.Slug {
+				version = deref(t.Version)
+			}
+		}
+	case model.ComponentComposer:
+		return r.Slug + " (Composer package)", deref(r.InstalledVersion)
+	}
+	return r.Slug + " (" + r.ComponentType + ")", version
+}
+
+// PartialCause says in a few words why a scan is partial: the components
+// without a usable version, else the checks that are incomplete.
+func PartialCause(inv *model.Inventory) string {
+	var causes, checks []string
+	for _, c := range IncompleteChecks(inv) {
+		found := checkCauses(inv, c)
+		for _, s := range found {
+			if !slices.Contains(causes, s) {
+				causes = append(causes, s)
+			}
+		}
+		if len(found) == 0 || deref(c.Reason) == model.ReasonMultipleReasons {
+			checks = append(checks, c.ID+" check: "+deref(c.Reason))
+		}
+	}
+	if len(causes) > 0 {
+		checks = append([]string{joinCauses(causes)}, checks...)
+	}
+	return strings.Join(checks, "; ")
 }
 
 // CheckName returns the display name of a check ID.
@@ -168,22 +317,59 @@ func SkippedText(c model.Check) string {
 		pick(total == 1, "It is", "They are"), pick(total == 1, "was", "were"), pick(total == 1, "it", "them"), pick(total == 1, "it", "them"))
 }
 
-func pick(cond bool, a, b string) string {
+func pick[T any](cond bool, a, b T) T {
 	if cond {
 		return a
 	}
 	return b
 }
 
+// Dataset is one of the advisory datasets of a scan.
+type Dataset struct {
+	*model.AdvisoryMeta
+	Composer bool // covers Composer packages, not core, plugins and themes
+}
+
+// Name is how messages call the data: "advisory data", "Composer advisory
+// data".
+func (d Dataset) Name() string {
+	if d.Composer {
+		return "Composer advisory data"
+	}
+	return "advisory data"
+}
+
+// Datasets returns the datasets inv was matched against, the one for
+// WordPress first.
+func Datasets(inv *model.Inventory) []Dataset {
+	var out []Dataset
+	if inv.Advisories != nil {
+		out = append(out, Dataset{inv.Advisories, false})
+	}
+	if inv.ComposerAdvisories != nil {
+		out = append(out, Dataset{inv.ComposerAdvisories, true})
+	}
+	return out
+}
+
+// StaleDatasets returns the datasets that were stale at scan time, whether or
+// not the advisories check is partial for another reason.
+func StaleDatasets(inv *model.Inventory) []Dataset {
+	var out []Dataset
+	all := Datasets(inv)
+	for _, d := range all {
+		if d.Stale || len(all) == 1 && IsStale(inv) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // DatasetAhead reports whether a dataset timestamp (fetched_at or
 // feed_updated_at) is more than policy.MaxClockSkew after the scan's
 // collected_at: the rule that makes such a dataset stale
 // (advisory.Staleness).
-func DatasetAhead(inv *model.Inventory) bool {
-	a := inv.Advisories
-	if a == nil {
-		return false
-	}
+func DatasetAhead(inv *model.Inventory, a Dataset) bool {
 	st, ok := ParseTime(inv.CollectedAt)
 	if !ok {
 		return false
@@ -203,18 +389,21 @@ func DatasetAhead(inv *model.Inventory) bool {
 
 // StaleText is the warning for stale advisory data: too old, or (see
 // DatasetAhead) stamped more than 24 hours in the future.
-func StaleText(inv *model.Inventory) string {
-	if DatasetAhead(inv) {
-		return textStaleFuture
+func StaleText(inv *model.Inventory, d Dataset) string {
+	s := textStale
+	if DatasetAhead(inv, d) {
+		s = textStaleFuture
 	}
-	return textStale
+	return strings.Replace(s, "advisory data", d.Name(), 1)
 }
 
-// IsStale reports whether the advisory data was stale at scan time, whether
+// IsStale reports whether any advisory data was stale at scan time, whether
 // or not the advisories check is partial for another reason.
 func IsStale(inv *model.Inventory) bool {
-	if inv.Advisories != nil && inv.Advisories.Stale {
-		return true
+	for _, d := range Datasets(inv) {
+		if d.Stale {
+			return true
+		}
 	}
 	c := findCheck(inv, model.CheckAdvisories)
 	return c != nil && c.Status == model.CheckStale

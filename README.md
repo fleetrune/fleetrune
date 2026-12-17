@@ -15,7 +15,7 @@ site is secure. It cannot tell whether a plugin is active (that is in the
 database, which it never reads), and it only knows about vulnerabilities that
 are in the dataset you give it.
 
-**Status:** early software (0.1). It has had no
+**Status:** early software (0.2). It has had no
 external security audit. An internal adversarial test pass found one medium
 and seven low-severity issues; all are fixed, and its test suite is in
 [tests/security](tests/security/README.md).
@@ -28,10 +28,29 @@ that is tested, residual risks and a 15-minute trial.
 **Received a report?** See [how to read it](docs/start/read-a-report.md).
 **Everything else:** [documentation](#documentation).
 
-## Quick start (60 seconds, from a clone)
+## Install
 
-You need Go 1.26 or newer (development uses Go 1.27.5). All files used below
-are synthetic fixtures in this repository.
+On a Mac with Homebrew:
+
+<!-- docs-check: skip (installs software) -->
+```sh
+brew install fleetrune/tap/fleetrune
+```
+
+Programs for Linux and macOS (amd64 and arm64) are on the
+[releases page](https://github.com/fleetrune/fleetrune/releases), with
+checksums, signatures and build provenance; container images are on GHCR.
+[Install](docs/start/install.md) has the steps for each, and for building from source.
+[Verify a release](docs/security/verify-a-release.md) shows how to check what
+you downloaded, and what to do when macOS blocks it.
+
+Then [scan a real site](#scan-a-real-site), or try it first with the sample sites.
+
+## Try it with sample sites
+
+The made-up sites and data are in the repository, so you need a clone. This builds the
+programs from source with Go 1.26 or newer. If you have installed them, leave out the three
+lines with `go build` and `export`.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
@@ -66,22 +85,42 @@ fleetrune scan testdata/sites/bedrock --label=bedrock-demo --format=json > "$HOM
 fleetrune validate "$HOME/fleetrune-demo/bedrock-demo.json"
 ```
 
-### On a real site
+Also check the Composer packages, and mark what attackers are known to use:
+
+<!-- docs-check: exit 1 (a package is locked to a branch) -->
+```sh
+fleetrune scan testdata/sites/bedrock --include-composer \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --exploited=testdata/advisories/sample-exploited.json
+```
+
+## Scan a real site
 
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # your free key; paste it, press Enter
-mkdir -p -m 700 ~/fleetrune
-fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
-fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/advisories.json"
+fleetrune scan /var/www/example.com --include-composer \
+  --advisories="$HOME/fleetrune/data/wordfence.json" \
+  --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+  --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
+
+The three files are the vulnerabilities of WordPress, plugins and themes, those of
+[Composer packages](docs/guides/check-composer-packages.md), and the list of vulnerabilities that
+attackers are [known to use](docs/guides/known-exploited.md). Only the first needs the key.
 
 How to get the key and what the data may be used for:
 [get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
 any saved reports outside the site directory; the scanner refuses a dataset
 inside the directory it scans. Running directly on a production server is
 supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot.md).
+
+More than one site? [Scan many sites](docs/guides/scan-many-sites.md), also on other servers,
+and [every night](docs/guides/schedule.md), with a mail only when something is new.
 
 ## What a report looks like
 
@@ -90,7 +129,7 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 ```text
 FleetRune report
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.1.1
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.2.0
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.
@@ -179,7 +218,9 @@ maintenance reports).
 | `mu-plugins/*.php` and `mu-plugins/*/*.php` | first 8 KiB of each; subfolder files are listed only with a `Plugin Name` header |
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
 | `composer.lock` at the scan root, only with `--include-composer` | whole file, refused above 16 MiB |
-| the `--advisories` dataset file, which must be outside the site | refused above 256 MiB or 500,000 records |
+| the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
+| the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
+| the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
 | directory listings of the directories above | 10,000 entries per scan |
 
 | Never reads |
@@ -187,7 +228,7 @@ maintenance reports).
 | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
-| anything outside the scan directory (except the dataset) |
+| anything outside the scan directory (except the files named with `--advisories`, `--exploited` and `--accepted`) |
 | anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices |
 
 From plugin and theme headers only `Version`, `Requires PHP`,
@@ -198,41 +239,7 @@ in [data collection](docs/security/data-collection.md).
 `fleetrune scan DIR --dry-run` prints the exact paths for a directory without
 opening anything in it.
 
-## Install
-
-On a Mac with Homebrew:
-
-<!-- docs-check: skip (installs software) -->
-```sh
-brew install fleetrune/tap/fleetrune
-```
-
-Programs for Linux and macOS (amd64 and arm64) are on the
-[releases page](https://github.com/fleetrune/fleetrune/releases), with
-checksums, signatures and build provenance; container images are on GHCR.
-[Install](docs/start/install.md) has the steps, and
-[verify a release](docs/security/verify-a-release.md) shows how to check what
-you downloaded.
-
-Or build from source with Go 1.26 or newer:
-
-```sh
-go build -trimpath -o bin/fleetrune ./cmd/fleetrune
-go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
-```
-
-Each command produces one static binary; copy it anywhere on your `PATH`.
-With `make`, `make build` does the same with version stamping. A container
-image can be built locally with `docker build -t fleetrune:dev .`
-([isolation](docs/security/isolation.md)). More: [install](docs/start/install.md),
-[upgrade and uninstall](docs/start/upgrade.md),
-[cross-compiling and reproducible builds](docs/contributing/build.md).
-
-The macOS programs are not signed with an Apple Developer ID, so macOS blocks
-a copy downloaded with a browser; what to do is in
-[verify a release](docs/security/verify-a-release.md).
-
-## The vulnerability check in five lines
+## The vulnerability check in six lines
 
 1. FleetRune ships no vulnerability data. A separate program,
    `fleetrune-advisories`, downloads the Wordfence Intelligence feed with
@@ -248,6 +255,10 @@ a copy downloaded with a browser; what to do is in
    keep it when you pass findings on. Licence summary, limits and
    false-positive cases: [vulnerability data](docs/guides/vulnerability-data.md)
    and [how matching works](docs/reference/matching.md).
+6. Two more sources need no key: advisories for Composer packages (GitHub Advisory
+   Database and OpenSSF, through OSV), and CISA's list of vulnerabilities that are
+   known to be exploited. A finding without that mark is not on the list, which does not
+   mean that nobody exploits it.
 
 ## Fleet workflow in six lines
 
@@ -270,9 +281,12 @@ searches for installations: only the directories you name are scanned.
 
 ## Exit codes, platforms and limits
 
-- **Exit codes:** 0 complete, 1 partial, 2 invalid usage or dataset, 3 no
-  WordPress layout found, 4 cannot scan, 5 `--fail-on` hit. Findings alone do
-  not change the code. [All commands](docs/reference/exit-codes.md).
+- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset,
+  exploited list or accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+  Findings alone do not change the code. [All commands](docs/reference/exit-codes.md).
+- **Findings without a fix** can be
+  [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
+  in every report but do not trigger `--fail-on`, unless they are known to be exploited.
 - **Platforms:** Linux and macOS, amd64 and arm64. On Windows `scan` refuses to
   run; use WSL or a container.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
@@ -311,15 +325,15 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, affected sites, client reports, many sites, snapshots, servers, schedules, CI, export |
-| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, export, CI, snapshots, servers |
+| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | [Contributing](CONTRIBUTING.md) | [Architecture](docs/contributing/architecture.md), [building and testing](docs/contributing/build.md), [roadmap](docs/contributing/roadmap.md), [test layout](tests/README.md) |
 | Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
-<scan|scan-all|fleet|validate|schema|advisories|exit-codes|security|snapshots|ci>`,
+<scan|scan-all|fleet|validate|schema|advisories|accepted|exploited|exit-codes|security|snapshots|ci>`,
 `fleetrune scan --explain`, `--list-checks` and `--list-data-fields`.
 
 ## Licence

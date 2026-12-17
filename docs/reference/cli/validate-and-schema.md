@@ -1,6 +1,6 @@
 ---
 title: "fleetrune validate, schema, version"
-description: "Check inventory files, print the JSON Schemas, and show the version."
+description: "Check inventory files and accepted files, print the JSON Schemas, and show the version."
 weight: 40
 ---
 
@@ -13,14 +13,19 @@ schema it must follow.
 
 <!-- BEGIN GENERATED: help validate -->
 
-```text
+```text {class=flow}
 Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
 
 Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
-when advisories are). A directory stands for the *.json files directly in it,
+when a dataset was given). A directory stands for the *.json files directly in it,
 as in the fleet views.
+
+An accepted vulnerabilities file (for --accepted) is recognised by its format
+field and checked with the rules of a scan. The line says how many entries are
+current, expire within 30 days or have expired; an expired entry is no error.
+Only a scan can check that the file is outside the site.
 
 Prints one line per file: valid files on stdout, invalid ones as errors on
 stderr. Exit code 0 only when every file is valid, 4 when one is not, 2 for
@@ -29,7 +34,8 @@ coloured.
 
 Examples:
   fleetrune validate example.com.json
-  fleetrune validate "$HOME/fleetrune/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/inventories/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/accepted.json"
 ```
 
 <!-- END GENERATED -->
@@ -55,33 +61,51 @@ version`).
 
 Absolute paths are shown by base name only.
 
+An [accepted vulnerabilities file](../accepted-file.md) is checked too, with the rules
+of a scan:
+
+```console
+$ fleetrune validate examples/accepted.json
+examples/accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
+```
+
+The line also says how many entries expire within 30 days and how many have expired,
+for example `5 entries: 4 current, 2 of them expiring within 30 days; 1 expired`. An
+expired entry is valid, so the exit code is 0. Only a scan can tell that the file is
+inside the site, or that an entry matches no finding.
+
 ## fleetrune schema
 
 <!-- BEGIN GENERATED: help schema -->
 
-```text
-Usage: fleetrune schema inventory|advisories
+```text {class=flow}
+Usage: fleetrune schema inventory|advisories|exploited|accepted
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
   inventory    the output of fleetrune scan --format=json
-  advisories   the dataset written by fleetrune-advisories
+  advisories   a dataset written by fleetrune-advisories
+  exploited    the list of known exploited vulnerabilities, also written by it
+  accepted     the file of accepted findings you write for --accepted
 ```
 
 <!-- END GENERATED -->
 
 The output is identical to the files in `schemas/`. The fields are described in
-[inventory schema](../inventory-schema.md) and [advisory dataset](../advisory-dataset.md).
+[inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md),
+[known exploited vulnerabilities list](../exploited-list.md) and [accepted vulnerabilities file](../accepted-file.md).
 
 ```sh
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 fleetrune schema advisories
+fleetrune schema exploited
+fleetrune schema accepted
 ```
 
 ## fleetrune version
 
 <!-- BEGIN GENERATED: help version -->
 
-```text
+```text {class=flow}
 Usage: fleetrune version   (or fleetrune --version)
 
 Prints the FleetRune version, Go version and platform.

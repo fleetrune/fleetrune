@@ -45,7 +45,11 @@
   * Low confidence: the plugin declares its own update source, so it may only share its slug with
     the plugin the advisory covers.
 
-  [33mNot checked (no advisory dataset): dental.[0m
+  [33mNot checked for vulnerabilities: dental.[0m
+
+  [33mComposer packages listed but not checked for vulnerabilities: events.[0m
+
+  [33mOnly partly checked (plugins check: symlink_skipped; themes check: not_found): clinic.[0m
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

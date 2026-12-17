@@ -1,31 +1,36 @@
 FLEET SUMMARY
-  6 sites: 4 with possible known vulnerabilities, 1 partial, 1 not checked for vulnerabilities. 9
-  findings in all, 1 without a fix. Not counted as vulnerabilities: 1 informational notice (no
-  severity rating) on Bäckerei Müller.
-
-  SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED           DATA
-  acme-shop      6.7.1        4       1     1     1    0    1  complete  2026-12-15 (3h)   23h
-  clinic         6.7.1        3       -     1     0    0    0  partial   2026-12-13 (2d)   25h
-  events         6.5.0        4       2     0     1    3    0  complete  2026-12-15 (4h)   22h
-  Bäckerei Müller
-                 6.6.2        4       1     0     1    0    0  complete  2026-12-14 (28h)  25h
-  dental         6.4.3        2       1     -     -    -    -  complete  2026-12-10 (4d)   none
-  florist        6.7.1        2       1     0     0    0    0  complete  2026-12-12 (3d)   12d stale
-  --------------------------------------------------------------------------------------------------
-  TOTAL                      19       6     2     3    3    1
-
-  - means not available: the list could not be read, or the site was scanned without an advisory
-  dataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site
-  was scanned. STATUS partial: some checks were incomplete; open that site's report for details.
+  6 sites: 2 critical and 3 high findings on 4 sites. 9 possible known vulnerabilities in all on 4
+  sites, 1 without a fix. Partial scans: 1. Sites not checked for vulnerabilities: 1. Not counted as
+  vulnerabilities: 1 informational notice (no severity rating) on Bäckerei Müller. Composer packages
+  listed but not checked for vulnerabilities: events.
 
 TOP VULNERABLE COMPONENTS
-  COMPONENT              SITES  WORST     FINDINGS  FIXED IN
-  plugin contact-form-7      2  critical         2  5.3.2
-  plugin elementor           2  high             2  3.6.3
-  plugin woocommerce         1  high             2  8.2.1 (some unfixed)
-  WordPress core             1  medium           1  6.5.5
-  plugin gravityforms        1  medium           1  2.7.4
-  theme astra                1  medium           1  4.1.1
+  COMPONENT              SITES  WORST     FINDINGS  UPDATE TO
+  plugin contact-form-7      2  critical         2  at least 5.3.2
+  plugin elementor           2  high             2  at least 3.6.3
+  plugin woocommerce         1  high             2  at least 8.2.1 (some unfixed)
+  WordPress core             1  medium           1  at least 6.5.5
+  plugin gravityforms        1  medium           1  at least 2.7.4
+  theme astra                1  medium           1  at least 4.1.1
+  "At least" means that one of the findings may still cover that version, so a later one can be
+  needed.
+
+SITES
+  SITE             WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    DATA
+  acme-shop        6.7.1        4       1     1     1    0    1  complete  23h
+  clinic           6.7.1        3       -     1     0    0    0  partial   25h
+  events           6.5.0        4       2     0     1    3    0  complete  22h
+  Bäckerei Müller  6.6.2        4       1     0     1    0    0  complete  25h
+  dental           6.4.3        2       1     -     -    -    -  complete  none
+  florist          6.7.1        2       1     0     0    0    0  complete  12d stale
+  ----------------------------------------------------------------------------------
+  TOTAL                        19       6     2     3    3    1
+
+  Columns left out to fit the terminal width: SCANNED. Widen the terminal (COLUMNS) or use
+  --format=csv for every column.
+  - means not available: the list could not be read, or the site was scanned without an advisory
+  dataset. DATA is the advisory data's age when the site was scanned. STATUS partial: some checks
+  were incomplete; see why with: fleetrune report FILE.
 
 WORDPRESS VERSIONS
   VERSION  SITES

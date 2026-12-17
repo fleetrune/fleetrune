@@ -22,8 +22,7 @@ THEMES (3)
   twentytwentyfour  1.0
 
 COMPOSER (5)
-  4 runtime, 1 development. Composer packages are listed but not checked for vulnerabilities in this
-  version.
+  4 runtime, 1 development. Composer packages are listed but not checked for vulnerabilities.
   PACKAGE                    VERSION   GROUP
   composer/installers        v2.2.0    runtime
   roots/wordpress            6.7.1     runtime

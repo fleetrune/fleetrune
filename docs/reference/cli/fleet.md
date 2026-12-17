@@ -11,14 +11,15 @@ a site.
 
 <!-- BEGIN GENERATED: help fleet -->
 
-```text
+```text {class=flow}
 Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
 
 Works on saved inventories (fleetrune scan --format=json), never on sites.
 A directory argument stands for the *.json files directly in it: sorted,
 regular files only (symlinks are not followed), hidden files skipped, no
-subdirectories. Files that fail to load are listed on stderr and skipped
-(exit code 1); if none load, the exit code is 4.
+subdirectories. Files that fail to load are listed on stderr and skipped, and so
+are directories without such a file (exit code 1); if nothing loads, the exit
+code is 4.
 
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
@@ -31,25 +32,84 @@ Commands:
                                       per comparison
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
-  findings   FILES...                 every possible known vulnerability, worst first
-               --min-severity=low|medium|high|critical  (or informational:
-                                      also list informational notices)
-               --fail-on=low|medium|high|critical       exit code 5 when hit
-                                      (informational notices never count)
-  diff       BEFORE.json AFTER.json   what changed between two scans of one site
+  findings   FILES...                 every possible known vulnerability: those
+                                      known to be exploited first, then the worst
+               --min-severity=low|medium|high|critical|exploited
+                                      (or informational: also list informational
+                                      notices). What is known to be exploited is
+                                      always listed; exploited lists only that
+               --fail-on=low|medium|high|critical|exploited
+                                      exit code 5 when hit; high,exploited means
+                                      either. Counts every open finding, also
+                                      those that --min-severity leaves out of the
+                                      list (informational notices count only for
+                                      exploited). Exit code 1 when a site was
+                                      not, or only partly, checked: no advisory
+                                      result, a partial scan, Composer packages
+                                      listed but not checked, or, for exploited,
+                                      a scan without --exploited. stderr names
+                                      the sites
+  diff       OLD NEW                  what changed between two scans: of one site
+                                      (two files), or of all sites (two
+                                      directories, compared by site label)
+               --new-only             only what needs attention: new findings,
+                                      findings now known to be exploited or with a
+                                      higher severity, acceptances that no longer
+                                      count, and what is checked less than in
+                                      OLD. Prints one line when there is nothing
+                                      of the kind
+               --min-severity=LEVEL   as for findings
+               --fail-on=LEVEL        exit code 5 when something of this kind is
+                                      new; the levels are those of findings.
+                                      Counts also what the flags above leave out.
+                                      Exit code 1 when less was checked than in
+                                      OLD: a site was not scanned now or could
+                                      not be compared, a scan is partial for
+                                      another reason, a finding could not be
+                                      checked again, or composer.lock names
+                                      another plugin or theme that was not
+                                      found. What OLD could not check
+                                      either is only named: for a gate that
+                                      wants every site checked, use findings
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+Findings accepted at scan time (scan --accepted) are counted and listed apart
+from the open ones and never count for --fail-on. An acceptance that has
+expired since the scan no longer counts here. diff reports findings that were
+accepted, acceptances that expired or were withdrawn, and findings that are
+now known to be exploited, between the scans.
+
+diff on two directories: a site only in OLD is "not scanned now". A site only in
+NEW has nothing to compare with, so all its findings count as new. The flags
+--new-only and --min-severity on two files show the same view for one site.
+
+A finding that is gone is resolved only when the new scan could check the
+component. Otherwise diff says that it could not be checked now. In the same way
+a component is "removed" or "added" only when the list of the other scan is
+complete, and else "not seen now" or "not known before".
+
+"Update to" is the version that clears all findings of a component that have a
+fix. It says "at least" when one of the sites needs another version, or has an
+inventory of schema 1.0, which does not hold that version. "Fixed in" is about
+one finding only.
+
+Text and Markdown name the sites that were not, or only partly, checked, and say
+what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
+composer.lock names plugins or themes that were not found is named too;
+findings --fail-on lets it pass, as scan does.
+
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
-findings and diff (once per text, on the first row it covers), and on stderr. fleet diff warns on
-stderr when BEFORE is newer than AFTER or the labels differ.
+findings and diff (once per text, on the first row it covers), and on stderr.
+fleet diff on two files warns on stderr when OLD is newer than NEW or the labels
+differ.
 
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
 
-  out="$HOME/fleetrune/$(date +%F)"
-  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/advisories.json" \
+  out="$HOME/fleetrune/inventories/$(date +%F)"
+  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
   fleetrune fleet summary "$out"
   fleetrune fleet findings "$out" --min-severity=high
@@ -58,10 +118,14 @@ Zero-day morning ("is anyone below the fixed version?"):
   fleetrune fleet find contact-form-7 "$out" --version='<6.0.2'
 
 After a maintenance window:
-  fleetrune fleet diff "$HOME/fleetrune/2026-12-08/acme.json" "$out/acme.json"
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08/acme.json" "$out/acme.json"
 
-Version filters in fleet views use simple numeric ordering for display; the
-vulnerability matching in scan uses PHP's version_compare rules.
+What is new since yesterday, for a nightly job:
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08" "$out" \
+    --new-only --fail-on=high,exploited
+
+--version and --drift only compare version numbers. Whether a version has a
+known vulnerability is decided during the scan; ask for that with findings.
 ```
 
 <!-- END GENERATED -->
@@ -75,13 +139,23 @@ fleetrune fleet find wordpress testdata/inventories --type=core --version='<6.7'
 fleetrune fleet components testdata/inventories --drift
 fleetrune fleet findings testdata/inventories --min-severity=high
 fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json --format=markdown
+fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json --new-only
 ```
 
 <!-- docs-check: exit 5 -->
 ```console
 $ fleetrune fleet findings testdata/inventories --fail-on=critical > /dev/null
 fleetrune: --fail-on=critical: 3 findings at or above critical
+fleetrune: warning: --fail-on=critical: not checked for vulnerabilities: dental. Scan with --advisories=FILE
+fleetrune: warning: --fail-on=critical: Composer packages listed but not checked: events. Scan with the Composer dataset as well: --advisories can be given twice
+fleetrune: warning: --fail-on=critical: only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic
 ```
+
+Sites whose Composer packages were listed but not checked are named too, as are those where
+only the packages were checked, and with `exploited` those scanned without the list.
+
+The two warnings alone would give exit code 1: a site that was not checked is not a
+pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 ## Inputs
 
@@ -94,19 +168,59 @@ fleetrune: --fail-on=critical: 3 findings at or above critical
   most 100 characters). Duplicate names get ` (2)`, ` (3)`. Keep one inventory
   per site in a directory (date the directories), or `summary` will count the
   same site twice.
+- A directory without inventories is named on stderr, with the files in it that were
+  not read and why (a symbolic link, a name such as `a.JSON`, a hidden file), and the
+  exit code is 1: the sites you expected from it are missing. A link or a `.JSON` file
+  next to inventories is named too, without a change of the exit code.
 - Flags may come before or after the file arguments, but the subcommand must
   come first.
 
+- When you give a directory that has no inventories itself but holds dated folders, such as
+  `inventories`, the message names the newest of them.
+
 ## summary
 
-One row per site: WordPress version, component counts, findings by severity,
-status, scan date and age, dataset age. Below that, the top vulnerable
-components and the WordPress versions in use.
+It starts with the totals: critical and high findings and the sites that have them, all possible
+known vulnerabilities, what is known to be exploited, partial scans and sites that were not
+checked. Then the top vulnerable components, one row per site (WordPress version, component
+counts, findings by severity, status, scan date and age, dataset age), and the WordPress versions
+in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
+of them.
+
+A plugin with several main files has one finding for each file. The headline says how many findings
+are such repeats, and text lists name a site once.
+
+When an [acceptance](../../guides/accept-findings.md) runs out within 30 days, a line names the
+finding, the date and the number of sites. `scan-all` ends with the same summary. In JSON it
+is `acceptances_expiring`.
+
+With `--exploited` at scan time, an EXPLOITED column counts the findings that are
+[known to be exploited](../../guides/known-exploited.md), and those sites come first. `-` (`null` in
+JSON) means that the site was scanned without the list, so nothing is known. A line says on how
+many sites Composer packages were checked, and names the sites where they were only listed.
+
+A site where `composer.lock` names plugins or themes that the scan did not find is named, with their number: they
+were [not checked](../../guides/check-composer-packages.md#what-the-report-means). In JSON and CSV it is
+`missing_software`; `null` means that it is not known, for example without `--include-composer`. When only
+the plugins or only the themes could be read, the number is that of the ones that were read.
 
 The status is the inventory's own, `complete` or `partial`, with a line
 explaining `partial`. The `file` field (JSON and CSV) is the path as you gave
 it, or only the file name when you gave an absolute path, so a shared CSV does
 not reveal your home directory.
+
+### Which version to update to
+
+UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
+have a fix, on every site that has it. Only a scan can check that. An inventory of
+[schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer, one of schema 1.0 does not. So the
+view says "at least" and the highest fixed version when one of the sites has an inventory of schema 1.0, when a
+finding may still cover that version, or when the sites need different versions. In JSON, `update_to` is then
+`null` and `fixed_in` has the highest fixed version.
+
+In `findings` and in the new findings of `diff`, "fixed in" is about that one vulnerability. When other findings of
+the component need another version, a line below says which one, also with "at least". The Markdown table has a
+column for it.
 
 ## find
 
@@ -127,25 +241,136 @@ not reveal your home directory.
   they cannot be excluded.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
-  bakery, clinic."
+  bakery, clinic." So is a site whose list is there but misses something, because the
+  scan skipped a symbolic link or could not read a folder. `--type=any` asks for
+  Composer packages too, so it names the sites scanned without `--include-composer`.
+- Without a match, the answer says how many inventories were searched, and how many sites have the
+  component in another version. With `--format=csv` that note is on stderr.
 
 ## findings
 
-Findings are grouped by advisory, worst first.
+Findings are grouped by advisory: known to be exploited and malicious packages first, then by
+severity. `--min-severity` takes the same values as `--fail-on`, and `informational`. It never hides
+what is known to be exploited, so `high` and `high,exploited` show the same findings; `exploited` alone
+shows only that. A value with `exploited` also says when no site was compared with the list of them. Every format says which filter was used and how many open findings it leaves out.
+
+The sites that were not, or only partly, checked are named after the list, with the reason. "No possible
+known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no
+site was checked, the view says only that. With `--format=csv` and `--format=json` the same sentences are on
+stderr. In JSON see also `not_checked`, `composer_listed_not_checked`, `partly_checked` and `missing_software`.
+A site with plugins or themes that only `composer.lock` has is named too, but `--fail-on` lets it pass, as `scan` does.
 
 Informational notices (advisories with no severity rating) are never
 counted as vulnerabilities: the summary and findings totals leave them out
 and say how many there are, `TOP VULNERABLE COMPONENTS` skips them, and
 `--fail-on` ignores them. The CSV summary has an `informational` column.
 
+Accepted findings ([`--accepted`](../../guides/accept-findings.md)) have a list of
+their own after the open ones, with reason and expiry date. `summary` counts them in
+an ACCEPTED column, `find` next to the open count. The three views compare the
+expiry date with today, so an acceptance that has run out since the scan no longer
+counts.
+
+`summary` and `findings` also name the sites whose Composer packages were listed but not
+checked for vulnerabilities. Inventories made by an earlier version with
+`--include-composer` are such sites: scan them again with the
+[Composer dataset](../../guides/check-composer-packages.md).
+
+## components
+
+Lists the plugins and themes of all sites with the versions in use; Composer packages are not
+included (use `find --type=composer`). A site whose list of plugins or themes is missing or
+incomplete is named, as in `find`: a component that is not shown may still be there.
+
 ## diff
+
+OLD and NEW are two inventories of one site, or two directories with the inventories of all sites.
+
+### Two inventories
 
 Shows updated, added and removed components, and resolved and new findings.
 
+A finding that is gone counts as resolved only when the second scan could check the component: it has a
+version that was compared, or a complete list does not have it any more. Otherwise it is counted and
+listed apart as "could not be checked now": the folder could not be read, the plugin was replaced by a
+symbolic link, it has no version any more, the package is on a branch, or `composer.lock` is missing or
+broken. In JSON these are in `findings_unconfirmed`, not in `findings_resolved`; in the CSV the change is
+`finding_unconfirmed`.
+
+The same goes for components. "removed" and "added" mean that a complete list of the other scan does not have
+the component. When that list is incomplete, for example because a symbolic link was skipped, the component is "not
+seen now" or "not known before". When one scan has no list of plugins or themes at all, one line says how many
+components that concerns, instead of a row for each. In JSON see `not_seen_now` and `not_known_before`; the CSV has a
+row for each component, with these names as the change. Composer packages are not compared when only one of the
+scans lists them, and a note says so.
+
+With accepted findings it also shows which findings were accepted between the two
+scans, whose acceptance expired, and which are still found but no longer accepted.
+It compares the scans as they were, whatever today's date is.
+
+Findings in both scans that are known to be exploited only in the second are listed as
+`now exploited`, or as `suspended` when an acceptance no longer counts for that reason. Only
+what both scans checked is compared: when one of them had no Composer dataset, findings about
+packages are not compared and a note says so. With CSV and JSON, the notes are also on stderr.
+
 `diff` notes when the two inventories used different advisory data (then
 some finding changes come from the data, not the site). It warns on stderr
-when the labels differ (probably two different sites) and when BEFORE was
-scanned after AFTER (arguments swapped); the diff is still printed.
+when the labels differ (probably two different sites) and when OLD was
+scanned after NEW (arguments swapped); the diff is still printed.
+
+### Two directories
+
+Sites are paired by their label, whatever the files are called. The view starts with what could not
+be compared, then lists the new findings by advisory, each with its sites, then the other changes.
+
+| In the view | Meaning |
+| --- | --- |
+| Not scanned now | The site is only in OLD |
+| New, with nothing to compare with | The site is only in NEW. All its findings count as new |
+| Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
+| Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
+| composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
+| ... is not in the incomplete list | The old scan had this component. The new one skipped something and cannot say whether it is still there |
+| ..., as in the old scan | The old scan had the same gap |
+| Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
+| With a higher severity | An open finding of both scans that is rated higher now |
+| Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more ([more](#two-inventories)). The line says how severe the findings were |
+
+"New" compares two scans. A new finding can come from a change on the site or from an advisory that
+was published in between.
+
+`--new-only` leaves out what got better, what was accepted, and the changes of components. When
+nothing is left and nothing is checked less than before, the output is one line that says how many
+sites were compared, how many of them are not fully checked, as in the old scan, and how many findings
+`--min-severity` or an acceptance kept out of it:
+
+```console
+$ fleetrune fleet diff testdata/inventories/acme-shop.json testdata/inventories/acme-shop.json --new-only
+Nothing new (1 site compared).
+```
+
+`--fail-on` ends with exit code 5 when an open finding at the level is new, was accepted and is not any
+more, or was raised to the level; with `exploited`, also when a finding became known to be exploited. It counts
+what `--min-severity` hides. Exit code 1 means that nothing of the kind was found, but less was checked than in
+the old scan: a site was not scanned now, could not be compared or has a gap that the old scan did not
+have, or a finding of the old scan could not be checked again. The same goes for a new site that was
+not fully checked. A plugin or theme that only `composer.lock` has counts in the same way when it was not
+so in the old scan. A missing list of exploited vulnerabilities counts only with `exploited`. stderr names
+the sites. A gap that both scans have is a note on stderr and does not
+change the exit code: `fleet diff` asks what got worse. To fail on every site that is not fully
+checked, use `fleet findings --fail-on`. Without `--fail-on`, problems are
+shown and the exit code is 0, unless a file could not be loaded.
+
+On two files, `--new-only` and `--min-severity` switch to this view. `--fail-on` alone does not change what is
+printed.
+
+JSON has one entry per site in `sites`, with `state` (`compared`, `not_compared`, `new_site` or
+`not_scanned_now`), `problems`, and a list for each kind of change. `problems_new` has the problems that
+the old scan did not have, and `partial_cause_new` what in a partial scan is new. `sites_checked_less` in
+`totals` counts the sites with a new problem, with findings that could not be checked again, or not scanned
+now. `totals` counts everything, also what the
+filters left out. The CSV has a row per change, and a row with the column `problem` for each
+reason why a site was not, or only partly, compared.
 
 ## Order, CSV and attribution
 

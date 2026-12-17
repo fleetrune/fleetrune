@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document (schema 1.0, indented), nothing else | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document (schema 1.0, or [1.1](inventory-schema.md), indented), nothing else | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
@@ -33,6 +33,11 @@ What a scan prints and where, and what it means when a scan is not complete.
   terminal, so CI logs show them. A partial check's warning says how many
   entries were refused and why. The text report says it in the report itself,
   and no such warning is printed.
+- With `--accepted`, an entry of the file that matched nothing is a warning on
+  stderr in every format, also `text`
+  ([why](../guides/accept-findings.md#when-an-entry-expires-or-is-no-longer-needed)).
+  With `--fail-on`, a line on stderr says how many findings were accepted and not
+  counted, also when the scan passes.
 - When stderr is a terminal, a "scanning DIR (read-only, offline)..." line is
   printed first, and for `json`/`markdown` a one-line summary at the end.
 - Colour is used only for `text`, only when stdout is a terminal, and never
@@ -49,9 +54,10 @@ What a scan prints and where, and what it means when a scan is not complete.
   versions give up width last. In the fleet summary a site name wider than
   its column stands on a line of its own above its row. The summary leaves
   out optional columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
-  small.
+  small. Where a table does not fit at all, at 40 columns for example, each row becomes a
+  short list of "COLUMN value". Headers are never broken in the middle of a word.
 - Text and Markdown strip control and bidirectional-override characters from
-  every string that came from the site or the dataset. JSON escapes them.
+  every string that came from the site, a dataset, the list or the accepted file. JSON escapes them.
 - The scan JSON must stay below 8 MiB; a larger inventory is not printed
   (exit 4).
 
@@ -98,7 +104,7 @@ The names of refused entries are never output.
 | `limit_reached` | Over 10,000 directory entries, 5,000 components, 20,000 findings, `composer.lock` over 16 MiB, `version.php` over 64 KiB | Usually a directory full of something else (backups, cache) in `plugins/`. Scan a snapshot; limits cannot be raised |
 | `malformed` | Metadata is there but cannot be parsed: `version.php` without `$wp_version`, a broken `composer.lock` or `style.css` | Look at that file; often an unfinished upload |
 | `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand |
-| `undetermined` | `advisories` only: the version of a component that has advisories is unknown, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` |
+| `undetermined` | `advisories` only: the version of a component that has advisories is unknown or a branch such as `dev-main`, only the Composer dataset was given, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` and `composer_advisories.undetermined` |
 | `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
 | `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
 
@@ -107,13 +113,13 @@ The hostile fixture shows several at once:
 <!-- docs-check: exit 1 -->
 ```console
 $ fleetrune scan testdata/sites/hostile --format=json > /dev/null
-fleetrune: warning: core check is partial (unknown_version): one or more versions are missing or not in a recognised format.
-fleetrune: warning: plugins check is partial (multiple): more than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions. 2 plugin folders or files were not inspected (2 with names outside the safe character set, or folders in place of files). They are not listed below and were not checked for vulnerabilities. Rename or resolve them and rescan, or check them by hand.
+fleetrune: warning: core check is partial (unknown_version): one or more versions are missing or not in a recognised format: WordPress core has no usable version.
+fleetrune: warning: plugins check is partial (multiple): more than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions: ansi-version (plugin) has no usable version, bad-utf8 (plugin) has no usable version, huge (plugin) has no usable version, long-values (plugin) has no usable version. 2 plugin folders or files were not inspected (2 with names outside the safe character set, or folders in place of files). They are not listed below and were not checked for vulnerabilities. Rename or resolve them and rescan, or check them by hand.
 fleetrune: warning: themes check is partial (malformed): metadata was present but could not be parsed.
 ```
 
 (With `--label`, each warning names the site: `fleetrune: warning: Acme
-Ltd: ...`. `scan-all` always names it, by label or directory base name.)
+Ltd: ...`. `scan-all` always names it, by label or directory name.)
 
 Themes: a folder with a `style.css` is a theme even without a `Theme Name`
 header (WordPress lists it as broken; FleetRune lists it). A folder with no
@@ -126,7 +132,7 @@ wording of every reason code:
 
 <!-- BEGIN GENERATED: scan --list-checks -->
 
-```text
+```text {class=flow}
 Checks, in output order (CORE and CONTENT are the detected or given directories)
 
   core        CORE/wp-includes/version.php, first 64 KiB.
@@ -145,8 +151,8 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
               component limit.
               status: ok, partial, failed; skipped when not requested
 
-  advisories  The --advisories dataset, outside DIR; refused above 256 MiB or 500,000 records. At
-              most 20,000 findings.
+  advisories  The --advisories datasets, outside DIR; each refused above 256 MiB or 500,000 records.
+              At most 20,000 findings.
               status: ok, partial, stale; skipped without --advisories
 
 Status: ok = finished. partial = finished, but something was skipped, limited or could not be

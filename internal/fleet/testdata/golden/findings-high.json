@@ -10,13 +10,24 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "5.3.2",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "clinic",
@@ -27,13 +38,24 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "5.3.2",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "Bäckerei Müller",
@@ -44,13 +66,24 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "3.6.3",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "events",
@@ -61,13 +94,24 @@
       "advisory_id": "wf-elem-0001",
       "title": "Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution",
       "cve": "CVE-2022-1329",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "3.6.3",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-elem-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     },
     {
       "site": "acme-shop",
@@ -78,19 +122,59 @@
       "advisory_id": "wf-woo-0001",
       "title": "WooCommerce <= 8.2.0 - Authenticated (Shop Manager+) SQL Injection",
       "cve": "CVE-2023-52222",
+      "other_cves": [],
       "severity": "high",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "8.2.1",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-woo-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "not_checked": [
     "dental"
   ],
+  "composer_not_checked": [
+    "Bäckerei Müller",
+    "acme-shop",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "exploited_not_checked": [
+    "Bäckerei Müller",
+    "acme-shop",
+    "clinic",
+    "dental",
+    "events",
+    "florist"
+  ],
+  "composer_listed_not_checked": [
+    "events"
+  ],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "accepted_findings": [],
+  "findings_left_out": 5,
+  "findings_repeated": 0,
+  "partly_checked": [
+    {
+      "site": "clinic",
+      "cause": "plugins check: symlink_skipped; themes check: not_found"
+    }
+  ],
+  "missing_software": []
 }

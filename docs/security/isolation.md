@@ -146,7 +146,7 @@ docker-test: passed.
 ```
 
 The fetcher line is the positive control: it shows `--network=none` really
-removes the network, using the one FleetRune program that tries to use it.
+removes the network, using a FleetRune program that tries to use it.
 
 ## Checking it yourself
 
@@ -176,15 +176,17 @@ check. `make guard` runs both checks for five platforms with a positive
 control:
 
 ```text
-guard: deps ok for linux/amd64 (137 packages, none forbidden)
-guard: deps ok for linux/arm64 (137 packages, none forbidden)
-guard: deps ok for darwin/amd64 (135 packages, none forbidden)
-guard: deps ok for darwin/arm64 (135 packages, none forbidden)
-guard: deps ok for windows/amd64 (138 packages, none forbidden)
-guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5584 symbols checked)
+guard: deps ok for linux/amd64 (141 packages, none forbidden)
+guard: deps ok for linux/arm64 (141 packages, none forbidden)
+guard: deps ok for darwin/amd64 (139 packages, none forbidden)
+guard: deps ok for darwin/arm64 (139 packages, none forbidden)
+guard: deps ok for windows/amd64 (142 packages, none forbidden)
+guard: deps ok: fleetrune-advisories has no code that reads a website or runs programs
+guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5782 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
 guard: call graph ok: no network or exec symbol reachable; filesystem writes reachable only through internal/outdir (linux, darwin)
+guard: NOTICE ok: it names the linked modules and their versions
 ```
 
 A macOS build still contains Go's own `syscall.execve`, which comes with the
@@ -260,7 +262,7 @@ fixture: 22 `openat`, 31 `openat2`, 1 `execve`, no `socket`, no `connect`.
 On kernels before 5.6, or where seccomp refuses `openat2`, the same opens
 happen as a walk of `openat` calls with `O_NOFOLLOW` per path component.
 
-`tests/security/strace-test.sh` automates this: it traces 20 scans of the
+`tests/security/strace-test.sh` automates this: it traces 21 scans of the
 fixtures (every format, with and without a dataset and Composer) and one
 `scan-all` run over three fixtures. It fails on:
 
@@ -283,7 +285,7 @@ docker run --rm --cap-add=SYS_PTRACE --security-opt seccomp=unconfined -v "$PWD"
 Its last lines on this run:
 
 ```text
-OK: 21 traced scans, no network, exec, out-of-plan open, or write outside the scan-all --out directory.
+OK: 23 traced scans, no network, exec, out-of-plan open, or write outside the scan-all --out directory.
 atime of hello.php after a scan (was 2001-01-01): 2001-01-01 00:00:00.000000000 +0000
 ```
 

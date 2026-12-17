@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.Updates}
 	r.header()
 	r.vulnerabilities()
+	r.accepted()
 	r.plugins()
 	r.themes()
 	r.composer()
@@ -74,7 +76,7 @@ func (r *textReport) header() {
 			plural(len(incomplete), "check is", "checks are"))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
-			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, ReasonText(deref(c.Reason))), "  - ", "    ", tf.Plain)
+			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckText(c)), "  - ", "    ", tf.Plain)
 			if sk := SkippedText(c); sk != "" {
 				r.para(sk, "    ", "    ", tf.Yellow)
 			}
@@ -92,7 +94,7 @@ func (r *textReport) header() {
 func (r *textReport) vulnerabilities() {
 	inv := r.inv
 	r.heading("VULNERABILITIES")
-	if inv.Advisories == nil {
+	if inv.Findings == nil {
 		msg := textNoDataset
 		if c := findCheck(inv, model.CheckAdvisories); c != nil && c.Reason != nil && *c.Reason != model.ReasonNoDataset {
 			msg = "Vulnerability check not run. " + ReasonText(*c.Reason)
@@ -100,8 +102,13 @@ func (r *textReport) vulnerabilities() {
 		r.para(msg, "  ", "  ", tf.Plain)
 		return
 	}
-	fs := SortFindingsDisplay(inv.Findings)
-	if len(fs) == 0 {
+	if inv.Advisories == nil {
+		r.para(textComposerOnly+" See: fleetrune help advisories", "  ! ", "    ", tf.Yellow)
+		r.b.WriteString("\n")
+	}
+	all := SortFindingsDisplay(inv.Findings)
+	fs, accepted := SplitAccepted(all)
+	if len(all) == 0 {
 		r.para(textNoFindings, "  ", "  ", tf.Plain)
 	} else {
 		rated, info := SplitInformational(fs)
@@ -109,13 +116,23 @@ func (r *textReport) vulnerabilities() {
 		if len(rated) == 0 {
 			style = tf.Plain
 		}
-		r.para(Headline(fs)+".", "  ", "  ", style)
+		r.para(Headline(all)+".", "  ", "  ", style)
 		if len(rated) == 0 {
-			r.para(textNoFindings, "  ", "  ", tf.Plain)
+			r.para(noneOpenText(accepted), "  ", "  ", tf.Plain)
+		}
+		if inv.KnownExploited != nil {
+			r.b.WriteString("\n")
+			if s, attention := exploitedText(fs, accepted); attention {
+				r.para(s, "  ! ", "    ", tf.BoldRed)
+			} else {
+				r.para(s, "  ", "  ", tf.Plain)
+			}
 		}
 		dups := duplicateSlugs(inv.Plugins)
+		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
+		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, r.updates), dups)
+			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), dups)
 		}
 		r.findings(fs, dups)
 		if hasLowConfidence(fs) || len(info) > 0 {
@@ -125,34 +142,93 @@ func (r *textReport) vulnerabilities() {
 			r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
 		}
 		if len(info) > 0 {
-			r.para(textInformational, "  ", "  ", tf.Plain)
+			r.para(informationalText(inv), "  ", "  ", tf.Plain)
+		}
+		if slices.ContainsFunc(fs, IsDevelopment) {
+			r.b.WriteString("\n")
+			r.para(textDevelopment, "  ", "  ", tf.Plain)
 		}
 	}
 
-	a := inv.Advisories
-	if n := len(a.Undetermined); n > 0 {
+	for _, a := range Datasets(inv) {
+		n := len(a.Undetermined)
+		if n == 0 {
+			continue
+		}
 		names := make([]string, 0, min(n, maxListedUndetermined))
 		for i, u := range displayUndetermined(a.Undetermined) {
 			if i == maxListedUndetermined {
 				break
 			}
-			names = append(names, ComponentLabel(u.ComponentType, u.Slug))
+			names = append(names, undeterminedLabel(u))
 		}
 		list := strings.Join(names, ", ")
 		if n > maxListedUndetermined {
 			list += " and " + FormatInt(n-maxListedUndetermined) + " more (see --format=json)"
 		}
 		r.b.WriteString("\n")
-		msg := fmt.Sprintf("Could not be checked (%s): %s. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.", FormatInt(n), list)
-		if n == 1 {
-			msg = fmt.Sprintf("Could not be checked: %s. Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.", list)
+		head := "Could not be checked"
+		if n > 1 {
+			head += " (" + FormatInt(n) + ")"
 		}
-		r.para(msg, "  ", "  ", tf.Plain)
+		r.para(head+": "+list+". "+undeterminedText(a.Composer, n), "  ", "  ", tf.Plain)
 	}
 	r.b.WriteString("\n")
-	r.para(datasetLine(inv), "  ", "  ", tf.Dim)
-	if IsStale(inv) {
-		r.para(StaleText(inv), "  ! ", "    ", tf.Yellow)
+	for _, d := range Datasets(inv) {
+		r.para(datasetLine(inv, d), "  ", "  ", tf.Dim)
+	}
+	if inv.KnownExploited != nil {
+		r.para(exploitedLine(inv), "  ", "  ", tf.Dim)
+	}
+	for _, d := range StaleDatasets(inv) {
+		r.para(StaleText(inv, d), "  ! ", "    ", tf.Yellow)
+	}
+	if s := ExploitedStaleText(inv); s != "" {
+		r.para(s, "  ! ", "    ", tf.Yellow)
+	}
+}
+
+// undeterminedText says why n components could not be compared, and what that
+// means.
+func undeterminedText(composer bool, n int) string {
+	why := pick(n == 1, "Its installed version is unknown or could not be compared, so it was not found safe", "Their installed versions are unknown or could not be compared, so they were not found safe")
+	if composer {
+		why = pick(n == 1, "It is locked to a branch such as dev-main, or its advisory", "They are locked to a branch such as dev-main, or their advisories") +
+			" could not be read completely, so " + pick(n == 1, "it was", "they were") + " not found safe"
+	}
+	return why + "; check " + pick(n == 1, "it", "them") + " by hand."
+}
+
+// counted lists every finding that counts although the accepted file has an
+// entry for it, also those the details below leave out.
+func (r *textReport) counted(fs []model.Finding, dups map[string]bool, head func(int) string, when string, acc func(model.Finding) *model.Acceptance) {
+	if len(fs) == 0 {
+		return
+	}
+	r.b.WriteString("\n")
+	r.para(head(len(fs))+":", "  ! ", "    ", tf.Yellow)
+	for _, f := range fs {
+		r.para(fmt.Sprintf("%s, advisory %s: %s", findingName(f, dups), f.AdvisoryID, when+acc(f).Expires),
+			"    - ", "      ", tf.Plain)
+	}
+}
+
+// accepted lists the accepted findings, worst first and never shortened.
+func (r *textReport) accepted() {
+	_, fs := SplitAccepted(SortFindingsDisplay(r.inv.Findings))
+	if len(fs) == 0 {
+		return
+	}
+	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(fs))))
+	r.para(textAccepted, "  ", "  ", tf.Plain)
+	dups := duplicateSlugs(r.inv.Plugins)
+	for _, f := range fs {
+		r.b.WriteString("\n")
+		r.finding(f, dups)
+	}
+	if hasLowConfidence(fs) {
+		r.b.WriteString("\n")
+		r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
 	}
 }
 
@@ -162,6 +238,7 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 	t := tf.Table{Indent: 2, Columns: []tf.Column{
 		{Header: "COMPONENT", Max: 60, Min: 14, Keep: true},
 		{Header: "INSTALLED", Max: 20, Keep: true},
+		{Header: "EXPLOITED", Align: tf.Right, OmitEmpty: true, Min: 9},
 		{Header: "CRIT", Align: tf.Right},
 		{Header: "HIGH", Align: tf.Right},
 		{Header: "MED", Align: tf.Right},
@@ -177,10 +254,20 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 	}
 	for _, u := range us {
 		to := tf.C(u.to())
-		if u.target == "" {
+		if u.malicious {
+			to.Style = tf.BoldRed
+		} else if u.target == "" {
 			to.Style = tf.Dim
 		}
-		t.Add(tf.C(componentName(u.typ, u.slug, u.entry, dups)), tf.C(u.installed),
+		name := componentName(u.typ, u.slug, u.entry, dups)
+		if u.group == model.ComposerDevelopment {
+			name = developmentName(u.slug)
+		}
+		exploited := tf.C("")
+		if u.exploited > 0 {
+			exploited = tf.S(FormatInt(u.exploited), tf.BoldRed)
+		}
+		t.Add(tf.C(name), tf.C(u.installed), exploited,
 			count(u.counts.Critical, SeverityStyle(model.SeverityCritical)), count(u.counts.High, SeverityStyle(model.SeverityHigh)),
 			count(u.counts.Medium, SeverityStyle(model.SeverityMedium)), count(u.counts.Low, SeverityStyle(model.SeverityLow)),
 			count(u.unfixed, tf.Plain), to)
@@ -191,33 +278,34 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 }
 
 // findings writes the details, worst first. Without AllFindings each
-// component gets its worst few, then a line counting what is left out.
+// component gets its worst few and every one known to be exploited, then a
+// line counting what is left out.
 func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 	hidden := map[string]*SeverityCounts{}
 	shown := map[string]int{}
-	if !r.allFindings {
-		for _, f := range fs {
-			k := componentKey(f.ComponentType, f.Slug, f.EntryID)
-			if shown[k]++; shown[k] > maxShownPerComponent {
-				if hidden[k] == nil {
-					hidden[k] = &SeverityCounts{}
-				}
-				hidden[k].Add(f.Severity)
-			}
+	last := map[string]int{}
+	hide := make([]bool, len(fs))
+	for i, f := range fs {
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
+		if shown[k]++; r.allFindings || shown[k] <= maxShownPerComponent || f.KnownExploited != nil {
+			last[k] = i
+			continue
 		}
-		clear(shown)
+		hide[i] = true
+		if hidden[k] == nil {
+			hidden[k] = &SeverityCounts{}
+		}
+		hidden[k].Add(f.Severity)
 	}
-	for _, f := range fs {
-		k := componentKey(f.ComponentType, f.Slug, f.EntryID)
-		shown[k]++
-		if hidden[k] != nil && shown[k] > maxShownPerComponent {
+	for i, f := range fs {
+		if hide[i] {
 			continue
 		}
 		r.b.WriteString("\n")
 		r.finding(f, dups)
-		if hidden[k] != nil && shown[k] == maxShownPerComponent {
+		if k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion); hidden[k] != nil && last[k] == i {
 			r.b.WriteString("\n")
-			r.para(hiddenText(componentName(f.ComponentType, f.Slug, f.EntryID, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
+			r.para(hiddenText(findingName(f, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
 		}
 	}
 }
@@ -234,6 +322,17 @@ func componentName(typ, slug string, entry *string, dups map[string]bool) string
 	return slug + " (" + typ + ")"
 }
 
+// findingName is componentName for the component of a finding, which says when
+// it is a development package.
+func findingName(f model.Finding, dups map[string]bool) string {
+	if IsDevelopment(f) {
+		return developmentName(f.Slug)
+	}
+	return componentName(f.ComponentType, f.Slug, f.EntryID, dups)
+}
+
+func developmentName(slug string) string { return slug + " (composer, development)" }
+
 // findingIndent lines up the continuation lines of a finding block.
 const findingIndent = "                " // 2 + the widest label ("informational") + 1
 
@@ -246,14 +345,16 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 	if f.Confidence == model.ConfidenceLow {
 		sev += "*"
 	}
-	comp := componentName(f.ComponentType, f.Slug, f.EntryID, dups)
+	comp := findingName(f, dups)
 	fix := r.paint("no fix listed", tf.Dim)
-	if f.FixedVersion != nil {
+	if f.Malicious {
+		fix = r.paint(MaliciousAdvice, tf.BoldRed)
+	} else if f.FixedVersion != nil {
 		fix = "fixed in " + tf.Sanitize(*f.FixedVersion)
 	}
 	head := strings.Repeat(" ", max(1, len(findingIndent)-2-len(sev))) + tf.Sanitize(comp) + " " + tf.Sanitize(f.InstalledVersion) + " · "
 	note := ""
-	if f.FixedVersion != nil && f.FixedVersionBranchDependent {
+	if f.FixedVersion != nil && f.FixedVersionBranchDependent && !f.Malicious {
 		note = BranchFixNote
 		if tf.Width("  "+sev+head+"fixed in "+*f.FixedVersion+" "+note) <= r.width {
 			fix, note = fix+" "+note, ""
@@ -262,6 +363,9 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 	r.b.WriteString("  " + r.paint(sev, SeverityStyle(f.Severity)) + head + fix + "\n")
 	if note != "" {
 		r.para(note, findingIndent, findingIndent, tf.Plain)
+	}
+	if s := ExploitedText(f); s != "" {
+		r.para(strings.ToUpper(s[:1])+s[1:], findingIndent, findingIndent, tf.BoldRed)
 	}
 	if title := ShortTitle(tf.Sanitize(f.Title)); title != "" {
 		r.para(title, findingIndent, findingIndent, tf.Plain)
@@ -280,17 +384,31 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 		// a URL alone on its line may run past the width.
 		r.b.WriteString(findingIndent + label + "\n" + findingIndent + ref + "\n")
 	}
+	if id := AdvisoryIDNote(f); id != "" {
+		r.para("advisory ID: "+id, findingIndent, findingIndent, tf.Plain)
+	}
+	for _, s := range RelatedText(f) {
+		r.para(s, findingIndent, findingIndent, tf.Plain)
+	}
+	if a := f.Accepted; a != nil {
+		r.para("accepted until "+a.Expires+": "+ReasonOf(a), findingIndent, findingIndent, tf.Plain)
+	}
+	if a := f.SuspendedAcceptance; a != nil {
+		r.para("accepted until "+a.Expires+", but that does not cover a known exploited vulnerability; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
+	}
+	if a := f.ExpiredAcceptance; a != nil {
+		r.para("acceptance expired on "+a.Expires+"; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
+	}
 }
 
-// datasetLine describes the advisory dataset: source, records, fetch time and
+// datasetLine describes an advisory dataset: source, records, fetch time and
 // its age at scan time (not at render time, so reports are reproducible).
-func datasetLine(inv *model.Inventory) string {
-	a := inv.Advisories
-	s := fmt.Sprintf("Advisory data: %s, %s, fetched %s", a.Source, plural(a.Records, "record", "records"), FormatTime(a.FetchedAt))
+func datasetLine(inv *model.Inventory, a Dataset) string {
+	s := fmt.Sprintf("%s: %s, %s, fetched %s", tf.Capitalize(a.Name()), a.Source, plural(a.Records, "record", "records"), FormatTime(a.FetchedAt))
 	if ft, ok := ParseTime(a.FetchedAt); ok {
 		if st, ok := ParseTime(inv.CollectedAt); ok {
 			switch {
-			case DatasetAhead(inv):
+			case DatasetAhead(inv, a):
 				s += " (more than 24 hours after this scan's time)"
 			case ft.After(st.Add(time.Minute)):
 				// A clock behind the fetcher's; say so rather than print
@@ -439,6 +557,9 @@ func (r *textReport) composer() {
 			r.unavailable(model.CheckComposer)
 			r.skipped(model.CheckComposer)
 		}
+		if s := missingSoftware(inv); s != "" {
+			r.para(s, "  ", "  ", tf.Plain)
+		}
 		return
 	}
 	rt, dev := composerCounts(inv.Composer)
@@ -447,7 +568,14 @@ func (r *textReport) composer() {
 		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
 		return
 	}
-	r.para(fmt.Sprintf("%s runtime, %s development. Composer packages are listed but not checked for vulnerabilities in this version.", FormatInt(rt), FormatInt(dev)), "  ", "  ", tf.Dim)
+	checked := "Composer packages are listed but not checked for vulnerabilities."
+	if inv.ComposerAdvisories != nil {
+		checked = "Checked by name and locked version."
+	}
+	r.para(fmt.Sprintf("%s runtime, %s development. %s", FormatInt(rt), FormatInt(dev), checked), "  ", "  ", tf.Dim)
+	if s := missingSoftware(inv); s != "" {
+		r.para(s, "  ", "  ", tf.Plain)
+	}
 	if len(inv.Composer) > maxListedComposer {
 		r.para(fmt.Sprintf("%s packages; use --format=json for the full list.", FormatInt(len(inv.Composer))), "  ", "  ", tf.Plain)
 		return
@@ -456,20 +584,36 @@ func (r *textReport) composer() {
 		{Header: "PACKAGE", Max: 60, Min: 16, Keep: true},
 		{Header: "VERSION", Max: 30, Keep: true},
 		{Header: "GROUP"},
+		{Header: "NOTES", OmitEmpty: true, Flex: true, Min: 16},
 	}}
 	for _, p := range displayComposer(inv.Composer) {
-		t.Add(tf.C(p.Name), tf.C(p.Version), tf.C(p.Group))
+		fs := PackageFindings(inv.Findings, p)
+		t.Add(tf.C(p.Name), tf.C(p.Version), tf.C(p.Group), tf.S(packageNote(inv, p, fs), SeverityStyle(CountFindings(fs).Worst())))
 	}
 	t.Render(&r.b, r.width, r.color)
 }
 
 func (r *textReport) footer() {
 	r.heading("NOT COVERED BY THIS REPORT")
-	for _, l := range textLimits {
+	for _, l := range limitsText(r.inv) {
 		r.para(l, "  - ", "    ", tf.Plain)
 	}
-	if a := r.inv.Advisories; a != nil && a.Attribution != "" {
-		r.b.WriteString("\n")
-		r.para("Attribution required by the advisory data source: "+a.Attribution, "", "  ", tf.Dim)
+	for _, a := range Datasets(r.inv) {
+		if a.Attribution != "" {
+			r.b.WriteString("\n")
+			r.para("Attribution required by the "+a.Name()+" source: "+a.Attribution, "", "  ", tf.Dim)
+		}
 	}
+}
+
+// limitsText lists what the report does not cover.
+func limitsText(inv *model.Inventory) []string {
+	out := slices.Clone(textLimits)
+	if inv.KnownExploited != nil {
+		out = slices.Insert(out, len(out)-1, textExploitedLimit)
+	}
+	if inv.ComposerAdvisories != nil {
+		out = slices.Insert(out, len(textLimits)-1, textComposerCoverage)
+	}
+	return out
 }

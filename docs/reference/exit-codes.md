@@ -12,7 +12,7 @@ result to trust. Messages never print the exit code; `echo $?` shows it.
 
 <!-- BEGIN GENERATED: help exit-codes -->
 
-```text
+```text {class=flow}
 Exit codes
 
 fleetrune scan
@@ -23,39 +23,57 @@ fleetrune scan
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset inside DIR, or an unreadable,
-     invalid or oversized advisory dataset. Nothing is written to stdout.
+     unsafe --core-dir/--content-dir, dataset, --exploited list or accepted
+     file inside DIR, or one that is unreadable, invalid or oversized.
+     Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
-  5  --fail-on was given and at least one finding is at or above that
-     severity. The full report is still written. When the scan is also
-     partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
+  5  --fail-on was given and at least one open finding is at or above that
+     severity or, with exploited, known to be exploited. Findings accepted with
+     --accepted do not count until the acceptance expires, or the vulnerability
+     is known to be exploited and the entry does not allow for that. The full report is still
+     written. When the scan is also partial, 5 wins over 1: the threshold is the signal a pipeline
+     acts on.
 
 fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial.
-  2  Invalid usage, --out inside a site, or an invalid advisory dataset.
+  2  Invalid usage, --out inside a site, or an invalid advisory dataset,
+     --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr).
+  1  Some files or directories skipped (listed on stderr). With fleet findings
+     --fail-on also: a site has no advisory result, its scan was partial, its
+     Composer packages were listed but not checked, or, for exploited, it was
+     scanned without --exploited. With fleet diff --fail-on also: any of these
+     that the old scan did not have, a site that was not scanned now or could
+     not be compared, a finding that could not be checked again, or another
+     plugin or theme that composer.lock names and the scan did not find. Nothing
+     that counts was found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
-  5  fleet findings --fail-on hit (wins over 1).
+  5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
+     fleet diff by one that is new, counts again or became known to be exploited.
 
 Every command exits 4 when writing its output fails (a full disk, a closed
 pipe), so a truncated file is never taken for a success.
 
+fleetrune report FILE
+  0  The report was printed, whatever it says.
+  2  Invalid usage.
+  4  The file is missing or not a valid inventory.
+
 fleetrune validate FILE
   0  Valid.
   2  Invalid usage.
-  4  Not a valid inventory.
+  4  Not a valid inventory or accepted file.
 ```
 
 <!-- END GENERATED -->
@@ -68,10 +86,10 @@ The sections below add the exact conditions.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; dataset inside `DIR`; dataset unreadable, invalid or over limits. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
-| 5 | `--fail-on` hit. Wins over 1. | report |
+| 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
 ## fleetrune scan-all
 
@@ -79,10 +97,37 @@ The codes of `scan` for the whole run, the most serious one winning: 5, then 4,
 then 1, then 0. Code 4 also covers a site that could not be written and a failed
 stdout. Code 2 stops the run before the first site.
 
+An accepted file never makes a scan pass that is partial: code 1 stays 1. Without
+`--fail-on` it changes no exit code, except to 2 when the file cannot be used.
+
 ## fleetrune fleet
 
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.
+
+Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
+
+`fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
+Code 1 means that some site was scanned without `--advisories`, its advisory check
+failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
+same site. It also means that Composer packages of a site were listed but not checked,
+because there was no dataset for them. `scan --fail-on` exits 0 for such a site, and its
+report says that they were not checked. With `exploited` it also means that a site was
+scanned without `--exploited`. Lines on stderr name the sites. Data that was stale at scan time does not
+change the code, as in `scan`. Without `--fail-on` none of this changes the code.
+
+`fleet diff --fail-on` asks what got worse. Code 5 needs something new: an open finding
+at the level that the old scan did not have, that was accepted then, or that had a lower severity, or, with
+`exploited`, a finding that became known to be exploited. Code 1 means that less was checked than in the old
+scan: a site was not scanned now or could not be compared, has a gap from the list above that the old scan did
+not have, has a finding that could not be checked again, or has another plugin or theme that only
+`composer.lock` names. A gap that both scans have is named on stderr
+and does not change the code. Details: [two directories](cli/fleet.md#two-directories).
+
+## fleetrune report
+
+0 when the report was printed, whatever it says. 2 for invalid usage, 4 for a directory or a file that is
+missing or not a valid inventory, or when writing to stdout fails.
 
 ## fleetrune validate, schema, help, version
 

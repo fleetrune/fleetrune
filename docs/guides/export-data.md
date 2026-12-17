@@ -1,7 +1,7 @@
 ---
 title: "Export data"
 description: "Get findings and component lists into jq, scripts and spreadsheets."
-weight: 90
+weight: 100
 ---
 
 # Export data
@@ -46,9 +46,9 @@ formula-like cells defused with a leading `'`.
 
 ```console
 $ fleetrune fleet summary testdata/inventories --format=csv | head -3
-site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix
-acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1
-gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1
+site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix,accepted_critical,accepted_high,accepted_medium,accepted_low,accepted_informational,expired_acceptances,composer_dataset_fetched_at,known_exploited,suspended_acceptances,exploited_list_fetched_at,exploited_list_stale,composer_listed_not_checked,missing_software
+acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,
+gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,
 ```
 
 ```sh
@@ -62,6 +62,29 @@ the last column separated by `; `. The `informational` column counts
 advisories with no severity rating; they are not counted as
 vulnerabilities. `scan_age_days` and the "(0h)" ages in text output are
 relative to when you run the command, not to the scan.
+
+Findings accepted with [`--accepted`](accept-findings.md) are not in the columns
+`critical` to `informational` and `findings_without_fix`, but in the `accepted_`
+columns. The CSV of `findings` lists them after the open ones, with `accepted` in
+the `acceptance` column, the end date and the reason. An open finding whose
+acceptance ran out has `expired` there, and one that is accepted but known to be exploited
+`suspended`. To get only the open ones from JSON:
+
+```sh
+jq '[.findings[]? | select(.accepted == null)]' testdata/inventories/acme-shop.json > "$HOME/open.json"
+```
+
+In the CSV of `findings` and `diff`, the columns that start with `exploited_` say when a
+vulnerability was added to the list of [known exploited ones](known-exploited.md) and whether
+ransomware uses it.
+
+Their last columns before the attribution come from [schema 1.1](../reference/inventory-schema.md#what-11-adds)
+and are empty for other scans. `update_to` is the version that clears all findings of the component that have a fix.
+When it is empty and `fixed_version` is not, a version later than `fixed_version` can be needed.
+`severity_source` names the dataset that the severity is from when it is not `source`, and
+`accept_exploited` is `true` when your acceptance also covers a known exploited vulnerability.
+In the CSV of `summary`, `missing_software` is how many plugins and themes `composer.lock` names that the
+scan [did not find](check-composer-packages.md#what-the-report-means); empty means that it is not known.
 
 `findings` and `diff` end with an `attribution` column. The data licence
 requires the notice in every copy, so it is in the file itself: the full

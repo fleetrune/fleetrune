@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.9.0",
+  "id": "GHSA-0000-0000-0007",
+  "summary": "Withdrawn: not a vulnerability",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "severity": "CRITICAL"
+  },
+  "severity": [],
+  "affected": [
+    {
+      "package": {
+        "name": "vlucas/phpdotenv",
+        "ecosystem": "Packagist"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/GHSA-0000-0000-0007"
+    }
+  ],
+  "withdrawn": "2026-11-02T00:00:00Z"
+}

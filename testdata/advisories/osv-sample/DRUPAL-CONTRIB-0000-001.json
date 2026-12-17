@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.9.0",
+  "id": "DRUPAL-CONTRIB-0000-001",
+  "summary": "Acme module: access bypass",
+  "details": "Synthetic advisory for FleetRune tests. Not a real vulnerability.",
+  "aliases": [],
+  "modified": "2026-12-14T05:00:00.123456789Z",
+  "published": "2026-11-01T00:00:00Z",
+  "database_specific": {
+    "github_reviewed": true
+  },
+  "severity": [],
+  "affected": [
+    {
+      "package": {
+        "name": "drupal/acme",
+        "ecosystem": "Packagist:https://packages.drupal.org/8"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.2.0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.com/DRUPAL-CONTRIB-0000-001"
+    }
+  ]
+}

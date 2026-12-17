@@ -1,31 +1,16 @@
 # FleetRune vulnerability gate for a WordPress site repository (GitHub Actions).
 #
-# Copy to .github/workflows/fleetrune.yml in the site's repository.
+# 1. Copy this file to .github/workflows/fleetrune.yml in the site's repository.
+# 2. Add the repository secret WORDFENCE_API_KEY, a free key from wordfence.com.
+#    It belongs to your account and may not be shared: use this in a repository
+#    your organisation administers, not in a client's.
+# 3. Look at the settings below. Nothing else needs a change.
 #
-# - Builds FleetRune from source at a pinned release. FLEETRUNE_REF can also
-#   be the full SHA of a commit you have reviewed. Do not use a branch name.
-# - Fetches the advisory dataset at most once a day (cached), in its own
-#   step, so the API key is never in the scanner's environment.
-# - Fails the job on findings at or above "high" (exit code 5); a partial
-#   scan (exit code 1) passes but is shown in the log and the job summary.
-# - Writes the dataset and the inventory to $RUNNER_TEMP, outside the
-#   checkout: FleetRune refuses a dataset inside the directory it scans.
+# What the job does, every setting and every case in which it fails:
+# https://docs.fleetrune.com/guides/ci/
 #
-# Repository secret needed: WORDFENCE_API_KEY (a free Wordfence Intelligence
-# Vulnerability Data Feed key). The key belongs to your Wordfence account and
-# may not be shared: use this in a repository your organisation administers,
-# not in a client's. There, supply the dataset file and drop the fetch step.
-#
-# GitHub does not give the secret to pull requests from forks, nor to
-# Dependabot, which has its own secrets (Settings > Secrets and variables >
-# Dependabot): add the key there too. A run without the key fails at "Fetch
-# advisories", unless the dataset of the day is already in the cache. Do not
-# switch to pull_request_target to get round that.
-#
-# Bedrock/Composer sites: the checkout has no web/wp and no plugins until
-# Composer has run. Uncomment the "Install Composer dependencies" step (it
-# needs credentials for private packages), or scan the build artifact you
-# deploy instead.
+# Do not switch to pull_request_target to give pull requests from forks the key:
+# their code would then run next to it.
 
 name: fleetrune
 
@@ -37,12 +22,30 @@ on:
     - cron: "17 6 * * *"   # daily, to catch newly published advisories
   workflow_dispatch:
 
+env:
+  # --- Settings ---------------------------------------------------------------
+  # The release to build, or the full SHA of a commit you have reviewed. Not a
+  # branch name.
+  FLEETRUNE_REF: v0.2.0
+  # What fails the job: low, medium, high, critical, exploited, or a severity
+  # and "exploited".
+  FAIL_ON: high,exploited
+  # "true" for Bedrock and other sites whose repository has no WordPress or
+  # plugins in it until Composer has run. For private packages, add the secret
+  # COMPOSER_AUTH (the content of an auth.json file).
+  COMPOSER_INSTALL: "false"
+  # The folder of the site in the repository.
+  SITE_DIR: .
+  # More options for `fleetrune scan`, for example: --core-dir=wp --content-dir=content
+  SCAN_OPTIONS: ""
+  # Data older than this fails the job: nothing newer was checked.
+  MAX_DATA_AGE: 7d
+  # Optional, not set here: the repository variable FLEETRUNE_ACCEPTED with the
+  # findings you have accepted (docs.fleetrune.com/guides/accept-findings/).
+  # ----------------------------------------------------------------------------
+
 permissions:
   contents: read
-
-env:
-  FLEETRUNE_REF: v0.1.1   # a release of github.com/fleetrune/fleetrune
-  FAIL_ON: high
 
 jobs:
   scan:
@@ -52,8 +55,14 @@ jobs:
       # tag; the version is in the comment. Dependabot can update both.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # - name: Install Composer dependencies
-      #   run: composer install --no-dev --no-interaction --no-progress --prefer-dist
+      - name: Install Composer dependencies
+        if: env.COMPOSER_INSTALL == 'true'
+        working-directory: ${{ env.SITE_DIR }}
+        env:
+          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+        # The packages are only read, never run: no scripts, and it does not
+        # matter which PHP extensions this machine has.
+        run: composer install --no-dev --no-scripts --ignore-platform-reqs --no-interaction --no-progress --prefer-dist
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -67,61 +76,106 @@ jobs:
             "github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@${FLEETRUNE_REF}"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Date for the dataset cache key
+      - name: Date for the cache key
         id: day
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
-      - name: Restore today's advisory dataset
-        id: dataset
+      # Today's data, or else the newest there is, in case the fetch fails.
+      - name: Restore the vulnerability data
+        id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/advisories
-          key: fleetrune-advisories-${{ steps.day.outputs.day }}
+          path: ${{ runner.temp }}/fleetrune-data
+          key: fleetrune-data-${{ steps.day.outputs.day }}
+          restore-keys: fleetrune-data-
 
-      - name: Fetch advisories
-        if: steps.dataset.outputs.cache-hit != 'true'
+      # A step of its own, so that the key is never in the scanner's environment.
+      - name: Fetch the vulnerability data
+        id: fetch
+        if: steps.cache.outputs.cache-hit != 'true'
         env:
           WORDFENCE_API_KEY: ${{ secrets.WORDFENCE_API_KEY }}
         run: |
-          mkdir -p "$RUNNER_TEMP/advisories"
-          fleetrune-advisories fetch --source=wordfence \
-            --out="$RUNNER_TEMP/advisories/advisories.json" --timeout=15m
-
-      - name: Inspect advisories
-        run: fleetrune-advisories inspect "$RUNNER_TEMP/advisories/advisories.json"
+          data="$RUNNER_TEMP/fleetrune-data"
+          mkdir -p "$data"
+          if fleetrune-advisories fetch --source=all --out-dir="$data" --timeout=15m; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A source that failed keeps the file of an earlier day, if there is one.
+          missing=
+          for source in wordfence osv-packagist cisa-kev; do
+            [ -f "$data/$source.json" ] || missing="$missing $source"
+          done
+          if [ -n "$missing" ]; then
+            message="Not checked: there is no vulnerability data from$missing. The log of the fetch says why."
+            echo "### FleetRune: $message" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::warning::Some vulnerability data could not be renewed. The scan uses the data of an earlier day."
 
       # Saved here, not at the end of the job: a job that fails on findings
       # would not save it, and every run would fetch again.
-      - name: Keep today's advisory dataset
-        if: steps.dataset.outputs.cache-hit != 'true'
+      - name: Keep the vulnerability data
+        if: steps.fetch.outputs.complete == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/advisories
-          key: ${{ steps.dataset.outputs.cache-primary-key }}
+          path: ${{ runner.temp }}/fleetrune-data
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
+      # The data, the accepted file and the result are outside the checkout:
+      # FleetRune refuses the first two inside the directory it scans.
       - name: Scan
+        env:
+          ACCEPTED: ${{ vars.FLEETRUNE_ACCEPTED }}
         run: |
-          code=0
-          fleetrune scan . --label="${GITHUB_REPOSITORY#*/}" \
-            --advisories="$RUNNER_TEMP/advisories/advisories.json" \
-            --fail-on="$FAIL_ON" --format=json > "$RUNNER_TEMP/inventory.json" || code=$?
-          if [ "$code" -le 1 ] || [ "$code" -eq 5 ]; then
-            {
-              echo "### FleetRune: findings at or above ${FAIL_ON}"
-              fleetrune fleet findings "$RUNNER_TEMP/inventory.json" --min-severity="$FAIL_ON" --format=markdown
-              echo
-              echo "Vulnerability data attribution:"
-              echo
-              jq -r '.advisories.attribution' "$RUNNER_TEMP/inventory.json"
-            } >> "$GITHUB_STEP_SUMMARY"
+          data="$RUNNER_TEMP/fleetrune-data"
+          inventory="$RUNNER_TEMP/inventory.json"
+          accepted=
+          if [ -n "$ACCEPTED" ]; then
+            accepted="$RUNNER_TEMP/accepted.json"
+            printf '%s\n' "$ACCEPTED" > "$accepted"
           fi
+          code=0
+          # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
+          fleetrune scan "$SITE_DIR" --label="${GITHUB_REPOSITORY#*/}" --include-composer \
+            --advisories="$data/wordfence.json" --advisories="$data/osv-packagist.json" \
+            --exploited="$data/cisa-kev.json" --max-advisory-age="$MAX_DATA_AGE" \
+            ${accepted:+--accepted="$accepted"} $SCAN_OPTIONS \
+            --fail-on="$FAIL_ON" --format=json > "$inventory" || code=$?
+
+          old=
+          for source in wordfence osv-packagist; do
+            if fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" |
+              grep '^Status: *STALE' > /dev/null; then old="$old $source"; fi
+          done
           case "$code" in
-            0) echo "Scan complete, no findings at or above $FAIL_ON." ;;
-            1) echo "::warning::FleetRune scan is partial; see the warnings above." ;;
-            5) echo "::error::Findings at or above $FAIL_ON; see the job summary."; exit 5 ;;
-            *) echo "::error::FleetRune could not scan (exit code $code)."
-               rm -f "$RUNNER_TEMP/inventory.json"; exit "$code" ;;
+            0) result="Passed: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
+            1) result="Passed, but the scan is partial: something could not be checked." ;;
+            5) result="Failed: open findings count for FAIL_ON ($FAIL_ON)." ;;
+            *) result="Failed: not scanned (exit code $code). The log of this step says why." ;;
           esac
+          if [ "$code" -le 1 ] && [ -n "$old" ]; then
+            result="Failed: the vulnerability data is older than $MAX_DATA_AGE:$old. Newer vulnerabilities were not checked."
+            code=1 partial=
+          elif [ "$code" -eq 1 ]; then
+            code=0 partial=yes
+          fi
+          {
+            echo "### FleetRune: $result"
+            echo
+            if [ -s "$inventory" ]; then fleetrune report "$inventory" --format=markdown; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::$result"
+          elif [ -n "${partial:-}" ]; then
+            echo "::warning::$result See the job summary."
+          else
+            echo "$result"
+          fi
+          [ -s "$inventory" ] || rm -f "$inventory"
+          exit "$code"
 
       - name: Keep the inventory
         if: always()

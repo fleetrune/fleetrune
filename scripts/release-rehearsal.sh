@@ -55,7 +55,8 @@ work=$(mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
 snapshot() { # snapshot <dir> <skip> <log>
-	(cd "$1" && goreleaser release --snapshot --clean --skip="$2") >"$3" 2>&1 || {
+	# --parallelism=1 as in release.yml: it fixes the order in the archives.
+	(cd "$1" && goreleaser release --snapshot --clean --parallelism=1 --skip="$2") >"$3" 2>&1 || {
 		tail -30 "$3" >&2
 		echo "release-rehearsal: goreleaser failed in $1" >&2
 		exit 1
@@ -139,7 +140,7 @@ EOF
 		commit -q -am "rehearsal"
 	git -C "$dir" -c tag.gpgsign=false tag "$1"
 	if ! (cd "$dir" && GITHUB_TOKEN=made-up-main HOMEBREW_TAP_GITHUB_TOKEN="$2" \
-		goreleaser release --clean --skip=docker,sign,sbom) >"$out/publish-$1.out" 2>&1; then
+		goreleaser release --clean --parallelism=1 --skip=docker,sign,sbom) >"$out/publish-$1.out" 2>&1; then
 		kill "$pid"
 		tail -15 "$out/publish-$1.out" >&2
 		echo "release-rehearsal: publishing $1 failed" >&2

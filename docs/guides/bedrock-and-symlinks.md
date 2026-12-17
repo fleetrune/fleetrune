@@ -1,7 +1,7 @@
 ---
 title: "Bedrock and symlinked deploys"
 description: "Scan Bedrock and other Composer projects, and sites that a deploy tool publishes through a current symlink."
-weight: 100
+weight: 140
 ---
 
 # Bedrock and symlinked deploys
@@ -23,9 +23,10 @@ root, with their group (`runtime` for `packages`, `development` for
 fleetrune scan testdata/sites/bedrock --include-composer --format=markdown
 ```
 
-- Composer packages are listed, not checked for vulnerabilities, in 0.1
-  (planned via OSV; see [roadmap](../contributing/roadmap.md)). WordPress plugins installed
-  through `wpackagist-plugin/*` are still checked, as plugins in `web/app`.
+- The packages are listed, not checked, until you add a dataset for them:
+  [check Composer packages](check-composer-packages.md). WordPress plugins installed
+  through `wpackagist-plugin/*` are checked as plugins in `web/app`, with the Wordfence
+  data.
 - Only `name` and `version` are read from each package; URLs, `dist`,
   `source`, `notification-url`, scripts and descriptions are never output.
   `composer.json`, `auth.json` and `vendor/` are never opened.
@@ -67,8 +68,8 @@ plugins):
 
 ```text
 $ fleetrune scan current --format=json | jq -c '{plugins: [.plugins[].slug], check: .checks[1]}'
-fleetrune: warning: plugins check is partial (symlink_skipped): one or more symbolic links were not followed.
-{"plugins":["akismet","query-monitor","wordpress-seo","bedrock-autoloader","disallow-indexing","register-theme-directory"],"check":{"id":"plugins","status":"partial","reason":"symlink_skipped"}}
+fleetrune: warning: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
+{"plugins":["akismet","query-monitor","wordpress-seo","bedrock-autoloader","disallow-indexing","register-theme-directory"],"check":{"id":"plugins","status":"partial","reason":"symlink_skipped","skipped":[{"reason":"symlink_skipped","count":1}]}}
 ```
 
 `symlink_skipped` means: there is something where a plugin, must-use plugin

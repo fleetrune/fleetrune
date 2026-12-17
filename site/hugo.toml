@@ -8,8 +8,10 @@ enableRobotsTXT = true
 disableHugoGeneratorInject = true
 
 [params]
-# Shown in the header. Change it when a release branch is created.
-version = "0.1"
+# The release that the documentation describes. Change it here only, then run
+# `make docs-gen`, which writes it into the commands and samples of the pages
+# and the CI templates. The header of the site shows the first two numbers.
+release = "0.2.0"
 repo = "https://github.com/fleetrune/fleetrune"
 # Links to files in the repository point at this ref. On a release branch, set
 # it to the tag (or HUGO_PARAMS_REF=v0.1.0 in the environment).
@@ -65,16 +67,22 @@ files = ["start/**", "guides/**", "reference/**", "security/**", "faq.md", "trou
 source = "../schemas"
 target = "static/schemas"
 files = ["*.json"]
-# Fixed copies of format 1.0. When a 1.1 schema replaces a v1 file, save the
-# old file as schemas/<name>-v1.0.json and delete its mount here; the mount
-# above then publishes it. The build stops if the inventory schema moves on
-# first (layouts/_partials/checks.html).
+# Fixed copies of the newest formats. When a new minor version replaces a v1
+# file, save the old file as schemas/<name>-v1.<old>.json, so that the mount
+# above publishes it, and change the copy here to the new number. The build
+# stops if the inventory schema moves on first (layouts/_partials/checks.html).
 [[module.mounts]]
 source = "../schemas/inventory-v1.json"
-target = "static/schemas/inventory-v1.0.json"
+target = "static/schemas/inventory-v1.1.json"
+[[module.mounts]]
+source = "../schemas/accepted-v1.json"
+target = "static/schemas/accepted-v1.0.json"
 [[module.mounts]]
 source = "../schemas/advisories-v1.json"
-target = "static/schemas/advisories-v1.0.json"
+target = "static/schemas/advisories-v1.1.json"
+[[module.mounts]]
+source = "../schemas/exploited-v1.json"
+target = "static/schemas/exploited-v1.0.json"
 
 # Not published: lets the link hook check that a linked repository file exists.
 [[module.mounts]]

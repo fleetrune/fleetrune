@@ -1,0 +1,96 @@
+[1mFleetRune report: acme-shop[0m
+WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
+
+[1;33m! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as[0m
+  [1;33mcomplete.[0m
+  - Vulnerability check (partial): Some installed versions could not be compared with the advisory
+    data.
+
+[1mVULNERABILITIES[0m
+  [1;31m5 possible known vulnerabilities in 5 components: 2 critical, 1 high, 1 medium, 1 low.[0m
+
+  [1mCOMPONENT[0m                                [1mINSTALLED[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mNO FIX[0m  [1mUPDATE TO[0m
+  evil/intercom (composer)                 5.0.2         [1;31m1[0m     [2m0[0m    [2m0[0m    [2m0[0m       [2m0[0m  [1;31mremove it[0m
+  phpunit/phpunit (composer, development)  9.5.0         [1;31m1[0m     [2m0[0m    [2m0[0m    [2m0[0m       [2m0[0m  at least 9.5.1
+  guzzlehttp/guzzle (composer)             7.4.4         [2m0[0m     [31m1[0m    [2m0[0m    [2m0[0m       [2m0[0m  at least 7.4.5
+  woocommerce (plugin)                     8.8.4         [2m0[0m     [2m0[0m    [33m1[0m    [2m0[0m       [2m0[0m  at least 8.8.5
+  woocommerce/woocommerce (composer)       8.8.4         [2m0[0m     [2m0[0m    [2m0[0m    [36m1[0m       [2m0[0m  at least 8.9.0
+
+  First remove the packages marked "remove it": they are malware, and no update makes them safe.
+  Next step: update each component to the version under "Update to", or later, and scan again. That
+  clears every finding here that has a fix. Update Composer packages with Composer, so that
+  composer.lock changes too. Where it says "at least", one of the findings may still cover that
+  version, so a later one can be needed.
+
+  [1;31mcritical[0m      evil/intercom (composer) 5.0.2 · [1;31mmalicious package: remove it[0m
+                Malicious code in evil/intercom (Packagist)
+                https://example.test/advisories/MAL-2026-0001
+                The package itself is malware. Remove it, do not update it, and treat what it could
+                reach (files, database, keys) as exposed.
+
+  [1;31mcritical[0m      phpunit/phpunit (composer, development) 9.5.0 · fixed in 9.5.1
+                Remote code execution through a file in the vendor folder
+                https://example.test/advisories/GHSA-aaaa-0003-aaaa
+
+  [31mhigh[0m          guzzlehttp/guzzle (composer) 7.4.4 · fixed in 7.4.5
+                CURLOPT_HTTPAUTH option not cleared on change of origin
+                CVE-2026-10002  https://example.test/advisories/GHSA-aaaa-0002-aaaa
+
+  [33mmedium[0m        woocommerce (plugin) 8.8.4 · fixed in 8.8.5
+                Reflected Cross-Site Scripting
+                CVE-2026-10001  https://example.test/advisories/6c1f0a2e-0101
+                Same vulnerability as GHSA-aaaa-0001-aaaa (medium, osv-packagist) in the Composer
+                package woocommerce/woocommerce 8.8.4, fixed in 8.8.5. Update it with Composer.
+
+  [36mlow[0m           woocommerce/woocommerce (composer) 8.8.4 · fixed in 8.9.0
+                Order notes shown to other customers
+                https://example.test/advisories/GHSA-aaaa-0004-aaaa
+                Probably the same software as plugin woocommerce, which is installed too.
+
+  Development packages (composer, development) count like any other: they reach a server unless
+  Composer installs with --no-dev.
+
+  Could not be checked: composer acme/mailer dev-main. It is locked to a branch such as dev-main, or
+  its advisory could not be read completely, so it was not found safe; check it by hand.
+
+  [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
+  [2mfeed updated 2026-12-14 06:00 UTC.[0m
+  [2mComposer advisory data: osv-packagist, 7,376 records, fetched 2026-12-15 05:30 UTC (4 hours before[0m
+  [2mthis scan), feed updated 2026-12-15 04:00 UTC.[0m
+
+[1mPLUGINS (2)[0m
+  [1mPLUGIN[0m       [1mVERSION[0m  [1mNOTES[0m
+  akismet      5.3
+  woocommerce  8.8.4    [33m1 advisory (medium)[0m
+
+[1mTHEMES (1)[0m
+  [1mTHEME[0m       [1mVERSION[0m
+  storefront  4.1.0
+
+[1mCOMPOSER (6)[0m
+  [2m5 runtime, 1 development. Checked by name and locked version.[0m
+  [1mPACKAGE[0m                  [1mVERSION[0m   [1mGROUP[0m        [1mNOTES[0m
+  acme/mailer              dev-main  runtime      [2mcould not be checked[0m
+  evil/intercom            5.0.2     runtime      [1;31m1 advisory (critical)[0m
+  guzzlehttp/guzzle        7.4.4     runtime      [31m1 advisory (high)[0m
+  phpunit/phpunit          9.5.0     development  [1;31m1 advisory (critical)[0m
+  roots/wordpress          6.7.1     runtime      [2mnot checked here: see WordPress core[0m
+  woocommerce/woocommerce  8.8.4     runtime      [33m2 advisories (medium)[0m
+
+[1mNOT COVERED BY THIS REPORT[0m
+  - Activation: whether each plugin or theme is active is not known. Inactive code can still be
+    reachable.
+  - Versions come from each component's own file headers and are not verified.
+  - Renamed plugin folders: advisories are matched by folder name, so a plugin installed under
+    another folder name is not matched.
+  - Composer packages: only those in composer.lock are checked, at the version locked there.
+    WordPress core is never checked as a package, only by its installed version, and code bundled
+    inside plugins is not checked.
+  - No finding is not proof of security: custom code, premium plugins and recently disclosed issues
+    may be missing from the advisory data.
+
+[2mAttribution required by the advisory data source: Contains vulnerability data from Wordfence[0m
+  [2mIntelligence (synthetic test attribution).[0m
+
+[2mAttribution required by the Composer advisory data source: Contains data from an example advisory[0m
+  [2mdatabase under an example licence (synthetic test attribution).[0m

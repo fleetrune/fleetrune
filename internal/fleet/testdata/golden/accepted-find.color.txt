@@ -1,0 +1,30 @@
+[1mFIND: plugin *[0m
+  19 matches on 6 sites.
+
+  [1mSITE[0m       [1mCOMPONENT[0m                  [1mVERSION[0m  [1mKIND[0m      [1mFINDINGS[0m       [1mNOTE[0m
+  acme-shop  plugin akismet             5.3                0
+  acme-shop  plugin contact-form-7      5.3.1              0, 1 accepted
+  acme-shop  plugin woocommerce         8.2.0              [31m2 (high)[0m
+  acme-shop  plugin wordpress-seo       21.5               0
+  bakery     plugin akismet             5.3                0
+  bakery     plugin contact-form-7      5.3.2              0
+  bakery     plugin elementor           3.6.0              0, 1 accepted
+  bakery     plugin woocommerce         8.2.1              0
+  clinic     plugin akismet             5.2                0
+  clinic     plugin contact-form-7      5.3.1              [1;31m1 (critical)[0m
+  clinic     plugin legacy-booking      [2munknown[0m            not checked    [33mversion unknown: check by[0m
+                                                                          [33mhand[0m
+  dental     plugin akismet             5.3                -
+  dental     plugin woocommerce         7.9.0              -
+  events     plugin akismet             5.3                0
+  events     plugin bedrock-autoloader  1.0.4    must-use  0
+  events     plugin elementor           3.6.0              [31m1 (high)[0m
+  events     plugin gravityforms        2.7.3              [33m1 (medium)[0m
+  florist    plugin akismet             5.3                0
+  florist    plugin woocommerce         8.2.1              0
+
+  [33mThe plugin list of 1 site is incomplete (symlink_skipped), so something may be missing from this[0m
+  [33manswer: clinic.[0m
+
+Attribution required by the advisory data source: Contains vulnerability data from Wordfence
+  Intelligence (synthetic test attribution).

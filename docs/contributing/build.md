@@ -87,13 +87,13 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-19, builds both binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds both binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
-| `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`) |
+| `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`), and the modules and versions in `NOTICE` |
 | `make docker-test` | the isolated container run of [Isolation](../security/isolation.md) |
-| `make strace` | syscall trace of 20 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see [isolation](../security/isolation.md#linux-strace)) |
+| `make strace` | syscall trace of 21 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see [isolation](../security/isolation.md#linux-strace)) |
 | `make schema-check` | real output against `schemas/` with an independent validator (needs Python 3.11 or newer, and network the first time) |
 | `make docs-check` | the commands in every Markdown file, and their links ([below](#checking-the-documentation)) |
 | `make check` | the main gates; CI also runs `make strace`, `make schema-check` and `make docs-check` |
@@ -115,7 +115,7 @@ Results for 0.1.0:
 
 Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each
 described in `testdata/sites/README.md`), `testdata/advisories/` (sample
-dataset and sample Wordfence feed), `testdata/inventories/` (inventory files
+datasets, a sample list of exploited vulnerabilities and a sample of each feed), `testdata/inventories/` (inventory files
 for the fleet views). All synthetic; never add real customer data.
 
 ## Fuzzing
@@ -124,10 +124,15 @@ for the fleet views). All synthetic; never add real customer data.
 smoke run, not a campaign). A run with `FUZZTIME=3s`:
 
 ```text
+fuzz: ./internal/accepted FuzzParse (3s)
+fuzz: ./internal/advisory FuzzCompareComposer (3s)
 fuzz: ./internal/advisory FuzzDatasetRead (3s)
 fuzz: ./internal/advisory FuzzCompareVersions (3s)
 fuzz: ./internal/composer FuzzComposerLock (3s)
+fuzz: ./internal/exploited FuzzParse (3s)
 fuzz: ./internal/feed FuzzConvertWordfence (3s)
+fuzz: ./internal/feed FuzzConvertOSV (3s)
+fuzz: ./internal/feed FuzzConvertKEV (3s)
 fuzz: ./internal/fleet FuzzCompareDisplay (3s)
 fuzz: ./internal/fsread FuzzOpenRel (3s)
 fuzz: ./internal/report FuzzSanitize (3s)
@@ -137,7 +142,7 @@ fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
 fuzz: ./tests/security FuzzPipeline (3s)
 fuzz: ./tests/security FuzzFleetDecode (3s)
-fuzz: all 13 targets passed (3s each)
+fuzz: all 19 targets passed (3s each)
 ```
 
 One target by hand, for longer:
@@ -150,6 +155,42 @@ go test ./internal/wordpress -run '^$' -fuzz '^FuzzPluginHeader$' -fuzztime 10m
 A failing input is saved under `<package>/testdata/fuzz/<FuzzName>/`;
 commit it as a regression case with the fix. `.github/workflows/fuzz.yml`
 runs longer fuzzing on a schedule in CI (not run for this document).
+
+## How snapshots were tested
+
+[examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh) ([guide](../guides/scan-a-snapshot.md))
+was run on local copies of every fixture, with macOS's bundled
+`openrsync` (protocol 29). It was also run once over SSH against a live
+WordPress 7.2 site on Linux: the versions in the report matched the files on
+the server.
+The scan JSON of each snapshot was compared with the scan JSON of the original,
+without `collected_at` (`jq -S 'del(.collected_at)'`, then `cmp`). Results for
+0.1.0:
+
+```text
+standard: IDENTICAL (exit live=0 snapshot=0; files live=31 snapshot=18; snapshot files with secret canary: 0)
+bedrock: IDENTICAL (exit live=0 snapshot=0; files live=25 snapshot=11; snapshot files with secret canary: 0)
+hostile: IDENTICAL (exit live=1 snapshot=1; files live=18 snapshot=15; snapshot files with secret canary: 1)
+subdir: IDENTICAL (exit live=0 snapshot=0; files live=9 snapshot=4; snapshot files with secret canary: 0)
+ambiguous: IDENTICAL (exit live=0 snapshot=0; files live=12 snapshot=3; snapshot files with secret canary: 0)
+withlinks: IDENTICAL (exit live=1 snapshot=1; files live=31 snapshot=18; snapshot files with secret canary: 0)
+plugins check, live:     {"id":"plugins","reason":"symlink_skipped","skipped":[{"count":1,"reason":"symlink_skipped"}],"status":"partial"}
+plugins check, snapshot: {"id":"plugins","reason":"symlink_skipped","skipped":[{"count":1,"reason":"symlink_skipped"}],"status":"partial"}
+plugins check, snapshot with RSYNC_LINKS=drop: {"id":"plugins","reason":null,"skipped":[],"status":"ok"}
+```
+
+(`bedrock` with `--composer` / `--include-composer`; `subdir` with
+`--core-dir=wp --content-dir=content`; `ambiguous` scanned with
+`--core-dir=web/wp`; `withlinks` is the standard fixture plus a symlinked
+plugin folder and theme.) The fixtures plant a canary string in
+`wp-config.php`, `.env`, `auth.json`, `vendor/`, uploads and `debug.log`;
+none of those reached a snapshot. The one hit in `hostile` is a plugin entry
+file whose `Update URI` header contains the canary: entry files are copied
+whole because the scanner reads their headers.
+
+Since 0.2 the test suite does this comparison for both copying scripts, with links, pipes, refused
+names, unreadable folders and randomly made sites (`tests/integration/snapshots_test.go`), and runs
+`nightly.sh` with copies for a simulated week.
 
 ## Cross-compiling
 
@@ -256,10 +297,11 @@ make release-check   # goreleaser, syft; Docker for the images
 - `make schema-check` runs `scripts/schema-check.sh`. FleetRune's own tests
   check the schemas with a small validator written for them; this one uses
   Python's `jsonschema`, which shares no code with FleetRune. It validates
-  the JSON of a scan of every fixture site (without a dataset, with one, and
-  with `--include-composer`), the files `scan-all` writes, the saved
-  inventories in `testdata/`, the sample dataset and a converted one, and it
-  checks that six deliberately broken documents are rejected. The fleet
+  the JSON of a scan of every fixture site (without a dataset, with one, with
+  accepted findings, with `--include-composer`, and with a Composer dataset and an exploited list), the files `scan-all` writes,
+  the saved inventories in `testdata/`, the sample files and a converted one of each source, and
+  `examples/accepted.json`, and it checks that 23 deliberately broken documents are
+  rejected. The fleet
   views have no published schema and are skipped. The packages are wheels
   pinned by SHA-256 in `scripts/schema-check-requirements.txt`, installed
   into `bin/schema-check-venv`.
@@ -273,14 +315,14 @@ make release-check   # goreleaser, syft; Docker for the images
 
 ```text
 $ make docs-check
-docs-check: building fleetrune and fleetrune-advisories
+docs-check: building the programs
 
-docs-check: 59 Markdown files
+docs-check: 69 Markdown files
 [...]
 docs-check: clean
 ```
 
-`scripts/docs-check.sh` builds both binaries, then runs the commands of every
+`scripts/docs-check.sh` builds the programs, then runs the commands of every
 Markdown file in the repository in a throwaway copy, one document after the
 other, and checks every relative link and anchor. It finds the files with
 `git ls-files`, including new ones you have not added yet, and skips only
@@ -288,8 +330,11 @@ fixtures under `testdata/`. Give it file names to check only those:
 `scripts/docs-check.sh docs/faq.md`.
 
 - Blocks marked `sh`, `bash` or `console` run; `text`, `json` and other
-  blocks do not. In a `console` block only the lines after `$ ` run; the
-  output shown is not compared.
+  blocks do not. In a `console` block only the lines after `$ ` run.
+- The other lines of a `console` block must be in what the command prints, in that
+  order. `[...]` stands for anything. Line breaks, dates, ages and the version of a source build
+  are not compared. So quote output in `console` blocks whenever the command can run.
+- The sample data is dated today for the check, so it is never too old there.
 - `fleetrune` and `fleetrune-advisories` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.

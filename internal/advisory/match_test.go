@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,9 @@ func writeDataset(t testing.TB, recs []model.AdvisoryRecord) string {
 // writeDatasetAt writes a dataset fetched (and feed updated) at fetchedAt.
 func writeDatasetAt(t testing.TB, fetchedAt string, recs []model.AdvisoryRecord) string {
 	t.Helper()
+	if len(recs) == 0 { // a dataset needs one; it is about nothing installed
+		recs = []model.AdvisoryRecord{rec("OTHER", model.ComponentPlugin, "not-installed-anywhere", model.AffectedRange{})}
+	}
 	ds := &model.AdvisoryDataset{
 		Format: model.AdvisoryDatasetFormat, Version: model.AdvisoryDatasetVersion, Source: "wordfence",
 		FeedUpdatedAt: model.Str(fetchedAt), FetchedAt: fetchedAt,
@@ -56,7 +60,7 @@ func inventory(core *string, plugins []model.Plugin, themes []model.Theme) *mode
 
 func matchNow(t *testing.T, path string, inv *model.Inventory) model.Check {
 	t.Helper()
-	c, err := Match(path, inv, Options{Now: fetched.Add(time.Hour)})
+	c, err := Match([]string{path}, inv, Options{Now: fetched.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,10 +227,10 @@ func TestMatchNoInstalledMatch(t *testing.T) {
 	if c.Status != model.CheckOK || inv.Findings == nil || len(inv.Findings) != 0 || inv.Advisories.Records != 1 {
 		t.Fatalf("check=%+v findings=%#v meta=%+v", c, inv.Findings, inv.Advisories)
 	}
-	// Empty dataset: still ok, [] not nil.
+	// Nothing installed: still ok, [] not nil.
 	inv = inventory(model.Str("6.7"), []model.Plugin{}, []model.Theme{})
 	c = matchNow(t, writeDataset(t, nil), inv)
-	if c.Status != model.CheckOK || inv.Findings == nil || inv.Advisories.Undetermined == nil || inv.Advisories.Records != 0 {
+	if c.Status != model.CheckOK || inv.Findings == nil || inv.Advisories.Undetermined == nil || inv.Advisories.Records != 1 {
 		t.Fatalf("check=%+v inv=%+v", c, inv)
 	}
 }
@@ -255,7 +259,7 @@ func TestMatchStale(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := newInv(tc.ver)
-			c, err := Match(path, inv, Options{Now: tc.now, MaxAge: tc.maxAge})
+			c, err := Match([]string{path}, inv, Options{Now: tc.now, MaxAge: tc.maxAge})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +298,7 @@ func TestMatchErrorsLeaveInventoryUntouched(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := inventory(model.Str("6.7"), []model.Plugin{plugin("acme-forms", "acme-forms/a.php", model.Str("1"))}, nil)
-			c, err := match(tc.path, inv, Options{Now: fetched}, tc.lim)
+			c, err := match([]string{tc.path}, inv, Options{Now: fetched}, tc.lim)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v", err)
 			}
@@ -314,7 +318,7 @@ func TestMatchErrorsLeaveInventoryUntouched(t *testing.T) {
 		rec("B", model.ComponentPlugin, "acme-forms", model.AffectedRange{}),
 	})
 	inv := inventory(nil, nil, nil)
-	if _, err := match(two, inv, Options{}, Limits{MaxRecords: 1}); !errors.Is(err, ErrDatasetTooLarge) || inv.Advisories != nil {
+	if _, err := match([]string{two}, inv, Options{}, Limits{MaxRecords: 1}); !errors.Is(err, ErrDatasetTooLarge) || inv.Advisories != nil {
 		t.Fatalf("too many records: %v", err)
 	}
 }
@@ -352,7 +356,7 @@ func TestMatchFindingCap(t *testing.T) {
 	}
 	// Limit plus stale: partial wins, reason multiple.
 	inv = inventory(model.Str("6.7"), plugins, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched.Add(30 * 24 * time.Hour)})
+	c, err := Match([]string{path}, inv, Options{Now: fetched.Add(30 * 24 * time.Hour)})
 	if err != nil || c.Status != model.CheckPartial || *c.Reason != model.ReasonMultipleReasons {
 		t.Fatalf("limit+stale: %+v %v", c, err)
 	}
@@ -386,7 +390,7 @@ func TestMatchMissingInventoryParts(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			inv := inventory(tc.core, tc.plugins, tc.themes)
-			c, err := Match(path, inv, Options{Now: tc.now})
+			c, err := Match([]string{path}, inv, Options{Now: tc.now})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -507,7 +511,9 @@ func TestMatchNestedThemes(t *testing.T) {
 func TestMatchDeadline(t *testing.T) {
 	path := writeDataset(t, []model.AdvisoryRecord{rec("AF-1", model.ComponentPlugin, "acme-forms", model.AffectedRange{})})
 	inv := inventory(model.Str("6.4.3"), []model.Plugin{plugin("acme-forms", "acme-forms/acme-forms.php", model.Str("1.0"))}, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched, Deadline: time.Now().Add(-time.Second)})
+	// What an earlier match found must not stay, as if it were all there is.
+	inv.Findings = []model.Finding{{AdvisoryID: "OLD"}}
+	c, err := Match([]string{path}, inv, Options{Now: fetched, Deadline: time.Now().Add(-time.Second)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,12 +539,12 @@ func TestMatchComparisonBudget(t *testing.T) {
 		distinct = append(distinct, plugin("multi", fmt.Sprintf("multi/e%03d.php", i), model.Str(fmt.Sprintf("1.%d", i))))
 	}
 	inv := inventory(model.Str("6.4.3"), same, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: fetched, MaxComparisons: 1000})
+	c, err := Match([]string{path}, inv, Options{Now: fetched, MaxComparisons: 1000})
 	if err != nil || c.Status != model.CheckOK || len(inv.Findings) != 500 {
 		t.Fatalf("shared version: check %+v err %v findings %d", c, err, len(inv.Findings))
 	}
 	inv = inventory(model.Str("6.4.3"), distinct, []model.Theme{})
-	c, err = Match(path, inv, Options{Now: fetched, MaxComparisons: 1000})
+	c, err = Match([]string{path}, inv, Options{Now: fetched, MaxComparisons: 1000})
 	if err != nil || c.Status != model.CheckFailed || *c.Reason != model.ReasonLimitReached || inv.Findings != nil || inv.Advisories != nil {
 		t.Fatalf("distinct versions: check %+v err %v", c, err)
 	}
@@ -578,7 +584,7 @@ func TestMatchStaleRule(t *testing.T) {
 		{"old feed and partial", model.Str(old), recent, nil, model.CheckPartial, model.ReasonMultipleReasons, true},
 	} {
 		inv := inventory(tc.core, []model.Plugin{}, []model.Theme{})
-		c, err := Match(write(tc.feed, tc.fetchedAt), inv, Options{Now: fetched.Add(time.Hour)})
+		c, err := Match([]string{write(tc.feed, tc.fetchedAt)}, inv, Options{Now: fetched.Add(time.Hour)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -621,7 +627,7 @@ func TestStalenessFuture(t *testing.T) {
 	// Through Match: stale check, findings still produced.
 	path := writeDatasetAt(t, at(3*24*time.Hour), []model.AdvisoryRecord{rec("AF-1", model.ComponentPlugin, "acme-forms", model.AffectedRange{})})
 	inv := inventory(model.Str("6.4.3"), []model.Plugin{plugin("acme-forms", "acme-forms/acme-forms.php", model.Str("1.0"))}, []model.Theme{})
-	c, err := Match(path, inv, Options{Now: now})
+	c, err := Match([]string{path}, inv, Options{Now: now})
 	if err != nil || c.Status != model.CheckStale || *c.Reason != model.ReasonStaleDataset || !inv.Advisories.Stale || len(inv.Findings) != 1 {
 		t.Fatalf("future dataset: check %+v err %v advisories %+v", c, err, inv.Advisories)
 	}
@@ -699,6 +705,48 @@ func TestMatchBranchDependentFix(t *testing.T) {
 			if got := (want{fixed, f.FixedVersionBranchDependent}); got != w[f.AdvisoryID] {
 				t.Errorf("installed %s, %s: %+v, want %+v", installed, f.AdvisoryID, got, w[f.AdvisoryID])
 			}
+		}
+	}
+}
+
+// plugins/foo.php and mu-plugins/foo.php have the same slug and entry ID. Each
+// is compared with its own version.
+func TestMatchTwoKindsOfOneName(t *testing.T) {
+	r := rec("W1", model.ComponentPlugin, "foo", model.AffectedRange{To: "1.1"})
+	r.FixedVersions = []string{"1.1"}
+	older := rec("W2", model.ComponentPlugin, "foo", model.AffectedRange{To: "0.9"})
+	older.FixedVersions = []string{"0.9"}
+	path := writeDataset(t, []model.AdvisoryRecord{r, older})
+	for _, c := range []struct {
+		name          string
+		normal, must  *string
+		findings      []string // advisory and installed version
+		targets       []string // installed version and target
+		undeterminate int
+	}{
+		{"one affected", model.Str("1.0"), model.Str("1.1"), []string{"W1 1.0"}, []string{"1.0 1.1"}, 0},
+		{"the other affected", model.Str("1.1"), model.Str("1.0"), []string{"W1 1.0"}, []string{"1.0 1.1"}, 0},
+		{"both, two versions", model.Str("1.0"), model.Str("0.5"), []string{"W1 0.5", "W1 1.0", "W2 0.5"}, []string{"0.5 1.1", "1.0 1.1"}, 0},
+		{"both, one version", model.Str("1.0"), model.Str("1.0"), []string{"W1 1.0"}, []string{"1.0 1.1"}, 0},
+		{"one unknown", nil, model.Str("1.0"), []string{"W1 1.0"}, []string{"1.0 1.1"}, 1},
+	} {
+		must := plugin("foo", "foo.php", c.must)
+		must.Kind = model.PluginMustUse
+		inv := inventory(model.Str("6.8"), []model.Plugin{plugin("foo", "foo.php", c.normal), must}, []model.Theme{})
+		var ups []UpdateTarget
+		if _, err := Match([]string{path}, inv, Options{Now: fetched, Updates: &ups}); err != nil {
+			t.Fatal(err)
+		}
+		var findings, targets []string
+		for _, f := range inv.Findings {
+			findings = append(findings, f.AdvisoryID+" "+f.InstalledVersion)
+		}
+		for _, u := range ups {
+			targets = append(targets, u.Installed+" "+u.Version)
+		}
+		slices.Sort(targets)
+		if !slices.Equal(findings, c.findings) || !slices.Equal(targets, c.targets) || len(inv.Advisories.Undetermined) != c.undeterminate {
+			t.Errorf("%s: findings %q, targets %q, undetermined %+v", c.name, findings, targets, inv.Advisories.Undetermined)
 		}
 	}
 }

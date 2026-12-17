@@ -99,8 +99,10 @@ be merged, however useful the feature.
    run `make docs-gen`.
    Every command in the docs must run under `make docs-check`, or carry a
    `<!-- docs-check: skip (reason) -->` marker with a real reason
-   ([rules](docs/contributing/build.md#checking-the-documentation)); output blocks are
-   copied from real runs. Describe results as "for 0.1.0" rather than by
+   ([rules](docs/contributing/build.md#checking-the-documentation)); output in `console` blocks is
+   compared with what the command prints, and messages quoted in the troubleshooting tables with the
+   source. Never write a release number by hand in a command: `make docs-gen` keeps them at
+   the one in `site/hugo.toml`. Describe results as "for 0.1.0" rather than by
    date, unless the date is the fact. No marketing tone; state limits as
    plainly as features.
 
@@ -109,7 +111,8 @@ be merged, however useful the feature.
 The inventory format is an interface other people's scripts depend on.
 
 - Any change to the types in `internal/model`, to
-  `schemas/inventory-v1.json` or `schemas/advisories-v1.json`, or to the
+  `schemas/inventory-v1.json`, `schemas/advisories-v1.json`,
+  `schemas/accepted-v1.json` or `schemas/exploited-v1.json`, or to the
   meaning of a field needs a **version decision** in the pull request:
   no change, minor (additions only) or major, following the
   [compatibility policy](docs/reference/inventory-schema.md#compatibility-policy).

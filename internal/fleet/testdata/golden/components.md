@@ -16,3 +16,7 @@
 | theme astra | 1 | 4.1.0 (1) |
 | theme astra-child | 1 | 1.0.0 (1) |
 | theme hello-elementor | 1 | 2.8.1 (1) |
+
+1 site could not answer because its theme list is missing: clinic.
+
+The plugin list of 1 site is incomplete (symlink\_skipped), so something may be missing from this answer: clinic.

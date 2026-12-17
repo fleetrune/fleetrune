@@ -56,6 +56,8 @@
       "direction": "downgrade"
     }
   ],
+  "not_seen_now": [],
+  "not_known_before": [],
   "findings_compared": true,
   "findings_resolved": [
     {
@@ -66,13 +68,24 @@
       "advisory_id": "wf-cf7-0001",
       "title": "Contact Form 7 <= 5.3.1 - Unrestricted File Upload",
       "cve": "CVE-2020-35489",
+      "other_cves": [],
       "severity": "critical",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "5.3.2",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-cf7-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "findings_new": [
@@ -84,13 +97,24 @@
       "advisory_id": "wf-redir-0001",
       "title": "Redirection <= 5.4.2 - Missing Authorization",
       "cve": null,
+      "other_cves": [],
       "severity": "low",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": "5.4.3",
       "fixed_version_branch_dependent": false,
+      "update_to": null,
       "source": "wordfence",
       "reference": "https://example.test/advisories/wf-redir-0001",
-      "confidence": "slug_and_version"
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": null,
+      "expired_acceptance": null,
+      "suspended_acceptance": null
     }
   ],
   "notes": [
@@ -99,5 +123,11 @@
   "warnings": [],
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)."
-  ]
+  ],
+  "findings_accepted": [],
+  "acceptances_expired": [],
+  "acceptances_withdrawn": [],
+  "findings_now_exploited": [],
+  "acceptances_suspended": [],
+  "findings_unconfirmed": []
 }

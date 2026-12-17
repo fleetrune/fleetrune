@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.1",
+  "scanner_version": "0.1.0",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": null,
+  "status": "complete",
+  "wordpress": {
+    "layout": "standard",
+    "version": "6.7.1"
+  },
+  "plugins": [],
+  "themes": [],
+  "composer": null,
+  "missing_software": null,
+  "advisories": {
+    "source": "wordfence",
+    "feed_updated_at": "2026-12-14T06:00:00Z",
+    "fetched_at": "2026-12-14T09:30:00Z",
+    "stale": false,
+    "records": 31842,
+    "attribution": "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
+    "undetermined": []
+  },
+  "composer_advisories": null,
+  "known_exploited": null,
+  "accepted_file": true,
+  "findings": [
+    {
+      "component_type": "core",
+      "slug": "wordpress",
+      "entry_id": null,
+      "installed_version": "6.7.1",
+      "advisory_id": "6c1f0a2e-0006",
+      "title": "WordPress Core - Informational - All known Versions - Weak Hashing Algorithm",
+      "cve": "CVE-2012-6707",
+      "other_cves": [],
+      "severity": "medium",
+      "cvss": null,
+      "severity_source": null,
+      "fixed_version": null,
+      "fixed_version_branch_dependent": false,
+      "update_to": null,
+      "source": "wordfence",
+      "reference": "https://example.test/advisories/6c1f0a2e-0006",
+      "confidence": "slug_and_version",
+      "composer_group": null,
+      "malicious": false,
+      "installed_as": null,
+      "also_reported": [],
+      "known_exploited": null,
+      "accepted": {
+        "reason": "No fixed version exists.",
+        "expires": "2027-06-30",
+        "accept_exploited": false
+      },
+      "expired_acceptance": null,
+      "suspended_acceptance": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "skipped",
+      "reason": "not_enabled",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    }
+  ]
+}
