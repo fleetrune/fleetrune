@@ -131,7 +131,7 @@ func (b *Brief) Markdown() []byte {
 		for _, x := range b.Coverage.IncompleteChecks {
 			status := x.Status
 			if status == model.CheckFailed {
-				status += ": nothing was read"
+				status += ": nothing was listed"
 			}
 			w.Add(md(x.Check), md(status), md(strings.Join(x.Reasons, ", ")), md(strings.Join(x.Sites, ", ")))
 		}
@@ -219,6 +219,7 @@ func (b *Brief) NameList(names Names) []byte {
 // in it holds for each of its findings on each of its sites.
 type work struct {
 	label, version, update string
+	goal                   goal
 	findings               []*Finding
 	rows                   [][]*Installed // of each finding, the open ones
 	sites                  []string
@@ -348,7 +349,8 @@ func (l lister) work(batch Batch) []*work {
 	same := map[string]*work{}
 	for _, k := range order {
 		w := one[k]
-		w.update = w.target(fixes[k])
+		w.goal = w.target(fixes[k])
+		w.update = w.goal.String()
 		key := k.component + "\x00" + w.update
 		for i, rows := range w.rows {
 			key += "\x00" + w.findings[i].ID
@@ -387,10 +389,33 @@ func (w *work) remarks(i int) []string {
 	return out
 }
 
-// target says what to update to. It names a version without "at least" only when
-// the inventories say update_to for it, and it is high enough for every finding
-// here. also are the fixes of the component's other open findings.
-func (w *work) target(also []string) string {
+// goal is what the data says about an update.
+type goal struct {
+	malicious bool
+	version   string // "" when no fix is listed
+	sure      bool   // the inventories say update_to for it, and it is high enough for every finding here
+	someNoFix bool   // the advisory of some findings lists no fix
+}
+
+func (g goal) String() string {
+	s := g.version
+	switch {
+	case g.malicious:
+		return report.MaliciousAdvice
+	case s == "":
+		return "no fix listed"
+	case !g.sure:
+		s = "at least " + s
+	}
+	if g.someNoFix {
+		s += " (some findings have no fix)"
+	}
+	return s
+}
+
+// target finds the version to update to. also are the fixes of the component's
+// other open findings.
+func (w *work) target(also []string) goal {
 	typ, to, sure, noFix, highest := w.findings[0].ComponentType, "", true, false, ""
 	higher := func(v string) {
 		if highest == "" {
@@ -408,7 +433,7 @@ func (w *work) target(also []string) string {
 	}
 	for _, f := range w.findings {
 		if f.Malicious {
-			return report.MaliciousAdvice
+			return goal{malicious: true}
 		}
 	}
 	each(func(in *Installed) {
@@ -430,20 +455,16 @@ func (w *work) target(also []string) string {
 		}
 		higher(*in.FixedVersion)
 	})
-	s := to
-	switch {
-	case highest == "":
-		return "no fix listed"
-	case to == "" || !sure:
+	if highest == "" {
+		return goal{}
+	}
+	if sure = sure && to != ""; !sure {
 		for _, v := range also {
 			higher(v)
 		}
-		s = "at least " + highest
+		to = highest
 	}
-	if noFix {
-		s += " (some findings have no fix)"
-	}
-	return s
+	return goal{version: to, sure: sure, someNoFix: noFix}
 }
 
 // line is a finding in the list, with the notes that not all of them have.
@@ -623,7 +644,7 @@ func (l lister) gaps() []string {
 	if len(out) == 0 {
 		out = append(out, noWarnings)
 	}
-	return append(out, "This list knows "+plural(l.b.Totals.Sites, "site", "sites")+". A site whose scan failed can be missing, and nothing here says so: compare the number with your own list.")
+	return append(out, "This list knows "+plural(l.b.Totals.Sites, "site", "sites")+". A site whose scan failed can be missing, and nothing here says so: compare the number with your own list, or let fleetrune scan-all --missing do it.")
 }
 
 func reasonsText(c IncompleteCheck) string {

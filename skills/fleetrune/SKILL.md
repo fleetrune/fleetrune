@@ -97,7 +97,8 @@ asks you which client a site is**: explain why, and give them the command.
    the most urgent first. A large brief can be read in parts.
 3. The brief knows only the sites that it was given. One whose scan failed can be missing
    without a warning. So tell the developer the number in `totals.sites`, and ask
-   them to compare it with their list of sites.
+   them to compare it with their list of sites. They can run
+   `fleetrune scan-all --missing --sites-file=THEIR-LIST --out=FOLDER`; you do not, as it prints names.
 
 What the fields mean:
 

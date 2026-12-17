@@ -430,7 +430,7 @@ $ fleetrune fleet brief testdata/inventories --format=markdown --min-severity=cr
 Gaps in the checks are in the brief, and a line on stderr counts them. They do not change the exit code.
 Files that were not read do: 1, also for a symbolic link or a name such as `a.JSON`, which the other fleet commands
 only name. The brief [cannot know](../brief-and-answer.md#what-was-not-checked) about a site without an
-inventory, so compare the number of sites on stderr with your list. No message names a site or an
+inventory: [`scan-all --missing`](scan-all.md) compares your list with the folder. No message names a site or an
 inventory file, because an assistant may have run the command.
 
 ## check-answer
@@ -446,6 +446,9 @@ from standard input.
 - `--names-from=FILE-OR-DIR` prints the same with the real names. Give it the inventories the brief was made
   from; it may be repeated. Only in a terminal.
 - `--format=markdown` is for the work list: a table for each batch.
+- `--for-client` prints it as the draft of a report for the owner of one website, in Markdown. It refuses a brief
+  of several sites, one made with `--min-severity`, one of a site where nothing was checked, and texts with internal words
+  ([the rules, and what it does not notice](../brief-and-answer.md#the-draft-for-a-client)).
 
 A wrong answer never becomes a work list. A few plainly bad plans give
 [a warning](../brief-and-answer.md#warnings-about-bad-advice) and exit code 0. There is

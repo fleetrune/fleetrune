@@ -43,7 +43,8 @@ Other gaps are in `coverage.warnings`, and each has a text. The usual remedies:
   update or to accept again.
 
 A site can also be missing without any warning, when its scan failed and left no file in
-this folder. Only a comparison of `totals.sites` with the list of sites shows that.
+this folder. `fleetrune scan-all --missing` shows that: the developer
+runs it, because it prints names.
 
 Give the developer the command for the details. They run it in a terminal of their
 own, after looking up which site it is:

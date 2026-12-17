@@ -13,6 +13,8 @@ folder of its own: the plan for all sites and its `answer.json` stay as they are
 
    Do not ask for the name of the client, and propose no folder with that name. Write
    "your website". Never overwrite a `brief.json` or an `answer.json` of other work.
+   The brief has to be made without `--min-severity`: a client must not read less than
+   was found. If nothing on the site was checked, there is no report: say so.
 2. Write `report-1/answer.json` as in [answer.md](answer.md), with the rules below. If you may
    not write files, check it with the form with `printf` in [SKILL.md](../SKILL.md#commands),
    then show the whole JSON, for the developer to save under that name.
@@ -24,7 +26,7 @@ folder of its own: the plan for all sites and its `answer.json` stay as they are
    ```
 
    FleetRune makes the draft from your answer: the title, the tables with versions and
-   links, what was not checked, and the attribution, which the licence of the
+   links, what was checked and what was not, and the attribution, which the licence of the
    vulnerability data requires. So do not write a second report in the chat: only
    `answer.json` is checked.
 4. Show the developer the result of the check and the summary, and give them the
@@ -35,7 +37,7 @@ folder of its own: the plan for all sites and its `answer.json` stay as they are
    ```
 
 5. Say what they have to do before sending it: read it, and put in the greeting. Name what is
-   **not** in the draft and needs their decision: accepted findings
+   **not** in the tables and needs their decision: accepted findings
    (`totals.accepted`), and acceptances that expired or are suspended. They
    decide what the client should know about these.
 
@@ -50,11 +52,15 @@ contact form. We send a test message afterwards." Not: "Batch 1: forms, exploite
 
 Leave out:
 
-- every number of the brief: `site-01`, `f-...`, `b-...`. `--for-client` refuses them.
+- every number of the brief: `site-01`, `f-...`, `b-...`.
+- everything about a finding that is only accepted: its component, its CVE number, and
+  that there is one.
 - words from our own work: brief, batch, finding, triage, scan, inventory, partial, coverage,
   severity codes, names of warnings.
 - that something was accepted, that an acceptance expired or is suspended, and why.
 - plans for other clients.
+
+`--for-client` refuses some of this, not all: it does not notice other words for it.
 
 What was not checked, in plain words: "We could not read the themes of your website, so we
 do not know whether they have known vulnerabilities", not "themes_check_failed".

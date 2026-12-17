@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -40,6 +41,7 @@ type scanAllRequest struct {
 	opts     scanner.Options // shared options; Root and Label are set per site
 	composer bool
 	dryRun   bool
+	missing  bool
 }
 
 func parseScanAll(args []string) (scanAllRequest, bool, error) {
@@ -52,9 +54,11 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
-	sitesFile := fs.String("sites-file", "", "")
+	var sitesFiles listFlag
+	fs.Var(&sitesFiles, "sites-file", "")
 	composer := fs.Bool("include-composer", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
+	missing := fs.Bool("missing", false, "")
 	fs.Bool("offline", false, "")
 	fs.Bool("no-color", false, "") // accepted for symmetry with scan; scan-all output is never coloured
 	pos, err := parseArgs(fs, args)
@@ -66,13 +70,23 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "sites-file": *sitesFile} {
+	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
 	}
 	if advisories.blank() {
 		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
+	}
+	if sitesFiles.blank() {
+		return req, false, errors.New("--sites-file needs a value (--sites-file=FILE)")
+	}
+	if *missing {
+		for name := range set {
+			if !slices.Contains([]string{"missing", "out", "sites-file", "offline", "no-color"}, name) {
+				return req, false, fmt.Errorf("--missing scans nothing: it takes only --out, --sites-file and site directories, not --%s", name)
+			}
+		}
 	}
 	if *out == "" {
 		return req, false, errors.New("scan-all needs --out=DIR, the directory the inventories are written to (outside every site)")
@@ -104,8 +118,12 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		}
 		req.sites = append(req.sites, siteArg{dir: p, where: fmt.Sprintf("argument %d", i+1)})
 	}
-	if *sitesFile != "" {
-		more, err := readSitesFile(*sitesFile)
+	for i, path := range sitesFiles {
+		name := "--sites-file"
+		if len(sitesFiles) > 1 {
+			name = fmt.Sprintf("--sites-file number %d", i+1)
+		}
+		more, err := readSitesFile(path, name)
 		if err != nil {
 			return req, false, err
 		}
@@ -117,7 +135,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if len(req.sites) > policy.MaxSitesFileLines {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
-	req.out, req.composer, req.dryRun = *out, *composer, *dryRun
+	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
 	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
@@ -127,26 +145,26 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 // label, so a directory with spaces needs a label before it. Blank lines
 // and lines starting with '#' are ignored. Bounded by policy.MaxSitesFileBytes
 // and policy.MaxSitesFileLines; errors name a line number, never content.
-func readSitesFile(path string) ([]siteArg, error) {
+func readSitesFile(path, name string) ([]siteArg, error) {
 	f, _, err := safeopen.Open(path, policy.MaxSitesFileBytes)
 	if err != nil {
 		switch {
 		case errors.Is(err, safeopen.ErrTooLarge):
-			return nil, fmt.Errorf("--sites-file is larger than %d MiB", policy.MaxSitesFileBytes>>20)
+			return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
 		case errors.Is(err, safeopen.ErrNotExist):
-			return nil, errors.New("--sites-file not found")
+			return nil, errors.New(name + " not found")
 		case errors.Is(err, safeopen.ErrNotRegular):
-			return nil, errors.New("--sites-file is not a regular file")
+			return nil, errors.New(name + " is not a regular file")
 		}
-		return nil, errors.New("--sites-file could not be read")
+		return nil, errors.New(name + " could not be read")
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, policy.MaxSitesFileBytes+1))
 	if err != nil {
-		return nil, errors.New("--sites-file could not be read")
+		return nil, errors.New(name + " could not be read")
 	}
 	if len(data) > policy.MaxSitesFileBytes {
-		return nil, fmt.Errorf("--sites-file is larger than %d MiB", policy.MaxSitesFileBytes>>20)
+		return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
 	}
 	var out []siteArg
 	sc := bufio.NewScanner(bytes.NewReader(data))
@@ -155,10 +173,10 @@ func readSitesFile(path string) ([]siteArg, error) {
 	for sc.Scan() {
 		n++
 		if n > policy.MaxSitesFileLines {
-			return nil, fmt.Errorf("--sites-file has more than %s lines", report.FormatInt(policy.MaxSitesFileLines))
+			return nil, fmt.Errorf("%s has more than %s lines", name, report.FormatInt(policy.MaxSitesFileLines))
 		}
 		line := strings.TrimSuffix(sc.Text(), "\r")
-		where := fmt.Sprintf("--sites-file line %d", n)
+		where := fmt.Sprintf("%s line %d", name, n)
 		if !utf8.ValidString(line) || strings.ContainsFunc(line, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f }) {
 			return nil, fmt.Errorf("%s: invalid characters", where)
 		}
@@ -186,7 +204,7 @@ func readSitesFile(path string) ([]siteArg, error) {
 		out = append(out, siteArg{label: label, dir: dir, where: where})
 	}
 	if err := sc.Err(); err != nil {
-		return nil, errors.New("--sites-file could not be read")
+		return nil, errors.New(name + " could not be read")
 	}
 	return out, nil
 }
@@ -284,6 +302,9 @@ func cmdScanAll(args []string, e env) int {
 	}
 	if err != nil {
 		return usageErr(e, err.Error(), "scan-all")
+	}
+	if req.missing {
+		return listMissing(req, e)
 	}
 	roots := make([]string, len(req.sites))
 	for i, s := range req.sites {
