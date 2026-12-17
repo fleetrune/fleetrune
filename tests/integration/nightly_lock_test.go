@@ -466,7 +466,13 @@ func TestNightlyCannotWrite(t *testing.T) {
 		{"report is locked", "last-report.txt", locked, "cannot write to " + n.base + "/last-report.txt"},
 		{"list for the scan is a folder", "scan-list.txt", folder, "could not run"},
 		{"new list is a folder", "scan-list.txt.new", folder, "could not run"},
-		{"new list on a full disk", "scan-list.txt.new", full, "could not run"},
+		{"list for the scan on a full disk", "scan-list.txt", full, "could not run"},
+		{"new list on a full disk", "scan-list.txt.new", func(t *testing.T, p string) {
+			full(t, p) // and something to write into it
+			hosting := filepath.Join(n.base, "hosting.txt")
+			writeFile(t, hosting, "copied rsync "+shop+"\n")
+			t.Cleanup(func() { _ = os.Remove(hosting) })
+		}, "could not run"},
 		{"list of sites leads nowhere", "hosting.txt", nowhere, "hosting.txt"},
 		{"list of sites is a folder", "hosting.txt", folder, "hosting.txt"},
 		{"copies cannot be kept", "snapshots", func(t *testing.T, p string) { writeFile(t, p, "") }, "could not run"},
