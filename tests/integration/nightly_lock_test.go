@@ -266,6 +266,18 @@ func TestNightlyLock(t *testing.T) {
 	if again, err := os.ReadFile(filepath.Join(n.base, "last-report.txt")); err != nil || string(again) != string(report) {
 		t.Errorf("last-report.txt of the other run changed: %v", err)
 	}
+	// Without a ps that can say what a process is, only whether it is there.
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "ps"), "#!/bin/sh\nexit 1\n")
+	if err := os.Chmod(filepath.Join(bin, "ps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	noPS := append(now, "PATH="+bin+string(os.PathListSeparator)+filepath.Dir(scanBin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if out, code := n.run(noPS, n.base); code != 2 || !strings.Contains(out, "is still running") {
+		t.Errorf("without ps, still running: exit %d\n%s", code, out)
+	}
+	hold(dead.Process.Pid)
+	n.check("without ps, a killed run", noPS, 0, nil, nil)
 	_ = os.Remove(lock)
 
 	// The shell of a crontab line that runs both is not one of them.
