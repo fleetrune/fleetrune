@@ -377,6 +377,29 @@ func cmdScanAll(args []string, e env) int {
 		}
 	}
 	var sites []fleet.Site
+	// However the run ends, the inventory that an earlier run left for a site
+	// must not pass as the result of this one.
+	written := map[string]bool{}
+	defer func() {
+		var renamed, left []string
+		for _, j := range jobs {
+			if written[j.file] {
+				continue
+			}
+			if done, err := dir.Retire(j.file); err != nil {
+				left = append(left, j.file)
+			} else if done {
+				renamed = append(renamed, j.file)
+			}
+		}
+		if len(renamed) > 0 {
+			warn(e, "", "not scanned or not written now, so their earlier inventories were renamed to NAME.json.old, which the fleet views do not read: "+firstFew(renamed))
+		}
+		if len(left) > 0 {
+			warn(e, "", "not scanned or not written now, and what is there from an earlier run could not be renamed: "+firstFew(left)+
+				". Delete it: the fleet views can take it for a new inventory")
+		}
+	}()
 	// Status lines are written as each site finishes, so a long run shows
 	// progress; a failed stdout write ends the run (exit code 4).
 	say := func(format string, args ...any) bool {
@@ -422,6 +445,7 @@ func cmdScanAll(args []string, e env) int {
 			}
 			continue
 		}
+		written[j.file] = true
 		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject)
 		if opts.Accepted != nil {
 			warnSeveral(e, subject, opts.Accepted)

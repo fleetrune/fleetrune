@@ -335,3 +335,114 @@ func TestScanAllDryRun(t *testing.T) {
 		t.Errorf("--out inside a site: %+v", r)
 	}
 }
+
+// TestScanAllSetsAsideOldInventories: in a reused --out, the inventory of a
+// site that could not be scanned now does not pass as today's.
+func TestScanAllSetsAsideOldInventories(t *testing.T) {
+	scanSupported(t)
+	wp, _ := gapData(t)
+	const said = "fleetrune: warning: not scanned or not written now, so their earlier inventories were renamed to NAME.json.old, which the fleet views do not read: "
+	setup := func(t *testing.T) (out string, args []string, a, b gapSite) {
+		a, b = newGapSite(t), newGapSite(t)
+		out = filepath.Join(t.TempDir(), "out")
+		list := writeFile(t, "sites.txt", "acme\t"+a.dir+"\nbakery\t"+b.dir+"\n")
+		args = []string{"scan-all", "--out=" + out, "--sites-file=" + list}
+		if r := runCmd(append(args, wp)...); r.code != exitOK || r.stderr != "" {
+			t.Fatalf("first run: %+v", r)
+		}
+		return out, args, a, b
+	}
+	files := func(t *testing.T, out string) string {
+		t.Helper()
+		entries, err := os.ReadDir(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, de := range entries {
+			names = append(names, de.Name())
+		}
+		return strings.Join(names, " ")
+	}
+	lose := func(s gapSite) { s.must(os.RemoveAll(s.path("wp-includes"))) }
+
+	t.Run("a site fails", func(t *testing.T) {
+		out, args, a, _ := setup(t)
+		lose(a)
+		for range 2 { // the second time there is nothing to rename
+			r := runCmd(append(args, wp)...)
+			if r.code != exitFatal || files(t, out) != "acme.json.old bakery.json" {
+				t.Errorf("exit %d, files %s", r.code, files(t, out))
+			}
+			if want := strings.Contains(files(t, out), "acme.json.old"); !want {
+				t.Error("the earlier inventory is gone")
+			}
+		}
+		// The views say nothing about the site any more, and the folder does not
+		// pass as the whole fleet.
+		if r := runCmd("fleet", "summary", out, "--format=csv"); strings.Contains(r.stdout, "acme") {
+			t.Errorf("summary: %s", r.stdout)
+		}
+	})
+	t.Run("message", func(t *testing.T) {
+		_, args, a, _ := setup(t)
+		lose(a)
+		if r := runCmd(append(args, wp)...); strings.Count(r.stderr, said) != 1 || !strings.Contains(r.stderr, said+"acme.json\n") {
+			t.Errorf("stderr %q", r.stderr)
+		}
+	})
+	t.Run("every site fails", func(t *testing.T) {
+		out, args, a, b := setup(t)
+		lose(a)
+		lose(b)
+		r := runCmd(append(args, wp)...)
+		if r.code != exitFatal || !strings.Contains(r.stderr, said+"acme.json, bakery.json\n") {
+			t.Errorf("%+v", r)
+		}
+		if r := runCmd("fleet", "findings", out, "--fail-on=low"); r.code != exitFatal || !strings.Contains(r.stderr, "acme.json.old (from an earlier scan)") {
+			t.Errorf("findings: %+v", r)
+		}
+	})
+	t.Run("the dataset stops the run", func(t *testing.T) {
+		out, args, _, _ := setup(t)
+		bad := writeFile(t, "bad.json", "{")
+		r := runCmd(append(args, "--advisories="+bad)...)
+		if r.code != exitUsage || files(t, out) != "acme.json.old bakery.json.old" || !strings.Contains(r.stderr, said+"acme.json, bakery.json\n") {
+			t.Errorf("exit %d, files %s, stderr %q", r.code, files(t, out), r.stderr)
+		}
+	})
+	t.Run("stdout fails", func(t *testing.T) {
+		out, args, _, _ := setup(t)
+		var errb bytes.Buffer
+		e := env{stdout: failWriter{}, stderr: &errb, getenv: func(string) string { return "" }, now: func() time.Time { return bedrockNow }}
+		if code := run(append(args, wp), e); code != exitFatal || files(t, out) != "acme.json bakery.json.old" || !strings.Contains(errb.String(), said+"bakery.json\n") {
+			t.Errorf("exit %d, files %s, stderr %q", code, files(t, out), errb.String())
+		}
+	})
+	t.Run("nothing is renamed", func(t *testing.T) {
+		out, args, a, _ := setup(t)
+		lose(a)
+		for _, more := range [][]string{{wp, "--dry-run"}, {"--no-such-flag"}, {wp, "--accepted=" + writeFile(t, "acc.json", "{")}} {
+			if r := runCmd(append(args[:len(args):len(args)], more...)...); files(t, out) != "acme.json bakery.json" || strings.Contains(r.stderr, "earlier inventories") {
+				t.Errorf("%v: exit %d, files %s", more[len(more)-1], r.code, files(t, out))
+			}
+		}
+	})
+	t.Run("links", func(t *testing.T) {
+		out, args, a, b := setup(t)
+		lose(a)
+		lose(b)
+		victim := writeFile(t, "victim", "keep")
+		a.must(os.Symlink(victim, filepath.Join(out, "acme.json.old")))
+		a.must(os.Remove(filepath.Join(out, "bakery.json")))
+		a.must(os.Symlink(victim, filepath.Join(out, "bakery.json")))
+		r := runCmd(append(args, wp)...)
+		const want = "fleetrune: warning: not scanned or not written now, and what is there from an earlier run could not be renamed: acme.json, bakery.json. Delete it: the fleet views can take it for a new inventory\n"
+		if r.code != exitFatal || files(t, out) != "acme.json acme.json.old bakery.json" || !strings.Contains(r.stderr, want) {
+			t.Errorf("exit %d, files %s, stderr %q", r.code, files(t, out), r.stderr)
+		}
+		if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
+			t.Errorf("the target of the link changed: %q", got)
+		}
+	})
+}

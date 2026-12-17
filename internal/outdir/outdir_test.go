@@ -214,3 +214,71 @@ func TestCheckWritesNothing(t *testing.T) {
 		os.Chmod(out, 0o700)
 	}
 }
+
+// TestRetire: an earlier file gets the suffix .old, in place of an older one.
+// A link is neither followed, renamed nor replaced, and nothing is ever lost
+// when it cannot be done.
+func TestRetire(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	d, err := Open(out, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	path := func(n string) string { return filepath.Join(out, n) }
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(n string) string { b, _ := os.ReadFile(path(n)); return string(b) }
+
+	if done, err := d.Retire("acme.json"); done || err != nil {
+		t.Errorf("nothing there: %v, %v", done, err)
+	}
+	for _, text := range []string{"one", "two"} { // the second replaces the first
+		must(d.Write("acme.json", []byte(text)))
+		if done, err := d.Retire("acme.json"); !done || err != nil {
+			t.Fatalf("%s: %v, %v", text, done, err)
+		}
+		if _, err := os.Lstat(path("acme.json")); !errors.Is(err, os.ErrNotExist) || read("acme.json.old") != text {
+			t.Errorf("%s: still there (%v), or .old is %q", text, err, read("acme.json.old"))
+		}
+	}
+
+	victim := path("victim")
+	must(os.WriteFile(victim, []byte("keep"), 0o600))
+	must(os.Symlink(victim, path("link.json")))
+	must(os.WriteFile(path("to-link.json"), []byte("inventory"), 0o600))
+	must(os.Symlink(victim, path("to-link.json.old")))
+	must(os.Symlink(path("nowhere"), path("dangling.json")))
+	must(os.Mkdir(path("dir.json"), 0o700))
+	must(os.WriteFile(path("to-dir.json"), []byte("inventory"), 0o600))
+	must(os.Mkdir(path("to-dir.json.old"), 0o700))
+	before, err := os.ReadDir(out)
+	must(err)
+	for _, n := range []string{"link.json", "to-link.json", "dangling.json", "dir.json", "to-dir.json"} {
+		if done, err := d.Retire(n); done || !errors.Is(err, ErrNotRetired) {
+			t.Errorf("%s: %v, %v", n, done, err)
+		}
+	}
+	after, err := os.ReadDir(out)
+	must(err)
+	if len(before) != len(after) {
+		t.Errorf("entries: %v, then %v", before, after)
+	}
+	for i := range before {
+		if before[i].Name() != after[i].Name() || before[i].Type() != after[i].Type() {
+			t.Errorf("%v became %v", before[i], after[i])
+		}
+	}
+	if read("victim") != "keep" || read("to-link.json") != "inventory" {
+		t.Error("a file changed")
+	}
+	for _, n := range []string{"../acme.json", ".hidden.json", "acme.json.old", "sub/acme.json", ""} {
+		if _, err := d.Retire(n); !errors.Is(err, ErrBadName) {
+			t.Errorf("name %q: %v", n, err)
+		}
+	}
+}
