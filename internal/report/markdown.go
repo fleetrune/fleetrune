@@ -395,6 +395,9 @@ func (r *mdReport) composer() {
 		checked = "Checked by name and locked version."
 	}
 	r.p("%s runtime, %s development. %s\n\n", FormatInt(rt), FormatInt(dev), checked)
+	if s := missingSoftware(inv); s != "" {
+		r.p("%s\n\n", md(s))
+	}
 	if len(inv.Composer) == 0 || len(inv.Composer) > maxListedComposer {
 		return
 	}

@@ -3,6 +3,7 @@ package advisory
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,7 +22,11 @@ const validRecord = `{"id":"R1","type":"plugin","slug":"acme-forms","title":"XSS
 	`"cvss":6.1,"severity":"medium","affected":[{"from":"","from_inclusive":false,"to":"2.0.0","to_inclusive":false}],` +
 	`"fixed_versions":["2.0.0"],"reference":"https://example.test/R1"}`
 
+// doc is a valid dataset with the given records, or with validRecord.
 func doc(records ...string) string {
+	if len(records) == 0 {
+		records = []string{validRecord}
+	}
 	return validHeader + strings.Join(records, ",\n") + "]}\n"
 }
 
@@ -62,10 +67,26 @@ func TestReadValid(t *testing.T) {
 	}
 }
 
-func TestReadEmptyRecordsAndNulls(t *testing.T) {
+const noRecords = validHeader + "]}\n"
+
+// A dataset that says nothing would pass for a world without vulnerabilities.
+func TestReadRefusesNoRecords(t *testing.T) {
+	called := false
+	if _, err := Read(strings.NewReader(noRecords), Limits{}, nil, func(*model.AdvisoryRecord) error { called = true; return nil }); !errors.Is(err, ErrDatasetInvalid) || !IsEmpty(err) || called {
+		t.Errorf("Read: %v", err)
+	}
+	if err := Write(io.Discard, composerDataset()); !IsEmpty(err) {
+		t.Errorf("Write: %v", err)
+	}
+	if _, _, err := readString(doc(), Limits{}); err != nil || IsEmpty(errors.New("x")) {
+		t.Errorf("one record: %v", err)
+	}
+}
+
+func TestReadNulls(t *testing.T) {
 	s := strings.Replace(doc(), `"feed_updated_at":"2026-12-14T06:00:00Z"`, `"feed_updated_at":null`, 1)
 	recs, hdr, err := readString(s, Limits{})
-	if err != nil || len(recs) != 0 || hdr.FeedUpdatedAt != nil {
+	if err != nil || len(recs) != 1 || hdr.FeedUpdatedAt != nil {
 		t.Fatalf("recs=%v hdr=%+v err=%v", recs, hdr, err)
 	}
 	r := withRecord(t, `"cve":"CVE-2026-0001","cvss":6.1`, `"cvss":null,"cve":null`)
@@ -152,8 +173,8 @@ func TestReadHostile(t *testing.T) {
 		{"duplicate header field", strings.Replace(doc(), `"source":"wordfence"`, `"source":"wordfence","source":"other"`, 1), ErrDatasetInvalid},
 		{"missing header field", strings.Replace(doc(), `"attribution":"Test attribution",`, ``, 1), ErrDatasetInvalid},
 		{"header after records", strings.Replace(doc(validRecord), `]}`, `],"extra":1}`, 1), ErrDatasetInvalid},
-		{"no records", strings.Replace(doc(), `,"records":[]}`, `}`, 1), ErrDatasetInvalid},
-		{"records not array", strings.Replace(doc(), `"records":[]`, `"records":{}`, 1), ErrDatasetInvalid},
+		{"no records", strings.Replace(noRecords, `,"records":[]}`, `}`, 1), ErrDatasetInvalid},
+		{"records not array", strings.Replace(noRecords, `"records":[]`, `"records":{}`, 1), ErrDatasetInvalid},
 		{"unknown record field", doc(withRecord(t, `"id":"R1"`, `"id":"R1","`+marker+`":"x"`)), ErrDatasetInvalid},
 		{"duplicate record field", doc(withRecord(t, `"id":"R1"`, `"id":"R1","id":"R2"`)), ErrDatasetInvalid},
 		{"missing record field", doc(withRecord(t, `"cve":"CVE-2026-0001",`, ``)), ErrDatasetInvalid},
@@ -189,7 +210,7 @@ func TestReadHostile(t *testing.T) {
 		{"old fixed_version field", doc(withRecord(t, `"fixed_versions":["2.0.0"]`, `"fixed_version":"2.0.0"`)), ErrDatasetInvalid},
 		{"whitespace run", doc(withRecord(t, `"fixed_versions":`, `"fixed_versions":`+strings.Repeat(" ", MaxSpace+1))), ErrDatasetInvalid},
 		{"inclusive not bool", doc(withRecord(t, `"to_inclusive":false`, `"to_inclusive":"false"`)), ErrDatasetInvalid},
-		{"deeply nested", strings.Replace(doc(), `"records":[]`, `"records":[`+nested+`]`, 1), ErrDatasetInvalid},
+		{"deeply nested", strings.Replace(noRecords, `"records":[]`, `"records":[`+nested+`]`, 1), ErrDatasetInvalid},
 		{"nested value in field", doc(withRecord(t, `"title":"XSS in form"`, `"title":{"a":[1]}`)), ErrDatasetInvalid},
 		{"truncated", doc(validRecord)[:len(doc(validRecord))/2], ErrDatasetInvalid},
 		{"truncated after records", strings.TrimSuffix(doc(validRecord), "}\n"), ErrDatasetInvalid},

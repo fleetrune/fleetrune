@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -1491,11 +1492,12 @@ func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state f
 
 // csvCell sanitizes a value and defuses spreadsheet formulas: a cell that
 // starts with = + - @ tab or CR (after optional spaces) gets a leading
-// single quote.
+// single quote. So does one with the full-width form of the four signs, which
+// some spreadsheets read as the plain one.
 func csvCell(s string) string {
 	s = tf.Sanitize(s)
-	t := strings.TrimLeft(s, " ")
-	if t != "" && strings.ContainsRune("=+-@\t\r", rune(t[0])) {
+	first, _ := utf8.DecodeRuneInString(strings.TrimLeft(s, " \u3000"))
+	if strings.ContainsRune("=+-@\t\r\uff1d\uff0b\uff0d\uff20", first) {
 		return "'" + s
 	}
 	return s

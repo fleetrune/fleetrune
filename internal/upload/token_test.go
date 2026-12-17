@@ -40,6 +40,42 @@ func TestTokenNeverPrints(t *testing.T) {
 	}
 }
 
+// ownedBy is a private file of another user, which a test cannot make.
+type ownedBy struct {
+	os.FileInfo
+	sys any
+}
+
+func (o ownedBy) Sys() any { return o.sys }
+
+// A file that another user owns can be changed by that user at any time, and
+// would send the report with their token.
+func TestTokenFileOwner(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(p, []byte(testToken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Geteuid())
+	for _, c := range []struct {
+		sys  any
+		want error
+	}{
+		{&syscall.Stat_t{Uid: me}, nil},
+		{&syscall.Stat_t{Uid: 0}, nil},
+		{&syscall.Stat_t{Uid: me + 1}, ErrTokenFileOwner},
+		{&syscall.Stat_t{Uid: 65534}, ErrTokenFileOwner},
+		{nil, ErrTokenFileOS},
+	} {
+		if got := checkPrivate(ownedBy{fi, c.sys}); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.sys, got, c.want)
+		}
+	}
+}
+
 func TestReadTokenFile(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string, mode os.FileMode) string {

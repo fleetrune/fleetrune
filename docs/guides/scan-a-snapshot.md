@@ -60,10 +60,13 @@ prints:
 | `composer.lock` (with `--include-composer`) | `+ /composer.lock` (script option `--composer`) |
 | everything else | `- *` |
 
-Before those rules it excludes `wp-config.php`, `.env`, `.env.*`,
-`auth.json`, `.git/`, `uploads/`, `*.log`, `*.sql` and `*.sql.gz` at any
-depth. Same for Bedrock (`web/wp`, `web/app`), and `--core-dir` /
-`--content-dir` work like the scanner's flags.
+A folder is copied whatever its name is: one called `uploads` directly under `plugins` counts as a
+plugin folder. Of its content, only the files above are copied. Files named `wp-config.php` in
+those folders hold passwords; they are left out, and the script names them. Same for Bedrock
+(`web/wp`, `web/app`), and `--core-dir` / `--content-dir` work like the scanner's flags.
+
+The script lists the folders first and compares the copy with that list. If something is missing
+or cannot be read, it fails, and the earlier snapshot stays as it was.
 
 After copying, the script lists on stderr any symbolic link in the top two
 levels of the snapshot (`find -maxdepth 2 -type l`). A symlinked

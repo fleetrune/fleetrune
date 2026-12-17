@@ -286,7 +286,7 @@ func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 	last := map[string]int{}
 	hide := make([]bool, len(fs))
 	for i, f := range fs {
-		k := componentKey(f.ComponentType, f.Slug, f.EntryID)
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
 		if shown[k]++; r.allFindings || shown[k] <= maxShownPerComponent || f.KnownExploited != nil {
 			last[k] = i
 			continue
@@ -303,7 +303,7 @@ func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 		}
 		r.b.WriteString("\n")
 		r.finding(f, dups)
-		if k := componentKey(f.ComponentType, f.Slug, f.EntryID); hidden[k] != nil && last[k] == i {
+		if k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion); hidden[k] != nil && last[k] == i {
 			r.b.WriteString("\n")
 			r.para(hiddenText(findingName(f, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
 		}
@@ -565,11 +565,14 @@ func (r *textReport) composer() {
 		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
 		return
 	}
-	checked := "Composer packages are listed but not checked for vulnerabilities in this version."
+	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
 	r.para(fmt.Sprintf("%s runtime, %s development. %s", FormatInt(rt), FormatInt(dev), checked), "  ", "  ", tf.Dim)
+	if s := missingSoftware(inv); s != "" {
+		r.para(s, "  ", "  ", tf.Plain)
+	}
 	if len(inv.Composer) > maxListedComposer {
 		r.para(fmt.Sprintf("%s packages; use --format=json for the full list.", FormatInt(len(inv.Composer))), "  ", "  ", tf.Plain)
 		return

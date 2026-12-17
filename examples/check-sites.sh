@@ -48,6 +48,11 @@ base="${1:-$HOME/fleetrune}"
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$base/inventories/$(date +%F)"
 
+# Letters are a to z only, in every language setting. Labels are the names of the
+# copies, and a disk can take two spellings for the same name: Acme and acme.
+bad_label() { local LC_ALL=C; case "$1" in *[!A-Za-z0-9._-]* | .* | -*) return 0 ;; esac; return 1; }
+lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
+
 # there: also a link that leads nowhere, so that fleetrune reports it instead
 # of this script going on without the file.
 there() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -86,15 +91,13 @@ if [ -f "$base/hosting.txt" ]; then
   seen=$'\n'
   while read -r label how src || [ -n "$label" ]; do
     case "$label" in '' | '#'*) continue ;; esac
-    case "$label" in
-      *[!A-Za-z0-9._-]* | .* | -*) die "use only letters, digits, '.', '_' and '-' in the label: $label" ;;
-    esac
+    if bad_label "$label"; then die "use only the letters a to z, digits, '.', '_' and '-' in the label: $label"; fi
     case "$how:$src" in
       rsync:?* | sftp:?*) ;;
       *) die "$label: write LABEL, then rsync or sftp, then HOST:PATH" ;;
     esac
-    case "$seen" in *$'\n'"$label"$'\n'*) die "the label is there twice: $label" ;; esac
-    seen="$seen$label"$'\n'
+    case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
+    seen="$seen$(lower "$label")"$'\n'
     printf '%s\t%s\t%s\n' "$label" "$how" "${src%/}"
   done < "$base/hosting.txt" > "$base/scan-list.txt.new"
 fi

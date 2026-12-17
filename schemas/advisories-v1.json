@@ -46,6 +46,7 @@
     },
     "records": {
       "type": "array",
+      "minItems": 1,
       "maxItems": 500000,
       "items": { "$ref": "#/$defs/record" }
     }

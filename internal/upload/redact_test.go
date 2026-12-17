@@ -229,6 +229,8 @@ func composerSample(t testing.TB, edit func(*model.Inventory)) []byte {
 		merged.AdvisoryID, merged.Accepted = "made-up-2", keep
 		merged.AlsoReported = []model.OtherReport{{ComponentType: "composer", Slug: "example/contact-form-7", ComposerGroup: s("runtime"), InstalledVersion: "5.3.1",
 			AdvisoryID: "GHSA-made-up-2", Severity: "high", Source: "osv-packagist"}}
+		// What may have come from the package's report, and stays.
+		merged.CVE, merged.OtherCVEs, merged.KnownExploited = s("CVE-2026-10001"), []string{"CVE-2026-10002"}, marked
 		suspended.AdvisoryID, suspended.CVE, suspended.KnownExploited, suspended.SuspendedAcceptance = "made-up-3", s("CVE-2026-10001"), marked, keep
 		inv.Findings = []model.Finding{a, b, plugin, c, merged, suspended, d}
 		inv.Extend()
@@ -245,6 +247,9 @@ func TestRedactComposerFindings(t *testing.T) {
 	out, inv, err := Redact(in, Removal{Composer: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f := inv.Findings[1]; f.KnownExploited == nil || len(f.OtherCVEs) != 1 {
+		t.Errorf("the plugin's finding looks less urgent than it is: %+v", f)
 	}
 	for _, gone := range []string{"example/", "osv-packagist", "GHSA-", "dev-main", `"composer_group": "`} {
 		if bytes.Contains(out, []byte(gone)) {

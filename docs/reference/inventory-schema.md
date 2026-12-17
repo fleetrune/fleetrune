@@ -343,6 +343,10 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
   of this finding: do not count them. The finding's `severity` is the highest of them
   ([the rule](matching.md#composer-packages)).
 - `cve` and `other_cves` together are all CVE numbers of the vulnerability.
+- A package of the WordPress Packagist mirror, such as `wpackagist-plugin/NAME` in `composer`,
+  can have no entry in `plugins` or `themes`. It was then not compared with the data about
+  plugins and themes. The text and Markdown reports name such packages; the JSON has no field
+  for them.
 
 ## Known exploited vulnerabilities
 
@@ -394,7 +398,7 @@ build and dataset differ only in `collected_at`. Order:
 | `plugins` | `kind` (`standard` before `must_use`), then `slug`, then `entry_id` |
 | `themes` | `slug` |
 | `composer` | `name`, then `group` |
-| `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id` |
+| `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id`, `installed_version` |
 | `advisories.undetermined`, `composer_advisories.undetermined` | same as findings, without the advisory ID |
 | `checks` | fixed order (see above) |
 

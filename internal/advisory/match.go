@@ -402,9 +402,6 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 		add(model.ComponentTheme, t.Slug, nil, t.Version, model.ConfidenceSlugAndVersion)
 	}
 	for _, p := range inv.Composer {
-		if !ValidPackageName(p.Name) {
-			continue
-		}
 		k := compKey{model.ComponentComposer, asciiLower(p.Name)}
 		idx[k] = append(idx[k], installed{
 			ref:        model.ComponentRef{ComponentType: model.ComponentComposer, Slug: p.Name},
@@ -445,7 +442,7 @@ type matcher struct {
 	comparisons int
 
 	wantUpdates bool
-	updates     map[refKey]*fixedRanges // nil once over maxKeptRanges
+	updates     map[updateKey]*fixedRanges // nil once over maxKeptRanges
 	keptRanges  int
 }
 
@@ -539,7 +536,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			continue
 		}
 		if res.fixed != nil && r.Severity != model.SeverityUnknown && !r.Malicious {
-			m.keepForUpdate(c.ref, *res.fixed, r.Affected)
+			m.keepForUpdate(c.ref, c.version, *res.fixed, r.Affected)
 		}
 		m.findings = append(m.findings, model.Finding{
 			ComponentType:               c.ref.ComponentType,
@@ -611,12 +608,13 @@ func InRanges(typ, v string, ranges []model.AffectedRange) bool {
 // inRanges reports whether v lies in any range. An empty bound is open; a
 // range with both bounds empty covers every version.
 func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
-	from, to := compareFor(typ), compareFor(typ)
-	if typ == model.ComponentComposer {
-		from = composerFrom
-	}
+	compare := compareFor(typ)
 	for _, a := range ranges {
 		if a.From != "" {
+			from := compare
+			if typ == model.ComponentComposer && a.FromInclusive {
+				from = composerFrom
+			}
 			c, ok := from(v, a.From)
 			if !ok {
 				return false, false
@@ -626,7 +624,7 @@ func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
 			}
 		}
 		if a.To != "" {
-			c, ok := to(v, a.To)
+			c, ok := compare(v, a.To)
 			if !ok {
 				return false, false
 			}
@@ -639,8 +637,8 @@ func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
 	return false, true
 }
 
-// compact sorts, removes duplicate (component entry, advisory id) pairs
-// keeping the first seen, and truncates to MaxFindings.
+// compact sorts, removes duplicate (component entry, version, advisory id)
+// triples keeping the first seen, and truncates to MaxFindings.
 func (m *matcher) compact() {
 	sort.SliceStable(m.findings, func(i, j int) bool { return findingLess(&m.findings[i], &m.findings[j]) })
 	out := m.findings[:0]
@@ -669,7 +667,9 @@ func (m *matcher) result() ([]model.Finding, bool) {
 var typeRank = map[string]int{model.ComponentCore: 0, model.ComponentPlugin: 1, model.ComponentTheme: 2, model.ComponentComposer: 3}
 
 // findingLess orders findings by component type (core, plugin, theme,
-// composer), slug, entry ID (absent first) and advisory ID, as docs/reference/inventory-schema.md says.
+// composer), slug, entry ID (absent first), advisory ID and installed version,
+// as docs/reference/inventory-schema.md says. The version matters only where two
+// components have one name: plugins/foo.php and mu-plugins/foo.php.
 func findingLess(a, b *model.Finding) bool {
 	if ra, rb := typeRank[a.ComponentType], typeRank[b.ComponentType]; ra != rb {
 		return ra < rb
@@ -683,13 +683,16 @@ func findingLess(a, b *model.Finding) bool {
 	if a.AdvisoryID != b.AdvisoryID {
 		return a.AdvisoryID < b.AdvisoryID
 	}
+	if a.InstalledVersion != b.InstalledVersion {
+		return a.InstalledVersion < b.InstalledVersion
+	}
 	// A package listed in both groups: the runtime one stands for both.
 	return a.ComposerGroup != nil && b.ComposerGroup != nil && *a.ComposerGroup > *b.ComposerGroup
 }
 
 func sameFinding(a, b *model.Finding) bool {
 	return a.ComponentType == b.ComponentType && a.Slug == b.Slug &&
-		cmpEntry(a.EntryID, b.EntryID) == 0 && a.AdvisoryID == b.AdvisoryID
+		cmpEntry(a.EntryID, b.EntryID) == 0 && a.AdvisoryID == b.AdvisoryID && a.InstalledVersion == b.InstalledVersion
 }
 
 func refLess(a, b model.ComponentRef) bool {

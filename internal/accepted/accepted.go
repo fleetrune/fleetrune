@@ -535,38 +535,49 @@ func (f *File) Apply(inv *model.Inventory) {
 				if len(f.entries[i].Labels) > 0 {
 					f.byLabel[*inv.Label] = true
 				}
-				if fd.EntryID != nil {
-					c := installed{fd.Slug, *fd.EntryID, fd.InstalledVersion}
-					if !slices.Contains(covered[c], i) {
-						covered[c] = append(covered[c], i)
-					}
-				}
+				c := installed{fd.ComponentType, fd.Slug, deref(fd.EntryID), fd.InstalledVersion}
+				covered[c] = append(covered[c], i)
 			}
 		}
 	}
 	f.several = f.severalOf(inv, covered)
 }
 
-// installed identifies a plugin of an inventory, except that a must-use
+// installed identifies a component of an inventory, except that a must-use
 // plugin can have the same values as a normal one.
-type installed struct{ slug, entryID, version string }
+type installed struct{ typ, slug, entryID, version string }
 
 // severalOf describes the entries that cover more than one installed
-// component. Only plugins can share a type and a slug: a folder can hold
-// several plugin files, and a must-use plugin can have the name of a folder.
+// component: several plugin files in one folder, a must-use plugin with the
+// name of a folder, a package in two versions, or a plugin and a theme that one
+// package provides. The package behind a plugin or theme is the same software
+// and does not count by itself.
 func (f *File) severalOf(inv *model.Inventory, covered map[installed][]int) []string {
 	names := map[int][]string{}
+	add := func(typ, slug, entryID string, version *string, name, note string) {
+		if version == nil {
+			return
+		}
+		c := installed{typ, slug, entryID, *version}
+		name = report.Sanitize(name+" "+*version) + note
+		for _, i := range covered[c] {
+			if !slices.Contains(names[i], name) {
+				names[i] = append(names[i], name)
+			}
+		}
+	}
 	for _, p := range inv.Plugins {
-		if p.Version == nil {
-			continue
-		}
-		name := report.Sanitize(p.EntryID + " " + *p.Version)
+		note := ""
 		if p.Kind == model.PluginMustUse {
-			name += " (must-use)"
+			note = " (must-use)"
 		}
-		for _, i := range covered[installed{p.Slug, p.EntryID, *p.Version}] {
-			names[i] = append(names[i], name)
-		}
+		add(model.ComponentPlugin, p.Slug, p.EntryID, p.Version, p.EntryID, note)
+	}
+	for _, t := range inv.Themes {
+		add(model.ComponentTheme, t.Slug, "", t.Version, report.ComponentLabel(model.ComponentTheme, t.Slug), "")
+	}
+	for _, p := range inv.Composer {
+		add(model.ComponentComposer, p.Name, "", &p.Version, report.ComponentLabel(model.ComponentComposer, p.Name), "")
 	}
 	var out []string
 	for i := range f.entries {
@@ -699,4 +710,11 @@ func (f *File) list(idx []int, why func(int) string) string {
 		parts = append(parts, s+")")
 	}
 	return strings.Join(parts, ", ")
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

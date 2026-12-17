@@ -185,7 +185,7 @@ func TestSnapshotSFTPExample(t *testing.T) {
 		if err := os.Chmod(locked, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		file := filepath.Join(content, "plugins", "with space", "a b.php")
+		file := filepath.Join(content, "plugins", "akismet", "akismet.php")
 		if err := os.Chmod(file, 0); err != nil {
 			t.Fatal(err)
 		}

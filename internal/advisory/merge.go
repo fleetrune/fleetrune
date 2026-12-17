@@ -119,6 +119,32 @@ func installedSoftware(inv *model.Inventory) map[string][]model.ComponentRef {
 	return out
 }
 
+// MissingSoftware returns the runtime packages of the WordPress Packagist mirror
+// whose plugin or theme is not in inv. Their vendor says that they are one, and
+// the advisories for plugins and themes are only compared with what was found in
+// the folders. Development packages are often left out of a deployment.
+func MissingSoftware(inv *model.Inventory) []model.ComposerPackage {
+	software := installedSoftware(inv)
+	var out []model.ComposerPackage
+	for _, p := range inv.Composer {
+		vendor, name, _ := strings.Cut(asciiLower(p.Name), "/")
+		typ, listed := model.ComponentPlugin, inv.Plugins != nil
+		switch vendor {
+		case "wpackagist-plugin":
+		case "wpackagist-theme":
+			typ, listed = model.ComponentTheme, inv.Themes != nil
+		default:
+			continue
+		}
+		// Without a list the report already says that none was read.
+		if listed && p.Group == model.ComposerRuntime &&
+			!slices.ContainsFunc(software[name], func(r model.ComponentRef) bool { return r.ComponentType == typ }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // cvesOf returns every CVE number of a finding.
 func cvesOf(f *model.Finding) []string {
 	if f.CVE == nil {

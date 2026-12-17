@@ -316,6 +316,8 @@ func TestOSVIncomplete(t *testing.T) {
 	}{
 		{`"ranges":[{"type":"GIT","events":[{"introduced":"0"},{"fixed":"abc"}]}]`, true},
 		{`"ranges":[{"type":"GIT","events":[{"introduced":"0"}]}],"versions":["1.0"]`, false},
+		{`"ranges":[{"type":"GIT","events":[{"introduced":"0"}]},{"type":"GIT","events":[{"introduced":"abc"}]}]`, true},
+		{`"ranges":[{"type":"GIT","events":[{"introduced":"0"}]},{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.0"}]}]`, false},
 		{`"ranges":[{"type":"NEW","events":[{"introduced":"0"}]}]`, true},
 		{`"ranges":[]`, true},
 		{`"versions":["dev-main"]`, true},
@@ -327,6 +329,16 @@ func TestOSVIncomplete(t *testing.T) {
 		rs, st := osvOne(t, `"affected":[`+packagist("a/b", tc.affected)+`]`)
 		if rs[0].Incomplete != tc.incomplete || (st.Incomplete == 1) != tc.incomplete {
 			t.Errorf("%s: incomplete %v, %+v", tc.affected, rs[0].Incomplete, st)
+		}
+		// Another entry about the package does not make up for it.
+		if tc.affected == `"versions":["dev-main"]` {
+			continue // a branch: an installed one is undetermined anyway
+		}
+		good := packagist("a/b", ecosystem(`{"introduced":"3.0"},{"fixed":"3.1"}`))
+		for _, both := range []string{packagist("a/b", tc.affected) + "," + good, good + "," + packagist("a/b", tc.affected)} {
+			if rs, _ := osvOne(t, `"affected":[`+both+`]`); len(rs) != 1 || rs[0].Incomplete != tc.incomplete {
+				t.Errorf("%s: %+v", both, rs)
+			}
 		}
 	}
 	// More versions or ranges than a record can hold.

@@ -227,6 +227,12 @@ func ConvertWordfence(r io.Reader, opts ConvertOptions) (*model.AdvisoryDataset,
 		return nil, st, mapReadErr(err)
 	}
 
+	// A feed without one usable record is another file or another format, not a
+	// world without vulnerabilities.
+	if len(n.records) == 0 {
+		return nil, st, ErrFeedInvalid
+	}
+
 	ds := &model.AdvisoryDataset{
 		Format:      model.AdvisoryDatasetFormat,
 		Version:     model.AdvisoryDatasetVersion,

@@ -82,6 +82,9 @@ type DatasetError struct {
 	// Truncated is set when the file ended in the middle of the document:
 	// typically a download or copy that was cut short.
 	Truncated bool
+	// Empty is set when there is no record at all. Such a file would make every
+	// site look as if nothing were known against it.
+	Empty bool
 }
 
 func (e *DatasetError) Error() string {
@@ -112,7 +115,15 @@ func IsTruncated(err error) bool {
 	return errors.As(err, &de) && de.Truncated
 }
 
+// IsEmpty reports whether err says that the dataset has no records.
+func IsEmpty(err error) bool {
+	var de *DatasetError
+	return errors.As(err, &de) && de.Empty
+}
+
 func (e *DatasetError) Unwrap() error { return e.Kind }
+
+var errEmpty = &DatasetError{Kind: ErrDatasetInvalid, Record: -1, Field: "records", Empty: true}
 
 func invalid(rec int, field string) error {
 	return &DatasetError{Kind: ErrDatasetInvalid, Record: rec, Field: field}
@@ -189,8 +200,8 @@ func ReadFile(path string, lim Limits, hdr func(Header) error, rec func(*model.A
 //
 // The whole stream must be valid: any problem in any record, an unknown or
 // duplicate field, a header field after "records", trailing data, or a limit
-// hit rejects the dataset. The caller must therefore not act on records until
-// Read returns nil.
+// hit rejects the dataset, and so does a list without records. The caller must
+// therefore not act on records until Read returns nil.
 //
 // It returns the number of records read.
 func Read(r io.Reader, lim Limits, hdr func(Header) error, rec func(*model.AdvisoryRecord) error) (int, error) {
@@ -408,6 +419,9 @@ func (d *decoder) dataset(lim Limits, hdrFn func(Header) error, recFn func(*mode
 			return n, invalid(-1, "")
 		}
 		return n, d.mapErr(err, "")
+	}
+	if n == 0 {
+		return 0, errEmpty
 	}
 	return n, nil
 }
@@ -920,6 +934,9 @@ func Write(w io.Writer, ds *model.AdvisoryDataset) error {
 	})
 	if err != nil {
 		return err
+	}
+	if len(ds.Records) == 0 {
+		return errEmpty
 	}
 	if len(ds.Records) > policy.MaxAdvisoryRecords {
 		return &DatasetError{Kind: ErrDatasetTooLarge, Record: -1}

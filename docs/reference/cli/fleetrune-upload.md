@@ -116,8 +116,14 @@ not take 1.1 yet
 What `--remove-composer` leaves behind is the report of a scan without `--include-composer`
 and without the dataset for packages: the check of the packages is skipped, and the check
 against the vulnerability data says only how the other components went. If packages were the
-only thing that was checked, the report says that nothing was. Two things stay: a problem with
-`composer.lock` itself, and the severity of a finding that a package's advisory raised.
+only thing that was checked, the report says that nothing was. Two things stay:
+
+- a problem with `composer.lock` itself;
+- in a finding about a plugin or theme that a package's advisory was merged into: the
+  severity, the fixed version, the CVE numbers and the mark of a known exploited
+  vulnerability. Some of them may come from the package's advisory, and the file does not say
+  which. They describe the plugin or theme and name no package. Without them the finding
+  would look less urgent than it is.
 
 Some labels do not say for certain which site a report is about. Their reports are
 not sent, and `--sites-template` leaves them out:

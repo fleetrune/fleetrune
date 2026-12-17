@@ -186,6 +186,8 @@ func TestConvertHostile(t *testing.T) {
 	}{
 		{"empty", "", 0, ErrFeedInvalid},
 		{"array root", `[]`, 0, ErrFeedInvalid},
+		{"no advisories", `{}`, 0, ErrFeedInvalid},
+		{"no usable record", strings.Replace(good, `"type":"plugin"`, `"type":"other"`, 1), 0, ErrFeedInvalid},
 		{"malformed", `{"u1":{"id":`, 0, ErrFeedInvalid},
 		{"trailing garbage", good + "x", 0, ErrFeedInvalid},
 		{"wrong type", strings.Replace(good, `"title":"t"`, `"title":5`, 1), 0, ErrFeedInvalid},
