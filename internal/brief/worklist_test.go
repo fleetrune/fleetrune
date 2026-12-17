@@ -242,17 +242,17 @@ func TestWhatATextMayName(t *testing.T) {
 		{"See " + uuid(2) + ".", uuid(2)[:20]},
 		{"See MAL-2026-1234.", "MAL-2026-1234"},
 		{"See PKSA-abcd-efgh-ijkl.", "PKSA-abcd"},
-		{"It is CVE‑2026‑99999.", "99999"},
-		{"It is CVE–2026–99999.", "99999"},
-		{"It is CVE‑2026‑91001.", ""},
-		{"Also site‑99.", "99"},
+		{"It is CVE\u20112026\u201199999.", "99999"},
+		{"It is CVE\u20132026\u201399999.", "99999"},
+		{"It is CVE\u20112026\u201191001.", ""},
+		{"Also site\u201199.", "99"},
 		{"Update to 5.10.2026.", "5.10.2026"},
 		{"Update to 3.1.2024 now.", "3.1.2024"},
 		{"Done by 2026-12-31.", ""},
 		{"Needs 6.6.2.", "6.6.2"},
 		{"It has 1.1.", "1.1"},
 		{"It has 6.7.1.", ""},
-		{"Update to 2．0．9", "2.0.9"},
+		{"Update to 2\uff0e0\uff0e9", "2.0.9"},
 		{"Log in at evil-example.com/login first.", "web address"},
 		{"Write to mailto:x@evil.example", "web address"},
 		{"Write to x@evil.example", "web address"},
@@ -260,7 +260,7 @@ func TestWhatATextMayName(t *testing.T) {
 		{"See the readme.txt, then wp-admin/update-core.php and/or the log.", ""},
 		{"It has 1.0-beta1-2. Update it to 2.0.1, score 7.5-ish.", "7.5"},
 		{"It has 1.0-beta1-2, then 2.0.1.", ""},
-		{"From 1.0-beta1-2–2.0.1.", ""},
+		{"From 1.0-beta1-2\u20132.0.1.", ""},
 		{"It has 1.0-beta1-3.", "1.0-beta1-3"},
 	} {
 		got := strings.Join(Check(b, answer(tc.text)), "\n")
@@ -283,7 +283,7 @@ func TestWhatATextMayName(t *testing.T) {
 		}
 	}
 	// A name is filled in also where the ID has another hyphen.
-	a := answer("Start with site‑" + strings.TrimPrefix(id["one"], "site-") + ".")
+	a := answer("Start with site\u2011" + strings.TrimPrefix(id["one"], "site-") + ".")
 	if p := Check(b, a); len(p) > 0 {
 		t.Fatal(p)
 	}
@@ -293,7 +293,7 @@ func TestWhatATextMayName(t *testing.T) {
 }
 
 func TestBlankTexts(t *testing.T) {
-	for _, s := range []string{"ㅤ", "⠀", "​", "ﾠ ᅟ", "--"} {
+	for _, s := range []string{"\u3164", "\u2800", "\u200b", "\uffa0 \u115f", "--"} {
 		a := answerTo(small())
 		a.Batches[0].Title = s
 		if err := a.validate(); err == nil {
