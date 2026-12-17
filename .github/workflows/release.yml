@@ -108,6 +108,9 @@ jobs:
           # their builds finish, which would change the bytes of an archive.
           args: release --clean --parallelism=1
         env:
+          # Without this, GoReleaser takes v1.0.0-rc.1 for v1.0.0 when both
+          # tags are on the same commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
