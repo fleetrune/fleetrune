@@ -246,6 +246,9 @@ func TestSnapshotSFTPSaysWhatStopped(t *testing.T) {
 			t.Errorf("without %s: %s", tc.remove, out)
 		}
 	}
+	if out, ok := copySite(filepath.Join(t.TempDir(), "nowhere"), filepath.Join(t.TempDir(), "copy")); ok || !strings.Contains(out, "snapshot-sftp.sh: cannot open the folder") {
+		t.Errorf("a folder that is not there: %s", out)
+	}
 	bin := t.TempDir()
 	for body, want := range map[string]string{
 		"echo 'Permission denied (publickey).' >&2\nexit 255\n":                                     "cannot connect",
