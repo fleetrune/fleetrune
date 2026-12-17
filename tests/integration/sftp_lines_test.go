@@ -140,6 +140,7 @@ func TestSnapshotSFTPColumns(t *testing.T) {
 		{"columns ? a/b c/d", copied}, {"columns ? [x] *", copied}, {"columns ? 2020 10:00", copied}, {"columns ? 5 Dec 17", copied}, {"columns ? x 5 Dec 17  2020 y", copied},
 		{"mode +", copied}, {"mode @", copied}, {"mode .", copied}, {"folders 4398046511104", copied}, {"folders 0", copied},
 		{"date Dec 17  2020", copied}, {"date Jan  1 10:00", copied}, {"date Feb 29 23:59", copied},
+		{"date Dec 17 10:00 EET", stops}, {"date Dec 17", stops}, {"date Dec 17 10:00 2020", stops},
 		// Another form of the date can be refused, and nothing can be missing.
 		{"date Dez 17  2020", "either"}, {"date 17. Dez 2020", "either"}, {"date déc. 17  2020", "either"}, {"date 2020-12-17 10:00", "either"}, {"date ", "either"}, {"date 12月 17 10:00", "either"},
 		{"columns ? x 5 Dec 17  2020 ./y", "either"}, {"columns ? x 5 Dec 17  2020 wp-content/plugins/y", "either"},

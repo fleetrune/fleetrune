@@ -354,11 +354,12 @@ func TestSnapshotSFTPListingMissing(t *testing.T) {
 		t.Fatalf("%s", out)
 	}
 	for name, body := range map[string]string{
-		"one is left out":     `"$REAL" "$@" | grep -v '^sftp> ls [^ ]* .wp-content/plugins/bare"'`,
-		"the last is missing": `"$REAL" "$@" | grep -v '^sftp> pwd'`,
-		"one comes twice":     `"$REAL" "$@" | sed '/^sftp> ls [^ ]* .wp-content.plugins.bare"/p'`,
-		"one too many":        `"$REAL" "$@" && echo 'sftp> pwd'`,
-		"a name with a slash": `"$REAL" "$@" | sed 's|\(wp-content/plugins/bare\)$|\1/x|'`,
+		"one is left out":       `"$REAL" "$@" | grep -v '^sftp> ls [^ ]* .wp-content/plugins/bare"'`,
+		"the last is missing":   `"$REAL" "$@" | grep -v '^sftp> pwd'`,
+		"one comes twice":       `"$REAL" "$@" | sed '/^sftp> ls [^ ]* .wp-content.plugins.bare"/p'`,
+		"one too many":          `"$REAL" "$@" && echo 'sftp> pwd'`,
+		"a line without a name": `"$REAL" "$@" | sed 's|\(wp-content/themes/plain/\)style.css$|\1|'`,
+		"a name with a slash":   `"$REAL" "$@" | sed 's|\(wp-content/plugins/bare\)$|\1/x|'`,
 	} {
 		out, ok := snapshotScript(t, "sftp", fakeProgram(t, "sftp", body)...)(src, dst)
 		if ok || !strings.Contains(out, "snapshot-sftp.sh: ") {
@@ -431,6 +432,17 @@ func TestSnapshotSFTPEmptyListing(t *testing.T) {
 	}
 	// All of them in one message, so that they are put right at once.
 	out, ok := run("")
+	defer func() { // ten, and how many more
+		for i := 0; i < 12; i++ {
+			dir := filepath.Join(src, "wp-content", "plugins", fmt.Sprintf("more%d", i))
+			if err := os.Mkdir(dir, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, ok := run(""); ok || !strings.Contains(out, " and 4 more. ") {
+			t.Errorf("ok=%v, not the number of the others: %s", ok, out)
+		}
+	}()
 	for _, p := range []string{"wp-content/plugins/one", "wp-content/themes/zz", "but not enter"} {
 		if ok || !strings.Contains(out, p) {
 			t.Errorf("ok=%v, no %q in %s", ok, p, out)

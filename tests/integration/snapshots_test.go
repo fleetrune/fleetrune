@@ -370,6 +370,8 @@ func TestSnapshotClosedFolderInTheme(t *testing.T) {
 					writeFile(t, filepath.Join(content, "themes", "group", "in", "style.css"), themeHeader("1.0"))
 					link(t, filepath.Join(content, "themes", "linked", "style.css"))
 					writeFile(t, filepath.Join(content, "themes", "my theme", "style.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "wrong", "style.css", "inside.css"), themeHeader("1.0"))
+					writeFile(t, filepath.Join(content, "themes", "br*", "style.css"), themeHeader("1.0")) // as a pattern, also brXa-c_k
 					for _, p := range tc.closed {
 						dir := filepath.Join(content, filepath.FromSlash(p))
 						writeFile(t, filepath.Join(dir, "x.js"), "x")

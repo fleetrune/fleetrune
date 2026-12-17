@@ -250,10 +250,8 @@ if [ "$code" -eq 23 ]; then
     while IFS= read -r entry; do
       p="${entry#* }"
       case "$p" in *[*?[\\]*) continue ;; esac # it would be a pattern below
-      case "$p" in
-        "$c"/themes/*/*/*) ;;
-        "$c"/themes/*/style.css) own+=("--include=/$p" "--exclude=/${p%/*}/*/") ;;
-      esac
+      # The file first: a folder can have its name, and the scan reports that.
+      case "$p" in "$c"/themes/*/style.css) own+=("--include=/$p" "--exclude=/${p%/*}/*/") ;; esac
     done < "$work/entries"
   done
   if [ "${#own[@]}" -gt 0 ]; then
