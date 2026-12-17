@@ -443,7 +443,7 @@ func TestSnapshotSFTPEmptyListing(t *testing.T) {
 func TestSnapshotSFTPNamesLikeOutput(t *testing.T) {
 	needScan(t)
 	data := tableData(t)
-	names := []string{"a\nsftp> pwd", "a\nsftp> x", "a\nsftp> ls -ln", "a\nsftp> ls -lan", "a\nsftp> ls -lan \"wp-includes\"", "a\nsftp> ls -lan \"wp-content\"", "\nsftp> pwd", "a\n\nsftp> pwd\n",
+	names := []string{"a\nsftp> pwd", "a\nsftp> x", "a\nsftp> ls -ln", "a\nsftp> ls -lan \".\"", "a\nsftp> ls -lan \"wp-includes\"", "a\nsftp> ls -lan \"wp-content\"", "\nsftp> pwd", "a\n\nsftp> pwd\n",
 		"a\rsftp> pwd", "sftp> pwd", "a\nb", "a -> b", "a\" b", "\"", "a\\", "a\n-rw-r--r--    1 0 0 5 Jan  1 10:00 composer.lock", "a\ndrwxr-xr-x    1 0 0 5 Jan  1 10:00 wp-content", "x 5 Jan  1 10:00 wp-content", "a\ndrwxr-xr-x    1 0 0 5 Jan  1 10:00 ."}
 	for _, place := range []string{".", "wp-includes", "wp-content", "wp-content/plugins", "wp-content/themes", "wp-content/mu-plugins", "wp-content/plugins/one", "wp-content/themes/zz", "wp-content/themes/group"} {
 		for i, name := range names {
@@ -476,9 +476,8 @@ func TestSnapshotSFTPNamesLikeOutput(t *testing.T) {
 						if !strings.Contains(string(out), "snapshot-sftp.sh: ") {
 							t.Errorf("no reason given: %s", out)
 						}
-						// A name that only looks odd is no reason to stop, unless
-						// nobody can tell where it begins.
-						if !strings.Contains(name, "\n") && !strings.Contains(string(out), "two ways") {
+						// A name that only looks odd is no reason to stop.
+						if !strings.Contains(name, "\n") {
 							t.Errorf("no copy: %s", out)
 						}
 						return

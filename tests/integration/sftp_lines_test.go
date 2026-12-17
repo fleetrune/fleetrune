@@ -137,12 +137,12 @@ func TestSnapshotSFTPColumns(t *testing.T) {
 		{"columns 1 0 0", copied}, {"columns ? 1002 7001", copied}, {"columns ? owner group", copied}, {"columns ? ? ?", copied}, {"columns 1 owner domain users", copied},
 		{"columns ? AD user    domain users  ", copied}, {"columns ?   a   b  c    d e f  ", copied}, {`columns ? DOMAIN\me DOMAIN\domain users`, copied}, {"columns ? me@example.com domain users@example.com", copied},
 		{"columns ? Müller Domänen-Benutzer", copied}, {`columns ? M\303\274ller Dom\303\244nen-Benutzer`, copied}, {"columns ? " + strings.Repeat("long name ", 400), copied}, {"columns       ", copied}, {"columns ", copied},
-		{"columns ? a/b c/d", copied}, {"columns ? [x] *", copied}, {"columns ? 2020 10:00", copied},
+		{"columns ? a/b c/d", copied}, {"columns ? [x] *", copied}, {"columns ? 2020 10:00", copied}, {"columns ? 5 Dec 17", copied}, {"columns ? x 5 Dec 17  2020 y", copied},
 		{"mode +", copied}, {"mode @", copied}, {"mode .", copied}, {"folders 4398046511104", copied}, {"folders 0", copied},
 		{"date Dec 17  2020", copied}, {"date Jan  1 10:00", copied}, {"date Feb 29 23:59", copied},
 		// Another form of the date can be refused, and nothing can be missing.
 		{"date Dez 17  2020", "either"}, {"date 17. Dez 2020", "either"}, {"date déc. 17  2020", "either"}, {"date 2020-12-17 10:00", "either"}, {"date ", "either"}, {"date 12月 17 10:00", "either"},
-		{"columns ? 5 Dec 17", "either"}, {"columns ? x 5 Dec 17  2020 y", "either"}, {"columns ? x 5 Dec 17  2020 wp-content/plugins/y", "either"},
+		{"columns ? x 5 Dec 17  2020 ./y", "either"}, {"columns ? x 5 Dec 17  2020 wp-content/plugins/y", "either"},
 	} {
 		for _, only := range []string{"", "wp-content/plugins/one", "/one.php", "wp-content/themes", "style.css", "version.php", "wp-content\n"} {
 			t.Run(tc.form[:min(len(tc.form), 40)]+"/"+strings.TrimSpace(only), func(t *testing.T) {
@@ -207,14 +207,11 @@ func TestSnapshotSFTPBrokenLines(t *testing.T) {
 	}
 }
 
-// In the folder of the site itself nothing marks where a name begins. A name
-// that looks like the end of the columns could be read in two ways. And a name
-// with a line end is one entry on two lines.
+// A name with a line end is one entry on two lines, and the script says what to
+// look for. A name that looks like the end of the columns is no problem.
 func TestSnapshotSFTPNamesRefused(t *testing.T) {
 	needScan(t)
 	for name, want := range map[string]string{
-		"x 5 Dec 17  2020 y":          "two ways",
-		"5 Dec 17  2020 Dec 17  2020": "two ways",
 		"a\nb":                        "line end",
 		"a\n":                         "line end",
 		"wp-content/plugins/a\nb.php": "line end",
@@ -248,14 +245,17 @@ func TestSnapshotSFTPNamesRefused(t *testing.T) {
 			t.Errorf("joined after %q: ok=%v\n%s", only, ok, out)
 		}
 	}
-	// Where the name begins is known in the other folders.
+	// Where a name begins is known.
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	src, dst := filepath.Join(base, "site"), filepath.Join(base, "copy")
 	tableSite(t, src)
-	writeFile(t, src+"/wp-content/plugins/x 5 Dec 17  2020 y/a.php", pluginHeader("1.0"))
+	for _, name := range []string{"x 5 Dec 17  2020 y", "5 Dec 17  2020 Dec 17  2020 wp-content", "5 Dec 17  2020 x"} {
+		writeFile(t, src+"/"+name, "x")
+		writeFile(t, src+"/wp-content/plugins/"+name+"/a.php", pluginHeader("1.0"))
+	}
 	if out, ok := copyForm(t, base, dst, "mode .", "nothing"); !ok || scanResult(t, src) != scanResult(t, dst) {
 		t.Errorf("ok=%v\n%s", ok, out)
 	}

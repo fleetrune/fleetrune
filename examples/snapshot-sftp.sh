@@ -172,14 +172,14 @@ run_sftp() { # BATCHFILE
 # the length are the owner and the group, which can be anything, also with spaces.
 # So the line is read from both ends: the mode from the left, and from the right
 # the name, the date and the length. The name begins with the folder that was asked
-# for. In the list of PATH itself it does not, and a line that can be read in two
-# ways stops the script too.
+# for and a slash, also for PATH itself, which is asked for as ".". No name has a
+# slash in it, so a line with two such places stops the script too.
 reached=""
 hint="Most often a file name there has a line end in it; this finds such names on the server: find . -name '*[[:cntrl:]]*'"
 parse() {
   local LC_ALL=C line want at="" proof=1 type size name left where=""
   local date='[A-Z][a-z]{2} +[0-9]{1,2} +([0-9]{4}|[0-9]{2}:[0-9]{2})'
-  local columns="^([-dlbcpsDw?])[^ ]{9,}( .*)? ([0-9]+) $date"
+  local columns="^([-dlbcpsDw?])[^ ]{9,}( .*)? ([0-9]+) $date\$"
   reached=""
   IFS= read -r want <&4 || :
   while IFS= read -r line; do
@@ -201,7 +201,6 @@ parse() {
         if [ "$proof" -eq 0 ]; then printf '! %s\n' "$at"; fi
         proof=0
         case "$line" in
-          "ls -lan") at=. ;;
           "ls -lan "*) at="${line#ls -lan \"}"; at="${at%\"}" ;;
           *) at=""; proof=1 ;; # what it prints is not read here
         esac
@@ -213,30 +212,14 @@ parse() {
     esac
     if [ -z "$at" ]; then continue; fi
     type=""
-    if [ "$at" = . ]; then
-      if [[ $line =~ $columns\ (.*)$ ]]; then
-        type="${BASH_REMATCH[1]}"
-        size="${BASH_REMATCH[3]}"
-        name="${BASH_REMATCH[5]}"
-        left="${BASH_REMATCH[2]} $size "
-        # This is the last place where the name can begin. Is there one before it, or
-        # the mode of a second entry?
-        if [[ $left =~ \ [0-9]+\ $date\  ]] || [[ $left =~ [-dlbcpsDw?][-rwxsStT?]{9} ]]; then
-          die "a line in the list of $where can be read in two ways, because a name there looks like a length and a date: '$line'"
-        fi
-      fi
-    else
-      left="${line%%" $at/"*}"
-      name="${line#"$left $at/"}"
-      if [ "$left" = "$line" ]; then # no entry, or sftp says that it is no folder
-        left="${line%" $at"}"
-        name=""
-      fi
-      if [ "$left" != "$line" ] && [[ $left =~ $columns$ ]]; then
-        if [ -z "$name" ] && [ "$line" = "$left $at" ]; then continue; fi
-        type="${BASH_REMATCH[1]}"
-        size="${BASH_REMATCH[3]}"
-      fi
+    left="${line%%" $at/"*}"
+    name="${line#"$left $at/"}"
+    if [ "$left" = "$line" ]; then # no entry, or sftp says that it is no folder
+      left="${line%" $at"}"
+      if [ "$left" != "$line" ] && [[ $left =~ $columns ]]; then continue; fi
+    elif [[ $left =~ $columns ]]; then
+      type="${BASH_REMATCH[1]}"
+      size="${BASH_REMATCH[3]}"
     fi
     if [ -z "$type" ] || [ -z "$name" ]; then # no name: it begins with a line end
       die "cannot understand a line in the list of $where, so something could be missing: '$line'. $hint"
@@ -271,7 +254,7 @@ stopped() {
   case "$1" in
     "") echo "cannot connect" ;;
     "cd "*) echo "cannot open the folder '$path': it is not there, or your account may not open it" ;;
-    "ls -lan") echo "cannot list the folder '$path': your account may not list it" ;;
+    'ls -lan "."') echo "cannot list the folder '$path': your account may not list it" ;;
     "ls -lan "*)
       set -- "${1#ls -lan \"}"
       echo "cannot list '${1%\"}' in '$path', the folder that must hold wp-includes and wp-content: it is not there, or your account may not list it"
@@ -399,7 +382,7 @@ look() {
     {
       printf 'cd "%s"\n' "$path"
       for f; do
-        if [ "$f" = . ]; then echo "ls -lan"; else printf 'ls -lan "%s"\n' "$f"; fi
+        printf 'ls -lan "%s"\n' "$f"
       done
       cat "$work/ask"
       echo pwd
@@ -420,6 +403,7 @@ look() {
         '!')
           if [ -d "$work/names/$p" ]; then
             count=$((count + 1))
+            if [ "$p" = . ]; then p="that folder itself"; fi
             if [ "$count" -le 10 ]; then bad="$bad${bad:+, }$p"; fi
           fi
           ;;
@@ -485,7 +469,7 @@ while :; do
   {
     printf 'cd "%s"\nlcd "%s"\n' "$path" "$new"
     if [ "$again" -eq 1 ]; then
-      for p in "${wanted[@]}"; do case "$p" in */*) printf 'ls -lan "%s"\n' "${p%/*}" ;; *) echo "ls -lan" ;; esac; done | sort -u
+      for p in "${wanted[@]}"; do case "$p" in */*) printf 'ls -lan "%s"\n' "${p%/*}" ;; *) echo 'ls -lan "."' ;; esac; done | sort -u
     fi
     for p in "${wanted[@]}"; do printf 'get "%s" "%s"\n' "$p" "$p"; done
     echo pwd
