@@ -21,6 +21,8 @@
 //     written atomically: a hidden temporary file (mode 0600) in the same
 //     directory, synced, then renamed over the final name. A failed write
 //     removes the temporary file and leaves any earlier file untouched.
+//   - An earlier file can be renamed to NAME.json.old (Retire). Nothing that is
+//     not a regular file is renamed or replaced by that.
 //   - Errors are fixed sentinels: no OS error text or absolute path.
 //
 // The linker-reachability guard (tests/security/linkdeps_test.go and
@@ -48,6 +50,7 @@ var (
 	ErrNotWritable   = errors.New("the output directory is not writable")
 	ErrBadName       = errors.New("invalid output file name")
 	ErrWrite         = errors.New("the file could not be written")
+	ErrNotRetired    = errors.New("the earlier file could not be renamed")
 	// Refusals because other users could change or replace the files.
 	ErrNotOwned         = errors.New("the output directory belongs to another user")
 	ErrWritableByOthers = errors.New("the output directory can be written by group or others")
@@ -263,4 +266,31 @@ func (d *Dir) Write(name string, data []byte) error {
 		df.Close()
 	}
 	return nil
+}
+
+// RetiredSuffix is what Retire puts after the name of a file.
+const RetiredSuffix = ".old"
+
+// Retire renames the file name of an earlier run to name.old, in place of an
+// older one of that name, so that it does not pass as a result of this run. It
+// reports whether there was one. When either name belongs to something that is
+// not a regular file, such as a symbolic link, nothing is changed.
+func (d *Dir) Retire(name string) (bool, error) {
+	if !ValidName(name) {
+		return false, ErrBadName
+	}
+	st, err := d.root.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil || !st.Mode().IsRegular() {
+		return false, ErrNotRetired
+	}
+	if st, err = d.root.Lstat(name + RetiredSuffix); err == nil && !st.Mode().IsRegular() || err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, ErrNotRetired
+	}
+	if err := d.root.Rename(name, name+RetiredSuffix); err != nil {
+		return false, ErrNotRetired
+	}
+	return true, nil
 }
