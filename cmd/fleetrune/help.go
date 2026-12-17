@@ -317,9 +317,9 @@ Flags:
                            for less -R
   --no-color               no ANSI colour
 
-An inventory does not hold the version that a scan found to be clear of every
-known advisory. Where scan confirms such a version, report therefore gives the
-highest "fixed in" version as "at least".
+An inventory of schema 1.0 does not hold the version that a scan found to clear
+all findings of a component. Where scan confirms such a version, report then
+gives the highest "fixed in" version as "at least". Schema 1.1 has it.
 
 Exit code 0 when the report was printed, also when it has findings; 4 when the
 file cannot be used. For several sites: fleetrune fleet summary DIR.

@@ -132,7 +132,7 @@ func (r *textReport) vulnerabilities() {
 		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
 		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, r.updates), dups)
+			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), dups)
 		}
 		r.findings(fs, dups)
 		if hasLowConfidence(fs) || len(info) > 0 {

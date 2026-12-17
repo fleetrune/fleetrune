@@ -66,7 +66,7 @@ func copyInv(t *testing.T, sample, path string, oldnew ...string) string {
 }
 
 // TestReport: the report of a saved inventory is the one scan printed, but for
-// the confirmed update targets, which an inventory does not hold.
+// the confirmed update targets, which an inventory of schema 1.0 does not hold.
 func TestReport(t *testing.T) {
 	scanSupported(t)
 	dir := t.TempDir()
@@ -80,6 +80,16 @@ func TestReport(t *testing.T) {
 		const note = ` Where it says "at least", one of the findings may still cover that version, so a later one can be needed.`
 		if a, b := flatten(scan.stdout), strings.ReplaceAll(strings.Replace(flatten(saved.stdout), note, "", 1), "at least ", ""); a != b {
 			t.Errorf("%s differs:\n%s\n%s", format, a, b)
+		}
+	}
+
+	// Schema 1.1 holds them.
+	ext := append(site, "--exploited=../../testdata/advisories/sample-exploited.json")
+	inv11 := writeFile(t, "acme11.json", runCmd(append(ext, "--format=json")...).stdout)
+	for _, format := range []string{"text", "markdown"} {
+		a, b := runCmd(append(ext, "--format="+format)...).stdout, runCmd("report", inv11, "--format="+format).stdout
+		if a != b || strings.Contains(b, "at least") {
+			t.Errorf("schema 1.1, %s differs:\n%s\n%s", format, a, b)
 		}
 	}
 

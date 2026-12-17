@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -256,6 +257,7 @@ func withAcceptances() *model.Inventory {
 	inv.Findings[0].Accepted = &model.Acceptance{Reason: "Uploads are switched off in the form. Checked by the | web <b>team</b>.", Expires: "2027-01-31"}
 	inv.Findings[1].ExpiredAcceptance = &model.Acceptance{Reason: "Waiting for the licence renewal", Expires: "2026-12-14"}
 	inv.Findings[3].Accepted = &model.Acceptance{Reason: "No fix exists. Only administrators see the page.", Expires: "2026-12-15"}
+	advisory.SetUpdates(inv, confirmedUpdates)
 	inv.Extend()
 	return inv
 }
@@ -268,6 +270,7 @@ func allAccepted() *model.Inventory {
 	f.CVE = ptr("CVE-2012-6707")
 	f.Accepted = &model.Acceptance{Reason: "No fixed version exists.", Expires: "2027-06-30"}
 	inv.Findings = []model.Finding{f}
+	advisory.SetUpdates(inv, confirmedUpdates)
 	inv.Extend()
 	return inv
 }

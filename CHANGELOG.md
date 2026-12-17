@@ -154,8 +154,11 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 - Tables never break a header in the middle of a word, and fit a terminal of 40 columns.
 - Text and Markdown reports print the advisory ID of a finding whose link does not
   contain it.
-- Inventory schema 1.1 adds three fields at the top and nine in each
-  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Dataset format 1.1 is
+- Inventory schema 1.1 adds four fields at the top and eleven in each
+  finding ([list](docs/reference/inventory-schema.md#what-11-adds)). Among them are
+  `update_to`, the version that clears a component's findings, which only the text report
+  knew before, and `missing_software`, how many plugins and themes `composer.lock` names
+  that the scan did not find. Dataset format 1.1 is
   written only for Composer packages: Wordfence datasets are still 1.0, and existing ones
   work as before.
 - JSON of the fleet views gains fields: `accepted_findings` and

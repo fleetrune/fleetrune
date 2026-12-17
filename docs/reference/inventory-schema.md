@@ -338,8 +338,8 @@ that are there are still correct observations.
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
 
-`--include-composer` alone still writes 1.0. Without the option the fields are `null`, `false` or `[]`. `component_type` can also be `composer`
-in 1.1.
+`--include-composer` alone still writes 1.0. Without the option the fields are `null`, `false`
+or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## Findings about Composer packages
 

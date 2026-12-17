@@ -28,7 +28,8 @@ type componentUpdate struct {
 	packages  bool   // updating means updating a Composer package
 	unfixed   int    // findings that list no fix above the installed version
 	target    string // highest fixed version, "" when nothing has a fix
-	confirmed bool   // the matcher checked target against the affected ranges
+	sure      string // the version that the matcher checked against the affected ranges
+	confirmed bool   // target is that version
 }
 
 func (u componentUpdate) urgent() bool { return u.exploited > 0 || u.malicious }
@@ -59,22 +60,25 @@ func WithoutFix(fs []model.Finding) int {
 }
 
 // componentUpdates groups the rated findings by component: those
-// with an urgent one first (see CompareUrgent), then worst first.
-func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []componentUpdate {
+// with an urgent one first (see CompareUrgent), then worst first. Which target
+// is confirmed is in the findings (extended), or only confirmed knows.
+func componentUpdates(fs []model.Finding, extended bool, confirmed []advisory.UpdateTarget) []componentUpdate {
 	to := advisory.ConfirmedUpdates(fs, confirmed)
+	if extended {
+		to = func(f *model.Finding) string { return deref(f.UpdateTo) }
+	}
 	idx := map[string]int{}
 	var out []componentUpdate
 	for _, f := range fs {
 		if f.Severity == model.SeverityUnknown {
 			continue
 		}
-		sure := to(&f)
 		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion) + "\x00" + deref(f.ComposerGroup)
 		i, seen := idx[k]
 		if !seen {
 			i = len(out)
 			idx[k] = i
-			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion, group: deref(f.ComposerGroup), confirmed: sure != ""})
+			out = append(out, componentUpdate{typ: f.ComponentType, slug: f.Slug, entry: f.EntryID, installed: f.InstalledVersion, group: deref(f.ComposerGroup)})
 		}
 		u := &out[i]
 		u.counts.Add(f.Severity)
@@ -92,6 +96,12 @@ func componentUpdates(fs []model.Finding, confirmed []advisory.UpdateTarget) []c
 		default:
 			u.target = advisory.HigherVersion(u.typ, u.target, *f.FixedVersion)
 		}
+		if v := to(&f); v != "" {
+			u.sure = v
+		}
+	}
+	for i := range out {
+		out[i].confirmed = out[i].target != "" && out[i].target == out[i].sure
 	}
 	slices.SortStableFunc(out, func(a, b componentUpdate) int {
 		if a.urgent() != b.urgent() {

@@ -155,7 +155,7 @@ func (r *mdReport) vulnerabilities() {
 	}
 	if len(fs) > 0 {
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, r.updates))
+			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates))
 		}
 		t := tf.MarkdownTable{
 			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
