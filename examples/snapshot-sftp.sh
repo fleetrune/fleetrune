@@ -306,7 +306,7 @@ look() {
       done
       cat "$work/ask"
       echo pwd
-    } > "$work/batch"
+    } > "$work/batch" || die "cannot write to $work" # the bash of macOS would go on
     code=0
     run_sftp "$work/batch" > "$work/listing" 2> "$work/errors" || code=$?
     parse "$work/listing" > "$work/entries"
@@ -373,7 +373,7 @@ done
   for p in ${files[@]+"${files[@]}"}; do
     printf 'get "%s" "%s"\n' "$p" "$p"
   done
-} > "$work/batch"
+} > "$work/batch" || die "cannot write to $work"
 if ! run_sftp "$work/batch" > /dev/null 2> "$work/errors"; then
   tail -n 5 "$work/errors" >&2
   die "not everything could be copied; $dest was not changed"

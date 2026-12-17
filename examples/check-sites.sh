@@ -27,8 +27,9 @@
 # Copies go to DIR/snapshots, results to DIR/inventories/DATE. A second run on
 # the same day replaces the results of the first.
 #
-# The exit code is that of fleetrune scan-all. A site that could not be copied
-# is reported as not scanned (exit code 4), never scanned from an old copy.
+# The exit code is that of fleetrune scan-all, or 2 when this script stops before
+# the scan. A site that could not be copied is reported as not scanned (exit code
+# 4), never scanned from an old copy.
 set -euo pipefail
 umask 077
 
@@ -70,6 +71,9 @@ wordfence="$(pick wordfence.json advisories.json)"
 packages="$(pick osv-packagist.json)"
 exploited="$(pick cisa-kev.json cisa-kev.json)"
 [ -n "$wordfence" ] || die "$base/data/wordfence.json is missing; fetch it with fleetrune-advisories"
+for list in hosting.txt sites.txt; do
+  if there "$base/$list" && { [ ! -f "$base/$list" ] || [ ! -r "$base/$list" ]; }; then die "cannot read $base/$list"; fi
+done
 [ -f "$base/hosting.txt" ] || [ -f "$base/sites.txt" ] || die "$base has no sites.txt and no hosting.txt; make a list of your sites"
 
 options=(--advisories="$wordfence")
@@ -81,9 +85,22 @@ fi
 if [ -n "$exploited" ]; then options+=(--exploited="$exploited"); fi
 if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
 
+# Whatever stops this script, such as a full disk, must not look like the exit
+# code 1 of a scan: then the results of an earlier run would count as new.
+scanning=0
+# shellcheck disable=SC2329 # the trap calls it
+ended() {
+  local code=$?
+  rm -f "$base/scan-list.txt.new" 2> /dev/null || :
+  if [ "$code" -ne 0 ] && [ "$scanning" -eq 0 ]; then exit 2; fi
+}
+trap ended EXIT
+cannot_write() { die "cannot write to $base"; }
 mkdir -p "$base/snapshots" "$base/inventories"
-trap 'rm -f "$base/scan-list.txt.new"' EXIT
 
+# The loops below say themselves when they cannot write: the bash of macOS goes on
+# after a loop whose file cannot be opened.
+#
 # Read the whole list before the first copy, so that a mistake in the last line
 # does not show up after an hour.
 : > "$base/scan-list.txt.new"
@@ -98,16 +115,16 @@ if [ -f "$base/hosting.txt" ]; then
     esac
     case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
     seen="$seen$(lower "$label")"$'\n'
-    printf '%s\t%s\t%s\n' "$label" "$how" "${src%/}"
-  done < "$base/hosting.txt" > "$base/scan-list.txt.new"
+    printf '%s\t%s\t%s\n' "$label" "$how" "${src%/}" || cannot_write
+  done < "$base/hosting.txt" > "$base/scan-list.txt.new" || cannot_write
 fi
 
 : > "$base/scan-list.txt"
 if [ -f "$base/sites.txt" ]; then
   # With a line end after the last line, also when the file has none.
   while IFS= read -r line || [ -n "$line" ]; do
-    printf '%s\n' "$line"
-  done < "$base/sites.txt" >> "$base/scan-list.txt"
+    printf '%s\n' "$line" || cannot_write
+  done < "$base/sites.txt" >> "$base/scan-list.txt" || cannot_write
 fi
 while IFS=$'\t' read -r label how src; do
   copy="$base/snapshots/$label"
@@ -116,8 +133,9 @@ while IFS=$'\t' read -r label how src; do
     echo "$label: COPY FAILED" >&2
     copy="$base/snapshots/FAILED/$label"
   fi
-  printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt"
-done < "$base/scan-list.txt.new"
+  printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt" || cannot_write
+done < "$base/scan-list.txt.new" || cannot_write
 
 rm -f "$out"/*.json
+scanning=1
 fleetrune scan-all --out="$out" "${options[@]}" --sites-file="$base/scan-list.txt"

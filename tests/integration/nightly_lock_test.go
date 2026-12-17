@@ -212,6 +212,24 @@ func sleeper(t *testing.T, name string, args ...string) int {
 	return cmd.Process.Pid
 }
 
+// started is what nightly.sh writes into its lock for this process.
+func started(t *testing.T, pid int) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "examples", "nightly.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	function := regexp.MustCompile(`(?ms)^started\(\) \{.*?^\}$`).Find(raw)
+	if function == nil {
+		t.Fatal("nightly.sh has no function started")
+	}
+	out, err := exec.Command("bash", "-c", string(function)+"\nstarted "+strconv.Itoa(pid)).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // The lock of a run that was killed stops nobody, and that of one that still
 // runs does. Waiting ends with a message and exit code 2.
 func TestNightlyLock(t *testing.T) {
@@ -219,13 +237,14 @@ func TestNightlyLock(t *testing.T) {
 	n.list("shop " + site("bedrock"))
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	lock := filepath.Join(n.base, ".nightly.lock")
-	hold := func(pid int) {
+	held := func(pid int, start string) {
 		t.Helper()
 		_ = os.Remove(lock)
-		if err := os.Symlink(strconv.Itoa(pid)+":nightly.sh", lock); err != nil {
+		if err := os.Symlink(strconv.Itoa(pid)+":"+start+":nightly.sh", lock); err != nil {
 			t.Fatal(err)
 		}
 	}
+	hold := func(pid int) { t.Helper(); held(pid, started(t, pid)) }
 	dead := exec.Command("true")
 	if err := dead.Run(); err != nil {
 		t.Fatal(err)
@@ -234,9 +253,11 @@ func TestNightlyLock(t *testing.T) {
 	hold(dead.Process.Pid)
 	n.check("a killed run", now, 5, []string{"the first run"}, nil)
 	noLock(t, n.base)
-	hold(os.Getpid()) // another program got the number
-	n.check("another program", now, 0, nil, nil)
-	noLock(t, n.base)
+	for _, start := range []string{"", "earlier"} { // another program got the number
+		held(os.Getpid(), start)
+		n.check("another program, start "+start, now, 0, nil, nil)
+		noLock(t, n.base)
+	}
 	// One that was killed while it took over the lock of another.
 	hold(dead.Process.Pid)
 	if err := os.Rename(lock, lock+".old"); err != nil {
@@ -262,23 +283,54 @@ func TestNightlyLock(t *testing.T) {
 		}
 	}
 	ends("another nightly.sh", strconv.Itoa(pid))
-	if got, err := os.Readlink(lock); err != nil || got != strconv.Itoa(pid)+":nightly.sh" {
+	if got, err := os.Readlink(lock); err != nil || got != strconv.Itoa(pid)+":"+started(t, pid)+":nightly.sh" {
 		t.Errorf("the lock of the other run: %q, %v", got, err)
 	}
 	if again, err := os.ReadFile(filepath.Join(n.base, "last-report.txt")); err != nil || string(again) != string(report) {
 		t.Errorf("last-report.txt of the other run changed: %v", err)
 	}
+	// The number of a killed run can belong to another one later: to this very
+	// run, as in a container, where the numbers start again, or to a program
+	// with the same name in its arguments.
+	for _, start := range []string{"", "earlier"} {
+		for _, name := range []string{lock, lock + ".old"} {
+			held(dead.Process.Pid, "")
+			own := exec.Command("bash", "-c", `ln -sfn "$$:`+start+`:nightly.sh" "`+name+`"; exec bash "`+filepath.Join(repoRoot, "examples", "nightly.sh")+`" "`+n.base+`"`)
+			own.Env = append(cleanEnv(), "WAIT_MINUTES=0", "PATH="+filepath.Dir(scanBin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+			if out, err := own.CombinedOutput(); err != nil || len(out) > 0 {
+				t.Errorf("its own number in %s, start %q: %v\n%s", filepath.Base(name), start, err, out)
+			}
+			noLock(t, n.base)
+		}
+	}
+	held(pid, "earlier")
+	n.check("the number is another nightly.sh now", now, 0, nil, nil)
+	// A killed run whose parent has not asked for its end is still in the list.
+	zombie := exec.Command("bash", "-c", "read -r _", "nightly.sh")
+	in, err := zombie.StdinPipe()
+	if err != nil || zombie.Start() != nil {
+		t.Fatal("cannot start bash")
+	}
+	hold(zombie.Process.Pid)
+	ends("another nightly.sh")
+	in.Close()
+	time.Sleep(300 * time.Millisecond)
+	n.check("killed, and still in the list", now, 0, nil, nil)
+	_ = zombie.Wait()
+
+	hold(pid)
 	// Without a ps that can say what a process is, only whether it is there.
 	bin := t.TempDir()
 	writeFile(t, filepath.Join(bin, "ps"), "#!/bin/sh\nexit 1\n")
 	if err := os.Chmod(filepath.Join(bin, "ps"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	held(pid, "")
 	noPS := append(now, "PATH="+bin+string(os.PathListSeparator)+filepath.Dir(scanBin)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if out, code := n.run(noPS, n.base); code != 2 || !strings.Contains(out, "is still running") {
 		t.Errorf("without ps, still running: exit %d\n%s", code, out)
 	}
-	hold(dead.Process.Pid)
+	held(dead.Process.Pid, "")
 	n.check("without ps, a killed run", noPS, 0, nil, nil)
 	_ = os.Remove(lock)
 
@@ -292,8 +344,8 @@ func TestNightlyLock(t *testing.T) {
 		if err := os.Chmod(n.base, 0o500); err != nil {
 			t.Fatal(err)
 		}
-		for name, held := range map[string]bool{"no lock": false, "a dead lock": true} {
-			if held {
+		for name, locked := range map[string]bool{"no lock": false, "a dead lock": true} {
+			if locked {
 				_ = os.Chmod(n.base, 0o700)
 				hold(dead.Process.Pid)
 				_ = os.Chmod(n.base, 0o500)
@@ -365,5 +417,95 @@ func TestNightlyLockName(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^lock="\$base/\.nightly\.lock"$`).Match(raw) {
 		t.Error("the lock has another name")
+	}
+}
+
+// A run that cannot write what it is told to write never ends with 0, however
+// quiet the night was. It does not read the results of an earlier run either.
+func TestNightlyCannotWrite(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.check("first run", nil, 0, nil, nil)
+	folder := func(t *testing.T, p string) { writeFile(t, filepath.Join(p, "x"), "") }
+	locked := func(t *testing.T, p string) {
+		if os.Getuid() == 0 {
+			t.Skip("root writes everything")
+		}
+		if err := os.Chmod(p, 0o500); err != nil {
+			writeFile(t, p, "")
+			_ = os.Chmod(p, 0o400)
+		}
+		t.Cleanup(func() { _ = os.Chmod(p, 0o700) })
+	}
+	full := func(t *testing.T, p string) {
+		if _, err := os.Stat("/dev/full"); err != nil {
+			t.Skip("no /dev/full")
+		}
+		if err := os.Symlink("/dev/full", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nowhere := func(t *testing.T, p string) {
+		if err := os.Symlink("gone/file", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	today := time.Now().Format("2006-01-02")
+	for _, tc := range []struct {
+		name, file string
+		make       func(t *testing.T, p string)
+		want       string
+	}{
+		{"log is a folder", "last-run.log", folder, "cannot write to " + n.base + "/last-run.log"},
+		{"log is locked", "last-run.log", locked, "cannot write to " + n.base + "/last-run.log"},
+		{"log on a full disk", "last-run.log", full, "cannot write to " + n.base + "/last-run.log"},
+		{"report is a folder", "last-report.txt", folder, "cannot write to " + n.base + "/last-report.txt"},
+		{"report is locked", "last-report.txt", locked, "cannot write to " + n.base + "/last-report.txt"},
+		{"list for the scan is a folder", "scan-list.txt", folder, "could not run"},
+		{"new list is a folder", "scan-list.txt.new", folder, "could not run"},
+		{"new list on a full disk", "scan-list.txt.new", full, "could not run"},
+		{"list of sites leads nowhere", "hosting.txt", nowhere, "hosting.txt"},
+		{"list of sites is a folder", "hosting.txt", folder, "hosting.txt"},
+		{"copies cannot be kept", "snapshots", func(t *testing.T, p string) { writeFile(t, p, "") }, "could not run"},
+		{"results are locked", "inventories/" + today, locked, "could not run"},
+		{"state without its date", "reported/high,exploited/when", func(t *testing.T, p string) { writeFile(t, p, "") }, "cannot read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(n.base, filepath.FromSlash(tc.file))
+			keep := p + ".keep"
+			there := os.Rename(p, keep) == nil
+			defer func() {
+				_ = os.Chmod(p, 0o700)
+				_ = os.RemoveAll(p)
+				if there {
+					_ = os.Rename(keep, p)
+				}
+			}()
+			if tc.file == "inventories/"+today { // with the results of an earlier run in it
+				if err := os.Rename(keep, p); err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = os.Chmod(p, 0o700); _ = os.Rename(p, keep) }()
+			}
+			tc.make(t, p)
+			out, code := n.run(nil, n.base)
+			if code != 2 || !strings.Contains(out, tc.want) {
+				t.Errorf("exit %d, want 2 and %q:\n%s", code, tc.want, out)
+			}
+			noLock(t, n.base)
+		})
+	}
+	// The report cannot be kept, but it is printed, and the exit code is its own.
+	acmePremiumIn(t, shop)
+	if _, err := os.Stat("/dev/full"); err == nil {
+		p := filepath.Join(n.base, "last-report.txt")
+		_ = os.Remove(p)
+		full(t, p)
+		if out, code := n.run(nil, n.base); code != 5 || !strings.Contains(out, "acme-premium") || !strings.Contains(out, "cannot write to "+p) {
+			t.Errorf("exit %d\n%s", code, out)
+		}
 	}
 }

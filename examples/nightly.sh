@@ -22,7 +22,7 @@
 #      site on the list that could not be copied or scanned, and open findings
 #      that the last run could not have found, because it did not check for them
 #   3  the vulnerability data is too old, or has a date in the future
-#   2  the check could not run or could not be compared
+#   2  the check could not run or could not be compared, or DIR cannot be written
 # When several are true, all of it is printed and the highest number wins.
 #
 # Each thing is said once. These are said on every run until they are solved: a
@@ -40,7 +40,8 @@
 # can have the same time in cron, and each copies and scans the sites again. The
 # mark of a run, DIR/.nightly.lock, does not stop later ones when the run was
 # killed. A check-sites.sh of your own for DIR is waited for too, but does not
-# wait itself: do not start one while this script runs.
+# wait itself: do not start one while this script runs. A run in another container
+# or on another computer is not seen.
 #
 # When a site could not be copied or scanned, the reason is printed with it. The
 # complete output of the last run is in DIR/last-run.log, the last thing this
@@ -78,23 +79,41 @@ case "$wait_minutes" in
   '' | *[!0-9]* | ??????*) echo "nightly.sh: WAIT_MINUTES must be a number of minutes" >&2; exit 2 ;;
 esac
 
-# The lock is a symbolic link to PID:SCRIPT. That makes it at once, with its
-# content, or not at all, on every system.
+# started PID: when that process started, as text that only this computer can
+# compare. Nothing for one that has ended and is only still in the list.
+started() {
+  local stat
+  stat="$(cat "/proc/$1/stat" 2> /dev/null)"
+  if [ -n "$stat" ]; then # its name can have spaces and brackets
+    printf '%s\n' "${stat##*) }" | awk '$1 !~ /^[ZX]/ { print $20 }'
+  else
+    LC_ALL=C TZ=UTC0 ps -o stat= -o lstart= -p "$1" 2> /dev/null | awk '$1 !~ /^Z/ { gsub(/:/, ""); print $2 $3 $4 $5 $6 }'
+  fi
+}
+
+# The lock is a symbolic link to PID:STARTED:SCRIPT. That makes it at once, with
+# its content, or not at all, on every system.
 lock="$base/.nightly.lock"
 self="$(basename "$0")"
-me="$$:$self"
+since_start="$(started "$$")"
+me="$$:$since_start:$self"
 # shellcheck disable=SC2329 # the trap calls it
 release() { if [ "$(readlink "$lock" 2> /dev/null)" = "$me" ]; then rm -f "$lock"; fi; }
 trap release EXIT
 
-# runs PID:SCRIPT: whether that run is still there. After a restart another
-# program can have the number. Some small systems have no ps.
+# runs PID:STARTED:SCRIPT: whether that run is still there. After a restart another
+# program can have the number. In a container the numbers start again, so it can
+# even be the number of this run, which does not wait for itself. Some small
+# systems do not say when a process started, or have no ps.
 runs() {
-  local pid="${1%%:*}" args
-  case "$pid" in '' | *[!0-9]*) return 1 ;; esac
+  local pid="${1%%:*}" at args
+  case "$pid" in '' | "$$" | *[!0-9]*) return 1 ;; esac
+  at="${1#*:}"
+  at="${at%%:*}"
+  if [ -n "$at" ] && [ -n "$since_start" ]; then [ "$(started "$pid")" = "$at" ]; return; fi
   if [ -z "$(ps -ww -p "$$" -o args= 2> /dev/null)" ]; then kill -0 "$pid" 2> /dev/null; return; fi
   args="$(ps -ww -p "$pid" -o args= 2> /dev/null)"
-  case "$args" in *"${1#*:}"*) return 0 ;; esac
+  case "$args" in *"${1##*:}"*) return 0 ;; esac
   return 1
 }
 
@@ -117,7 +136,7 @@ waiting() { # WHAT PID
   sleep 1
 }
 
-cannot_write() { echo "FleetRune: cannot write to $base, so nothing was checked (exit code 2)."; exit 2; }
+cannot_write() { echo "FleetRune: cannot write to ${1:-$base}, so nothing was checked (exit code 2)."; exit 2; }
 clear_away() { rm -f "$1" 2> /dev/null || cannot_write; }
 
 again() { # the lock was free a moment ago, or no file can be made here
@@ -160,6 +179,10 @@ work="$base/reported/.work"
 if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
 
 log="$base/last-run.log"
+last="$base/last-report.txt"
+for file in "$log" "$last"; do
+  if ! { : >> "$file"; } 2> /dev/null; then cannot_write "$file"; fi
+done
 logged() { echo "The complete output of this run is in $log"; }
 # Without control characters: a server that is copied from can send any text.
 clean() { LC_ALL=C tr -d '\000-\010\013-\037\177'; }
@@ -196,10 +219,13 @@ errors() {
     { keep = 0 }'
 }
 
-# tell TEXT: print it, and keep it for who gets no mail.
+# tell TEXT: print it, and keep it for who gets no mail. It fails when it cannot
+# be printed. One that cannot be kept was still told.
 tell() {
-  printf '%s\n' "$1" > "$base/last-report.txt"
-  printf '%s\n' "$1"
+  local kept=1
+  printf '%s\n' "$1" 2> /dev/null > "$last" || kept=0
+  printf '%s\n' "$1" || return 1
+  if [ "$kept" -eq 0 ]; then echo "FleetRune: cannot write to $last, so it does not have this report."; fi
 }
 no_site() {
   echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
@@ -219,6 +245,8 @@ could_not_run() {
 
 "$here/check-sites.sh" "$base" > "$log" 2>&1
 scan=$?
+# Without this line the disk is full, and then the results are not complete either.
+if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; } 2> /dev/null; then cannot_write "$log"; fi
 case "$scan" in
   0 | 1) ;;
   4) if ! ls "$new"/*.json > /dev/null 2>&1; then
@@ -232,11 +260,15 @@ esac
 # What to compare with: the last run, and the last result of each site that was
 # missing then and is back now.
 cannot() { echo "FleetRune: cannot write to $base/reported, so nothing was compared."; exit 2; }
-rm -rf "$work"
+rm -rf "$work" || cannot
 mkdir -p "$work/old" "$work/next/last" "$work/next/gone" || cannot
 since=""
 if [ -d "$state" ]; then
-  since="$(cat "$state/when")"
+  since="$(cat "$state/when" 2> /dev/null)"
+  if [ -z "$since" ]; then
+    echo "FleetRune: cannot read $state/when, so nothing was compared. Delete $base/reported to start again."
+    exit 2
+  fi
   cp "$state"/last/*.json "$work/old/" || cannot
   for file in "$state"/gone/*.json; do
     if [ -f "$new/${file##*/}" ]; then cp "$file" "$work/old/" || cannot; fi
@@ -351,7 +383,7 @@ save() {
     if [ -f "$file" ] && [ ! -f "$new/${file##*/}" ]; then cp "$file" "$work/next/gone/" || return 1; fi
   done
   date '+%F %H:%M' > "$work/next/when" || return 1
-  rm -rf "$state.old"
+  rm -rf "$state.old" || return 1
   if [ -d "$state" ]; then mv "$state" "$state.old" || return 1; fi
   mv "$work/next" "$state" && rm -rf "$state.old" "$work"
 }
