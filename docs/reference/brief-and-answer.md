@@ -37,7 +37,7 @@ the inventory: a test (`TestEveryInventoryFieldIsDecided`) fails until somebody 
 | `attribution` | Copied as it is in the vulnerability data, because the licence requires that. It is the only free text |
 
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as
-`Acme (acme-new.json)`. The other fleet commands number them in the order in which the files were given.
+`Acme (acme-new.json)`, then by their paths, and at last by a number. No name is there twice. The other fleet commands number them in the order in which the files were given.
 
 A plugin with several main files counts once for each site, so the totals can be lower than
 those of `fleet summary`, which counts a finding for each file.
@@ -274,16 +274,23 @@ fields and fields given twice are refused. Then:
 - The texts name nothing that is not in the brief. In `summary` that is the whole brief, in the title and the text
   of a batch only the findings of that batch, the sites where it has them open, and their versions:
   - sites (`site-01`), findings (`f-...`), CVE, GHSA, PKSA, MAL and OSV numbers, and UUIDs. Another kind of
-    hyphen, as assistants like to write it, counts as the ordinary one
-  - numbers with a point in them, with up to two suffixes such as `6.5-beta1-57700`. They have to be a version or a
-    score from there. So a date has to be written as 2026-12-31: `5.10.2026` could be a version
+    hyphen, as assistants like to write it, counts as the ordinary one. A long dash (—) ends an ID or a version. A range
+    such as `site-01–04` is refused: every site has to be named
+  - numbers with a point in them, with everything that is joined to them, such as `6.5-beta1-57700` or `1.4-pl3`. They have
+    to be a version or a score from there, with the suffix. So a date has to be written as 2026-12-31: `5.10.2026` could be
+    a version. WordPress 6.9 and 6.9.0 are the same, and of a plugin they are not
+
+  Let through, because they cannot be mistaken for a component's version: sizes and shares (`3.5 GB`, `99.9%`), times such
+  as "takes 1.5 hours", and `PHP 8.2`, `MySQL 8.0` or `MariaDB 10.11` in exactly that form, unless the brief has a component
+  with PHP, SQL or Maria in its name. Other numbers with a point, such as "1.5 hours" after another word or "section 2.1", are refused.
 - No text has `://`, `www.`, `http:`, `mailto:` and the like, a mail address, or a domain with a path such as
-  `example.com/login`. FleetRune adds the links of the advisories itself.
+  `example.com/login`. Files such as `composer.json/composer.lock` are none. FleetRune adds the links of the advisories itself.
 
 Problems are listed with the number of the batch, all in one run, and the exit code is 4.
 
-Not noticed in a text: a version without a point ("update to 9"), a wildcard ("9.x"), an ID in other words ("CVE 2026 1234",
-"site 99"), a domain without a path ("example.com"), a wrong whole number ("on 12 sites") and any wrong
+Not noticed in a text: a version without a point ("update to 9"), a wildcard ("9.x"), a word without a number after
+a right version ("2.0.1-acme", which reads like "2.0.1-related"), an ID in other words ("CVE 2026 1234",
+"site 99", "site-01 to 04"), a domain without a path ("example.com"), a wrong whole number ("on 12 sites") and any wrong
 sentence without one of the things above. The work list shows the right numbers next to the text. What the assistant says
 outside the file is not checked either.
 
@@ -300,7 +307,8 @@ Nothing else is judged: no warning does not mean that the advice is good.
 
 ## What the work list says
 
-It starts with one line for each batch: the action, the components with their versions, and the number of sites. The details come
+It starts with one line for each batch: the action, the components with their versions, and the number of sites. Components with
+a finding that is known to be exploited come first, and when a line names only three it says how many of the others have one. The details come
 below. Everything that stands together there holds for each of its findings on each of its sites: sites where another
 finding is open, or another version is needed, stand apart, also within a batch.
 

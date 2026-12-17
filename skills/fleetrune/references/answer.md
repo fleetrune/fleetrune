@@ -53,8 +53,9 @@
     Never write that a version is enough when the brief has no `update_to` for it.
   - A batch may name only its own findings and sites, and their versions, scores and CVE
     numbers. What is about several batches belongs into `summary`.
-  - Write dates like 2026-12-31, no other number with a point in it, no web address
-    and no mail address.
+  - Write dates like 2026-12-31 and whole numbers ("2 hours"), no web address and no
+    mail address. A number with a point is refused unless it is from the brief: say "a
+    newer PHP" and not which one. No ranges such as site-01 to 04: name each site.
   - Plain text, no Markdown. FleetRune adds the components, versions, links and
     sites by itself, so do not repeat them in a list.
 
