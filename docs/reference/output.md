@@ -131,7 +131,7 @@ wording of every reason code:
 
 <!-- BEGIN GENERATED: scan --list-checks -->
 
-```text
+```text {class=flow}
 Checks, in output order (CORE and CONTENT are the detected or given directories)
 
   core        CORE/wp-includes/version.php, first 64 KiB.

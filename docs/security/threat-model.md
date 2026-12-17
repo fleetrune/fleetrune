@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.1 is new and has had **no external
+is left over. FleetRune 0.2 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -173,7 +173,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | A list of exploited vulnerabilities with a hole in it, so that a finding lacks its mark | The converter refuses the whole catalogue when one entry is wrong, a number is listed twice or the count does not fit. `scan` refuses a list that is missing, cut off or invalid, and warns when it is old. No output says "not exploited" | `TestKEVRefused`, `FuzzConvertKEV` (internal/feed), `TestParseRejects`, `TestStaleness` (internal/exploited), `TestExploitedRefused` (cmd/fleetrune) | an entry that its publisher has not added, or has removed, cannot be noticed |
 | Network attacker | HTTPS only (TLS 1.2+, system roots), fixed endpoint, redirects refused unless same host (max 3), timeouts | `TestFetchRedirects`, `TestEndpointAndKeyValidation`, tests/security `TestFetchUsesSystemRootsOnly`, `TestFetcherBinaryKeyHandling` | the fetcher trusts its environment: `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` and, on Linux, `SSL_CERT_FILE`/`SSL_CERT_DIR` decide where it connects and which CAs it trusts. Run it with a clean environment |
 | Fetcher sending site data | It takes no site path and sends only the key, `Accept` and `User-Agent` | `TestFetchSuccessAndRequestShape`, `TestA18FetcherSeparation`, tests/security `TestFetcherTakesNoSitePath` | none known |
-| API key leaking | Key only from the environment, `--key` flag rejected, never in errors, logs or the dataset | `TestKeyFlagRejected`, `TestKeyNeverLeaks`, tests/security `TestFetchErrorsNeverLeakKey` | the key is in the fetcher's environment (visible to the same user via `/proc`) and in your shell history if you type it into the command; use `read -rs` as in [how to fetch](../guides/vulnerability-data.md#fetch-the-dataset) |
+| API key leaking | Key only from the environment, `--key` flag rejected, never in errors, logs or the dataset | `TestKeyFlagRejected`, `TestKeyNeverLeaks`, tests/security `TestFetchErrorsNeverLeakKey` | the key is in the fetcher's environment (visible to the same user via `/proc`) and in your shell history if you type it into the command; use `read -rs` as in [how to fetch](../guides/vulnerability-data.md#fetch-the-data) |
 
 ### A4: compromised release or dependency
 

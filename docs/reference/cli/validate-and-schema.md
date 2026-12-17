@@ -13,7 +13,7 @@ schema it must follow.
 
 <!-- BEGIN GENERATED: help validate -->
 
-```text
+```text {class=flow}
 Usage: fleetrune validate FILES-OR-DIRS... [--no-color]
 
 Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
@@ -78,7 +78,7 @@ inside the site, or that an entry matches no finding.
 
 <!-- BEGIN GENERATED: help schema -->
 
-```text
+```text {class=flow}
 Usage: fleetrune schema inventory|advisories|exploited|accepted
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
@@ -105,7 +105,7 @@ fleetrune schema accepted
 
 <!-- BEGIN GENERATED: help version -->
 
-```text
+```text {class=flow}
 Usage: fleetrune version   (or fleetrune --version)
 
 Prints the FleetRune version, Go version and platform.

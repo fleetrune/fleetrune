@@ -11,7 +11,7 @@ known vulnerabilities. Read-only and offline.
 
 <!-- BEGIN GENERATED: help scan -->
 
-```text
+```text {class=flow}
 Usage: fleetrune scan DIR [flags]
        fleetrune scan --explain | --list-checks | --list-data-fields
 

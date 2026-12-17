@@ -11,11 +11,6 @@ code, and `fleetrune-advisories`, which downloads vulnerability data. Each is
 one static binary with no installer, no configuration file and no background
 process.
 
-A third program, `fleetrune-upload`, sends reports to FleetRune Cloud, a hosted
-service that is not publicly available yet. You do not need it for anything else,
-and it is not in the releases up to 0.1.2
-([upload to FleetRune Cloud](../guides/upload-to-cloud.md)).
-
 | You have | Use |
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
@@ -38,7 +33,7 @@ brew install fleetrune/tap/fleetrune
 ```
 
 The programs are not signed with an Apple Developer ID. The cask therefore
-removes the quarantine mark from the two programs after Homebrew has checked
+removes the quarantine mark from them after Homebrew has checked
 the archive's SHA-256, and macOS Gatekeeper does not check them. If you do not
 want that, download and verify the archive by hand, or build from source. The
 reasons are in
@@ -51,7 +46,7 @@ Set the version and your platform: `linux_amd64`, `linux_arm64`,
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-VERSION=0.1.1
+VERSION=0.2.0
 PLATFORM=linux_amd64
 URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
 curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
@@ -76,8 +71,8 @@ Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
 
 <!-- docs-check: skip (downloads modules) -->
 ```sh
-go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.1.1
-go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.1.1
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.2.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.2.0
 ```
 
 This builds both programs from source into `$(go env GOPATH)/bin`. Go checks
@@ -91,7 +86,7 @@ release are in its `digests.txt`; this prints them in the form Docker uses:
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.1.1/digests.txt |
+curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.2.0/digests.txt |
   sed -n 's/^\([0-9a-f]*\)  \(.*\):[^:]*$/\2@sha256:\1/p' | sort -u
 ```
 
@@ -113,7 +108,6 @@ cd fleetrune
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
 CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload   # only for FleetRune Cloud
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -132,6 +126,49 @@ To see which commit a binary was built from, run
 The first build downloads one dependency, `golang.org/x/sys`. After that,
 building and scanning work offline.
 
+## Get the example scripts
+
+Some guides use small scripts that are not in the release archives. A clone of the
+repository has them in `examples/`. Without a clone, download them once:
+
+<!-- docs-check: skip (downloads from GitHub) -->
+```sh
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
+cd "$HOME/fleetrune/scripts"
+curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.2.0/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp}.sh
+chmod +x ./*.sh
+```
+
+| Script | What it does |
+| --- | --- |
+| [check-sites.sh](../../examples/check-sites.sh) | scans every site on your list, and first copies the ones that are on other servers |
+| [nightly.sh](../../examples/nightly.sh) | runs `check-sites.sh` and prints only what is new and serious |
+| [snapshot-rsync.sh](../../examples/snapshot-rsync.sh) | copies what a scan needs from one site, with `rsync` |
+| [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
+
+They are short, so read them before you run them. Use the scripts of the version you
+have installed: they use its flags.
+
+## One folder for everything
+
+The guides and scripts keep everything in one folder, `~/fleetrune`. On a server with
+a [nightly scan](../guides/schedule.md) it is `/var/lib/fleetrune`, with the same names
+in it:
+
+| Name | What it is |
+| --- | --- |
+| `data/` | the [vulnerability data](../guides/vulnerability-data.md): `wordfence.json`, `osv-packagist.json`, `cisa-kev.json` |
+| `sites.txt` | your [list of sites](../guides/scan-many-sites.md#make-a-list) on this machine |
+| `hosting.txt` | instead of it, or next to it: [sites on other servers](../guides/scan-many-sites.md#sites-on-many-servers) |
+| `accepted.json` | the findings you have [accepted](../guides/accept-findings.md), if any |
+| `inventories/DATE/` | the results of each day, one file for each site |
+| `snapshots/` | the copies of the sites in `hosting.txt` |
+| `scripts/` | the scripts above, if you downloaded them |
+
+Only you should be able to read it: `mkdir -p -m 700 ~/fleetrune`. It must be outside
+every site. The names are a habit, not a rule: `fleetrune` takes every path as an
+option and has no default folder.
+
 ## Put it where you need it
 
 - **On this machine:** both programs in a directory on your `PATH`, such as
@@ -143,6 +180,12 @@ building and scanning work offline.
 
 Linux and macOS are supported. On Windows `scan` refuses to run; use WSL or a
 Linux container ([platforms](../reference/limits-and-platforms.md#supported-platforms)).
+
+## The program for FleetRune Cloud
+
+`fleetrune-upload` sends reports to FleetRune Cloud, a hosted service that is not
+publicly available yet. Nothing else needs it. How to get it:
+[upload to FleetRune Cloud](../guides/upload-to-cloud.md).
 
 ## Next
 

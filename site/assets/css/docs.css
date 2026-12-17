@@ -1097,6 +1097,17 @@ html:has(.search[open]) {
   .path {
     padding: 22px 20px 10px;
   }
+  /* Commands, files and help texts wrap. Reports and other output keep their
+     columns and scroll. */
+  .code[data-lang="sh"] pre,
+  .code[data-lang="json"] pre,
+  .code[data-lang="ini"] pre,
+  .code[data-lang="yaml"] pre,
+  .code .flow pre,
+  .code .cmd {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 420px) {
   .search-button {

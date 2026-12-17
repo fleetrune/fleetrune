@@ -91,12 +91,12 @@ or attach any output: it contains real site data.
 <!-- docs-check: skip (needs a real Wordfence API key, network and real sites) -->
 ```sh
 make build
-mkdir -p -m 700 "$HOME/fleetrune"
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-bin/fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json" --timeout=15m
+bin/fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m
 unset WORDFENCE_API_KEY
-bin/fleetrune-advisories inspect "$HOME/fleetrune/advisories.json"
-bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/advisories.json"
+bin/fleetrune-advisories inspect "$HOME/fleetrune/data/wordfence.json"
+bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/data/wordfence.json"
 ```
 
 - [ ] `fetch` exits 0. The number of skipped software entries is small
@@ -128,10 +128,11 @@ bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/ad
 - [ ] `make check`, `make strace`, `make schema-check` and
       `make release-check` pass on the commit to be tagged, and CI is green.
 - [ ] `CHANGELOG.md`: move Unreleased to `0.1.0` with the date.
-- [ ] The commands in `docs/start/install.md`,
-      `docs/security/verify-a-release.md` and the CI examples name the latest
-      release. Prepare the change to the new version, to be merged once the
-      release is verified.
+- [ ] Change the version that the documentation names: the line `release` in
+      `site/hugo.toml`, then `make docs-gen`. That changes every page, the CI examples, the
+      links to the example scripts and the badge of the site. `make docs-gen-check` fails when a page
+      names another release. Prepare this change and merge it once the release is verified.
+- [ ] `docs/contributing/roadmap.md`: the new version and what it contains.
 
 **4. Release candidate**
 

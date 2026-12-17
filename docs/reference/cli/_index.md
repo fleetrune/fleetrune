@@ -33,7 +33,7 @@ of a clone, against the made-up sites in `testdata/`.
 
 <!-- BEGIN GENERATED: help -->
 
-```text
+```text {class=flow}
 FleetRune lists a WordPress site's core, plugins and themes, and possible known
 vulnerabilities from a local advisory dataset. It reads files without running
 them, never writes to the site and never uses the network.
@@ -110,7 +110,7 @@ The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
 
 <!-- BEGIN GENERATED: help advisories -->
 
-```text
+```text {class=flow}
 Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download it with the separate
@@ -230,7 +230,7 @@ are not checked, and Composer packages only with a dataset for them.
 
 <!-- BEGIN GENERATED: help ci -->
 
-```text
+```text {class=flow}
 FleetRune in CI
 
 Scan the checked-out site, fail the job on high or critical findings, keep the
@@ -302,7 +302,7 @@ stored inventory with 'fleetrune validate inventory.json'; the schema is
 
 <!-- BEGIN GENERATED: help security -->
 
-```text
+```text {class=flow}
 Security: what FleetRune does and does not guarantee
 
 The boundary
@@ -373,7 +373,7 @@ How to verify
 
 <!-- BEGIN GENERATED: help snapshots -->
 
-```text
+```text {class=flow}
 Snapshots and isolated runs
 
 FleetRune never writes to the site, but the strongest guarantee comes from not

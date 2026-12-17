@@ -11,7 +11,7 @@ a site.
 
 <!-- BEGIN GENERATED: help fleet -->
 
-```text
+```text {class=flow}
 Usage: fleetrune fleet COMMAND FILES-OR-DIRS... [flags]
 
 Works on saved inventories (fleetrune scan --format=json), never on sites.

@@ -1,13 +1,13 @@
 {{- if eq .Type "console" -}}
-{{- /* "$ command" lines, with "\" continuations, stand out from their output. */ -}}
+{{- /* "$ command" lines, with "\" continuations, stand out from their output, and wrap on phones. */ -}}
 {{- $continues := false -}}
 <div class="code" data-lang="console"><pre tabindex="0"><code>
 {{- range $i, $line := split (strings.TrimRight "\n" .Inner) "\n" -}}
   {{- if $i }}{{ "\n" }}{{ end -}}
   {{- if $continues -}}
-    {{- $line -}}
+    <span class="cmd">{{ $line }}</span>
   {{- else if hasPrefix $line "$ " -}}
-    <span class="gp">$ </span>{{ strings.TrimPrefix "$ " $line -}}
+    <span class="cmd"><span class="gp">$ </span>{{ strings.TrimPrefix "$ " $line }}</span>
   {{- else -}}
     <span class="go">{{ $line }}</span>
   {{- end -}}

@@ -128,7 +128,7 @@ checked, the facts about the dataset, or any exit code except 5.
 
 <!-- BEGIN GENERATED: help accepted -->
 
-```text
+```text {class=flow}
 Accepted findings
 
 Some findings cannot be fixed: no fixed version exists, or the vulnerable

@@ -8,7 +8,7 @@ weight: 40
 
 For the person who decides whether FleetRune may run on client servers.
 Every claim links to the code, test or document that backs it.
-FleetRune 0.1 is new and has had **no external security audit**;
+FleetRune 0.2 is new and has had **no external security audit**;
 what follows is the project's own analysis, so there is a
 [15-minute trial](#a-15-minute-trial) to check the main claims yourself.
 
@@ -52,7 +52,7 @@ treat it as confidential.
 
 ## Trust boundary
 
-Separate programs, on purpose. The first two:
+Two programs, on purpose:
 
 | | `fleetrune` (scanner) | `fleetrune-advisories` (fetcher) |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Separate programs, on purpose. The first two:
 | Secrets | none; it ignores `WORDFENCE_API_KEY` | the Wordfence API key, from the environment |
 | Writes | see below | the dataset file you name with `--out`, or one per source in `--out-dir` |
 
-The third, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
+A separate program, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
 service that is not publicly available yet. It takes inventories, not sites, shows
 what it would send, and sends nothing without `--send`
 ([threat model](threat-model.md#uploading-reports)).

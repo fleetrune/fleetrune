@@ -107,13 +107,13 @@ func TestGenerate(t *testing.T) {
 	tests := []struct {
 		name, want, err string
 	}{
-		{name: "help scan", want: "\n```text\nUsage: fleetrune scan DIR\n\n  --label=TEXT  a name\n```\n\n"},
-		{name: "help", want: "\n```text\n" + overview + "```\n\n"},
-		{name: "help ci", want: "\n````text\n```yaml\nrun: x\n```\n````\n\n"},
-		{name: "advisories-help", want: "\n```text\ndownloads\n```\n\n"},
-		{name: "scan --explain", want: "\n```text\nreads\n```\n\n"},
-		{name: "scan --list-checks", want: "\n```text\nchecks\n```\n\n"},
-		{name: "scan --list-data-fields", want: "\n```text\nfields\n```\n\n"},
+		{name: "help scan", want: "\n```text {class=flow}\nUsage: fleetrune scan DIR\n\n  --label=TEXT  a name\n```\n\n"},
+		{name: "help", want: "\n```text {class=flow}\n" + overview + "```\n\n"},
+		{name: "help ci", want: "\n````text {class=flow}\n```yaml\nrun: x\n```\n````\n\n"},
+		{name: "advisories-help", want: "\n```text {class=flow}\ndownloads\n```\n\n"},
+		{name: "scan --explain", want: "\n```text {class=flow}\nreads\n```\n\n"},
+		{name: "scan --list-checks", want: "\n```text {class=flow}\nchecks\n```\n\n"},
+		{name: "scan --list-data-fields", want: "\n```text {class=flow}\nfields\n```\n\n"},
 		{name: "schema-fields inventory", want: "| `a` | string | no |  |  |"},
 		{name: "help nope", err: "no help for it"},
 		{name: "help empty", err: "printed nothing"},
@@ -441,5 +441,87 @@ func TestOutsideTheBinaries(t *testing.T) {
 		if p != modulePath+"/tools/docsgen" {
 			t.Errorf("docsgen imports %s, which is not in the standard library", p)
 		}
+	}
+}
+
+func TestVersions(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One line for every rule, with the number in place of %.
+	const sample = `FleetRune %M is new. early software (%M)
+VERSION=%R
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v%R
+curl https://github.com/fleetrune/fleetrune/releases/download/v%R/digests.txt
+curl https://raw.githubusercontent.com/fleetrune/fleetrune/v%R/examples/x.sh
+  FLEETRUNE_REF: v%R   # a release
+scripts/verify-release.sh v%R rc
+git clone --branch v%R https://github.com/fleetrune/fleetrune.git fleetrune-%R
+cd fleetrune-%R
+go build -ldflags "-X buildinfo.Version=%R"
+scanned today · FleetRune %R
+Scanned today with FleetRune %R. The scan reads files only.
+"scanner_version": "%R"
+fleetrune %D (go)
+Needs FleetRune 0.1 or newer. Since 0.1.1. Plugin 0.1.1.
+`
+	page := func(minor, release, dev string) string {
+		return strings.NewReplacer("%M", minor, "%R", release, "%D", dev).Replace(sample)
+	}
+	write("site/hugo.toml", "[params]\nrelease = \"2.10.3\"\n")
+	write("internal/buildinfo/buildinfo.go", "package buildinfo\n\nconst development = \"2.11.0-dev\"\n")
+	write("README.md", page("2.10", "2.10.3", "2.11.0-dev"))
+	write("examples/ci.yml", "FLEETRUNE_REF: v0.1.1\n")
+	write("docs/start/install.md", page("0.1", "0.1.1", "0.2.0-dev"))
+	write("docs/contributing/releasing.md", "VERSION=0.1.1\n")
+
+	var out, errOut bytes.Buffer
+	if code := versions(root, true, &out, &errOut); code != 1 {
+		t.Fatalf("check with old numbers: exit %d\n%s", code, errOut.String())
+	}
+	for _, want := range []string{
+		"docs/start/install.md:1: names version 0.1, not 2.10\n",
+		"docs/start/install.md:14: names version 0.2.0-dev, not 2.11.0-dev\n",
+		"examples/ci.yml:1: names version 0.1.1, not 2.10.3\n",
+	} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Errorf("no %q in:\n%s", want, errOut.String())
+		}
+	}
+	if strings.Contains(errOut.String(), "README.md") || strings.Contains(errOut.String(), "releasing.md") {
+		t.Errorf("named a file that is fine:\n%s", errOut.String())
+	}
+	if code := versions(root, false, &out, &errOut); code != 0 {
+		t.Fatalf("write: exit %d\n%s", code, errOut.String())
+	}
+	got, err := os.ReadFile(filepath.Join(root, "docs", "start", "install.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := page("2.10", "2.10.3", "2.11.0-dev"); string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if code := versions(root, true, &out, &errOut); code != 0 {
+		t.Errorf("check after writing: exit %d\n%s", code, errOut.String())
+	}
+
+	// A page that was reworded so that a rule no longer finds it.
+	write("README.md", "nothing\n")
+	write("docs/start/install.md", strings.Replace(page("2.10", "2.10.3", "2.11.0-dev"), "VERSION=2", "RELEASE=2", 1))
+	errOut.Reset()
+	if code := versions(root, true, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "no page matches") {
+		t.Errorf("a rule without a place: exit %d\n%s", code, errOut.String())
+	}
+	write("site/hugo.toml", "[params]\n")
+	if code := versions(root, true, &out, &errOut); code != 2 {
+		t.Errorf("no release line: exit %d", code)
 	}
 }

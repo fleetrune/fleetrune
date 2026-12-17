@@ -13,7 +13,7 @@ It never reads a site. Step by step:
 
 <!-- BEGIN GENERATED: upload-help -->
 
-```text
+```text {class=flow}
 fleetrune-upload sends inventories written by fleetrune to FleetRune Cloud, a
 hosted service. The service is not publicly available yet.
 

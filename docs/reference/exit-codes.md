@@ -12,7 +12,7 @@ result to trust. Messages never print the exit code; `echo $?` shows it.
 
 <!-- BEGIN GENERATED: help exit-codes -->
 
-```text
+```text {class=flow}
 Exit codes
 
 fleetrune scan

@@ -67,7 +67,7 @@ func (g *generator) command(bin string, args ...string) (string, error) {
 	for strings.Contains(out, fence) {
 		fence += "`"
 	}
-	return "\n" + fence + "text\n" + strings.TrimRight(out, "\n") + "\n" + fence + "\n\n", nil
+	return "\n" + fence + "text {class=flow}\n" + strings.TrimRight(out, "\n") + "\n" + fence + "\n\n", nil
 }
 
 var (

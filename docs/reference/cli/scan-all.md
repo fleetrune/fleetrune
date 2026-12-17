@@ -12,7 +12,7 @@ inventory as `DIR/LABEL.json` and prints a fleet summary. A walk-through is in
 
 <!-- BEGIN GENERATED: help scan-all -->
 
-```text
+```text {class=flow}
 Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...

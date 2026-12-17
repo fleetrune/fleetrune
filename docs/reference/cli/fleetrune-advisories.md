@@ -15,7 +15,7 @@ reads a site. How to get the API key and what to do first:
 
 <!-- BEGIN GENERATED: advisories-help -->
 
-```text
+```text {class=flow}
 fleetrune-advisories downloads public vulnerability data and writes it as files
 that "fleetrune scan" reads offline.
 

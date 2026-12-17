@@ -187,7 +187,7 @@ Where the values come from:
 
 <!-- BEGIN GENERATED: scan --list-data-fields -->
 
-```text
+```text {class=flow}
 Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
 Composer dataset; full schema: fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
@@ -636,7 +636,7 @@ bytes, use `--print-body`
 
 <!-- BEGIN GENERATED: scan --explain -->
 
-```text
+```text {class=flow}
 What 'fleetrune scan DIR' does
 
 FleetRune parses a few small, fixed files below DIR as text and prints an
