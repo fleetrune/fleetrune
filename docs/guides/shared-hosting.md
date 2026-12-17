@@ -247,7 +247,7 @@ accepted.json: valid accepted vulnerabilities file (1 entry: 1 current)
 
 The reason is true for every site; change it if you have a
 better one, because clients can read it in reports. After a year the finding counts again, and you look
-whether there is a fix by then. If you already have an `accepted.json`, the command says `File exists`
+whether there is a fix by then. If you already have an `accepted.json`, the command says that it exists
 and does not change it: add the entry to your file [by hand](accept-findings.md#write-the-file).
 
 **When you read about a vulnerable plugin**, you do not need to connect to

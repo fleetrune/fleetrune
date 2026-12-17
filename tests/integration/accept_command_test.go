@@ -90,10 +90,10 @@ func TestGuideAcceptsTheFindingOfEverySite(t *testing.T) {
 			if err != nil || len(left) != 2 {
 				t.Errorf("left behind: %v, %v", left, err)
 			}
-			// A file that is there already stays as it is.
+			// A file that is there already stays as it is. ln says "File exists" or "Already exists".
 			writeFile(t, accepted, "mine")
 			out, err := run(withJQ)
-			if raw, _ := os.ReadFile(accepted); err == nil || !strings.Contains(out, "File exists") || string(raw) != "mine" {
+			if raw, _ := os.ReadFile(accepted); err == nil || !strings.Contains(out, "exists") || string(raw) != "mine" {
 				t.Errorf("with a file of mine: %v\n%s\nnow it has %q", err, out, raw)
 			}
 		})
