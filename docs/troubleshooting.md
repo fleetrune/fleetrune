@@ -316,6 +316,7 @@ fleetrune: warning: skipped nope.json: file not found
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
+| `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |
 | `directory could not be read` | you may not list that directory, usually because the inventories belong to another user: a scheduled scan creates its directory for its own user only. Run `fleet` as that user ([schedule nightly scans](guides/schedule.md)). Exit 4 when nothing else loads, else 1 |
 | `file changed while it was being opened` | the file was replaced during loading (a scan writing into the same directory) |
 | `inventory is larger than the 8 MiB limit` | not produced by `fleetrune scan` |

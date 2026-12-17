@@ -16,7 +16,7 @@ Guides and scripts cover sites on shared hosting and on many servers. A new, sep
 code.
 
 Without the new flags, scans find the same as in 0.1.2 and write the same JSON. Read the
-next section before you upgrade: two checks that could pass by mistake now fail, and
+next section before you upgrade: checks that could pass by mistake now fail, and
 `scan-all` names some sites differently.
 
 ### What you may have to change
@@ -44,8 +44,8 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 - **`fleet diff` on two files could call a finding resolved when the second scan had not
   checked the component**: the plugins folder could not be read, a plugin was replaced by a
   symbolic link, it had no version any more, the package was on a branch, or `composer.lock` was
-  missing or broken. All earlier versions are affected for plugins and themes. Such findings are now counted and listed as "could not be checked
-  now". In JSON they moved from `findings_resolved` to the new field `findings_unconfirmed`,
+  missing or broken. All earlier versions are affected for plugins and themes. Such findings are now
+  counted and listed as "could not be checked now". In JSON they moved from `findings_resolved` to the new field `findings_unconfirmed`,
   in CSV the change is `finding_unconfirmed`.
 - **`scan-all` with an `--out` that already has inventories** left the old inventory of a site in place when
   the site could not be scanned, so the fleet views took it for today's. It is now renamed to

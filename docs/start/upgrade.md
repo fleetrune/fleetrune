@@ -84,10 +84,12 @@ JSON. Do these in this order:
    avoids that, as in all the guides. The first comparison with an older result shows such a site as
    gone and new.
 4. **Check scripts that use `fleet findings --fail-on`.** It now ends with exit code 1 for a site that
-   was never checked or only partly, and `--min-severity` no longer hides a finding from
-   `--fail-on`. Both could pass by mistake before.
+   was never checked or only partly, and for a folder without inventories, and `--min-severity` no
+   longer hides a finding from `--fail-on`. All of these could pass by mistake before.
 5. **Read CSV columns by name.** There are new ones, not only at the end. The text output of the
-   `fleet` commands has changed too; scripts should read CSV or JSON.
+   `fleet` commands has changed too; scripts should read CSV or JSON. With these two formats, stderr
+   now says which sites were not, or only partly, checked. In the JSON of `fleet diff`,
+   `findings_resolved` has only what is proven to be gone; the rest is in `findings_unconfirmed`.
 6. **Replace the systemd units and cron lines** with those of
    [the guide](../guides/schedule.md). They use the new folder, and report only what is new. The site
    list moves from `/etc/fleetrune/sites.txt` to `/var/lib/fleetrune/sites.txt`:
