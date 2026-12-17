@@ -300,3 +300,102 @@ func TestCheckSitesExampleOptionalFiles(t *testing.T) {
 		t.Errorf("with a broken accepted file: exit %d\n%s", code, out)
 	}
 }
+
+// examples/check-sites.sh reads the data folder that --source=all fills, still
+// finds the files where older versions had them, and never goes on quietly
+// without one of them.
+func TestCheckSitesExampleDataFolder(t *testing.T) {
+	needScan(t)
+	for _, name := range []string{"rsync", "bash"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name + " not installed")
+		}
+	}
+	base := t.TempDir()
+	copyTree(t, site("standard"), filepath.Join(base, "site"))
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(repoRoot, "testdata", "advisories", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	good, list := read("sample-advisories.json"), read("sample-exploited.json")
+	const marked, older = "known to be exploited", "not the older place"
+	for i, tc := range []struct {
+		name  string
+		files map[string]string
+		code  int
+		want  []string
+		not   []string
+	}{
+		{"data folder", map[string]string{"data/wordfence.json": good, "data/cisa-kev.json": list, "data/osv-packagist.json": read("sample-composer-advisories.json")},
+			1, []string{"6 possible known vulnerabilities", marked}, []string{older}},
+		{"old places", map[string]string{"advisories.json": good, "cisa-kev.json": list}, 1, []string{"6 possible known vulnerabilities", marked}, []string{older}},
+		{"one of each", map[string]string{"data/wordfence.json": good, "cisa-kev.json": list}, 1, []string{marked}, []string{older}},
+		{"both: the new place", map[string]string{"data/wordfence.json": good, "advisories.json": "{", "data/cisa-kev.json": list, "cisa-kev.json": "{"},
+			1, []string{"using data/wordfence.json, not the older place advisories.json", "using data/cisa-kev.json, not the older place cisa-kev.json", marked}, nil},
+		{"broken in the new place", map[string]string{"data/wordfence.json": "{", "advisories.json": good}, 2, []string{"not a valid FleetRune dataset"}, nil},
+		{"broken list", map[string]string{"data/wordfence.json": good, "data/cisa-kev.json": "{"}, 2, []string{"exploited"}, nil},
+		{"a link to nothing", map[string]string{"data/wordfence.json": good, "data/cisa-kev.json": "->"}, 2, []string{"exploited"}, nil},
+		{"no data", map[string]string{"data/cisa-kev.json": list}, 2, []string{"data/wordfence.json is missing"}, nil},
+	} {
+		dir := filepath.Join(base, "fleet", string(rune('a'+i)))
+		writeFile(t, filepath.Join(dir, "hosting.txt"), "bakery rsync "+filepath.Join(base, "site")+"\n")
+		for name, text := range tc.files {
+			path := filepath.Join(dir, filepath.FromSlash(name))
+			if text != "->" {
+				writeFile(t, path, text)
+			} else if err := os.Symlink("nowhere.json", path); err != nil {
+				t.Skip("symlinks not supported")
+			}
+		}
+		cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "check-sites.sh"), dir)
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(scanBin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		b, _ := cmd.CombinedOutput()
+		out := string(b)
+		if code := cmd.ProcessState.ExitCode(); code != tc.code {
+			t.Errorf("%s: exit %d, want %d\n%s", tc.name, code, tc.code, out)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: lacks %q:\n%s", tc.name, w, out)
+			}
+		}
+		for _, w := range tc.not {
+			if strings.Contains(out, w) {
+				t.Errorf("%s: has %q:\n%s", tc.name, w, out)
+			}
+		}
+	}
+}
+
+// Every example script explains itself with --help and changes nothing.
+func TestExampleScriptsHelp(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	scripts, err := filepath.Glob(filepath.Join(repoRoot, "examples", "*.sh"))
+	if err != nil || len(scripts) == 0 {
+		t.Fatalf("no scripts: %v", err)
+	}
+	for _, s := range scripts {
+		name, home := filepath.Base(s), t.TempDir()
+		for _, flag := range []string{"--help", "-h"} {
+			cmd := exec.Command("bash", s, flag)
+			cmd.Env = append(os.Environ(), "HOME="+home)
+			out, err := cmd.Output()
+			if err != nil || !strings.HasPrefix(string(out), name+":") || !strings.Contains(string(out), "\nUsage:\n") || strings.Contains(string(out), "pipefail") {
+				t.Errorf("%s %s: %v\n%s", name, flag, err, out)
+			}
+		}
+		cmd := exec.Command("bash", s, "--no-such-option")
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		if out, err := cmd.CombinedOutput(); err == nil || cmd.ProcessState.ExitCode() != 2 {
+			t.Errorf("%s with an unknown option: %v\n%s", name, err, out)
+		}
+		if left, err := os.ReadDir(home); err != nil || len(left) > 0 {
+			t.Errorf("%s --help left %v (%v)", name, left, err)
+		}
+	}
+}

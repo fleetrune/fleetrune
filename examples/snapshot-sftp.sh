@@ -35,6 +35,9 @@ die() {
   exit 1
 }
 
+case "${1:-}" in
+  -h | --help) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0 ;;
+esac
 if [ $# -ne 2 ]; then
   sed -n '2,15p' "$0" >&2
   exit 2

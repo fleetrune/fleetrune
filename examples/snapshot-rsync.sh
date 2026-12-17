@@ -43,11 +43,14 @@
 #   RSYNC_LINKS   set to "drop" to pass --no-links (see above)
 set -euo pipefail
 
+help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
 composer=0
 core_dir=""
 content_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    -h | --help) help; exit 0 ;;
     --composer) composer=1 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
     --content-dir=*) content_dir="${1#--content-dir=}" ;;
