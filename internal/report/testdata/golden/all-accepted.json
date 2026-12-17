@@ -35,6 +35,7 @@
       "other_cves": [],
       "severity": "medium",
       "cvss": null,
+      "severity_source": null,
       "fixed_version": null,
       "fixed_version_branch_dependent": false,
       "source": "wordfence",

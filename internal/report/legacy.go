@@ -25,6 +25,7 @@ type inventoryV10 struct {
 type findingV10 struct {
 	model.Finding
 	OtherCVEs           []string            `json:"other_cves,omitempty"`
+	SeveritySource      *string             `json:"severity_source,omitempty"`
 	ComposerGroup       *string             `json:"composer_group,omitempty"`
 	Malicious           bool                `json:"malicious,omitempty"`
 	InstalledAs         *model.ComponentRef `json:"installed_as,omitempty"`

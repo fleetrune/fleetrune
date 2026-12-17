@@ -126,7 +126,7 @@ func TestAcceptedChangesNothingElse(t *testing.T) {
 			}
 			delete(f, k)
 		}
-		for _, k := range []string{"other_cves", "composer_group", "malicious", "installed_as", "also_reported", "known_exploited", "suspended_acceptance"} {
+		for _, k := range []string{"other_cves", "severity_source", "composer_group", "malicious", "installed_as", "also_reported", "known_exploited", "suspended_acceptance"} {
 			if _, present := f[k]; !present {
 				t.Errorf("%s missing", k)
 			}

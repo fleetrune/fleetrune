@@ -401,6 +401,9 @@ func TestMergeReports(t *testing.T) {
 		if f.ComponentType != model.ComponentPlugin || f.AdvisoryID != "W1" || f.Source != "wordfence" || f.Severity != model.SeverityHigh || *f.CVSS != 7.5 || deref(f.FixedVersion) != "8.8.5" {
 			t.Errorf("%s: merged finding = %+v", name, f)
 		}
+		if deref(f.SeveritySource) != "osv-packagist" {
+			t.Errorf("%s: severity_source = %v", name, f.SeveritySource)
+		}
 		if len(f.AlsoReported) != 1 || f.AlsoReported[0].Slug != name || f.AlsoReported[0].AdvisoryID != "GHSA-1" || f.AlsoReported[0].Source != "osv-packagist" {
 			t.Errorf("%s: also_reported = %+v", name, f.AlsoReported)
 		}
@@ -409,8 +412,14 @@ func TestMergeReports(t *testing.T) {
 	// A lower severity of the package's report does not lower the finding.
 	low := comp
 	low.Severity = model.SeverityLow
-	if f := mergeCase(t, "woocommerce/woocommerce", wp, low).Findings[0]; f.Severity != model.SeverityMedium || f.CVSS != nil || f.AlsoReported[0].Severity != model.SeverityLow {
+	if f := mergeCase(t, "woocommerce/woocommerce", wp, low).Findings[0]; f.Severity != model.SeverityMedium || f.CVSS != nil || f.AlsoReported[0].Severity != model.SeverityLow || f.SeveritySource != nil {
 		t.Errorf("lower severity: %+v", f)
+	}
+	// The same one is the finding's own, and so is its score or the lack of one.
+	same := comp
+	same.Severity = wp.Severity
+	if f := mergeCase(t, "woocommerce/woocommerce", wp, same).Findings[0]; f.Severity != wp.Severity || f.CVSS != nil || f.SeveritySource != nil {
+		t.Errorf("same severity: %+v", f)
 	}
 	// Further CVE numbers count too, and none is lost.
 	other := comp

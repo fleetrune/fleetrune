@@ -180,6 +180,7 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].other_cves` | array of string | no | at most 32 items; each item: at most 32 characters, pattern `^CVE-[0-9]{4}-[0-9]{4,}$` | Format 1.1 only. Further CVE numbers of the same vulnerability, ascending; \[\] when there is at most one. |
 | `findings[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
 | `findings[].cvss` | number | yes, nullable | 0 to 10 |  |
+| `findings[].severity_source` | string | no, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.1 only. The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Otherwise null. |
 | `findings[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `findings[].fixed_version_branch_dependent` | boolean | yes |  |  |
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
@@ -326,7 +327,7 @@ that are there are still correct observations.
 
 | Field | With which option | Where it is described |
 | --- | --- | --- |
-| `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
+| `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves`, `severity_source` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
 
@@ -345,6 +346,11 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
 - `also_reported` lists reports of the same vulnerability from the other dataset. They are part
   of this finding: do not count them. The finding's `severity` is the highest of them
   ([the rule](matching.md#composer-packages)).
+- `severity_source` says whose rating that is, when it is not the one of `source`: the other
+  dataset rates the vulnerability higher, and `severity` and `cvss` are from there. `null` means
+  that both are from `source`. The name stays when `also_reported` is emptied, as
+  `fleetrune-upload --remove-composer` does, so a copy can say "high, rated by osv-packagist"
+  without naming a package.
 - `cve` and `other_cves` together are all CVE numbers of the vulnerability.
 - A package of the WordPress Packagist mirror, such as `wpackagist-plugin/NAME` in `composer`,
   can have no entry in `plugins` or `themes`. It was then not compared with the data about

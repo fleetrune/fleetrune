@@ -31,7 +31,7 @@ func TestInventoryV10InStep(t *testing.T) {
 			want = append(want, jsonName(ft.Field(i)))
 		}
 	}
-	b, err := json.Marshal(findingV10{Finding: model.Finding{OtherCVEs: []string{}, ComposerGroup: new(string), Malicious: true, InstalledAs: &model.ComponentRef{}, AlsoReported: []model.OtherReport{}, Accepted: &model.Acceptance{}, ExpiredAcceptance: &model.Acceptance{}, SuspendedAcceptance: &model.Acceptance{}, KnownExploited: &model.Exploited{}}})
+	b, err := json.Marshal(findingV10{Finding: model.Finding{OtherCVEs: []string{}, SeveritySource: new(string), ComposerGroup: new(string), Malicious: true, InstalledAs: &model.ComponentRef{}, AlsoReported: []model.OtherReport{}, Accepted: &model.Acceptance{}, ExpiredAcceptance: &model.Acceptance{}, SuspendedAcceptance: &model.Acceptance{}, KnownExploited: &model.Exploited{}}})
 	if err != nil {
 		t.Fatal(err)
 	}

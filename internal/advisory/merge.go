@@ -166,6 +166,10 @@ func absorb(f, g *model.Finding) {
 	})
 	if model.SeverityRank(g.Severity) > model.SeverityRank(f.Severity) {
 		f.Severity, f.CVSS = g.Severity, g.CVSS
+		f.SeveritySource = nil
+		if g.Source != f.Source {
+			f.SeveritySource = model.Str(g.Source)
+		}
 	}
 	if f.FixedVersion == nil && g.FixedVersion != nil {
 		if c, ok := CompareVersions(*g.FixedVersion, f.InstalledVersion); ok && c > 0 {

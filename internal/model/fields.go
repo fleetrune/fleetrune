@@ -80,6 +80,7 @@ var Fields = []Field{
 	{"findings[].other_cves", "array", "(1.1) Further CVE identifiers of the same vulnerability, ascending; [] when there is at most one."},
 	{"findings[].severity", "string", `"critical", "high", "medium", "low" or "unknown" (no rating in the dataset). The highest one when also_reported has entries.`},
 	{"findings[].cvss", "number|null", "CVSS base score 0-10; null when the dataset has none."},
+	{"findings[].severity_source", "string|null", "(1.1) The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Else null. It stays when also_reported is left out, as fleetrune-upload --remove-composer does."},
 	{"findings[].fixed_version", "string|null", "Lowest listed fix above installed_version (for software with several maintained branches, the fix on the installed branch); null when no fix is listed for this version."},
 	{"findings[].fixed_version_branch_dependent", "boolean", "true when the advisory lists several fixes and fixed_version itself lies inside its affected ranges: it is the fix of its own branch (for WordPress core, for example 6.3.3 for 6.3.x), and newer branches have their own fix; see the advisory. Always false when fixed_version is null."},
 	{"findings[].source", "string", "The source of the dataset the finding comes from."},

@@ -178,7 +178,7 @@ Where the values come from:
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
-| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
+| `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
 | `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
 | `findings[].component_type`, `slug`, `entry_id`, `installed_version`, `composer_group`, `installed_as` | the matched component of this inventory |
 | `status`, `checks[]`, `stale` and `undetermined` of the datasets, `findings[].fixed_version`, `fixed_version_branch_dependent`, `confidence` | worked out from the above |
@@ -413,6 +413,11 @@ findings[].severity  (string)
 
 findings[].cvss  (number|null)
     CVSS base score 0-10; null when the dataset has none.
+
+findings[].severity_source  (string|null)
+    (1.1) The source that severity and cvss are from when that is not source: the other dataset
+    rates the same vulnerability higher. Else null. It stays when also_reported is left out, as
+    fleetrune-upload --remove-composer does.
 
 findings[].fixed_version  (string|null)
     Lowest listed fix above installed_version (for software with several maintained branches, the

@@ -353,6 +353,10 @@ func exploitedSite() *model.Inventory {
 	inv := composerSite()
 	inv.KnownExploited = &model.ExploitedMeta{Source: "cisa-kev", ReleasedAt: "2026-12-14T15:00:00Z", FetchedAt: "2026-12-15T05:00:00Z", Entries: 1850}
 	inv.AcceptedFile = true
+	// The package's report rates it higher.
+	woo := &inv.Findings[0]
+	woo.AlsoReported[0].Severity, woo.AlsoReported[0].CVSS = model.SeverityHigh, ptr(7.1)
+	woo.Severity, woo.CVSS, woo.SeveritySource = model.SeverityHigh, ptr(7.1), ptr("osv-packagist")
 	inv.Findings[0].KnownExploited = &model.Exploited{CVE: "CVE-2026-10001", DateAdded: "2026-11-20", Ransomware: true}
 	inv.Findings[2].KnownExploited = &model.Exploited{CVE: "CVE-2026-10003", DateAdded: "2026-12-01"}
 	inv.Findings[2].SuspendedAcceptance = &model.Acceptance{Reason: "Requests go to one known host.", Expires: "2027-01-31"}

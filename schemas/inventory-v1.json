@@ -169,6 +169,7 @@
         "items": {
           "required": [
             "other_cves",
+            "severity_source",
             "composer_group",
             "malicious",
             "installed_as",
@@ -199,6 +200,7 @@
               ]
             },
             "other_cves": false,
+            "severity_source": false,
             "composer_group": false,
             "malicious": false,
             "installed_as": false,
@@ -621,6 +623,16 @@
           "minimum": 0,
           "maximum": 10
         },
+        "severity_source": {
+          "description": "Format 1.1 only. The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Otherwise null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
         "fixed_version": {
           "type": [
             "string",
@@ -729,7 +741,7 @@
           ]
         }
       },
-      "$comment": "Code-only rules as for componentRef; known_exploited.cve is one of the finding's CVE numbers; at most one of accepted, expired_acceptance and suspended_acceptance, the last only with known_exploited; the last day and the day of collected_at decide about expired_acceptance."
+      "$comment": "Code-only rules as for componentRef; severity_source differs from source, and when also_reported has entries, one has this source, severity and cvss; known_exploited.cve is one of the finding's CVE numbers; at most one of accepted, expired_acceptance and suspended_acceptance, the last only with known_exploited; the last day and the day of collected_at decide about expired_acceptance."
     },
     "otherReport": {
       "description": "Another dataset's report of a finding's vulnerability.",

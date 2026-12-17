@@ -200,8 +200,8 @@ func advisoriesWithoutComposer(inv *model.Inventory, c model.Check) model.Check 
 // about packages, and the reasons.
 //
 // A finding that a package's report was merged into keeps its severity, fixed
-// version, CVE numbers and exploited mark. Some may have come from that report,
-// and the file does not say which. They name no package, they are about the
+// version, CVE numbers and exploited mark, and severity_source when the severity
+// is from that report. They name no package, they are about the
 // plugin or theme itself, and without them the site would look safer than it is.
 func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 	gone := func(f *model.Finding) bool { return r.Composer && f.ComponentType == model.ComponentComposer }

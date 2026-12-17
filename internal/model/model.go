@@ -226,10 +226,15 @@ type Finding struct {
 	Title            string  `json:"title"`
 	CVE              *string `json:"cve"`
 	// OtherCVEs are further CVE numbers of the same vulnerability, ascending.
-	OtherCVEs    []string `json:"other_cves" since:"1.1"`
-	Severity     string   `json:"severity"`
-	CVSS         *float64 `json:"cvss"`
-	FixedVersion *string  `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
+	OtherCVEs []string `json:"other_cves" since:"1.1"`
+	Severity  string   `json:"severity"`
+	CVSS      *float64 `json:"cvss"`
+	// SeveritySource is the source of Severity and CVSS when they are not from
+	// Source but from the report of another dataset (see AlsoReported). It stays
+	// when that report is left out of a copy. Null means that they are from
+	// Source.
+	SeveritySource *string `json:"severity_source" since:"1.1"`
+	FixedVersion   *string `json:"fixed_version"` // lowest listed fix above InstalledVersion; null when none
 	// FixedVersionBranchDependent: the advisory lists several fixes (one per
 	// maintained branch) and FixedVersion lies inside its affected ranges:
 	// it fixes its own branch only, newer branches need their own fix.

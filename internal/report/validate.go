@@ -535,8 +535,8 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
 func validateExtended(inv *model.Inventory, f *model.Finding, path string) error {
 	composer := f.ComponentType == model.ComponentComposer
 	if !inv.Extended() {
-		if len(f.OtherCVEs) > 0 || f.ComposerGroup != nil || f.Malicious || f.InstalledAs != nil || len(f.AlsoReported) > 0 {
-			return bad(path, "other_cves, composer_group, malicious, installed_as and also_reported need schema version "+model.SchemaVersionExtended)
+		if len(f.OtherCVEs) > 0 || f.ComposerGroup != nil || f.Malicious || f.InstalledAs != nil || len(f.AlsoReported) > 0 || f.SeveritySource != nil {
+			return bad(path, "other_cves, severity_source, composer_group, malicious, installed_as and also_reported need schema version "+model.SchemaVersionExtended)
 		}
 		return nil
 	}
@@ -557,6 +557,9 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 		return bad(path+".also_reported", "too many entries")
 	case len(f.AlsoReported) > 0 && f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
 		return bad(path+".also_reported", "must be empty unless the finding is about a plugin or theme")
+	}
+	if err := validateSeveritySource(f, path); err != nil {
+		return err
 	}
 	for i, c := range f.OtherCVEs {
 		if !matchLen(reCVE, c, maxCVELen) {
@@ -581,6 +584,33 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 			Severity: r.Severity, CVSS: r.CVSS, FixedVersion: r.FixedVersion, Source: r.Source, Reference: r.Reference, Confidence: f.Confidence}, p); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateSeveritySource checks whose severity a finding has. The report it is
+// from is in also_reported, unless an upload left that out.
+func validateSeveritySource(f *model.Finding, path string) error {
+	s := f.SeveritySource
+	for _, r := range f.AlsoReported {
+		if model.SeverityRank(r.Severity) > model.SeverityRank(f.Severity) {
+			return bad(path+".severity", "is lower than in also_reported")
+		}
+	}
+	path += ".severity_source"
+	switch {
+	case s == nil:
+		return nil
+	case f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
+		return bad(path, "must be null unless the finding is about a plugin or theme")
+	case !matchLen(reIdentifier, *s, policy.MaxIdentifierLen):
+		return bad(path, "invalid identifier")
+	case *s == f.Source:
+		return bad(path, "must be null when it is the finding's own source")
+	case len(f.AlsoReported) > 0 && !slices.ContainsFunc(f.AlsoReported, func(r model.OtherReport) bool {
+		return r.Source == *s && r.Severity == f.Severity && (r.CVSS == nil) == (f.CVSS == nil) && (r.CVSS == nil || *r.CVSS == *f.CVSS)
+	}):
+		return bad(path, "no report in also_reported has this source, severity and cvss")
 	}
 	return nil
 }
