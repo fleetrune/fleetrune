@@ -318,6 +318,27 @@ func fakeProgram(t *testing.T, name, body string) []string {
 	return []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
 }
 
+// In a folder that may be read and not entered, rsync cannot tell files from
+// folders. It says so while it lists them, and then takes them for files that the
+// rules leave out: the copy is empty and goes well. The rsync of macOS fails there.
+func TestSnapshotRsyncListingWithErrors(t *testing.T) {
+	src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
+	emptySite(t, src)
+	out, ok := snapshotScript(t, "rsync", fakeProgram(t, "rsync", `case " $* " in
+  *" --server "*) exec "$REAL" "$@" ;;
+  *" --list-only "*) "$REAL" "$@" | grep -v 'wp-content/themes/'; exit 23 ;;
+esac
+"$REAL" "$@" || exit $?
+for dest; do :; done
+rm -rf "$dest"/wp-content/themes/*`)...)(src, dst)
+	if ok || !strings.Contains(out, "snapshot-rsync.sh: ") || !strings.Contains(out, "but not enter") {
+		t.Errorf("ok=%v\n%s", ok, out)
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		t.Error("it made a copy")
+	}
+}
+
 // The script knows which commands it sent. When sftp does not repeat every one of
 // them, a listing belongs to nobody or is missing, also when sftp ends well.
 func TestSnapshotSFTPListingMissing(t *testing.T) {

@@ -221,9 +221,11 @@ entries() {
   if [ -n "$type" ]; then printf '%s %s\n' "$type" "$entry"; fi
 }
 
-# First what is there. Code 23 means that something cannot be read. If that is
-# something the scan needs, the copy below fails on it too. The options are those
-# of -a without -l: then rsync names a link without " -> TARGET", which could also
+# First what is there. Every exit code but 0 stops the script, also 23, for what
+# cannot be read: the rules name nothing that the scan does not need, and the copy
+# below can go well all the same. rsync takes a name that it may not look at for a
+# file, and a file in place of a folder is left out. The options are those of -a
+# without -l: then rsync names a link without " -> TARGET", which could also
 # be part of a name.
 code=0
 rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
@@ -232,6 +234,9 @@ entries "$work/listing" > "$work/entries"
 if ! grep -qE '^[^ ] (.*/)?wp-includes/version\.php$' "$work/entries"; then
   case "$src" in */) ;; *) die "no WordPress in $src: SOURCE needs a slash at the end" ;; esac
   die "no wp-includes/version.php in $src; give the directory of the WordPress site, or --core-dir"
+fi
+if [ "$code" -eq 23 ]; then
+  die "not everything in $src can be listed; rsync names it above. Your account may not read it, or may read a folder but not enter it: folders need both rights (chmod u+rx, or mode 755). $dest was not changed"
 fi
 if [ "$composer" -eq 0 ] && grep -q '^. composer\.lock$' "$work/entries"; then
   echo "snapshot-rsync.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2
