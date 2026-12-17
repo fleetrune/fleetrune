@@ -77,17 +77,19 @@ func sortUsage(u []ComponentUsage, name nameCmp) {
 }
 
 func sortFleetFindings(f []FleetFinding, name nameCmp) {
-	slices.SortStableFunc(f, func(a, b FleetFinding) int {
-		return cmp.Or(
-			report.CompareUrgent(a.Finding, b.Finding),
-			cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
-			name(a.ComponentType, b.ComponentType),
-			name(a.Slug, b.Slug),
-			name(a.Site, b.Site),
-			name(deref(a.EntryID), deref(b.EntryID)),
-			name(a.AdvisoryID, b.AdvisoryID),
-		)
-	})
+	slices.SortStableFunc(f, func(a, b FleetFinding) int { return compareFleetFinding(a, b, name) })
+}
+
+func compareFleetFinding(a, b FleetFinding, name nameCmp) int {
+	return cmp.Or(
+		report.CompareUrgent(a.Finding, b.Finding),
+		cmp.Compare(model.SeverityRank(b.Severity), model.SeverityRank(a.Severity)),
+		name(a.ComponentType, b.ComponentType),
+		name(a.Slug, b.Slug),
+		name(a.Site, b.Site),
+		name(deref(a.EntryID), deref(b.EntryID)),
+		name(a.AdvisoryID, b.AdvisoryID),
+	)
 }
 
 func sortChanges(l []Change, name nameCmp) {
@@ -151,6 +153,11 @@ func displayOrder(v any) any {
 		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
 		x.ExploitedNotChecked = sortedNames(x.ExploitedNotChecked)
 		x.ComposerUnchecked = sortedNames(x.ComposerUnchecked)
+		return x
+	case FleetDiff:
+		x.Sites = slices.Clone(x.Sites)
+		slices.SortStableFunc(x.Sites, func(a, b SiteDiff) int { return nat(a.Site, b.Site) })
+		x.NotLoaded = sortedNames(x.NotLoaded)
 		return x
 	case DiffResult:
 		for _, l := range []*[]Change{&x.Added, &x.Removed, &x.Updated} {

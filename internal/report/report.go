@@ -61,6 +61,16 @@ type Options struct {
 	// Updates are the update targets the matcher confirmed; the action table
 	// words every other one "at least".
 	Updates []advisory.UpdateTarget
+	// AsOf, when it is set, is the day on which a saved inventory is read:
+	// acceptances that have run out since the scan count as expired.
+	AsOf time.Time
+}
+
+func (o Options) asOf(inv *model.Inventory) *model.Inventory {
+	if o.AsOf.IsZero() {
+		return inv
+	}
+	return AsOf(inv, o.AsOf)
 }
 
 // DefaultWidth is used when Options.Width is 0.
@@ -107,9 +117,9 @@ func Render(w io.Writer, inv *model.Inventory, f Format, opts Options) error {
 		}
 		out = b
 	case FormatText:
-		out = []byte(renderText(inv, opts))
+		out = []byte(renderText(opts.asOf(inv), opts))
 	case FormatMarkdown:
-		out = []byte(renderMarkdown(inv, opts))
+		out = []byte(renderMarkdown(opts.asOf(inv), opts))
 	default:
 		return fmt.Errorf("unknown format")
 	}

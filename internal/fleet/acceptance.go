@@ -18,28 +18,9 @@ import (
 // the scan has to be repeated after an acceptance is renewed. Sites are not
 // changed; Diff compares scans and must get them as they were loaded.
 func AsOf(sites []Site, now time.Time) []Site {
-	day := now.UTC().Format(time.DateOnly)
-	lapsed := func(f model.Finding) bool {
-		a := f.Accepted
-		if a == nil {
-			a = f.SuspendedAcceptance
-		}
-		return a != nil && a.Expires < day
-	}
 	out := slices.Clone(sites)
 	for i := range out {
-		if !slices.ContainsFunc(out[i].Inv.Findings, lapsed) {
-			continue
-		}
-		inv := *out[i].Inv
-		inv.Findings = slices.Clone(inv.Findings)
-		for j, f := range inv.Findings {
-			if lapsed(f) {
-				inv.Findings[j].ExpiredAcceptance = cmp.Or(f.Accepted, f.SuspendedAcceptance)
-				inv.Findings[j].Accepted, inv.Findings[j].SuspendedAcceptance = nil, nil
-			}
-		}
-		out[i].Inv = &inv
+		out[i].Inv = report.AsOf(out[i].Inv, now)
 	}
 	return out
 }

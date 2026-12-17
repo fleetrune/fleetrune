@@ -42,7 +42,7 @@ func ParseFormat(s string) (Format, error) {
 }
 
 // Render writes a view: FleetSummary, FindResult, []Hit, ComponentMatrix,
-// FindingList or DiffResult. Nothing is written when rendering fails.
+// FindingList, DiffResult or FleetDiff. Nothing is written when rendering fails.
 func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	if hits, ok := v.([]Hit); ok {
 		v = FindResult{Hits: hits, NotChecked: []NotChecked{}}
@@ -52,7 +52,7 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	switch f {
 	case FormatJSON:
 		switch v.(type) {
-		case FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult:
+		case FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
 		default:
 			return fmt.Errorf("unsupported view")
 		}
@@ -338,6 +338,8 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 		o.findings(x)
 	case DiffResult:
 		o.diff(x)
+	case FleetDiff:
+		o.fleetDiff(x)
 	default:
 		return nil, fmt.Errorf("unsupported view")
 	}
@@ -1072,6 +1074,14 @@ func changeLabel(c Change) string {
 	return s
 }
 
+// oddEntry is the entry of a plugin whose slug does not say it.
+func oddEntry(c Change) string {
+	if c.EntryID != nil && c.ComponentType == model.ComponentPlugin && !strings.HasPrefix(*c.EntryID, c.Slug+"/") && *c.EntryID != c.Slug+".php" {
+		return *c.EntryID
+	}
+	return ""
+}
+
 func (o *textOut) diff(d DiffResult) {
 	o.heading("CHANGES: " + d.Site)
 	o.para(report.FormatTime(d.BeforeAt)+" -> "+report.FormatTime(d.AfterAt), "  ", "  ", plain)
@@ -1083,10 +1093,6 @@ func (o *textOut) diff(d DiffResult) {
 		colK("FROM", 24, 7), colK("TO", 24, 7), col("", 0, 0, false))
 	t.Columns[2].OmitEmpty, t.Columns[5].OmitEmpty = true, true
 	add := func(kind string, st tf.Style, c Change) {
-		entry := ""
-		if c.EntryID != nil && c.ComponentType == model.ComponentPlugin && !strings.HasPrefix(*c.EntryID, c.Slug+"/") && *c.EntryID != c.Slug+".php" {
-			entry = *c.EntryID
-		}
 		from, to := "", ""
 		if kind != "added" {
 			from = verText(c.Old)
@@ -1095,7 +1101,7 @@ func (o *textOut) diff(d DiffResult) {
 			to = verText(c.New)
 		}
 		dir := c.Direction
-		t.Add(tf.S(kind, st), tf2(changeLabel(c)), tf2(entry), tf2(from), tf2(to), tf.S(dir, map[string]tf.Style{"downgrade": tf.Yellow}[dir]))
+		t.Add(tf.S(kind, st), tf2(changeLabel(c)), tf2(oddEntry(c)), tf2(from), tf2(to), tf.S(dir, map[string]tf.Style{"downgrade": tf.Yellow}[dir]))
 	}
 	if d.Core != nil {
 		add("updated", tf.Cyan, *d.Core)
@@ -1407,6 +1413,8 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			}
 		}
 		mdAttribution(&b, x.Attribution)
+	case FleetDiff:
+		mdFleetDiff(&b, x)
 	default:
 		return nil, fmt.Errorf("unsupported view")
 	}
@@ -1589,6 +1597,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				expires, reason}
 			row(append(append(cells, exploitedCells(inv, f)...), once(x.attributions(c)))...)
 		}
+	case FleetDiff:
+		fleetDiffCSV(x, row, once)
 	default:
 		return nil, fmt.Errorf("unsupported view")
 	}

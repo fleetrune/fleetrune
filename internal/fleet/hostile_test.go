@@ -74,6 +74,9 @@ func TestHostileNamesEveryView(t *testing.T) {
 		"findings":   Findings(sites, ""),
 		"diff":       Diff(sites[1], sites[0]),
 		"diff2":      Diff(sites[0], sites[1]),
+		"fleetdiff":  DiffFleets(sites[1:2], sites[:1], false, []string{"x.json"}),
+		"fleetdiff2": DiffSites(sites[0], sites[1], true),
+		"fleetdiff3": DiffFleets(sites, sites[1:], false, nil).Filter(model.SeverityHigh, true),
 	}
 	for name, v := range views {
 		for _, f := range []Format{FormatText, FormatMarkdown, FormatCSV} {
@@ -241,6 +244,7 @@ func TestAttributionTravelsWithAdvisoryContent(t *testing.T) {
 	views := map[string]any{
 		"summary": Summary(sites, testNow), "find": Search(sites, q), "components": Components(sites, false),
 		"findings": Findings(sites, ""), "findings-high": Findings(sites, model.SeverityHigh), "diff": Diff(pair[0], pair[1]),
+		"fleetdiff": DiffSites(pair[0], pair[1], false), "fleetdiff-new": DiffSites(pair[0], pair[1], false).Filter("", true), "fleetdiff-fleet": DiffFleets(sites[:1], sites, false, nil),
 	}
 	checked := 0
 	for name, v := range views {

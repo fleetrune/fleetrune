@@ -877,6 +877,7 @@ type DiffResult struct {
 	Exploited []model.Finding `json:"findings_now_exploited"`
 	Suspended []model.Finding `json:"acceptances_suspended"`
 
+	raised        []RaisedFinding  // open findings in both scans whose severity is higher now; for FleetDiff
 	before, after *model.Inventory // for the attribution of CSV rows
 }
 
@@ -1016,6 +1017,9 @@ func Diff(before, after Site) DiffResult {
 				if o, ok := bf[k]; ok && !known {
 					old, known = o, true
 				}
+			}
+			if known && f.Accepted == nil && model.SeverityRank(f.Severity) > model.SeverityRank(old.Severity) {
+				d.raised = append(d.raised, RaisedFinding{Previous: old.Severity, Finding: f})
 			}
 			switch {
 			case !known:
