@@ -20,16 +20,19 @@
 # writes nothing there. It copies wp-includes/version.php, plugins/*.php,
 # plugins/*/*.php, mu-plugins/*.php, mu-plugins/*/*.php, themes/*/style.css and
 # themes/*/*/style.css, and no other file: never uploads or backups. Files named
-# wp-config.php in those folders are not copied either, but named on stderr. It
-# copies composer.lock only with --composer. Only the standard layout is
-# supported, not Bedrock.
+# wp-config.php in those folders are not copied either, but named on stderr. So
+# is a file or folder whose name has other capitals than these, such as Style.css
+# or MU-Plugins: WordPress uses it on some servers and not on others. It copies
+# composer.lock only with --composer. Only the standard layout is supported, not
+# Bedrock.
 #
 # What the scan skips on the site, it also skips in the snapshot, and says so.
 # A symbolic link in those folders is not followed: the snapshot gets a link
 # that leads nowhere. A special file (a pipe, a socket) becomes an empty pipe,
 # and a file or folder whose name fleetrune does not accept becomes an empty one
-# called "unsafe name N". Only a name with a line end in it stops this script: in a
-# list it looks like two entries. A folder is in the snapshot only if the server listed it
+# called "unsafe name N". Two names stop this script: one with a line end in it,
+# which looks like two entries in a list, and one that is too long for the disk of
+# DEST. A folder is in the snapshot only if the server listed it
 # as a folder and then listed what is in it. So your account must be able to list
 # PATH itself too, and to enter each folder: it needs r and x, such as mode 755.
 #
@@ -267,6 +270,26 @@ stopped() {
   esac
 }
 
+# keep TYPE PATH: remember a name that the copy gets, in "names". No name with
+# other characters than fleetrune accepts comes here. When the disk does not take
+# it, the script stops.
+keep() {
+  local name="${2##*/}" dir="${2%/*}" shown
+  if [ "$1" = d ]; then
+    if mkdir "$work/names/$2"; then return 0; fi
+  elif : > "$work/names/$2"; then
+    return 0
+  fi 2> /dev/null
+  shown="$name"
+  if [ "${#name}" -gt 60 ]; then shown="${name:0:30}...${name:$((${#name} - 20))}"; fi
+  shown="${shown//[[:cntrl:]]/?}"
+  if ! { : > "$work/names/x"; } 2> /dev/null; then die "cannot write to $work; $dest was not changed"; fi
+  if [ "${#name}" -gt 255 ]; then
+    die "the name '$shown' in '$dir' on the server is ${#name} characters long, and the disk of $dest takes no name of that length (the most is usually 255). No plugin or theme needs one, so look at what it is. Rename or delete it on the server, and copy again. $dest was not changed"
+  fi
+  die "cannot make a file or folder '$shown' in '$dir': the name is ${#name} characters long, and that can be too long for the disk of $dest, alone or with the folders it is in. Use a shorter DEST or another disk. $dest was not changed"
+}
+
 # The rule for the copy: it has a folder only where the server listed one AND
 # then listed what is in it. Everything else that stands where the scan looks
 # gets a stand-in that the scan skips for the same reason, or stops this script.
@@ -333,21 +356,23 @@ take() {
       return 0
       ;;
   esac
-  if [ "$type $name" = "- wp-config.php" ]; then
-    secrets="$secrets    $p"$'\n'
-    return 0
-  fi
+  case "$type $name" in
+    "- "[Ww][Pp]-[Cc][Oo][Nn][Ff][Ii][Gg].php)
+      secrets="$secrets    $p"$'\n'
+      return 0
+      ;;
+  esac
   # On a disk that takes Forms and forms for one name, the second would replace
   # the first.
   if [ -e "$work/names/$p" ]; then
     die "the disk of $dest takes two names on the server for the same one: $p"
   fi
   if [ "$type $place" = "d folder" ]; then
-    mkdir "$work/names/$p"
+    keep d "$p"
     todo+=("$p")
     return 0
   fi
-  : > "$work/names/$p"
+  keep - "$p"
   if [ "$type $place" = "- file" ]; then
     files+=("$p")
     if [ "$p" = wp-includes/version.php ]; then core=1; fi
@@ -377,6 +402,77 @@ no_folder() {
   done
 }
 
+# capitals: name what is there under a name with other capitals than the one that
+# WordPress and the scan open, such as Style.css. It depends on the disk of the
+# server whether they find it, and nobody can see that from here. A plugin file
+# that ends in .PHP is none of these: no WordPress takes it for a plugin.
+# "named" has the names: D for a folder, F for a file, T for a folder of themes.
+cat > "$work/named" << 'END'
+D wp-includes
+F wp-includes/version.php
+D wp-content
+D wp-content/plugins
+D wp-content/mu-plugins
+D wp-content/themes
+T wp-content/themes/
+F composer.lock
+END
+capitals() {
+  local found
+  found="$(LC_ALL=C awk '
+    FILENAME == ARGV[1] {
+      p = substr($0, 3)
+      if ($1 == "T") themes[++t] = p
+      else { name[tolower(p)] = p; kind[tolower(p)] = $1 }
+      next
+    }
+    /^[=>!] / { next } # no entry
+    {
+      p = substr($0, 3)
+      if (p in type) next
+      path[++n] = p
+      type[p] = substr($0, 1, 1)
+      base = p
+      sub(/.*\//, "", base)
+      if (tolower(base) == "style.css" && (type[p] != "d" || base == "style.css")) own[substr(p, 1, length(p) - 9)] = 1
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        p = path[i]
+        base = p
+        sub(/.*\//, "", base)
+        dir = substr(p, 1, length(p) - length(base))
+        right = ""
+        wrong = "d" # a folder cannot be meant
+        if (tolower(p) in name) {
+          right = name[tolower(p)]
+          if (index(right, dir) != 1) right = ""
+          if (kind[tolower(p)] == "D") wrong = "-"
+        } else if (tolower(base) == "style.css") {
+          for (j = 1; j <= t; j++) {
+            if (index(dir, themes[j]) != 1) continue
+            inside = substr(dir, length(themes[j]) + 1)
+            # THEME/ or GROUP/THEME/. The scan skips other names, and does not
+            # look further into a folder that is a theme.
+            if (inside !~ /^[A-Za-z0-9._-]+\/([A-Za-z0-9._-]+\/)?$/ || ("/" inside) ~ /\/CVS\//) continue
+            group = themes[j] substr(inside, 1, index(inside, "/"))
+            if (group == dir || !(group in own)) right = dir "style.css"
+          }
+        }
+        if (right == "" || p == right || (right in type) || type[p] == wrong) continue
+        sub(/.*\//, "", right)
+        printf "    %s (not %s)\n", p, right
+      }
+    }' "$work/named" "$work/all")"
+  if [ -n "$found" ]; then
+    {
+      echo "snapshot-sftp.sh: note: these are not in this copy, because their names have other capital letters than the ones that WordPress looks for:"
+      printf '%s\n' "$found"
+      echo "  On most servers (Linux) WordPress does not find them either. On a server that takes capital and small letters for the same (Windows, macOS) it uses them, and a scan of this copy misses them. If the site uses them, rename them on the server to the name in brackets, and copy again."
+    } >&2
+  fi
+}
+
 # look FOLDER...: list these folders in one connection, and take what is in them.
 # Those that are not known as folders yet can turn out to be none, and only then
 # it is no error when one cannot be listed.
@@ -392,6 +488,7 @@ look() {
       echo pwd
     } > "$work/batch" || die "cannot write to $work" # the bash of macOS would go on
     ask
+    cat "$work/entries" >> "$work/all"
     bad=""
     count=0
     unlisted=""
@@ -419,12 +516,14 @@ look() {
       die "the server shows nothing at all in these folders of '$path': $bad. Most likely your account may read them but not enter them, so nobody knows what is in them; give it both rights on the server (chmod u+rx, or mode 755). A folder that is really empty looks like this only on a server that does not list '.'; delete it there. $dest was not changed"
     fi
     if [ -n "$unlisted" ] && [ "$reached" != "ls -lan \"$unlisted\"" ]; then
+      capitals
       die "the server has the folder '$unlisted', but not in the list of the folder it is in, so it can leave out other names as well; $dest was not changed"
     fi
     if [ "$code $reached" = "0 pwd" ]; then return 0; fi
     f="${reached#ls -lan \"}"
     f="${f%\"}"
     if [ "$f" = "$reached" ] || ! no_folder "$f"; then
+      capitals
       tail -n 5 "$work/errors" >&2
       die "$(stopped "$reached"); $dest was not changed"
     fi
@@ -435,8 +534,10 @@ look() {
 
 # First connection: the folders that every site has.
 : > "$work/ask"
+: > "$work/all"
 look . wp-includes wp-content wp-content/plugins wp-content/themes
 if [ "$core" -eq 0 ]; then
+  capitals
   die "no wp-includes/version.php in '$path' that is a file in a folder, and not a link; give the directory of the WordPress site"
 fi
 if [ "$lock" -eq 1 ] && [ "$composer" -eq 0 ]; then
@@ -506,6 +607,7 @@ done
 rm -rf "$dest"
 mv "$new" "$dest"
 echo "snapshot-sftp.sh: ${#files[@]} files in $dest" >&2
+capitals
 if [ -n "$secrets" ]; then
   echo "snapshot-sftp.sh: note: not copied, because such files hold passwords; a plugin with this file name would be missing here:" >&2
   printf '%s' "$secrets" >&2
