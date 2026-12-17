@@ -337,6 +337,7 @@ func TestSnapshotSFTPListingMissing(t *testing.T) {
 		"the last is missing": `"$REAL" "$@" | grep -v '^sftp> pwd'`,
 		"one comes twice":     `"$REAL" "$@" | sed '/^sftp> ls [^ ]* .wp-content.plugins.bare"/p'`,
 		"one too many":        `"$REAL" "$@" && echo 'sftp> pwd'`,
+		"a name with a slash": `"$REAL" "$@" | sed 's|\(wp-content/plugins/bare\)$|\1/x|'`,
 	} {
 		out, ok := snapshotScript(t, "sftp", fakeProgram(t, "sftp", body)...)(src, dst)
 		if ok || !strings.Contains(out, "snapshot-sftp.sh: ") {
@@ -384,6 +385,11 @@ func TestSnapshotSFTPEmptyListing(t *testing.T) {
 			t.Errorf("%s: the scans differ", fault)
 		}
 		return string(out), err == nil
+	}
+	// Nobody looks at this one, so it does not matter that it cannot be listed.
+	dot := filepath.Join(src, "wp-content", "plugins", ".git")
+	if err := os.Mkdir(dot, 0); err != nil {
+		t.Fatal(err)
 	}
 	if out, ok := run(""); !ok {
 		t.Errorf("an empty folder: %s", out)
@@ -470,13 +476,16 @@ func TestSnapshotSFTPNamesLikeOutput(t *testing.T) {
 func TestSnapshotSFTPOtherLength(t *testing.T) {
 	_ = snapshotScript(t, "sftp")
 	for _, tc := range []struct {
-		name, change string
-		ok           bool
+		name, change, then string // before the first copy, and before the second
+		ok                 bool
 	}{
-		{"longer", `echo '// more' >> "$FILE"`, true},
-		{"shorter", `printf '<?php\n/*\nPlugin Name: X\nVersion: 2\n*/\n' > "$FILE"`, true},
-		{"gone", `rm "$FILE"`, false},
-		{"a link now", `mv "$FILE" "$FILE.real"; echo x >> "$FILE.real"; ln -s "$FILE.real" "$FILE"`, false},
+		{"longer", `echo '// more' >> "$FILE"`, ":", true},
+		{"shorter", `printf '<?php\n/*\nPlugin Name: X\nVersion: 2\n*/\n' > "$FILE"`, ":", true},
+		{"longer every time", `echo '// more' >> "$FILE"`, `echo '// more' >> "$FILE"`, true},
+		{"gone", `rm "$FILE"`, ":", false},
+		{"a link now", `mv "$FILE" "$FILE.real"; echo x >> "$FILE.real"; ln -s "$FILE.real" "$FILE"`, ":", false},
+		{"a link to an empty file", `rm "$FILE"; : > "$FILE.real"; ln -s "$FILE.real" "$FILE"`, ":", false},
+		{"longer, then a link to what it was", `cp "$FILE" "$FILE.real"; echo x >> "$FILE"`, `rm "$FILE"; ln -s "$FILE.real" "$FILE"`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
@@ -484,8 +493,8 @@ func TestSnapshotSFTPOtherLength(t *testing.T) {
 			writeFile(t, filepath.Join(src, "wp-content", "plugins", "a", "a.php"), pluginHeader("1.0"))
 			writeFile(t, filepath.Join(src, "wp-content", "plugins", "b.php"), pluginHeader("1.0"))
 			file := filepath.Join(src, "wp-content", "plugins", "a", "a.php")
-			// Once, after the lists were made and before the first file is copied.
-			fake := fakeProgram(t, "sftp", `for b; do case "$b" in */batch) if grep -q '^get ' "$b" && [ ! -e "$ONCE" ]; then : > "$ONCE"; `+tc.change+`; fi ;; esac; done; exec "$REAL" "$@"`)
+			// After the lists were made and before the files are copied.
+			fake := fakeProgram(t, "sftp", `for b; do case "$b" in */batch) if grep -q '^get ' "$b"; then if [ ! -e "$ONCE" ]; then : > "$ONCE"; `+tc.change+`; else `+tc.then+`; fi; fi ;; esac; done; exec "$REAL" "$@"`)
 			copySite := snapshotScript(t, "sftp", append(fake, "FILE="+file, "ONCE="+filepath.Join(t.TempDir(), "once"))...)
 			out, ok := copySite(src, dst)
 			if ok != tc.ok {

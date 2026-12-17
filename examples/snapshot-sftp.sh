@@ -105,9 +105,6 @@ unsafe() {
   esac
   return 1
 }
-# sftp repeats letters that are not in ASCII in its own way, and then the script
-# does not know its own command again. For PATH itself it makes an exception.
-askable() { local LC_ALL=C; case "$1" in *[!\ -~]*) return 1 ;; esac; ! unsafe "$1"; }
 if unsafe "$path"; then die "the path has a character this script cannot pass to sftp: $path"; fi
 
 [ -n "$dest" ] || die "DEST must not be the root directory"
@@ -177,8 +174,9 @@ parse() {
     case "$line" in
       "sftp> "*)
         line="${line#sftp> }"
-        # sftp can write a path with other letters than a to z in its own way. The
-        # first lines, cd and lcd, come before any name from the server.
+        # A letter of PATH that the language setting does not have is written as
+        # numbers here. Names from the server have that form in their list already,
+        # and are not asked for. cd and lcd come before any name.
         case "$reached|$want|$line" in
           "|cd "*"|cd "* | "cd "*"|lcd "*"|lcd "*) line="$want" ;;
         esac
@@ -437,7 +435,7 @@ fi
 # The next one also asks which folders next to wp-content are WordPress sites of
 # their own. These lines start with '-', because most of them fail.
 for p in ${beside[@]+"${beside[@]}"}; do
-  if [ "$p" != wp-admin ] && askable "$p"; then printf -- '-ls -lan "%s/wp-includes"\n' "$p" >> "$work/ask"; fi
+  if [ "$p" != wp-admin ] && ! unsafe "$p"; then printf -- '-ls -lan "%s/wp-includes"\n' "$p" >> "$work/ask"; fi
 done
 
 # Second and third connection: the folders that were found in those, until there
@@ -471,7 +469,7 @@ while :; do
     echo pwd
   } > "$work/batch" || die "cannot write to $work"
   ask
-  if [ "$code $reached" != "0 pwd" ]; then
+  if [ "$code" -ne 0 ]; then
     tail -n 5 "$work/errors" >&2
     die "not everything could be copied; $dest was not changed"
   fi
