@@ -347,7 +347,6 @@ func TestSnapshotClosedFolderInTheme(t *testing.T) {
 		t.Skip("root reads everything")
 	}
 	for _, tool := range []string{"rsync", "sftp"} {
-		copySite := snapshotScript(t, tool)
 		for _, mode := range []os.FileMode{0, 0o111, 0o444} {
 			for _, tc := range []struct {
 				closed []string
@@ -361,6 +360,7 @@ func TestSnapshotClosedFolderInTheme(t *testing.T) {
 				{[]string{"themes/plain/node_modules", "plugins/a"}, false},
 			} {
 				t.Run(fmt.Sprintf("%s/%o/%s", tool, mode, strings.Join(tc.closed, " ")), func(t *testing.T) {
+					copySite := snapshotScript(t, tool)
 					src, dst := filepath.Join(t.TempDir(), "site"), filepath.Join(t.TempDir(), "copy")
 					emptySite(t, src)
 					content := filepath.Join(src, "wp-content")
@@ -374,7 +374,7 @@ func TestSnapshotClosedFolderInTheme(t *testing.T) {
 					writeFile(t, filepath.Join(content, "themes", "br*", "style.css"), themeHeader("1.0")) // as a pattern, also brXa-c_k
 					for _, p := range tc.closed {
 						dir := filepath.Join(content, filepath.FromSlash(p))
-						writeFile(t, filepath.Join(dir, "x.js"), "x")
+						writeFile(t, filepath.Join(dir, "style.css"), themeHeader("1.0"))
 						if err := os.Chmod(dir, mode); err != nil {
 							t.Fatal(err)
 						}
