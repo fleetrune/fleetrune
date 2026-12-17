@@ -244,8 +244,8 @@ result was checked:
 What this does not show: it was one fetch of one day's feed, and the sites
 were built from real releases, not taken from clients. Agreement between two
 matchers says nothing about advisories that are missing or wrong in the feed.
-If the feed's types or structure change, `fetch` fails with exit 5 ("the feed
-content is not valid Wordfence feed JSON") rather than writing a wrong
+If the feed's types or structure change, `fetch` fails with exit 5 (`the feed
+content is not in the format of this source`) rather than writing a wrong
 dataset; a change in meaning (for example another slug convention) would not
 be detected.
 

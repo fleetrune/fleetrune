@@ -100,8 +100,10 @@ be merged, however useful the feature.
    run `make docs-gen`.
    Every command in the docs must run under `make docs-check`, or carry a
    `<!-- docs-check: skip (reason) -->` marker with a real reason
-   ([rules](docs/contributing/build.md#checking-the-documentation)); output blocks are
-   copied from real runs. Describe results as "for 0.1.0" rather than by
+   ([rules](docs/contributing/build.md#checking-the-documentation)); output in `console` blocks is
+   compared with what the command prints, and messages quoted in the troubleshooting tables with the
+   source. Never write a release number by hand in a command: `make docs-gen` keeps them at
+   the one in `site/hugo.toml`. Describe results as "for 0.1.0" rather than by
    date, unless the date is the fact. No marketing tone; state limits as
    plainly as features.
 

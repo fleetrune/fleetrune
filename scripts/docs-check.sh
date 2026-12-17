@@ -11,9 +11,15 @@
 # order, one shell per document, so variables, `cd` and files carry over from
 # block to block):
 #   - console blocks: only lines starting with "$ " are commands (a trailing
-#     "\" continues them); the other lines are output and are not compared;
+#     "\" continues them); the other lines are output, see below;
 #   - sh, bash and shell blocks: every statement (lines are joined until
 #     `bash -n` accepts them).
+# Output. What a console block shows after a command must be in what the command
+# printed, in that order, on either stream. "[...]" stands for anything, also in
+# the middle of a line. Not compared: how lines are wrapped, dates, times,
+# ages, and the version and platform of a source build. The sample data in the sandbox is
+# dated today, so that it does not become too old.
+#
 # Commands run with HOME and TMPDIR inside the sandbox, stdin from /dev/null,
 # COLUMNS=100, and the freshly built programs first on PATH. "/tmp/fleetrune-" in a command is rewritten into the sandbox.
 # The umask is 002, as for users with a private group on Debian: directories
@@ -142,8 +148,15 @@ tar -c -f "$TMP/repo.tar" --null -T "$TMP/files.lst" || {
 	exit 2
 }
 
-# extract.py prints one record per statement: kind<TAB>expected<TAB>line<TAB>command,
-# with newlines in commands encoded as \x1f. kind is "fr" (starts with
+# The dates of the sample data, moved to today in every sandbox, and those of the
+# example of accepted findings, which would run out.
+TODAY=$(date -u +%F)
+day() { "$PYTHON" -c 'import datetime as d, sys; print((d.datetime.now(d.timezone.utc) + d.timedelta(days=int(sys.argv[1]))).date())' "$1"; }
+YESTERDAY=$(day -1) NEXTYEAR=$(day 300)
+
+# extract.py prints one record per statement:
+# kind<TAB>expected<TAB>line<TAB>command<TAB>output,
+# with newlines in commands and in the expected output encoded as \x1f. kind is "fr" (starts with
 # one of the programs), "other", "SKIP" (a statement in a
 # skipped block), "DENY" (would need a skip marker) or "BAD" (a marker
 # problem; the command field holds the message).
@@ -163,8 +176,8 @@ deny = re.compile(r"(^|[\s;&|(`])(sudo|ssh|scp|curl|wget|docker|git\s+clone)(\s|
 RUN = ("sh", "bash", "shell", "console")
 
 
-def out(kind, exp, ln, text):
-    print("%s\t%s\t%d\t%s" % (kind, exp, ln, text.replace("\t", " ").replace("\n", "\x1f")))
+def out(kind, exp, ln, text, shown=""):
+    print("\t".join([kind, exp, str(ln)] + [x.replace("\t", " ").replace("\n", "\x1f") for x in (text, shown)]))
 
 
 def complete(stmt):
@@ -213,7 +226,7 @@ while i < len(lines):
     mk, pending = pending, None
     if lang not in RUN:
         continue
-    stmts = []  # (line number, text)
+    stmts = []  # [line number, text, output shown]
     if lang == "console":
         k = 0
         while k < len(body):
@@ -223,7 +236,9 @@ while i < len(lines):
                 while cmd.endswith("\\") and k + 1 < len(body):
                     k += 1
                     cmd = cmd[:-1] + " " + body[k].strip()
-                stmts.append((ln, cmd))
+                stmts.append([ln, cmd, ""])
+            elif stmts:
+                stmts[-1][2] += b + "\n"
             k += 1
     else:
         cur, ln0 = "", None
@@ -236,19 +251,56 @@ while i < len(lines):
             if cur.endswith("\\"):
                 continue
             if complete(cur):
-                stmts.append((ln0, cur))
+                stmts.append([ln0, cur, ""])
                 cur = ""
         if cur:
-            stmts.append((ln0, cur))
-    for ln, s in stmts:
+            stmts.append([ln0, cur, ""])
+    for ln, s, shown in stmts:
         if mk and mk[1] == "skip":
             out("SKIP", "-", ln, s)
         elif deny.search(s):
             out("DENY", "-", ln, s)
         else:
-            out("fr" if is_fr(s) else "other", mk[2] if mk else "-", ln, s)
+            out("fr" if is_fr(s) else "other", mk[2] if mk else "-", ln, s, shown.strip("\n"))
 if pending:
     out("BAD", "-", pending[0], "docs-check marker not followed by a code block")
+PY
+
+# compare.py reports every console command whose output is not as shown.
+cat >"$TMP/compare.py" <<'PY'
+import os, re, sys
+
+CHANGES = [
+    (r"\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d)?(\.\d+)?( UTC|Z)?)?", "DATE"),
+    (r"\b(less than an hour|\d+ (minute|hour|day)s?)\b", "AGE"),
+    (r"\b(\d+d )?\d+h( \d+m)?\b", "AGE"),
+    (r"\b\d+\.\d+\.\d+-dev\b( \(go\S+ \S+\))?", "VERSION"),
+    (r"FleetRune \d+\.\d+\.\d+\b", "FleetRune VERSION"),
+    (r",\d+,DATE", ",AGE,DATE"),  # scan_age_days in CSV
+    (r"\s+", " "),
+]
+
+
+def plain(text):
+    for old, new in CHANGES:
+        text = re.sub(old, new, text)
+    return text.strip()
+
+
+for record in open(sys.argv[1], encoding="utf-8"):
+    kind, _, line, _, shown = record.rstrip("\n").split("\t")
+    path = os.path.join(sys.argv[2], line + ".err")
+    if kind not in ("fr", "other") or not shown or not os.path.exists(path):
+        continue
+    printed = plain(open(path, encoding="utf-8", errors="replace").read())
+    pos = 0
+    for part in shown.replace("\x1f", "\n").split("[...]"):
+        part = plain(part)
+        at = printed.find(part, pos)
+        if at < 0:
+            print("%s: the command does not print this: %s" % (line, part[:300]))
+            break
+        pos = at + len(part)
 PY
 
 total=0 pass=0 fail=0 skipped=0 helpers=0 helperfail=0
@@ -261,11 +313,15 @@ for doc in "${DOCS[@]}"; do
 		problems+=("$doc: could not unpack the repository copy")
 		continue
 	}
+	for f in "$work"/repo/testdata/advisories/*.json; do
+		sed -e "s/2026-12-14T/${YESTERDAY}T/g" -e "s/2026-12-15T/${TODAY}T/g" "$f" >"$TMP/dated" && cat "$TMP/dated" >"$f"
+	done
+	sed "s/\"expires\": \"[^\"]*\"/\"expires\": \"$NEXTYEAR\"/" examples/accepted.json >"$work/repo/examples/accepted.json"
 	"$PYTHON" "$TMP/extract.py" "$doc" >"$work/stmts.tsv" || {
 		problems+=("$doc: could not read the file")
 		continue
 	}
-	while IFS=$'\t' read -r kind _ ln cmd; do
+	while IFS=$'\t' read -r kind _ ln cmd _; do
 		case "$kind" in
 		BAD) problems+=("$doc:$ln: $cmd") ;;
 		DENY) problems+=("$doc:$ln: needs a skip marker (network, remote or root command, not run): $(printf '%s' "$cmd" | tr '\037' ' ' | cut -c1-140)") ;;
@@ -280,16 +336,17 @@ for doc in "${DOCS[@]}"; do
 		echo 'cd "$1" || exit 1'
 		echo 'umask 002'
 		printf 'export PATH=%q:"$PATH" HOME=%q TMPDIR=%q COLUMNS=100\n' "$BIN" "$work/home" "$work/tmp"
-		while IFS=$'\t' read -r kind exp ln cmd; do
+		while IFS=$'\t' read -r kind exp ln cmd _; do
 			case "$kind" in fr | other) ;; *) continue ;; esac
 			cmd=${cmd//$'\x1f'/$'\n'}
 			cmd=${cmd//\/tmp\/fleetrune-/$work\/tmp\/fleetrune-}
-			printf 'eval %q </dev/null >"$OUT" 2>"$ERRDIR/%s.err"; ps=("${PIPESTATUS[@]}"); printf "%%s\\t%%s\\t%%s\\t%%s\\n" %q %q %q "${ps[*]}" >>"$RES"\n' \
+			# Both streams in one file, in the order they were printed.
+			printf 'eval %q </dev/null >"$ERRDIR/%s.err" 2>&1; ps=("${PIPESTATUS[@]}"); printf "%%s\\t%%s\\t%%s\\t%%s\\n" %q %q %q "${ps[*]}" >>"$RES"\n' \
 				"$cmd" "$ln" "$kind" "$exp" "$ln"
 		done <"$work/stmts.tsv"
 	} >"$work/run.sh"
 	: >"$work/results.tsv"
-	OUT=$work/out.txt RES=$work/results.tsv ERRDIR=$work/err \
+	RES=$work/results.tsv ERRDIR=$work/err \
 		bash "$work/run.sh" "$work/repo" >/dev/null 2>&1 </dev/null
 
 	while IFS=$'\t' read -r kind exp ln codes; do
@@ -332,6 +389,9 @@ for doc in "${DOCS[@]}"; do
 			fi
 		fi
 	done <"$work/results.tsv"
+	while IFS= read -r line; do
+		[ -n "$line" ] && problems+=("$doc:$line")
+	done < <("$PYTHON" "$TMP/compare.py" "$work/stmts.tsv" "$work/err")
 	ran=$(wc -l <"$work/results.tsv" | tr -d ' ')
 	want=$(grep -cE $'^(fr|other)\t' "$work/stmts.tsv")
 	[ "$ran" = "$want" ] || problems+=("$doc: only $ran of $want statements ran (did a command exit the shell?)")

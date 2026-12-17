@@ -1,7 +1,7 @@
 ---
 title: "Accept findings you cannot fix"
 description: "Record a finding as reviewed and accepted, with a reason and an end date, so it stops failing a pipeline but stays in every report."
-weight: 25
+weight: 80
 ---
 
 # Accept findings you cannot fix
@@ -20,7 +20,7 @@ somebody has reviewed, each with a reason and an end date. An accepted finding:
   [known to be exploited](#known-exploited-vulnerabilities).
 
 Needs FleetRune 0.2 or newer. For 0.1 there is a
-[filter for CI](ci.md#with-fleetrune-01-a-jq-filter).
+[filter for CI](../start/upgrade.md#lists-for-accepted-gatejq).
 
 ## Find the advisory ID
 
@@ -103,7 +103,7 @@ Check the file before you use it:
 <!-- docs-check: exit 4 (the reason is still empty) -->
 ```console
 $ fleetrune validate "$HOME/accepted.json"
-fleetrune: error: accepted.json: invalid: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010): reason: [...]
+fleetrune: error: accepted.json: invalid: entry 1 (plugin agency-tools): reason: must be [...]
 ```
 
 When it is right, the line says how many entries are current, expire within 30 days or
@@ -160,8 +160,8 @@ file; two sites with that label stop the run:
 
 <!-- docs-check: skip (real site list and dataset) -->
 ```sh
-fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file="$HOME/fleetrune/sites.txt" \
-  --advisories="$HOME/fleetrune/advisories.json" --accepted="$HOME/fleetrune/accepted.json" --fail-on=medium
+fleetrune scan-all --out="$HOME/fleetrune/inventories/$(date +%F)" --sites-file="$HOME/fleetrune/sites.txt" \
+  --advisories="$HOME/fleetrune/data/wordfence.json" --accepted="$HOME/fleetrune/accepted.json" --fail-on=medium
 ```
 
 With Wordfence data, `--fail-on=medium` is of use only with an accepted file:
@@ -220,10 +220,6 @@ Markdown reports and fleet views print the reason as you wrote it. Write it for
 that reader: no names, no internal hosts, and no description of how the problem
 could be used. The file itself names problems you have not fixed, so keep it as
 private as the reports.
-
-`fleetrune-upload` holds a report with reasons back until you choose to send them or
-to leave them out ([how](upload-to-cloud.md#accepted-findings)). FleetRune Cloud [does not
-take such reports yet](upload-to-cloud.md#reports-that-the-service-does-not-take-yet).
 
 ## Who may change the file
 
