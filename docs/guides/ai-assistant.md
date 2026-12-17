@@ -201,16 +201,14 @@ $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
 Make a folder for the work, and copy the skill into it. For Claude Code:
 
 ```sh
-mkdir -p -m 700 "$HOME/fleetrune-ai"
-mkdir -p "$HOME/fleetrune-ai/.claude/skills"
+mkdir -p -m 700 "$HOME/fleetrune-ai" "$HOME/fleetrune-ai/.claude" "$HOME/fleetrune-ai/.claude/skills"
 cp -R skills/fleetrune "$HOME/fleetrune-ai/.claude/skills/"
 ```
 
 For Codex:
 
 ```sh
-mkdir -p -m 700 "$HOME/fleetrune-ai"
-mkdir -p "$HOME/fleetrune-ai/.agents/skills"
+mkdir -p -m 700 "$HOME/fleetrune-ai" "$HOME/fleetrune-ai/.agents" "$HOME/fleetrune-ai/.agents/skills"
 cp -R skills/fleetrune "$HOME/fleetrune-ai/.agents/skills/"
 ```
 

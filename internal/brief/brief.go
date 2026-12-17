@@ -24,8 +24,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
-	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
@@ -207,8 +205,7 @@ var ErrTooLarge = fmt.Errorf("the brief is larger than the %d MiB limit", policy
 // JSON returns the document with one line for each entry of a list: small, and
 // still readable and easy to search.
 func (b *Brief) JSON() ([]byte, error) {
-	out := encodeLines(reflect.ValueOf(b).Elem(), 0)
-	out = append(out, '\n')
+	out := append(b.encode(), '\n')
 	if len(out) > policy.MaxOutputBytes {
 		return nil, ErrTooLarge
 	}
@@ -219,49 +216,76 @@ func (b *Brief) JSON() ([]byte, error) {
 func (b *Brief) makeID() string {
 	c := *b
 	c.ID = ""
-	sum := sha256.Sum256(encodeLines(reflect.ValueOf(c), 0))
+	sum := sha256.Sum256(c.encode())
 	return "b-" + hex.EncodeToString(sum[:6])
 }
 
-// encodeLines writes the fields of a struct on lines of their own, and so the
-// objects of a list. Everything below that is compact.
-func encodeLines(v reflect.Value, depth int) []byte {
+// encode names every field by hand, because the scanner does not use reflection.
+// TestJSONIsTheStruct fails when one is missing.
+func (b *Brief) encode() []byte {
+	const in = "  "
+	return object("",
+		field{"format", compact(b.Format)},
+		field{"version", compact(b.Version)},
+		field{"brief_id", compact(b.ID)},
+		field{"made_on", compact(b.MadeOn)},
+		field{"made_by", compact(b.MadeBy)},
+		field{"about", compact(b.About)},
+		field{"min_severity", compact(b.MinSeverity)},
+		field{"totals", compact(b.Totals)},
+		field{"coverage", object(in,
+			field{"warnings", list(in+in, b.Coverage.Warnings)},
+			field{"incomplete_checks", list(in+in, b.Coverage.IncompleteChecks)})},
+		field{"findings", list(in, b.Findings)},
+		field{"sites", list(in, b.Sites)},
+		field{"data", list(in, b.Data)},
+		field{"attribution", list(in, b.Attribution)},
+	)
+}
+
+type field struct {
+	name  string
+	value []byte
+}
+
+// object writes each field on a line of its own.
+func object(indent string, fields ...field) []byte {
 	var b bytes.Buffer
-	indent := strings.Repeat("  ", depth)
 	b.WriteString("{\n")
-	for i := range v.NumField() {
-		f := v.Field(i)
-		name, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("json"), ",")
+	for i, f := range fields {
 		if i > 0 {
 			b.WriteString(",\n")
 		}
-		fmt.Fprintf(&b, "%s  %q: ", indent, name)
-		switch {
-		case f.Type() == reflect.TypeFor[Coverage]():
-			b.Write(encodeLines(f, depth+1))
-		case f.Kind() == reflect.Slice && f.Len() > 0:
-			b.WriteString("[")
-			for j := range f.Len() {
-				if j > 0 {
-					b.WriteByte(',')
-				}
-				b.WriteString("\n" + indent + "    ")
-				b.Write(compact(f.Index(j)))
-			}
-			b.WriteString("\n" + indent + "  ]")
-		default:
-			b.Write(compact(f))
-		}
+		fmt.Fprintf(&b, "%s  %q: ", indent, f.name)
+		b.Write(f.value)
 	}
 	b.WriteString("\n" + indent + "}")
 	return b.Bytes()
 }
 
-func compact(v reflect.Value) []byte {
+// list writes each entry on a line of its own.
+func list[T any](indent string, entries []T) []byte {
+	if len(entries) == 0 {
+		return compact(entries)
+	}
+	var b bytes.Buffer
+	b.WriteString("[")
+	for i, e := range entries {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n" + indent + "  ")
+		b.Write(compact(e))
+	}
+	b.WriteString("\n" + indent + "]")
+	return b.Bytes()
+}
+
+func compact(v any) []byte {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v.Interface()); err != nil {
+	if err := enc.Encode(v); err != nil {
 		panic("brief: " + err.Error()) // plain structs cannot fail
 	}
 	return bytes.TrimSpace(b.Bytes())
