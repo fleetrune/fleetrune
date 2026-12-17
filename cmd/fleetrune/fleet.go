@@ -95,8 +95,9 @@ func cmdFleet(args []string, e env) int {
 		pos = pos[1:]
 	case "findings":
 		if *minSev != "" {
-			if _, err := fleet.ParseSeverity(*minSev); err != nil || *minSev == model.SeverityUnknown || *minSev == "unrated" {
-				return usageErr(e, "--min-severity must be informational, low, medium, high or critical", "fleet")
+			var ok bool
+			if *minSev, ok = parseMinSeverity(*minSev); !ok {
+				return usageErr(e, minSeverityValues, "fleet")
 			}
 		}
 		if *failOn != "" {
@@ -145,7 +146,7 @@ func cmdFleet(args []string, e env) int {
 	var view any
 	switch sub {
 	case "summary":
-		view = fleet.Summary(sites)
+		view = fleet.Summary(sites, e.now())
 	case "find":
 		view = fleet.Search(sites, query)
 	case "components":

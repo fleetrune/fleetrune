@@ -160,7 +160,9 @@
     "composer_only": 1,
     "exploited_checked": 0,
     "known_exploited": 0,
-    "suspended_acceptances": 0
+    "suspended_acceptances": 0,
+    "sites_with_critical_or_high": 3,
+    "findings_repeated": 0
   },
   "top_components": [
     {
@@ -257,5 +259,6 @@
   "attribution": [
     "Contains vulnerability data from Wordfence Intelligence (synthetic test attribution).",
     "Contains data from an example advisory database (synthetic test attribution)."
-  ]
+  ],
+  "acceptances_expiring": []
 }

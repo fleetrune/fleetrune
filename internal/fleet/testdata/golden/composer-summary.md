@@ -1,21 +1,13 @@
 ## Fleet summary (2026-12-15)
 
+4 sites: 2 critical and 5 high findings on 3 sites.
+
 - **Sites:** 4
 - **With possible known vulnerabilities:** 3
 - **Partial scans:** 2
 - **Not checked for vulnerabilities:** 1
 - **Possible known vulnerabilities:** 8 (2 critical, 5 high, 1 low; 1 without a fix)
 - **Composer packages:** checked on 2 of 4 sites; on 1 of them nothing else was, so plugins, themes and core are unknown there.
-
-| Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Status | Scanned | Advisory data |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| bedrock | 6.7.1 | 1 | 0 | 1 | 2 | 0 | 0 | partial | 2026-12-15 (3h) | 47h |
-| acme-shop | 6.7.1 | 4 | 1 | 1 | 1 | 0 | 1 | complete | 2026-12-15 (3h) | 23h |
-| packages | 6.7.1 | 1 | 0 | 0 | 2 | 0 | 0 | partial | 2026-12-15 (3h) | 47h |
-| dental | 6.4.3 | 2 | 1 | - | - | - | - | complete | 2026-12-10 (4d) | none |
-| **Total** |  | **8** | **2** | **2** | **5** | **0** | **1** | 2 partial |  |  |
-
-"-" means not available: the list could not be read, or the site was scanned without an advisory dataset. With a Composer dataset as well, "Advisory data" is the age of the older one.
 
 ### Top vulnerable components
 
@@ -26,6 +18,18 @@
 | plugin woocommerce | 2 | High | 3 | 8.2.1 (some unfixed) |
 | composer twig/twig | 2 | High | 2 | 3.14.1 |
 | composer woocommerce/woocommerce | 1 | High | 1 | 8.2.1 |
+
+### Sites
+
+| Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Status | Scanned | Advisory data |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| bedrock | 6.7.1 | 1 | 0 | 1 | 2 | 0 | 0 | partial | 2026-12-15 (3h) | 47h |
+| acme-shop | 6.7.1 | 4 | 1 | 1 | 1 | 0 | 1 | complete | 2026-12-15 (3h) | 23h |
+| packages | 6.7.1 | 1 | 0 | 0 | 2 | 0 | 0 | partial | 2026-12-15 (3h) | 47h |
+| dental | 6.4.3 | 2 | 1 | - | - | - | - | complete | 2026-12-10 (4d) | none |
+| **Total** |  | **8** | **2** | **2** | **5** | **0** | **1** | 2 partial |  |  |
+
+"-" means not available: the list could not be read, or the site was scanned without an advisory dataset. With a Composer dataset as well, "Advisory data" is the age of the older one.
 
 ### WordPress versions
 

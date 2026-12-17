@@ -5,7 +5,7 @@
   acme-shop  plugin contact-form-7  5.3.1    [1;31m1 (critical)[0m
   clinic     plugin contact-form-7  5.3.1    [1;31m1 (critical)[0m
 
-  [2mVersion filters use simple numeric ordering for display, not the advisory matcher.[0m
+  [2mThis filter compares version numbers only. It does not say whether a version is vulnerable.[0m
 
 Attribution required by the advisory data source: Contains vulnerability data from Wordfence
   Intelligence (synthetic test attribution).

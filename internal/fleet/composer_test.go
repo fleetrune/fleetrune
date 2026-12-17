@@ -108,7 +108,7 @@ func TestComposerViewsGolden(t *testing.T) {
 	after.Composer[3].Version = "3.14.1"
 	after.Findings = after.Findings[:2]
 	for name, v := range map[string]any{
-		"composer-summary":  Summary(sites),
+		"composer-summary":  Summary(sites, testNow),
 		"composer-find":     Search(sites, q),
 		"composer-findings": Findings(sites, ""),
 		"composer-diff":     Diff(sites[1], Site{Name: "bedrock", Inv: after}),
@@ -120,7 +120,7 @@ func TestComposerViewsGolden(t *testing.T) {
 }
 
 func TestSummaryComposer(t *testing.T) {
-	s := Summary(composerFleet(t))
+	s := Summary(composerFleet(t), testNow)
 	if tt := s.Totals; tt.NoDataset != 1 || tt.ComposerChecked != 2 || tt.ComposerOnly != 1 || tt.SitesWithFindings != 3 {
 		t.Errorf("totals %+v", tt)
 	}
@@ -131,7 +131,7 @@ func TestSummaryComposer(t *testing.T) {
 	// with the unchecked ones, before the clean ones.
 	clean := packagesOnly("z", "2026-12-15T09:00:00Z")
 	clean.Findings = []model.Finding{}
-	if g := exposureGroup(Summary([]Site{{Name: "z", Inv: clean}}).Sites[0]); g != 1 {
+	if g := exposureGroup(Summary([]Site{{Name: "z", Inv: clean}}, testNow).Sites[0]); g != 1 {
 		t.Errorf("a site with only its packages checked is in group %d", g)
 	}
 }
@@ -141,7 +141,7 @@ func TestSummaryComposer(t *testing.T) {
 func TestSummaryComposerNoList(t *testing.T) {
 	inv := packagesOnly("shop", "2026-12-15T09:00:00Z")
 	inv.Composer, inv.Findings = nil, []model.Finding{}
-	s := Summary(append(composerFleet(t), Site{Name: "shop", Inv: inv}))
+	s := Summary(append(composerFleet(t), Site{Name: "shop", Inv: inv}), testNow)
 	if tt := s.Totals; tt.ComposerChecked != 2 || tt.ComposerOnly != 1 {
 		t.Errorf("totals %+v", tt)
 	}

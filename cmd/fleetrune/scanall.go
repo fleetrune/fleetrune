@@ -454,7 +454,7 @@ func cmdScanAll(args []string, e env) int {
 	if len(sites) > 0 {
 		status.WriteString("\n")
 		ropts := report.Options{Width: termWidth(e.getenv), Now: e.now()}
-		if err := fleet.Render(&status, fleet.Summary(sites), fleet.FormatText, ropts); err != nil {
+		if err := fleet.Render(&status, fleet.Summary(sites, e.now()), fleet.FormatText, ropts); err != nil {
 			return fail(e, exitFatal, "could not render the fleet summary")
 		}
 	}

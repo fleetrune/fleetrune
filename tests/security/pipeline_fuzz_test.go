@@ -88,7 +88,7 @@ func FuzzPipeline(f *testing.F) {
 		}
 		sites := []fleet.Site{{Path: "a.json", Name: "a", Inv: dec}, {Path: "b.json", Name: "b", Inv: inv}}
 		q, _ := fleet.ParseQuery("any", "*", "")
-		views := []any{fleet.Summary(sites), fleet.Search(sites, q), fleet.Components(sites, false), fleet.Findings(sites, "unknown"), fleet.Diff(sites[0], sites[1])}
+		views := []any{fleet.Summary(sites, time.Now()), fleet.Search(sites, q), fleet.Components(sites, false), fleet.Findings(sites, "unknown"), fleet.Diff(sites[0], sites[1])}
 		for _, v := range views {
 			for _, name := range []string{"text", "markdown", "json", "csv"} {
 				fm, err := fleet.ParseFormat(name)
@@ -159,7 +159,7 @@ func FuzzFleetDecode(f *testing.F) {
 		}
 		sites := []fleet.Site{{Path: "x.json", Name: "x", Inv: inv}, {Path: "y.json", Name: "y", Inv: inv}}
 		q, _ := fleet.ParseQuery("any", "*", "")
-		for _, v := range []any{fleet.Summary(sites), fleet.Search(sites, q), fleet.Components(sites, true), fleet.Findings(sites, "unknown"), fleet.Diff(sites[0], sites[1])} {
+		for _, v := range []any{fleet.Summary(sites, time.Now()), fleet.Search(sites, q), fleet.Components(sites, true), fleet.Findings(sites, "unknown"), fleet.Diff(sites[0], sites[1])} {
 			for _, name := range []string{"text", "markdown", "json", "csv"} {
 				fm, _ := fleet.ParseFormat(name)
 				var out bytes.Buffer

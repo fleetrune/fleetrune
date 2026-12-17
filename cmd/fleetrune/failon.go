@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -42,6 +43,22 @@ func parseThreshold(s string) (threshold, bool) {
 		}
 	}
 	return t, true
+}
+
+const minSeverityValues = "--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited"
+
+// parseMinSeverity parses a --min-severity value: what --fail-on takes, and
+// informational. It returns the severity for the fleet views, which show what
+// is known to be exploited at every level, so high,exploited is the same as high.
+func parseMinSeverity(s string) (string, bool) {
+	if s == "informational" {
+		return s, true
+	}
+	t, ok := parseThreshold(s)
+	if ok && t.severity == "" {
+		return fleet.MinExploited, true
+	}
+	return t.severity, ok
 }
 
 // met reports whether f counts. Findings without a rating ("unknown") rank

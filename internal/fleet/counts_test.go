@@ -28,7 +28,7 @@ func TestCountsHaveSeparators(t *testing.T) {
 	summary := FleetSummary{
 		Sites: []SiteSummary{{Name: "acme", File: "acme.json", WordPress: ptr("6.7.1"), Plugins: ptr(1006), Themes: ptr(1007), Findings: &sev,
 			Status: model.StatusPartial, WithoutFix: ptr(1008), IncompleteChecks: []string{}, CollectedAt: "2026-12-15T09:00:00Z", DatasetFetchedAt: ptr("2026-12-14T09:00:00Z")}},
-		Totals:       Totals{Sites: 1234, Partial: 1235, NoDataset: 1236, SitesWithFindings: 1237, Plugins: 1238, Themes: 1239, Findings: sev, WithoutFix: 1240},
+		Totals:       Totals{Sites: 1234, Partial: 1235, NoDataset: 1236, SitesWithFindings: 1237, Plugins: 1238, Themes: 1239, Findings: sev, WithoutFix: 1240, SitesWithUrgent: 1241, Repeated: 1242},
 		CoreVersions: []VersionCount{{Version: ptr("6.7.1"), Count: 1241, Sites: names}},
 		Attribution:  []string{},
 	}
@@ -52,7 +52,7 @@ func TestCountsHaveSeparators(t *testing.T) {
 		text, md []string
 	}{
 		"summary": {summary,
-			[]string{"1,234 sites: 1,237 with possible known vulnerabilities, 1,235 partial, 1,236 not checked",
+			[]string{"1,234 sites: 1,001 critical and 1,002 high findings on 1,241 sites. 4,010 possible known vulnerabilities in all on 1,237 sites, 1,240 without a fix. 1,242 of them are repeats", "Partial scans: 1,235. Sites not checked for vulnerabilities: 1,236.",
 				"1,006 1,007 1,001 1,002 1,003 1,004 partial", "TOTAL 1,238 1,239 1,001 1,002 1,003 1,004",
 				"plugin s-0-0 1,234 high 1,242 2.0", "1,219 more;", "6.7.1 1,241"},
 			[]string{"**Sites:** 1,234", "**With possible known vulnerabilities:** 1,237", "**Partial scans:** 1,235", "**Not checked for vulnerabilities:** 1,236",

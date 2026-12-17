@@ -77,7 +77,7 @@ func TestAcceptedViewsGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, v := range map[string]any{
-		"accepted-summary":       Summary(sites),
+		"accepted-summary":       Summary(sites, testNow),
 		"accepted-find":          Search(sites, q),
 		"accepted-findings":      Findings(sites, ""),
 		"accepted-findings-high": Findings(sites, model.SeverityHigh),
@@ -99,7 +99,7 @@ func TestAcceptedCountsAddUp(t *testing.T) {
 	}
 	for _, now := range []time.Time{testNow, testNow.AddDate(1, 0, 0)} {
 		sites := AsOf(raw, now)
-		s := Summary(sites)
+		s := Summary(sites, testNow)
 		if got := s.Totals.Findings.Total() + s.Totals.AcceptedFindings.Total(); got != total {
 			t.Errorf("summary: %d open and accepted, want %d", got, total)
 		}

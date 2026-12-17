@@ -8,6 +8,8 @@
 | High | events | plugin elementor | 3.6.0 | 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) |  | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
 | High | acme-shop | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | expired 2026-12-01 | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
 
+4 other open findings are not shown because of --min-severity.
+
 ### Accepted vulnerabilities
 
 Accepted when the sites were scanned, and not counted above. The affected code is still installed.

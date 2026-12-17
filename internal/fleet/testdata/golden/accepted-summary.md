@@ -1,5 +1,7 @@
 ## Fleet summary (2026-12-15)
 
+6 sites: 1 critical and 2 high findings on 3 sites.
+
 - **Sites:** 6
 - **With possible known vulnerabilities:** 3
 - **Partial scans:** 1
@@ -9,6 +11,21 @@
 - **Accepted vulnerabilities, not counted above:** 3 (1 critical, 1 high, 1 informational)
 
 2 findings count again, as their acceptance has expired: clinic, acme-shop.
+
+1 acceptance expires within 30 days: hello-elementor wf-hello-0001 on 2026-12-15 (1 site).
+
+### Top vulnerable components
+
+| Component | Sites | Worst | Findings | Fixed in |
+| --- | ---: | --- | ---: | --- |
+| plugin contact-form-7 | 1 | Critical | 1 | 5.3.2 |
+| plugin woocommerce | 1 | High | 2 | 8.2.1 (some unfixed) |
+| plugin elementor | 1 | High | 1 | 3.6.3 |
+| WordPress core | 1 | Medium | 1 | 6.5.5 |
+| plugin gravityforms | 1 | Medium | 1 | 2.7.4 |
+| theme astra | 1 | Medium | 1 | 4.1.1 |
+
+### Sites
 
 | Site | WordPress | Plugins | Themes | Critical | High | Medium | Low | Accepted | Status | Scanned | Advisory data |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -21,17 +38,6 @@
 | **Total** |  | **19** | **6** | **1** | **2** | **3** | **1** | **3** | 1 partial |  |  |
 
 "-" means not available: the list could not be read, or the site was scanned without an advisory dataset.
-
-### Top vulnerable components
-
-| Component | Sites | Worst | Findings | Fixed in |
-| --- | ---: | --- | ---: | --- |
-| plugin contact-form-7 | 1 | Critical | 1 | 5.3.2 |
-| plugin woocommerce | 1 | High | 2 | 8.2.1 (some unfixed) |
-| plugin elementor | 1 | High | 1 | 3.6.3 |
-| WordPress core | 1 | Medium | 1 | 6.5.5 |
-| plugin gravityforms | 1 | Medium | 1 | 2.7.4 |
-| theme astra | 1 | Medium | 1 | 4.1.1 |
 
 ### WordPress versions
 

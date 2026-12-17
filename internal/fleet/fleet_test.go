@@ -127,7 +127,7 @@ func TestViewsGolden(t *testing.T) {
 	q3, _ := ParseQuery("any", "*wordpress*", "")
 	pair := loadFleet(t, "gallery-before.json", "gallery-after.json")
 	views := map[string]any{
-		"summary":          Summary(sites),
+		"summary":          Summary(sites, testNow),
 		"find-cf7":         Search(sites, q1),
 		"find-glob":        Search(sites, q2),
 		"find-any":         Search(sites, q3),
@@ -136,7 +136,7 @@ func TestViewsGolden(t *testing.T) {
 		"findings":         Findings(sites, ""),
 		"findings-high":    Findings(sites, model.SeverityHigh),
 		"diff":             Diff(pair[0], pair[1]),
-		"empty-summary":    Summary(nil),
+		"empty-summary":    Summary(nil, testNow),
 	}
 	for name, v := range views {
 		for _, f := range formats {
@@ -158,7 +158,7 @@ func TestViewsGolden(t *testing.T) {
 }
 
 func TestSummaryOrderAndTotals(t *testing.T) {
-	s := Summary(loadFleet(t))
+	s := Summary(loadFleet(t), testNow)
 	var names []string
 	for _, r := range s.Sites {
 		names = append(names, r.Name)
@@ -402,7 +402,7 @@ func TestRenderErrors(t *testing.T) {
 			t.Errorf("%s: unsupported view accepted", f)
 		}
 	}
-	if err := Render(&bytes.Buffer{}, Summary(nil), Format("xml"), opts); err == nil {
+	if err := Render(&bytes.Buffer{}, Summary(nil, testNow), Format("xml"), opts); err == nil {
 		t.Error("unknown format accepted")
 	}
 	if _, err := ParseFormat("yaml"); err == nil {
@@ -487,7 +487,7 @@ func TestFindingsTextCountsSites(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := strings.Join(strings.Fields(buf.String()), " ")
-	if !strings.Contains(out, "2 sites: acme 2.0.0 (agency-tools/agency-tools-cli.php, agency-tools/agency-tools.php), bakery 2.0.0") {
+	if !strings.Contains(out, "2 sites: acme 2.0.0, bakery 2.0.0 in several files of the plugin on acme: agency-tools/agency-tools-cli.php, agency-tools/agency-tools.php") {
 		t.Errorf("site list wrong:\n%s", out)
 	}
 }
@@ -502,7 +502,7 @@ func TestSummaryFileNoAbsolutePath(t *testing.T) {
 	}
 	sites[0].Path = abs
 	sites[1].Path = "inventories/b.json"
-	s := Summary(sites)
+	s := Summary(sites, testNow)
 	for _, r := range s.Sites {
 		if filepath.IsAbs(r.File) || strings.Contains(r.File, string(filepath.Separator)+"testdata"+string(filepath.Separator)) && filepath.IsAbs(r.File) {
 			t.Errorf("summary file %q is absolute", r.File)
@@ -542,7 +542,7 @@ func TestDisplayOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	views := map[string]any{
-		"summary": Summary(sites), "findings": Findings(sites, ""), "components": Components(sites, false), "find": Search(sites, q),
+		"summary": Summary(sites, testNow), "findings": Findings(sites, ""), "components": Components(sites, false), "find": Search(sites, q),
 		"diff": Diff(Site{Path: "b.json", Name: "shop-2", Inv: inv("shop-2", "2026-12-14T09:00:00Z", "6.7.1")}, sites[1]),
 	}
 	for name, v := range views {
@@ -601,7 +601,7 @@ func TestFindingsBranchFixes(t *testing.T) {
 			t.Errorf("text: want one block per fix\n%s", out)
 		}
 	}
-	e := Summary(sites).TopComponents[0]
+	e := Summary(sites, testNow).TopComponents[0]
 	if *e.FixedIn != "6.4.2" || e.FixedInBranchDependent {
 		t.Errorf("exposure = %+v", e)
 	}
@@ -621,7 +621,7 @@ func TestSummaryLongNames(t *testing.T) {
 	mk := func(name, wp string) Site {
 		return Site{Path: "x.json", Name: name, Inv: inv(name, "2026-12-15T09:00:00Z", wp)}
 	}
-	s := Summary([]Site{mk("acme", "6.0.1"), mk(prod, "6.0.2"), mk(staging, "6.0.3"), mk(longest, "6.0.4"), mk(hostile, "6.0.5")})
+	s := Summary([]Site{mk("acme", "6.0.1"), mk(prod, "6.0.2"), mk(staging, "6.0.3"), mk(longest, "6.0.4"), mk(hostile, "6.0.5")}, testNow)
 	for _, width := range []int{200, 100, 80, 60} {
 		var b bytes.Buffer
 		if err := Render(&b, s, FormatText, report.Options{Now: testNow, Width: width}); err != nil {

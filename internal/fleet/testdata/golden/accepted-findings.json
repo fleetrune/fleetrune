@@ -303,5 +303,7 @@
       "expired_acceptance": null,
       "suspended_acceptance": null
     }
-  ]
+  ],
+  "findings_left_out": 0,
+  "findings_repeated": 0
 }

@@ -2,6 +2,8 @@ package fleet
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -153,6 +155,9 @@ func ParseConstraint(s string) (Constraint, error) {
 		}
 	}
 	v := strings.TrimSpace(s[len(op):])
+	if hint, ok := branchHint(v); ok {
+		return Constraint{}, fmt.Errorf("a version cannot hold x or *; %s", hint)
+	}
 	if op == "" || op == "==" {
 		op = "="
 	}
@@ -160,6 +165,30 @@ func ParseConstraint(s string) (Constraint, error) {
 		return Constraint{}, fmt.Errorf("invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)")
 	}
 	return Constraint{Op: op, Version: v}, nil
+}
+
+// branchHint recognises a whole branch written as a version, such as 5.x or
+// 6.4.*, and says what to ask instead. The hint holds only numbers from v.
+func branchHint(v string) (string, bool) {
+	parts := strings.Split(strings.TrimLeft(v, "vV"), ".")
+	for i, p := range parts {
+		if p != "x" && p != "X" && p != "*" {
+			continue
+		}
+		if i == 0 {
+			return "leave --version out to find every version", true
+		}
+		next := slices.Clone(parts[:i])
+		for _, n := range next {
+			if strings.Trim(n, "0123456789") != "" || n == "" || len(n) > 6 {
+				return "compare with one version number, such as --version='<8.2.1'", true
+			}
+		}
+		n, _ := strconv.Atoi(next[i-1])
+		next[i-1] = strconv.Itoa(n + 1)
+		return "to find everything older than " + strings.Join(next, ".") + ", use --version='<" + strings.Join(next, ".") + "'", true
+	}
+	return "", false
 }
 
 // Match reports whether version v satisfies the constraint, using display
