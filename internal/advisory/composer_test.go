@@ -562,3 +562,16 @@ func TestMissingSoftware(t *testing.T) {
 		t.Errorf("no plugin list: %s", got)
 	}
 }
+
+// Two datasets can have one source. Then the severity is from it in any case.
+func TestSeverityFromTheSameSource(t *testing.T) {
+	f := model.Finding{Severity: model.SeverityLow, Source: "example"}
+	absorb(&f, &model.Finding{Severity: model.SeverityHigh, Source: "example"})
+	if f.Severity != model.SeverityHigh || f.SeveritySource != nil {
+		t.Errorf("%+v", f)
+	}
+	absorb(&f, &model.Finding{Severity: model.SeverityCritical, Source: "other"})
+	if deref(f.SeveritySource) != "other" {
+		t.Errorf("%+v", f)
+	}
+}

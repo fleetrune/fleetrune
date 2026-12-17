@@ -154,6 +154,13 @@ func TestUndeterminedTwoVersions(t *testing.T) {
 			t.Errorf("%s:\n%s", f, s)
 		}
 	}
+	other := inv.ComposerAdvisories.Undetermined[0]
+	other.InstalledVersion, other.ComposerGroup = ptr("1.0.0"), ptr(model.ComposerDevelopment)
+	inv.ComposerAdvisories.Undetermined = append(inv.ComposerAdvisories.Undetermined, other)
+	if s := string(render(t, inv, FormatText, Options{Width: 200})); !strings.Contains(s, "composer acme/mailer 1.0.0 (development), composer acme/mailer dev-main.") {
+		t.Error(s)
+	}
+	inv.ComposerAdvisories.Undetermined = inv.ComposerAdvisories.Undetermined[:1]
 	dev := &inv.ComposerAdvisories.Undetermined[0]
 	dev.InstalledVersion, dev.ComposerGroup = ptr("1.0.0"), ptr(model.ComposerDevelopment)
 	if s := string(render(t, inv, FormatText, Options{Width: 200})); !strings.Contains(s, "composer acme/mailer 1.0.0 (development).") {

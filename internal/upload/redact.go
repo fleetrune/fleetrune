@@ -241,7 +241,7 @@ func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 					name string
 					at   **model.Acceptance
 				}{{"accepted", &f.Accepted}, {"expired_acceptance", &f.ExpiredAcceptance}, {"suspended_acceptance", &f.SuspendedAcceptance}} {
-					if *a.at != nil && (*a.at).Reason != "" {
+					if *a.at != nil {
 						// Without its acceptance the finding would look open.
 						left := **a.at
 						left.Reason = ""

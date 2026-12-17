@@ -842,6 +842,21 @@ func TestPreviewWithoutMarks(t *testing.T) {
 		"  no finding is on the public list cisa-kev of 2026-12-14 of known exploited vulnerabilities\n")
 }
 
+// What is not there is not mentioned: a reason that somebody left out before,
+// and missing plugins and themes when none is missing.
+func TestPreviewOfNothing(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	packageReport(t, f, func(inv *model.Inventory) {
+		inv.Findings[0].SuspendedAcceptance.Reason = ""
+		inv.Composer = inv.Composer[:2]
+	})
+	o := exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--include-composer", "--include-reasons")
+	want(t, o, 0, "    Blocked at the <web> server (")
+	if strings.Contains(o.stdout, "2027-03-31 suspended") || strings.Contains(o.stdout, "composer.lock names") {
+		t.Errorf("mentions what is not there: %s", o)
+	}
+}
+
 func TestInvalidReportsStayHere(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)

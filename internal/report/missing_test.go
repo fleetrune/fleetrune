@@ -84,6 +84,24 @@ func TestMissingSoftwareCount(t *testing.T) {
 			t.Errorf("%s: rejected by the schema = %v", tc.name, got)
 		}
 	}
+	// Only a list that was read is compared, and only runtime packages count.
+	for name, tc := range map[string]struct {
+		m    func(*model.Inventory)
+		want *int
+	}{
+		"no plugins":  {func(i *model.Inventory) { i.Plugins = nil }, nil},
+		"no themes":   {func(i *model.Inventory) { i.Themes = nil }, nil},
+		"no packages": {func(i *model.Inventory) { i.Composer = nil }, nil},
+		"development": {func(i *model.Inventory) { i.Composer[len(i.Composer)-1].Group = model.ComposerDevelopment }, ptr(0)},
+	} {
+		inv := exploitedSite()
+		inv.MissingSoftware = nil
+		tc.m(inv)
+		inv.Extend()
+		if got := inv.MissingSoftware; (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%s: counted %v", name, got)
+		}
+	}
 	old := completeWithFindings()
 	old.MissingSoftware = ptr(0)
 	var ve *ValidationError
