@@ -303,3 +303,23 @@ func TestNothingFoundIsNotNotChecked(t *testing.T) {
 		})
 	}
 }
+
+// TestFindNoteForCSV: a CSV with only a header does not say why, so a note does.
+func TestFindNoteForCSV(t *testing.T) {
+	wp, _ := gapData(t)
+	s := newGapSite(t)
+	inv := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp) // without Composer packages
+	for _, c := range []struct {
+		args []string
+		note string
+	}{
+		{[]string{"nosuch"}, "no match in 1 inventory"},
+		{[]string{"foo", "--version=<0.5"}, "no match in 1 inventory; 1 site has it in another version"},
+		{[]string{"acme/lib", "--type=composer"}, "no inventory has the list that was asked for, so this says nothing"},
+	} {
+		r := runCmd(append(append([]string{"fleet", "find"}, c.args...), inv, "--format=csv")...)
+		if r.code != exitOK || !strings.HasSuffix(r.stderr, "fleetrune: note: "+c.note+"\n") {
+			t.Errorf("%v: exit %d, stderr %q", c.args, r.code, r.stderr)
+		}
+	}
+}
