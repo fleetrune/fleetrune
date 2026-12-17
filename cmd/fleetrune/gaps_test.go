@@ -351,3 +351,79 @@ func TestDiffFilterOnStderr(t *testing.T) {
 		}
 	}
 }
+
+// TestDiffOneJudgement: two files, two files with a filter and two folders
+// agree on what is resolved and what could not be checked now, also when an
+// unrelated gap is in both scans. Such a gap is no reason to fail, and hides
+// none.
+func TestDiffOneJudgement(t *testing.T) {
+	scanSupported(t)
+	wp, packages := gapData(t)
+	for _, tc := range []struct {
+		name     string
+		resolved bool
+		change   func(s gapSite)
+	}{
+		{"plugin removed", true, func(s gapSite) { s.must(os.RemoveAll(s.path("wp-content/plugins/foo"))) }},
+		{"theme removed", true, func(s gapSite) { s.must(os.RemoveAll(s.path("wp-content/themes/astra"))) }},
+		{"package removed", true, func(s gapSite) { s.write("composer.lock", `{"packages":[]}`) }},
+		{"plugin updated", true, func(s gapSite) {
+			s.write("wp-content/plugins/foo/foo.php", "<?php\n/*\nPlugin Name: Foo\nVersion: 2.0\n*/\n")
+		}},
+		{"plugin with an odd version", false, func(s gapSite) {
+			s.write("wp-content/plugins/foo/foo.php", "<?php\n/*\nPlugin Name: Foo\nVersion: latest\n*/\n")
+		}},
+		{"plugin a link", false, func(s gapSite) { s.link("wp-content/plugins/foo") }},
+		{"plugin file a link", false, func(s gapSite) { s.link("wp-content/plugins/foo/foo.php") }},
+		{"plugin file not readable", false, func(s gapSite) { s.shut("wp-content/plugins/foo/foo.php") }},
+		{"theme file not readable", false, func(s gapSite) { s.shut("wp-content/themes/astra/style.css") }},
+		{"theme without headers", false, func(s gapSite) { s.write("wp-content/themes/astra/style.css", "a{}") }},
+		{"composer.lock broken", false, func(s gapSite) { s.write("composer.lock", "{") }},
+		{"composer.lock gone", false, func(s gapSite) { s.must(os.Remove(s.path("composer.lock"))) }},
+	} {
+		for _, gap := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, gap in both %v", tc.name, gap), func(t *testing.T) {
+				s, dir := newGapSite(t), t.TempDir()
+				if gap {
+					s.write("wp-content/plugins/odd/odd.php", "<?php\n/*\nPlugin Name: Odd\nVersion: latest\n*/\n")
+					s.write("wp-content/themes/odd/style.css", "/*\nTheme Name: Odd\nVersion: latest\n*/\n")
+				}
+				flags := []string{wp, packages, "--include-composer"}
+				before := s.scan(filepath.Join(dir, "old", "shop.json"), flags...)
+				tc.change(s)
+				after := s.scan(filepath.Join(dir, "new", "shop.json"), flags...)
+
+				resolved, unsure, code := 1, 0, exitOK
+				if !tc.resolved {
+					resolved, unsure, code = 0, 1, exitPartial
+				}
+				var two struct {
+					Resolved    []any `json:"findings_resolved"`
+					Unconfirmed []any `json:"findings_unconfirmed"`
+				}
+				s.must(json.Unmarshal([]byte(runCmd("fleet", "diff", before, after, "--format=json").stdout), &two))
+				if len(two.Resolved) != resolved || len(two.Unconfirmed) != unsure {
+					t.Errorf("two files: %d resolved, %d unconfirmed", len(two.Resolved), len(two.Unconfirmed))
+				}
+				for _, args := range [][]string{{before, after}, {filepath.Dir(before), filepath.Dir(after)}} {
+					r := runCmd(append([]string{"fleet", "diff", "--new-only", "--fail-on=low", "--format=json"}, args...)...)
+					var d struct {
+						Totals struct {
+							Resolved int `json:"findings_resolved"`
+							Unsure   int `json:"findings_not_checked_now"`
+							Less     int `json:"sites_checked_less"`
+						} `json:"totals"`
+					}
+					s.must(json.Unmarshal([]byte(r.stdout), &d))
+					if r.code != code || d.Totals.Resolved != resolved || d.Totals.Unsure != unsure || d.Totals.Less != unsure {
+						t.Errorf("%s: exit %d, %+v, stderr %q", filepath.Base(args[0]), r.code, d.Totals, r.stderr)
+					}
+					// The gap of both scans is named all the same.
+					if gap != strings.Contains(r.stderr, "as in the old scan") && !strings.Contains(r.stderr, "only partly checked now") {
+						t.Errorf("%s: the old gap: %q", filepath.Base(args[0]), r.stderr)
+					}
+				}
+			})
+		}
+	}
+}
