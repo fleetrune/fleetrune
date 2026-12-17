@@ -565,11 +565,14 @@ func (r *textReport) composer() {
 		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
 		return
 	}
-	checked := "Composer packages are listed but not checked for vulnerabilities in this version."
+	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
 	r.para(fmt.Sprintf("%s runtime, %s development. %s", FormatInt(rt), FormatInt(dev), checked), "  ", "  ", tf.Dim)
+	if s := missingSoftware(inv); s != "" {
+		r.para(s, "  ", "  ", tf.Plain)
+	}
 	if len(inv.Composer) > maxListedComposer {
 		r.para(fmt.Sprintf("%s packages; use --format=json for the full list.", FormatInt(len(inv.Composer))), "  ", "  ", tf.Plain)
 		return

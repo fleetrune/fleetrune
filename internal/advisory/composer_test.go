@@ -500,3 +500,36 @@ func TestComposerUpdateTargets(t *testing.T) {
 		t.Errorf("targets = %+v, want %+v (none for a malicious package)", got, want)
 	}
 }
+
+// The data about plugins and themes is compared with the folders only, so a
+// package that should have one and has none was not compared with it.
+func TestMissingSoftware(t *testing.T) {
+	const run, dev = model.ComposerRuntime, model.ComposerDevelopment
+	inv := &model.Inventory{
+		Plugins: []model.Plugin{plugin("forms", "forms/forms.php", model.Str("1")), plugin("hello", "hello.php", model.Str("1")), plugin("storefront", "storefront/a.php", nil)},
+		Themes:  []model.Theme{{Slug: "Twenty"}},
+		Composer: []model.ComposerPackage{
+			{Name: "acme/none", Version: "1", Group: run},
+			{Name: "wpackagist-plugin/Forms", Version: "1", Group: run},
+			{Name: "wpackagist-plugin/gone", Version: "1.2", Group: run},
+			{Name: "wpackagist-plugin/hello-dolly", Version: "1", Group: run},
+			{Name: "wpackagist-plugin/query-monitor", Version: "1", Group: dev},
+			{Name: "wpackagist-theme/storefront", Version: "4", Group: run}, // the plugin of that name is another thing
+			{Name: "wpackagist-theme/twenty", Version: "1", Group: run},
+		},
+	}
+	names := func() string {
+		var out []string
+		for _, p := range MissingSoftware(inv) {
+			out = append(out, p.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := names(); got != "wpackagist-plugin/gone wpackagist-theme/storefront" {
+		t.Errorf("missing: %s", got)
+	}
+	inv.Plugins = nil // not read at all, which the report says in its own place
+	if got := names(); got != "wpackagist-theme/storefront" {
+		t.Errorf("no plugin list: %s", got)
+	}
+}

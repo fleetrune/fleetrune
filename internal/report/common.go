@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -361,6 +362,27 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 		return "could not be checked"
 	}
 	return ""
+}
+
+// missingSoftware says which plugins and themes composer.lock names and the scan
+// did not find, or "".
+func missingSoftware(inv *model.Inventory) string {
+	const most = 5
+	ps := advisory.MissingSoftware(inv)
+	if len(ps) == 0 {
+		return ""
+	}
+	var names []string
+	for _, p := range ps[:min(len(ps), most)] {
+		names = append(names, Sanitize(p.Name+" "+p.Version))
+	}
+	if n := len(ps) - most; n > 0 {
+		names = append(names, FormatInt(n)+" more")
+	}
+	one := len(ps) == 1
+	return fmt.Sprintf("composer.lock names %s that %s not among the plugins and themes found: %s. %s not checked as %s. The folder may be missing, have another name or be in a place that the scan does not read.",
+		plural(len(ps), "plugin or theme", "plugins or themes"), pick(one, "is", "are"), strings.Join(names, ", "),
+		pick(one, "It was", "They were"), pick(one, "a plugin or theme", "plugins or themes"))
 }
 
 // distinctComponents counts components by type and slug: two entry files of

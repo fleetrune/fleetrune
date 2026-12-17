@@ -389,7 +389,7 @@ func TestCSVInjection(t *testing.T) {
 			}
 		}
 	}
-	for in, want := range map[string]string{"=1+1": "'=1+1", "-2": "'-2", "@x": "'@x", " =x": "' =x", "a=b": "a=b", "\tx": " x", "\r=x": "' =x"} {
+	for in, want := range map[string]string{"=1+1": "'=1+1", "-2": "'-2", "@x": "'@x", " =x": "' =x", "a=b": "a=b", "": "", "\uff1d1": "'\uff1d1", "\uff0b1": "'\uff0b1", " \uff0d1": "' \uff0d1", "\u3000=1": "'\u3000=1", "\uff20x": "'\uff20x", "\uff21": "\uff21", "\xff": "\ufffd", "\tx": " x", "\r=x": "' =x"} {
 		if got := csvCell(in); got != want {
 			t.Errorf("csvCell(%q) = %q, want %q", in, got, want)
 		}
