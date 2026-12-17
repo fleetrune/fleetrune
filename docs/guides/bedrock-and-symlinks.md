@@ -1,7 +1,7 @@
 ---
 title: "Bedrock and symlinked deploys"
 description: "Scan Bedrock and other Composer projects, and sites that a deploy tool publishes through a current symlink."
-weight: 100
+weight: 140
 ---
 
 # Bedrock and symlinked deploys

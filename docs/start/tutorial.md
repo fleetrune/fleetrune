@@ -35,10 +35,10 @@ mkdir -p -m 700 "$HOME/fleetrune-tutorial" "$HOME/fleetrune-tutorial/inventories
 
 `-m 700` keeps it to yourself; `scan-all` (step 7) refuses to write below a
 directory that others can change. On real machines use something like
-`~/fleetrune`. The one rule is: **never put datasets or reports inside a site
+`~/fleetrune`, with [these names](install.md#one-folder-for-everything). The one rule is: **never put datasets or reports inside a site
 directory.**
 
-The output below is copied from real runs of 0.1.0. Your timestamps will
+The output below is copied from real runs. Your timestamps will
 differ, and from 21 December 2026 reports made with the sample dataset also
 carry a stale-data warning, because its dates are fixed.
 
@@ -78,7 +78,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.1.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
 Status: complete
 
 VULNERABILITIES
@@ -200,7 +200,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.1.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
 Status: complete
 
 VULNERABILITIES
@@ -258,7 +258,7 @@ It starts like this:
 ```markdown
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.1.1. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.2.0. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 
@@ -269,22 +269,19 @@ Scanned 2026-12-15 01:30 UTC with FleetRune 0.1.1. The scan reads files only; it
 - **Scan status:** complete
 ```
 
-For real sites keep the inventories in one directory that only you can read:
-
-<!-- docs-check: skip (creates directories for real inventories) -->
-```sh
-mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/inventories"
-```
-
-Then the same for a real site, [on the server](../guides/run-on-a-server.md) as the
-site's user or on [a snapshot](../guides/scan-a-snapshot.md):
+The same for a real site, with [real data](../guides/vulnerability-data.md), all of it, in
+`~/fleetrune/data`:
 
 <!-- docs-check: skip (real site path) -->
 ```sh
-fleetrune scan /var/www/example.com --label=example.com \
-  --advisories="$HOME/fleetrune/advisories.json" \
-  --format=json > "$HOME/fleetrune/inventories/example.com.json"
+fleetrune scan /var/www/example.com --label=example.com --include-composer \
+  --advisories="$HOME/fleetrune/data/wordfence.json" \
+  --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+  --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
+
+Run it [on the server](../guides/run-on-a-server.md) as the site's user, or on
+[a copy](../guides/scan-a-snapshot.md) on your own machine.
 
 ## 5. Site two, and what "partial" means
 
@@ -379,22 +376,17 @@ FLEET SUMMARY
 The exit code is 1 here (one scan was partial); a site that cannot be
 scanned at all makes it 4, and the other sites are still scanned. With many
 sites, list them in a file, one `LABEL DIRECTORY` per line, and pass
-`--sites-file=FILE`; see [Scan many sites](../guides/scan-many-sites.md).
+`--sites-file=FILE`.
 
-On real servers:
-
-<!-- docs-check: skip (real site paths) -->
-```sh
-fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
-  --advisories="$HOME/fleetrune/advisories.json" --sites-file="$HOME/fleetrune/sites.txt"
-```
+For real sites there is a script that does this with the folder `~/fleetrune`, also for
+sites on other servers: [scan many sites](../guides/scan-many-sites.md).
 
 ## Next
 
-- [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real dataset.
-- [Scan a snapshot](../guides/scan-a-snapshot.md): scan a remote site without touching
-  production.
-- [Schedule nightly scans](../guides/schedule.md) of a list of sites.
+- [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real data.
+- [Scan many sites](../guides/scan-many-sites.md), also on other servers, and
+  [schedule it](../guides/schedule.md).
+- [Glossary](../reference/glossary.md): slug, dataset, inventory and the other words.
 - [How matching works](../reference/matching.md): what a finding does and does not mean.
 - [How to read a report](read-a-report.md), for a client or colleague.
 

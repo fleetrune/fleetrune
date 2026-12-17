@@ -1,7 +1,7 @@
 ---
 title: "Export data"
 description: "Get findings and component lists into jq, scripts and spreadsheets."
-weight: 90
+weight: 100
 ---
 
 # Export data

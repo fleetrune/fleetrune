@@ -1,7 +1,7 @@
 ---
 title: "Upload to FleetRune Cloud"
 description: "Send inventories you have approved to the hosted service: see first what would be sent, leave details out, and run it unattended."
-weight: 110
+weight: 150
 ---
 
 # Upload to FleetRune Cloud
@@ -17,8 +17,13 @@ add `--send`. It never reads a site, and the scanner stays offline. Run it on a
 machine of your agency, not on a client's server: the token does not belong
 there.
 
-It is not in the 0.1.2 release. Until the next one,
-[build it from source](../start/install.md#build-from-source).
+Build it from source, in a [clone of the repository](../start/install.md#build-from-source):
+
+<!-- docs-check: skip (builds into the repository) -->
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload
+sudo install -m 0755 bin/fleetrune-upload /usr/local/bin/
+```
 
 ## 1. Set up FleetRune Cloud
 
@@ -207,6 +212,17 @@ For the upload, scan without these options into a directory of its own. The serv
 does not know what you have accepted, which findings are known to be exploited or
 what was found in Composer packages: keep your own reports for that.
 
+If you use [check-sites.sh](scan-many-sites.md#sites-on-many-servers), it has left the
+copies and a list of them. This scans the copies once more and does not connect to your
+servers. The labels are those of your own lists:
+
+<!-- docs-check: skip (needs your own copies) -->
+```sh
+mkdir -p -m 700 "$HOME/fleetrune/for-cloud"
+fleetrune scan-all --out="$HOME/fleetrune/for-cloud/$(date +%F)" \
+  --sites-file="$HOME/fleetrune/scan-list.txt" --advisories="$HOME/fleetrune/data/wordfence.json"
+```
+
 ## 5. Send
 
 <!-- docs-check: skip (needs a token and sends) -->
@@ -238,7 +254,7 @@ already has a scan from that time.
 ## 6. Run it every night
 
 This script scans into a new directory each day and uploads from it. Save it as
-`~/fleetrune/nightly.sh`, next to the two lists, and change the address:
+`~/fleetrune/upload.sh`, next to the two lists, and change the address:
 
 <!-- docs-check: skip (needs real sites, a token and the service) -->
 ```sh
@@ -246,10 +262,10 @@ This script scans into a new directory each day and uploads from it. Save it as
 PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin
 umask 077
 cd "$HOME/fleetrune" || exit 2
-out="reports/$(date +%F)"          # one directory for each day
-mkdir -p reports
+out="for-cloud/$(date +%F)"        # one directory for each day
+mkdir -p for-cloud
 
-fleetrune scan-all --out="$out" --sites-file=sites.txt --advisories=advisories.json
+fleetrune scan-all --out="$out" --sites-file=sites.txt --advisories=data/wordfence.json
 scan=$?
 
 fleetrune-upload "$out" --url=https://cloud.example.com --sites=upload-list.txt \
@@ -266,8 +282,8 @@ output if mail is set up on the machine; [schedule](schedule.md) has other ways 
 get an alert.
 
 <!-- docs-check: skip (crontab entry) -->
-```text
-30 4 * * *  sh "$HOME/fleetrune/nightly.sh"
+```text {class=flow}
+30 4 * * *  sh "$HOME/fleetrune/upload.sh"
 ```
 
 **Do not upload from a directory that you use again every night.** If a site cannot

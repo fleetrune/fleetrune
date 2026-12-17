@@ -25,7 +25,7 @@ fetcher, `fleetrune-advisories`, connects to the sources you ask it for: Wordfen
 gets your API key, and the public files of OSV and CISA. It sends nothing about your
 sites. The project receives no data from either.
 
-A third program, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
+A separate program, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
 service that is not publicly available yet. It shows what it would send and sends
 nothing without `--send`
 ([what leaves your machine](security/data-collection.md#what-fleetrune-upload-sends)).

@@ -1,13 +1,13 @@
 ---
 title: "Find affected sites"
 description: "A plugin vulnerability was announced today. Find out which of your sites run an affected version, from inventories you already have."
-weight: 20
+weight: 30
 ---
 
 # Find affected sites
 
 A critical plugin vulnerability was announced this morning. Which clients are
-affected? If you have saved inventories ([scan many sites](scan-many-sites.md)), one command
+affected? If you have saved [inventories](../reference/glossary.md#inventory) ([scan many sites](scan-many-sites.md)), one command
 answers it, without a new scan and without fresh vulnerability data.
 
 The answer comes from the inventories you already have, not from the
@@ -33,6 +33,9 @@ Attribution required by the advisory data source: Contains vulnerability data fr
   Intelligence (synthetic test attribution).
 ```
 
+"Simple numeric ordering" means: this filter compares the version numbers and nothing else. It
+does not say whether a version is vulnerable. That is the job of a scan with fresh data.
+
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
 change that. A bare version, `--version=5.3.1`, means exactly that version.
@@ -47,7 +50,7 @@ Check before acting:
 - **Unknown versions** are always listed, marked "version unknown: check by
   hand", because they cannot be ruled out.
 - **Premium forks and renamed folders.** The slug is the plugin's folder
-  name. A plugin installed under another folder name is not found by slug;
+  name ([why that matters](../reference/glossary.md#slug)). A plugin installed under another folder name is not found by slug;
   `fleetrune fleet find 'contact*' DIR` widens the net.
 - **Ranges.** `--version` takes one comparison and can be given only once
   (0.1.1 and older silently use the last one). For "4.0 up to 5.3.1", run two
@@ -76,4 +79,5 @@ findings then carry the advisory ID, CVE and fixed version.
 ## Next
 
 - [Client maintenance report](client-report.md): show the client what was updated.
+- [Export data](export-data.md): more on CSV and JSON.
 - [`fleetrune fleet`](../reference/cli/fleet.md): every view and filter.

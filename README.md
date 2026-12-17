@@ -15,7 +15,7 @@ site is secure. It cannot tell whether a plugin is active (that is in the
 database, which it never reads), and it only knows about vulnerabilities that
 are in the dataset you give it.
 
-**Status:** early software (0.1). It has had no
+**Status:** early software (0.2). It has had no
 external security audit. An internal adversarial test pass found one medium
 and seven low-severity issues; all are fixed, and its test suite is in
 [tests/security](tests/security/README.md).
@@ -28,10 +28,29 @@ that is tested, residual risks and a 15-minute trial.
 **Received a report?** See [how to read it](docs/start/read-a-report.md).
 **Everything else:** [documentation](#documentation).
 
-## Quick start (60 seconds, from a clone)
+## Install
 
-You need Go 1.26 or newer (development uses Go 1.27.5). All files used below
-are synthetic fixtures in this repository.
+On a Mac with Homebrew:
+
+<!-- docs-check: skip (installs software) -->
+```sh
+brew install fleetrune/tap/fleetrune
+```
+
+Programs for Linux and macOS (amd64 and arm64) are on the
+[releases page](https://github.com/fleetrune/fleetrune/releases), with
+checksums, signatures and build provenance; container images are on GHCR.
+[Install](docs/start/install.md) has the steps for each, and for building from source.
+[Verify a release](docs/security/verify-a-release.md) shows how to check what
+you downloaded, and what to do when macOS blocks it.
+
+Then [scan a real site](#scan-a-real-site), or try it first with the sample sites.
+
+## Try it with sample sites
+
+The made-up sites and data are in the repository, so you need a clone. This builds the
+programs from source with Go 1.26 or newer. If you have installed them, leave out the three
+lines with `go build` and `export`.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
@@ -76,28 +95,32 @@ fleetrune scan testdata/sites/bedrock --include-composer \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 
-### On a real site
+## Scan a real site
 
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # your free key; paste it, press Enter
-mkdir -p -m 700 ~/fleetrune
-fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
-fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/advisories.json"
+fleetrune scan /var/www/example.com --include-composer \
+  --advisories="$HOME/fleetrune/data/wordfence.json" \
+  --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+  --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
 
-With FleetRune 0.2 or newer, one command also gets the data for Composer packages and the
-list of known exploited vulnerabilities, which need no key:
-`fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"`. See
-[check Composer packages](docs/guides/check-composer-packages.md) and
-[known exploited vulnerabilities](docs/guides/known-exploited.md).
+The three files are the vulnerabilities of WordPress, plugins and themes, those of
+[Composer packages](docs/guides/check-composer-packages.md), and the list of vulnerabilities that
+attackers are [known to use](docs/guides/known-exploited.md). Only the first needs the key.
 
 How to get the key and what the data may be used for:
 [get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
 any saved reports outside the site directory; the scanner refuses a dataset
 inside the directory it scans. Running directly on a production server is
 supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot.md).
+
+More than one site? [Scan many sites](docs/guides/scan-many-sites.md), also on other servers,
+and [every night](docs/guides/schedule.md), with a mail only when something is new.
 
 ## What a report looks like
 
@@ -106,7 +129,7 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 ```text
 FleetRune report
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.1.1
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.2.0
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.
@@ -216,40 +239,6 @@ in [data collection](docs/security/data-collection.md).
 `fleetrune scan DIR --dry-run` prints the exact paths for a directory without
 opening anything in it.
 
-## Install
-
-On a Mac with Homebrew:
-
-<!-- docs-check: skip (installs software) -->
-```sh
-brew install fleetrune/tap/fleetrune
-```
-
-Programs for Linux and macOS (amd64 and arm64) are on the
-[releases page](https://github.com/fleetrune/fleetrune/releases), with
-checksums, signatures and build provenance; container images are on GHCR.
-[Install](docs/start/install.md) has the steps, and
-[verify a release](docs/security/verify-a-release.md) shows how to check what
-you downloaded.
-
-Or build from source with Go 1.26 or newer:
-
-```sh
-go build -trimpath -o bin/fleetrune ./cmd/fleetrune
-go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
-```
-
-Each command produces one static binary; copy it anywhere on your `PATH`.
-With `make`, `make build` does the same with version stamping. A container
-image can be built locally with `docker build -t fleetrune:dev .`
-([isolation](docs/security/isolation.md)). More: [install](docs/start/install.md),
-[upgrade and uninstall](docs/start/upgrade.md),
-[cross-compiling and reproducible builds](docs/contributing/build.md).
-
-The macOS programs are not signed with an Apple Developer ID, so macOS blocks
-a copy downloaded with a browser; what to do is in
-[verify a release](docs/security/verify-a-release.md).
-
 ## The vulnerability check in six lines
 
 1. FleetRune ships no vulnerability data. A separate program,
@@ -336,8 +325,8 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, Composer packages, known exploited vulnerabilities, affected sites, accepted findings, client reports, many sites, snapshots, servers, schedules, CI, export, upload |
-| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching |
+| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, export, CI, snapshots, servers |
+| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | [Contributing](CONTRIBUTING.md) | [Architecture](docs/contributing/architecture.md), [building and testing](docs/contributing/build.md), [roadmap](docs/contributing/roadmap.md), [test layout](tests/README.md) |

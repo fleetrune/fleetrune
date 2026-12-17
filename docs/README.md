@@ -20,25 +20,25 @@ This is the index for readers on GitHub. Start with
 | [Install](start/install.md) | The programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
-| [Upgrade](start/upgrade.md) | Replace an older version, or remove FleetRune |
+| [Upgrade](start/upgrade.md) | Replace an older version, what changed from 0.1 to 0.2, or remove FleetRune |
 
 ## Guides
 
 | Page | The task |
 | --- | --- |
-| [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the dataset, keep it current |
+| [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the data, keep it current |
+| [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
+| [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
+| [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
+| [Schedule](guides/schedule.md) | Every night, with a mail only when something is new |
 | [Composer packages](guides/check-composer-packages.md) | Check `composer.lock`, with a second dataset that needs no key |
 | [Known exploited](guides/known-exploited.md) | Which findings attackers are known to use |
-| [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
 | [Client report](guides/client-report.md) | A monthly maintenance report |
-| [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run |
-| [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
-| [Scan a snapshot](guides/scan-a-snapshot.md) | Scan a copy without secrets instead of the live site |
-| [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
-| [Schedule](guides/schedule.md) | Nightly scans with cron or systemd |
-| [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
 | [Export data](guides/export-data.md) | CSV and `jq` |
+| [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
+| [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
+| [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
 | [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Send approved reports to the hosted service (not publicly available yet) |
 
@@ -47,6 +47,7 @@ This is the index for readers on GitHub. Start with
 | Page | What is in it |
 | --- | --- |
 | [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md), [fleetrune-upload](reference/cli/fleetrune-upload.md) |
+| [Glossary](reference/glossary.md) | Slug, inventory, dataset, advisory and the other words |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |
 | [Output](reference/output.md) | Formats, streams, partial results and reason codes |
 | [Exit codes](reference/exit-codes.md) | Every command |

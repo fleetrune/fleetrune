@@ -1,8 +1,7 @@
 # Adding an advisory source
 
-FleetRune 0.1 has one advisory source, Wordfence Intelligence. The next release adds two that
-need no key: the OSV export for Composer packages, and CISA's list of known exploited
-vulnerabilities. There are two ways to use another one.
+FleetRune has three sources: Wordfence Intelligence, the OSV export for Composer packages, and
+CISA's list of known exploited vulnerabilities. There are two ways to use another one.
 
 1. **Produce the dataset format yourself.** Any program that writes JSON
    matching `fleetrune schema advisories` works

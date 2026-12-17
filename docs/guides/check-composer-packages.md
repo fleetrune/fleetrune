@@ -1,7 +1,7 @@
 ---
 title: "Check Composer packages"
 description: "Check the packages in composer.lock of a Bedrock site for known vulnerabilities, with a second dataset that needs no key."
-weight: 15
+weight: 60
 ---
 
 # Check Composer packages
@@ -14,30 +14,15 @@ Needs FleetRune 0.2 or newer.
 
 ## Fetch the data
 
-Without a Wordfence key you can fetch only the Composer data:
+[`--source=all`](vulnerability-data.md#fetch-the-data) includes it: the file is
+`~/fleetrune/data/osv-packagist.json`. Without a Wordfence key you can fetch only the
+Composer data:
 
 <!-- docs-check: skip (needs network) -->
 ```sh
-mkdir -p -m 700 ~/fleetrune/data
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
 ```
-
-With the key in the environment, `all` fetches every source in one step:
-
-<!-- docs-check: skip (needs a real Wordfence API key and network) -->
-```sh
-read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
-unset WORDFENCE_API_KEY
-```
-
-That writes `wordfence.json`, `osv-packagist.json` and `cisa-kev.json`, the list of
-[known exploited vulnerabilities](known-exploited.md). When one source fails, its old
-file stays as it was, the others are still written, and the exit code says that
-something went wrong. A dataset that stays old is reported as stale by every scan.
-
-The key is sent to Wordfence only. The other sources get a plain request for a public
-file.
 
 ## Scan
 
@@ -69,6 +54,10 @@ the scan with exit code 2.
 The findings work like all others: `--fail-on`, the
 [accepted file](accept-findings.md) (with `"component_type": "composer"` and the package
 name as `slug`), every output format, and the [fleet views](../reference/cli/fleet.md).
+
+For many sites, also on other servers, [check-sites.sh](scan-many-sites.md) does this for
+every site when the file is there. It copies `composer.lock` along with the few files a scan
+needs.
 
 Update a package with Composer (`composer update vlucas/phpdotenv`), deploy, and scan
 again.

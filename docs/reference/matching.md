@@ -14,7 +14,7 @@ answer.
 ## Matching rules
 
 For each record, every installed component with the same **type** and
-**slug** is checked:
+**[slug](glossary.md#slug)** is checked:
 
 | Component | Slug used |
 | --- | --- |

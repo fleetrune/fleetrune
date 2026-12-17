@@ -19,13 +19,13 @@ This is the report of a made-up site in this repository, checked against a
 small made-up vulnerability list. The plugin names and the CVE numbers are
 invented; the layout is what you get for a real site. Parts are cut
 (`[...]`). Reports also come as Markdown for tickets and email, with the
-same parts as tables.
+same parts as tables. Words you do not know are in the [glossary](../reference/glossary.md).
 
 <!-- docs-check: exit 1 (the scan is partial, which is part of the example) -->
 ```console
 $ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json
 FleetRune report: Example client
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.1.1
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.2.0
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.

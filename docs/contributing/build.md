@@ -158,6 +158,38 @@ A failing input is saved under `<package>/testdata/fuzz/<FuzzName>/`;
 commit it as a regression case with the fix. `.github/workflows/fuzz.yml`
 runs longer fuzzing on a schedule in CI (not run for this document).
 
+## How snapshots were tested
+
+[examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh) ([guide](../guides/scan-a-snapshot.md))
+was run on local copies of every fixture, with macOS's bundled
+`openrsync` (protocol 29). It was also run once over SSH against a live
+WordPress 7.2 site on Linux: the versions in the report matched the files on
+the server.
+The scan JSON of each snapshot was compared with the scan JSON of the original,
+without `collected_at` (`jq -S 'del(.collected_at)'`, then `cmp`). Results for
+0.1.0:
+
+```text
+standard: IDENTICAL (exit live=0 snapshot=0; files live=31 snapshot=18; snapshot files with secret canary: 0)
+bedrock: IDENTICAL (exit live=0 snapshot=0; files live=25 snapshot=11; snapshot files with secret canary: 0)
+hostile: IDENTICAL (exit live=1 snapshot=1; files live=18 snapshot=15; snapshot files with secret canary: 1)
+subdir: IDENTICAL (exit live=0 snapshot=0; files live=9 snapshot=4; snapshot files with secret canary: 0)
+ambiguous: IDENTICAL (exit live=0 snapshot=0; files live=12 snapshot=3; snapshot files with secret canary: 0)
+withlinks: IDENTICAL (exit live=1 snapshot=1; files live=31 snapshot=18; snapshot files with secret canary: 0)
+plugins check, live:     {"id":"plugins","reason":"symlink_skipped","skipped":[{"count":1,"reason":"symlink_skipped"}],"status":"partial"}
+plugins check, snapshot: {"id":"plugins","reason":"symlink_skipped","skipped":[{"count":1,"reason":"symlink_skipped"}],"status":"partial"}
+plugins check, snapshot with RSYNC_LINKS=drop: {"id":"plugins","reason":null,"skipped":[],"status":"ok"}
+```
+
+(`bedrock` with `--composer` / `--include-composer`; `subdir` with
+`--core-dir=wp --content-dir=content`; `ambiguous` scanned with
+`--core-dir=web/wp`; `withlinks` is the standard fixture plus a symlinked
+plugin folder and theme.) The fixtures plant a canary string in
+`wp-config.php`, `.env`, `auth.json`, `vendor/`, uploads and `debug.log`;
+none of those reached a snapshot. The one hit in `hostile` is a plugin entry
+file whose `Update URI` header contains the canary: entry files are copied
+whole because the scanner reads their headers.
+
 ## Cross-compiling
 
 <!-- docs-check: skip (builds into the repository) -->
@@ -283,7 +315,7 @@ make release-check   # goreleaser, syft; Docker for the images
 $ make docs-check
 docs-check: building the programs
 
-docs-check: 59 Markdown files
+docs-check: 68 Markdown files
 [...]
 docs-check: clean
 ```
@@ -296,8 +328,11 @@ fixtures under `testdata/`. Give it file names to check only those:
 `scripts/docs-check.sh docs/faq.md`.
 
 - Blocks marked `sh`, `bash` or `console` run; `text`, `json` and other
-  blocks do not. In a `console` block only the lines after `$ ` run; the
-  output shown is not compared.
+  blocks do not. In a `console` block only the lines after `$ ` run.
+- The other lines of a `console` block must be in what the command prints, in that
+  order. `[...]` stands for anything. Line breaks, dates, ages and the version of a source build
+  are not compared. So quote output in `console` blocks whenever the command can run.
+- The sample data is dated today for the check, so it is never too old there.
 - `fleetrune`, `fleetrune-advisories` and `fleetrune-upload` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.
