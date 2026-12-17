@@ -32,7 +32,7 @@ func rows(t *testing.T, list []byte) []row {
 		plain := func(s string) string { return strings.ReplaceAll(s, `\`, "") }
 		r := row{component: plain(cells[0]), installed: plain(cells[1]), update: plain(cells[2]), sites: strings.Split(plain(cells[4]), ", ")}
 		for _, f := range strings.Split(plain(cells[3]), "; ") {
-			r.findings = append(r.findings, reTextID.FindString(f))
+			r.findings = append(r.findings, idsIn(f)[0].id)
 		}
 		out = append(out, r)
 	}

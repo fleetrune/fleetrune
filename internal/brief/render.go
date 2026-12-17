@@ -265,16 +265,16 @@ func (l lister) said(s string) string {
 	var o strings.Builder
 	rest, plain := []rune(s), fold(s)
 	end := 0
-	for _, at := range reTextID.FindAllStringIndex(plain, -1) {
-		name, ok := l.names[strings.ToLower(plain[at[0]:at[1]])]
+	for _, at := range idsIn(plain) {
+		name, ok := l.names[strings.ToLower(at.id)]
 		if !ok {
 			continue
 		}
 		// fold replaces one character by one, so only the bytes differ.
-		from := utf8.RuneCountInString(plain[end:at[0]])
-		to := from + utf8.RuneCountInString(plain[at[0]:at[1]])
+		from := utf8.RuneCountInString(plain[end:at.from])
+		to := from + utf8.RuneCountInString(plain[at.from:at.to])
 		o.WriteString(string(rest[:from]) + name)
-		rest, end = rest[to:], at[1]
+		rest, end = rest[to:], at.to
 	}
 	o.WriteString(string(rest))
 	return o.String()
@@ -457,6 +457,7 @@ func (w *work) line(i int, withLink string) string {
 }
 
 // overview is a batch in one line: what to do, with what, on how many sites.
+// Components with a finding that attackers use come first.
 func overview(batch Batch, ws []*work) string {
 	const most = 3
 	// The versions of a component that need the same update stand together.
@@ -465,8 +466,9 @@ func overview(batch Batch, ws []*work) string {
 		versions []string
 	}
 	var names []string
-	steps := map[string][]step{}
+	steps, exploited := map[string][]step{}, map[string]bool{}
 	for _, w := range ws {
+		exploited[w.label] = exploited[w.label] || slices.ContainsFunc(w.findings, func(f *Finding) bool { return f.Exploited == ExploitedYes })
 		to := steps[w.label]
 		if to == nil {
 			names = append(names, w.label)
@@ -480,11 +482,29 @@ func overview(batch Batch, ws []*work) string {
 		}
 		steps[w.label] = to
 	}
+	slices.SortStableFunc(names, func(a, b string) int {
+		if exploited[a] == exploited[b] {
+			return 0
+		} else if exploited[a] {
+			return -1
+		}
+		return 1
+	})
 	short := func(list []string, sep string) string {
 		if more := len(list) - most; more > 0 {
 			return strings.Join(list[:most], sep) + " and " + report.FormatInt(more) + " more"
 		}
 		return strings.Join(list, sep)
+	}
+	hidden := 0
+	for _, n := range names[min(most, len(names)):] {
+		if exploited[n] {
+			hidden++
+		}
+	}
+	note := ""
+	if hidden > 0 {
+		note = " (" + report.FormatInt(hidden) + " of them known to be exploited)"
 	}
 	var parts []string
 	for _, n := range names {
@@ -494,7 +514,7 @@ func overview(batch Batch, ws []*work) string {
 		}
 		parts = append(parts, n+" "+short(to, " or "))
 	}
-	return batch.Action + ": " + short(parts, "; ") + ", " + plural(batch.SiteCount, "site", "sites")
+	return batch.Action + ": " + short(parts, "; ") + note + ", " + plural(batch.SiteCount, "site", "sites")
 }
 
 func (l lister) text(opts report.Options) []byte {

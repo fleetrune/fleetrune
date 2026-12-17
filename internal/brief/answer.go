@@ -349,71 +349,28 @@ func (c *checker) coverage(said []Covered) {
 	}
 }
 
-// What a text can claim that the brief can confirm or not. The expressions are
-// for text that went through fold.
-var (
-	reTextID = regexp.MustCompile(`(?i)CVE-[0-9]+-[0-9]+|GHSA(-[0-9a-z]+)+|PKSA(-[0-9a-z]+)+|(MAL|OSV)-[0-9]+-[0-9]+|` +
-		`\b([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|site-[0-9]+|[fb]-[0-9a-f]{6,})`)
-	// Numbers with a point in them, and what may follow in a version.
-	reTextNumbers = regexp.MustCompile(`[0-9]+(\.[0-9]+)+`)
-	reTextSuffix  = regexp.MustCompile(`(?i)^([-+._~]?(` + versionWords + `)([-._]?[0-9]{1,8})?|[-+_~][0-9]{1,8})`)
-	// An address, also without a scheme when a path follows, and of mail.
-	reTextLink = regexp.MustCompile(`(?i)://|\bwww\.|\b(https?|ftp|mailto|javascript|file|tel):\S|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:[0-9]+)?/|[^\s@]@[a-z0-9-]+(\.[a-z0-9-]+)+`)
-)
-
-// fold writes other hyphens, and the wide forms of letters, digits and points,
-// as the ordinary characters that they look like, one for one: an assistant
-// writes "site\u201101" by accident, and then nothing would recognise it.
-func fold(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r >= 0x2010 && r <= 0x2015, r == 0x2212, r == 0xfe58, r == 0xfe63:
-			return '-'
-		case r == 0x2024:
-			return '.'
-		case r >= 0xff01 && r <= 0xff5e:
-			return r - 0xff00 + 0x20
-		}
-		return r
-	}, s)
+// words are what a text may name.
+type words struct {
+	ids, versions map[string]bool
+	names         []string // components whose names look like a version or an ID
+	server        bool     // a component has PHP or a database in its name
 }
-
-// versionsIn lists the versions in a text: numbers with a point in them and up
-// to two suffixes, as in 6.5-beta1-57700. A point that ends the sentence and
-// the second half of 1.0-2.0 are not part of them.
-func versionsIn(s string) []string {
-	var out []string
-	for s != "" {
-		at := reTextNumbers.FindStringIndex(s)
-		if at == nil {
-			break
-		}
-		end := at[1]
-		for range 2 {
-			n := len(reTextSuffix.FindString(s[end:]))
-			rest := s[end+n:]
-			if n == 0 || rest != "" && (rest[0] >= 'a' && rest[0] <= 'z' || rest[0] >= 'A' && rest[0] <= 'Z') || len(rest) > 1 && rest[0] == '.' && rest[1] >= '0' && rest[1] <= '9' {
-				break
-			}
-			end += n
-		}
-		out = append(out, s[at[0]:end])
-		s = s[end:]
-	}
-	return out
-}
-
-// words are the identifiers and versions that a text may name.
-type words struct{ ids, versions map[string]bool }
 
 // wordsOf returns what the text of a batch may name: its findings, the sites
 // where they are open, and the versions there. With all it is the whole brief.
 func (c *checker) wordsOf(batch Batch, all bool) words {
 	w := words{ids: map[string]bool{strings.ToLower(c.brief.ID): true}, versions: map[string]bool{}}
-	version := func(s string) {
+	version := func(s string, core bool) {
 		s = strings.TrimLeft(strings.ToLower(strings.TrimSuffix(s, LeftOut)), "v")
-		w.versions[strings.TrimRight(s, "-._")] = true
-		w.versions[strings.TrimLeft(reNumbers.FindString(s), "v")] = true
+		s = strings.TrimRight(s, "-+._~")
+		w.versions[s] = true
+		// WordPress 6.9 and 6.9.0 are one release. Of a plugin they may be two.
+		numbers := reNumbers.FindString(s)
+		if core && strings.Count(numbers, ".") == 1 {
+			w.versions[numbers+".0"+s[len(numbers):]] = true
+		} else if short, ok := strings.CutSuffix(numbers, ".0"); core && ok && strings.Count(numbers, ".") == 2 {
+			w.versions[short+s[len(numbers):]] = true
+		}
 	}
 	here := map[string]bool{}
 	for _, id := range batch.Findings {
@@ -427,7 +384,7 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 		}
 		w.ids[id] = true
 		if s.WordPress != nil {
-			version(*s.WordPress)
+			version(*s.WordPress, true)
 		}
 	}
 	for _, id := range batch.Findings {
@@ -436,6 +393,11 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 			continue
 		}
 		w.ids[id] = true
+		if looksNamed(f.Slug) {
+			w.names = append(w.names, f.Slug)
+		}
+		w.server = w.server || reServerName.MatchString(f.Slug)
+		core := f.ComponentType == model.ComponentCore
 		for _, id := range append([]*string{f.CVE, f.AdvisoryID}, pointers(f.OtherCVEs)...) {
 			if id != nil {
 				w.ids[strings.ToLower(*id)] = true
@@ -448,12 +410,12 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 			if !all && !slices.ContainsFunc(in.Sites, func(s string) bool { return here[s] }) {
 				continue
 			}
-			version(in.Version)
+			version(in.Version, core)
 			if in.FixedVersion != nil {
-				version(*in.FixedVersion)
+				version(*in.FixedVersion, core)
 			}
 			if in.UpdateTo != "" {
-				version(in.UpdateTo)
+				version(in.UpdateTo, core)
 			}
 		}
 	}
@@ -472,7 +434,7 @@ func pointers(list []string) []*string {
 // whole brief are only for the message.
 func (c *checker) text(where, s string, w, anywhere words) {
 	s = fold(textfmt.Sanitize(s))
-	if reTextLink.MatchString(s) {
+	if hasAddress(s) {
 		c.add("%s has a web address. Leave it out: FleetRune adds the links of the advisories itself", where)
 	}
 	said := map[string]bool{}
@@ -481,8 +443,10 @@ func (c *checker) text(where, s string, w, anywhere words) {
 		said[x] = true
 		return first
 	}
-	for _, id := range reTextID.FindAllString(s, -1) {
-		if !w.ids[strings.ToLower(id)] && once(id) {
+	s = withoutNames(s, anywhere)
+	ids := idsIn(s)
+	for _, at := range ids {
+		if id := at.id; !w.ids[strings.ToLower(id)] && once(id) {
 			if anywhere.ids[strings.ToLower(id)] {
 				c.add("%s names %s, which does not belong to the findings and sites of this batch. Write about it in the summary", where, shown(id))
 			} else {
@@ -490,8 +454,11 @@ func (c *checker) text(where, s string, w, anywhere words) {
 			}
 		}
 	}
-	for _, v := range versionsIn(reTextID.ReplaceAllString(s, " ")) {
-		if !w.versions[strings.ToLower(v)] && once(v) {
+	for i := len(ids) - 1; i >= 0; i-- {
+		s = s[:ids[i].from] + " " + s[ids[i].to:]
+	}
+	for _, v := range otherVersions(s, w.versions, anywhere.server) {
+		if once(v) {
 			if anywhere.versions[strings.ToLower(v)] {
 				c.add("%s names %s, which is no version or score of the findings and sites of this batch", where, shown(v))
 			} else {

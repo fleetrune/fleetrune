@@ -139,25 +139,45 @@ func givenName(s fleet.Site) string {
 	return fleet.SafeName(base)
 }
 
-// named tells sites of the same name apart by their files. The numbers of
-// fleet.Load depend on the order in which the files were given.
+// named gives every site a name that no other has. Sites of the same name are
+// told apart by their files, then by their paths, and at last by a number: the
+// label of one can be what another gets with its file. The numbers of fleet.Load
+// depend on the order in which the files were given.
 func named(sites []fleet.Site) []fleet.Site {
-	name, file := map[string]int{}, map[string]int{}
-	fileOf := func(s fleet.Site) string { return givenName(s) + " (" + textfmt.Sanitize(filepath.Base(s.Path)) + ")" }
-	for _, s := range sites {
-		name[givenName(s)]++
-		file[fileOf(s)]++
-	}
 	out := slices.Clone(sites)
+	level := make([]int, len(sites))
 	for i, s := range sites {
-		switch {
-		case name[givenName(s)] == 1:
-			out[i].Name = givenName(s)
-		case file[fileOf(s)] == 1:
-			out[i].Name = fileOf(s)
-		default:
-			out[i].Name = givenName(s) + " (" + textfmt.Sanitize(s.Path) + ")"
+		out[i].Name = givenName(s)
+	}
+	for again := true; again; {
+		again = false
+		count := map[string]int{}
+		for _, s := range out {
+			count[s.Name]++
 		}
+		for i, s := range sites {
+			if count[out[i].Name] == 1 || level[i] == 2 {
+				continue
+			}
+			again = true
+			level[i]++
+			path := s.Path
+			if level[i] == 1 {
+				path = filepath.Base(path)
+			}
+			out[i].Name = givenName(s) + " (" + textfmt.Sanitize(path) + ")"
+		}
+	}
+	used, first := map[string]bool{}, map[string]bool{}
+	for _, s := range out {
+		used[s.Name] = true
+	}
+	for _, i := range inOrder(out) {
+		name := out[i].Name
+		for n := 2; first[out[i].Name] || n > 2 && used[out[i].Name]; n++ {
+			out[i].Name = fmt.Sprintf("%s [%d]", name, n)
+		}
+		first[out[i].Name], used[out[i].Name] = true, true
 	}
 	return out
 }
@@ -182,24 +202,25 @@ func (b *Brief) endingSoon(today time.Time) []string {
 // the list of an agency's clients is often public, and in alphabetical order the
 // numbers would say which is which.
 func shuffled(sites []fleet.Site) []fleet.Site {
-	type keyed struct {
-		sum  string
-		site fleet.Site
+	out := make([]fleet.Site, 0, len(sites))
+	for _, i := range inOrder(sites) {
+		out = append(out, sites[i])
 	}
-	all := make([]keyed, len(sites))
+	return out
+}
+
+// inOrder sorts the sites by what was found in them, in an order without a meaning.
+func inOrder(sites []fleet.Site) []int {
+	sums, order := make([]string, len(sites)), make([]int, len(sites))
 	for i, s := range sites {
 		data, _ := json.Marshal(s.Inv)
 		sum := sha256.Sum256(data)
-		all[i] = keyed{string(sum[:]), s}
+		sums[i], order[i] = string(sum[:]), i
 	}
-	slices.SortStableFunc(all, func(a, b keyed) int {
-		return cmp.Or(strings.Compare(a.sum, b.sum), strings.Compare(a.site.Name, b.site.Name))
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Or(strings.Compare(sums[a], sums[b]), strings.Compare(sites[a].Name, sites[b].Name))
 	})
-	out := make([]fleet.Site, len(all))
-	for i, k := range all {
-		out[i] = k.site
-	}
-	return out
+	return order
 }
 
 // siteID is site-01 for the first of up to 99 sites, site-001 for more.

@@ -17,7 +17,8 @@ import (
 // "2.1.0-acme". No version contains it.
 const LeftOut = "*"
 
-const versionWords = `alpha|beta|rc|dev|a|b|p|pl|patch|stable|free|pro|lite|hotfix|build|rev|r|ls|sp`
+// versionWords has the longer ones first: an expression takes the first that fits.
+const versionWords = `alpha|beta|build|dev|free|hotfix|lite|patch|stable|pro|rev|ls|pl|rc|sp|a|b|p|r`
 
 var (
 	// A version of numbers, with the words that releases commonly use. Anything
