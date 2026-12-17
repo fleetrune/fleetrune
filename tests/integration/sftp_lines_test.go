@@ -28,7 +28,7 @@ var listingLine = regexp.MustCompile(`^(.)([^ ]{9})[^ ]? +([^ ]+ +[^ ]+ +[^ ]+) 
 //	joined   without its date, and with the next line behind it
 //	glued    without the blank before its path, and with the next line behind it
 //	glued2   the same, and the next line has no mode
-//	glued3   as glued, and without its date
+//	glued3   as glued, with something else for the date
 //	broken   one entry of one list gets broken in some way; VALUE is the seed
 //
 // Only lines with the text "only" in them change.
@@ -60,7 +60,7 @@ func printListing(form, only string, in io.Reader, out io.Writer) {
 			lines[i] = fmt.Sprintf("%s %s %8s %s", mode, columns, size, m[6])
 		} else if strings.HasPrefix(kind, "glued") {
 			if kind == "glued3" {
-				date = ""
+				date = "-" // no blank before the path
 			}
 			lines[i] = fmt.Sprintf("%s %s %8s %s%s", mode, columns, size, date, m[6])
 			if kind == "glued2" && i+1 < len(lines) {
