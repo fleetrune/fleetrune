@@ -23,7 +23,7 @@
 
   [2m- means not available: the list could not be read, or the site was scanned without an advisory[0m
   [2mdataset. SCANNED shows the scan date and its age; DATA is the advisory data's age when the site[0m
-  [2mwas scanned. STATUS partial: some checks were incomplete; open that site's report for details.[0m
+  [2mwas scanned. STATUS partial: some checks were incomplete; see why with: fleetrune report FILE.[0m
   [2mWith a Composer dataset as well, DATA is the age of the older one.[0m
 
 [1mWORDPRESS VERSIONS[0m

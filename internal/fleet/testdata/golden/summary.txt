@@ -28,7 +28,7 @@ SITES
   --format=csv for every column.
   - means not available: the list could not be read, or the site was scanned without an advisory
   dataset. DATA is the advisory data's age when the site was scanned. STATUS partial: some checks
-  were incomplete; open that site's report for details.
+  were incomplete; see why with: fleetrune report FILE.
 
 WORDPRESS VERSIONS
   VERSION  SITES

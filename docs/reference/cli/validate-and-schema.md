@@ -34,7 +34,7 @@ coloured.
 
 Examples:
   fleetrune validate example.com.json
-  fleetrune validate "$HOME/fleetrune/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/inventories/2026-12-15"
   fleetrune validate "$HOME/fleetrune/accepted.json"
 ```
 

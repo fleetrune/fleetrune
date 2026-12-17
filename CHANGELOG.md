@@ -9,7 +9,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 Composer packages are checked for known vulnerabilities, findings that attackers are
 known to use are marked and come first, and a finding you cannot fix can be accepted,
-with a reason and an end date. A guide and two scripts cover sites on shared hosting. A
+with a reason and an end date. `fleet diff` compares last night's scans with today's and can
+stay silent when nothing is new, and the fleet summary works for hundreds of sites. A guide and two scripts cover sites on shared hosting. A
 new, separate program, `fleetrune-upload`, can send inventories to a hosted service; the
 scanner still has no network code.
 
@@ -54,6 +55,8 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   Scans with `--accepted`, `--exploited` or a dataset for Composer packages write
   inventory schema 1.1, which FleetRune 0.1 refuses. Other scans still write 1.0, and
   this version reads both.
+- **The text of `fleet summary`, `find` and `findings` has changed**, as have some warnings on
+  stderr: those about a partial scan now name the component. Scripts should read JSON or CSV.
 - **CSV of the fleet views has more columns**: at the end in `summary` and `find`, and
   before `attribution`, which stays last, in `findings` and `diff`. Read columns by
   name, not by position.
@@ -68,6 +71,14 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   and marked. A package locked to a branch is listed as not checked. A vulnerability
   that both datasets report, with the same CVE number, for a plugin installed through
   Composer is one finding ([guide](docs/guides/check-composer-packages.md)).
+- **What is new since the last scan.** `fleet diff` also takes two directories and compares the
+  sites by label. `--new-only` leaves out what got better, `--min-severity` filters by level, and
+  `--fail-on` ends with exit code 5 when something new is at the level or became known to be
+  exploited, and with 1 when a site was not scanned now, not compared or only partly checked. When
+  nothing is new the output is one line. What two files print without these flags is
+  unchanged ([reference](docs/reference/cli/fleet.md#two-directories)).
+- **`fleetrune report FILE`** shows a saved inventory as the report that `scan` printed, as text or
+  Markdown ([reference](docs/reference/cli/report.md)).
 - **Known exploited vulnerabilities.** `--exploited=FILE` for `scan` and `scan-all` marks
   findings that are in CISA's catalogue and puts them first, in every format and fleet
   view. `--fail-on=exploited` stops a pipeline on those alone,
@@ -107,14 +118,30 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   freelancers and small agencies without a server of their own.
   `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts
   without `rsync`. `examples/check-sites.sh` copies and scans every site on a
-  list with one command, and uses `accepted.json` and `cisa-kev.json` beside the list if
-  they are there.
+  list with one command. It takes its data from `data/`, as
+  `fleetrune-advisories fetch --source=all --out-dir` writes it, or from `advisories.json` and
+  `cisa-kev.json` beside the list, and uses `accepted.json` if it is there.
+- `--help` for the three example scripts.
+- `fleet summary`, which `scan-all` prints too, names the acceptances that run out within 30 days.
+- `--min-severity` takes the values of `--fail-on`: `exploited`, alone or with a level.
 - Both copying scripts name WordPress sites they find in folders of the one they
   copy, such as `public_html/blog`. Those need a copy of their own.
 - The topics `accepted` and `exploited` in `fleetrune help` and `fleetrune schema`.
 
 ### Changed
 
+- **`fleet summary` is made for many sites.** It starts with the critical and high findings and how many
+  sites have them, shows the vulnerable components before the long table, names at most ten sites in a
+  sentence, and keeps a site on one line. It says how many findings are repeats: a plugin with several
+  main files has one for each. `fleet findings` names such a plugin's files once, not once for each site.
+- `fleet find` without a match says how many inventories it searched and what to try. A version
+  such as `5.x` is refused with a suggestion.
+- Warnings about a partial scan name the components without a usable version.
+- Common mistakes get an answer: a mistyped command or flag, a `~` that the shell did not replace (also in a
+  sites file, with the line), the arguments of `fleet find` in the wrong order, a folder that only
+  holds dated folders, a feed that still has to be converted, `wp-content` or a folder of sites given to
+  `scan`, and an `--out` whose parent directory does not exist.
+- Tables never break a header in the middle of a word, and fit a terminal of 40 columns.
 - Text and Markdown reports print the advisory ID of a finding whose link does not
   contain it.
 - Inventory schema 1.1 adds three fields at the top and nine in each
@@ -124,7 +151,9 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 - JSON of the fleet views gains fields: `accepted_findings` and
   `expired_acceptances` in `summary`, `accepted_findings` in `find` and `findings`,
   `findings_accepted`, `acceptances_expired` and `acceptances_withdrawn` in `diff`,
-  and the new inventory fields in every finding. For Composer packages and exploited
+  and the new inventory fields in every finding. Also new are `acceptances_expiring`,
+  `sites_with_critical_or_high` and `findings_repeated` in `summary`, `inventories_searched` and
+  `sites_with_other_versions` in `find`, and `findings_left_out` in `findings`. For Composer packages and exploited
   vulnerabilities there are more, such as `composer_checked`,
   `composer_listed_not_checked`, `known_exploited` and, in `diff`,
   `findings_now_exploited` and `acceptances_suspended`.

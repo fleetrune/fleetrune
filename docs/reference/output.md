@@ -54,7 +54,8 @@ What a scan prints and where, and what it means when a scan is not complete.
   versions give up width last. In the fleet summary a site name wider than
   its column stands on a line of its own above its row. The summary leaves
   out optional columns (PLUGINS, THEMES, SCANNED) and says so when the width is too
-  small.
+  small. Where a table does not fit at all, at 40 columns for example, each row becomes a
+  short list of "COLUMN value". Headers are never broken in the middle of a word.
 - Text and Markdown strip control and bidirectional-override characters from
   every string that came from the site, a dataset, the list or the accepted file. JSON escapes them.
 - The scan JSON must stay below 8 MiB; a larger inventory is not printed
@@ -112,8 +113,8 @@ The hostile fixture shows several at once:
 <!-- docs-check: exit 1 -->
 ```console
 $ fleetrune scan testdata/sites/hostile --format=json > /dev/null
-fleetrune: warning: core check is partial (unknown_version): one or more versions are missing or not in a recognised format.
-fleetrune: warning: plugins check is partial (multiple): more than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions. 2 plugin folders or files were not inspected (2 with names outside the safe character set, or folders in place of files). They are not listed below and were not checked for vulnerabilities. Rename or resolve them and rescan, or check them by hand.
+fleetrune: warning: core check is partial (unknown_version): one or more versions are missing or not in a recognised format: WordPress core has no usable version.
+fleetrune: warning: plugins check is partial (multiple): more than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions: ansi-version (plugin) has no usable version, bad-utf8 (plugin) has no usable version, huge (plugin) has no usable version, long-values (plugin) has no usable version. 2 plugin folders or files were not inspected (2 with names outside the safe character set, or folders in place of files). They are not listed below and were not checked for vulnerabilities. Rename or resolve them and rescan, or check them by hand.
 fleetrune: warning: themes check is partial (malformed): metadata was present but could not be parsed.
 ```
 

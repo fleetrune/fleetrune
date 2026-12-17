@@ -162,7 +162,7 @@ func reflow(s string, width int) string { return tf.Reflow(s, width, literalLine
 // commands and configuration a reader copies (a broken shell line would
 // run something else).
 func literalLine(t string) bool {
-	for _, p := range []string{"fleetrune ", "fleetrune-advisories ", "rsync ", "docker ", "sudo ", "export ", "read -rs ", "unset ", "WORDFENCE_API_KEY",
+	for _, p := range []string{"fleetrune ", "fleetrune-advisories ", "rsync ", "docker ", "sudo ", "export ", "mkdir ", "read -rs ", "unset ", "WORDFENCE_API_KEY",
 		"code=", "out=", "advisories=", "for site in", "done", "name=", "--mount ",
 		"ghcr.io/", "scan /site", "user@", "> ", "- name:", "- uses:", "- fleetrune", "- >", "run:", "env:", "with:", "script:",
 		"artifacts:", "when:", "paths:", "wordpress-vulns:", "go ", "strace ", "Binary:", "Source:", "/srv/", "$HOME", "\"$",

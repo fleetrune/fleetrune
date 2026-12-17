@@ -28,7 +28,7 @@
   [33m--format=csv for every column.[0m
   [2m- means not available: the list could not be read, or the site was scanned without an advisory[0m
   [2mdataset. DATA is the advisory data's age when the site was scanned. STATUS partial: some checks[0m
-  [2mwere incomplete; open that site's report for details.[0m
+  [2mwere incomplete; see why with: fleetrune report FILE.[0m
 
 [1mWORDPRESS VERSIONS[0m
   [1mVERSION[0m  [1mSITES[0m

@@ -33,9 +33,10 @@ Commands:
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
-               --min-severity=low|medium|high|critical  (or informational:
-                                      also list informational notices). What is
-                                      known to be exploited is always listed
+               --min-severity=low|medium|high|critical|exploited
+                                      (or informational: also list informational
+                                      notices). What is known to be exploited is
+                                      always listed; exploited lists only that
                --fail-on=low|medium|high|critical|exploited
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
@@ -47,7 +48,22 @@ Commands:
                                       listed but not checked, or, for exploited,
                                       a scan without --exploited. stderr names
                                       the sites
-  diff       BEFORE.json AFTER.json   what changed between two scans of one site
+  diff       OLD NEW                  what changed between two scans: of one site
+                                      (two files), or of all sites (two
+                                      directories, compared by site label)
+               --new-only             only what needs attention: new findings,
+                                      findings now known to be exploited or with a
+                                      higher severity, acceptances that no longer
+                                      count, and sites that were not scanned now
+                                      or could not be compared. Prints one line
+                                      when there is nothing of the kind
+               --min-severity=LEVEL   as for findings
+               --fail-on=LEVEL        exit code 5 when something of this kind is
+                                      new; the levels are those of findings.
+                                      Counts also what the flags above leave out.
+                                      Exit code 1 when a site was not scanned now,
+                                      could not be compared, or was not, or only
+                                      partly, checked
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
@@ -57,16 +73,21 @@ expired since the scan no longer counts here. diff reports findings that were
 accepted, acceptances that expired or were withdrawn, and findings that are
 now known to be exploited, between the scans.
 
+diff on two directories: a site only in OLD is "not scanned now". A site only in
+NEW has nothing to compare with, so all its findings count as new. The flags
+--new-only and --min-severity on two files show the same view for one site.
+
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
 findings and diff (once per text, on the first row it covers), and on stderr.
-fleet diff warns on stderr when BEFORE is newer than AFTER or the labels differ.
+fleet diff on two files warns on stderr when OLD is newer than NEW or the labels
+differ.
 
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
 
-  out="$HOME/fleetrune/$(date +%F)"
-  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/advisories.json" \
+  out="$HOME/fleetrune/inventories/$(date +%F)"
+  fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
   fleetrune fleet summary "$out"
   fleetrune fleet findings "$out" --min-severity=high
@@ -75,10 +96,14 @@ Zero-day morning ("is anyone below the fixed version?"):
   fleetrune fleet find contact-form-7 "$out" --version='<6.0.2'
 
 After a maintenance window:
-  fleetrune fleet diff "$HOME/fleetrune/2026-12-08/acme.json" "$out/acme.json"
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08/acme.json" "$out/acme.json"
 
-Version filters in fleet views use simple numeric ordering for display; the
-vulnerability matching in scan uses PHP's version_compare rules.
+What is new since yesterday, for a nightly job:
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08" "$out" \
+    --new-only --fail-on=high,exploited
+
+--version and --drift only compare version numbers. Whether a version has a
+known vulnerability is decided during the scan; ask for that with findings.
 ```
 
 <!-- END GENERATED -->
@@ -92,6 +117,7 @@ fleetrune fleet find wordpress testdata/inventories --type=core --version='<6.7'
 fleetrune fleet components testdata/inventories --drift
 fleetrune fleet findings testdata/inventories --min-severity=high
 fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json --format=markdown
+fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json --new-only
 ```
 
 <!-- docs-check: exit 5 -->
@@ -100,7 +126,7 @@ $ fleetrune fleet findings testdata/inventories --fail-on=critical > /dev/null
 fleetrune: --fail-on=critical: 3 findings at or above critical
 fleetrune: warning: --fail-on=critical: not checked for vulnerabilities: dental. Scan with --advisories=FILE
 fleetrune: warning: --fail-on=critical: Composer packages listed but not checked: events. Scan with the Composer dataset as well: --advisories can be given twice
-fleetrune: warning: --fail-on=critical: only partly checked: clinic
+fleetrune: warning: --fail-on=critical: only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic
 ```
 
 Sites whose Composer packages were listed but not checked are named too, as are those where
@@ -123,11 +149,24 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 - Flags may come before or after the file arguments, but the subcommand must
   come first.
 
+- When you give a directory that has no inventories itself but holds dated folders, such as
+  `inventories`, the message names the newest of them.
+
 ## summary
 
-One row per site: WordPress version, component counts, findings by severity,
-status, scan date and age, dataset age. Below that, the top vulnerable
-components and the WordPress versions in use.
+It starts with the totals: critical and high findings and the sites that have them, all possible
+known vulnerabilities, what is known to be exploited, partial scans and sites that were not
+checked. Then the top vulnerable components, one row per site (WordPress version, component
+counts, findings by severity, status, scan date and age, dataset age), and the WordPress versions
+in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
+of them.
+
+A plugin with several main files has one finding for each file. The headline says how many findings
+are such repeats, and text lists name a site once.
+
+When an [acceptance](../../guides/accept-findings.md) runs out within 30 days, a line names the
+finding, the date and the number of sites. `scan-all` ends with the same summary. In JSON it
+is `acceptances_expiring`.
 
 With `--exploited` at scan time, an EXPLOITED column counts the findings that are
 [known to be exploited](../../guides/known-exploited.md), and those sites come first. `-` (`null` in
@@ -159,11 +198,15 @@ not reveal your home directory.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
   bakery, clinic."
+- Without a match, the answer says how many inventories were searched, and how many sites have the
+  component in another version. With `--format=csv` that note is on stderr.
 
 ## findings
 
 Findings are grouped by advisory: known to be exploited and malicious packages first, then by
-severity. `--min-severity` never hides what is known to be exploited.
+severity. `--min-severity` takes the same values as `--fail-on`, and `informational`. It never hides
+what is known to be exploited, so `high` and `high,exploited` show the same; `exploited` alone shows
+only that. The view says how many findings the filter leaves out.
 
 Informational notices (advisories with no severity rating) are never
 counted as vulnerabilities: the summary and findings totals leave them out
@@ -178,6 +221,10 @@ counts. Without accepted findings, text and Markdown look as before.
 
 ## diff
 
+OLD and NEW are two inventories of one site, or two directories with the inventories of all sites.
+
+### Two inventories
+
 Shows updated, added and removed components, and resolved and new findings.
 
 With accepted findings it also shows which findings were accepted between the two
@@ -191,8 +238,48 @@ packages are left out and a note says so.
 
 `diff` notes when the two inventories used different advisory data (then
 some finding changes come from the data, not the site). It warns on stderr
-when the labels differ (probably two different sites) and when BEFORE was
-scanned after AFTER (arguments swapped); the diff is still printed.
+when the labels differ (probably two different sites) and when OLD was
+scanned after NEW (arguments swapped); the diff is still printed.
+
+### Two directories
+
+Sites are paired by their label, whatever the files are called. The view starts with what could not
+be compared, then lists the new findings by advisory, each with its sites, then the other changes.
+
+| In the view | Meaning |
+| --- | --- |
+| Not scanned now | The site is only in OLD |
+| New, with nothing to compare with | The site is only in NEW. All its findings count as new |
+| Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
+| Only partly checked now | The new scan was partial; the reason is in brackets |
+| With a higher severity | An open finding of both scans that is rated higher now |
+| Could not be checked now, so not shown as resolved | The component is still there without a usable version, or its folder could not be read |
+
+"New" compares two scans. A new finding can come from a change on the site or from an advisory that
+was published in between.
+
+`--new-only` leaves out what got better, what was accepted, and the changes of components. When
+nothing is left and every site was compared and fully checked, the output is one line that says how
+many sites were compared, and how many findings `--min-severity` or an acceptance kept out of it:
+
+```console
+$ fleetrune fleet diff testdata/inventories/acme-shop.json testdata/inventories/acme-shop.json --new-only
+Nothing new (1 site compared).
+```
+
+`--fail-on` ends with exit code 5 when an open finding at the level is new, was accepted and is not any
+more, or was raised to the level; with `exploited`, also when a finding became known to be exploited. It counts
+what `--min-severity` hides. Exit code 1 means that nothing of the kind was found but a site was not
+scanned now, not compared or not fully checked; stderr names the sites. Without `--fail-on`, problems are
+shown and the exit code is 0, unless a file could not be loaded.
+
+On two files, `--new-only` and `--min-severity` switch to this view. `--fail-on` alone does not change what is
+printed.
+
+JSON has one entry per site in `sites`, with `state` (`compared`, `not_compared`, `new_site` or
+`not_scanned_now`), `problems`, and a list for each kind of change. `totals` counts everything, also what the
+filters left out. The CSV has a row per change, and a row with the column `problem` for each
+reason why a site was not, or only partly, compared.
 
 ## Order, CSV and attribution
 

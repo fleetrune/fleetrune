@@ -273,7 +273,7 @@ func exploitedFailure(e env, err error, inside string) int {
 	var ie *optionfile.InsideError
 	if errors.As(err, &ie) {
 		return fail(e, exitUsage, inside,
-			"Keep it outside every site tree, e.g. ~/fleetrune/cisa-kev.json, so a site can never decide what counts as exploited.")
+			"Keep it outside every site tree, e.g. ~/fleetrune/data/cisa-kev.json, so a site can never decide what counts as exploited.")
 	}
 	reason, hints := "the list of known exploited vulnerabilities could not be used", []string(nil)
 	var xe *exploited.Error
@@ -506,7 +506,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		switch se.Field {
 		case scanner.FieldAdvisories:
 			return f(exitUsage, se.Reason,
-				"Keep the dataset outside every site tree, e.g. ~/fleetrune/advisories.json, so a site can never supply its own advisory data.")
+				"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
 		case scanner.FieldAccepted:
 			return acceptedFailure(e, se.Cause, se.Reason)
 		case scanner.FieldExploited:

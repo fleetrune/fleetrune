@@ -78,12 +78,14 @@ invalid advisory dataset stops the run, as it would fail every site. An
 invalid accepted file or --exploited list stops it before the first scan.
 
 Examples:
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
-    --advisories="$HOME/fleetrune/advisories.json" \
+  mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
+  out="$HOME/fleetrune/inventories/$(date +%F)"
+  fleetrune scan-all --out="$out" \
+    --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt --dry-run
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt
-  fleetrune fleet summary "$HOME/fleetrune/$(date +%F)"
+  fleetrune scan-all --out="$out" --sites-file=sites.txt --dry-run
+  fleetrune scan-all --out="$out" --sites-file=sites.txt
+  fleetrune fleet summary "$out"
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid

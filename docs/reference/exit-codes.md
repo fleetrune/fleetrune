@@ -49,16 +49,24 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
-     a site has no advisory result, its scan was partial, its Composer packages
-     were listed but not checked, or, for exploited, it was scanned without
-     --exploited. Nothing that counts was found, but not everything was checked.
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on and
+     fleet diff --fail-on also: a site has no advisory result, its scan was
+     partial, its Composer packages were listed but not checked, or, for
+     exploited, it was scanned without --exploited. With fleet diff also: a site
+     was not scanned now or could not be compared. Nothing that counts was
+     found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
-  5  fleet findings --fail-on hit (wins over 1).
+  5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
+     fleet diff by one that is new, counts again or became known to be exploited.
 
 Every command exits 4 when writing its output fails (a full disk, a closed
 pipe), so a truncated file is never taken for a success.
+
+fleetrune report FILE
+  0  The report was printed, whatever it says.
+  2  Invalid usage.
+  4  The file is missing or not a valid inventory.
 
 fleetrune validate FILE
   0  Valid.
@@ -103,6 +111,16 @@ because there was no dataset for them. `scan --fail-on` exits 0 for such a site,
 report says that they were not checked. With `exploited` it also means that a site was
 scanned without `--exploited`. Lines on stderr name the sites. Data that was stale at scan time does not
 change the code, as in `scan`. Without `--fail-on` none of this changes the code.
+
+`fleet diff --fail-on` follows the same rules for the new scan. Code 5 needs something new: an open finding
+at the level that the old scan did not have, that was accepted then, or that had a lower severity, or, with
+`exploited`, a finding that became known to be exploited. Code 1 also means that a site was not scanned
+now or could not be compared. Details: [two directories](cli/fleet.md#two-directories).
+
+## fleetrune report
+
+0 when the report was printed, whatever it says. 2 for invalid usage, 4 for a directory or a file that is
+missing or not a valid inventory, or when writing to stdout fails.
 
 ## fleetrune validate, schema, help, version
 

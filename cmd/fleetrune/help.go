@@ -110,7 +110,7 @@ Explain instead of scanning (no site needed, nothing is opened):
 
 Examples:
   fleetrune scan ./example.com
-  fleetrune scan ./example.com --advisories=$HOME/fleetrune/advisories.json --fail-on=high
+  fleetrune scan ./example.com --advisories=$HOME/fleetrune/data/wordfence.json --fail-on=high
   fleetrune scan ./bedrock-site --include-composer --format=markdown > report.md
   fleetrune scan ./bedrock-site --include-composer \
     --advisories=$HOME/fleetrune/data/wordfence.json \
@@ -191,12 +191,14 @@ invalid advisory dataset stops the run, as it would fail every site. An
 invalid accepted file or --exploited list stops it before the first scan.
 
 Examples:
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" \
-    --advisories="$HOME/fleetrune/advisories.json" \
+  mkdir -p -m 700 "$HOME/fleetrune/inventories"   # once
+  out="$HOME/fleetrune/inventories/$(date +%F)"
+  fleetrune scan-all --out="$out" \
+    --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt --dry-run
-  fleetrune scan-all --out="$HOME/fleetrune/$(date +%F)" --sites-file=sites.txt
-  fleetrune fleet summary "$HOME/fleetrune/$(date +%F)"
+  fleetrune scan-all --out="$out" --sites-file=sites.txt --dry-run
+  fleetrune scan-all --out="$out" --sites-file=sites.txt
+  fleetrune fleet summary "$out"
 
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
@@ -278,7 +280,7 @@ differ.
 Workflow: scan every site into one dated directory, then ask questions
 across all of them.
 
-  out="$HOME/fleetrune/$(date +%F)"
+  out="$HOME/fleetrune/inventories/$(date +%F)"
   fleetrune scan-all --out="$out" --advisories="$HOME/fleetrune/data/wordfence.json" \
     /srv/www/acme /srv/www/bakery
   fleetrune fleet summary "$out"
@@ -288,10 +290,11 @@ Zero-day morning ("is anyone below the fixed version?"):
   fleetrune fleet find contact-form-7 "$out" --version='<6.0.2'
 
 After a maintenance window:
-  fleetrune fleet diff "$HOME/fleetrune/2026-12-08/acme.json" "$out/acme.json"
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08/acme.json" "$out/acme.json"
 
 What is new since yesterday, for a nightly job:
-  fleetrune fleet diff "$HOME/fleetrune/2026-12-08" "$out" --new-only --fail-on=high,exploited
+  fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08" "$out" \
+    --new-only --fail-on=high,exploited
 
 --version and --drift only compare version numbers. Whether a version has a
 known vulnerability is decided during the scan; ask for that with findings.
@@ -346,7 +349,7 @@ coloured.
 
 Examples:
   fleetrune validate example.com.json
-  fleetrune validate "$HOME/fleetrune/2026-12-15"
+  fleetrune validate "$HOME/fleetrune/inventories/2026-12-15"
   fleetrune validate "$HOME/fleetrune/accepted.json"
 `
 
@@ -381,17 +384,18 @@ files), then scans match against that file offline.
 
 2. Fetch the dataset (once a day is plenty; the feed is rate-limited)
      read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY   # paste the key, press Enter
-     fleetrune-advisories fetch --source=wordfence --out="$HOME/fleetrune/advisories.json"
+     mkdir -p -m 700 "$HOME/fleetrune/data"
+     fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
      unset WORDFENCE_API_KEY
    Typed like this the key is not shown, not stored in the shell history and
    not visible in the process list. There is no flag for it. For cron or
    systemd keep it in an environment file that only the fetch user can read
    (mode 0600), never in the crontab line.
-   Keep advisories.json outside every site directory: scan refuses a
-   dataset inside the directory it scans.
+   The file is data/wordfence.json. Keep it outside every site directory: scan
+   refuses a dataset inside the directory it scans.
 
 3. Inspect it
-     fleetrune-advisories inspect "$HOME/fleetrune/advisories.json"
+     fleetrune-advisories inspect "$HOME/fleetrune/data/wordfence.json"
    shows source, feed and fetch time, age, record counts and attribution.
 
 4. Air-gapped machines
@@ -401,7 +405,7 @@ files), then scans match against that file offline.
    The file's modification time becomes the fetch time, so staleness stays honest.
 
 5. Scan
-     fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json"
+     fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json"
    An unreadable, invalid or oversized dataset is an error (exit code 2): the
    scan never quietly continues without the check.
 
@@ -409,7 +413,7 @@ Composer packages (Bedrock and other sites with a composer.lock)
    A second dataset covers them. It needs no key:
      fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
      fleetrune scan ./bedrock --include-composer \
-       --advisories="$HOME/fleetrune/advisories.json" \
+       --advisories="$HOME/fleetrune/data/wordfence.json" \
        --advisories="$HOME/fleetrune/data/osv-packagist.json"
    With the Wordfence key in the environment, --source=all fetches every source
    in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one
@@ -482,7 +486,7 @@ Deal with those first. CISA, a US government agency, publishes a catalogue of
 them, which is free and needs no key:
 
   fleetrune-advisories fetch --source=cisa-kev --out-dir="$HOME/fleetrune/data"
-  fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json" \
+  fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json" \
     --exploited="$HOME/fleetrune/data/cisa-kev.json"
 
 Findings whose CVE number is in the list are marked "known to be exploited",
@@ -521,7 +525,7 @@ endorses FleetRune.
 Some findings cannot be fixed: no fixed version exists, or the vulnerable
 feature is not used. Record that decision in an accepted vulnerabilities file:
 
-  fleetrune scan ./example.com --advisories="$HOME/fleetrune/advisories.json" \
+  fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json" \
     --accepted="$HOME/fleetrune/accepted.json" --fail-on=high
 
 An accepted finding is never hidden. Every report lists it, with your reason
@@ -632,16 +636,24 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
-     a site has no advisory result, its scan was partial, its Composer packages
-     were listed but not checked, or, for exploited, it was scanned without
-     --exploited. Nothing that counts was found, but not everything was checked.
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on and
+     fleet diff --fail-on also: a site has no advisory result, its scan was
+     partial, its Composer packages were listed but not checked, or, for
+     exploited, it was scanned without --exploited. With fleet diff also: a site
+     was not scanned now or could not be compared. Nothing that counts was
+     found, but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
-  5  fleet findings --fail-on hit (wins over 1).
+  5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
+     fleet diff by one that is new, counts again or became known to be exploited.
 
 Every command exits 4 when writing its output fails (a full disk, a closed
 pipe), so a truncated file is never taken for a success.
+
+fleetrune report FILE
+  0  The report was printed, whatever it says.
+  2  Invalid usage.
+  4  The file is missing or not a valid inventory.
 
 fleetrune validate FILE
   0  Valid.
