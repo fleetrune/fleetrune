@@ -1,6 +1,6 @@
 ---
 title: "Schedule nightly scans"
-description: "Fetch the data and check every site each night with cron or a systemd timer, and get a mail only when something is new."
+description: "Fetch the data and check every site each night with cron or a systemd timer, and get a mail only when something is new or could not be checked."
 weight: 50
 ---
 
@@ -13,28 +13,61 @@ last one, and send a mail only when something needs you. Two jobs do it:
    and the API key, and never reads a site.
 2. **[nightly.sh](../../examples/nightly.sh)** runs
    [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
-   [compares](scan-many-sites.md#see-what-is-new) the result with the last day before it. It
-   needs no key.
+   [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
+   reported. It needs no key.
 
-`nightly.sh` prints nothing when nothing needs you. Otherwise it prints what to look at, and
-the exit code says what kind of thing it is:
+`nightly.sh` prints nothing only when nothing got worse, and that includes how much could be
+checked. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | nothing new at your level; nothing is printed |
-| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended. Also a site that could not be compared with the last time |
-| 4 | a site could not be checked |
+| 0 | nothing new at your level, and nothing is checked less than the last time; nothing is printed |
+| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
+| 4 | less was checked than the last time ([below](#when-less-is-checked)), or a site on your list could not be copied or scanned |
 | 3 | the vulnerability data is older than 7 days |
-| 2 | nothing could run: a list, the data or the accepted file is missing or invalid |
+| 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid |
 
 When several are true, all of it is printed and the highest number wins. The first run has
 nothing to compare with and prints every finding of your level. To choose another level, set
-`ALERT_ON`, for example to `critical,exploited`. A [partial
-scan](../reference/output.md#partial-results-and-reason-codes) is no reason for a mail. The
-complete output of the last run is in `last-run.log`.
+`ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
+for another level prints every finding again.
+
+The last thing that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
+last run in `last-run.log`.
+
+### When less is checked
+
+A finding that can no longer be checked looks like one that is gone. So you get a mail when
+
+- a site of the last run was not scanned now. This is also so when you took it off the list: a list
+  that was cut short by mistake looks just the same;
+- a scan is [partial](../reference/output.md#partial-results-and-reason-codes) and was complete the
+  last time, or is partial for another plugin, theme, package or reason;
+- a finding of the last run could not be checked again, for example because the plugin has no
+  version any more. The mail says how severe it was;
+- the Composer data or the list of known exploited vulnerabilities was there the last time and is
+  not now.
+
+Each of these is said once. A site that is partial in the same way every night, for example because
+of a must-use plugin without a version, is named in the first mail and not again. The exceptions are
+said every night until you solve them: a site on the list that cannot be copied or scanned, data
+that is too old, and everything with exit code 2.
 
 What is not new is not repeated. Look at the whole list once a week:
-[read the results](#read-the-results).
+[read the results](#read-the-results). It also names the sites that are only partly checked.
+
+### What it compares with
+
+`nightly.sh` keeps the last result of every site in `reported/`, apart from the results of each day:
+
+- A site that was missing for some days is compared with its last result when it is back. What was
+  found before is not new again, and not called resolved.
+- A second run on the same day compares with the first one. What the first one printed is not
+  repeated.
+- A run that stops halfway, or that cannot print its result, does not change `reported/`. The next
+  run compares with the last one that told you its result.
+
+To start again with a first run, delete `reported/`.
 
 Use cron on your own computer, or when the sites are on other servers. Use systemd when
 the sites are on the same Linux server: it makes sure that the scan has no network and writes
@@ -156,7 +189,7 @@ sudo systemctl enable --now fleetrune-scan.timer
 ```
 
 `systemctl` says that the unit failed whenever `nightly.sh` has something to report. After
-the first run that is normal: every finding is new.
+the first run that is normal when there are findings or partly checked sites: all of them are new.
 
 ### Get the mail
 
@@ -208,7 +241,7 @@ then happens on your machine, with one mail for all servers.
 
 ### How this was tested
 
-`nightly.sh` is run by the test suite, with sites on the same machine. The units, the override
+`nightly.sh` is run by the test suite, with sites on the same machine and each case above. The units, the override
 and the alert have not been run on a real systemd, so read the log after the first run. Earlier
 versions of the three units passed `systemd-analyze verify` (systemd 257, Debian 13). In a
 container, a scan as the `fleetrune` user worked with an empty `/home` and one site mounted

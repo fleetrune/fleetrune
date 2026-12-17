@@ -183,8 +183,9 @@ This is fine for a site or two each month. For more, ask the host about SFTP.
 1. [Fetch new vulnerability data](vulnerability-data.md#fetch-the-data).
 2. Run `nightly.sh` from the same folder as `check-sites.sh`. It checks all sites and
    prints only what is [new since the last time](scan-many-sites.md#see-what-is-new) and
-   high, critical or known to be exploited. The first time it prints all of them. No
-   output means nothing of that kind is new.
+   high, critical or known to be exploited. The first time it prints all of them. It
+   also says when something [could not be checked](schedule.md#when-less-is-checked) that was
+   checked before. No output means that neither happened.
 
 **When there is a finding**
 

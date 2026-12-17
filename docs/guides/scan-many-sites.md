@@ -223,10 +223,10 @@ FLEET CHANGES: 2026-12-15 -> 2026-12-16
   2 sites compared. 1 new finding (1 medium), 4 now known to be exploited; shown is only what is at
   high or above, or known to be exploited.
   ! Not scanned now: hostile, subdir.
-  ! Only partly checked now (cache-control (must-use plugin) has no usable version): standard.
   ! Scanned before without --exploited, so what is shown as now exploited may have been so then:
     bedrock, standard.
   ! New, with nothing to compare with, so every finding there counts as new: new-shop.
+  - Not fully checked, as in the old scan: standard.
 
 NEW FINDINGS (1)
 
@@ -243,23 +243,25 @@ NOW KNOWN TO BE EXPLOITED (4)
 
 | Option | What it does |
 | --- | --- |
-| `--new-only` | leaves out what got better and which versions changed |
+| `--new-only` | leaves out what got better and which versions changed, and has one line for the sites that are no more checked than before |
 | `--min-severity=high,exploited` | shows only findings that are high or critical, or known to be exploited |
-| `--fail-on=high,exploited` | ends with exit code 5 when something of that kind is new. 1 means that a site was not scanned now, could not be compared or was only partly checked |
+| `--fail-on=high,exploited` | ends with exit code 5 when something of that kind is new. 1 means that less was checked than in the older scan: a site is missing or cannot be compared, is partial for a new reason, or has a finding that could not be checked again |
 
 Without options you see every change, also updates and removed plugins. When nothing is new, one
 line says how many sites were compared.
 
 - Sites are matched by label. "Not scanned now" means that the site was taken off the list, its
   label changed, or it could not be scanned. Check which.
+- "!" marks what is new or less checked than before, "-" what the older scan could not check either.
 - A finding can be new because the site changed, or because the advisory was published between the
   two scans.
 
 ### Every night, without reading it
 
 [nightly.sh](../../examples/nightly.sh) runs `check-sites.sh`, compares the result with the last
-day before it, and prints something only when something needs you: the output above, with the sites
-that could not be checked and a warning when the data is old at the top. Run it by hand
+one it reported, and prints something only when something is new or
+[less is checked](schedule.md#when-less-is-checked): the output above, with the sites that could not
+be scanned and a warning when the data is old at the top. Run it by hand
 whenever you like, or [schedule it](schedule.md) and get a mail:
 
 <!-- docs-check: skip (your own sites) -->

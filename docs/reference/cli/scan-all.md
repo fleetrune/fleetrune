@@ -184,7 +184,7 @@ anything is scanned (exit code 2 if it is refused):
 ```console
 $ fleetrune scan-all --out=testdata/sites/standard/inventories testdata/sites/standard
 fleetrune: error: --out is inside a site directory that would be scanned
-  scan-all never writes into a site. Pick a directory outside every site, e.g. --out="$HOME/fleetrune/$(date +%F)"
+  scan-all never writes into a site. Pick a directory outside every site, e.g. --out="$HOME/fleetrune/inventories/$(date +%F)"
 ```
 
 ## Check the list first

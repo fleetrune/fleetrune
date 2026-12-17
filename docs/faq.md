@@ -259,7 +259,7 @@ site ([see what is new](guides/scan-many-sites.md#see-what-is-new)).
 
 Not by itself: FleetRune sends nothing. The script `nightly.sh` checks all sites, compares the
 result with the last one, and prints only what is new and high, critical or known to be
-exploited. Cron or systemd sends that as a mail
+exploited, and what could not be checked that was checked before. Cron or systemd sends that as a mail
 ([schedule nightly scans](guides/schedule.md)).
 
 ### Why does it refuse my home directory?

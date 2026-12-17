@@ -54,16 +54,20 @@ Commands:
                --new-only             only what needs attention: new findings,
                                       findings now known to be exploited or with a
                                       higher severity, acceptances that no longer
-                                      count, and sites that were not scanned now
-                                      or could not be compared. Prints one line
-                                      when there is nothing of the kind
+                                      count, and what is checked less than in
+                                      OLD. Prints one line when there is nothing
+                                      of the kind
                --min-severity=LEVEL   as for findings
                --fail-on=LEVEL        exit code 5 when something of this kind is
                                       new; the levels are those of findings.
                                       Counts also what the flags above leave out.
-                                      Exit code 1 when a site was not scanned now,
-                                      could not be compared, or was not, or only
-                                      partly, checked
+                                      Exit code 1 when less was checked than in
+                                      OLD: a site was not scanned now or could
+                                      not be compared, a scan is partial for
+                                      another reason, or a finding could not be
+                                      checked again. What OLD could not check
+                                      either is only named: for a gate that
+                                      wants every site checked, use findings
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
@@ -251,16 +255,18 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | Not scanned now | The site is only in OLD |
 | New, with nothing to compare with | The site is only in NEW. All its findings count as new |
 | Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
-| Only partly checked now | The new scan was partial; the reason is in brackets |
+| Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
+| ..., as in the old scan | The old scan had the same gap |
 | With a higher severity | An open finding of both scans that is rated higher now |
-| Could not be checked now, so not shown as resolved | The component is still there without a usable version, or its folder could not be read |
+| Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more. The line says how severe the findings were |
 
 "New" compares two scans. A new finding can come from a change on the site or from an advisory that
 was published in between.
 
 `--new-only` leaves out what got better, what was accepted, and the changes of components. When
-nothing is left and every site was compared and fully checked, the output is one line that says how
-many sites were compared, and how many findings `--min-severity` or an acceptance kept out of it:
+nothing is left and nothing is checked less than before, the output is one line that says how many
+sites were compared, how many of them are not fully checked, as in the old scan, and how many findings
+`--min-severity` or an acceptance kept out of it:
 
 ```console
 $ fleetrune fleet diff testdata/inventories/acme-shop.json testdata/inventories/acme-shop.json --new-only
@@ -269,15 +275,21 @@ Nothing new (1 site compared).
 
 `--fail-on` ends with exit code 5 when an open finding at the level is new, was accepted and is not any
 more, or was raised to the level; with `exploited`, also when a finding became known to be exploited. It counts
-what `--min-severity` hides. Exit code 1 means that nothing of the kind was found but a site was not
-scanned now, not compared or not fully checked; stderr names the sites. Without `--fail-on`, problems are
+what `--min-severity` hides. Exit code 1 means that nothing of the kind was found, but less was checked than in
+the old scan: a site was not scanned now, could not be compared or has a gap that the old scan did not
+have, or a finding of the old scan could not be checked again. The same goes for a new site that was
+not fully checked. stderr names the sites. A gap that both scans have is a note on stderr and does not
+change the exit code: `fleet diff` asks what got worse. To fail on every site that is not fully
+checked, use `fleet findings --fail-on`. Without `--fail-on`, problems are
 shown and the exit code is 0, unless a file could not be loaded.
 
 On two files, `--new-only` and `--min-severity` switch to this view. `--fail-on` alone does not change what is
 printed.
 
 JSON has one entry per site in `sites`, with `state` (`compared`, `not_compared`, `new_site` or
-`not_scanned_now`), `problems`, and a list for each kind of change. `totals` counts everything, also what the
+`not_scanned_now`), `problems`, and a list for each kind of change. `problems_new` has the problems that
+the old scan did not have, and `partial_cause_new` what in a partial scan is new. `sites_checked_less` in
+`totals` counts the sites that make `--fail-on` end with exit code 1. `totals` counts everything, also what the
 filters left out. The CSV has a row per change, and a row with the column `problem` for each
 reason why a site was not, or only partly, compared.
 

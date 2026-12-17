@@ -49,12 +49,13 @@ fleetrune scan-all
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files skipped (listed on stderr). With fleet findings --fail-on and
-     fleet diff --fail-on also: a site has no advisory result, its scan was
-     partial, its Composer packages were listed but not checked, or, for
-     exploited, it was scanned without --exploited. With fleet diff also: a site
-     was not scanned now or could not be compared. Nothing that counts was
-     found, but not everything was checked.
+  1  Some files skipped (listed on stderr). With fleet findings --fail-on also:
+     a site has no advisory result, its scan was partial, its Composer packages
+     were listed but not checked, or, for exploited, it was scanned without
+     --exploited. With fleet diff --fail-on also: any of these that the old scan
+     did not have, a site that was not scanned now or could not be compared, or
+     a finding that could not be checked again. Nothing that counts was found,
+     but not everything was checked.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with

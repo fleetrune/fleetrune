@@ -142,7 +142,7 @@ chmod +x ./*.sh
 | Script | What it does |
 | --- | --- |
 | [check-sites.sh](../../examples/check-sites.sh) | scans every site on your list, and first copies the ones that are on other servers |
-| [nightly.sh](../../examples/nightly.sh) | runs `check-sites.sh` and prints only what is new and serious |
+| [nightly.sh](../../examples/nightly.sh) | runs `check-sites.sh` and prints only what is new and serious, or is checked less than before |
 | [snapshot-rsync.sh](../../examples/snapshot-rsync.sh) | copies what a scan needs from one site, with `rsync` |
 | [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
 
@@ -162,6 +162,8 @@ in it:
 | `hosting.txt` | instead of it, or next to it: [sites on other servers](../guides/scan-many-sites.md#sites-on-many-servers) |
 | `accepted.json` | the findings you have [accepted](../guides/accept-findings.md), if any |
 | `inventories/DATE/` | the results of each day, one file for each site |
+| `reported/` | what [nightly.sh](../guides/schedule.md#what-it-compares-with) compares with the next time |
+| `last-report.txt`, `last-run.log` | the last thing `nightly.sh` printed, and the complete output of its last run |
 | `snapshots/` | the copies of the sites in `hosting.txt` |
 | `scripts/` | the scripts above, if you downloaded them |
 

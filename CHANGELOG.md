@@ -10,7 +10,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 Composer packages are checked for known vulnerabilities, findings that attackers are
 known to use are marked and come first, and a finding you cannot fix can be accepted,
 with a reason and an end date. `fleet diff` compares last night's scans with today's, and a
-nightly script stays silent when nothing is new. The fleet summary works for hundreds of sites.
+nightly script stays silent when nothing is new and nothing is checked less than before. The fleet summary works for hundreds of sites.
 Guides and scripts cover sites on shared hosting and on many servers. A new, separate program,
 `fleetrune-upload`, can send inventories to a hosted service; the scanner still has no network
 code.
@@ -75,8 +75,9 @@ next section before you upgrade: two checks that could pass by mistake now fail,
 - **What is new since the last scan.** `fleet diff` also takes two directories and compares the
   sites by label. `--new-only` leaves out what got better, `--min-severity` filters by level, and
   `--fail-on` ends with exit code 5 when something new is at the level or became known to be
-  exploited, and with 1 when a site was not scanned now, not compared or only partly checked. When
-  nothing is new the output is one line. What two files print without these flags is
+  exploited, and with 1 when less was checked than in the old scan: a site is missing or not
+  compared, is partial for a new reason, or has a finding that could not be checked again. A gap that
+  both scans have is named and does not change the exit code. When nothing is new the output is one line. What two files print without these flags is
   unchanged ([reference](docs/reference/cli/fleet.md#two-directories)).
 - **`fleetrune report FILE`** shows a saved inventory as the report that `scan` printed, as text or
   Markdown ([reference](docs/reference/cli/report.md)).
@@ -122,7 +123,8 @@ next section before you upgrade: two checks that could pass by mistake now fail,
   - `examples/check-sites.sh` copies and scans every site with one command. It uses the Composer
     dataset, the list of known exploited vulnerabilities and `accepted.json` when they are there.
   - `examples/nightly.sh` runs it, compares the result with the last one, and prints only what is
-    new and high, critical or known to be exploited, so that cron or systemd sends a mail only then
+    new and high, critical or known to be exploited, and what could not be checked that was
+    checked before, so that cron or systemd sends a mail only then
     ([guide](docs/guides/schedule.md)).
   - `examples/snapshot-sftp.sh` copies what a scan needs over SFTP, for hosts without `rsync`.
   - Every script explains itself with `--help`.

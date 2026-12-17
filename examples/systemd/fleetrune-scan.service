@@ -4,7 +4,7 @@
 # /var/lib/fleetrune/inventories/YYYY-MM-DD/.
 #
 # nightly.sh prints something, and ends with another code than 0, only when
-# something needs attention: docs/guides/schedule.md says how to have that mailed.
+# something is new or is checked less than before: docs/guides/schedule.md says how to have that mailed.
 #
 # The unit runs without network access and cannot write anywhere except
 # /var/lib/fleetrune: systemd enforces both, independently of FleetRune. So it
