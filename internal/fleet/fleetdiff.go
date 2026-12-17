@@ -300,6 +300,12 @@ func (d *SiteDiff) findNewProblems() {
 	}
 	for _, p := range d.Problems {
 		known := false
+		if !checked(b) && p != ProblemNotChecked {
+			// The old scan was named for having no result, and for nothing else.
+			d.ProblemsNew = append(d.ProblemsNew, p)
+			d.PartialCauseNew, d.missingNew = d.PartialCause, d.missing
+			continue
+		}
 		switch p {
 		case ProblemNotChecked:
 			known = !checked(b)
@@ -326,6 +332,9 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	d := emptySite(name, StateCompared)
 	d.stateOf(a, exploited || b.KnownExploited != nil)
 	d.BeforeAt, d.before = &b.CollectedAt, b
+	if composerDropped(b, a) {
+		d.Problems = append(d.Problems, ProblemComposerDropped)
+	}
 	open, _ := report.SplitAccepted(a.Findings)
 	if bt, ok := report.ParseTime(b.CollectedAt); ok {
 		if at, ok := report.ParseTime(a.CollectedAt); ok && bt.After(at) {
@@ -356,15 +365,9 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	if d.NotCompared > 0 {
 		d.Problems = append(d.Problems, ProblemWordPressNotCompared)
 	}
-	switch {
-	case packages > 0:
+	if packages > 0 {
 		d.NotCompared += packages
 		d.Problems = append(d.Problems, ProblemComposerNotCompared)
-	case b.ComposerAdvisories != nil && a.ComposerAdvisories == nil && !slices.Contains(d.Problems, ProblemComposerUnchecked),
-		b.ComposerAdvisories != nil && b.Composer != nil && a.Composer == nil && !slices.Contains(d.Problems, ProblemPartial):
-		// Without a composer.lock the second scan is complete and says nothing
-		// about the packages.
-		d.Problems = append(d.Problems, ProblemComposerDropped)
 	}
 	d.New, d.Exploited, d.Suspended, d.Raised = x.New, x.Exploited, x.Suspended, x.raised
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
@@ -372,6 +375,18 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	d.unsure = x.Unconfirmed
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
 	return d
+}
+
+// composerDropped reports whether the old scan checked the Composer packages and
+// the new one did not try to. That makes no scan partial, and nothing else says
+// it: not that packages are listed but not checked, and not that composer.lock is
+// there but could not be read.
+func composerDropped(b, a *model.Inventory) bool {
+	if b.ComposerAdvisories == nil || ComposerUnchecked(a) {
+		return false
+	}
+	unread := a.Composer == nil && listGap(a, model.CheckComposer) == ""
+	return unread && b.Composer != nil || checked(a) && a.ComposerAdvisories == nil
 }
 
 // checkedNow reports whether a scan without the finding f can be taken as an
@@ -789,7 +804,7 @@ func (d FleetDiff) notices() (unanswered, out []string) {
 		out = append(out, "Scanned before without --exploited, so what is shown as now exploited may have been so then: "+someNames(unsure)+".")
 	}
 	if len(stale) > 0 {
-		out = append(out, "Checked now with data older than allowed, so recent vulnerabilities are missing: "+someNames(stale)+".")
+		out = append(out, "Checked now with data that is too old or has a date in the future, so recent vulnerabilities can be missing: "+someNames(stale)+".")
 	}
 	if names := d.newSites(); len(names) > 0 {
 		out = append(out, "New, with nothing to compare with, so every finding there counts as new: "+someNames(names)+".")

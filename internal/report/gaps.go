@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
 // Gap is one thing that a partial scan could not check. Two scans of a site
@@ -21,30 +22,82 @@ type Gap struct {
 func Gaps(inv *model.Inventory) []Gap {
 	var out []Gap
 	for _, c := range IncompleteChecks(inv) {
-		n := len(out)
-		reason := deref(c.Reason)
-		for _, r := range checkRefs(inv, c) {
-			for _, x := range causesOf(inv, r) {
-				out = append(out, Gap{strings.Join([]string{c.ID, r.ComponentType, strings.ToLower(r.Slug), deref(r.EntryID), x.kind}, "\x00"), entries(inv, r), x.text})
-			}
+		if c.ID == model.CheckAdvisories && c.Status != model.CheckFailed {
+			out = append(out, advisoryGaps(inv, c)...)
+			continue
 		}
+		reason := deref(c.Reason)
+		refs := refGaps(inv, c)
+		out = append(out, refs...)
+		named := min(len(refs), 1) + len(c.Skipped)
 		for _, s := range c.Skipped {
 			out = append(out, Gap{c.ID + "\x00skipped\x00" + s.Reason, s.Count, c.ID + " check: " + s.Reason})
 		}
 		// What is listed above explains the check, unless it failed or has
-		// several reasons, of which the inventory names only some.
-		if len(out) == n || c.Status == model.CheckFailed || reason == model.ReasonMultipleReasons && !staleExplains(inv, c, len(out) > n) {
-			out = append(out, Gap{c.ID + "\x00" + c.Status + "\x00" + reason, 1, c.ID + " check: " + reason})
+		// several reasons, of which the inventory names only some. With one of
+		// them named, there is another for certain.
+		if named == 0 || c.Status == model.CheckFailed || reason == model.ReasonMultipleReasons {
+			key := c.ID + "\x00" + c.Status + "\x00" + reason
+			if named == 1 {
+				key += "\x00another"
+			}
+			out = append(out, Gap{key, 1, c.ID + " check: " + reason})
 		}
 	}
 	return out
 }
 
-// staleExplains reports whether old data is one of exactly two reasons of the
-// advisories check, and the other one is known too. Old data is no gap of the
-// site: every report says it in its own words.
-func staleExplains(inv *model.Inventory, c model.Check, components bool) bool {
-	return c.ID == model.CheckAdvisories && len(StaleDatasets(inv)) > 0 && (components || inv.Advisories == nil)
+// refGaps are the components that made a check incomplete.
+func refGaps(inv *model.Inventory, c model.Check) []Gap {
+	var out []Gap
+	for _, r := range checkRefs(inv, c) {
+		for _, x := range causesOf(inv, r) {
+			out = append(out, Gap{strings.Join([]string{c.ID, r.ComponentType, strings.ToLower(r.Slug), deref(r.EntryID), x.kind}, "\x00"), entries(inv, r), x.text})
+		}
+	}
+	return out
+}
+
+// advisoryGaps are the gaps of a partial advisories check, each with a key of its
+// own. Its reason is "multiple" for any two, so that one would hide another, and
+// it changes when the data gets old or is fresh again. Match in internal/advisory
+// has the rules. Old data is no gap of the site: every report says it in its own
+// words. A list that was not read is a gap of the check that reads it.
+func advisoryGaps(inv *model.Inventory, c model.Check) []Gap {
+	out := refGaps(inv, c)
+	add := func(reason string) {
+		out = append(out, Gap{c.ID + "\x00" + reason, 1, c.ID + " check: " + reason})
+	}
+	explained := 0
+	if len(StaleDatasets(inv)) > 0 {
+		explained++
+	}
+	if len(out) > 0 || inv.Advisories != nil && (inv.Plugins == nil || inv.Themes == nil) || inv.ComposerAdvisories != nil && composerFailed(inv) {
+		explained++
+	} else if deref(c.Reason) == model.ReasonUndetermined {
+		add(model.ReasonUndetermined) // nothing in the inventory says why
+	}
+	if inv.Advisories == nil {
+		explained++
+		add(model.ReasonNoDataset)
+	}
+	found := len(inv.Findings)
+	for _, f := range inv.Findings {
+		found += len(f.AlsoReported)
+	}
+	switch reason := deref(c.Reason); {
+	case reason == model.ReasonLimitReached, reason == model.ReasonMultipleReasons && found >= policy.MaxFindings:
+		add(model.ReasonLimitReached)
+	case reason == model.ReasonMultipleReasons && explained < 2:
+		add(reason)
+	}
+	return out
+}
+
+// composerFailed reports whether composer.lock is there but could not be read.
+func composerFailed(inv *model.Inventory) bool {
+	c := findCheck(inv, model.CheckComposer)
+	return inv.Composer == nil && c != nil && c.Status == model.CheckFailed
 }
 
 // entries returns how many entries of composer.lock r stands for: a package can

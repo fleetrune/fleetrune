@@ -42,12 +42,11 @@ func missingNames(inv *model.Inventory) []string {
 
 // newMissing reports whether now has some that before did not, and what they are.
 func newMissing(before, now *model.Inventory) (bool, string) {
-	was := missingSoftware(before)
-	if !hasMissing(now) || was == nil || *was == 0 {
+	if !hasMissing(now) || !hasMissing(before) { // what nobody was told is new
 		return hasMissing(now), missingCause(now, missingNames(now))
 	}
 	if before.Composer == nil || now.Composer == nil {
-		return *missingSoftware(now) > *was, missingCause(now, missingNames(now))
+		return *missingSoftware(now) > *missingSoftware(before), missingCause(now, missingNames(now))
 	}
 	old := missingNames(before)
 	names := slices.DeleteFunc(missingNames(now), func(n string) bool {
