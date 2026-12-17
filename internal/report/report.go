@@ -58,8 +58,9 @@ type Options struct {
 	// AllFindings details every finding in the text report instead of at
 	// most maxShownPerComponent per component. Markdown always has them all.
 	AllFindings bool
-	// Updates are the update targets the matcher confirmed; the action table
-	// words every other one "at least".
+	// Updates are the versions to update to that the matcher found. Without
+	// them the action table knows only those in the inventory, and words every
+	// other one "at least".
 	Updates []advisory.UpdateTarget
 	// AsOf, when it is set, is the day on which a saved inventory is read:
 	// acceptances that have run out since the scan count as expired.

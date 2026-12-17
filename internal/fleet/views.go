@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -157,6 +158,8 @@ type FleetSummary struct {
 	// Expiring are the acceptances that end within policy.ExpiresSoonDays,
 	// the first one first.
 	Expiring []ExpiringAcceptance `json:"acceptances_expiring"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // attributions returns the attribution texts that cover one finding of inv: of
@@ -250,7 +253,7 @@ func intp(n int) *int { return &n }
 // clean sites, because unknown is not safe; then by name. now decides which
 // acceptances end soon; AsOf has to take care of those that have ended.
 func Summary(sites []Site, now time.Time) FleetSummary {
-	s := FleetSummary{Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+	s := FleetSummary{missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	for _, site := range sites {
 		inv := site.Inv
 		row := SiteSummary{
@@ -382,11 +385,13 @@ func exposures(sites []Site) []ComponentExposure {
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
-			case e.FixedIn == nil || CompareDisplay(*f.FixedVersion, *e.FixedIn) > 0:
+			case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
+				v := advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion)
+				e.FixedIn = &v
+				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
+			case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
 				v := *f.FixedVersion
 				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
-			case *f.FixedVersion == *e.FixedIn:
-				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
 			}
 		}
 	}
@@ -544,6 +549,8 @@ type FindResult struct {
 	OtherVersions int `json:"sites_with_other_versions"`
 	// IncompleteLists are lists that were searched but miss something.
 	IncompleteLists []IncompleteList `json:"incomplete_lists"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // Find returns the components matching q on every site, ordered by site,
@@ -553,7 +560,7 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
-	res := FindResult{Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
+	res := FindResult{missed: missedOf(sites), Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
 	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
 	for _, site := range sites {
 		inv := site.Inv
@@ -576,7 +583,7 @@ func Search(sites []Site, q Query) FindResult {
 			if !q.Constraint.IsZero() {
 				if version == nil {
 					h.VersionUnknown = true
-				} else if !q.Constraint.Match(*version) {
+				} else if !q.Constraint.Match(typ, *version) {
 					other = true
 					return
 				}
@@ -710,6 +717,8 @@ type ComponentMatrix struct {
 	// IncompleteLists those that miss something.
 	NotChecked      []NotChecked     `json:"not_checked"`
 	IncompleteLists []IncompleteList `json:"incomplete_lists"`
+
+	missed []PartlyChecked // see missedOf
 }
 
 // Components lists every distinct plugin and theme, by number of sites
@@ -743,7 +752,7 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	m := ComponentMatrix{missed: missedOf(sites), DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
 	for _, s := range sites {
 		missing, incomplete := listGaps(s, true, true, false)
 		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
@@ -1047,7 +1056,7 @@ func Diff(before, after Site) DiffResult {
 		Exploited: []model.Finding{}, Suspended: []model.Finding{}, Unconfirmed: []model.Finding{},
 		before: b, after: a,
 	}
-	if !sameVersion(b.WordPress.Version, a.WordPress.Version) {
+	if old, now := b.WordPress.Version, a.WordPress.Version; !sameVersion(old, now) && (old == nil || now == nil || !advisory.SameRelease(model.ComponentCore, *old, *now)) {
 		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
 			Direction: direction(b.WordPress.Version, a.WordPress.Version)}
 	}
@@ -1163,6 +1172,9 @@ func Diff(before, after Site) DiffResult {
 		}
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
+		}
+		if text := oldProgramText(b, a, d.New, d.Resolved); text != "" {
+			d.Notes = append(d.Notes, "The \"before\" scan is from "+text)
 		}
 		switch {
 		case b.KnownExploited == nil && a.KnownExploited != nil:

@@ -23,7 +23,7 @@ type Options struct {
 	// policy.MaxMatchComparisons, and larger values are lowered to it. Past
 	// it the check fails closed with reason limit_reached.
 	MaxComparisons int
-	// Updates, when set, receives the confirmed update targets: for the action
+	// Updates, when set, receives the versions to update to: for the action
 	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
 }
@@ -128,10 +128,13 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	index := buildIndex(inv)
 	var stale, limited, incomplete bool
 	var findings []model.Finding
-	var updates []UpdateTarget
+	var known *knownRecords
+	if opts.Updates != nil {
+		known = newKnownRecords()
+	}
 	metas := map[string]*model.AdvisoryMeta{}
 	for i, path := range paths {
-		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, wantUpdates: opts.Updates != nil}
+		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
@@ -174,7 +177,6 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		fs, more := m.result()
 		findings = append(findings, fs...)
 		limited = limited || more
-		updates = append(updates, m.confirmedUpdates()...)
 		undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
 		for _, r := range m.undetermined {
 			undetermined = append(undetermined, r)
@@ -213,7 +215,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		inv.Extend()
 	}
 	if opts.Updates != nil {
-		*opts.Updates = updates
+		*opts.Updates = known.targets(inv, index, opts.Deadline)
 	}
 
 	var reasons []string
@@ -424,9 +426,7 @@ type matcher struct {
 	memo        map[string]rangeResult // per record: installed version -> result
 	comparisons int
 
-	wantUpdates bool
-	updates     map[updateKey]*fixedRanges // nil once over maxKeptRanges
-	keptRanges  int
+	known *knownRecords // nil when nobody asked for update targets
 }
 
 // rangeResult is one record's answer for one installed version.
@@ -468,6 +468,9 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		return err
 	}
 	comps := m.index[compKey{r.Type, model.LowerASCII(r.Slug)}]
+	if len(comps) > 0 {
+		m.known.keep(r)
+	}
 	if len(comps) > 1 {
 		// Many entries of one slug usually share a version: compare each
 		// distinct version once per record.
@@ -494,7 +497,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 				if err := m.spend(len(r.FixedVersions)); err != nil {
 					return err
 				}
-				res.fixed = FixedAbove(r.Type, c.version, r.FixedVersions)
+				res.fixed = fixFor(r.Type, c.version, r.FixedVersions, r.Affected)
 				if res.fixed != nil && len(r.FixedVersions) > 1 {
 					if err := m.spend(2 * len(r.Affected)); err != nil {
 						return err
@@ -517,9 +520,6 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		}
 		if !affected {
 			continue
-		}
-		if res.fixed != nil && r.Severity != model.SeverityUnknown && !r.Malicious {
-			m.keepForUpdate(c.ref, c.version, *res.fixed, r.Affected)
 		}
 		m.findings = append(m.findings, model.Finding{
 			ComponentType:               c.ref.ComponentType,
@@ -557,15 +557,24 @@ func isAffected(r *model.AdvisoryRecord, v string) (affected, ok bool) {
 	if affected, ok = inRanges(r.Type, v, r.Affected); affected || !ok {
 		return affected, ok
 	}
-	compare := compareFor(r.Type)
 	for _, a := range r.AffectedVersions {
-		if c, ok := compare(v, a); !ok {
-			return false, false
-		} else if c == 0 {
-			return true, true
+		if same, ok := isVersion(r.Type, v, a); same || !ok {
+			return same, ok
 		}
 	}
 	return false, true
+}
+
+// isVersion reports whether v is the version a, in any reading.
+func isVersion(typ, v, a string) (same, ok bool) {
+	for _, compare := range readings(typ) {
+		c, ok := compare(v, a)
+		if !ok {
+			return false, false
+		}
+		same = same || c == 0
+	}
+	return same, true
 }
 
 // coversAll reports whether a Composer record covers every version there is,
@@ -588,36 +597,37 @@ func InRanges(typ, v string, ranges []model.AffectedRange) bool {
 	return in && ok
 }
 
-// inRanges reports whether v lies in any range. An empty bound is open; a
-// range with both bounds empty covers every version.
-func inRanges(typ, v string, ranges []model.AffectedRange) (bool, bool) {
-	compare := compareFor(typ)
-	for _, a := range ranges {
-		if a.From != "" {
-			from := compare
-			if typ == model.ComponentComposer && a.FromInclusive {
-				from = composerFrom
-			}
-			c, ok := from(v, a.From)
-			if !ok {
-				return false, false
-			}
-			if c < 0 || (c == 0 && !a.FromInclusive) {
-				continue
+// inRanges reports whether v lies in any range, in any reading of the versions. An
+// empty bound is open; a range with both bounds empty covers every version.
+func inRanges(typ, v string, ranges []model.AffectedRange) (in, ok bool) {
+	for i := range ranges {
+		for _, compare := range readings(typ) {
+			if in, ok := inRange(typ, v, &ranges[i], compare); in || !ok {
+				return in, ok
 			}
 		}
-		if a.To != "" {
-			c, ok := compare(v, a.To)
-			if !ok {
-				return false, false
-			}
-			if c > 0 || (c == 0 && !a.ToInclusive) {
-				continue
-			}
-		}
-		return true, true
 	}
 	return false, true
+}
+
+func inRange(typ, v string, a *model.AffectedRange, compare versionOrder) (in, ok bool) {
+	if a.From != "" {
+		from := compare
+		if typ == model.ComponentComposer && a.FromInclusive {
+			from = composerFrom
+		}
+		c, ok := from(v, a.From)
+		if !ok || c < 0 || c == 0 && !a.FromInclusive {
+			return false, ok
+		}
+	}
+	if a.To != "" {
+		c, ok := compare(v, a.To)
+		if !ok || c > 0 || c == 0 && !a.ToInclusive {
+			return false, ok
+		}
+	}
+	return true, true
 }
 
 // compact sorts, removes duplicate (component entry, version, advisory id)

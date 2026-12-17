@@ -78,7 +78,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.1
 Status: complete
 
 VULNERABILITIES
@@ -200,7 +200,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.2.1
 Status: complete
 
 VULNERABILITIES
@@ -258,7 +258,7 @@ It starts like this:
 ```markdown
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.2.0. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.2.1. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 
@@ -333,8 +333,8 @@ TOP VULNERABLE COMPONENTS
   plugin agency-tools      1  high             2  at least 2.0.1
   WordPress core           3  medium           4  at least 6.7.2
   theme agency-base        1  low              1  at least 4.2.1
-  "At least" means that one of the findings may still cover that version, so a later one can be
-  needed.
+  "At least" means that a later version can be needed: the one named may still have a known
+  vulnerability, one of the findings or another.
 
 SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
@@ -346,9 +346,12 @@ SITES
 [...]
 ```
 
-`scan` prints one version without "at least" when it has checked that this one clears the findings. A saved
-result has that answer when the scan used the data for Composer packages, the list of known exploited
-vulnerabilities or an accepted file ([why](../reference/cli/fleet.md#which-version-to-update-to)).
+`scan` prints one version without "at least" when it has checked that this one clears the findings that have a fix
+and brings no other known vulnerability. A saved result has that answer when the scan used the data for Composer packages,
+the list of known exploited vulnerabilities or an accepted file
+([why](../reference/cli/fleet.md#which-version-to-update-to)). A vulnerability without any fix, such as the one
+from step 4, stays after every update and is counted under NO FIX. When the fix of a finding is a vulnerable version itself, `scan` names the
+next one: "6.7.2, not 6.7.1" ([all answers](../reference/matching.md#what-to-update-the-action-table)).
 
 Then ask questions across the fleet:
 

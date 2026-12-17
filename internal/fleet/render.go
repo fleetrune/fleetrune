@@ -365,6 +365,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	if s := missedText(s.missed, someNames); s != "" {
+		o.para(s, "  ! ", "    ", tf.Yellow)
+	}
 	if s, attention := exploitedSummary(s); attention {
 		o.para(s, "  ! ", "    ", tf.BoldRed)
 	} else if s != "" {
@@ -673,7 +676,7 @@ func (o *textOut) find(r FindResult) {
 		}
 		t.Render(&o.b, o.width, o.color)
 	}
-	for _, line := range listGapText(r.NotChecked, r.IncompleteLists, joinNames) {
+	for _, line := range gapLines(r.missed, r.NotChecked, r.IncompleteLists) {
 		o.b.WriteString("\n")
 		o.para(line, "  ", "  ", tf.Yellow)
 	}
@@ -682,6 +685,16 @@ func (o *textOut) find(r FindResult) {
 		o.para(displayOrderNote, "  ", "  ", dim)
 	}
 	o.attribution(r.Attribution)
+}
+
+// gapLines are the sentences below a list of components: which results miss
+// findings, and which lists something is missing from.
+func gapLines(missed []PartlyChecked, missing []NotChecked, incomplete []IncompleteList) []string {
+	lines := listGapText(missing, incomplete, joinNames)
+	if s := missedText(missed, joinNames); s != "" {
+		lines = append([]string{s}, lines...)
+	}
+	return lines
 }
 
 // hitNote says why a hit has no answer, or where to find it.
@@ -740,7 +753,7 @@ func (o *textOut) components(m ComponentMatrix) {
 			plural(len(m.Components), "distinct plugin or theme", "distinct plugins and themes"), plural(m.SiteCount, "site", "sites"), report.FormatInt(driftCount(m))), "  ", "  ", plain)
 	}
 	defer func() {
-		for _, line := range listGapText(m.NotChecked, m.IncompleteLists, joinNames) {
+		for _, line := range gapLines(m.missed, m.NotChecked, m.IncompleteLists) {
 			o.b.WriteString("\n")
 			o.para(line, "  ", "  ", tf.Yellow)
 		}
@@ -1232,6 +1245,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
+		if s := missedText(x.missed, someNames); s != "" {
+			p("> **Warning:** %s\n\n", md(s))
+		}
 		if s, attention := exploitedSummary(x); attention {
 			p("> **Known to be exploited:** %s\n\n", md(s))
 		} else if s != "" {
@@ -1337,7 +1353,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			t.Render(&b)
 			p("\n")
 		}
-		for _, line := range listGapText(x.NotChecked, x.IncompleteLists, joinNames) {
+		for _, line := range gapLines(x.missed, x.NotChecked, x.IncompleteLists) {
 			p("%s\n\n", md(line))
 		}
 		if !x.Query.Constraint.IsZero() {
@@ -1355,7 +1371,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			t.Render(&b)
 			p("\n")
 		}
-		for _, line := range listGapText(x.NotChecked, x.IncompleteLists, joinNames) {
+		for _, line := range gapLines(x.missed, x.NotChecked, x.IncompleteLists) {
 			p("%s\n\n", md(line))
 		}
 	case FindingList:

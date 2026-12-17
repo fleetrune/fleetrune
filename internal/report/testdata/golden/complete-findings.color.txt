@@ -12,9 +12,10 @@ Status: complete
   gravityforms (plugin)    2.7.3         [2m0[0m     [2m0[0m    [33m1[0m    [2m0[0m       [2m0[0m  at least 2.7.4
 
   Next step: update each component to the version under "Update to", or later, and scan again. That
-  clears every finding here that has a fix. Where it says "at least", one of the findings may still
-  cover that version, so a later one can be needed. "No fix" counts findings that list no fixed
-  version, which no update is known to clear; consider replacing a plugin or theme that has one.
+  clears every finding here that has a fix. Where it says "at least", a later version can be needed:
+  the one named may still have a known vulnerability, one of the findings or another. "No fix"
+  counts findings that list no fixed version, which no update is known to clear; consider replacing
+  a plugin or theme that has one.
 
   [1;31mcritical[0m      contact-form-7 (plugin) 5.3.1 · fixed in 5.3.2
                 Unrestricted File Upload

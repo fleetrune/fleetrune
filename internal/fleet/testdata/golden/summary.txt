@@ -12,8 +12,8 @@ TOP VULNERABLE COMPONENTS
   WordPress core             1  medium           1  at least 6.5.5
   plugin gravityforms        1  medium           1  at least 2.7.4
   theme astra                1  medium           1  at least 4.1.1
-  "At least" means that one of the findings may still cover that version, so a later one can be
-  needed.
+  "At least" means that a later version can be needed: the one named may still have a known
+  vulnerability, one of the findings or another.
 
 SITES
   SITE             WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    DATA

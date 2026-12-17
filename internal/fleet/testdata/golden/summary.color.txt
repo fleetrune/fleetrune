@@ -12,8 +12,8 @@
   WordPress core             1  [33mmedium[0m           1  at least 6.5.5
   plugin gravityforms        1  [33mmedium[0m           1  at least 2.7.4
   theme astra                1  [33mmedium[0m           1  at least 4.1.1
-  [2m"At least" means that one of the findings may still cover that version, so a later one can be[0m
-  [2mneeded.[0m
+  [2m"At least" means that a later version can be needed: the one named may still have a known[0m
+  [2mvulnerability, one of the findings or another.[0m
 
 [1mSITES[0m
   [1mSITE[0m             [1mWP[0m     [1mPLUGINS[0m  [1mTHEMES[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mSTATUS[0m    [1mDATA[0m

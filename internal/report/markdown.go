@@ -134,6 +134,9 @@ func (r *mdReport) vulnerabilities() {
 	if inv.Advisories == nil {
 		r.p("> **Not checked:** %s\n\n", md(textComposerOnly))
 	}
+	if s := missedCoreText(inv); s != "" {
+		r.p("> **Warning:** %s\n\n", md(s))
+	}
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
 	rated, info := SplitInformational(fs)

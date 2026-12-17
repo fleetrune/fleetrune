@@ -21,6 +21,60 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   [work with an AI assistant](docs/guides/ai-assistant.md). FleetRune itself has no AI in it and stays
   offline.
 
+## [0.2.1] - 2026-12-17
+
+**Please upgrade and scan again.** 0.2.0 and earlier miss most known vulnerabilities of WordPress
+itself on sites that run the first release of a series, such as 6.9. The version they said to
+update to could have a known vulnerability too.
+
+### Fixed
+
+- **Vulnerabilities of WordPress 6.9, 6.8, 7.0 and every other version with two numbers were
+  missed.** WordPress calls the first release of a series "6.9", and the vulnerability data
+  calls it "6.9.0". FleetRune 0.2.0 and all earlier versions took 6.9 for an older version, so they
+  left out most of its vulnerabilities and did not say so. With the Wordfence data of December 2026,
+  WordPress 6.9 had 21 findings and 6.9.1 had 73.
+  - **Who is affected:** everybody with a site whose WordPress version has two numbers, such as 6.9.
+    `fleetrune fleet summary DIR` shows the versions. 6.9.1 and other versions with three numbers were
+    checked correctly. Some plugins and themes with a version such as 2.0 or 2.0.0 are affected too.
+  - **What to do:** scan the sites again with this version. The data can stay as it is. Saved results
+    of older versions stay incomplete: `report` and the `fleet` commands now say so for such a WordPress
+    version (also for a build of 0.2.0 from source, "0.2.0-dev"), and `fleet findings --fail-on` ends with 1 for it instead of 0.
+  - **What you will see:** more findings on these sites, although nothing changed there. `fleet diff`
+    and the nightly script show them as new and say why, once. `--fail-on` can now fail
+    (exit code 5) where it passed.
+  - **Now:** 6.9 and 6.9.0 of WordPress are one release. A pre-release such as 6.9-RC1 is still older. For a
+    plugin or theme, 2.0 can be 2.0.0 or an older version, and nobody can tell: a finding is shown when
+    either is affected ([the rule](docs/reference/matching.md#two-spellings-of-one-release)). A finding about WordPress 6.9
+    disappears when the vulnerability was fixed in 6.9.0: it was wrong. `fleet diff` says so.
+  - **Plugins and themes with a "v" in front of the version**, such as "v3.4.1", were taken for older than every
+    other version. They had findings about vulnerabilities fixed long ago, and "Update to" could name an older
+    version. These findings disappear, and so do those that came from capitals in "Beta", "RC" or "Alpha".
+    No other finding about a plugin or theme does.
+  - `fleet find --version=6.9.0` now finds 6.9 as well.
+
+- **"Update to" could name a version with a known vulnerability.** 0.2.0 compared that version only
+  with the findings of the site, not with the other vulnerabilities in the data. Example: all
+  findings of WordPress 6.4.2 are fixed in 6.7.1, and another vulnerability covers 6.5 to 6.7.1.
+  0.2.0 said "6.7.1" and nothing about the other one.
+  - **Who is affected:** everybody who used "Update to" of `scan`, `report` or the `fleet`
+    commands, or `update_to` in JSON and CSV. Old sites most of all. 0.1 has the same fault in
+    the text and Markdown of `scan`. This fault did not change the findings, their "fixed in" versions or the exit codes.
+  - **What to do:** scan the sites again with this version. If you updated to a version that
+    0.2.0 named, a new scan with new data says whether it has a known vulnerability.
+  - **Now:** the version is compared with every vulnerability in the data for that plugin, theme,
+    package or WordPress. When the first one is vulnerable, the report names the next that is not:
+    "6.7.2, not 6.7.1". When there is none, it says "at least" or "later than" and why
+    ([all answers](docs/reference/matching.md#what-to-update-the-action-table)).
+  - **A finding that nobody has a fix for does not count**, because an update neither causes nor clears it. With
+    Wordfence data WordPress core always has one. It remains, and the reports and `fleet`
+    views say so: "NO FIX 1", "6.7.1 (1 unfixed)".
+  - **`update_to` is `null` more often**: whenever the highest fixed version is vulnerable itself. Saved
+    results then say "at least". The JSON has no new fields, and 0.2.0 can read it.
+  - `report` and the `fleet` commands do not use the `update_to` in files that 0.2.0 wrote, and
+    say "at least" for them.
+  - A package whose fixes are written in two ways, such as 3.0 and 3.0.0, has one version to update to.
+
 ## [0.2.0] - 2026-12-17
 
 Composer packages are checked too, findings that attackers are known to use come first, and
@@ -449,7 +503,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...main
+[0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fleetrune/fleetrune/compare/v0.1.0...v0.1.1

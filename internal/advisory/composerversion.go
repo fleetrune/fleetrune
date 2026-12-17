@@ -166,14 +166,6 @@ func composerFrom(v, bound string) (cmp int, ok bool) {
 	return phpVersionCompare(nv, nb), true
 }
 
-// compareFor returns the version order of a component type.
-func compareFor(typ string) func(a, b string) (int, bool) {
-	if typ == model.ComponentComposer {
-		return CompareComposer
-	}
-	return CompareVersions
-}
-
 // comparable reports whether an installed version of a component of type typ
 // has a place in that order.
 func comparable(typ, v string) bool {

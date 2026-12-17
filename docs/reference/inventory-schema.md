@@ -186,7 +186,7 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].severity_source` | string | no, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.1 only. The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Otherwise null. |
 | `findings[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `findings[].fixed_version_branch_dependent` | boolean | yes |  |  |
-| `findings[].update_to` | string | no, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Format 1.1 only. The version to update this component to: the highest fixed\_version of its findings, when that lies outside the affected ranges of all of them. null when one may still cover it, and on a finding that no update clears: without a fix, informational or about a malicious package. |
+| `findings[].update_to` | string | no, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Format 1.1 only. The version to update this component to: the highest fixed\_version of its findings, when no advisory for the component covers that version, also none that does not match the installed one; findings of the site for which nobody has a fix do not count, and stay after the update. null when one covers it or may cover it, and on a finding that no update clears: without a fix, informational or about a malicious package. |
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
 | `findings[].confidence` | string | yes | one of `slug_and_version`, `low` |  |
@@ -366,14 +366,29 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
 
 ## Which version to update to
 
-`update_to` is the version that clears every finding of a component that has a fix. FleetRune
-took the highest `fixed_version` of them and checked that it lies outside the affected ranges
-of all of them. A reader cannot do that: the ranges are not in the report. Each finding that the
-update clears has the same value, also an accepted one.
+`update_to` is the version that clears every finding of a component that has a fix, and that no
+other advisory for the component covers. FleetRune took the highest `fixed_version` of the findings and
+compared it with every advisory in the data, also with those that do not match the installed
+version ([how](matching.md#what-to-update-the-action-table)). A reader cannot do that: those advisories
+are not in the report. Findings whose advisory names no fix at all do not count: they stay after the
+update, so say how many there are (`fixed_version` is `null`) next to the version. Each finding that the update clears has the same value, also an accepted one.
 
-`null` on a finding with a `fixed_version` means that the highest one may not be enough:
-another finding can still cover it. Say "at least" then. `update_to` is also `null` on a finding
-without a fix, on an informational one (`severity` `unknown`) and on a malicious package.
+`null` on a finding with a `fixed_version` means that the highest one has a known vulnerability itself, or may
+have one that the site does not have yet. Say "at least" then, and do not offer that version as the one to update
+to. The text or Markdown report of the same scan names a later version when the data has one, such as
+"6.7.2, not 6.7.1".
+
+`update_to` is also `null` on a finding without a fix, on an informational one (`severity` `unknown`) and
+on one that says that the package is malicious. Another finding about the same package can have a value. Do not offer
+it: when one finding of a package has `malicious: true`, the package has to be removed.
+
+**Files written by 0.2.0** can have an `update_to` that has a known vulnerability: that version compared it only with
+the findings. `scanner_version` says who wrote a file. FleetRune itself reads `update_to` as `null` in files from
+0.2.0 and [builds that count as old](matching.md#two-spellings-of-one-release). Scan again for a checked answer.
+
+They can also have too few findings. 0.2.0 and earlier missed vulnerabilities of a WordPress version with two numbers,
+such as `6.9`, and of some plugins and themes ([why](matching.md#two-spellings-of-one-release)). The format is the same, and
+`installed_version` is always what the site has: `6.9` stays `6.9`.
 
 ```sh
 fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
@@ -502,7 +517,7 @@ exit code 0. Only the attribution string is shortened:
 ```json
 {
   "schema_version": "1.0",
-  "scanner_version": "0.2.0",
+  "scanner_version": "0.2.1",
   "collected_at": "2026-12-15T05:28:19Z",
   "label": "Acme Ltd",
   "status": "complete",

@@ -40,7 +40,8 @@ Whether a version is vulnerable is the job of a scan with fresh data.
 
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
-change that. A bare version, `--version=5.3.1`, means exactly that version.
+change that. A bare version, `--version=5.3.1`, means exactly that version;
+`6.9` and `6.9.0` are one.
 The attribution line appears because the matching sites have findings from
 that data source.
 

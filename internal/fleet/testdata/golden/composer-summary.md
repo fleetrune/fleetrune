@@ -19,7 +19,7 @@
 | composer twig/twig | 2 | High | 2 | 3.14.1 |
 | composer woocommerce/woocommerce | 1 | High | 1 | 8.2.1 |
 
-"At least" means that one of the findings may still cover that version, so a later one can be needed.
+"At least" means that a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 ### Sites
 

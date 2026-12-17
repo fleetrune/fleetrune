@@ -26,6 +26,10 @@ var (
 // present, null is accepted only for nullable fields, and nothing but
 // whitespace may follow the document. The input is bounded by
 // policy.MaxOutputBytes and the result passes Validate.
+//
+// update_to is left out of an inventory that FleetRune 0.2.0 wrote: it can name a
+// version that the data listed as vulnerable. The views then say "at least" (see
+// oldProgram).
 func Decode(r io.Reader) (*model.Inventory, error) {
 	data, err := io.ReadAll(io.LimitReader(r, policy.MaxOutputBytes+1))
 	if err != nil {
@@ -54,6 +58,11 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	}
 	if err := Validate(&inv); err != nil {
 		return nil, err
+	}
+	if oldProgram(inv.ScannerVersion) {
+		for i := range inv.Findings {
+			inv.Findings[i].UpdateTo = nil
+		}
 	}
 	return &inv, nil
 }

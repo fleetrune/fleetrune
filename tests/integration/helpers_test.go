@@ -79,7 +79,7 @@ func TestMain(m *testing.M) {
 		scanBin = filepath.Join(bin, "fleetrune"+exe)
 		fetchBin = filepath.Join(bin, "fleetrune-advisories"+exe)
 		for out, pkg := range map[string]string{scanBin: "./cmd/fleetrune", fetchBin: "./cmd/fleetrune-advisories"} {
-			cmd := exec.Command(goBin, "build", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.0.0-test", "-o", out, pkg)
+			cmd := exec.Command(goBin, "build", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=999.0.0-test", "-o", out, pkg)
 			cmd.Dir = root
 			if b, err := cmd.CombinedOutput(); err != nil {
 				fmt.Fprintf(os.Stderr, "integration: go build %s failed: %v\n%s", pkg, err, b)

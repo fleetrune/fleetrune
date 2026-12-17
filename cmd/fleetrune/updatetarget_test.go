@@ -1,0 +1,213 @@
+package main
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
+)
+
+// siteOf is the standard fixture with another WordPress version.
+func siteOf(t *testing.T, version string) string {
+	t.Helper()
+	scanSupported(t)
+	dir := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	v := filepath.Join(dir, "wp-includes", "version.php")
+	b, err := os.ReadFile(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(v, []byte(strings.Replace(string(b), "'6.7.1'", "'"+version+"'", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// oldSite is the standard fixture with WordPress 6.4.2, and a dataset in which
+// every finding of 6.4.2 is fixed in 6.7.1 at the highest, while another record,
+// which does not match 6.4.2, covers 6.7.1 and is known to be exploited.
+func oldSite(t *testing.T, more ...string) (dir, data, exploited string) {
+	t.Helper()
+	dir = siteOf(t, "6.4.2")
+	recs := append([]string{
+		coreRecord("old-a", "CVE-2026-70001", "high", "", "6.4.3", `"6.4.3"`),
+		coreRecord("old-b", "CVE-2026-70002", "medium", "", "6.7.1", `"6.7.1"`),
+		coreRecord("new-c", "CVE-2026-70003", "critical", "6.5", "6.7.2", `"6.7.2"`),
+	}, more...)
+	data = dataset(t, recs...)
+	exploited = writeFile(t, "exploited.json", `{"format":"fleetrune-exploited","version":"1.0","source":"cisa-kev","released_at":"2026-12-14T15:00:00Z","fetched_at":"2026-12-15T00:00:00Z","entries":[{"cve":"CVE-2026-70003","date_added":"2026-12-01","ransomware":false}]}`)
+	return dir, data, exploited
+}
+
+func dataset(t *testing.T, recs ...string) string {
+	t.Helper()
+	return writeFile(t, "data.json", `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[`+strings.Join(recs, ",")+`]}`)
+}
+
+// coreRecord covers WordPress from up to, but not including, to.
+func coreRecord(id, cve, severity, from, to, fixes string) string {
+	inclusive := "true"
+	if from == "" {
+		inclusive = "false"
+	}
+	return `{"id":"` + id + `","type":"core","slug":"wordpress","title":"` + id + `","cve":"` + cve + `","cvss":null,"severity":"` + severity +
+		`","affected":[{"from":"` + from + `","from_inclusive":` + inclusive + `,"to":"` + to + `","to_inclusive":false}],"fixed_versions":[` + fixes + `],"reference":""}`
+}
+
+// tableRow returns the row of WordPress core in a table of a report.
+func tableRow(t *testing.T, out string) string {
+	t.Helper()
+	for _, l := range strings.Split(out, "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "WordPress core  ") || strings.HasPrefix(l, "| WordPress core |") {
+			return flatten(l)
+		}
+	}
+	t.Fatalf("no row for WordPress core:\n%s", out)
+	return ""
+}
+
+// TestUpdateTargetIsNotVulnerable: no output names a version as the one to
+// update to when the dataset lists that version as affected.
+func TestUpdateTargetIsNotVulnerable(t *testing.T) {
+	dir, data, exploited := oldSite(t)
+	for _, format := range []string{"text", "markdown"} {
+		for _, extra := range [][]string{nil, {"--exploited=" + exploited}} {
+			r := runCmd(append([]string{"scan", dir, "--advisories=" + data, "--format=" + format}, extra...)...)
+			if row := tableRow(t, r.stdout); !strings.HasSuffix(strings.TrimSuffix(row, " |"), " 6.7.2, not 6.7.1") {
+				t.Errorf("%s %v: %s", format, extra, row)
+			}
+			if !strings.Contains(flatten(r.stdout), "but the data also lists it as affected by a known vulnerability") {
+				t.Errorf("%s: the row is not explained:\n%s", format, r.stdout)
+			}
+		}
+	}
+
+	js := runCmd("scan", dir, "--label=old", "--advisories="+data, "--exploited="+exploited, "--format=json").stdout
+	var inv struct {
+		Findings []struct {
+			ID string  `json:"advisory_id"`
+			To *string `json:"update_to"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal([]byte(js), &inv); err != nil || len(inv.Findings) != 2 {
+		t.Fatalf("%v, %d findings", err, len(inv.Findings))
+	}
+	for _, f := range inv.Findings {
+		if f.To != nil {
+			t.Errorf("json: update_to of %s is %s", f.ID, *f.To)
+		}
+	}
+
+	// What is saved knows only that 6.7.1 is not certain.
+	checkSaved(t, writeFile(t, "old.json", js))
+
+	// FleetRune 0.2.0 saved it as certain. That is not repeated.
+	old := strings.Replace(strings.ReplaceAll(js, `"update_to": null`, `"update_to": "6.7.1"`), `"scanner_version": "`+buildinfo.Version+`"`, `"scanner_version": "0.2.0"`, 1)
+	p := writeFile(t, "v020.json", old)
+	if strings.Count(old, `"update_to": "6.7.1"`) != 2 || !strings.Contains(old, `"0.2.0"`) {
+		t.Fatalf("not the file this test needs:\n%s", old)
+	}
+	if r := runCmd("validate", p); r.code != exitOK {
+		t.Errorf("%+v", r)
+	}
+	checkSaved(t, p)
+}
+
+// always is like CVE-2017-14990: it covers every version and nobody has a fix.
+var always = coreRecord("always", "CVE-2017-14990", "medium", "", "", "")
+
+// TestUpdateTargetWithoutCleanVersion: the report says why there is none.
+func TestUpdateTargetWithoutCleanVersion(t *testing.T) {
+	for name, c := range map[string]struct {
+		more      []string
+		row, note string
+	}{
+		"a finding fixed on an older branch only": {[]string{coreRecord("branch", "CVE-2026-70005", "low", "", "", `"6.3.9"`)}, " 1 at least 6.7.2, not 6.7.1", "but one without a fix covers it as well"},
+		"no fix, and not yet a finding":           {[]string{always, coreRecord("new-d", "CVE-2026-70004", "high", "6.6", "", "")}, " 1 later than 6.7.1", "look for a newer one"},
+	} {
+		dir, data, _ := oldSite(t, c.more...)
+		for _, format := range []string{"text", "markdown"} {
+			r := runCmd("scan", dir, "--advisories="+data, "--format="+format)
+			if row := strings.ReplaceAll(strings.TrimSuffix(tableRow(t, r.stdout), " |"), "| ", ""); !strings.HasSuffix(row, c.row) || !strings.Contains(flatten(r.stdout), c.note) {
+				t.Errorf("%s, %s: %s\n%s", name, format, row, r.stdout)
+			}
+		}
+	}
+}
+
+// TestUpdateTargetBesideUnfixed: a finding that no version fixes, which every WordPress
+// site has, does not take the answer away. Each view says that it remains.
+func TestUpdateTargetBesideUnfixed(t *testing.T) {
+	dir, data, _ := oldSite(t, always)
+	if row := tableRow(t, runCmd("scan", dir, "--advisories="+data).stdout); !strings.HasSuffix(row, " 1 6.7.2, not 6.7.1") {
+		t.Errorf("text: %s", row)
+	}
+
+	// Without the record that covers 6.7.1 the highest fix is the answer, and saved.
+	data = writeFile(t, "data.json", `{"format":"fleetrune-advisories","version":"1.0","source":"x","feed_updated_at":null,"fetched_at":"2026-12-15T00:00:00Z","attribution":"x","records":[`+
+		strings.Join([]string{always, coreRecord("old-a", "CVE-2026-70001", "high", "", "6.4.3", `"6.4.3"`), coreRecord("old-b", "CVE-2026-70002", "medium", "", "6.7.1", `"6.7.1"`)}, ",")+`]}`)
+	ext := []string{"scan", dir, "--label=old", "--advisories=" + data, "--exploited=../../testdata/advisories/sample-exploited.json"}
+	js := runCmd(append(ext, "--format=json")...).stdout
+	if strings.Count(js, `"update_to": "6.7.1"`) != 2 || strings.Count(js, `"update_to": null`) != 1 {
+		t.Errorf("json:\n%s", js)
+	}
+	p := writeFile(t, "old.json", js)
+	for _, c := range []struct {
+		args []string
+		row  string
+	}{
+		{ext, "0 1 2 0 1 6.7.1"},
+		{append(ext[:len(ext):len(ext)], "--format=markdown"), "| 1 | 6.7.1 |"},
+		{[]string{"report", p}, "0 1 2 0 1 6.7.1"},
+		{[]string{"report", p, "--format=markdown"}, "| 1 | 6.7.1 |"},
+		{[]string{"fleet", "summary", p}, "6.7.1 (some unfixed)"},
+		{[]string{"fleet", "summary", p, "--format=markdown"}, "6.7.1 (some unfixed) |"},
+	} {
+		out := runCmd(c.args...).stdout
+		if row := tableRow(t, out); !strings.HasSuffix(strings.ReplaceAll(row, `\`, ""), c.row) || strings.Contains(out, "at least\"") {
+			t.Errorf("%v: %s", c.args, row)
+		}
+	}
+	has(t, "findings", runCmd("fleet", "findings", p, "--min-severity=high").stdout, "update to 6.7.1, which also clears its other findings that have a fix; 1 without a fix remains")
+	has(t, "findings, markdown", strings.ReplaceAll(runCmd("fleet", "findings", p, "--min-severity=high", "--format=markdown").stdout, `\`, ""), "| 6.4.3 | 6.7.1 (1 unfixed) |")
+}
+
+// checkSaved: the views of a saved inventory name 6.7.1 as a lower limit only.
+func checkSaved(t *testing.T, p string) {
+	t.Helper()
+	for _, args := range [][]string{{"report", p}, {"report", p, "--format=markdown"}, {"fleet", "summary", p}, {"fleet", "summary", p, "--format=markdown"}} {
+		r := runCmd(args...)
+		if row := tableRow(t, r.stdout); !strings.Contains(row, " at least 6.7.1") {
+			t.Errorf("%v: %s", args, row)
+		}
+		if !strings.Contains(flatten(strings.ReplaceAll(r.stdout, `\`, "")), "may still have a known vulnerability") {
+			t.Errorf("%v: the note does not say what \"at least\" means:\n%s", args, r.stdout)
+		}
+	}
+	for _, args := range [][]string{{"fleet", "findings", p}, {"fleet", "findings", p, "--format=markdown"}} {
+		if out := flatten(runCmd(args...).stdout); strings.Count(out, "at least 6.7.1") == 0 || strings.Contains(out, "update to 6.7.1") || strings.Contains(out, "| 6.7.1 | 6.7.1 |") {
+			t.Errorf("%v: %s", args, out)
+		}
+	}
+	for _, view := range []string{"summary", "findings"} {
+		if out := runCmd("fleet", view, p, "--format=json").stdout; strings.Contains(out, `"update_to": "`) {
+			t.Errorf("fleet %s, json: %s", view, out)
+		}
+	}
+	rows, err := csv.NewReader(strings.NewReader(runCmd("fleet", "findings", p, "--format=csv").stdout)).ReadAll()
+	if err != nil || len(rows) < 2 {
+		t.Fatalf("csv: %v, %d rows", err, len(rows))
+	}
+	for i, name := range rows[0] {
+		if name == "update_to" && rows[1][i] != "" {
+			t.Errorf("csv: update_to %s", rows[1][i])
+		}
+	}
+}

@@ -777,20 +777,49 @@ func SortVersions(typ string, vs []string) []string {
 	return uniq
 }
 
-// FixedAbove returns the lowest version in fixed that is strictly greater
-// than installed, or nil when none is, in the order of component type typ.
-// fixed must be sorted ascending (SortVersions). For software with several maintained branches this picks
+// FixedAbove returns the lowest version in fixed that is later than installed, or
+// nil when none is. For software with several maintained branches this picks
 // the fix on the installed branch: 5.8 with fixes 4.7.22 and 5.8.3 gives
 // 5.8.3, never 4.7.22.
 func FixedAbove(typ, installed string, fixed []string) *string {
+	return fixFor(typ, installed, fixed, nil)
+}
+
+// fixFor is FixedAbove for a record with these ranges. A plugin's versions can be
+// read in two ways: a fix that is later only because of how it is written (2.0.0
+// for 2.0) counts, unless the record covers it and names a later one: then it is
+// the fix of another branch.
+func fixFor(typ, installed string, fixed []string, affected []model.AffectedRange) *string {
 	compare := compareFor(typ)
-	for _, v := range fixed {
-		if c, ok := compare(v, installed); ok && c > 0 {
-			s := v
-			return &s
+	var best, fallback *string
+	for i := range fixed {
+		v := &fixed[i]
+		later := false
+		for _, read := range readings(typ) {
+			c, ok := read(*v, installed)
+			later = later || ok && c > 0
+		}
+		if !later {
+			continue
+		}
+		to := &best
+		if c, _ := compareRelease(typ)(*v, installed); c < 0 || c == 0 && InRanges(typ, *v, affected) {
+			to = &fallback
+		}
+		if *to == nil {
+			*to = v
+		} else if c, ok := compare(*v, **to); ok && c < 0 {
+			*to = v
 		}
 	}
-	return nil
+	if best == nil {
+		best = fallback
+	}
+	if best == nil {
+		return nil
+	}
+	s := *best
+	return &s
 }
 
 func validFormatVersion(v string) bool {
