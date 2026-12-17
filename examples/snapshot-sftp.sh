@@ -33,9 +33,10 @@
 # PATH itself too, and to enter each folder: it needs r and x, such as mode 755.
 #
 # Known limits: what a server does not say, nobody can see from here.
-#   - A server can leave a single name out of a list, for example when it may not
-#     look at that file or folder. The snapshot is then without it, and nothing
-#     says so. rsync says it, so use snapshot-rsync.sh where you can.
+#   - A server can leave names out of a list: one that it may not look at, or all
+#     that come after an error of its disk. The server of OpenSSH does both without
+#     a word. The snapshot is then without them, and nothing says so. rsync says
+#     it, so use snapshot-rsync.sh where you can.
 #   - A server that follows links itself shows them as files and folders. Then the
 #     snapshot has what the scan of the site would skip.
 #   - The site can change while it is copied. A file that has another length than
@@ -91,7 +92,7 @@ case "$src" in
     [ -n "$server" ] || die "SOURCE must be HOST:PATH (no local sftp-server found for a local directory)"
     target=(-D "$server")
     host=""
-    path="$(cd "$src" && pwd)"
+    path="$(cd "$src" 2> /dev/null && pwd)" || die "cannot open the folder '$src'"
     ;;
 esac
 path="${path#\~/}"
@@ -136,8 +137,8 @@ run_sftp() { # BATCHFILE
 #   which folder a   sftp repeats each command before it runs it. Each must come
 #   list is of       once, in the order of the batch, and nothing else may look
 #                    like one: a name with a line end in it can.
-#   a list is        sftp stops at the first command that fails, so the next one
-#   complete         shows that this one went well. The last one lists nothing.
+#   a list came to   sftp stops at the first command that fails, so the next one
+#   its end          shows that this one went well. The last one lists nothing.
 #   an empty list    "." is in it. The server of OpenSSH leaves out, without an
 #   is a folder      error, what it may not look at, and in a folder that the
 #   without content  account may read but not enter that is everything, "." too.
@@ -155,7 +156,7 @@ run_sftp() { # BATCHFILE
 #   the content      Nothing but the length. ssh protects it on the way.
 #
 # Without proof, and so a known limit in the text at the top: that a list with
-# "." has every other name, that the server does not follow links itself, and that the
+# "." that came to its end has every other name, that the server does not follow links itself, and that the
 # site stays the same meanwhile.
 
 # parse FILE 4< BATCH: turn what sftp printed for the commands of BATCH into lines.

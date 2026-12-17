@@ -163,9 +163,9 @@ snapshot-rsync.sh: warning: the snapshot has symbolic links near the top;
 **Over SFTP, only what the server shows can be copied.** Your account needs the right to read and to
 enter each folder (`r` and `x`, such as mode 755). A folder that it may read but not enter looks empty
 over SFTP. `snapshot-sftp.sh` notices that, makes no copy and names the folder. What it cannot notice
-is a server that leaves a single name out of a list, because it may not look at that file or
-folder: the copy is then without it, and nothing says so. `rsync` reports such a name, so use
-`snapshot-rsync.sh` where you can.
+is a server that leaves names out of a list without saying so, because it may not look at one file or
+folder, or because its disk had an error: the copy is then without them. `rsync` reports that, so
+use `snapshot-rsync.sh` where you can.
 
 ## Things to know
 
