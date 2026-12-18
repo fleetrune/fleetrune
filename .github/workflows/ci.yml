@@ -57,10 +57,10 @@ jobs:
           TMP: ${{ runner.temp }}
         run: |
           go vet ./...
-          go test -count=1 -run '^(TestOpenUnsupported|TestWindowsWithoutReader)$' ./internal/fsread ./cmd/fleetrune
-          go run ./tools/windowsbuild vet ./...
-          go run ./tools/windowsbuild test -v -count=1 ./internal/fsread ./internal/safeopen
-          go run ./tools/windowsbuild test -v -count=1 \
+          go build ./cmd/fleetrune
+          ./fleetrune.exe scan testdata/sites/standard --format=json
+          go test -v -count=1 ./internal/fsread ./internal/safeopen ./tests/security
+          go test -v -count=1 \
             -run '^(TestWindows.*|TestValidName|TestInsideOtherCase|TestFixturesThroughAllPackages|TestNoNetworkImports|TestNoRawSocketOrExecReachable)$' \
             ./cmd/fleetrune ./internal/scanner ./internal/outdir ./internal/pathid
 

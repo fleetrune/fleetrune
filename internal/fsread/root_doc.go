@@ -31,12 +31,10 @@
 // device and inode, symlinks resolved, so an unset or different HOME does not
 // turn the guard off.
 //
-// # Windows (tools/windowsbuild)
+// # Windows
 //
-// The pinned x/sys/windows imports net for SocketAddress.IP. The build
-// helper leaves that method out of a private copy and checks the package
-// graph. A plain Windows build, like any build without a confined reader,
-// refuses Open with errors.ErrUnsupported and ErrUnsafePath.
+// The reader uses syscall. nt_windows.go binds four calls by name and
+// checks the sizes and field offsets of the NT structures at compile time.
 //
 // QueryDosDevice must name a local disk volume. Only its root is opened
 // by absolute NT name. Refuse non-NTFS volumes, network and device paths

@@ -62,7 +62,6 @@ All exit 2.
 | `the scan directory could not be opened (permission denied)` | 4 | your user cannot read it | run as the site's user (`sudo -u www-data fleetrune scan ...`) or scan a snapshot ([Permissions](security/permissions.md)) |
 | `the scan directory could not be opened` | 4 | a Windows reparse point in the path or another I/O error | retry; scan a local snapshot |
 | `scanning is not supported on this operating system` | 4 | OS without confined opens | use a Linux container or WSL |
-| `this Windows build has no confined reader` | 4 | plain Go build | use the [Windows build helper](start/install.md#windows) or WSL |
 | `the scan directory is not a safe local NTFS path` | 4 | refused root, drive, name or alias | give the site on a local NTFS drive using long names without `..`. Check for [Windows path limits](reference/limits-and-platforms.md#windows) |
 | `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` is unavailable, including previews | use `scan` once per site and save stdout outside every site |
 | `the inventory is larger than the 8 MiB output limit; nothing was written` | 4 | thousands of components with long names, or a huge number of findings | scan a snapshot without unrelated directories; report it if it happens on a real site |

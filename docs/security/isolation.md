@@ -173,17 +173,19 @@ prints `0` among several thousand symbols; the fetcher has hundreds of
 matches. Release
 builds are stripped (`-s -w`), so `go tool nm` on them shows only about 100
 undefined libc symbols and proves nothing; build your own copy for this
-check. `make guard` runs both checks for five platforms with a positive
-control:
+check. `make guard` checks the package graph on six platforms and the
+linked symbols on the host. The two programs with network access serve
+as positive controls.
 
 ```text
-guard: deps ok for linux/amd64 (141 packages, none forbidden)
-guard: deps ok for linux/arm64 (141 packages, none forbidden)
-guard: deps ok for darwin/amd64 (139 packages, none forbidden)
-guard: deps ok for darwin/arm64 (139 packages, none forbidden)
-guard: deps ok for windows/amd64 (142 packages, none forbidden)
+guard: deps ok for linux/amd64 (144 packages, none forbidden)
+guard: deps ok for linux/arm64 (144 packages, none forbidden)
+guard: deps ok for darwin/amd64 (142 packages, none forbidden)
+guard: deps ok for darwin/arm64 (142 packages, none forbidden)
+guard: deps ok for windows/amd64 (145 packages, none forbidden)
+guard: deps ok for windows/arm64 (145 packages, none forbidden)
 guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
-guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5782 symbols checked)
+guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (6452 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
 guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
@@ -195,7 +197,7 @@ A macOS build still contains Go's own `syscall.execve`, which comes with the
 `syscall` package. The call graph shows that nothing in the scanner can reach it.
 
 `go version -m` works on stripped binaries too and shows the module, the
-one dependency and the build settings:
+dependencies and the build settings. This example is from macOS.
 
 <!-- docs-check: skip (needs a built binary at bin/fleetrune) -->
 ```sh
@@ -330,11 +332,10 @@ There is no `strace`. Options:
 
 ### Windows
 
-The [development build](../start/install.md#windows) scans one site on
-local NTFS. The tests were cross-compiled on macOS. No Windows run has
-been checked here. The `windows/amd64` line in the guard output above
-covers the ordinary build, which refuses to scan. Today `make guard`
-checks both builds. Windows CI checks the scanner with the reader enabled.
+[Build from source](../start/install.md#windows) and use local NTFS.
+`make guard` checks the ordinary amd64 and arm64 builds. Windows CI runs
+the scanner on a fixture and tests the reader. The tests were cross-compiled
+on macOS. A native run has yet to be verified.
 
 | Boundary | What the Windows scanner does |
 | --- | --- |

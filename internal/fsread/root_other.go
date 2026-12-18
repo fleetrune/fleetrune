@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && (!windows || !confinedwindows)
+//go:build !linux && !darwin && !windows
 
 package fsread
 
@@ -6,9 +6,6 @@ import (
 	"errors"
 	"fmt"
 )
-
-// Supported reports whether this build has a confined reader.
-const Supported = false
 
 // FleetRune refuses a platform rather than claiming confinement it
 // cannot enforce.

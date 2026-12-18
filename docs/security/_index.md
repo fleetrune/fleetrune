@@ -144,8 +144,9 @@ Do this on your own machine, not on a client's server. The commands run from
 a clone of the repository.
 
 **1. Build from source and check what is linked in** (2 minutes). The first
-line must print the message, and `go version -m` must list one dependency,
-`golang.org/x/sys`:
+check must print the message. On Linux and macOS `go version -m` lists
+one dependency, `golang.org/x/sys`. On Windows the scanner uses only the
+standard library.
 
 ```sh
 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
@@ -153,8 +154,8 @@ test -z "$(go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec|crypt
 go version -m bin/fleetrune
 ```
 
-`make guard` repeats this for five platforms and also checks the linked
-symbols, with the fetcher as a positive control.
+`make guard` checks imports for six platforms and linked symbols on
+the host, with the fetcher and uploader as positive controls.
 
 **2. See what it would read** (1 minute). Take a copy of a real site without
 its secrets, or use a fixture. `--dry-run` opens nothing in the directory:

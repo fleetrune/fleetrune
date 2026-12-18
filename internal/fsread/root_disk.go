@@ -1,4 +1,4 @@
-//go:build linux || darwin || (windows && confinedwindows)
+//go:build linux || darwin || windows
 
 package fsread
 
@@ -13,9 +13,6 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
-
-// Supported reports whether this build has a confined reader.
-const Supported = true
 
 const (
 	readChunk = 1 << 20 // largest single read

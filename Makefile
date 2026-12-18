@@ -24,7 +24,7 @@ LDFLAGS := -s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=$(
 BUILD_FLAGS := -trimpath -ldflags "$(LDFLAGS)"
 BIN := bin
 CMDS := fleetrune fleetrune-advisories fleetrune-upload
-# Release targets (Windows archives need release verification and attestation).
+# Windows stays source-only until native CI passes and release verification covers .exe archives.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
 # Pinned tool versions (bump deliberately; dependabot does not see these).

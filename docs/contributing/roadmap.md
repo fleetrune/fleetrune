@@ -83,9 +83,11 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
-- [Confined scanning on Windows](build.md#windows) for one site on local NTFS. Each open
-  uses the parent directory handle. Reparse points are refused. Native tests are in CI.
-  `scan-all` still needs ownership and permission checks. There is no release build.
+- [Confined scanning on Windows](build.md#windows) for one site on local NTFS.
+  A plain Go build includes the reader. It refuses all reparse points.
+  `scan-all` still needs owner and permission checks on `--out` and its parents.
+  Windows stays source-only until native CI passes and release verification
+  covers archives containing `.exe` files.
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it

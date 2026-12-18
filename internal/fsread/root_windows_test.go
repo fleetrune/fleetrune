@@ -1,4 +1,4 @@
-//go:build windows && confinedwindows
+//go:build windows
 
 package fsread
 
@@ -9,11 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 )
@@ -147,13 +146,13 @@ func TestWindowsShortName(t *testing.T) {
 	if err := os.WriteFile(path, []byte("outside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p, _ := windows.UTF16PtrFromString(path)
+	p, _ := syscall.UTF16PtrFromString(path)
 	var buf [1024]uint16
-	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
+	n, err := syscall.GetShortPathName(p, &buf[0], uint32(len(buf)))
 	if err != nil || n >= uint32(len(buf)) {
 		t.Fatalf("GetShortPathName: %d, %v", n, err)
 	}
-	short := filepath.Base(windows.UTF16ToString(buf[:n]))
+	short := filepath.Base(syscall.UTF16ToString(buf[:n]))
 	if strings.EqualFold(short, filepath.Base(path)) {
 		t.Skip("8.3 names disabled on this volume")
 	}
@@ -197,7 +196,7 @@ func TestWindowsSymlinks(t *testing.T) {
 	for name, target := range map[string]string{"dir": out, "file.php": file} {
 		t.Run(name, func(t *testing.T) {
 			if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
-				if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+				if errors.Is(err, syscall.ERROR_PRIVILEGE_NOT_HELD) {
 					t.Skip("creating symlinks needs Developer Mode or the symlink privilege")
 				}
 				t.Fatal(err)
@@ -214,16 +213,19 @@ func junction(t *testing.T, path, target string) {
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	p, _ := windows.UTF16PtrFromString(path)
-	h, err := windows.CreateFile(p, windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	p, _ := syscall.UTF16PtrFromString(path)
+	h, err := syscall.CreateFile(p, syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OPEN_REPARSE_POINT|syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(h)
-	sub, _ := windows.UTF16FromString("\\??\\" + target)
-	printName, _ := windows.UTF16FromString(target)
+	defer syscall.CloseHandle(h)
+	sub, _ := syscall.UTF16FromString("\\??\\" + target)
+	printName, _ := syscall.UTF16FromString(target)
 	buf := make([]byte, 16+2*(len(sub)+len(printName)))
-	binary.LittleEndian.PutUint32(buf, windows.IO_REPARSE_TAG_MOUNT_POINT)
+	const mountPoint = 0xa0000003          // IO_REPARSE_TAG_MOUNT_POINT
+	const setReparsePoint = 0x900a4        // FSCTL_SET_REPARSE_POINT
+	const notSupported = syscall.Errno(50) // ERROR_NOT_SUPPORTED
+	binary.LittleEndian.PutUint32(buf, mountPoint)
 	binary.LittleEndian.PutUint16(buf[4:], uint16(len(buf)-8))
 	binary.LittleEndian.PutUint16(buf[10:], uint16(2*len(sub)-2))
 	binary.LittleEndian.PutUint16(buf[12:], uint16(2*len(sub)))
@@ -232,8 +234,8 @@ func junction(t *testing.T, path, target string) {
 		binary.LittleEndian.PutUint16(buf[16+2*i:], u)
 	}
 	var n uint32
-	if err := windows.DeviceIoControl(h, windows.FSCTL_SET_REPARSE_POINT, &buf[0], uint32(len(buf)), nil, 0, &n, nil); err != nil {
-		if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) || errors.Is(err, windows.ERROR_NOT_SUPPORTED) {
+	if err := syscall.DeviceIoControl(h, setReparsePoint, &buf[0], uint32(len(buf)), nil, 0, &n, nil); err != nil {
+		if errors.Is(err, syscall.ERROR_PRIVILEGE_NOT_HELD) || errors.Is(err, notSupported) {
 			t.Skipf("cannot create a junction: %v", err)
 		}
 		t.Fatal(err)
@@ -307,7 +309,8 @@ func TestWindowsRaceReplacement(t *testing.T) {
 						break
 					}
 					// Windows can refuse a directory rename while a child is open.
-					if !errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+					const sharingViolation = syscall.Errno(32) // ERROR_SHARING_VIOLATION
+					if !errors.Is(err, syscall.ERROR_ACCESS_DENIED) && !errors.Is(err, sharingViolation) {
 						t.Error(err)
 						return
 					}
@@ -335,7 +338,34 @@ func TestWindowsRaceReplacement(t *testing.T) {
 }
 
 func TestWindowsObjectAttributesSize(t *testing.T) {
-	if objectAttributesSize != unsafe.Sizeof(windows.OBJECT_ATTRIBUTES{}) {
+	if unsafe.Sizeof(objectAttributes{}) != 6*unsafe.Sizeof(uintptr(0)) {
 		t.Fatal("wrong OBJECT_ATTRIBUTES size")
+	}
+}
+
+func TestWindowsUnicodeName(t *testing.T) {
+	dir := t.TempDir()
+	// 255 UTF-16 code units. The last character needs a surrogate pair.
+	name := strings.Repeat("a", 253) + "\U0001f331"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("inside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := windowsRoot(t, dir, Options{})
+	if b, err := r.ReadAll(name, 6); err != nil || string(b) != "inside" {
+		t.Fatalf("ReadAll = %q, %v", b, err)
+	}
+	if _, err := r.Kind(name + "a"); err != ErrNameTooLong {
+		t.Errorf("256 UTF-16 code units: %v", err)
+	}
+}
+
+func TestWindowsAttributes(t *testing.T) {
+	for _, a := range []uint32{0x40, 0x1000, 0x40000, 0x400000} {
+		if k := kindOf(a | syscall.FILE_ATTRIBUTE_DIRECTORY); k != KindOther {
+			t.Errorf("special directory %#x: %v", a, k)
+		}
+		if k := kindOf(a | syscall.FILE_ATTRIBUTE_REPARSE_POINT); k != KindSymlink {
+			t.Errorf("reparse point %#x: %v", a, k)
+		}
 	}
 }

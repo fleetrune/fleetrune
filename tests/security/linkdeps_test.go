@@ -161,8 +161,8 @@ func TestScannerLinkGraph(t *testing.T) {
 	}
 }
 
-// TestNoCgoOrUnsafeInScannerSources: no package of this module that the
-// scanner imports uses cgo, unsafe, reflect, plugin or go:linkname. Test
+// TestNoCgoOrUnsafeInScannerSources checks for cgo, unsafe, reflect, plugin
+// and go:linkname. The two narrow exceptions are checked below. Test
 // files are excluded from the build, so build tags or _test.go imports
 // cannot sneak code into the binary that this misses.
 func TestNoCgoOrUnsafeInScannerSources(t *testing.T) {
@@ -192,7 +192,13 @@ func TestNoCgoOrUnsafeInScannerSources(t *testing.T) {
 					if pkg != "github.com/fleetrune/fleetrune/internal/report" {
 						t.Errorf("%s: %s imports reflect", goos, pkg)
 					}
-				case "unsafe", "plugin", "C", "net", "net/http", "os/exec", "syscall/js":
+				case "unsafe":
+					if goos == "windows" && pkg == "github.com/fleetrune/fleetrune/internal/fsread" {
+						checkWindowsBindings(t)
+					} else {
+						t.Errorf("%s: %s imports unsafe", goos, pkg)
+					}
+				case "plugin", "C", "net", "net/http", "os/exec", "syscall/js":
 					t.Errorf("%s: %s imports %s", goos, pkg, imp)
 				}
 			}

@@ -1,4 +1,4 @@
-//go:build windows && confinedwindows
+//go:build windows
 
 package main
 
@@ -21,6 +21,10 @@ func TestWindowsScan(t *testing.T) {
 	ds, err := filepath.Abs(sample)
 	if err != nil {
 		t.Fatal(err)
+	}
+	r = runCmd("scan", dir, "--advisories="+filepath.Join(t.TempDir(), "missing.json"))
+	if r.code != 2 || r.stdout != "" {
+		t.Fatalf("missing dataset: %d %s", r.code, r.stderr)
 	}
 	r = runCmd("scan", dir, "--advisories="+ds, "--format=json")
 	if r.code != 1 || !strings.Contains(r.stdout, "CVE-") {

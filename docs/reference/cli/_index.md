@@ -333,7 +333,7 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
-  - The Windows development build opens one name at a time on local NTFS.
+  - On Windows scan opens one name at a time on local NTFS.
     It refuses every reparse point, including junctions and volume mounts,
     also on the way to DIR and the files you give with flags. It refuses
     short aliases, device names and alternate data streams. No scan-all.
@@ -448,9 +448,8 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-On Windows use a local NTFS copy without links or junctions for the
-development build of scan. Use the Linux container above for isolation
-or to run scan-all.
+On Windows build from source and use a local NTFS copy without links
+or junctions. Use the Linux container above for isolation or to run scan-all.
 ```
 
 <!-- END GENERATED -->

@@ -191,11 +191,6 @@ func cmdScan(args []string, e env) int {
 		return e.write([]byte(planText(termWidth(e.getenv), scanner.Plan(req.opts))))
 	}
 
-	if runtime.GOOS == "windows" && !fsread.Supported {
-		return fail(e, exitFatal, "this Windows build has no confined reader",
-			"Build from the repository with go run ./tools/windowsbuild build -o fleetrune.exe ./cmd/fleetrune, or use WSL.")
-	}
-
 	if e.stderrTTY {
 		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
 	}

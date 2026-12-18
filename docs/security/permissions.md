@@ -29,7 +29,7 @@ That is all. No write permission anywhere, no network, no database
 credentials, no PHP, no shell, no root. It never reads standard input and
 `fleetrune scan` writes only to stdout and stderr.
 
-The [Windows development build](../reference/limits-and-platforms.md#windows)
+The [Windows scanner](../reference/limits-and-platforms.md#windows)
 needs read attributes and list access to directories all the way from the
 volume root, and read access to the files. It shares read, write and delete
 access. `scan-all` stops before opening `--out`. The Unix checks below

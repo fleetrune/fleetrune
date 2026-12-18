@@ -216,33 +216,31 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-lin
 
 ## Windows
 
-Plain `go build` and `go install` leave `scan` disabled. The pinned
-`golang.org/x/sys/windows` imports `net` for `SocketAddress.IP`. Even an
-unused import would break the package check. From the repository root,
-with the pinned module in the cache, use [the build helper](../start/install.md#windows).
+A plain `go build ./cmd/fleetrune` on Windows includes the confined reader.
+[Try it on one site](../start/install.md#windows) on local NTFS.
+`scan-all` is disabled. Windows stays source-only until native CI passes
+and release verification covers archives containing `.exe` files.
 
-`tools/windowsbuild` runs `go mod verify`, copies the module to a temporary
-directory and checks the SHA-256 of `windows/types_windows.go`. It removes
-that one method and its import and adds a constant required by the reader.
-Review the change again on each upgrade. The helper uses a temporary
-`-modfile` and the `confinedwindows` build tag. It checks the scanner's
-dependency graph before running Go with the proxy off. Neither the cache
-entry nor `go.mod` changes. The helper runs at build time only.
+The reader uses the Go standard library. `internal/fsread/nt_windows.go`
+binds four calls from `ntdll.dll` and `kernel32.dll` and checks the sizes
+and field offsets of the NT structures at compile time. `make guard`
+checks that both Windows builds include the reader and exclude network code.
 
-To cross-check from another OS, also for `arm64` by changing `-arch`:
+To cross-compile from Linux or macOS, use `amd64` or `arm64`.
 
 <!-- docs-check: skip (cross-compilation) -->
 ```sh
-go run ./tools/windowsbuild -arch amd64 vet ./...
-go run ./tools/windowsbuild -arch amd64 test -c -o /dev/null ./internal/fsread
+GOOS=windows GOARCH=amd64 go build ./cmd/fleetrune
+GOOS=windows GOARCH=amd64 go vet ./...
+GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/fsread
 ```
 
-On Windows run `go run ./tools/windowsbuild test -v ./internal/fsread ./internal/safeopen`.
-The Windows CI job also runs the scanner fixtures, CLI and output refusals
-and the import and link checks. Symlink tests need Developer Mode or the
-symlink privilege. The junction test uses the mount-point tag without
-mounting a volume. These tests were cross-compiled on macOS. Their first
-native run is still to be checked.
+On Windows run `go test -v ./internal/fsread ./internal/safeopen ./tests/security`.
+The Windows CI job also runs the scanner on a fixture, checks the CLI and
+output refusals and runs the import and link checks. Symlink tests need
+Developer Mode or the symlink privilege. The junction test uses the mount-point
+tag without mounting a volume. The tests were cross-compiled on macOS.
+The first native run is still to be checked.
 
 ## Reproducible builds
 

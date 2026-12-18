@@ -293,9 +293,9 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 - **Findings without a fix** can be
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
   in every report but do not trigger `--fail-on`, unless they are known to be exploited.
-- **Platforms:** Linux and macOS, amd64 and arm64. A [Windows development
-  build](docs/start/install.md#windows) can scan one site on local NTFS.
-  There is no Windows download or `scan-all`.
+- **Platforms:** Linux and macOS, amd64 and arm64. On [Windows](docs/start/install.md#windows)
+  build from the development source with `go build ./cmd/fleetrune`. Use
+  `scan` on local NTFS. There is no Windows download or `scan-all`.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
 - **Limits** are fixed when the program is built. When one is hit the result
   says so; nothing is silently cut. [The list](docs/reference/limits-and-platforms.md#limits).

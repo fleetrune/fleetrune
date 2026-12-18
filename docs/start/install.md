@@ -15,7 +15,7 @@ process.
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
 | Linux, or a Mac without Homebrew | [a download](#download) |
-| Windows with Go and local NTFS | [Windows development build](#windows) for one site |
+| Windows with Go and local NTFS | [Build from source](#windows) for one site |
 | Go 1.26 or newer on Linux or macOS | [`go install`](#with-go) |
 | Docker | [a container image](#container-image) |
 | a need to review the code first | [source](#build-from-source) |
@@ -126,7 +126,7 @@ the version from Git; [building and testing](../contributing/build.md#build) has
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
 
-The first build downloads one dependency, `golang.org/x/sys`. After that,
+On Linux and macOS the first build downloads one dependency, `golang.org/x/sys`. After that,
 building and scanning work offline.
 
 ## Get the example scripts
@@ -187,20 +187,22 @@ option and has no default folder.
 
 ## Windows
 
-There is no Windows download. Use WSL or a Linux container for a release build.
-To try the development version on local NTFS, use Go and a checkout of this
-repository. With the module in `go.mod` already in the Go module cache, run
-these commands in PowerShell at the top of the checkout:
+Windows stays source-only until native CI passes and release verification
+covers archives containing `.exe` files. Use WSL or a Linux container for
+a release build.
+
+Use a checkout of the development source. The release tag above predates
+Windows scanning. Run these commands in PowerShell at the top of the checkout.
 
 ```powershell
-go run ./tools/windowsbuild build -trimpath -o .\fleetrune.exe ./cmd/fleetrune
+go build ./cmd/fleetrune
 .\fleetrune.exe scan .\testdata\sites\standard --format=json
 ```
 
-The [build helper](../contributing/build.md#windows) keeps networking out of
-the scanner. Ordinary `go build` and `go install` builds refuse to scan on
-Windows (exit 4). Give the actual site directory, without junctions or other
-links. Use `scan` once per site. [Windows limits](../reference/limits-and-platforms.md#windows).
+Use a local NTFS directory. Give long names without links or junctions.
+Run `scan` once per site. Windows has no `scan-all`.
+[Windows limits](../reference/limits-and-platforms.md#windows) and
+[build checks](../contributing/build.md#windows).
 
 ## The program for FleetRune Cloud
 

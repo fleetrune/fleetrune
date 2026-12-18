@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && (!windows || !confinedwindows)
+//go:build !linux && !darwin && !windows
 
 package fsread
 

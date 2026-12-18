@@ -46,9 +46,9 @@ dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
-On Windows the development build for local NTFS refuses reparse points,
-also in DIR and the paths of the input files. Give the long names. Use
-scan for one site at a time. Windows has no scan-all.
+On Windows build from source and scan one site at a time on local NTFS.
+Give long names without .. or reparse points (including junctions), also
+in the paths to DIR and the input files. Windows has no scan-all.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -124,7 +124,8 @@ Examples:
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
-redirect into the site tree would. To save many inventories, use scan-all.
+redirect into the site tree would. On Linux and macOS, use scan-all to
+save many inventories.
 
 Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
 accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
@@ -834,7 +835,7 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
-  - The Windows development build opens one name at a time on local NTFS.
+  - On Windows scan opens one name at a time on local NTFS.
     It refuses every reparse point, including junctions and volume mounts,
     also on the way to DIR and the files you give with flags. It refuses
     short aliases, device names and alternate data streams. No scan-all.
@@ -931,9 +932,8 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-On Windows use a local NTFS copy without links or junctions for the
-development build of scan. Use the Linux container above for isolation
-or to run scan-all.
+On Windows build from source and use a local NTFS copy without links
+or junctions. Use the Linux container above for isolation or to run scan-all.
 `,
 	"ci": `FleetRune in CI
 

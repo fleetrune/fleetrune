@@ -9,7 +9,7 @@ for building and testing see [building and testing](build.md).
 
 Module `github.com/fleetrune/fleetrune`, Go standard library plus one
 dependency (`golang.org/x/sys`, used only by `internal/fsread` and
-`internal/outdir`).
+`internal/outdir` on Unix). The Windows reader uses only the standard library.
 
 | Binary | Package | Role | Network |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ version string (`internal/buildinfo`), not a process. The uploader also uses
 ## Package map
 
 ```text
-cmd/fleetrune ─────────┬─> internal/scanner ─┬─> internal/fsread ──> golang.org/x/sys
+cmd/fleetrune ─────────┬─> internal/scanner ─┬─> internal/fsread ──> golang.org/x/sys (Unix)
   (CLI, exit codes,    │                     ├─> internal/wordpress ─┐
    help, fleet CLI)    │                     ├─> internal/composer ──┤ (take an fsread.FS)
                        │                     ├─> internal/advisory   │
@@ -64,8 +64,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
 | `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
-| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. Only the confined scanner also walks the parents by handle. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
-| `tools/windowsbuild` | Build tool only. Keeps `net` out of the Windows scanner. The scanner registers its handle walk with `safeopen` at startup so the two programs with network access never import `fsread`. |
+| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.3.1-dev`). |
@@ -126,14 +125,15 @@ just written.
 
 | Rule | Enforcement |
 | --- | --- |
-| The scanner never imports network, subprocess or plugin code, `internal/feed` or `internal/upload` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` runs all three kinds for five platforms with the two networked programs as positive control |
+| The scanner never imports network, subprocess or plugin code, `internal/feed` or `internal/upload` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` checks the package graph for six platforms, symbols on the host and the link graph for Linux and macOS |
 | The networked programs contain no code that reads a site or runs a program | `TestA18FetcherSeparation`, `TestUploaderSeparation` (cmd/fleetrune-upload), `make guard` |
 | Nothing is sent without `--send` on the command line | `TestPreviewIsTheDefaultAndSendsNothing` |
 | A report format the preview cannot describe is not sent | `supportedSchema` in `internal/upload`; `TestRedactRefuses`. A new schema version needs a new line in the preview first |
 | The scanner writes files only through `internal/outdir` | `TestScannerLinkGraph` fails if any scanner code other than `internal/outdir` can reach a call that creates, renames, removes or changes the mode of a file; `tests/security/strace-test.sh` allows write-type system calls only on paths inside the `scan-all --out` directory |
 | Only `internal/fsread` touches the scan target | Parsers take an `fsread.FS`, never a path; `TestPlanOpensNothing`, `TestDryRunReadsNothing`; code review (no automated import check for `os.Open` in other packages) |
 | `golang.org/x/sys` only in `internal/fsread` and `internal/outdir` | `go.mod` has one requirement; code review |
-| Site files are opened read-only | `fsread` panics on any write or create flag (`TestWriteFlagsPanic`); `TestA06NoWrites`; `tests/security/strace-test.sh` |
+| Only `internal/fsread/nt_windows.go` imports `unsafe` in the scanner | `TestNoCgoOrUnsafeInScannerSources` and `TestWindowsBindings` check the DLL and procedure names, structure layout operations and pointer conversions |
+| Site files are opened read-only | Windows requests read access and `FILE_OPEN`. On Unix `fsread` panics on any write or create flag (`TestWriteFlagsPanic`); `TestA06NoWrites`; `tests/security/strace-test.sh` |
 | Files outside the root refuse final links and use non-blocking opens on Unix | `internal/safeopen` (`TestOpen`); `TestDatasetFIFOSwap` (slow security suite) |
 | Every stdout write is checked | each command writes through one helper that turns a failure into exit 4; `TestStdoutWriteFailure*`, tests/security `TestDevFull` (Linux) and `TestClosedPipe` |
 | Unknown is `null`, never "safe", "absent" or "inactive" | `report.Validate` and the schema; table tests per parser |

@@ -44,7 +44,7 @@ When a limit is hit the affected check becomes `partial` with reason
 | --- | --- |
 | Linux amd64, arm64 | Supported. Confinement uses `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)`, with an `O_NOFOLLOW` walk on kernels before 5.6. |
 | macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64; the amd64 build has not been run. |
-| Windows | [Development build](../start/install.md#windows) only. One site on local NTFS. No `scan-all` or Windows download. |
+| Windows amd64, arm64 | [Build from source](../start/install.md#windows). One site on local NTFS. No `scan-all` or Windows download. |
 
 ## Windows
 

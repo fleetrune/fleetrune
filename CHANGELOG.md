@@ -9,10 +9,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
-- A [Windows development build](docs/start/install.md#windows) of `scan` for local NTFS.
-  It opens each name relative to a directory handle and refuses all reparse points,
-  including junctions. No `scan-all` or Windows download. Cross-built on macOS.
-  The Windows tests have yet to run on Windows.
+- [Windows](docs/start/install.md#windows) builds from source with
+  `go build ./cmd/fleetrune`. `scan` opens one name at a time on local NTFS
+  relative to a directory handle. It refuses all reparse points, including
+  junctions. No `scan-all` or Windows download. Native tests are pending.
 
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
