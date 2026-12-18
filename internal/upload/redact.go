@@ -27,6 +27,14 @@ import (
 // numbers and a state, and say what to update the component of their finding
 // to. A finding about a Composer package goes with them, and a finding about a
 // plugin or theme keeps them, also when a package's report was merged into it.
+// No option changes the core comparison of 1.2 either (core_checksums,
+// mismatched_checksum_version and the sixth check): it holds counts, a digest
+// and paths that only a checksum file can list, under wp-admin/, wp-includes/
+// and the named files at the core root. Without it the site could look safer.
+//
+// Nothing else changes, and nothing unknown is sent: the report is decoded
+// strictly, every field of the format is known, and the bytes that are sent
+// must decode to the original with exactly the removed values changed.
 type Removal struct {
 	Label bool
 	// Composer is everything that names a Composer package: the list, the
@@ -41,7 +49,9 @@ type Removal struct {
 // the preview does not describe, so it is refused until the preview does.
 // 1.1 adds the reasons of accepted findings, findings about Composer packages
 // and the marks of known exploited vulnerabilities. 1.2 adds update_advice:
-// version numbers and a state, which the preview counts. Oldest first.
+// version numbers and a state, which the preview counts; the core comparison,
+// which it sums up in one line; and composer_development_left_out, which it
+// names. Oldest first.
 var knownSchemas = []string{"1.0", "1.1", "1.2"}
 
 // Errors of Redact, besides those of report.Decode.
@@ -146,6 +156,15 @@ func (e *editor) removeComposer(want *model.Inventory, top map[string]span) {
 		}
 	}
 	want.Checks = checks
+	// composer_development_left_out (1.2) goes with the Composer check. A
+	// scan without --include-composer has false; a check that had a problem
+	// stays, and the field still says how it ran.
+	if want.ComposerDevelopmentLeftOut && slices.ContainsFunc(checks, func(c model.Check) bool {
+		return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && deref(c.Reason) == model.ReasonNotEnabled
+	}) {
+		want.ComposerDevelopmentLeftOut = false
+		e.set(top["composer_development_left_out"], "false")
+	}
 	// A report is partial exactly when a check is; Validate holds it to that.
 	status := model.StatusComplete
 	if slices.ContainsFunc(checks, func(c model.Check) bool { return c.Status == model.CheckPartial || c.Status == model.CheckFailed }) {
@@ -300,6 +319,13 @@ func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 		e.set(span{places[last].end, places[n-1].end}, "")
 	}
 	want.Findings = kept
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func hasReason(f *model.Finding) bool {

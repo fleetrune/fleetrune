@@ -174,7 +174,7 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 | Flag | What the service gets |
 | --- | --- |
 | `--remove-label` | no label (`null`). Your upload list still checks the label in the file |
-| `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. The Composer check says "skipped, not enabled", as if you had scanned without `--include-composer` |
+| `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. The Composer check says "skipped, not enabled", and in format 1.2 `composer_development_left_out` is `false`, as if you had scanned without `--include-composer` |
 
 Everything else in the report is sent as the scanner wrote it, and your file is
 not changed. If `composer.lock` could not be read completely, the report still says so and
@@ -250,16 +250,42 @@ nothing to decide. The preview names the CVE numbers:
   1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
 ```
 
+### Core files
+
+After a scan with [`--core-checksums`](core-checksums.md) the report holds the comparison of the
+core files with your checksum file: the counts, one digest of the list of paths, and the paths of
+the files that differ, are missing, were too large or were not read, and of unexpected exclusions.
+Each path is one that your checksum file lists, relative to the core directory: under `wp-admin/`
+or `wp-includes/`, or one of the named files at the core root, such as `wp-login.php`. No other path
+is valid in the report, so none can be sent: nothing under `wp-content/`, and no server path. The
+report holds no file contents and no checksums. With the checksum files of WordPress.org these
+are public names, and the service learns which of them differ or are missing on the site. A
+checksum file that you made yourself can list other names under `wp-admin/` and `wp-includes/`,
+and they are sent when they differ, are missing or were not compared. When the checksum file is
+for another release, the report holds that release number instead.
+
+No option leaves the comparison out: a site with changed core files would look like one that
+was not checked. To keep it here, scan without `--core-checksums`, or mark the report `skip`.
+The preview sums it up in one line:
+
+```text
+  core files: compared 228, 1 different, 0 missing
+```
+
+When nothing was compared, it says why, such as
+`core files: not compared: the checksum file is for WordPress 6.6.2`.
+
 ### Report formats
 
-FleetRune Cloud takes report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
+FleetRune Cloud accepts report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
 dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
 A scan with `--core-checksums` or `--no-composer-dev` always writes 1.2. A scan that would write
-1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later one than the highest fix, or "at least" or "later than" that fix
-([why](../reference/inventory-schema.md#what-12-adds)). Each finding then has `update_advice`:
+1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later
+one than the highest fix, or "at least" or "later than" that fix
+([why](../reference/inventory-schema.md#what-12-adds)). Each finding of 1.2 has `update_advice`:
 the version that the scan named, the highest fix when that is a later one, and a word on whether
 the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.
 The preview counts the components that have it, and says why the report has format 1.2:
@@ -269,10 +295,18 @@ The preview counts the components that have it, and says why the report has form
   report format 1.2, because it was scanned with --exploited, and update_to cannot say which version to update 1 component to
 ```
 
+After `--no-composer-dev` the preview says so below the Composer packages:
+
+```text
+  development packages of composer.lock: left out by the scan (--no-composer-dev)
+```
+
 `--remove-composer` takes the advice about a package away with its findings, and a finding about a
-plugin or theme keeps its own. The report keeps format 1.2, also when the only advice that needed
-it was about a package. A newer format than this version of `fleetrune-upload` knows, such as 1.3,
-is not sent: it says that the report has a newer format than it can describe.
+plugin or theme keeps its own. It also sets `composer_development_left_out` to `false`, as in a
+scan without `--include-composer`, unless the check of `composer.lock` had a problem: that check
+stays, and so does what the field says about it. The report keeps format 1.2, also when the only
+thing that needed it was about a package. A newer format than this version of `fleetrune-upload`
+knows, such as 1.3, is not sent: it says that the report has a newer format than it can describe.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with

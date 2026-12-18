@@ -2,6 +2,7 @@ package upload
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -616,6 +617,138 @@ func TestRedactFormat12Composer(t *testing.T) {
 	}
 }
 
+// checkedSample is sample from a scan with --include-composer,
+// --no-composer-dev and --core-checksums by a FleetRune that writes format 1.2:
+// one core file differs, one is missing, one is outside the read rules.
+// With mismatch, the checksum file was for another release instead, so
+// nothing was compared. edit runs last.
+func checkedSample(t testing.TB, mismatch bool, edit func(*model.Inventory)) []byte {
+	return sample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion = "0.4.0"
+		inv.Extend12()
+		inv.ComposerDevelopmentLeftOut = true
+		c := &inv.Checks[5]
+		if mismatch {
+			c.Status, c.Reason = model.CheckPartial, model.Str(model.ReasonVersionMismatch)
+			inv.MismatchedChecksumVersion, inv.Status = model.Str("6.6.2"), model.StatusPartial
+		} else {
+			c.Status, c.Reason = model.CheckOK, nil
+			inv.CoreChecksums = &model.CoreChecksums{Version: "6.7.1", Files: 4, Compared: 2, Different: 1, Missing: 1, NotCompared: 1,
+				DifferentPaths: []string{"wp-includes/plugin.php"}, MissingPaths: []string{"wp-admin/about.php"},
+				NotComparedPaths: []string{}, TooLargePaths: []string{}, NotReadPaths: []string{}, AllExamined: true, PathSet: strings.Repeat("ab", 32)}
+		}
+		if edit != nil {
+			edit(inv)
+		}
+	})
+}
+
+// raw returns the bytes of the top-level values of a report, by name.
+func raw(t *testing.T, b []byte) map[string]string {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for k, v := range m {
+		out[k] = string(v)
+	}
+	return out
+}
+
+// Every field of the final format 1.2 is sent as it is: the core comparison,
+// its path lists and the release of a checksum file for another version are
+// public names and numbers, and no option is about them. --remove-composer
+// treats composer_development_left_out like the Composer check: when the check
+// reads as in a scan without --include-composer, so does the field, which
+// such a scan has false. The format stays 1.2, with the sixth check.
+func TestRedactFinal12(t *testing.T) {
+	for _, mismatch := range []bool{false, true} {
+		in := checkedSample(t, mismatch, nil)
+		orig := decode(t, in)
+		if !orig.ComposerDevelopmentLeftOut || mismatch != (orig.CoreChecksums == nil) || mismatch != (orig.MismatchedChecksumVersion != nil) {
+			t.Fatalf("not the fixture this test is about:\n%s", in)
+		}
+		if out, _, err := Redact(in, Removal{}); err != nil || !bytes.Equal(in, out) {
+			t.Fatalf("mismatch %v: bytes changed (err %v)", mismatch, err)
+		}
+		for name, c := range map[string]struct {
+			r    Removal
+			edit func(*model.Inventory)
+		}{
+			"label":   {Removal{Label: true}, func(inv *model.Inventory) { inv.Label = nil }},
+			"reasons": {Removal{Reasons: true}, func(*model.Inventory) {}},
+			"composer": {Removal{Composer: true}, func(inv *model.Inventory) {
+				inv.Composer, inv.ComposerDevelopmentLeftOut = nil, false
+				inv.Checks[3] = model.Check{ID: "composer", Status: "skipped", Reason: model.Str("not_enabled"), Skipped: []model.SkippedCount{}}
+			}},
+			"all": {Removal{Label: true, Composer: true, Reasons: true}, func(inv *model.Inventory) {
+				inv.Label, inv.Composer, inv.ComposerDevelopmentLeftOut = nil, nil, false
+				inv.Checks[3] = model.Check{ID: "composer", Status: "skipped", Reason: model.Str("not_enabled"), Skipped: []model.SkippedCount{}}
+			}},
+		} {
+			out, inv, err := Redact(in, c.r)
+			if err != nil {
+				t.Fatalf("mismatch %v, %s: %v", mismatch, name, err)
+			}
+			want := decode(t, in)
+			c.edit(want)
+			if got := decode(t, out); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(inv, want) || got.SchemaVersion != "1.2" {
+				t.Errorf("mismatch %v, %s: more or less changed than asked:\n%s", mismatch, name, out)
+			}
+			before, after := raw(t, in), raw(t, out)
+			for _, k := range []string{"core_checksums", "mismatched_checksum_version", "schema_version", "status"} {
+				if before[k] != after[k] {
+					t.Errorf("mismatch %v, %s: %s changed from %s to %s", mismatch, name, k, before[k], after[k])
+				}
+			}
+			if !strings.Contains(after["checks"], `"id": "core_checksums"`) {
+				t.Errorf("mismatch %v, %s: the sixth check is gone:\n%s", mismatch, name, out)
+			}
+			if again, _, err := Redact(out, c.r); err != nil || !bytes.Equal(again, out) {
+				t.Errorf("mismatch %v, %s: a second time gives something else (err %v)", mismatch, name, err)
+			}
+		}
+	}
+}
+
+// A Composer check that had a problem stays as it is without the list, and so
+// does composer_development_left_out: it says how that check ran.
+func TestRedactDevelopmentLeftOutWithAProblem(t *testing.T) {
+	in := checkedSample(t, false, func(inv *model.Inventory) {
+		inv.Checks[3] = model.Check{ID: "composer", Status: "partial", Reason: model.Str("malformed"), Skipped: []model.SkippedCount{}}
+		inv.Status = model.StatusPartial
+	})
+	out, inv, err := Redact(in, Removal{Composer: true})
+	if err != nil || inv.Composer != nil || !inv.ComposerDevelopmentLeftOut || inv.Checks[3].Status != "partial" || inv.Status != model.StatusPartial {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+	if !bytes.Contains(out, []byte(`"composer_development_left_out": true`)) {
+		t.Errorf("the field changed:\n%s", out)
+	}
+}
+
+// Nothing that the format does not have gets through, also not inside the
+// new objects: the report is decoded strictly before anything is sent.
+func TestRedactUnknownFieldIn12(t *testing.T) {
+	in := string(checkedSample(t, false, nil))
+	for name, bad := range map[string]string{
+		"in core_checksums": strings.Replace(in, `"core_checksums": {`, `"core_checksums": {"site_path": "/home/acme/public_html", `, 1),
+		"at the top":        strings.Replace(in, `"core_checksums": {`, `"core_files": [], "core_checksums": {`, 1),
+		"a site path":       strings.Replace(in, `"wp-includes/plugin.php"`, `"wp-content/uploads/acme-invoices.php"`, 1),
+	} {
+		if bad == in {
+			t.Fatalf("%s: the fixture did not change", name)
+		}
+		for _, r := range []Removal{{}, {Label: true, Composer: true, Reasons: true}} {
+			if out, _, err := Redact([]byte(bad), r); err == nil || out != nil {
+				t.Errorf("%s, %+v: accepted", name, r)
+			}
+		}
+	}
+}
+
 // A format newer than every one this program knows is refused as newer, not
 // as invalid: an older reader fails on its first unknown field, and that would
 // send the user looking for a broken file.
@@ -673,6 +806,8 @@ func FuzzRedact(f *testing.F) {
 	f.Add(composerSample(f, nil), true, true, true)
 	f.Add(advisedSample(f, nil), true, true, true)
 	f.Add(advisedPackages(f, true), true, true, true)
+	f.Add(checkedSample(f, false, nil), true, true, true)
+	f.Add(checkedSample(f, true, nil), true, true, true)
 	f.Fuzz(func(t *testing.T, in []byte, label, composer, reasons bool) {
 		out, inv, err := Redact(in, Removal{Label: label, Composer: composer, Reasons: reasons})
 		if err != nil {

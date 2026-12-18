@@ -78,13 +78,19 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   file of 1.2 as `not a valid FleetRune inventory (unknown field "composer_development_left_out")`,
   naming the first field that they do not know: `validate` and `report` stop, and `fleet` skips
   the file with a warning.
-- `fleetrune-upload` sends inventory schema 1.2, which FleetRune Cloud takes. The preview counts
-  the components that have `update_advice` (version numbers and a state, nothing else), and says
-  why the report has format 1.2. No option changes the advice: `--remove-composer` takes a
-  package's findings away with theirs, and a finding about a plugin or theme keeps its own. A
-  newer format, such as 1.3, is refused as one ("the report has a newer format than this version
-  of fleetrune-upload can describe"), not as an invalid report because of its first unknown
-  field.
+- `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. Every field
+  of 1.2 is sent as the scanner wrote it, and a report with a field that the format does not have
+  is invalid, as before. The preview counts the components that have `update_advice` (version
+  numbers and a state, nothing else), sums up the core comparison in one line ("core files:
+  compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
+  while the report says it, and says why the report has format 1.2, including `--core-checksums`
+  and `--no-composer-dev`. No option changes the advice or the core comparison:
+  `--remove-composer` takes a package's findings away with their advice, and a finding about a
+  plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
+  `false` together with the Composer check, as in a scan without `--include-composer`; a check
+  that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
+  1.3, is refused as one ("the report has a newer format than this version of fleetrune-upload
+  can describe"), not as an invalid report because of its first unknown field.
 - The JSON of `fleet findings` and `fleet diff` has `update_advice` in each finding, `null` for
   files of format 1.0 and 1.1. In `fleet summary`, `top_components[].update_to` can now be a later
   version than `fixed_in`, when every site's file of 1.2 names that version as clean ("6.7.2, not

@@ -110,8 +110,8 @@ the regular files directly inside it whose names end in `.json`. A file must be 
 valid inventory in format 1.0, 1.1 or 1.2, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
 preview. Format 1.1 comes from scans with `--accepted`, `--exploited` or a dataset for
-Composer packages, and 1.2 from such scans when `update_to` cannot say which version to update
-a component to. A report that has reasons of accepted findings needs
+Composer packages, and 1.2 from scans with `--core-checksums` or `--no-composer-dev`, and from
+the others when `update_to` cannot say which version to update a component to. A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
 needs `--include-composer` or `--remove-composer`. It keeps its format whatever is removed:
 1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
@@ -120,7 +120,12 @@ takes all three formats.
 `update_advice` (format 1.2) holds version numbers and a state, and nothing that names
 anything else, so it needs no decision. The preview counts the components that have it. No
 option changes it: `--remove-composer` takes a package's findings away with their advice, and a
-finding about a plugin or theme keeps its own.
+finding about a plugin or theme keeps its own. The core comparison of 1.2 (`core_checksums`,
+`mismatched_checksum_version` and the sixth check) holds counts, a digest and paths of WordPress
+core that the checksum file lists, and no option changes it either
+([what that sends](../../guides/upload-to-cloud.md#core-files)). The preview sums it up in one
+line, and names `--no-composer-dev` while `composer_development_left_out` is true. Nothing that
+the format does not have is sent: a report with an unknown field is invalid.
 
 ### What `--remove-composer` leaves behind
 
@@ -139,13 +144,17 @@ only thing that was checked, the report says that nothing was. Three things stay
   would look less urgent than it is. `update_to` and, in format 1.2, `update_advice` stay too:
   the package's advisories can be why the scan names a later version than the highest fix.
 
+In format 1.2, `composer_development_left_out` becomes `false` with the Composer check, as in a
+scan without `--include-composer`. When the check keeps a problem with `composer.lock`, the field
+stays as it was: it says how that check ran.
+
 What the service can and cannot know from such a report:
 
 | | |
 | --- | --- |
 | The packages were not checked, as far as this report says | yes: the Composer check is `skipped` with `not_enabled`, or has the problem with `composer.lock`, and there is no dataset for packages |
 | A list was left out | yes, when `missing_software` is a number, also 0, while `composer` is `null`. Otherwise the report reads like a scan without `--include-composer`: in format 1.0, or when plugins or themes were not read |
-| A dataset for packages was used | not stated. The format, or the source of a severity, can give it away. So can format 1.2 without any `update_advice` that `update_to` could not say: the advice that needed 1.2 may have been about a package |
+| A dataset for packages was used | not stated. The format, or the source of a severity, can give it away. So can format 1.2 without a core comparison and without any `update_advice` that `update_to` could not say: what needed 1.2 may have been a package's advice, or `--no-composer-dev` |
 | How many packages there were, and how many findings about them | no, only that there were at least as many packages as `missing_software` says |
 | That some packages could not be checked, how many and which | no |
 | That the report was partial because of them | no: it is sent as `complete` when nothing else was partial |

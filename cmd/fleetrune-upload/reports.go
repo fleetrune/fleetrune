@@ -179,8 +179,9 @@ func uncheckedPackages(inv *model.Inventory) []string {
 	return out
 }
 
-// whyExtended says which options of the scan gave the report format 1.1, and
-// for 1.2 that update_to cannot say which version to update more components to.
+// whyExtended says which options of the scan gave the report format 1.1 or 1.2,
+// and for 1.2 that update_to cannot say which version to update more
+// components to. --core-checksums and --no-composer-dev always give 1.2.
 func whyExtended(inv *model.Inventory, more int) string {
 	var with []string
 	if inv.AcceptedFile {
@@ -188,6 +189,13 @@ func whyExtended(inv *model.Inventory, more int) string {
 	}
 	if inv.KnownExploited != nil {
 		with = append(with, "--exploited")
+	}
+	formatOptions := 0 // of those that only 1.2 has
+	if inv.ChecksumsRequested() {
+		with, formatOptions = append(with, "--core-checksums"), formatOptions+1
+	}
+	if inv.ComposerDevelopmentLeftOut {
+		with, formatOptions = append(with, "--no-composer-dev"), formatOptions+1
 	}
 	if inv.ComposerAdvisories != nil {
 		with = append(with, "a dataset for Composer packages")
@@ -208,6 +216,8 @@ func whyExtended(inv *model.Inventory, more int) string {
 		return why
 	case more > 0:
 		return why + ", and update_to cannot say which version to update " + plural(more, "component") + " to"
+	case formatOptions > 0:
+		return why
 	default:
 		return why + ", and its findings have update_advice, which format 1.1 does not have"
 	}

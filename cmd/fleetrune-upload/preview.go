@@ -125,6 +125,9 @@ func describe(b *strings.Builder, it *item) {
 	}
 	line("WordPress %s (%s layout), %s, %s", report.Sanitize(wp), inv.WordPress.Layout,
 		count(len(inv.Plugins), inv.Plugins == nil, "plugin"), count(len(inv.Themes), inv.Themes == nil, "theme"))
+	if s := coreFiles(inv); s != "" {
+		line("core files: %s", s)
+	}
 	// The names most likely to say something about a client.
 	var own []string
 	for _, p := range inv.Plugins {
@@ -151,6 +154,9 @@ func describe(b *strings.Builder, it *item) {
 		describeRemoval(line, it)
 	default:
 		line("Composer packages: none")
+	}
+	if inv.ComposerDevelopmentLeftOut {
+		line("development packages of composer.lock: left out by the scan (--no-composer-dev)")
 	}
 	if inv.Findings == nil {
 		line("not checked for vulnerabilities")
@@ -202,6 +208,43 @@ func describe(b *strings.Builder, it *item) {
 	if it.note != "" {
 		line("note: %s", it.note)
 	}
+}
+
+// coreFiles sums up the comparison of core files with a checksum file (format
+// 1.2), or says why there was none. "" = not asked for.
+func coreFiles(inv *model.Inventory) string {
+	if !inv.ChecksumsRequested() {
+		return ""
+	}
+	if x := inv.CoreChecksums; x != nil {
+		s := fmt.Sprintf("compared %s, %s different, %s missing", report.FormatInt(x.Compared), report.FormatInt(x.Different), report.FormatInt(x.Missing))
+		if n := x.TooLarge + x.NotRead; n > 0 {
+			s += fmt.Sprintf(", %s not read", report.FormatInt(n))
+		}
+		if x.Reason != nil && *x.Reason == model.ReasonReleaseMismatch {
+			s += "; wp-includes/version.php differs, so the release or locale may not match"
+		}
+		return s
+	}
+	reason := ""
+	for _, c := range inv.Checks {
+		if c.ID == model.CheckCoreChecksums && c.Reason != nil {
+			reason = *c.Reason
+		}
+	}
+	switch reason {
+	case model.ReasonVersionMismatch:
+		if v := inv.MismatchedChecksumVersion; v != nil {
+			return "not compared: the checksum file is for WordPress " + report.Sanitize(*v)
+		}
+	case model.ReasonUnknownVersion:
+		return "not compared: the WordPress version is unknown"
+	case model.ReasonNoChecksums:
+		return "not compared: no checksum file for this WordPress version"
+	case model.ReasonLocaleMismatch:
+		return "not compared: no checksum file for the locale of this WordPress"
+	}
+	return "not compared: " + report.Sanitize(reason)
 }
 
 // describePackages says what happens to the findings that name Composer

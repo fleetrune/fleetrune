@@ -772,7 +772,11 @@ service that is not publicly available yet, sends nothing either until you add
   decide. The titles and links of findings come from the vulnerability data that you
   scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
   The versions to update to (`update_to`, and `update_advice` in format 1.2) hold only
-  version numbers and a state, and are sent as the scanner wrote them;
+  version numbers and a state, and are sent as the scanner wrote them. So is the core comparison
+  of format 1.2: counts, one digest, and the paths that your checksum file lists under
+  `wp-admin/`, `wp-includes/` or at the core root, for the files that differ, are missing or were
+  not read. `--remove-composer` sets `composer_development_left_out` to `false` with the Composer
+  check, as in a scan without `--include-composer`;
 - the site id that your sites file gives for it, in the address;
 - your token, and the program's name and version.
 

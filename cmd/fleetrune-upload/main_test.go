@@ -786,6 +786,121 @@ func TestServiceRefusesFormat12(t *testing.T) {
 		"This report has format 1.2, because it was scanned with --accepted, and update_to cannot say which version to update 1 component to. A scan with none of")
 }
 
+// checkedReport writes the report of a scan with --core-checksums by a FleetRune
+// that writes format 1.2. how is "clean", "changed" (one file differs, one is
+// missing, one could not be read) or "mismatch" (the checksum file was for
+// 6.6.2, so nothing was compared). With nodev, it was also scanned with
+// --include-composer --no-composer-dev; with no how, only with those.
+func checkedReport(t *testing.T, path, how string, nodev bool) {
+	t.Helper()
+	composer := 0
+	if nodev {
+		composer = 1
+	}
+	inventory(t, path, "Acme", composer)
+	b, _ := os.ReadFile(path)
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.ScannerVersion = "0.4.0"
+	inv.Extend12()
+	inv.ComposerDevelopmentLeftOut = nodev
+	c, none := &inv.Checks[5], []string{}
+	core := &model.CoreChecksums{Version: "6.7.1", Files: 3, Compared: 3, NotComparedPaths: none, DifferentPaths: none, MissingPaths: none,
+		TooLargePaths: none, NotReadPaths: none, AllExamined: true, PathSet: strings.Repeat("ab", 32)}
+	switch how {
+	case "clean":
+		c.Status, c.Reason, inv.CoreChecksums = "ok", nil, core
+	case "changed":
+		core.Files, core.Compared, core.Different, core.Missing, core.NotRead, core.AllExamined = 4, 2, 1, 1, 1, false
+		core.DifferentPaths, core.MissingPaths, core.NotReadPaths = []string{"wp-includes/plugin.php"}, []string{"wp-admin/about.php"}, []string{"wp-login.php"}
+		c.Status, c.Reason, inv.CoreChecksums, inv.Status = "partial", model.Str("limit_reached"), core, model.StatusPartial
+	case "mismatch":
+		c.Status, c.Reason, inv.MismatchedChecksumVersion, inv.Status = "partial", model.Str("version_mismatch"), model.Str("6.6.2"), model.StatusPartial
+	}
+	if b, err = report.MarshalJSON(inv); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+}
+
+// The preview sums up the core comparison in one line, and says why the
+// report has format 1.2. The paths are sent as they are.
+func TestPreviewOfCoreComparison(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	args := []string{f, "--url=" + s.URL, "--site=" + idA}
+	const why = "  report format 1.2, because it was scanned with --core-checksums\n"
+	for how, line := range map[string]string{
+		"clean":    "  core files: compared 3, 0 different, 0 missing\n",
+		"changed":  "  core files: compared 2, 1 different, 1 missing, 1 not read\n",
+		"mismatch": "  core files: not compared: the checksum file is for WordPress 6.6.2\n",
+	} {
+		checkedReport(t, f, how, false)
+		o := exec(t, args...)
+		want(t, o, 0, "1 report ready", "  WordPress 6.7.1 (standard layout), 2 plugins, 0 themes\n"+line, why)
+		if strings.Count(o.stdout, "core files") != 1 || strings.Contains(o.stdout, "development packages") {
+			t.Errorf("%s: %s", how, o)
+		}
+		body := exec(t, append(args, "--remove-label", "--print-body")...).stdout
+		if b, _ := os.ReadFile(f); !strings.Contains(body, `"core_checksums": `) || strings.Count(string(b), "wp-admin/about.php") != strings.Count(body, "wp-admin/about.php") {
+			t.Errorf("%s: sends %s", how, body)
+		}
+	}
+	// Without a comparison there is no line.
+	inventory(t, f, "Acme", 0)
+	if o := exec(t, args...); strings.Contains(o.stdout, "core files") {
+		t.Errorf("speaks of core files without a comparison: %s", o)
+	}
+}
+
+// The preview names --no-composer-dev while the report says it. Without the
+// Composer packages the report reads like a scan without --include-composer,
+// which has composer_development_left_out false; why it has format 1.2 stays.
+func TestPreviewOfDevelopmentLeftOut(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	args := []string{f, "--url=" + s.URL, "--site=" + idA}
+	const (
+		dev = "  1 Composer package\n  development packages of composer.lock: left out by the scan (--no-composer-dev)\n"
+		why = "  report format 1.2, because it was scanned with %s\n"
+	)
+	checkedReport(t, f, "", true)
+	want(t, exec(t, append(args, "--include-composer")...), 0, dev, fmt.Sprintf(why, "--no-composer-dev"))
+	o := exec(t, append(args, "--remove-composer")...)
+	want(t, o, 0, "  Composer packages: removed", fmt.Sprintf(why, "--no-composer-dev"))
+	if strings.Contains(o.stdout, "development packages") || strings.Contains(o.stdout, "core files") {
+		t.Errorf("%s", o)
+	}
+	body := exec(t, append(args, "--remove-composer", "--print-body")...).stdout
+	if !strings.Contains(body, `"composer_development_left_out": false`) || !strings.Contains(body, `"schema_version": "1.2"`) {
+		t.Errorf("sends %s", body)
+	}
+	if body := exec(t, append(args, "--include-composer", "--print-body")...).stdout; !strings.Contains(body, `"composer_development_left_out": true`) {
+		t.Errorf("sends %s", body)
+	}
+	// Both options.
+	checkedReport(t, f, "clean", true)
+	want(t, exec(t, append(args, "--include-composer")...), 0, dev, "  core files: compared 3, 0 different, 0 missing\n",
+		fmt.Sprintf(why, "--core-checksums and --no-composer-dev"))
+}
+
+// A service that does not take format 1.2 hears which options gave it.
+func TestServiceRefusesChecksumFormat(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	checkedReport(t, f, "clean", false)
+	s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(422)
+		io.WriteString(w, `{"message":"Invalid.","errors":{"schema_version":["This report format is newer than accepted. Nothing was stored."]}}`)
+		return true
+	}
+	want(t, exec(t, f, "--url="+s.URL, "--site="+idA, "--send"), 1, "acme.json: not sent",
+		"This report has format 1.2, because it was scanned with --core-checksums. A scan with none of --accepted, --exploited, --core-checksums, --no-composer-dev and a Composer dataset has format 1.0.")
+}
+
 // The service's reasons decide which advice follows them. One that is not about
 // the format must not suggest leaving checks out.
 func TestAdviceFitsTheServicesReason(t *testing.T) {

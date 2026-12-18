@@ -11,7 +11,8 @@
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
 # Format 1.2 with update advice, with core checksums, with both, with
-# --no-composer-dev, and with --no-composer-dev and core checksums together.
+# --no-composer-dev, and with --no-composer-dev and core checksums together,
+# and what fleetrune-upload sends of them.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -178,6 +179,20 @@ grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
 "$work/fleetrune-upload" "$work/docs/advised.json" --remove-label --remove-composer --remove-reasons --print-body >"$work/docs/upload-advised.json"
 grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"update_advice": {' "$work/docs/upload-advised.json" || {
 	echo "schema-check: fleetrune-upload did not send the report of format 1.2 as it is" >&2
+	exit 1
+}
+# The core comparison and --no-composer-dev go as they are. Without the
+# packages the report reads like a scan without --include-composer.
+for name in core-differences wrong-release nodev; do
+	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
+	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
+		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
+		exit 1
+	}
+done
+"$work/fleetrune-upload" "$work/docs/nodev-checksums.json" --remove-label --remove-composer --print-body >"$work/docs/upload-nodev-checksums.json"
+grep -q '"composer_development_left_out": false' "$work/docs/upload-nodev-checksums.json" && grep -q '"compared": 1,' "$work/docs/upload-nodev-checksums.json" || {
+	echo "schema-check: fleetrune-upload --remove-composer of a 1.2 scan with --no-composer-dev" >&2
 	exit 1
 }
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
