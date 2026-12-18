@@ -514,7 +514,7 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
 - A field keeps its name and its meaning. New fields can be added in any release: read fields by
   name and ignore those you do not know.
 - A change to an existing field is a breaking change. It is named in the
-  [changelog](../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
+  [changelog](../../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
   0.3 to `fleet diff` were.
 - Every field is always there. As in the inventory, `null` means not known or not checked (a
   count of `null` is not 0), and `[]` checked and none found. Each finding has the fields of a

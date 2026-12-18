@@ -44,7 +44,7 @@ Put the token into a file that only you can read:
 <!-- docs-check: skip (asks for a token) -->
 ```sh
 mkdir -p -m 700 "$HOME/.config" "$HOME/.config/fleetrune"
-# Paste the token and press Enter. It is not shown (bash, zsh)
+# In bash or zsh: paste the token and press Enter. It is not shown
 read -rs TOKEN
 (umask 077; printf '%s\n' "$TOKEN" > "$HOME/.config/fleetrune/cloud-token"); unset TOKEN
 ```
