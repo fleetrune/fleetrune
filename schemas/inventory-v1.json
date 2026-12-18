@@ -398,7 +398,7 @@
           ]
         },
         "active": {
-          "description": "Always null in schema 1.0 and 1.1: activation is not determined.",
+          "description": "Always null in schema 1.0, 1.1 and 1.2: activation is not determined.",
           "type": "null"
         }
       }
@@ -458,7 +458,7 @@
           "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
         },
         "active": {
-          "description": "Always null in schema 1.0 and 1.1.",
+          "description": "Always null in schema 1.0, 1.1 and 1.2.",
           "type": "null"
         }
       }

@@ -16,12 +16,31 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 
 There are three versions. A scan writes **1.0**, and **1.1** when it is given
 `--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
-with the same meaning, and adds three at the top and nine in each finding
+with the same meaning, and adds four at the top and eleven in each finding
 ([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
-1.1 writes **1.2** instead when `update_to` cannot say what the scan found: 1.2 has all fields
-of 1.1 and adds one in each finding ([below](#what-12-adds)). `schemas/inventory-v1.json`
-covers all three; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
-1.0 schema as FleetRune 0.1 published it.
+1.1 writes **1.2** instead when `update_to` cannot say what the scan found, and every scan with
+`--no-composer-dev` writes 1.2: 1.2 has all fields of 1.1 and adds one at the top and one in each
+finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
+[schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
+0.1 published it.
+
+Two consequences for anything that reads the JSON:
+
+- **`scan --advisories=FILE` alone writes 1.0, without `update_to`.** The findings have
+  `fixed_version`, but not the version to update to. Add `--exploited` (or `--accepted`, or a
+  Composer dataset) to get 1.1 or 1.2 with `update_to` and `update_advice`.
+- **The version can change from night to night with the same options.** Whether a scan writes 1.1
+  or 1.2 depends on what it finds in that night's data. Read `schema_version` and handle both; do
+  not compare it with a fixed string.
+
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
+["1.0",false]
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
+["1.1","6.7.2"]
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '.schema_version'
+"1.2"
+```
 
 The inventories on this page were checked against the schema with Python's
 `jsonschema` (Draft 2020-12 validator) as well as with `fleetrune validate`.
@@ -101,7 +120,7 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
-| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1: activation is not determined. |
+| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2: activation is not determined. |
 
 Fields of `themes[]`. One theme directory with a style.css header. No other fields are allowed.
 
@@ -112,7 +131,7 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
 | `themes[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
-| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1. |
+| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2. |
 
 Fields of `composer[]`. One package from composer.lock. No other fields are allowed.
 
@@ -330,7 +349,7 @@ The distinction is the point of the format. Never collapse them.
 | `"known_exploited": null` at the top (1.1) | nothing is known about exploitation | no `--exploited` |
 | `"known_exploited": null` in a finding (1.1) | not on the list, or no list, or no CVE number. Never "not exploited" | |
 | `"findings": []` | checked; nothing matched | |
-| `"active": null` | not known (always, in 1.0 and 1.1) | |
+| `"active": null` | not known (always, in 1.0, 1.1 and 1.2) | |
 | `"label": null` | no `--label` given | |
 
 How to tell "no `Version` header" from "an invalid one": the first is
@@ -349,7 +368,7 @@ that are there are still correct observations.
 | Field | With which option | Where it is described |
 | --- | --- | --- |
 | `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves`, `severity_source` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
-| `update_to`, in findings | any | [below](#which-version-to-update-to) |
+| `update_to`, in findings | any of the others in this table (not `--advisories` alone) | [below](#which-version-to-update-to) |
 | `missing_software` | `--include-composer`, with any of the others | [below](#plugins-and-themes-without-a-folder) |
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |

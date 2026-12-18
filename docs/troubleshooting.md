@@ -423,8 +423,27 @@ fleetrune: warning: skipped nope.json: file not found
 | --- | --- |
 | `file not found` | wrong path |
 | `not valid JSON` | truncated or not JSON (a text report saved as `.json`, for example) |
-| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune (0.1 cannot read one made with `--accepted`). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune ([mixed versions](#mixed-fleetrune-versions)). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune)` | an inventory from a newer FleetRune | update FleetRune on this machine |
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
+
+### Mixed FleetRune versions
+
+A server scans with a newer FleetRune than the laptop where you read the results. The laptop
+then skips the newer files:
+
+```text
+fleetrune: warning: skipped acme.json: not a valid FleetRune inventory (unknown field "missing_software")
+```
+
+Each FleetRune reads the schema versions up to its own and refuses later ones rather than
+misread them: 0.1 reads 1.0, 0.2 and 0.3 also 1.1, and the next release also 1.2. Releases up to
+0.3.1 name the first field they do not know (`missing_software` from 1.1,
+`composer_development_left_out` from 1.2); later ones say `schema_version: 1.3 is newer than this
+FleetRune reads`. The same options can give 1.1 one night and 1.2 the next
+([why](reference/inventory-schema.md)), so a reader that worked yesterday can
+fail today. Use the same FleetRune version everywhere, or at least a reader that is not older
+than the scanner. `jq -r .schema_version FILE` shows what a file is.
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
 | `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |

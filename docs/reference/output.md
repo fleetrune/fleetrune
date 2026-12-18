@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document (schema 1.0, or [1.1](inventory-schema.md), indented), nothing else | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. Plain `--advisories` writes 1.0, without `update_to` | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no

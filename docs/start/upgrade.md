@@ -186,7 +186,7 @@ fleetrune validate "$HOME/accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 and 0.3 read both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset; from the next release also `1.2` ([when](../reference/inventory-schema.md)). FleetRune 0.2 and 0.3 read 1.0 and 1.1, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`, 0.3 a 1.2 file with `unknown field "composer_development_left_out"`. A version that FleetRune does not know is never misread ([mixed versions](#mixed-fleetrune-versions)). From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
@@ -194,6 +194,15 @@ fleetrune validate "$HOME/accepted.json"
 | `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
+
+### Mixed FleetRune versions
+
+Upgrade every machine that reads results (`fleet`, `report`, `validate`, your laptop) no later than
+the machines that scan. An older reader skips newer inventories: for a site that the server scanned
+with options that give 1.1 or 1.2, the reader says `unknown field "missing_software"` or names
+another field, and the site is missing from the view. The version can change between 1.1 and 1.2
+from one night to the next with the same options, so the problem can start without any change on
+your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has the messages.
 
 A scan with a dataset from an earlier pre-release build stops with exit code
 2 rather than run without the vulnerability check. Here the sample dataset is
