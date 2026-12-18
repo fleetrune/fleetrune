@@ -7,7 +7,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-## [0.3.0] - DATE
+## [0.3.0] - 2026-12-18
 
 ### Added
 
@@ -34,6 +34,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The release notes no longer have a comment behind the checksum command, which zsh would read as
+  more arguments when pasted.
 - `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of
   capital letters in the name, such as `Style.css` of a theme or a folder `MU-Plugins`. WordPress uses
   them on some servers, and before, nothing said that the copy was without them
