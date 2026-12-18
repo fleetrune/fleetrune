@@ -259,8 +259,9 @@ upload.
 
 Such a scan writes format 1.2 instead when `update_to` cannot say which version to update a
 component to: a later one than the highest fix, or "at least" or "later than" that fix
-([why](../reference/inventory-schema.md#what-12-adds)). `fleetrune-upload` does not
-send 1.2 yet: it says that the report has a newer format than it can describe.
+([why](../reference/inventory-schema.md#what-12-adds)), and so does every scan with
+`--no-composer-dev`. `fleetrune-upload` does not send 1.2 yet: it says that the report has a newer
+format than it can describe. Leave `--no-composer-dev` out of the scans you upload.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with
