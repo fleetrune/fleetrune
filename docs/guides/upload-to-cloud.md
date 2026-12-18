@@ -257,11 +257,12 @@ dataset for Composer packages writes format 1.1, also when nothing in it is acce
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
-A scan with `--core-checksums` always writes 1.2. A scan that would write 1.1 also writes 1.2 when `update_to` cannot say which version to update a
-component to: a later one than the highest fix, or "at least" or "later than" that fix
-([why](../reference/inventory-schema.md#what-12-adds)), and so does every scan with
-`--no-composer-dev`. `fleetrune-upload` does not send 1.2 yet: it says that the report has a newer
-format than it can describe. Leave `--no-composer-dev` out of the scans you upload.
+A scan with `--core-checksums` or `--no-composer-dev` always writes 1.2. A scan that would write
+1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later
+one than the highest fix, or "at least" or "later than" that fix
+([why](../reference/inventory-schema.md#what-12-adds)). `fleetrune-upload` does not send 1.2
+yet: it says that the report has a newer format than it can describe. Leave `--core-checksums`
+and `--no-composer-dev` out of the scans you upload.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with
