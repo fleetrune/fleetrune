@@ -86,7 +86,10 @@ Entry rules, mirroring what WordPress itself does (`get_plugins()`,
   name) do not match it. Reports say so under "Not covered".
 - Nothing deeper than the patterns above is opened. A file two levels inside
   a plugin folder is never read, even if it has plugin headers.
-- Every file is opened read-only (`O_RDONLY|O_CLOEXEC|O_NONBLOCK`, plus
+- The [Windows build](../reference/limits-and-platforms.md#windows) refuses
+  all reparse points, even above the scan directory. It opens files read-only
+  with `FILE_OPEN_REPARSE_POINT`. An alternate stream is never selected.
+- On Unix every file is opened read-only (`O_RDONLY|O_CLOEXEC|O_NONBLOCK`, plus
   `O_NOATIME` on Linux where the kernel allows it). The code panics if asked
   for any write or create flag.
 

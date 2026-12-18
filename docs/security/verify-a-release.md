@@ -19,6 +19,9 @@ recorded in a public log. What you can check:
 | build provenance (GitHub) | the archive was built by that workflow from this tag |
 | [your own build](#build-it-yourself-and-compare) | the program matches the source code |
 
+There is no Windows release archive or attested `.exe`. The [Windows
+development build](../contributing/build.md#windows) is built locally.
+
 A signature shows where a file was built, not that it is safe. FleetRune has
 had no external security audit ([security overview](_index.md)).
 

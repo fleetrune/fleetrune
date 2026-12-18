@@ -333,6 +333,10 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - The Windows development build opens one name at a time on local NTFS.
+    It refuses every reparse point, including junctions and volume mounts,
+    also on the way to DIR and the files you give with flags. It refuses
+    short aliases, device names and alternate data streams. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.
@@ -359,7 +363,7 @@ Residual risks (not prevented by FleetRune)
   - It runs with the permissions of the account that starts it. Confinement
     limits which paths it opens, not what that account could read.
   - Hard links inside DIR to files elsewhere are ordinary files and are read.
-  - A filesystem mounted below DIR is entered like any directory.
+  - On Unix a filesystem mounted below DIR is entered like any directory.
   - A tree that changes during the scan can give inconsistent results.
   - Access times may change, and reads affect caches and disk load.
   - The deadline is checked between reads; a read that hangs in the kernel
@@ -444,8 +448,9 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-Windows: scanning is not supported natively (no equivalent confinement yet).
-Use WSL or the container above; the fleet commands work everywhere.
+On Windows use a local NTFS copy without links or junctions for the
+development build of scan. Use the Linux container above for isolation
+or to run scan-all.
 ```
 
 <!-- END GENERATED -->

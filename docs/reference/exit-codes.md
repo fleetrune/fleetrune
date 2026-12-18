@@ -53,7 +53,7 @@ fleetrune scan
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
-     opened; the platform cannot confine reads (Windows); or no usable result.
+     opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
   5  --fail-on was given and at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
@@ -68,6 +68,7 @@ fleetrune scan-all
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
      --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.
+     On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
@@ -124,7 +125,14 @@ The sections below add the exact conditions.
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
+On [Windows](limits-and-platforms.md#windows) a build without the confined
+reader or a refused root (including a junction) gives 4. A refused file
+option or invalid directory override gives 2.
+
 ## fleetrune scan-all
+
+Windows gives 4 before opening the sites list or `--out`, also with
+`--dry-run` and `--missing`.
 
 The codes of `scan` for the whole run, the most serious one winning: 5, then 4,
 then 1, then 0. Code 4 also covers a site that could not be written and a failed

@@ -46,7 +46,10 @@ and point a `current` symlink at the active one. Shared files (uploads,
 `.env`, sometimes `wp-config.php` or cache plugins) are symlinked from a
 `shared/` directory into every release.
 
-Scan the `current` link itself. The scan directory may be a symlink: it is
+On Windows give the real release directory. The [Windows scanner](../reference/limits-and-platforms.md#windows)
+refuses a `current` link or junction, even on the way to the site.
+
+On Linux and macOS scan the `current` link itself. The scan directory may be a symlink: it is
 resolved once, at the start, so the whole scan reads one release even if a
 deploy switches the link meanwhile. Below that, no symlink is followed.
 

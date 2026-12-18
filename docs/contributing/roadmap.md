@@ -83,6 +83,9 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
+- [Confined scanning on Windows](build.md#windows) for one site on local NTFS. Each open
+  uses the parent directory handle. Reparse points are refused. Native tests are in CI.
+  `scan-all` still needs ownership and permission checks. There is no release build.
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
@@ -95,7 +98,6 @@ Each item is a plan with no committed date.
 | Item | What it would do | Notes |
 | --- | --- | --- |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
-| Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 
 ## Non-goals

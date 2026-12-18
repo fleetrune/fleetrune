@@ -1,13 +1,15 @@
 # Building and testing
 
-Everything here was run for 0.1.0 on macOS 27 (Apple silicon) with Go
-1.27.5, and the Linux parts in a `golang:1.27` container.
+The release examples were run for 0.1.0 on macOS 27 (Apple silicon) with Go
+1.27.5, and the Linux parts in a `golang:1.27` container. The Windows
+development build was checked by cross-compiling.
 
 - [Requirements](#requirements)
 - [Build](#build)
 - [Tests](#tests)
 - [Fuzzing](#fuzzing)
 - [Cross-compiling](#cross-compiling)
+- [Windows](#windows)
 - [Reproducible builds](#reproducible-builds)
 - [Toolchain pinning](#toolchain-pinning)
 - [Container images](#container-images)
@@ -212,13 +214,35 @@ plain `go build`:
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-linux-amd64" ./cmd/fleetrune
 ```
 
-Windows builds compile (`GOOS=windows go build ./...` and `go vet` pass),
-but `fleetrune scan` refuses to run there with exit code 4 ("confined,
-read-only file access is not supported on this operating system"): there is
-no confined-open implementation for Windows yet. The other commands
-(`fleet`, `validate`, `schema`, `help`) and the fetcher have no such
-restriction. This was verified from the source and `TestOpenUnsupported`,
-not on a Windows machine.
+## Windows
+
+Plain `go build` and `go install` leave `scan` disabled. The pinned
+`golang.org/x/sys/windows` imports `net` for `SocketAddress.IP`. Even an
+unused import would break the package check. From the repository root,
+with the pinned module in the cache, use [the build helper](../start/install.md#windows).
+
+`tools/windowsbuild` runs `go mod verify`, copies the module to a temporary
+directory and checks the SHA-256 of `windows/types_windows.go`. It removes
+that one method and its import and adds a constant required by the reader.
+Review the change again on each upgrade. The helper uses a temporary
+`-modfile` and the `confinedwindows` build tag. It checks the scanner's
+dependency graph before running Go with the proxy off. Neither the cache
+entry nor `go.mod` changes. The helper runs at build time only.
+
+To cross-check from another OS, also for `arm64` by changing `-arch`:
+
+<!-- docs-check: skip (cross-compilation) -->
+```sh
+go run ./tools/windowsbuild -arch amd64 vet ./...
+go run ./tools/windowsbuild -arch amd64 test -c -o /dev/null ./internal/fsread
+```
+
+On Windows run `go run ./tools/windowsbuild test -v ./internal/fsread ./internal/safeopen`.
+The Windows CI job also runs the scanner fixtures, CLI and output refusals
+and the import and link checks. Symlink tests need Developer Mode or the
+symlink privilege. The junction test uses the mount-point tag without
+mounting a volume. These tests were cross-compiled on macOS. Their first
+native run is still to be checked.
 
 ## Reproducible builds
 

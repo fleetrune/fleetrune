@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package safeopen
 
@@ -8,8 +8,7 @@ import (
 )
 
 // openNoFollow refuses a final symbolic link with Lstat before opening.
-// Platforms without O_NOFOLLOW/O_NONBLOCK (Windows) have no FIFOs that
-// block an open, and Open checks the opened handle again.
+// Open checks the opened handle again.
 func openNoFollow(path string) (*os.File, error) {
 	li, err := os.Lstat(path)
 	if err != nil {

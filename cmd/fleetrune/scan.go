@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -188,6 +189,11 @@ func cmdScan(args []string, e env) int {
 	}
 	if req.dryRun {
 		return e.write([]byte(planText(termWidth(e.getenv), scanner.Plan(req.opts))))
+	}
+
+	if runtime.GOOS == "windows" && !fsread.Supported {
+		return fail(e, exitFatal, "this Windows build has no confined reader",
+			"Build from the repository with go run ./tools/windowsbuild build -o fleetrune.exe ./cmd/fleetrune, or use WSL.")
 	}
 
 	if e.stderrTTY {
@@ -555,9 +561,12 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		if subject != "" {
 			hints = append(hints, "In --sites-file, give them after the directory and a tab: LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=wp-content")
 		}
-		hints = append(hints,
-			"If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/",
-			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
+		if runtime.GOOS == "windows" {
+			hints = append(hints, "Give one site at a time. Check for junctions and other reparse points in the path.")
+		} else {
+			hints = append(hints, "If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/")
+		}
+		hints = append(hints, "FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
 		return f(exitLayout, "no supported WordPress layout found", hints...)
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",
@@ -567,11 +576,18 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"  fleetrune scan "+dir+" --core-dir=.",
 			"  fleetrune scan "+dir+" --core-dir=web/wp --content-dir=web/app")
 	case scanner.KindUnsafeRoot:
+		if runtime.GOOS == "windows" {
+			return f(exitFatal, "the scan directory is not a safe local NTFS path",
+				"Give the site itself using long names. Avoid drive roots, user profiles, .. and reparse points.")
+		}
 		return f(exitFatal, se.Reason,
 			"FleetRune scans exactly one WordPress directory and never searches for installations,",
 			"so it refuses directories that hold far more than a site. Pass the site directory itself,",
 			"e.g. fleetrune scan ~/sites/example.com, or a snapshot of it (see 'fleetrune help snapshots').")
 	case scanner.KindRootUnreadable:
+		if runtime.GOOS == "windows" {
+			return f(exitFatal, se.Reason, "Check read access and use a local NTFS directory without links or junctions.")
+		}
 		if errors.Is(err, fsread.ErrNameTooLong) {
 			return f(exitFatal, se.Reason,
 				"A single directory name can be at most 255 bytes; check the path for a mistake (a pasted value, a missing quote).")
@@ -580,8 +596,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"Run as a user that can read the site (e.g. sudo -u www-data fleetrune scan ...), or scan a snapshot (see 'fleetrune help snapshots').")
 	case scanner.KindPlatform:
 		return f(exitFatal, "scanning is not supported on this operating system",
-			"FleetRune only scans where it can confine every file read to the site directory and refuse symlinks: Linux and macOS.",
-			"On Windows, run it in a Linux container or WSL; see 'fleetrune help snapshots'. The fleet, validate and schema commands do not have this limit.")
+			"This build cannot confine reads on this system. Use a Linux container or WSL. See 'fleetrune help snapshots'.")
 	}
 	return f(exitFatal, se.Reason)
 }

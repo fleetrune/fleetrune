@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -78,10 +79,18 @@ func TestFixturesThroughAllPackages(t *testing.T) {
 				name := fmt.Sprintf("%s/core=%q/composer=%v/dataset=%v", f.name, f.core, composer, ds != "")
 				t.Run(name, func(t *testing.T) {
 					var paths []string
+					root := filepath.Join(sites, f.name)
 					if ds != "" {
 						paths = []string{ds}
 					}
-					inv, err := Run(Options{Root: filepath.Join(sites, f.name), CoreDir: f.core, ContentDir: f.content,
+					// The Windows reader refuses .. even in the root argument.
+					if runtime.GOOS == "windows" {
+						root = mustAbs(t, root)
+						if ds != "" {
+							paths[0] = mustAbs(t, ds)
+						}
+					}
+					inv, err := Run(Options{Root: root, CoreDir: f.core, ContentDir: f.content,
 						IncludeComposer: composer, AdvisoryPaths: paths, Label: "Fixture " + f.name, Version: "0.1.0", Now: sampleNow})
 					if err != nil {
 						t.Fatal(err)

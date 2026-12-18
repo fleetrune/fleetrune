@@ -15,7 +15,8 @@ process.
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
 | Linux, or a Mac without Homebrew | [a download](#download) |
-| Go 1.26 or newer | [`go install`](#with-go) |
+| Windows with Go and local NTFS | [Windows development build](#windows) for one site |
+| Go 1.26 or newer on Linux or macOS | [`go install`](#with-go) |
 | Docker | [a container image](#container-image) |
 | a need to review the code first | [source](#build-from-source) |
 
@@ -184,8 +185,22 @@ option and has no default folder.
 - **In a container:** the [published image](#container-image), or one built
   from source with `docker build -t fleetrune:dev .`.
 
-Linux and macOS are supported. On Windows `scan` refuses to run; use WSL or a
-Linux container ([platforms](../reference/limits-and-platforms.md#supported-platforms)).
+## Windows
+
+There is no Windows download. Use WSL or a Linux container for a release build.
+To try the development version on local NTFS, use Go and a checkout of this
+repository. With the module in `go.mod` already in the Go module cache, run
+these commands in PowerShell at the top of the checkout:
+
+```powershell
+go run ./tools/windowsbuild build -trimpath -o .\fleetrune.exe ./cmd/fleetrune
+.\fleetrune.exe scan .\testdata\sites\standard --format=json
+```
+
+The [build helper](../contributing/build.md#windows) keeps networking out of
+the scanner. Ordinary `go build` and `go install` builds refuse to scan on
+Windows (exit 4). Give the actual site directory, without junctions or other
+links. Use `scan` once per site. [Windows limits](../reference/limits-and-platforms.md#windows).
 
 ## The program for FleetRune Cloud
 

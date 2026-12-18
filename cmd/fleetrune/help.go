@@ -46,6 +46,10 @@ dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
+On Windows the development build for local NTFS refuses reparse points,
+also in DIR and the paths of the input files. Give the long names. Use
+scan for one site at a time. Windows has no scan-all.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -60,7 +64,7 @@ Output:
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
-                                outside DIR. May be a symbolic link, such as
+                                outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
@@ -131,6 +135,9 @@ const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
+
+On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
+check the owner and permissions of --out. Use scan for one site at a time.
 
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
@@ -764,7 +771,7 @@ fleetrune scan
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
-     opened; the platform cannot confine reads (Windows); or no usable result.
+     opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
   5  --fail-on was given and at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
@@ -778,6 +785,7 @@ fleetrune scan-all
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
      --exploited list or accepted file.
   4  At least one site could not be scanned or its inventory not written.
+     On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
@@ -826,6 +834,10 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - The Windows development build opens one name at a time on local NTFS.
+    It refuses every reparse point, including junctions and volume mounts,
+    also on the way to DIR and the files you give with flags. It refuses
+    short aliases, device names and alternate data streams. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.
@@ -842,7 +854,7 @@ Residual risks (not prevented by FleetRune)
   - It runs with the permissions of the account that starts it. Confinement
     limits which paths it opens, not what that account could read.
   - Hard links inside DIR to files elsewhere are ordinary files and are read.
-  - A filesystem mounted below DIR is entered like any directory.
+  - On Unix a filesystem mounted below DIR is entered like any directory.
   - A tree that changes during the scan can give inconsistent results.
   - Access times may change, and reads affect caches and disk load.
   - The deadline is checked between reads; a read that hangs in the kernel
@@ -919,8 +931,9 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-Windows: scanning is not supported natively (no equivalent confinement yet).
-Use WSL or the container above; the fleet commands work everywhere.
+On Windows use a local NTFS copy without links or junctions for the
+development build of scan. Use the Linux container above for isolation
+or to run scan-all.
 `,
 	"ci": `FleetRune in CI
 

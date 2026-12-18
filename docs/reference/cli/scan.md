@@ -21,6 +21,10 @@ dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
+On Windows the development build for local NTFS refuses reparse points,
+also in DIR and the paths of the input files. Give the long names. Use
+scan for one site at a time. Windows has no scan-all.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -35,7 +39,7 @@ Output:
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
-                                outside DIR. May be a symbolic link, such as
+                                outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
@@ -108,7 +112,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 
 - **`DIR`** is the site directory itself: the one holding `wp-includes/` or, for
   Bedrock, `web/`. Exactly one directory, never the current directory
-  implicitly. `DIR` may itself be a symbolic link (deploy tools use `current`
+  implicitly. On [Windows](../limits-and-platforms.md#windows) give a local
+  NTFS directory without links or junctions, also in its parents.
+  On Linux and macOS `DIR` may itself be a symbolic link (deploy tools use `current`
   links); it is resolved once, and no link below it is followed. `/`, your home
   directory and any directory above it are refused.
 - **`--label`** takes 1 to 100 printable characters, without control or

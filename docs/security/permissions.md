@@ -29,7 +29,13 @@ That is all. No write permission anywhere, no network, no database
 credentials, no PHP, no shell, no root. It never reads standard input and
 `fleetrune scan` writes only to stdout and stderr.
 
-`fleetrune scan-all` additionally needs read access to its `--sites-file`
+The [Windows development build](../reference/limits-and-platforms.md#windows)
+needs read attributes and list access to directories all the way from the
+volume root, and read access to the files. It shares read, write and delete
+access. `scan-all` stops before opening `--out`. The Unix checks below
+do not establish who can change a directory under Windows access rules.
+
+On Linux and macOS `fleetrune scan-all` additionally needs read access to its `--sites-file`
 and write access to one directory: `--out` (or its parent, if `--out` does
 not exist yet; only the last component is created). That is the only place
 the scanner ever writes. `--out` must be outside every site; this is checked
@@ -193,7 +199,10 @@ intent;
 
 ## Things FleetRune refuses, regardless of permissions
 
-- Scanning `/`, your home directory or any directory above it (exit 4).
+- On Windows, drive roots, `Users` and its direct children, the account
+  profile, `USERPROFILE` and their parents. These checks compare long paths
+  ignoring case. They are a guard against mistakes.
+- On Unix, scanning `/`, your home directory or any directory above it (exit 4).
   This guards against accidentally pointing it at everything you own.
   Compared by device and inode: `$HOME` and everything above it, `/root`,
   the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and
@@ -209,7 +218,7 @@ intent;
 - A `--core-dir` or `--content-dir` that is absolute, contains `..`, or
   starts with `-` (a forgotten value, as in `--content-dir --format=json`).
 - A dataset inside the scan directory (a site must not be able to supply
-  its own advisory data). Compared by device and inode along the resolved
+  its own advisory data). Compared by file identity along the resolved
   path, so another letter case on a case-insensitive disk, `..` tricks or a
   symlink do not get round it.
 - A list of known exploited vulnerabilities inside the scan directory, checked the same way.

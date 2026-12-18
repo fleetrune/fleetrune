@@ -12,7 +12,7 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
+The container examples were run for 0.1.0 on macOS (Apple silicon) with Docker
 29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
@@ -327,6 +327,25 @@ There is no `strace`. Options:
   feed".
 - `sudo fs_usage -w -f filesys fleetrune` shows file activity live (needs
   root; not run for this page).
+
+### Windows
+
+The [development build](../start/install.md#windows) scans one site on
+local NTFS. The tests were cross-compiled on macOS. No Windows run has
+been checked here. The `windows/amd64` line in the guard output above
+covers the ordinary build, which refuses to scan. Today `make guard`
+checks both builds. Windows CI checks the scanner with the reader enabled.
+
+| Boundary | What the Windows scanner does |
+| --- | --- |
+| Site and file options | Starts at the volume root. Opens one name relative to a directory handle and checks that handle for a reparse point before using it. Refuses all tags, including junctions and volume mounts |
+| Names | Refuses streams, devices, `..` and short aliases. Uses the long name on the handle only for comparison |
+| Writes | Opens for reading only. Allows other processes to read, write, rename or delete. `scan-all` refuses to run because the checks on `--out` have no Windows equivalent here |
+
+Use a separate VM with networking disabled, a read-only local NTFS copy
+and an unprivileged account. Leave out hard links. Save stdout outside
+the snapshot. A changing tree can still give a mixed result. For the
+Linux controls and trace above, use the Linux image.
 
 ### Snapshot unchanged
 

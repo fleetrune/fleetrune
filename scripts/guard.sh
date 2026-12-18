@@ -48,6 +48,17 @@ for p in $PLATFORMS; do
 	else
 		echo "guard: deps ok for $p ($(wc -l <<<"$deps" | tr -d ' ') packages, none forbidden)"
 	fi
+	if [[ $goos == windows ]]; then
+		# Check both the ordinary build and the one that can scan. Make
+		# sure the second graph really includes the NT bindings.
+		deps=$(CGO_ENABLED=0 "$GO" run ./tools/windowsbuild -arch "$goarch" list -deps ./cmd/fleetrune)
+		if ! grep -Fqx 'golang.org/x/sys/windows' <<<"$deps" || grep -Eq "$forbidden_pkg" <<<"$deps"; then
+			echo "guard: FAIL: unexpected dependencies in the confined scanner for $p" >&2
+			fail=1
+		else
+			echo "guard: deps ok for $p with confined reads"
+		fi
+	fi
 	for c in fleetrune-advisories fleetrune-upload; do
 		deps=$(GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 "$GO" list -deps "./cmd/$c")
 		if bad=$(grep -E "$site_pkg" <<<"$deps"); then
