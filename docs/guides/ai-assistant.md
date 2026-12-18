@@ -58,8 +58,8 @@ checked" are FleetRune's.
 A skill is a folder of instructions: text, not a program. The assistant reads it when your question
 fits. It comes with the repository.
 
-If you built FleetRune from a clone, you have it already: go on in that clone. `fleetrune version`
-then says `0.3.0-dev`, which is not the name of a release, so the command below would fail. For a
+If you built FleetRune from a clone, you have it already: go on in that clone. After a plain
+`go build`, `fleetrune version` says `0.3.0-dev`, which is not the name of a release, so the command below would fail. For a
 program from Homebrew, a download or `go install`, this gets the skill that belongs to it:
 
 <!-- docs-check: skip (clones from the network) -->

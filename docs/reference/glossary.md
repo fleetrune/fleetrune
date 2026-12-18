@@ -28,9 +28,9 @@ brief. [Brief and answer](brief-and-answer.md#the-fields-of-an-answer).
 ## "At least"
 
 Said in "Update to": less than this version is not enough, but FleetRune cannot confirm that this
-one is enough. It can have a known vulnerability itself, such as one that nobody has a fix for, or
-FleetRune cannot tell: the result is from 0.2.0 or earlier, or the sites in a `fleet` view need
-different versions.
+one is enough: another advisory may cover it, or FleetRune cannot tell, because the result has
+schema 1.0 (a scan without `--accepted`, `--exploited` or Composer data), is from 0.2.0 or earlier,
+or the sites in a `fleet` view need different versions.
 Read the advisory and take the newest version without a known vulnerability.
 [What to update](matching.md#what-to-update-the-action-table).
 

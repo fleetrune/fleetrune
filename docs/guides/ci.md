@@ -107,7 +107,7 @@ fleetrune report /tmp/inventory.json
 # Data older than 7 days: newer vulnerabilities were not checked
 for source in wordfence osv-packagist; do
   if fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d | grep '^Status: *STALE' > /dev/null; then
-    echo "The vulnerability data is older than 7 days: $source" >&2
+    echo "The vulnerability data is old or wrongly dated: $source" >&2
     exit 1
   fi
 done
