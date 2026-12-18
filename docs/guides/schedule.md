@@ -131,7 +131,8 @@ MAILTO=you@example.com
 ```
 
 - Cron mails what a job prints, if the machine can send mail. Many laptops cannot: then open
-  `~/fleetrune/last-report.txt` yourself, or run the jobs on a small server. Its first line has the day it is
+  `~/fleetrune/last-report.txt` yourself, send it to a [webhook](#without-mail), or run the jobs on a
+  small server. Its first line has the day it is
   from; a later run that had nothing to say leaves it as it is. Both jobs print only when
   something needs you.
 - The path of `fleetrune-advisories` must be complete. `command -v fleetrune-advisories` prints
@@ -141,6 +142,29 @@ MAILTO=you@example.com
   `ssh-agent`. Use a separate key without a passphrase that
   [the server restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). If your host does not
   allow that, run `nightly.sh` by hand, for example once a week.
+
+### Without mail
+
+If the computer cannot send mail, send the report to a chat or a monitoring tool through its
+webhook. `nightly.sh` prints only when something needs you, and then ends with another code than 0,
+so this line posts only then. In place of the second cron line above, as one line:
+
+<!-- docs-check: skip (crontab entry; posts to a real webhook) -->
+```text
+30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh" > "$HOME/fleetrune/nightly-out.txt" 2>&1 || jq -Rs '{text: .}' "$HOME/fleetrune/nightly-out.txt" | curl -fsS -H 'Content-Type: application/json' --data-binary @- https://hooks.example.com/your-webhook > /dev/null
+```
+
+- It needs `jq` and `curl`, with their complete paths if they are not in `/usr/bin` or `/bin`.
+- `{text: .}` is the JSON that the incoming webhooks of Slack and Mattermost take. Another tool may
+  want another field name: see its documentation.
+- The report names sites and what is vulnerable there, so the service behind the webhook gets that.
+  Keep the address of the webhook to yourself: whoever has it can post.
+- If the post fails, nothing tells you. The report is still in `nightly-out.txt` and in
+  `last-report.txt`.
+- A failed fetch is not posted. After 7 days without new data, `nightly.sh` says that the data is old,
+  and that is posted.
+
+The line was run with a stand-in for the webhook on the same computer, which received the report.
 
 The scripts and the fetch line were run in a shell with test data, the fetch with a
 stand-in program, but not by a cron daemon.

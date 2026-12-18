@@ -30,7 +30,7 @@ This is the index for readers on GitHub. Start with
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
 | [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
-| [Schedule](guides/schedule.md) | Every night, with a mail only when something is new |
+| [Schedule](guides/schedule.md) | Every night, with a mail or a webhook only when something is new |
 | [Composer packages](guides/check-composer-packages.md) | Check `composer.lock`, with a second dataset that needs no key |
 | [Known exploited](guides/known-exploited.md) | Which findings attackers are known to use |
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
