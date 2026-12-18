@@ -16,6 +16,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   found; [what 1.2 adds](docs/reference/inventory-schema.md#what-12-adds).
 - `testdata/advisories/sample-update-advice.json`, a sample dataset whose highest fix is
   vulnerable itself.
+- `scan` and `scan-all --no-composer-dev`, with `--include-composer`, leave the development packages
+  of `composer.lock` out of the list and the check, for a site deployed with
+  `composer install --no-dev`. The report says so, and the inventory has
+  `"composer_development_left_out": true`, a field of format 1.2: a scan with the option writes 1.2,
+  and every other file of 1.2 has `false`.
 - `fleetrune-advisories inspect --fail-if-stale` ends with exit code 1 when the dataset or list is
   valid but stale. The CI templates and the CI guide use it instead of reading the `Status:` line
   with `grep`.

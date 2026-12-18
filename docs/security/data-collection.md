@@ -195,8 +195,9 @@ null means unknown or not checked, never "none" or "safe"; [] means checked, non
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given, and "1.2" instead when update_advice says more than update_to.
-    Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
+    Composer packages was given, and "1.2" instead when update_advice says more than update_to, or
+    with --no-composer-dev. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only
+    in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -285,6 +286,11 @@ composer[].version  (string)
 
 composer[].group  (string)
     "runtime" (packages) or "development" (packages-dev).
+
+composer_development_left_out  (boolean)
+    (1.2) true when --no-composer-dev left the development packages of composer.lock out of composer
+    and out of the check for vulnerabilities, whether or not there were any. A scan with the option
+    writes 1.2.
 
 missing_software  (integer|null)
     (1.1) How many plugins and themes composer.lock names for the live site (packages

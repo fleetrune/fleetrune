@@ -67,8 +67,17 @@ again.
 **Development packages.** Packages from `require-dev` are checked too and marked
 `development`. They count for `--fail-on` like the others: they are on the server
 unless the deploy runs `composer install --no-dev`, and FleetRune cannot see how you
-deploy. If you know that they never reach the server, [accept](accept-findings.md) the
-finding with that reason.
+deploy. If your deploy does, add `--no-composer-dev` (to `scan` or `scan-all`): the
+development packages are then left out of the list and the check, the report says
+"development packages left out (--no-composer-dev)", and the inventory has
+`"composer_development_left_out": true`, which needs [format 1.2](../reference/inventory-schema.md#what-12-adds).
+For a single package that never reaches the server, [accept](accept-findings.md) the
+finding with that reason instead.
+
+```console
+$ fleetrune scan testdata/sites/bedrock --include-composer --no-composer-dev --format=json | jq -c '[.schema_version, .composer_development_left_out, ([.composer[].group] | unique)]'
+["1.2",true,["runtime"]]
+```
 
 **"Could not be checked".** A package locked to a branch, such as `dev-main`, has no
 version number to compare. When it has advisories, it is listed here, never as safe, and

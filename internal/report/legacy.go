@@ -84,7 +84,7 @@ type findingV11 struct {
 }
 
 // asV11 converts a schema 1.1 inventory for writing. Validate has made sure
-// that nothing in it needs the 1.2 field.
+// that nothing in it needs the 1.2 fields.
 func asV11(inv *model.Inventory) *inventoryV11 {
 	out := &inventoryV11{
 		SchemaVersion: inv.SchemaVersion, ScannerVersion: inv.ScannerVersion, CollectedAt: inv.CollectedAt,

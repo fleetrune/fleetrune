@@ -133,7 +133,8 @@ func TestUpdateTargetIsNotVulnerable(t *testing.T) {
 	// A file of format 1.1, as FleetRune 0.3 wrote it, knows only that 6.7.1 is
 	// not certain.
 	v11 := strings.Replace(withoutAdvice.ReplaceAllString(js, ""), `"schema_version": "1.2"`, `"schema_version": "1.1"`, 1)
-	if strings.Contains(v11, "update_advice") {
+	v11 = strings.Replace(v11, "\n  \"composer_development_left_out\": false,", "", 1)
+	if strings.Contains(v11, "update_advice") || strings.Contains(v11, "composer_development_left_out") {
 		t.Fatalf("not the file this test needs:\n%s", v11)
 	}
 	checkSaved(t, writeFile(t, "old.json", v11))

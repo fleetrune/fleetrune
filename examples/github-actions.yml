@@ -37,6 +37,8 @@ env:
   # The folder of the site in the repository.
   SITE_DIR: .
   # More options for `fleetrune scan`, for example: --core-dir=wp --content-dir=content
+  # Add --no-composer-dev when your deploy runs composer install --no-dev, so
+  # that the development packages in composer.lock do not count.
   SCAN_OPTIONS: ""
   # Data older than this fails the job: nothing newer was checked.
   MAX_DATA_AGE: 7d

@@ -396,12 +396,11 @@ func (r *mdReport) composer() {
 		return
 	}
 	r.p("### Composer packages\n\n")
-	rt, dev := composerCounts(inv.Composer)
 	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
-	r.p("%s runtime, %s development. %s\n\n", FormatInt(rt), FormatInt(dev), checked)
+	r.p("%s %s\n\n", md(groupsText(inv)), checked)
 	if s := missingSoftware(inv); s != "" {
 		r.p("%s\n\n", md(s))
 	}

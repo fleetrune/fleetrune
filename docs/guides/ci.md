@@ -45,7 +45,7 @@ Use the templates in repositories your own organisation administers. The key is
 | `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, or a severity and `exploited` |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
-| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp` |
+| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. Add `--no-composer-dev` when your deploy runs `composer install --no-dev`: the job's own `composer install --no-dev` only puts the code in place, and says nothing about the server |
 | `MAX_DATA_AGE` | `7d` | vulnerability data older than this fails the job |
 
 With Wordfence data, `medium` fails for every site, also a fully updated one, until you

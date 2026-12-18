@@ -25,7 +25,7 @@ import (
 type scanFlags struct {
 	format, accepted, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories                                                              listFlag
-	includeComposer, offline, dryRun, noColor                               bool
+	includeComposer, noComposerDev, offline, dryRun, noColor                bool
 	explain, listChecks, listFields, allFindings                            bool
 	set                                                                     map[string]bool
 }
@@ -42,6 +42,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.contentDir, "content-dir", "", "")
 	fs.StringVar(&f.label, "label", "", "")
 	fs.BoolVar(&f.includeComposer, "include-composer", false, "")
+	fs.BoolVar(&f.noComposerDev, "no-composer-dev", false, "")
 	fs.BoolVar(&f.offline, "offline", false, "")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "")
 	fs.BoolVar(&f.noColor, "no-color", false, "")
@@ -155,13 +156,16 @@ func parseScan(args []string) (scanRequest, error) {
 	if f.exploited != "" && len(f.advisories) == 0 {
 		return req, errors.New(exploitedNeedsDataset)
 	}
+	if f.noComposerDev && !f.includeComposer {
+		return req, errors.New(noDevNeedsComposer)
+	}
 	if req.maxAge, err = parseAge(f.maxAge); err != nil {
 		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
 	}
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
-		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
+		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
 		AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}

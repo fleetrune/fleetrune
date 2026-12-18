@@ -57,6 +57,7 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
+  --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;

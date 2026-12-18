@@ -294,10 +294,34 @@ func Validate(inv *model.Inventory) error {
 	if err := validateMissing(inv); err != nil {
 		return err
 	}
+	if err := validateDevelopmentLeftOut(inv); err != nil {
+		return err
+	}
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
 	return validateReferences(inv)
+}
+
+// validateDevelopmentLeftOut checks composer_development_left_out: only in
+// schema 1.2, and then no development package is listed, found or undetermined.
+func validateDevelopmentLeftOut(inv *model.Inventory) error {
+	const path = "composer_development_left_out"
+	switch {
+	case !inv.ComposerDevelopmentLeftOut:
+		return nil
+	case !inv.Advised():
+		return bad(path, "needs schema version "+model.SchemaVersionAdvice)
+	case slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return p.Group == model.ComposerDevelopment }):
+		return bad(path, "is true, but composer lists a development package")
+	case slices.ContainsFunc(inv.Findings, func(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment }):
+		return bad(path, "is true, but a finding is about a development package")
+	case inv.ComposerAdvisories != nil && slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
+		return deref(r.ComposerGroup) == model.ComposerDevelopment
+	}):
+		return bad(path, "is true, but composer_advisories.undetermined has a development package")
+	}
+	return nil
 }
 
 // validateMissing checks missing_software against the lists it was counted

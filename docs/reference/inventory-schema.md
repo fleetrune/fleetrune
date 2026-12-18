@@ -61,7 +61,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears; also with `--no-composer-dev`. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -70,6 +70,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `plugins` | array of object | yes, nullable | at most 5000 items |  |
 | `themes` | array of object | yes, nullable | at most 5000 items |  |
 | `composer` | array of object | yes, nullable | at most 5000 items |  |
+| `composer_development_left_out` | boolean | no |  | Format 1.2 only. true when `--no-composer-dev` left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. Then no package in composer, no finding and nothing in composer\_advisories.undetermined has the group development. |
 | `missing_software` | integer | no, nullable | 0 to 5000 | Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy. |
 | `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
 | `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
@@ -80,7 +81,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
-In format 1.2 each finding has update\_advice; in 1.0 and 1.1 none has.
+In format 1.2 each finding has update\_advice, and composer\_development\_left\_out is there; in 1.0 and 1.1 none of them is.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -361,7 +362,11 @@ or `[]`. `component_type` can also be `composer` in 1.1.
 `update_advice`, in each finding ([below](#which-version-to-update-to)). A scan writes 1.2 only
 when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
 answer is a later version than the highest fix, "at least" or "later than" that fix, or a highest
-fix that the format orders differently. Otherwise it writes 1.1 as before. Every field of 1.1 keeps
+fix that the format orders differently. Otherwise it writes 1.1 as before.
+
+`composer_development_left_out`, at the top: `true` when `--no-composer-dev` left the development
+packages of `composer.lock` out of `composer` and out of the check. A scan with that option always
+writes 1.2, also when it would otherwise write 1.0; every other file of 1.2 has `false`. Every field of 1.1 keeps
 its meaning: `update_to` is still `null` where it was.
 
 ## Findings about Composer packages

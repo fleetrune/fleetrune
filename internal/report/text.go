@@ -549,6 +549,24 @@ func composerCounts(ps []model.ComposerPackage) (runtime, dev int) {
 	return runtime, dev
 }
 
+// groupsText counts the Composer packages by group, or says that the
+// development packages were left out.
+func groupsText(inv *model.Inventory) string {
+	rt, dev := composerCounts(inv.Composer)
+	if inv.ComposerDevelopmentLeftOut {
+		return FormatInt(rt) + " runtime; " + leftOutText(inv)
+	}
+	return fmt.Sprintf("%s runtime, %s development.", FormatInt(rt), FormatInt(dev))
+}
+
+// leftOutText says that the development packages were left out, if they were.
+func leftOutText(inv *model.Inventory) string {
+	if inv.ComposerDevelopmentLeftOut {
+		return "development packages left out (--no-composer-dev)."
+	}
+	return ""
+}
+
 func (r *textReport) composer() {
 	inv := r.inv
 	if inv.Composer == nil {
@@ -566,17 +584,20 @@ func (r *textReport) composer() {
 		}
 		return
 	}
-	rt, dev := composerCounts(inv.Composer)
 	r.heading(r.sectionTitle("COMPOSER", len(inv.Composer), model.CheckComposer))
 	if len(inv.Composer) == 0 {
-		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
+		text := "No Composer packages found."
+		if inv.ComposerDevelopmentLeftOut {
+			text = "No runtime Composer packages found; " + leftOutText(inv)
+		}
+		r.para(text, "  ", "  ", tf.Plain)
 		return
 	}
 	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
-	r.para(fmt.Sprintf("%s runtime, %s development. %s", FormatInt(rt), FormatInt(dev), checked), "  ", "  ", tf.Dim)
+	r.para(groupsText(inv)+" "+checked, "  ", "  ", tf.Dim)
 	if s := missingSoftware(inv); s != "" {
 		r.para(s, "  ", "  ", tf.Plain)
 	}

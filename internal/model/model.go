@@ -20,7 +20,8 @@ import (
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 // Such a scan writes SchemaVersionAdvice instead, which adds the field tagged
 // since:"1.2", when update_to cannot say which version to update to: the
-// highest fix is vulnerable itself, or no version is known to be clean.
+// highest fix is vulnerable itself, or no version is known to be clean. A scan
+// that leaves out the development packages of composer.lock writes it too.
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -151,6 +152,11 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
+	// ComposerDevelopmentLeftOut: the scan was told to leave the development
+	// packages of composer.lock out (--no-composer-dev), so Composer and the
+	// findings have none of them. Only in schema 1.2, which the option makes
+	// the scan write.
+	ComposerDevelopmentLeftOut bool `json:"composer_development_left_out" since:"1.2"`
 	// MissingSoftware is the number of plugins and themes that composer.lock
 	// names and that are not in Plugins and Themes (see the function
 	// MissingSoftware): they were not compared with the dataset for plugins and

@@ -21,6 +21,7 @@ const (
 	failOnNeedsDataset = "--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')"
 	failOnNeedsList    = "--fail-on with exploited needs --exploited=FILE: without the list nothing is known to be exploited (see 'fleetrune help exploited')"
 	needsDataset       = " needs --advisories=FILE: without a dataset there are no findings to "
+	noDevNeedsComposer = "--no-composer-dev needs --include-composer: without it composer.lock is not read"
 )
 
 // parseThreshold parses a --fail-on value.

@@ -60,10 +60,12 @@ func TestInventoryV10InStep(t *testing.T) {
 	}
 }
 
-// TestInventoryV11InStep: the 1.1 writer has every field of model.Inventory, in
-// the same order, and a finding of it writes every field but those of 1.2.
+// TestInventoryV11InStep: the 1.1 writer has every field of model.Inventory but
+// the one of 1.2, in the same order, and a finding of it writes every field but
+// those of 1.2.
 func TestInventoryV11InStep(t *testing.T) {
-	if a, b := fieldOrder(reflect.TypeFor[inventoryV11]()), fieldOrder(reflect.TypeFor[model.Inventory]()); !slices.Equal(a, b) {
+	want := slices.DeleteFunc(fieldOrder(reflect.TypeFor[model.Inventory]()), func(f string) bool { return f == "composer_development_left_out" })
+	if a, b := fieldOrder(reflect.TypeFor[inventoryV11]()), want; !slices.Equal(a, b) {
 		t.Errorf("inventoryV11 = %v\nmodel.Inventory = %v", a, b)
 	}
 	inv := withAcceptances()

@@ -71,6 +71,10 @@ What to read:
                                 package names can reveal private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
+  --no-composer-dev             with --include-composer: leave out the development
+                                packages (packages-dev), for a site deployed with
+                                composer install --no-dev. The inventory says so
+                                (composer_development_left_out, format 1.2)
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)

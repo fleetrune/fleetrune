@@ -61,6 +61,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var sitesFiles listFlag
 	fs.Var(&sitesFiles, "sites-file", "")
 	composer := fs.Bool("include-composer", false, "")
+	noDev := fs.Bool("no-composer-dev", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
 	missing := fs.Bool("missing", false, "")
 	fs.Bool("offline", false, "")
@@ -112,6 +113,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if *exploitedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(exploitedNeedsDataset)
 	}
+	if *noDev && !*composer {
+		return req, false, errors.New(noDevNeedsComposer)
+	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
 		return req, false, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
@@ -150,7 +154,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 

@@ -521,8 +521,9 @@ func TargetOf(targets []UpdateTarget) func(*model.Finding) *UpdateTarget {
 //
 // When a target is then not in UpdateTo, the inventory becomes one of schema
 // 1.2, the oldest that can hold it, and each finding that an update clears gets
-// the target of its component as UpdateAdvice. An inventory of schema 1.0 stays
-// one: it has no update_to either.
+// the target of its component as UpdateAdvice, as do those of an inventory that
+// is one of 1.2 already. An inventory of schema 1.0 stays one: it has no
+// update_to either.
 func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
 	to, allowed := ConfirmedUpdates(inv.Findings, targets), FormatHighestFixes(inv.Findings)
 	of, more := TargetOf(targets), false
@@ -534,7 +535,7 @@ func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
 		}
 		more = more || f.UpdateTo == nil && Updatable(f) && of(f) != nil
 	}
-	if !more || !inv.Extended() {
+	if !inv.Extended() || !more && !inv.Advised() {
 		return
 	}
 	inv.SchemaVersion = model.SchemaVersionAdvice
