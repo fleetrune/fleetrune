@@ -97,14 +97,14 @@ The names of refused entries are never output.
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
 | `not_found` | Wrong `--content-dir`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
-| `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)) |
+| `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)). The names are not in the output: [find them](#find-what-could-not-be-read) |
 | `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools). It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |
 | `unsafe_entry` | A name outside `[A-Za-z0-9._-]` (spaces, non-ASCII, shell characters), or a folder where a file should be, or the reverse | `ls -b` the directory; rename or remove the entry, or accept that it is not listed |
 | `special_file` | A FIFO, socket or device among the plugins or themes, left by a program running in that directory; not part of WordPress and never opened | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
 | `limit_reached` | Over 10,000 directory entries, 5,000 components, 20,000 findings, `composer.lock` over 16 MiB, `version.php` over 64 KiB | Usually a directory full of something else (backups, cache) in `plugins/`. Scan a snapshot; limits cannot be raised |
 | `malformed` | Metadata is there but cannot be parsed: `version.php` without `$wp_version`, a broken `composer.lock` or `style.css` | Look at that file; often an unfinished upload |
-| `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand |
-| `undetermined` | `advisories` only: the version of a component that has advisories is unknown or a branch such as `dev-main`, only the Composer dataset was given, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` and `composer_advisories.undetermined` |
+| `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand, then [see what to do](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |
+| `undetermined` | `advisories` only: the version of a component that has advisories is unknown or a branch such as `dev-main`, only the Composer dataset was given, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` and `composer_advisories.undetermined`. Such a component has no finding to accept: [what then](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |
 | `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
 | `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
 
@@ -120,6 +120,23 @@ fleetrune: warning: themes check is partial (malformed): metadata was present bu
 
 (With `--label`, each warning names the site: `fleetrune: warning: Acme
 Ltd: ...`. `scan-all` always names it, by label or directory name.)
+
+### Find what could not be read
+
+For `unreadable` and `unsafe_entry` the warning gives only a number ("1 plugin folder or file was not
+inspected (1 unreadable)"), never the names: they come from the site. To find the entries that you
+cannot read, run this as the user that scans, with the directory of the site in place of
+`testdata/sites/standard` (`web/app` in place of `wp-content` for Bedrock). It prints nothing when
+everything can be read:
+
+```sh
+find testdata/sites/standard/wp-content -maxdepth 3 ! -type l \( -type d ! -exec test -r {} -a -x {} \; -o ! -type d ! -exec test -r {} \; \) -print -prune
+```
+
+It works with the `find` of Linux and of macOS. GNU `find` also has `! -readable`, which macOS does
+not. A folder needs both rights, to read (`r`) and to enter (`x`). For a user of its own, such as
+`fleetrune` under systemd, put `sudo -u fleetrune` in front. Do not make the files readable for
+everybody to fix it: scan as the owner of the site, or a [snapshot](../guides/scan-a-snapshot.md).
 
 Themes: a folder with a `style.css` is a theme even without a `Theme Name`
 header (WordPress lists it as broken; FleetRune lists it). A folder with no

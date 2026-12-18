@@ -154,6 +154,30 @@ version. Accepting changes nothing about that. A component that
 [could not be checked](../reference/matching.md#severity-confidence-and-undetermined)
 has no finding to accept.
 
+### Checked by hand, and the scan stays partial
+
+Here that plugin is `cache-control`, a must-use plugin without a `Version:` header, and the data has an
+advisory for a plugin with that slug. When you have checked it by hand and found nothing to do, the
+scan still cannot know that. There is no entry for it, and no flag that leaves one component out: every
+scan of the site ends with 1, and the report says "could not be checked" each time. What that does:
+
+- **The CI templates** pass the job with a warning, "Passed, but the scan is partial", on every run.
+  A finding that counts for `FAIL_ON` still fails it.
+- **`nightly.sh`** names the site as partly checked on its first run, and after that only when less
+  is checked than the time before.
+- **`fleet findings --fail-on`** ends with 1 for the site, and `fleet diff --fail-on` only when the gap is new.
+
+To make the scan complete, change the file, not the check:
+
+- **It is your own code** and only shares the name of a public plugin: give the file a name of its own,
+  such as `acme-cache-control.php`. No advisory then matches it.
+- **It is the public plugin**, copied into `mu-plugins`: put its own header back, with the
+  `Version:` of the release that it is, so that it is compared like any other.
+- Otherwise live with exit code 1, and keep a note of what you checked and when, outside FleetRune.
+  Check again when the data has a new advisory for that slug.
+
+Both changes were tried on a copy of the sample site: the scan then ends with 0.
+
 One file can serve all your sites. `scan-all` checks that it is outside every one
 of them. Give each site that you name in `labels` a label of its own in the sites
 file; two sites with that label stop the run:
