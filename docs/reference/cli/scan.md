@@ -21,6 +21,11 @@ dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
+On Windows build from source and scan one site at a time on local NTFS.
+Give DIR and input files without .. or reparse points (including junctions).
+The scanner expands 8.3 names in those paths. Use long names below DIR, also
+in --core-dir and --content-dir. Windows has no scan-all.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -35,7 +40,7 @@ Output:
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
-                                outside DIR. May be a symbolic link, such as
+                                outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
@@ -99,7 +104,8 @@ Examples:
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
-redirect into the site tree would. To save many inventories, use scan-all.
+redirect into the site tree would. On Linux and macOS, use scan-all to
+save many inventories.
 
 Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
 accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
@@ -112,7 +118,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 
 - **`DIR`** is the site directory itself: the one holding `wp-includes/` or, for
   Bedrock, `web/`. Exactly one directory, never the current directory
-  implicitly. `DIR` may itself be a symbolic link (deploy tools use `current`
+  implicitly. On [Windows](../limits-and-platforms.md#windows) give a local
+  NTFS directory without links or junctions, also in its parents.
+  On Linux and macOS `DIR` may itself be a symbolic link (deploy tools use `current`
   links); it is resolved once, and no link below it is followed. `/`, your home
   directory and any directory above it are refused.
 - **`--label`** takes 1 to 100 printable characters, without control or

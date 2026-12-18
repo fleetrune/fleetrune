@@ -85,10 +85,14 @@ client's server; Wordfence's terms forbid sharing it
 | --- | --- | --- | --- |
 | No network access | no `net`, `os/exec` or `crypto/tls` in the scanner's package graph; no raw socket or exec call reachable | `TestNoNetworkImports`, `TestScannerLinkGraph`, [`scripts/guard.sh`](../../scripts/guard.sh), [`strace-test.sh`](../../tests/security/strace-test.sh) | `--network=none`, `PrivateNetwork=yes`, `unshare -rn` |
 | Never writes to a site | files opened read-only, any write flag panics; the only file-writing package is `internal/outdir` | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` | a read-only mount |
-| Never leaves the scan directory | every open is relative to a directory handle: `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS | `TestA08Confinement`, `TestSymlinkMatrix`, `TestRaceSwap` (slow) | a snapshot of only the files it needs |
+| Never leaves the scan directory | every open is relative to a directory handle: `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS, `NtCreateFile` with `FILE_OPEN_REPARSE_POINT` in the [Windows build](../reference/limits-and-platforms.md#windows) | `TestWindowsRaceReplacement`, `TestA08Confinement`, `TestSymlinkMatrix`, `TestRaceSwap` (slow) | a snapshot of only the files it needs |
 | Never reads secrets | fixed allowlist of paths | canaries planted in `wp-config.php`, `.env` and others: `TestNeverReadsSecrets`, `TestA09NoSecretLeak` | the snapshot script leaves them out |
 | Runs no site code | PHP is read as bytes | `TestA07NoExecution`, fuzz targets | |
 | Survives hostile content | size, count, memory and time limits; output escaped | `TestA10Limits`, [tests/security](../../tests/security/README.md), 13 fuzz targets | `--memory`, `timeout` |
+
+The Windows job checks the reader and scanner fixtures on local NTFS.
+The reader was cross-compiled on macOS. A Windows run has yet to be verified.
+`scan-all` refuses to run on Windows.
 
 The black-box tests are in [tests/integration](../../tests/integration), the
 adversarial ones in [tests/security](../../tests/security/README.md), the rest
@@ -114,8 +118,9 @@ Read these before approving; details in
   provenance, and you can rebuild them byte for byte
   ([verify a release](verify-a-release.md)). That shows which source a program
   was built from, not that the source is free of mistakes.
-- **Hard links and nested mounts** inside a site are read like ordinary
-  files, wherever they lead. Only plugin and theme headers reach the output.
+- **Hard links** inside a site are read like ordinary files. Unix also enters
+  nested mounts. Windows refuses volume mount points. A filter driver can
+  still redirect [mapped folders](isolation.md#windows) without a reparse point.
 - **Changes during a scan** can give inconsistent results.
 - **Access times** may change on a live site.
 - **A hung network file system** can block a scan past its 30-second
@@ -140,8 +145,9 @@ Do this on your own machine, not on a client's server. The commands run from
 a clone of the repository.
 
 **1. Build from source and check what is linked in** (2 minutes). The first
-line must print the message, and `go version -m` must list one dependency,
-`golang.org/x/sys`:
+check must print the message. On Linux and macOS `go version -m` lists
+one dependency, `golang.org/x/sys`. On Windows the scanner uses only the
+standard library.
 
 ```sh
 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
@@ -149,8 +155,8 @@ test -z "$(go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec|crypt
 go version -m bin/fleetrune
 ```
 
-`make guard` repeats this for five platforms and also checks the linked
-symbols, with the fetcher as a positive control.
+`make guard` checks imports for six platforms and linked symbols on
+the host, with the fetcher and uploader as positive controls.
 
 **2. See what it would read** (1 minute). Take a copy of a real site without
 its secrets, or use a fixture. `--dry-run` opens nothing in the directory:

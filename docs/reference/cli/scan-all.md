@@ -18,6 +18,9 @@ Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
+On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
+check the owner and permissions of --out. Use scan for one site at a time.
+
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
 named on the command line or in --sites-file. One status line per site and a

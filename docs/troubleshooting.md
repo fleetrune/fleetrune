@@ -60,8 +60,10 @@ All exit 2.
 | `refusing to scan the filesystem root, your home directory or a directory above it` | 4 | `/`, `/System/Volumes/Data` (macOS), `~`, `/home`, `/Users`, `/root`, your own directory under `/home` or `/Users` | scan one site directory. If a site really lives in your home directory root (some shared hosts), see [below](#scanning-a-site-that-is-your-home-directory) |
 | `the scan directory path is longer than the operating system accepts` | 4 | a path component over 255 bytes or a path over the OS limit; usually a pasted value or a missing quote | check the path |
 | `the scan directory could not be opened (permission denied)` | 4 | your user cannot read it | run as the site's user (`sudo -u www-data fleetrune scan ...`) or scan a snapshot ([Permissions](security/permissions.md)) |
-| `the scan directory could not be opened` | 4 | other I/O error (network filesystem, removed during start) | retry; scan a local snapshot |
-| `scanning is not supported on this operating system` | 4 | Windows or another OS without confined opens | use a Linux container or WSL; `fleet`, `validate` and `schema` do not have this limit, but are [not tested on Windows](reference/limits-and-platforms.md#supported-platforms) |
+| `the scan directory could not be opened` | 4 | a Windows reparse point in the path or another I/O error | retry; scan a local snapshot |
+| `scanning is not supported on this operating system` | 4 | OS without confined opens | use a Linux container or WSL |
+| `the scan directory is not a safe local NTFS path` | 4 | refused root, drive or name, or the scanner could not check the long path on the handle | give the site itself on local NTFS without `..`. Check [Windows path limits](reference/limits-and-platforms.md#windows) and [permissions](security/permissions.md) |
+| `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` is unavailable, including previews | use `scan` once per site and save stdout outside every site |
 | `the inventory is larger than the 8 MiB output limit; nothing was written` | 4 | thousands of components with long names, or a huge number of findings | scan a snapshot without unrelated directories; report it if it happens on a real site |
 | `could not render the report; nothing was written` / `could not write the output` | 4 | stdout closed or disk full (for example `> /full/disk/file`), or a pipe whose reader stopped early (`\| head` on a long output) | check the redirect target; in a pipeline, let the reader consume everything (`\| sed -n 1,20p` instead of `head`) |
 | `internal error: the inventory failed validation (...); please report this` | 4 | a bug | please open an issue with a synthetic reproduction ([CONTRIBUTING.md](../CONTRIBUTING.md#reporting-bugs)) |
@@ -247,6 +249,10 @@ fleetrune: warning: Acme Ltd: plugins check is partial (symlink_skipped): one or
 The same counts are in the JSON as `checks[].skipped`
 (`[{"reason":"symlink_skipped","count":1}]`). Names of refused entries are
 never printed, because they are hostile input.
+
+On Windows, `symlink_skipped` can mean a junction or a file with a data
+deduplication tag. An offline file gives `special_file`. Scan a local
+NTFS copy without [mapped folders or deduplication](security/isolation.md#windows).
 
 What each reason means, its usual cause and what to do is in one table:
 [reason codes](reference/output.md#partial-results-and-reason-codes). The reasons are

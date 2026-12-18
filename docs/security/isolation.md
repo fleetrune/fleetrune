@@ -12,7 +12,7 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
+The container examples were run for 0.1.0 on macOS (Apple silicon) with Docker
 29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
@@ -173,17 +173,19 @@ prints `0` among several thousand symbols; the fetcher has hundreds of
 matches. Release
 builds are stripped (`-s -w`), so `go tool nm` on them shows only about 100
 undefined libc symbols and proves nothing; build your own copy for this
-check. `make guard` runs both checks for five platforms with a positive
-control:
+check. `make guard` checks the package graph on six platforms and the
+linked symbols on the host. The two programs with network access serve
+as positive controls.
 
 ```text
-guard: deps ok for linux/amd64 (141 packages, none forbidden)
-guard: deps ok for linux/arm64 (141 packages, none forbidden)
-guard: deps ok for darwin/amd64 (139 packages, none forbidden)
-guard: deps ok for darwin/arm64 (139 packages, none forbidden)
-guard: deps ok for windows/amd64 (142 packages, none forbidden)
+guard: deps ok for linux/amd64 (144 packages, none forbidden)
+guard: deps ok for linux/arm64 (144 packages, none forbidden)
+guard: deps ok for darwin/amd64 (142 packages, none forbidden)
+guard: deps ok for darwin/arm64 (142 packages, none forbidden)
+guard: deps ok for windows/amd64 (145 packages, none forbidden)
+guard: deps ok for windows/arm64 (145 packages, none forbidden)
 guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
-guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5782 symbols checked)
+guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (6452 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
 guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
@@ -195,7 +197,7 @@ A macOS build still contains Go's own `syscall.execve`, which comes with the
 `syscall` package. The call graph shows that nothing in the scanner can reach it.
 
 `go version -m` works on stripped binaries too and shows the module, the
-one dependency and the build settings:
+dependencies and the build settings. This example is from macOS.
 
 <!-- docs-check: skip (needs a built binary at bin/fleetrune) -->
 ```sh
@@ -327,6 +329,34 @@ There is no `strace`. Options:
   feed".
 - `sudo fs_usage -w -f filesys fleetrune` shows file activity live (needs
   root; not run for this page).
+
+### Windows
+
+[Build from source](../start/install.md#windows) and use local NTFS.
+`make guard` checks the ordinary amd64 and arm64 builds. Windows CI runs
+the scanner on a fixture and tests the reader. The tests were cross-compiled
+on macOS. A native run has yet to be verified.
+
+| Boundary | What the Windows scanner does |
+| --- | --- |
+| Site and file options | Starts at the volume root. Opens one name relative to a directory handle and checks that handle for a reparse point before using it. Refuses all tags, including junctions and volume mounts |
+| Names | Refuses streams, devices and `..`. For the site and file options it gets the long path from the last handle and checks it again from the same volume root. Below the site it refuses 8.3 aliases |
+| Directories | Requests only `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` on the way to a file. Adds list access only for a listing |
+| Writes | Opens for reading only. Shares read, write and delete access. Other processes can change or delete files the scan has finished reading. `scan-all` cannot check the permissions of `--out` on Windows |
+
+NTFS refuses to rename a directory with open files below it. The scanner
+holds the site directory open for the scan. Until it closes that handle,
+a deployment cannot rename a directory above the site.
+
+Avoid mapped folders in a container or sandbox. A filter driver such as
+`bindflt` can redirect an open without showing a reparse point. Use a copy
+without data deduplication. Files with a deduplication reparse tag are
+skipped as `symlink_skipped`, even when they are ordinary plugin files.
+
+Use a separate VM with networking disabled, a read-only local NTFS copy
+and an unprivileged account. Leave out hard links. Save stdout outside
+the snapshot. A changing tree can still give a mixed result. For the
+Linux controls and trace above, use the Linux image.
 
 ### Snapshot unchanged
 

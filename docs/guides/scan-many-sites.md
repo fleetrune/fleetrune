@@ -10,6 +10,10 @@ weight: 20
 [inventory](../reference/glossary.md#inventory) per site and prints a summary of them
 all. The saved inventories answer later questions without another scan.
 
+On [Windows](../start/install.md#windows), build from source. Run `scan` once
+per site and save each JSON file outside the sites. `scan-all` exits 4
+before opening the list or output folder.
+
 | Your sites are | Do this |
 | --- | --- |
 | on this machine | [make a list](#make-a-list) and [scan](#scan) |

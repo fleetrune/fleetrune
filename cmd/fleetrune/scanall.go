@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -72,6 +73,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 			return req, true, nil
 		}
 		return req, false, errors.New(flagError(err))
+	}
+	// Stop before looking up any site, list or output path.
+	if runtime.GOOS == "windows" {
+		return req, false, errors.ErrUnsupported
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -393,6 +398,10 @@ func cmdScanAll(args []string, e env) int {
 	req, help, err := parseScanAll(args)
 	if help {
 		return e.text(helpScanAll)
+	}
+	if errors.Is(err, errors.ErrUnsupported) {
+		return fail(e, exitFatal, "scan-all cannot check the owner and permissions of --out on Windows",
+			"Use fleetrune scan DIR --format=json for one site at a time. Save the output outside every site.")
 	}
 	if err != nil {
 		return usageErr(e, err.Error(), "scan-all")

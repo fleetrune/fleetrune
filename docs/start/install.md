@@ -15,7 +15,8 @@ process.
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
 | Linux, or a Mac without Homebrew | [a download](#download) |
-| Go 1.26 or newer | [`go install`](#with-go) |
+| Windows with Go and local NTFS | [Build from source](#windows) for one site |
+| Go 1.26 or newer on Linux or macOS | [`go install`](#with-go) |
 | Docker | [a container image](#container-image) |
 | a need to review the code first | [source](#build-from-source) |
 
@@ -125,7 +126,7 @@ the version from Git; [building and testing](../contributing/build.md#build) has
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
 
-The first build downloads one dependency, `golang.org/x/sys`. After that,
+On Linux and macOS the first build downloads one dependency, `golang.org/x/sys`. After that,
 building and scanning work offline.
 
 ## Get the example scripts
@@ -184,8 +185,25 @@ option and has no default folder.
 - **In a container:** the [published image](#container-image), or one built
   from source with `docker build -t fleetrune:dev .`.
 
-Linux and macOS are supported. On Windows `scan` refuses to run; use WSL or a
-Linux container ([platforms](../reference/limits-and-platforms.md#supported-platforms)).
+## Windows
+
+Windows stays source-only until native CI passes and release verification
+covers archives containing `.exe` files. Use WSL or a Linux container for
+a release build.
+
+Use a checkout of the development source. The release tag above predates
+Windows scanning. Run these commands in PowerShell at the top of the checkout.
+
+```powershell
+go build ./cmd/fleetrune
+.\fleetrune.exe scan .\testdata\sites\standard --format=json
+```
+
+Use a local NTFS directory without links or junctions. The scanner expands
+8.3 names in the path to the site. Use long names inside it.
+Run `scan` once per site. Windows has no `scan-all`.
+[Windows limits](../reference/limits-and-platforms.md#windows) and
+[build checks](../contributing/build.md#windows).
 
 ## The program for FleetRune Cloud
 

@@ -10,20 +10,14 @@ package fsread
 
 import (
 	"errors"
-	"fmt"
-	"io"
-	"math"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
 const (
@@ -37,13 +31,7 @@ const (
 	// Any of these in a request is a programming error.
 	writeFlags = unix.O_WRONLY | unix.O_RDWR | unix.O_CREAT | unix.O_TRUNC |
 		unix.O_APPEND | unix.O_EXCL
-
-	readChunk = 1 << 20 // largest single read(2)
-	dirBatch  = 256     // names requested per directory read
-	maxRetry  = 16      // retries of a fast-path open that reports a race
 )
-
-var errClosed = fmt.Errorf("fsread: root is closed: %w", ErrIO)
 
 // Root is a confined, bounded, read-only view of one directory tree.
 // It is safe for concurrent use.
@@ -72,11 +60,6 @@ func Open(root string, opts Options) (*Root, error) {
 	if !opts.Deadline.IsZero() && !time.Now().Before(opts.Deadline) {
 		return nil, ErrDeadline
 	}
-	budget := opts.MaxDirEntries
-	if budget <= 0 || budget > policy.MaxDirEntries {
-		budget = policy.MaxDirEntries
-	}
-
 	fd, err := retryEINTR(func() (int, error) {
 		return unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	})
@@ -104,7 +87,7 @@ func Open(root string, opts Options) (*Root, error) {
 		unix.Close(fd)
 		return nil, ErrUnsafePath
 	}
-	r := &Root{fd: fd, deadline: opts.Deadline, budget: budget}
+	r := &Root{fd: fd, deadline: opts.Deadline, budget: entryBudget(opts)}
 	r.fast.Store(probeFast(fd))
 	return r, nil
 }
@@ -185,56 +168,6 @@ func unsafeRoot(fd int, st *unix.Stat_t) bool {
 	return false
 }
 
-// Close releases the root handle. Later calls return an error matching ErrIO.
-func (r *Root) Close() error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return nil
-	}
-	r.closed = true
-	if err := unix.Close(r.fd); err != nil {
-		return ErrIO
-	}
-	return nil
-}
-
-// begin runs the checks every operation starts with. On success the caller
-// must call the returned function when done.
-func (r *Root) begin(rel string) (func(), error) {
-	r.mu.RLock()
-	if r.closed {
-		r.mu.RUnlock()
-		return nil, errClosed
-	}
-	if err := r.checkDeadline(); err != nil {
-		r.mu.RUnlock()
-		return nil, err
-	}
-	if !ValidRel(rel) {
-		r.mu.RUnlock()
-		return nil, ErrUnsafePath
-	}
-	return r.mu.RUnlock, nil
-}
-
-func (r *Root) checkDeadline() error {
-	if !r.deadline.IsZero() && !time.Now().Before(r.deadline) {
-		return ErrDeadline
-	}
-	return nil
-}
-
-// Kind implements FS.
-func (r *Root) Kind(rel string) (Kind, error) {
-	done, err := r.begin(rel)
-	if err != nil {
-		return KindOther, err
-	}
-	defer done()
-	return r.kind(rel)
-}
-
 func (r *Root) kind(rel string) (Kind, error) {
 	if rel == "." {
 		return KindDir, nil
@@ -252,68 +185,8 @@ func (r *Root) kind(rel string) (Kind, error) {
 	return kindOf(uint32(st.Mode)), nil
 }
 
-// ReadHead implements FS.
-func (r *Root) ReadHead(rel string, max int64) ([]byte, bool, error) {
-	done, err := r.begin(rel)
-	if err != nil {
-		return nil, false, err
-	}
-	defer done()
-	if max < 0 {
-		max = 0
-	}
-	fd, _, err := r.openRegular(rel)
-	if err != nil {
-		return nil, false, err
-	}
-	defer unix.Close(fd)
-	data, err := r.readBounded(fd, plusOne(max))
-	if err != nil {
-		return nil, false, err
-	}
-	if int64(len(data)) > max {
-		return data[:max:max], true, nil
-	}
-	return data, false, nil
-}
-
-// ReadAll implements FS.
-func (r *Root) ReadAll(rel string, max int64) ([]byte, error) {
-	done, err := r.begin(rel)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	if max < 0 {
-		max = 0
-	}
-	fd, size, err := r.openRegular(rel)
-	if err != nil {
-		return nil, err
-	}
-	defer unix.Close(fd)
-	if size > max {
-		return nil, ErrTooLarge
-	}
-	// The file may grow after fstat, so the read itself is bounded too.
-	data, err := r.readBounded(fd, plusOne(max))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > max {
-		return nil, ErrTooLarge
-	}
-	return data, nil
-}
-
-// ReadDir implements FS.
-func (r *Root) ReadDir(rel string) ([]Entry, error) {
-	done, err := r.begin(rel)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-
+func (r *Root) openDir(rel string) (*os.File, error) {
+	var err error
 	var fd int
 	if rel == "." {
 		// A fresh handle: reading the root handle itself would move its
@@ -353,57 +226,18 @@ func (r *Root) ReadDir(rel string) ([]Entry, error) {
 		unix.Close(fd)
 		return nil, ErrIO
 	}
-	f := os.NewFile(uintptr(fd), "fsread-dir")
-	defer f.Close()
+	return os.NewFile(uintptr(fd), "fsread-dir"), nil
+}
 
-	var out []Entry
-	for {
-		if err := r.checkDeadline(); err != nil {
-			return nil, err
-		}
-		// With no budget left, ask for one name to learn whether the
-		// listing is complete or cut short.
-		n := min(r.remaining(), dirBatch)
-		if n == 0 {
-			n = 1
-		}
-		names, rerr := f.Readdirnames(n)
-		if len(names) > 0 {
-			granted := r.reserve(len(names))
-			for _, name := range names[:granted] {
-				if k, ok := entryKind(fd, name); ok {
-					out = append(out, Entry{Name: name, Kind: k})
-				}
-			}
-			if granted < len(names) {
-				sortEntries(out)
-				return out, ErrLimit
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return nil, ErrIO
+func (r *Root) readBatch(f *os.File, n int, out []Entry) ([]Entry, bool, error) {
+	names, err := f.Readdirnames(n)
+	granted := r.reserve(len(names))
+	for _, name := range names[:granted] {
+		if k, ok := entryKind(int(f.Fd()), name); ok {
+			out = append(out, Entry{name, k})
 		}
 	}
-	sortEntries(out)
-	return out, nil
-}
-
-func (r *Root) remaining() int {
-	r.bmu.Lock()
-	defer r.bmu.Unlock()
-	return r.budget - r.used
-}
-
-// reserve takes up to n entries from the budget and returns how many it got.
-func (r *Root) reserve(n int) int {
-	r.bmu.Lock()
-	defer r.bmu.Unlock()
-	n = min(n, r.budget-r.used)
-	r.used += n
-	return n
+	return out, granted < len(names), err
 }
 
 // entryKind reports the type of name in dirfd without following links.
@@ -418,10 +252,6 @@ func entryKind(dirfd int, name string) (Kind, bool) {
 		return KindOther, true
 	}
 	return kindOf(uint32(st.Mode)), true
-}
-
-func sortEntries(es []Entry) {
-	slices.SortFunc(es, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 }
 
 // openRegular opens rel for reading after checking, before and after the
@@ -552,33 +382,6 @@ func classifyOpenErr(dirfd int, name string, err error) error {
 	return err
 }
 
-// readBounded reads from fd until EOF or until limit bytes are held, never
-// asking the kernel for more than limit bytes in total.
-func (r *Root) readBounded(fd int, limit int64) ([]byte, error) {
-	buf := make([]byte, 0, min(limit, 64<<10))
-	for int64(len(buf)) < limit {
-		if err := r.checkDeadline(); err != nil {
-			return nil, err
-		}
-		if len(buf) == cap(buf) {
-			buf = slices.Grow(buf, int(min(int64(cap(buf)), limit-int64(len(buf)))))
-		}
-		want := min(int64(cap(buf)-len(buf)), limit-int64(len(buf)), readChunk)
-		n, err := unix.Read(fd, buf[len(buf):len(buf)+int(want)])
-		if err == unix.EINTR {
-			continue
-		}
-		if err != nil {
-			return nil, ErrIO
-		}
-		if n <= 0 {
-			break
-		}
-		buf = buf[:len(buf)+n]
-	}
-	return buf, nil
-}
-
 // openNoatime calls open with flags plus the platform's no-atime flag, and
 // again without it if the kernel refuses that flag for this file.
 func openNoatime(open func(int) (int, error), flags int) (int, error) {
@@ -635,13 +438,6 @@ func splitRel(rel string) (dir, base string) {
 	return rel[:i], rel[i+1:]
 }
 
-func plusOne(n int64) int64 {
-	if n == math.MaxInt64 {
-		return n
-	}
-	return n + 1
-}
-
 // mapErr converts an OS error to one of the package's sentinel errors. The
 // OS error itself is dropped: its text can carry paths.
 func mapErr(err error) error {
@@ -680,3 +476,8 @@ var sentinels = []error{
 	ErrNotExist, ErrSymlink, ErrSpecial, ErrWrongType, ErrUnsafePath, ErrPermission,
 	ErrTooLarge, ErrLimit, ErrIO, ErrDeadline, ErrNameTooLong,
 }
+
+type fileHandle = int
+
+func closeHandle(fd int) error                 { return unix.Close(fd) }
+func readHandle(fd int, p []byte) (int, error) { return unix.Read(fd, p) }

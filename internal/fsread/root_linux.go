@@ -17,6 +17,8 @@ const (
 	walkDirFlags = pathDirFlags
 
 	resolveFlags = unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS
+
+	maxRetry = 16 // retries of a fast-path open that reports a race
 )
 
 // probeFast reports whether openat2 with the resolve flags works here. It is

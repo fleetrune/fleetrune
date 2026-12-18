@@ -44,7 +44,45 @@ When a limit is hit the affected check becomes `partial` with reason
 | --- | --- |
 | Linux amd64, arm64 | Supported. Confinement uses `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)`, with an `O_NOFOLLOW` walk on kernels before 5.6. |
 | macOS amd64, arm64 | Supported. Confinement uses `O_NOFOLLOW_ANY`. Developed and tested on macOS arm64; the amd64 build has not been run. |
-| Windows | Not supported and not tested. `scan` refuses to run (exit code 4) because equivalent confinement is not implemented; use WSL or a Linux container. There is no Windows download. The programs build there, so [`go install`](../start/install.md#with-go) is the way to get `fleet`, `validate`, `schema` and the fetcher, but nobody has run them on Windows. |
+| Windows amd64, arm64 | [Build from source](../start/install.md#windows). One site on local NTFS. No `scan-all` or Windows download. |
+
+## Windows
+
+The minimum on amd64 is Windows 10 build 10240. On that build the kernel
+refuses `OBJ_DONT_REPARSE`. The [reader](../contributing/build.md#windows)
+tries the flag on the first volume open. If the kernel reports an invalid
+parameter, the reader retries once without the flag. It drops the flag
+only if the retry succeeds. It checks every handle for reparse points on
+all builds.
+
+- Use a drive letter such as `D:\sites\example.com` or a relative path
+  such as `.\site`. Use `/` in `--core-dir` and `--content-dir`.
+  The scanner accepts short names in the site path and file options, for
+  example when `%TEMP%` contains an 8.3 name. It gets the long path from
+  the handle without listing the parents. Use long names below the
+  site, including in the two directory overrides.
+  The scanner refuses `..`, drive-relative paths such as `D:site`, UNC,
+  network and substituted drives and device paths.
+- No reparse point is followed. This includes symbolic links, junctions
+  and volume mounts, even above the site. Give the actual directory.
+  Inside it a skipped link can make a check partial. A link in the path
+  to a required file can prevent layout detection.
+- The scanner refuses 8.3 aliases below the site. Everywhere it refuses
+  alternate data streams (`:`), device names such as `NUL.php` and `COM1`
+  and names ending in a dot or space.
+  It requests case-insensitive lookup for fixed names. Directory listings
+  keep the spelling on disk. As on Unix, the plugin suffix must be `.php`
+  in lower case. Use ordinary case-insensitive directories.
+- Long paths work one component at a time, up to 255 UTF-16 code units per
+  name and 4,096 bytes per site-relative path. The same scan limits apply.
+  Drive roots, `Users` and its direct children, the account profile,
+  `USERPROFILE` and their parents are refused.
+- Use an [unmapped local copy](../security/isolation.md#windows). A filter
+  driver can redirect opens without a reparse point. Data deduplication
+  tags on plugin files give `symlink_skipped`.
+- `scan-all` cannot check the owner and access rights of `--out` and
+  its parents. It exits 4, also with `--dry-run` and `--missing`.
+  Run `scan` once per site. Save any output outside the site.
 
 ## Tested platforms
 
@@ -55,7 +93,7 @@ When a limit is hit the affected check becomes `partial` with reason
 | macOS 26.7 arm64 | all tests with the race detector, documentation checks | the same |
 | macOS 27.0 arm64 | everything in `make check`, the real-software test below | development machine |
 | macOS amd64 | built, not run | |
-| Windows | checked with `go vet`, not run; no release is built for it | GitHub Actions |
+| Windows amd64 and arm64 | cross-built and vetted on macOS. No native run here. CI has a `windows-latest` job for the reader and scanner tests | development machine |
 
 On Linux kernels before 5.6, which lack `openat2`, FleetRune uses a slower
 fallback. The tests run that fallback on newer kernels; it has not been run

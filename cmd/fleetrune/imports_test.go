@@ -64,7 +64,7 @@ func TestNoRawSocketOrExecReachable(t *testing.T) {
 	if err != nil {
 		t.Skip("go tool not found")
 	}
-	raw := regexp.MustCompile(`^(syscall|golang\.org/x/sys/unix)\.(Socket|Socketpair|Connect|Bind|Listen|Accept|Accept4|Sendto|Sendmsg|SendmsgN|Exec|ForkExec|StartProcess|forkExec|Fork|Vfork|socket|connect|bind|listen|sendto|sendmsg)( |$)|^(net|os/exec|plugin|crypto/tls)\.`)
+	raw := regexp.MustCompile(`^(syscall|golang\.org/x/sys/(unix|windows))\.(WSASocket|CreateProcess|CreateProcessAsUser|ShellExecute|Socket|Socketpair|Connect|Bind|Listen|Accept|Accept4|Sendto|Sendmsg|SendmsgN|Exec|ForkExec|StartProcess|forkExec|Fork|Vfork|socket|connect|bind|listen|sendto|sendmsg)( |$)|^(net|os/exec|plugin|crypto/tls)\.`)
 	for _, target := range []struct {
 		pkg     string
 		control bool

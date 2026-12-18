@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package fsread
 
@@ -8,8 +8,7 @@ import (
 )
 
 // FleetRune refuses a platform rather than claiming confinement it
-// cannot enforce. Windows needs reparse-point handling and its own path
-// security tests before it can be supported.
+// cannot enforce.
 var errUnsupported = fmt.Errorf("fsread: confined filesystem access is not supported on this platform: %w %w",
 	errors.ErrUnsupported, ErrUnsafePath)
 

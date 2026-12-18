@@ -77,7 +77,7 @@ func ValidRel(rel string) bool {
 		return false
 	}
 	for _, el := range strings.Split(rel, "/") {
-		if el == "" || el == "." || el == ".." {
+		if el == "" || el == "." || el == ".." || !validComponent(el) {
 			return false
 		}
 	}

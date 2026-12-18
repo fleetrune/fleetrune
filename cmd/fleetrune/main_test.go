@@ -63,7 +63,7 @@ func runCmd(args ...string) result { return runWith(nil, false, args...) }
 func scanSupported(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("scanning is supported on Linux and macOS only")
+		t.Skip("this test needs the Unix scanner or scan-all")
 	}
 }
 
