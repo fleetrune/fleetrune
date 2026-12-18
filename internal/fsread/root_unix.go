@@ -31,8 +31,6 @@ const (
 	// Any of these in a request is a programming error.
 	writeFlags = unix.O_WRONLY | unix.O_RDWR | unix.O_CREAT | unix.O_TRUNC |
 		unix.O_APPEND | unix.O_EXCL
-
-	maxRetry = 16 // retries of a fast-path open that reports a race
 )
 
 // Root is a confined, bounded, read-only view of one directory tree.
