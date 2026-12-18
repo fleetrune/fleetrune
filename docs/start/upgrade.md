@@ -1,6 +1,6 @@
 ---
 title: "Upgrade and uninstall"
-description: "Replace an older version, what to change when you come from 0.1, what happens to saved files, and how to remove FleetRune."
+description: "Replace an older version, what to change when you come from 0.1 or 0.2, what happens to saved files, and how to remove FleetRune."
 weight: 40
 ---
 
@@ -55,6 +55,39 @@ with step 2 in that folder.
 
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
+
+## From 0.2 to 0.3
+
+Your commands from 0.2 still work. A scan finds the same as with 0.2.1 and writes the same JSON
+(inventory schema 1.0 or 1.1). One flag changed, the rest is new:
+
+1. **Scan again if your results are from 0.2.0 or earlier.** They miss most vulnerabilities of
+   WordPress itself on a site whose version has two numbers, such as `6.9`
+   ([why](../reference/matching.md#two-spellings-of-one-release)). The data can stay. Results of 0.2.1
+   are complete. `report`, `fleet summary` and `fleet brief` name the sites whose result is too old.
+2. **`scan-all --sites-file` reads every list that you give.** 0.2 used only the last one when the flag
+   was there more than once. Now the sites of all lists are scanned, in the order of the lists. The same
+   list given twice, also under another name or through a link, stops the run before the first scan
+   (exit code 2). A command with one list works as before.
+3. **Get the [example scripts](install.md#get-the-example-scripts) of 0.3.0.** `snapshot-rsync.sh`
+   and `snapshot-sftp.sh` now name the files and folders that they leave out because of capital
+   letters in the name, such as `Style.css` or `MU-Plugins`, and also leave out `wp-config.php`
+   written with capitals ([what is copied](../guides/scan-a-snapshot.md#what-is-copied)). `check-sites.sh`,
+   `nightly.sh` and the systemd units are the same as in 0.2. In the [CI templates](../guides/ci.md)
+   only `FLEETRUNE_REF` changed: set it to `v0.3.0`.
+4. **Leave `reported/` of `nightly.sh` as it is.** The first run after the upgrade compares with the
+   last result that 0.2 reported. When that is from 0.2.0 or earlier, it can show findings of
+   WordPress as new although nothing changed on the site, says "The old scan is from FleetRune 0.2.0
+   or earlier", and ends with 5. That happens once: the next run compares with the new results. After
+   0.2.1 nothing changes. If you delete `reported/`, the next run is a first run again and prints every
+   finding.
+5. **The new parts are optional.** `fleet brief`, `fleet check-answer` with the draft of a report for a
+   client, and the skill for Claude Code and Codex are for [working with an AI
+   assistant](../guides/ai-assistant.md). Nothing that you already run uses them, and FleetRune
+   itself still sends nothing. `scan-all --missing` names the sites on your list that have no result
+   in a folder.
+
+The [changelog](../../CHANGELOG.md) has the complete list of changes.
 
 ## From 0.1 to 0.2
 
@@ -153,9 +186,12 @@ fleetrune validate "$HOME/accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 reads both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 and 0.3 read both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | New in 0.3, format 1.0. 0.2 has no command that reads them. A brief is made from inventories and an answer belongs to one brief: make both again rather than keep them. |
+| `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
 
@@ -183,12 +219,14 @@ To see which saved inventories the new version still reads:
 for f in testdata/inventories/*.json; do fleetrune validate "$f" || echo "scan again: $f"; done
 ```
 
-Results of 0.2.0 and earlier miss vulnerabilities of a WordPress version with two numbers, such as `6.9`
-([why](../reference/matching.md#two-spellings-of-one-release)). `report` and `fleet summary` name such a site: scan it again.
-The first `fleet diff` after the upgrade can then show new findings on a site that did not change, and says why.
-
 `fleetrune fleet diff` also compares results of 0.1 (schema 1.0) with those of 0.2 (1.1). What only the
 newer scan checked, such as Composer packages, is not compared, and the output says so.
+
+### Scan again after 0.2.0
+
+Results of 0.2.0 and earlier miss vulnerabilities of a WordPress version with two numbers, such as `6.9`
+([why](../reference/matching.md#two-spellings-of-one-release)). `report`, `fleet summary` and `fleet brief` name such a site: scan it again.
+The first `fleet diff` after the upgrade can then show new findings on a site that did not change, and says why.
 
 ## Uninstalling
 

@@ -20,7 +20,7 @@ This is the index for readers on GitHub. Start with
 | [Install](start/install.md) | Both programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
-| [Upgrade](start/upgrade.md) | Replace an older version, what changed from 0.1 to 0.2, or remove FleetRune |
+| [Upgrade](start/upgrade.md) | Replace an older version, what changed in 0.2 and in 0.3, or remove FleetRune |
 
 ## Guides
 
