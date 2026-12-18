@@ -179,7 +179,7 @@ clone of the repository:
 
 <!-- docs-check: skip (changes your launchd jobs) -->
 ```sh
-mkdir -p "$HOME/Library/LaunchAgents"
+mkdir -p ~/Library/LaunchAgents
 cp examples/launchd/com.fleetrune.fetch.plist examples/launchd/com.fleetrune.nightly.plist "$HOME/Library/LaunchAgents/"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.fetch.plist"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.nightly.plist"
