@@ -82,7 +82,8 @@ Commands:
             use: the Wordfence production feed (JSON), OSV's all.zip for
             Packagist, or CISA's known_exploited_vulnerabilities.json.
             fetched_at is taken from the file's modification time, so
-            staleness reflects when it was downloaded.
+            staleness reflects when it was downloaded; copy the file
+            with scp -p or rsync -t to keep that time.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
@@ -118,8 +119,8 @@ Getting a Wordfence API key (free):
   feed is subject to the Wordfence Intelligence Terms and Conditions; reports
   must carry the attribution stored in the dataset.
 
-Examples: the first line waits for the key. Paste it and press Enter. It is not
-shown and not in the shell history.
+Examples: the first line (bash, zsh) waits for the key. Paste it and press
+Enter. It is not shown and not in the shell history.
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
   mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
   fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
