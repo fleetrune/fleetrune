@@ -195,10 +195,17 @@ code=0
 fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
 # 5: findings that count for --fail-on
 case "$code" in 0|1) ;; *) exit "$code" ;; esac
+# Data older than 7 days: newer vulnerabilities were not checked
+if fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+  echo "The vulnerability data is older than 7 days" >&2
+  exit 1
+fi
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the
-advisory data. The complete templates in [Run it in CI](guides/ci.md) do this already.
+advisory data. Old data, on the other hand, does not change the exit code of a scan: it only
+warns. The last lines fail the job for it. The complete templates in [Run it in CI](guides/ci.md)
+do all of this already.
 
 ### Can I scan a zip file or a backup?
 

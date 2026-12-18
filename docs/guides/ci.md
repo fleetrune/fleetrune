@@ -97,17 +97,28 @@ fleetrune-advisories fetch --source=all --out-dir=/tmp/data
 code=0
 fleetrune scan . --label=bakery-site --include-composer \
   --advisories=/tmp/data/wordfence.json --advisories=/tmp/data/osv-packagist.json \
-  --exploited=/tmp/data/cisa-kev.json \
+  --exploited=/tmp/data/cisa-kev.json --max-advisory-age=7d \
   --fail-on=high,exploited --format=json > /tmp/inventory.json || code=$?
 # 2, 3, 4: no inventory
 case "$code" in 0|1|5) ;; *) exit "$code" ;; esac
 fleetrune report /tmp/inventory.json
 # Findings that count for --fail-on
 [ "$code" -ne 5 ] || exit 5
+# Data older than 7 days: newer vulnerabilities were not checked
+for source in wordfence osv-packagist; do
+  if fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+    echo "The vulnerability data is older than 7 days: $source" >&2
+    exit 1
+  fi
+done
 ```
 
 [Exit code](../reference/exit-codes.md) 1 means that the scan is partial, not that something is
 vulnerable, but a CI system fails the job on any code except 0. That is why the script handles it.
+
+Old data does not change the exit code of a scan: it only warns, and the report says so. The last
+lines fail the job for it, as `MAX_DATA_AGE` does in the templates. Without them a job with old data
+passes. Keep `--max-advisory-age` and `--max-age` the same.
 
 ## Accept a finding you have reviewed
 
