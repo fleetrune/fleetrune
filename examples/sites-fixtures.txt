@@ -1,6 +1,9 @@
 # Site list for `fleetrune scan-all --sites-file`, using the synthetic
 # fixtures in this repository. Run from the repository root:
-#   fleetrune scan-all --out="$HOME/fleetrune-demo" --sites-file=examples/sites-fixtures.txt
+#   fleetrune scan-all --out="$HOME/fleetrune-demo/fixtures" --sites-file=examples/sites-fixtures.txt
+# A folder of its own: the README saves bedrock-demo.json in ~/fleetrune-demo,
+# and the fleet commands would count that scan of the bedrock fixture as one
+# more site.
 #
 # One site per line: LABEL, a tab or space, then the directory; or just the
 # directory. The label is then its name, with the folder above in front when

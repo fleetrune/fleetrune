@@ -98,7 +98,7 @@ func cmdFleet(args []string, e env) int {
 		}
 		if versions > 1 {
 			// Keeping only the last one would silently answer another question.
-			return usageErr(e, "--version can be given only once; run one command per comparison and keep the sites in both results", "fleet")
+			return usageErr(e, "--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'", "fleet")
 		}
 		if constraint == "" && versions == 1 {
 			return usageErr(e, "--version needs a value (--version=VALUE)", "fleet")
@@ -159,6 +159,9 @@ func cmdFleet(args []string, e env) int {
 	case "findings":
 		l := fleet.Findings(sites, *minSev)
 		l.Given = givenSev
+		if limit.checksums {
+			l.CoreFiles = fleet.CoreFiles(sites)
+		}
 		view = l
 	}
 	// findings carries the attribution in its last column; the other views
@@ -167,7 +170,7 @@ func cmdFleet(args []string, e env) int {
 	if sub == "findings" {
 		where = " (also in the CSV, column \"attribution\")"
 	}
-	if code := writeView(e, view, f, *noColor, limit != (threshold{}), where); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit.findings(), where); code != exitOK {
 		return code
 	}
 
@@ -201,7 +204,20 @@ func cmdFleet(args []string, e env) int {
 		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
-		if warnNotChecked(e, sites, limit) {
+		if limit.checksums {
+			for _, s := range sites {
+				if s.Inv.CoreChecksums.Changes() > 0 {
+					n++
+					warn(e, "", "--fail-on="+limit.String()+": core files differ or are missing on "+s.Name)
+				}
+				for _, c := range report.IncompleteChecks(s.Inv) {
+					if c.ID == model.CheckCoreChecksums {
+						code = exitPartial
+					}
+				}
+			}
+		}
+		if limit.findings() && warnNotChecked(e, sites, limit) {
 			code = exitPartial
 		}
 		if n > 0 {

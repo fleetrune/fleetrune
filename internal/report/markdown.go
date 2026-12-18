@@ -22,6 +22,13 @@ type mdReport struct {
 func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.updates(inv)}
 	r.header()
+	if showChecksums(inv) {
+		r.p("### Core files\n\n")
+		for _, line := range checksumLines(inv) {
+			r.p("- %s\n", md(line))
+		}
+		r.p("\n")
+	}
 	r.vulnerabilities()
 	r.accepted()
 	r.plugins()
@@ -89,7 +96,7 @@ func (r *mdReport) header() {
 	r.p("- **Scan status:** partial\n\n")
 	r.p("> **Partial scan.** %s incomplete, so the results below may be missing items.\n>\n", tf.Capitalize(plural(len(inc), "check is", "checks are")))
 	for _, c := range inc {
-		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckText(c)))
+		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckExplanation(inv, c)))
 		if sk := SkippedText(c); sk != "" {
 			r.p(">   %s\n", md(sk))
 		}
@@ -323,6 +330,9 @@ func (r *mdReport) plugins() {
 	r.skipped(model.CheckPlugins)
 	if inv.Plugins == nil {
 		r.unavailable(model.CheckPlugins)
+		if s := MovedContentHint(inv); s != "" {
+			r.p("%s\n\n", md(s))
+		}
 		return
 	}
 	if len(inv.Plugins) == 0 {
@@ -396,12 +406,11 @@ func (r *mdReport) composer() {
 		return
 	}
 	r.p("### Composer packages\n\n")
-	rt, dev := composerCounts(inv.Composer)
 	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
-	r.p("%s runtime, %s development. %s\n\n", FormatInt(rt), FormatInt(dev), checked)
+	r.p("%s %s\n\n", md(groupsText(inv)), checked)
 	if s := missingSoftware(inv); s != "" {
 		r.p("%s\n\n", md(s))
 	}

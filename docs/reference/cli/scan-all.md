@@ -18,6 +18,9 @@ Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
+On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
+check the owner and permissions of --out. Use scan for one site at a time.
+
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
 named on the command line or in --sites-file. One status line per site and a
@@ -46,21 +49,25 @@ site.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH and --content-dir=PATH, as for scan,
+                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
+  --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
+                                Up to 256 files and 32 MiB outside every site.
+                                A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
-  --fail-on=low|medium|high|critical|exploited
+  --no-composer-dev             as for scan
+  --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
-                                both as for scan
+                                checksums counts different or missing core files
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -94,7 +101,8 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file or --exploited list stops it before the first scan.
+invalid accepted file, --core-checksums file or --exploited list stops it
+before the first scan.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
@@ -113,7 +121,7 @@ Examples:
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset, --exploited list or accepted file. With --missing: 1 if a site has no
+dataset, list, accepted file or core checksums file. With --missing: 1 if a site has no
 result, 4 if DIR cannot be read.
 ```
 
@@ -140,9 +148,21 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
   from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
-- Per-site layout flags (`--core-dir`, `--content-dir`) are not available;
-  scan such a site with `fleetrune scan` into the same directory
+  The [copy options](../../guides/collect.md) `--identity=KEY`, `--port=N` and
+  `--ssh-config=FILE` are ignored here. They cannot be given to the scanner as flags
+  or options after a directory.
+- Per-site options go after the directory and a tab:
+  `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
+  the options become part of the directory, and the error then says that they must follow a tab
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
+  A site takes `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE` and
+  `--copy-failed`, each at most once. Separate them with spaces or tabs.
+  A checksum file or directory on the line replaces the default given to `scan-all`.
+  No spaces in option values. Relative file names start at the current directory.
+  The scanner checks each distinct file before writing anything, up to 256 files
+  and 32 MiB across all inputs per run. In a directory only `checksums-*.json`
+  count. A site with no matching file has a partial inventory.
+  See [compare core files](../../guides/core-checksums.md).
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`, not a partial scan.
 

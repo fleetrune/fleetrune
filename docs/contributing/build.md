@@ -1,13 +1,15 @@
 # Building and testing
 
-Everything here was run for 0.1.0 on macOS 27 (Apple silicon) with Go
-1.27.5, and the Linux parts in a `golang:1.27` container.
+The release examples were run for 0.1.0 on macOS 27 (Apple silicon) with Go
+1.27.5, and the Linux parts in a `golang:1.27` container. The Windows
+development build was checked by cross-compiling.
 
 - [Requirements](#requirements)
 - [Build](#build)
 - [Tests](#tests)
 - [Fuzzing](#fuzzing)
 - [Cross-compiling](#cross-compiling)
+- [Windows](#windows)
 - [Reproducible builds](#reproducible-builds)
 - [Toolchain pinning](#toolchain-pinning)
 - [Container images](#container-images)
@@ -212,13 +214,55 @@ plain `go build`:
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-linux-amd64" ./cmd/fleetrune
 ```
 
-Windows builds compile (`GOOS=windows go build ./...` and `go vet` pass),
-but `fleetrune scan` refuses to run there with exit code 4 ("confined,
-read-only file access is not supported on this operating system"): there is
-no confined-open implementation for Windows yet. The other commands
-(`fleet`, `validate`, `schema`, `help`) and the fetcher have no such
-restriction. This was verified from the source and `TestOpenUnsupported`,
-not on a Windows machine.
+## Windows
+
+A plain `go build ./cmd/fleetrune` on Windows includes the confined reader.
+[Try it on one site](../start/install.md#windows) on local NTFS.
+`scan-all` is disabled. Windows stays source-only until native CI passes
+and release verification covers archives containing `.exe` files.
+
+The reader uses the Go standard library. `internal/fsread/nt_windows.go`
+binds four calls from `ntdll.dll` and `kernel32.dll` and checks the sizes
+and field offsets of the NT structures at compile time. `make guard`
+checks that both Windows builds include the reader and exclude network code.
+The tests use `x/sys/windows` to set up drive letters and access rules.
+
+For the site and file arguments the reader checks each handle on the
+way down. It gets the long path from the last handle with
+`GetFinalPathNameByHandleW`, without listing the parents. The path starts
+at the volume root and must have the same number of names. The reader
+checks each name and walks the path again from the same volume handle.
+This second walk refuses short aliases, as does every open below the site.
+
+On the first volume open the reader tries `OBJ_DONT_REPARSE`. Windows 10
+build 10240 returns `STATUS_INVALID_PARAMETER`. The reader retries once
+without the flag. Only a successful retry turns it off for later opens.
+On build 20348 and later a test checks that `OBJ_DONT_REPARSE` stays
+on after opening a site directory. The reader always uses
+`FILE_OPEN_REPARSE_POINT` and checks the handle.
+
+To cross-compile from Linux or macOS, use `amd64` or `arm64`.
+
+<!-- docs-check: skip (cross-compilation) -->
+```sh
+GOOS=windows GOARCH=amd64 go build ./cmd/fleetrune
+GOOS=windows GOARCH=amd64 go vet ./...
+GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/fsread
+```
+
+On Windows run `go test -v ./internal/fsread ./internal/safeopen ./tests/security`.
+The Windows CI job also runs the scanner on a fixture, checks the CLI and
+output refusals and runs the import and link checks. Symlink tests need
+Developer Mode or the symlink privilege. The junction tests need neither.
+The name check runs even on volumes without 8.3 names. Tests that need
+a short alias, a spare drive letter or permission to set an attribute or
+ACL say why they skip.
+
+CI uses DiskPart to mount a temporary FAT32 virtual disk. It passes the
+drive root in `FLEETRUNE_TEST_FAT32` to `TestWindowsNonNTFS`, then detaches
+the disk. Without that variable the test looks for a local fixed volume
+other than NTFS and skips if it finds none. The tests were cross-compiled on macOS.
+The first native run is still to be checked.
 
 ## Reproducible builds
 

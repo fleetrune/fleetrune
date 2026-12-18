@@ -77,7 +77,7 @@ $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
 93bea1288120fa3f35af985dbe6440fa03c427cd312bd216f288ca5915a56c79  references/client-report.md
-a09d47fef1d76f9aa28385e66ebb9c8ab2085e52992915440742c7f77e751048  references/partial-scans.md
+a78f684745804b1d637f632030d6f8c9f2d148afbf79c2d97c11cb6f0ad02451  references/partial-scans.md
 ```
 
 Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own

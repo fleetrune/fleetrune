@@ -9,10 +9,10 @@ the acceptance criteria A-06 to A-10, A-14, A-17 and A-18 of
 [tests/README.md](../README.md).
 
 Nothing here touches a network host other than 127.0.0.1. Temporary files go
-to `t.TempDir()` (or `$TMPDIR`). The suite is Unix-only (every file has a
-`unix` build constraint): it relies on FIFOs, device nodes, signals and
-process groups. On Windows `go vet ./...` and `go test ./...` compile it
-away.
+to `t.TempDir()` (or `$TMPDIR`). Only `TestWindowsBindings` also runs on
+Windows. It checks the calls by DLL name and the use of `unsafe` in the
+reader. The other tests rely on Unix FIFOs, device nodes, signals and
+process groups.
 
 ## Known defects and strict mode
 
@@ -88,7 +88,8 @@ exited, on every Unix.
 | `leak_test.go` | about 160 runs of every command, format and kind of error: no home directory, user name, host name or absolute path in any output |
 | `cli_test.go` | garbage, control-character and 100 kB arguments, `--`, help, closed stdout/stderr, `/dev/full` and a closed pipe for every command, SIGPIPE, over-long paths, environment variables |
 | `fleet_test.go` | malformed, oversized and deeply nested inventories, directory contents (symlink, FIFO `a.json`, subdirectory, hidden), devices as arguments, 5,001 files, colliding and path-like labels |
-| `linkdeps_test.go` | linker reachability (`-ldflags=-dumpdep`) for linux and darwin: no net, os/exec, plugin, crypto/tls or raw socket/connect/exec/fork reachable from the scanner; write-type calls (create, rename, remove, mkdir, chmod, ...) reachable only through `internal/outdir`; the two networked programs as positive control; no cgo, unsafe, plugin or `go:linkname` in the module |
+| `linkdeps_test.go` | linker reachability (`-ldflags=-dumpdep`) for linux and darwin: no net, os/exec, plugin, crypto/tls or raw socket/connect/exec/fork reachable from the scanner; write-type calls (create, rename, remove, mkdir, chmod, ...) reachable only through `internal/outdir`; the two networked programs as positive control; no cgo, plugin or `go:linkname` in the scanner. Only the Windows bindings may import `unsafe` |
+| `bindings_test.go` | `unsafe` only for structure layouts and system call arguments in `internal/fsread/nt_windows.go`. Checks the two DLLs and four procedure names |
 | `pipeline_fuzz_test.go` | `FuzzPipeline`, `FuzzFleetDecode` |
 | `slow_test.go` (`-tags security`) | rename-swap races (plugins dir, plugin dir, entry file, version.php, wp-content, style.css) for `FLEETRUNE_RACE_SECONDS` each, dataset FIFO swap, 200,000-entry directory, SIGINT during a scan, limit-sized dataset (500,000 records, ~251 MiB) |
 | `strace-test.sh` | Linux syscall trace: no network, exec or out-of-plan opens, no writes except into the `scan-all --out` directory; tree unchanged; atime unchanged |

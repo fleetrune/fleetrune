@@ -31,6 +31,7 @@ the page with the details. For `jq` over saved results, see the
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
 | [Fail a script or CI job](../guides/ci.md) on serious findings (exit code 5) | `fleetrune scan DIR --advisories="$D/wordfence.json" --exploited="$D/cisa-kev.json" --fail-on=high,exploited` |
 | With [accepted findings](../guides/accept-findings.md) | `fleetrune scan DIR --advisories="$D/wordfence.json" --accepted=accepted.json` |
+| [Compare core files](../guides/core-checksums.md) | `fleetrune scan DIR --core-checksums=FILE --fail-on=checksums` |
 | An [unusual layout](layouts.md) | `fleetrune scan DIR --core-dir=web/wp --content-dir=web/app` |
 | A saved result as a report | `fleetrune report NAME.json` (`--format=markdown`) |
 | What a scan reads and never reads | `fleetrune scan --explain` |
@@ -43,6 +44,7 @@ the page with the details. For `jq` over saved results, see the
 | Which sites on the list have no result in a folder | `fleetrune scan-all --missing --sites-file=sites.txt --out=INV` |
 | [Copy and scan](../guides/scan-many-sites.md#sites-on-many-servers) every site in `~/fleetrune` | `~/fleetrune/scripts/check-sites.sh` |
 | The same, and say only [what is new](../guides/schedule.md) | `~/fleetrune/scripts/nightly.sh` |
+| [Check a restricted login](../guides/collect.md) | `examples/setup-collector.sh verify --port=2222 /keys/read reader@example.com` |
 | [Copy one site](../guides/scan-a-snapshot.md) | `snapshot-rsync.sh HOST:PATH/ DEST` or `snapshot-sftp.sh HOST:PATH DEST` |
 
 ## Saved results

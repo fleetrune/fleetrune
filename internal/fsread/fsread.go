@@ -77,7 +77,7 @@ func ValidRel(rel string) bool {
 		return false
 	}
 	for _, el := range strings.Split(rel, "/") {
-		if el == "" || el == "." || el == ".." {
+		if el == "" || el == "." || el == ".." || !validComponent(el) {
 			return false
 		}
 	}
@@ -97,4 +97,30 @@ func Join(elem ...string) string {
 		return "."
 	}
 	return strings.Join(parts, "/")
+}
+
+// SizeError records how large a refused file was observed to be. If it
+// grew during the read, we know only the number of bytes read.
+type SizeError struct {
+	Size int64
+}
+
+func (e *SizeError) Error() string { return ErrTooLarge.Error() }
+func (e *SizeError) Unwrap() error { return ErrTooLarge }
+
+// A read that failed after consuming bytes still costs those bytes.
+// ReadAll never gives the caller partial file contents.
+type readError struct {
+	error
+	n int64
+}
+
+func (e *readError) Unwrap() error { return e.error }
+
+func BytesRead(data []byte, err error) int64 {
+	var e *readError
+	if errors.As(err, &e) {
+		return e.n
+	}
+	return int64(len(data))
 }

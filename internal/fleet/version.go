@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -159,24 +160,52 @@ func sign(n int) int {
 	return 0
 }
 
-// Constraint is an optional version filter such as "<8.2.1" or ">=6.0".
+// Constraint is an optional version filter such as "<8.2.1" or ">=6.0". And,
+// when it is set, must hold too: ">=4.0,<5.3.2".
 type Constraint struct {
-	Op      string `json:"op"` // "", "<", "<=", ">", ">=", "=", "!="
-	Version string `json:"version"`
+	Op      string      `json:"op"` // "", "<", "<=", ">", ">=", "=", "!="
+	Version string      `json:"version"`
+	And     *Constraint `json:"and"`
 }
 
+// maxComparisons bounds the comparisons of one --version.
+const maxComparisons = 4
+
 // String renders the constraint as typed ("" when none).
-func (c Constraint) String() string { return c.Op + c.Version }
+func (c Constraint) String() string {
+	if c.And != nil {
+		return c.Op + c.Version + "," + c.And.String()
+	}
+	return c.Op + c.Version
+}
 
 // IsZero reports whether no constraint is set.
 func (c Constraint) IsZero() bool { return c.Op == "" }
 
 // ParseConstraint parses "<8.2.1", "<=8", ">6", ">=6.0", "=1.2.3", "==1.2.3",
-// "!=1.0" or a bare version (meaning "="). "" means no constraint.
+// "!=1.0" or a bare version (meaning "="), or up to four of them joined by
+// commas, which must all hold: ">=4.0,<5.3.2". "" means no constraint.
 func ParseConstraint(s string) (Constraint, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return Constraint{}, nil
+	}
+	if parts := strings.Split(s, ","); len(parts) > 1 {
+		if len(parts) > maxComparisons {
+			return Constraint{}, fmt.Errorf("invalid version constraint: at most %d comparisons joined by commas", maxComparisons)
+		}
+		var out *Constraint
+		for i := len(parts) - 1; i >= 0; i-- {
+			if strings.TrimSpace(parts[i]) == "" {
+				return Constraint{}, errInvalidConstraint
+			}
+			c, err := ParseConstraint(parts[i])
+			if err != nil {
+				return Constraint{}, err
+			}
+			c.And, out = out, &c
+		}
+		return *out, nil
 	}
 	var op string
 	for _, o := range []string{"<=", ">=", "==", "!=", "<", ">", "="} {
@@ -193,10 +222,12 @@ func ParseConstraint(s string) (Constraint, error) {
 		op = "="
 	}
 	if !validVersion(v) || !constraintVersion(v) {
-		return Constraint{}, fmt.Errorf("invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)")
+		return Constraint{}, errInvalidConstraint
 	}
 	return Constraint{Op: op, Version: v}, nil
 }
+
+var errInvalidConstraint = errors.New("invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3, >=4.0,<5.3.2)")
 
 // branchHint recognises a whole branch written as a version, such as 5.x or
 // 6.4.*, and says what to ask instead. The hint holds only numbers from v.
@@ -226,6 +257,9 @@ func branchHint(v string) (string, bool) {
 // constraint, using display ordering. Like the matcher, it takes 2.0 of a plugin or
 // theme both for 2.0.0 and for an older version, so that <2.0.0 finds it as well.
 func (c Constraint) Match(typ, v string) bool {
+	if c.And != nil && !c.And.Match(typ, v) {
+		return false
+	}
 	d := CompareDisplay(v, c.Version)
 	if c.holds(d) {
 		return true

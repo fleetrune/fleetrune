@@ -84,9 +84,10 @@ What the commands print and where: [output](../output.md). What they return:
   reaches `fleetrune` as it is written. It is refused with a message; write
   `--advisories="$HOME/data.json"`. The same goes for a `~` in a sites file.
 - `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
-  also accepts flags after its file), and its error for a bad flag is
-  generic ("invalid arguments for fetch (unknown flag or bad value)").
-  `fleetrune-upload` does too, and accepts flags before and after its argument.
+  also accepts flags after its file). Its error for a bad flag names the flag, not
+  the value ("invalid arguments for fetch: unknown flag --sourc"), but suggests nothing.
+  `fleetrune-upload` uses the same parsing, accepts flags before and after its argument,
+  and its error for a bad flag is generic.
 
 ## Environment variables
 
@@ -107,6 +108,9 @@ the Go runtime (`GODEBUG`, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT`, `GOTRACEBACK`)
 are honoured by every Go program, these included; they change performance
 and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 `tests/security`).
+
+The [copying scripts](../../guides/collect.md#prepare-the-machine) take
+`FLEETRUNE_RSYNC` for the path to the local rsync program. The scanner ignores it.
 
 ## Help topics
 
@@ -256,6 +260,10 @@ never in the scanner's environment, and write it outside the checkout: scan
 refuses a dataset inside the directory it scans. Fetch at most once a day
 (the feed is rate-limited); cache the file between jobs.
 
+For core files, set --core-checksums=DIR and add checksums to --fail-on,
+for example --fail-on=high,checksums. Use a trusted directory outside the site.
+A different or missing core file gives 5. No matching file gives 1.
+
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
 WordPress versions and has no fix. The report's headline says how many findings
@@ -307,7 +315,7 @@ GitLab CI (two jobs, so the scanner never sees the key):
   (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
   environment "advisories")
 
-Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
+Exit codes a pipeline sees: 5 = --fail-on hit (the job should
 fail), 1 = partial inventory (something could not be read or compared; the
 report says what), 2/3/4 = no inventory. To fail only on findings and accept
 partial scans:
@@ -333,6 +341,12 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - On Windows scan opens one name at a time on local NTFS.
+    It refuses every reparse point, including junctions and volume mounts,
+    also on the way to DIR and the files you give with flags. Only those
+    paths allow 8.3 aliases. It gets the long path from the open handle.
+    It requests list access only where it lists a directory. Device names
+    and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.
@@ -346,6 +360,7 @@ The boundary
       - plugin and theme headers: first 8 KiB of each file
       - wp-includes/version.php: first 64 KiB
       - composer.lock: 16 MiB (larger files are refused, not truncated)
+      - core checksums: 2 MiB, 10,000 entries. Core files: 16 MiB each, 128 MiB in total
       - directory entries listed per scan: 10,000
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
@@ -359,7 +374,10 @@ Residual risks (not prevented by FleetRune)
   - It runs with the permissions of the account that starts it. Confinement
     limits which paths it opens, not what that account could read.
   - Hard links inside DIR to files elsewhere are ordinary files and are read.
-  - A filesystem mounted below DIR is entered like any directory.
+  - On Unix a filesystem mounted below DIR is entered like any directory.
+  - On Windows a filter driver can redirect a folder without a reparse
+    point. Use a local copy outside mapped folders. NTFS can block renames
+    of directories above DIR while the scanner holds it open.
   - A tree that changes during the scan can give inconsistent results.
   - Access times may change, and reads affect caches and disk load.
   - The deadline is checked between reads; a read that hangs in the kernel
@@ -368,6 +386,8 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
+  - A false or incomplete checksum file can hide or invent differences.
+    Only listed core paths are compared. MD5 does not prove authenticity.
   - A tampered dataset can hide or invent findings, and a tampered --exploited
     list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for
@@ -383,8 +403,11 @@ How to verify
   - Binary: go tool nm fleetrune | grep -c -E 'net/http\.|os/exec\.' prints 0.
   - Behaviour (Linux): strace -f -e trace=network,process,openat,openat2 fleetrune scan DIR
     shows no socket or exec calls and only opens below DIR.
-  - Snapshot unchanged: record 'find DIR -exec stat -c "%n %s %Y %a" {} +' and
-    sha256sum of every file before and after a scan, and compare.
+  - Snapshot unchanged: before and after a scan, record the size, time and
+    mode of every file and a checksum, and compare. Linux:
+      find DIR -exec stat -c "%n %s %Y %a" {} + ; find DIR -type f -exec sha256sum {} +
+    macOS and BSD:
+      find DIR -exec stat -f "%N %z %m %Lp" {} + ; find DIR -type f -exec shasum -a 256 {} +
   - Run it with --network=none and a read-only mount (see snapshots): it
     still works, because it needs neither.
 ```
@@ -417,6 +440,25 @@ trusting that: scan a copy, read-only, without network.
    follow them and says so. examples/snapshot-rsync.sh copies only the files
    that a scan needs, and checks that none is missing.
 
+   For scheduled copies, restrict a separate key on the server. See
+   examples/setup-collector.sh --help to make the key and check the restriction.
+     examples/snapshot-rsync.sh --identity=/keys/read reader@example.com:./ \
+       "$HOME/fleetrune/snapshots/example.com"
+   authorize takes --rrsync=PATH and --from=LIST (IP addresses or CIDR networks).
+   verify and the copy take --port=N and --ssh-config=FILE for a dedicated
+   SSH configuration. Use the settings in docs/guides/collect.md. No Match or
+   Include. In hosting.txt give these with --identity=KEY after rsync.
+   Give each ProxyJump alias its own Host section with the jump key's
+   IdentityFile. There and in sections with IdentityFile, set
+   IdentitiesOnly yes and BatchMode yes. Leave forwarding of
+   the agent off. Both scripts run these logins without an SSH agent.
+   Set FLEETRUNE_RSYNC to the local rsync path if needed.
+   verify checks the read and refusals of an upload, a parent listing, a shell
+   command, forwarding to 127.0.0.1:22 and a terminal. Install the printed
+   restrict line unchanged. The forced rrsync -ro command is
+   no jail. A stolen key can read secrets, even through links out of the site
+   if the server allows it. The scanner never uses the key.
+
 2. On the server, as the site user
    Copy the fleetrune binary (one static file) to the server and run it as
    the account that owns the site, never as root:
@@ -444,8 +486,9 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-Windows: scanning is not supported natively (no equivalent confinement yet).
-Use WSL or the container above; the fleet commands work everywhere.
+On Windows build from source and use a local NTFS copy without links,
+junctions, mapped folders or data deduplication. Use the Linux container
+above for isolation or to run scan-all.
 ```
 
 <!-- END GENERATED -->

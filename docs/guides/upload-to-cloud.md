@@ -44,7 +44,7 @@ Put the token into a file that only you can read:
 <!-- docs-check: skip (asks for a token) -->
 ```sh
 mkdir -p -m 700 "$HOME/.config" "$HOME/.config/fleetrune"
-# Paste the token and press Enter. It is not shown
+# In bash or zsh: paste the token and press Enter. It is not shown
 read -rs TOKEN
 (umask 077; printf '%s\n' "$TOKEN" > "$HOME/.config/fleetrune/cloud-token"); unset TOKEN
 ```
@@ -257,8 +257,8 @@ dataset for Composer packages writes format 1.1, also when nothing in it is acce
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
-Such a scan writes format 1.2 instead when `update_to` cannot say which version to update a
-component to: a later one than the highest fix, or "at least" or "later than" that fix
+A scan with `--core-checksums` or `--no-composer-dev` always writes 1.2. A scan that would write
+1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later one than the highest fix, or "at least" or "later than" that fix
 ([why](../reference/inventory-schema.md#what-12-adds)). Each finding then has `update_advice`:
 the version that the scan named, the highest fix when that is a later one, and a word on whether
 the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.

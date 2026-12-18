@@ -55,7 +55,9 @@
 #
 # Environment:
 #   ALERT_ON   which findings count: low, medium, high, critical, exploited, or
-#              a severity and "exploited". Default: high,exploited
+#              a severity and "exploited". Add checksums for differing or missing
+#              core files, or use checksums alone. Default: high,exploited,
+#              plus checksums when a site uses --core-checksums.
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180
 set -uo pipefail
@@ -180,12 +182,6 @@ while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other
 # an earlier run would pass for those of this one.
 today="$(date +%F)"
 new="$base/inventories/$today"
-# last/ has the sites of the last reported run, gone/ those that were missing
-# from it, when says when that was. work is only used while this script runs.
-state="$base/reported/$alert_on"
-work="$base/reported/.work"
-if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
-
 log="$base/last-run.log"
 last="$base/last-report.txt"
 if ! { : >> "$last"; } 2> /dev/null; then cannot_write "$last"; fi
@@ -264,6 +260,20 @@ case "$scan" in
      exit 2 ;;
 esac
 
+# Use the options passed to scan-all. Ignore comments and site names.
+if [ -z "${ALERT_ON:-}" ] && [ -f "$base/scan-list.txt" ] && awk -F '\t' '
+  /^[[:space:]]*#/ { next }
+  { for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--core-checksums=/) found = 1 }
+  END { exit !found }' "$base/scan-list.txt"; then
+  alert_on="$alert_on,checksums"
+fi
+
+# last/ has the sites of the last reported run, gone/ those that were missing
+# from it, when says when that was. work is only used while this script runs.
+state="$base/reported/$alert_on"
+work="$base/reported/.work"
+if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
+
 # What to compare with: the last run, and the last result of each site that was
 # missing then and is back now.
 cannot() { echo "FleetRune: cannot write to $base/reported, so nothing was compared."; exit 2; }
@@ -283,10 +293,15 @@ if [ -d "$state" ]; then
 fi
 
 status=0
+# checksums is a gate, not a severity. Pass the original list to --fail-on.
+severity=",$alert_on,"
+severity="${severity/,checksums,/,}"
+severity="${severity#,}"
+severity="${severity%,}"
 if [ -n "$since" ]; then
-  news="$(fleetrune fleet diff "$work/old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+  news="$(fleetrune fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 else
-  news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+  news="$(fleetrune fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 fi
 compare=$?
 # These lines repeat what the report says, for who gave that flag.

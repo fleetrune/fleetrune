@@ -112,7 +112,7 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
-	if code := writeView(e, view, f, *noColor, limit != (threshold{}), " (also in the CSV, column \"attribution\")"); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit.findings(), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}
 	code := exitOK
@@ -126,6 +126,22 @@ func cmdFleetDiff(args []string, e env) int {
 	n, accepted := d.Count(func(f model.Finding) bool { return limit.met(f) }, limit.exploited)
 	if s := limit.text(n, accepted, "new finding", "new findings"); s != "" {
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
+	}
+	if limit.checksums {
+		added, incomplete := d.CoreCounts()
+		if added > 0 {
+			fmt.Fprintf(e.stderr, "fleetrune: --fail-on=%s: %s\n", limit, plural(added, "new core file difference", "new core file differences"))
+			n += added
+		}
+		if incomplete {
+			code = exitPartial
+		}
+	}
+	if !limit.findings() {
+		if n > 0 {
+			return exitThreshold
+		}
+		return code
 	}
 	for _, u := range d.Unanswered() {
 		if !limit.exploited && strings.HasPrefix(u.Text, fleet.ProblemText(fleet.ProblemNoExploitedList)) {

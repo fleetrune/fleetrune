@@ -29,6 +29,10 @@ func Read(path string, roots []string, max int64) (data []byte, resolved string,
 		}
 		return nil, "", err
 	}
+	return read(resolved, roots, max)
+}
+
+func read(resolved string, roots []string, max int64) ([]byte, string, error) {
 	if err := CheckOutside(resolved, roots); err != nil {
 		return nil, "", err
 	}
@@ -37,7 +41,7 @@ func Read(path string, roots []string, max int64) (data []byte, resolved string,
 		return nil, "", err
 	}
 	defer f.Close()
-	data, err = io.ReadAll(io.LimitReader(f, max+1))
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {
 		return nil, "", safeopen.ErrUnreadable
 	}

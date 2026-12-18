@@ -113,7 +113,7 @@ func (m *MemFS) ReadAll(rel string, max int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(s)) > max {
-		return nil, ErrTooLarge
+		return nil, &SizeError{Size: int64(len(s))}
 	}
 	return []byte(s), nil
 }

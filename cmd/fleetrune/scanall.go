@@ -9,12 +9,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -33,8 +35,8 @@ type siteArg struct {
 	dir   string
 	where string // "argument 2" or "line 7", for messages
 	// Options of this site only, from --sites-file: see siteOptions.
-	coreDir, contentDir string
-	copyFailed          bool
+	coreDir, contentDir, checksumsPath string
+	copyFailed                         bool
 }
 
 // scanAllRequest is a validated scan-all command line.
@@ -55,12 +57,14 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var advisories listFlag
 	fs.Var(&advisories, "advisories", "")
 	acceptedPath := fs.String("accepted", "", "")
+	checksumPath := fs.String("core-checksums", "", "")
 	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	var sitesFiles listFlag
 	fs.Var(&sitesFiles, "sites-file", "")
 	composer := fs.Bool("include-composer", false, "")
+	noDev := fs.Bool("no-composer-dev", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
 	missing := fs.Bool("missing", false, "")
 	fs.Bool("offline", false, "")
@@ -72,12 +76,19 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		}
 		return req, false, errors.New(flagError(err))
 	}
+	// Stop before looking up any site, list or output path.
+	if runtime.GOOS == "windows" {
+		return req, false, errors.ErrUnsupported
+	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
+	for name, v := range map[string]string{"out": *out, "core-checksums": *checksumPath, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if strings.HasPrefix(*checksumPath, "-") {
+		return req, false, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
 	}
 	if sitesFiles.blank() {
 		return req, false, errors.New("--sites-file needs a value (--sites-file=VALUE)")
@@ -100,7 +111,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		switch req.failOn, ok = parseThreshold(*failOn); {
 		case !ok:
 			return req, false, errors.New(failOnValues)
-		case len(advisories) == 0:
+		case req.failOn.findings() && len(advisories) == 0:
 			return req, false, errors.New(failOnNeedsDataset)
 		case req.failOn.exploited && *exploitedPath == "":
 			return req, false, errors.New(failOnNeedsList)
@@ -111,6 +122,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if *exploitedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(exploitedNeedsDataset)
+	}
+	if *noDev && !*composer {
+		return req, false, errors.New(noDevNeedsComposer)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -149,8 +163,16 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if len(req.sites) > policy.MaxSitesFileLines {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
+	for i := range req.sites {
+		if req.sites[i].checksumsPath == "" {
+			req.sites[i].checksumsPath = *checksumPath
+		}
+	}
+	if req.failOn.checksums && !slices.ContainsFunc(req.sites, func(s siteArg) bool { return s.checksumsPath != "" }) {
+		return req, false, errors.New(failOnNeedsChecksums)
+	}
 	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -257,7 +279,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 
 // siteOptions sets the options of one site of --sites-file, the words after
 // LABEL<TAB>DIR<TAB>: --core-dir=PATH and --content-dir=PATH as for scan, and
-// --copy-failed. Nothing else, and each once. Errors name the line, never content.
+// --core-checksums=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
 	for _, w := range strings.Fields(text) {
@@ -267,6 +289,11 @@ func (s *siteArg) siteOptions(text string) error {
 		}
 		seen[name] = true
 		switch {
+		case name == "--core-checksums":
+			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
+				return fmt.Errorf("%s: --core-checksums needs a file or directory (--core-checksums=FILE or DIR)", s.where)
+			}
+			s.checksumsPath = value
 		case name == "--copy-failed" && !hasValue:
 			s.copyFailed = true
 		case name == "--core-dir" || name == "--content-dir":
@@ -279,10 +306,24 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed", s.where)
 		}
 	}
 	return nil
+}
+
+// optionAfterSpace reports whether a directory of --sites-file ends in what
+// looks like a site option after a space, as in "/srv/a --core-dir=wp". Such a
+// directory may exist, so this is only a hint when it does not.
+func optionAfterSpace(dir string) bool {
+	words := strings.Split(dir, " ")
+	for _, w := range words[1:] {
+		name, _, _ := strings.Cut(w, "=")
+		if name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--copy-failed" {
+			return true
+		}
+	}
+	return false
 }
 
 // fileStem turns a label into the output file name stem: letters, digits,
@@ -376,6 +417,10 @@ func cmdScanAll(args []string, e env) int {
 	if help {
 		return e.text(helpScanAll)
 	}
+	if errors.Is(err, errors.ErrUnsupported) {
+		return fail(e, exitFatal, "scan-all cannot check the owner and permissions of --out on Windows",
+			"Use fleetrune scan DIR --format=json for one site at a time. Save the output outside every site.")
+	}
 	if err != nil {
 		return usageErr(e, err.Error(), "scan-all")
 	}
@@ -426,6 +471,29 @@ func cmdScanAll(args []string, e env) int {
 			return exploitedFailure(e, err, inside)
 		}
 	}
+	// Validate each distinct checksum file once, before creating --out.
+	var budget checksums.Budget
+	files := map[string]*checksums.Source{}
+	for _, s := range req.sites {
+		path := s.checksumsPath
+		if _, seen := files[path]; path == "" || seen {
+			continue
+		}
+		if len(files) >= policy.MaxChecksumFiles {
+			return usageErr(e, fmt.Sprintf("%q: give at most %d different --core-checksums files per run", report.Sanitize(filepath.Base(path)), policy.MaxChecksumFiles), "scan-all")
+		}
+		if req.dryRun {
+			files[path] = nil
+			if err = optionfile.CheckOutside(path, roots); err != nil {
+				err = fmt.Errorf("%q: %w", report.Sanitize(filepath.Base(path)), err)
+			}
+		} else {
+			files[path], err = budget.Load(path, roots)
+		}
+		if err != nil {
+			return checksumFailure(e, err, s.where)
+		}
+	}
 	names, labelWarnings, problem := nameSites(req.sites)
 	if problem != "" {
 		return fail(e, exitUsage, problem, "Give each site a label of its own in --sites-file; a line is the label, a tab and the directory.")
@@ -466,6 +534,7 @@ func cmdScanAll(args []string, e env) int {
 		for i, j := range jobs {
 			opts := req.opts
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
+			opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts), given: j.coreDir != "" || j.contentDir != "", copyFailed: j.copyFailed}
 		}
 		return e.write([]byte(planAllText(termWidth(e.getenv), req.out, outExists, plans)))
@@ -521,6 +590,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 		opts := req.opts
 		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
+		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 		opts.Now = e.now()
 		inv, err := scanner.Run(opts)
 		if err != nil {
@@ -618,6 +688,14 @@ func siteLine(inv *model.Inventory) string {
 	}
 	s := inv.Status + ", WordPress " + wp + ", " + countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins") +
 		", " + countText(len(inv.Themes), inv.Themes == nil, "theme", "themes")
+	if x := inv.CoreChecksums; x != nil {
+		s += fmt.Sprintf(", core checksums %s (%d compared, %d different, %d missing)", inv.Checks[len(inv.Checks)-1].Status, x.Compared, x.Different, x.Missing)
+		if x.Reason != nil {
+			s += ", " + *x.Reason
+		}
+	} else if inv.Advised() && deref(inv.Checks[5].Reason) != model.ReasonNotEnabled {
+		s += ", core checksums partial (" + deref(inv.Checks[5].Reason) + ")"
+	}
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"
 	}

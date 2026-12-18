@@ -42,7 +42,7 @@ All exit 2.
 | `--label needs a value (--label=VALUE)` | `--label` as the last word, or `--label=` | `--label="Acme Ltd"` |
 | `--label must be 1 to 100 printable characters (no control or invisible formatting characters)` | tab, newline, escape codes, zero-width characters, over 100 characters | plain text; quote spaces: `--label="Acme Ltd"` |
 | `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | `--fail-on` alone | add `--advisories=FILE` |
-| `--fail-on must be low, medium, high or critical (informational notices never count), exploited, or both, such as high,exploited` | e.g. `--fail-on=severe` | |
+| `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums` | e.g. `--fail-on=severe` | |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
 | `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
@@ -60,8 +60,10 @@ All exit 2.
 | `refusing to scan the filesystem root, your home directory or a directory above it` | 4 | `/`, `/System/Volumes/Data` (macOS), `~`, `/home`, `/Users`, `/root`, your own directory under `/home` or `/Users` | scan one site directory. If a site really lives in your home directory root (some shared hosts), see [below](#scanning-a-site-that-is-your-home-directory) |
 | `the scan directory path is longer than the operating system accepts` | 4 | a path component over 255 bytes or a path over the OS limit; usually a pasted value or a missing quote | check the path |
 | `the scan directory could not be opened (permission denied)` | 4 | your user cannot read it | run as the site's user (`sudo -u www-data fleetrune scan ...`) or scan a snapshot ([Permissions](security/permissions.md)) |
-| `the scan directory could not be opened` | 4 | other I/O error (network filesystem, removed during start) | retry; scan a local snapshot |
-| `scanning is not supported on this operating system` | 4 | Windows or another OS without confined opens | use a Linux container or WSL; `fleet`, `validate` and `schema` do not have this limit, but are [not tested on Windows](reference/limits-and-platforms.md#supported-platforms) |
+| `the scan directory could not be opened` | 4 | a Windows reparse point in the path or another I/O error | retry; scan a local snapshot |
+| `scanning is not supported on this operating system` | 4 | OS without confined opens | use a Linux container or WSL |
+| `the scan directory is not a safe local NTFS path` | 4 | refused root, drive or name, or the scanner could not check the long path on the handle | give the site itself on local NTFS without `..`. Check [Windows path limits](reference/limits-and-platforms.md#windows) and [permissions](security/permissions.md) |
+| `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` is unavailable, including previews | use `scan` once per site and save stdout outside every site |
 | `the inventory is larger than the 8 MiB output limit; nothing was written` | 4 | thousands of components with long names, or a huge number of findings | scan a snapshot without unrelated directories; report it if it happens on a real site |
 | `could not render the report; nothing was written` / `could not write the output` | 4 | stdout closed or disk full (for example `> /full/disk/file`), or a pipe whose reader stopped early (`\| head` on a long output) | check the redirect target; in a pipeline, let the reader consume everything (`\| sed -n 1,20p` instead of `head`) |
 | `internal error: the inventory failed validation (...); please report this` | 4 | a bug | please open an issue with a synthetic reproduction ([CONTRIBUTING.md](../CONTRIBUTING.md#reporting-bugs)) |
@@ -101,6 +103,7 @@ $ fleetrune scan testdata/sites/subdir
 fleetrune: error: no supported WordPress layout found
   Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).
   It must be a regular file: a symbolic link there is not followed and does not count.
+  A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.
   If WordPress lives in a subdirectory, say where core and wp-content are, for example:
     fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
     fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
@@ -141,6 +144,36 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Preview the paths a scan would read: fleetrune scan testdata/sites/standard --core-dir=web/wp --dry-run
 ```
 
+## Core checksum errors
+
+- Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
+  outside every site. Check the named file. It must list at least one core
+  path the scanner compares. In a directory only `checksums-*.json` is read. Rename a browser
+  copy such as `checksums-6.7.1 (1).json` to `checksums-6.7.1.json` after
+  checking its version. A link must resolve outside every site.
+  Check the [input format](reference/cli/scan.md#core-checksums) and limits.
+- For `too many checksum files`, keep only the releases and locales you need
+  in the named directory. The limit is 256 files across the whole run.
+- If MD5 is disabled, the supplied checksums cannot be compared in that
+  environment. The scan stops before it opens the site.
+- With `version_mismatch` or `no_checksums_for_version` get the file for the
+  installed release. With `locale_mismatch` check the package language. A
+  missing `$wp_local_package` means `en_US`. With `unknown_version` check
+  `wp-includes/version.php`. Each leaves the comparison undone and the scan
+  partial (exit 1).
+- `release_mismatch` means `version.php` differs. Check it against a clean
+  copy and verify the release and locale. Other files are still checked. The scan is partial.
+  The difference gives 5 with `--fail-on=checksums`.
+- `too_large` counts files over the per-file size limit. If a smaller file
+  would exceed the 128 MiB total, it and the rest count as `not_read`.
+  The same count includes files left at the deadline. Check these files by
+  hand. Limits make the scan partial.
+- Text and Markdown show up to 20 paths of each kind. For all the paths,
+  read the `core_checksums` lists in the JSON inventory.
+- If most files are missing, check whether you scanned a reduced snapshot.
+  If a file differs from the checksum in the supplied file, check the locale and compare
+  with a clean copy. [What the counts mean](guides/core-checksums.md#read-the-result).
+
 ## Advisory dataset errors
 
 All exit 2: FleetRune never silently falls back to a scan without the
@@ -152,7 +185,7 @@ $ fleetrune scan testdata/sites/standard --advisories=/missing/wordfence.json
 fleetrune: error: the advisory dataset could not be read (missing, not a regular file, or no permission)
   Check the --advisories path (ls -lL it); it must name a regular file, directly or through a symbolic link, not a directory or FIFO.
   FleetRune does not fall back to a scan without the vulnerability check.
-  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
@@ -247,11 +280,26 @@ The same counts are in the JSON as `checks[].skipped`
 (`[{"reason":"symlink_skipped","count":1}]`). Names of refused entries are
 never printed, because they are hostile input.
 
+On Windows, `symlink_skipped` can mean a junction or a file with a data
+deduplication tag. An offline file gives `special_file`. Scan a local
+NTFS copy without [mapped folders or deduplication](security/isolation.md#windows).
+
 What each reason means, its usual cause and what to do is in one table:
 [reason codes](reference/output.md#partial-results-and-reason-codes). The reasons are
 `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`,
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
+
+When a standard site has neither `wp-content/plugins` nor `wp-content/themes`, wp-content is
+probably somewhere else: `wp-config.php` can move it with `WP_CONTENT_DIR`. FleetRune never
+reads `wp-config.php`, so it cannot follow; the report and a warning say so:
+
+```text
+fleetrune: warning: wp-content was not found next to wp-includes. If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH, the directory that holds plugins/ and themes/, relative to the scan directory. FleetRune does not read wp-config.php.
+```
+
+Look up the directory in `wp-config.php` yourself and scan with `--content-dir=PATH`
+(in a sites file, after the directory and a tab).
 
 An old dataset on a site that also has an undetermined version gives `partial`
 with reason `multiple`. The text and Markdown reports, the stderr warning (where
@@ -282,7 +330,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -340,6 +388,29 @@ NOT CHECKED:
 | `check-sites.sh: DIR/data/wordfence.json is missing; fetch it with fleetrune-advisories` | no data | [fetch the data](guides/vulnerability-data.md#fetch-the-data) into `DIR/data` |
 | `check-sites.sh: DIR has no sites.txt and no hosting.txt; make a list of your sites` | no list in that folder | [make one](guides/scan-many-sites.md) |
 
+### The collection key
+
+Run [the six checks](guides/collect.md#check-the-restriction) as the user of the job.
+Stop the job until they all pass.
+
+| What happened | What to check |
+| --- | --- |
+| The setup script rejects a site path | Give the real absolute directory without a final slash, quotes inside the name, `.` or `..` parts. Quote the whole argument in the shell if it has spaces |
+| The key works by hand but the script cannot read the version | With `--identity` use `reader@example.com:./`. Give `verify` and the copy the same `--port=2222` and [`--ssh-config=FILE`](guides/collect.md#set-up-ssh). Check the restricted directory. For Bedrock verify with `--core-dir=web/wp` |
+| A port or SSH file is refused | Give each option once. Use 1 to 65535 without leading zeros. Use only the [allowed settings](guides/collect.md#a-jump-host-or-an-alias), with `IdentityFile` for the jump host only. Remove all `Match` and `Include` lines |
+| The script refuses a jump or the jump cannot log in | Give the exact `ProxyJump` alias its own `Host` line. Set `IdentitiesOnly yes` and `BatchMode yes` there and in each section with `IdentityFile`. Leave `ForwardAgent` off. Both logins need readable keys that work without an agent or a prompt |
+| SSH reports an unknown option | Check `ssh -V`. Use a patched client from 8.5 for all the settings. For 8.0 to 8.4, update `collector.inc` with the scripts. Keep `IgnoreUnknown`, `KnownHostsCommand` and `SecurityKeyProvider` out of the dedicated config |
+| The path to the key has a space | Move the key and dedicated config to a private directory with no spaces in the full path, also when the space is in `$HOME` |
+| An IPv6 login is refused | Put the address in `HostName` in the dedicated config. Use the alias in `USER@HOST` |
+| The server refuses rsync options from a Mac | Check `rsync --version`. For `openrsync`, [install rsync 3.x and set FLEETRUNE_RSYNC](guides/collect.md#prepare-the-machine) for the trial and the job |
+| Host key verification fails on a custom port or jump | Check the verified entry for `[example.com]:2222` in the file for the real destination. Check the gateway's own login and host key file too |
+| The server refuses the source address | Use the address the server sees, often the jump host. Separate IPs or networks with commas, without spaces. Use `192.0.2.0/24` for a network and `192.0.2.7` for one host |
+| The server cannot find `rrsync` | Check `command -v rrsync` on that server. Install an executable copy and print the line again with `authorize --rrsync=/usr/local/bin/rrsync`, or [use jailed SFTP](guides/collect.md#older-servers-and-sftp-only-hosts) |
+| The upload, parent listing or shell command succeeds | Revoke the key. Check for an unrestricted entry, a missing `-ro` or an account that ignores the forced command. The upload check is a dry run |
+| SSH does not refuse forwarding or a terminal | Revoke the key if either request works. Install the printed `restrict` line unchanged and remove other grants. Only forwarding to `127.0.0.1:22` is tested. A closed port is no proof. Check the SSH log on the site server and any jump host |
+| A refusal cannot be confirmed | A timeout after 30 seconds, a connection error or an unfamiliar message proves nothing. Have the administrator check the server log and the version of `rrsync` |
+| The scan job did not start | Look at `journalctl -u fleetrune-collect -u fleetrune-snapshot`. A missing list stops the scan. One failed transfer skips that site only. A nonzero nightly code also marks the service failed |
+
 ### SSH works by hand but not from cron
 
 Cron starts the scripts without your terminal, without your `ssh-agent` and with a small `PATH`.
@@ -363,7 +434,7 @@ env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/fleetrune/scripts/nightly.sh" < /d
 
 **Under systemd** the scan unit has no network (`PrivateNetwork=yes`), on purpose, and it runs as the
 `fleetrune` user. It is for sites on the same server: sites in `hosting.txt` cannot be copied from
-there. Copy those with cron on your own computer ([schedule](guides/schedule.md#with-cron-on-your-own-computer)).
+there. Use [the separate collection service](guides/collect.md#with-systemd) or [cron](guides/collect.md#with-cron).
 
 ### Other messages of nightly.sh
 
@@ -395,8 +466,8 @@ Usage errors (exit 2):
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
-| `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)` | one comparison per `--version`, a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
-| `--version can be given only once; run one command per comparison and keep the sites in both results` | for a range, run `fleet find` twice, for example with `--version='>=4.0'` and with `--version='<5.3.2'`; the sites in both results are in the range |
+| `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3, >=4.0,<5.3.2)` | a comparison, or up to four joined by commas, each with a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
+| `--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'` | give one `--version` with the comparisons that must all hold |
 
 Files that cannot be loaded are skipped with a line each, and the view is
 built from the rest:
@@ -411,8 +482,27 @@ fleetrune: warning: skipped nope.json: file not found
 | --- | --- |
 | `file not found` | wrong path |
 | `not valid JSON` | truncated or not JSON (a text report saved as `.json`, for example) |
-| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune (0.1 cannot read one made with `--accepted`). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune ([mixed versions](#mixed-fleetrune-versions)). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
+| `not a valid FleetRune inventory (schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune)` | an inventory from a newer FleetRune | update FleetRune on this machine |
 | `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
+
+### Mixed FleetRune versions
+
+A server scans with a newer FleetRune than the laptop where you read the results. The laptop
+then skips the newer files:
+
+```text
+fleetrune: warning: skipped acme.json: not a valid FleetRune inventory (unknown field "missing_software")
+```
+
+Each FleetRune reads the schema versions up to its own and refuses later ones rather than
+misread them: 0.1 reads 1.0, 0.2 and 0.3 also 1.1, and the next release also 1.2. Releases up to
+0.3.1 name the first field they do not know (`missing_software` from 1.1,
+`composer_development_left_out` from 1.2); later ones say `schema_version: 1.3 is newer than this
+FleetRune reads`. The same options can give 1.1 one night and 1.2 the next
+([why](reference/inventory-schema.md)), so a reader that worked yesterday can
+fail today. Use the same FleetRune version everywhere, or at least a reader that is not older
+than the scanner. `jq -r .schema_version FILE` shows what a file is.
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
 | `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |
@@ -468,7 +558,8 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | --- | --- | --- | --- |
 | `a command is required: fetch, convert or inspect` (after the help text, on stderr) | 2 | no command | `fleetrune-advisories --help` |
 | `unknown command (use fetch, convert or inspect)` | 2 | typo | |
-| `invalid arguments for fetch (unknown flag or bad value)` | 2 | unknown flag, including `--key` (the key is accepted only from the environment) | |
+| `invalid arguments for fetch: unknown flag --key` | 2 | unknown flag; `--key` in particular: the key is accepted only from the environment (`WORDFENCE_API_KEY`) | |
+| `invalid arguments for fetch: --source needs a value (--source=VALUE)` | 2 | a flag without its value, or (`takes no value`) a value for `--fail-if-stale` | |
 | `fetch takes no positional arguments` | 2 | e.g. a site path. The fetcher never reads sites | |
 | `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (...)` | 2 | `convert` takes one source, not `all` | name a source |
 | `--out is required` / `--in is required` | 2 | | |

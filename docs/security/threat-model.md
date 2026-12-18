@@ -29,6 +29,7 @@ where the name alone is ambiguous.
 | The host running the scan | your laptop, CI runner or server | the scanner inherits its user's access |
 | The inventory and report | stdout, then wherever you store it | a map of what is vulnerable where |
 | The Wordfence API key | fetcher environment | quota, account abuse |
+| The SSH collection key | the machine that makes copies | access to every site that lets that key in |
 | The upload token | environment or a private file on the uploading machine | storing false reports for the sites of its collector |
 | Correctness of findings | report | false "no known vulnerabilities" leads to inaction |
 | Whoever reads the output | terminal, spreadsheet, Markdown renderer, your scripts | escape sequences, formula and link injection |
@@ -59,7 +60,8 @@ where the name alone is ambiguous.
   │ sends only with --send   │
   └──────────────────────────┘
 
-  future: SSH/snapshot adapter
+  site server <──SSH── snapshot-rsync.sh ──> local copy ──> scanner
+  forced command       collection key         untrusted
 ```
 
 1. **Site ↔ scanner.** Everything in the site is attacker-controlled: file
@@ -81,8 +83,10 @@ where the name alone is ambiguous.
    its own credential, the token. Only reports you approved cross, and only with
    `--send`. What comes back is untrusted: it is bounded, cleaned and shown, and
    never decides what is sent or where. The service is not publicly available yet.
-6. **Future SSH adapter** (planned): a separate boundary with its own
-   credentials. The scanner itself will not gain network access for it.
+6. **Site server ↔ collection machine.** SSH and rsync run outside the scanner.
+   The server enforces the key's rights. The scanner treats the copy as hostile like
+   a live site. The [systemd example](../guides/collect.md#with-systemd) gives the
+   scanner a separate account with no network or access to the collection key.
 
 ## Attacker models
 
@@ -127,7 +131,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-02 | The scanner never runs PHP, WP-CLI, a shell or any other program | `TestA07NoExecution`, `TestNoRawSocketOrExecReachable`, `strace-test.sh` |
 | S-03 | No database connection, privileged operation or search for credentials | `TestNeverReadsSecrets`, `TestScannerLinkGraph` |
 | S-04 | Files are opened read-only and output goes to stdout and stderr; the one exception is `scan-all`, into `--out` | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` |
-| S-05 | Every read stays inside the scan directory, also under races; absolute and `..` overrides, symlinks and special files are refused | `TestA08Confinement`, `TestSymlinkMatrix`, `TestRaceSwap` (slow), `TestFIFOsNeverBlock` |
+| S-05 | Every read stays inside the scan directory, also under races; absolute and `..` overrides, symlinks and special files are refused | `TestA08Confinement`, `TestSymlinkMatrix`, `TestWindowsJunction`, `TestWindowsRaceReplacement`, `TestRaceSwap` (slow), `TestFIFOsNeverBlock` |
 | S-06 | Fixed limits on file size, file and entry counts, memory, output and time; hitting one fails closed or gives a partial inventory | `TestA10Limits`, `TestReadDirBudget`, `TestMatchingIsBounded` |
 | S-07 | File names and metadata are hostile: validated, escaped for the terminal, never quoted raw in errors | `TestHostileNamesEveryView`, `TestHostileStringsNeverReachOutput`, `TestValidationErrorDoesNotEchoValue` |
 | S-08 | No plugin system, remote configuration, auto-update, install script or downloaded checks | `TestNoCgoOrUnsafeInScannerSources`, `scripts/guard.sh` |
@@ -151,20 +155,61 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | --- | --- | --- | --- |
 | Code execution through PHP | PHP is never run. Headers are parsed as bytes with WordPress's header grammar; `version.php` is matched as one literal assignment | `TestA07NoExecution`, `FuzzPluginHeader`, `FuzzThemeHeader`, `FuzzCoreVersion` | parser bugs (Go is memory-safe; a bug gives wrong values, not code execution) |
 | Reading secrets | Fixed allowlist of paths ([Data collection](data-collection.md)); only `internal/fsread` touches the target; canaries planted in secrets files | `TestNeverReadsSecrets`, `TestA09NoSecretLeak`, `TestPlanOpensNothing`, `TestDryRunReadsNothing` | a plugin entry file that itself contains a secret has its first 8 KiB read (only headers are output) |
-| Reading outside the site via symlinks | No symlink followed below the root, in any component: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS` (Linux), `O_NOFOLLOW_ANY` (macOS), per-component `O_NOFOLLOW` walk as fallback; everything relative to a directory handle | `TestA08Confinement`, `TestSymlinks`, `TestSymlinkedRoot`, `TestFastPathRefusesSymlinks`, `TestFastPathO_PATHSymlink`, `TestUnsafeRel`, `FuzzOpenRel`, tests/security `TestSymlinkMatrix` | **hard links** to files elsewhere on the same filesystem are read like regular files (`TestHardLinkResidualRisk`); **nested mounts** below the root are entered |
+| Escaping the site on Windows | The [Windows reader](../contributing/build.md#windows) starts at a local NTFS volume. It opens the volume root by its device name. Each `NtCreateFile` after that takes one name relative to an open directory. All opens use `FILE_OPEN_REPARSE_POINT`. The scanner checks the attributes on that handle before use, including on the way to the site and input files. It drops `OBJ_DONT_REPARSE` only if the first volume open returns `STATUS_INVALID_PARAMETER` and the retry without it succeeds. It refuses every reparse tag, stream names and devices. For the site and file arguments it gets the long path from the checked handle and walks it again from the same volume handle. Below the site it refuses short aliases | `TestWindowsNonNTFS`, `TestWindowsDontReparseOpen`, `TestWindowsDontReparseFailedRetry`, `TestWindowsTraverse`, `TestWindowsShortArguments`, `TestWindowsNames`, `TestWindowsStream`, `TestWindowsShortName`, `TestWindowsFinalName`, `TestWindowsSymlinks`, `TestWindowsJunction`, `TestWindowsHeldJunction`, `TestWindowsNonSurrogate`, `TestWindowsRaceReplacement`, `TestWindowsRootHandle`, `TestWindowsOutsideInput` | Hard links are ordinary files. A filter driver such as `bindflt` can redirect a mapped folder in a container or sandbox without showing a reparse point. Use an [unmapped local copy](isolation.md#windows) |
+| Reading outside the site via symlinks on Unix | No symlink followed below the root, in any component: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS` (Linux), `O_NOFOLLOW_ANY` (macOS), per-component `O_NOFOLLOW` walk as fallback; everything relative to a directory handle | `TestA08Confinement`, `TestSymlinks`, `TestSymlinkedRoot`, `TestFastPathRefusesSymlinks`, `TestFastPathO_PATHSymlink`, `TestUnsafeRel`, `FuzzOpenRel`, tests/security `TestSymlinkMatrix` | **hard links** to files elsewhere on the same filesystem are read like regular files (`TestHardLinkResidualRisk`); **nested mounts** below the root are entered |
 | Path traversal via flags | `--core-dir`/`--content-dir` must be relative, no `..`, no empty components, not starting with `-` | `TestOverrideValues` (tests/security), `TestUsageErrors` (cmd/fleetrune), scanner tests | none known |
-| Swapping files during the scan (TOCTOU) | Handle-relative opens; type checked by `fstatat` before and `fstat` after opening; `O_NONBLOCK` | `TestRaceReplacement` | concurrent changes give inconsistent results (confinement holds, consistency does not); a device node swapped in during the window is opened before being rejected (creating one needs privilege) |
-| Hanging on FIFOs, sockets, devices | Never opened by type; `O_NONBLOCK` if one is swapped in. Files outside the site (the dataset, `fleet` inputs, `convert --in`, `--sites-file`) are opened with `O_NONBLOCK|O_NOFOLLOW` and checked with `fstat` on the open handle (`internal/safeopen`), so there is no check-then-open window | `TestFIFO`, `TestSocket`, tests/security `TestFIFOsNeverBlock`, `TestDeviceNodesNeverOpened`, `TestDatasetFIFOSwap` (slow), `TestOpen` (internal/safeopen), `TestLoadRefusesFIFOWithoutBlocking` (internal/fleet) | none known |
+| Swapping files during the scan on Unix (TOCTOU) | Handle-relative opens; type checked by `fstatat` before and `fstat` after opening; `O_NONBLOCK` | `TestRaceReplacement` | concurrent changes give inconsistent results (confinement holds, consistency does not); a device node swapped in during the window is opened before being rejected (creating one needs privilege) |
+| Hanging on FIFOs, sockets, devices on Unix | Never opened by type; `O_NONBLOCK` if one is swapped in. Files outside the site (the dataset, `fleet` inputs, `convert --in`, `--sites-file`) are opened with `O_NONBLOCK|O_NOFOLLOW` and checked with `fstat` on the open handle (`internal/safeopen`), so there is no check-then-open window | `TestFIFO`, `TestSocket`, tests/security `TestFIFOsNeverBlock`, `TestDeviceNodesNeverOpened`, `TestDatasetFIFOSwap` (slow), `TestOpen` (internal/safeopen), `TestLoadRefusesFIFOWithoutBlocking` (internal/fleet) | none known |
 | Resource exhaustion (huge files, directories, many plugins) | 8 KiB per header, 64 KiB `version.php`, 16 MiB `composer.lock`, 10,000 directory entries, 5,000 components, 8 MiB JSON output, 30 s deadline; limits yield `partial limit_reached`. Advisory matching uses a per-slug index, a cap of 50,000,000 version comparisons and the same deadline; when either is hit the advisories check fails closed (`failed deadline_exceeded`/`limit_reached`), never "no known vulnerabilities". Confirming update targets keeps at most 100,000 affected ranges; past that the report says "at least" | `TestHugeHeaderFile`, `TestReadDirBudget`, `TestDeadline`, `TestOutputLimit`, `TestPerformance`, `TestMatchDeadline`, `TestMatchComparisonBudget`, `TestUpdateRangesBounded` (internal/advisory), tests/security `TestMatchingIsBounded`, `TestLimitSizedDataset` (slow) | the deadline is checked between system calls: one call blocked in the kernel (hung NFS) is not interrupted |
-| Writing to the site | Read-only open flags only; write flags panic. The one writer, `internal/outdir`, is used only by `scan-all` for `--out`, which must be outside every site (device and inode of every parent); the linker's call graph shows no other route to a file-writing call | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestTreeUnchanged`, tests/security `TestScannerLinkGraph`, `TestScanAllRefusals` (cmd/fleetrune), `TestScanAllBinary` (tests/integration), `strace-test.sh` | access times may change (no `O_NOATIME` on macOS or for files you do not own) |
-| Abusing `scan-all --out` | `--out` is created 0700 (only its last component), checked, then held open. An existing directory that another user owns, or that group or others can write to, is refused, and so is any location where another user could rename it: every directory above it, up to `/`, must belong to you or root and not be writable by others unless it has the sticky bit. These checks use the opened handles, not the path. While it runs, every file is created (0600, exclusive) and renamed relative to that handle, so replacing the path with a symlink into a site during the run does not redirect writes; the inside-a-site check is repeated on the held directory, walking its parents by handle; names reduced to `[A-Za-z0-9._-]`, never from the site; symlinks at the target name are replaced, not followed | `TestOpenRefusals`, `TestWriteReplacesSymlinkWithoutFollowing`, `TestWriteUsesTheCheckedDirectory`, `TestOpenChecksOpenedDirectory`, `TestOpenRefusesSharedDirectory`, `TestOpenRefusesOtherOwner` (root only), `TestCheckWritesNothing` (internal/outdir), `TestScanAllOutPermissions`, `TestFileStem` (cmd/fleetrune) | `--out` is your choice: an existing file of the same name there is replaced. The permission checks read the owner and mode bits only: access given by an ACL is not seen, and root, or the owner of a directory above `--out` after a later `chmod`, can still change it. They are Unix only; on Windows no site can be scanned at all. A site subdirectory bind-mounted elsewhere is not recognised as part of the site. An interrupt (Ctrl-C) during a write can leave one hidden `.fleetrune-*.tmp` file in `--out` |
+| Writing to the site | Windows uses `FILE_OPEN` with read access only. On Unix write flags panic. The one writer, `internal/outdir`, is used only by `scan-all` for `--out`, which must be outside every site (device and inode of every parent); the linker's call graph shows no other route to a file-writing call | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestTreeUnchanged`, tests/security `TestScannerLinkGraph`, `TestScanAllRefusals` (cmd/fleetrune), `TestScanAllBinary` (tests/integration), `strace-test.sh` | access times may change (no `O_NOATIME` on macOS or for files you do not own) |
+| Abusing `scan-all --out` | `--out` is created 0700 (only its last component), checked, then held open. An existing directory that another user owns, or that group or others can write to, is refused, and so is any location where another user could rename it: every directory above it, up to `/`, must belong to you or root and not be writable by others unless it has the sticky bit. These checks use the opened handles, not the path. While it runs, every file is created (0600, exclusive) and renamed relative to that handle, so replacing the path with a symlink into a site during the run does not redirect writes; the inside-a-site check is repeated on the held directory, walking its parents by handle; names reduced to `[A-Za-z0-9._-]`, never from the site; symlinks at the target name are replaced, not followed | `TestOpenRefusals`, `TestWriteReplacesSymlinkWithoutFollowing`, `TestWriteUsesTheCheckedDirectory`, `TestOpenChecksOpenedDirectory`, `TestOpenRefusesSharedDirectory`, `TestOpenRefusesOtherOwner` (root only), `TestCheckWritesNothing` (internal/outdir), `TestScanAllOutPermissions`, `TestFileStem` (cmd/fleetrune) | `--out` is your choice: an existing file of the same name there is replaced. The permission checks read the owner and mode bits only: access given by an ACL is not seen, and root, or the owner of a directory above `--out` after a later `chmod`, can still change it. On Windows `scan-all` stops before reading the list or touching `--out` (`TestWindowsScanAllRefused`, `TestWindowsOutputRefused`). A site subdirectory bind-mounted elsewhere is not recognised as part of the site. An interrupt (Ctrl-C) during a write can leave one hidden `.fleetrune-*.tmp` file in `--out` |
 | Hiding a plugin | Symlinked, unreadable, oddly named entries make the check `partial` with a reason and a count (`checks[].skipped`) instead of disappearing silently; must-use plugins one level down (Bedrock's loader) are read | `TestA04HostileFixture`, `TestSymlinks` | a plugin installed under a different folder name, or deeper than the plugin patterns, is reported under that name or not at all; metadata can lie (a vulnerable plugin can claim a fixed version) |
 | Hiding a plugin from the copy of a site | The copying scripts in `examples/` list the folders first, compare the copy with that list, and fail when something is missing, cannot be read or has the same name as something else on your disk. What a scan skips is an empty stand-in in the copy, so the scan of the copy says the same as one of the site | tests/integration `TestSnapshotLosesNothing`, `TestSnapshotUnreadable`, `TestSnapshotNamesThatDifferInCase`, `TestSnapshotNamesInCapitals`, `TestSnapshotRandomSites` | the server decides what it lists, and a server that was broken into can lie. `RSYNC_LINKS=drop` leaves links out. Files called `wp-config.php` are left out and named, and so are names with other capital letters, such as `Style.css`. An rsync command of your own has none of these checks |
 | Making a finding look resolved, or a plugin look removed | Between two scans, something that is gone counts as resolved or removed only when the newer scan has a complete list, or a version that was compared. Anything else is counted as not checked, and `fleet diff --fail-on` ends with 1 when that is less than before. A plugin and a must-use plugin of one name are compared each with itself | `TestDiffResolvedNeedsProof`, `TestListComplete` (internal/fleet), tests/integration `TestTwoPluginsOfOneNameInFleetViews`, `TestNightlyLostChecks`, `TestNightlyWeekOfCopies` | an inventory has the number of skipped entries, not their names: a skipped link that takes the place of another skipped link is not noticed. Someone who can write to the site can give a plugin header any version |
-| Making you scan too much | Refuses `/`, `/System/Volumes/Data`, `$HOME`, `/root`, the usual home parents and their ancestors, and your own directory under a home parent; never discovers installations | `TestUnsafeRoots`, `TestUnsafeRootWithoutHome` (internal/fsread), `TestHomeIsRefused`, `TestRunRootSymlinkAndHome`, tests/security `TestHomeGuardFollowsEnvironment` | a home in an unusual place, with `HOME` unset, is not refused. It is a guard against mistakes, not a boundary |
-| Supplying its own advisory data | Dataset path inside the scan directory is refused, by device and inode of each parent directory (`internal/pathid`), so letter case and `..` do not matter. `--advisories` may be a symbolic link: the chain (at most 8) is resolved first, the check applies to the file it leads to, and that file is opened without following a further link | `TestAdvisoriesPath`, `TestDatasetSymlink`, `TestResolve` (internal/safeopen), `TestAdvisoriesInsideRootCaseFold` (tests/security), `TestDatasetInsideRootByIdentity` (internal/scanner), `TestInside`, `TestInsideOtherCase` (internal/pathid) | a hard link to a file inside the site, placed outside it, is a different path and is accepted. Someone who can change a link on the way to the dataset chooses the dataset. Keep datasets and links to them in a directory no site can write |
+| Making you scan too much | [Drive and profile checks on Windows](../reference/limits-and-platforms.md#windows). On Unix refuses `/`, `/System/Volumes/Data`, `$HOME`, `/root`, the usual home parents and their ancestors, and your own directory under a home parent; never discovers installations | `TestWindowsProfileIdentity`, `TestUnsafeRoots`, `TestUnsafeRootWithoutHome` (internal/fsread), `TestHomeIsRefused`, `TestRunRootSymlinkAndHome`, tests/security `TestHomeGuardFollowsEnvironment` | a home in an unusual place, with `HOME` unset, is not refused. It is a guard against mistakes, not a boundary |
+| Supplying its own advisory data | Dataset path inside the scan directory is refused, by the file identity of each parent directory (`internal/pathid`), so letter case and `..` do not matter. On Unix `--advisories` may be a symbolic link: the chain (at most 8) is resolved first, the check applies to the file it leads to, and that file is opened without following a further link | `TestAdvisoriesPath`, `TestDatasetSymlink`, `TestResolve` (internal/safeopen), `TestAdvisoriesInsideRootCaseFold` (tests/security), `TestDatasetInsideRootByIdentity` (internal/scanner), `TestInside`, `TestInsideOtherCase` (internal/pathid) | a hard link to a file inside the site, placed outside it, is a different path and is accepted. Someone who can change a link on the way to the dataset chooses the dataset. Keep datasets and links to them in a directory no site can write |
 | Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
+
+### Core checksums
+
+The [optional comparison](../guides/core-checksums.md) treats the site and the
+file as hostile. A file outside every site can select only the compiled core
+paths. Names and MD5 sums are validated even for excluded content. The limit
+is 2 MiB and 10,000 entries per file, 256 files and 32 MiB per run and
+1,024 directory entries per listing. Only `checksums-*.json` files in a
+directory are read. A list without an eligible path stops the run.
+For comparison only, the exact SimplePie Cache directories and
+`wp-includes/sodium_compat/LICENSE` are eligible. The [path rules](data-collection.md#what-is-opened)
+still exclude nested caches and credential names. The same link resolution and identity checks as for
+advisories apply to the directory and files. Keep them outside the site's
+control. In the site, only the compiled read rules apply. Credential names
+are protected in every case. On a case-insensitive disk a listed name can
+open the same file under another spelling. Each site
+has a 128 MiB budget and the usual deadline. Reads use `fsread.ReadAll`,
+up to 16 MiB each (64 KiB for the version file). Only bytes actually read count.
+An oversized file refused from its size alone costs no bytes. If a file
+within its own limit would exceed the site budget, the comparison stops
+there. That file and the rest count as unread. Refusals and limits leave a partial
+comparison. See `TestChecksumHostileSite` and `TestChecksumRefusals` in
+`cmd/fleetrune`, `TestChecksumBudget` in `internal/wordpress` and `FuzzParse`
+in `internal/checksums`.
+
+A false version, an incomplete list or a file given the wrong name can hide
+or invent differences. MD5 does not authenticate a release. A list can test
+whether an allowed file exists or matches a guess. Review the source of the
+list. The package locale and version in `version.php` can lie. A different
+`version.php` makes the scan partial and trips `--fail-on=checksums`.
+The rest is still compared. A list without that path has no such protection.
+A requested comparison that cannot run makes the scan partial too.
+
+Inventories name exception paths from the supplied list, up to 10,000.
+Text and Markdown show up to 20 per kind.
+One digest of the eligible path list lets `fleet diff` recognise the same
+list. Anyone can test a guess at that list. No file contents or file checksums
+are saved. A file that still differs can change again without a new alert.
+Hard links,
+mounts and concurrent changes have the same risks as above.
 
 ### A2 and A3: malicious dataset or compromised feed
 
@@ -187,7 +232,8 @@ What the code must hold to. Comments in the code and tests use these IDs.
 
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |
-| Network code smuggled into the scanner | Import rules enforced by test; `make guard` checks the package graph for five platforms, the linked symbols (including raw `socket`/`connect`/`exec` wrappers in `syscall` and `golang.org/x/sys/unix`), and the linker's reachability graph for socket, exec and file-writing calls, each with the fetcher as positive control | `TestNoNetworkImports`, `TestNoRawSocketOrExecReachable` (cmd/fleetrune), `TestA18FetcherSeparation`, `scripts/guard.sh`, tests/security `TestScannerLinkGraph` | a raw `syscall.Syscall(SYS_SOCKET, ...)` with a constant number is not a named symbol; review changes to `internal/fsread` and `internal/outdir`, the only packages allowed to use `golang.org/x/sys`. Applies to source you build; a tampered binary is not covered |
+| A new call by DLL name on Windows | The reader uses `syscall`. Only `internal/fsread/nt_windows.go` uses `unsafe` for layouts and system call arguments. Tests check the two DLLs and four procedure names. Both Windows builds must include the reader and pass the import guard | `TestWindowsBindings`, `TestNoCgoOrUnsafeInScannerSources`, `scripts/guard.sh` | Calls by name do not show up as such in the link graph. Review the arguments and access flags when changing the bindings |
+| Network code smuggled into the scanner | Import rules enforced by test; `make guard` checks the package graph for six platforms, the linked symbols (including raw `socket`/`connect`/`exec` wrappers in `syscall` and `golang.org/x/sys/unix`), and the linker's reachability graph for socket, exec and file-writing calls, each with the fetcher as positive control | `TestNoNetworkImports`, `TestNoRawSocketOrExecReachable` (cmd/fleetrune), `TestA18FetcherSeparation`, `scripts/guard.sh`, tests/security `TestScannerLinkGraph` | a raw `syscall.Syscall(SYS_SOCKET, ...)` with a constant number is not a named symbol; review changes to `internal/fsread` and `internal/outdir`, the only packages allowed to use `golang.org/x/sys`. Applies to source you build; a tampered binary is not covered |
 | Malicious dependency | One dependency (`golang.org/x/sys`, used only by `internal/fsread` and `internal/outdir`), pinned in `go.sum` | `TestNoNetworkImports` (internal/advisory), review | Go toolchain and standard library are trusted |
 | Tampered binary | Reproducible builds (two builds from different paths and caches give identical SHA-256; see [reproducible builds](../contributing/build.md#reproducible-builds)); signed checksums and images, and build provenance, for every release ([verify a release](verify-a-release.md)) | `make repro`; each release is verified as a user would ([checklist](../contributing/releasing.md)) | whoever can approve a release in the GitHub repository can publish one; the macOS binaries are not notarized by Apple |
 | Tampered image | Published images are signed and have build provenance ([verify a release](verify-a-release.md#container-images)); the Dockerfiles pin their base images by digest; run by digest with `--pull=never` | `make docker-test`; each release is verified as a user would ([checklist](../contributing/releasing.md)) | a tag can be moved, so only the digest you verified is safe; as above, whoever can approve a release can publish an image |
@@ -211,6 +257,16 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | You give names away in the chat | The guide tells you to ask about `site-03` and put the names in afterwards, in a terminal | none | what you type or paste into the chat, and the output of every command the assistant runs, goes to the assistant's company like the brief does. FleetRune cannot see or filter it |
 | The answer leaves out findings, or invents some | `check-answer` | those of S-17 | wrong advice passes, three plain cases with a warning, and so do wrong sentences without an ID or a version. A site without an inventory is missing in the brief, and only the number of sites shows it. The assistant may say something else in the chat than in its answer |
 | The answer carries escape sequences, links or Markdown | Escaped as every untrusted text; web addresses are refused | `TestWorkList`, `FuzzAnswer` | none known |
+
+### Collecting snapshots
+
+| Threat | Mitigation | Tests | Residual risk |
+| --- | --- | --- | --- |
+| Stolen collection key used to write, get a shell or read another site | One key per machine, one site per server login, `restrict` and a forced `rrsync -ro` command with an absolute root. A validated `--rrsync` path selects the executable. Optional `from=` limits sources to IPv4 and IPv6 addresses or networks | tests/integration `TestCollectorKey`, `TestCollectorVerify`, [checks on your server](../guides/collect.md#check-the-restriction) | Depends on the server enforcing the line and filesystem permissions. No protection from a second unrestricted grant, a changed root or a broken server. A source limit still admits the compromised machine |
+| Stolen key used to forward connections or get a terminal | `restrict` disables both. `verify` requires SSH to refuse a TCP connection to the server's `127.0.0.1:22` as administratively prohibited and to refuse terminal allocation | tests/integration `TestCollectorVerify`, `TestCollectorVerifyTimeout` with an SSH stand-in | A hand-edited line can allow other destinations with `permitopen`. The checks do not cover remote forwarding, agent forwarding or user rc files. Install the printed line unchanged |
+| Stolen collection key used to read secrets | Limit the account's read access. Expose only a sanitized export where possible. Revoke the key everywhere and rotate readable secrets after a loss | review of the exported tree and account rights | The key can read **every readable file** in every allowed tree, including database passwords, backups and uploads. Where rsync accepts `-L` or `-k`, a site can plant links to files outside the tree. Hard links, mounts and read-only SFTP without a jail can expose other files too |
+| Another identity or wrong host | `--identity` ignores ordinary SSH settings. The scripts allow only [listed settings](../guides/collect.md#a-jump-host-or-an-alias) before running `ssh -G` to check for extra destination keys and certificates. They require a known host key and disable external providers, command hooks, agent forwarding and shared sockets. They unset `SSH_AUTH_SOCK` and require `IdentitiesOnly yes` and `BatchMode yes` for jump hosts and sections with a key | tests/integration `TestCollectorSSHConfig`, `TestCollectorJump`, `TestCollectorSSHOptions`, `TestCollectorLoginArguments`, `TestCollectorSnapshot`, `TestCollectorVerifyArguments` | Use a patched OpenSSH client from 8.5 for all the settings. Trust the site list, dedicated config, host keys, jump account, scripts and patched rsync. A changed file can redirect a connection. The jump uses its own settings. The login checks cannot prove which site is behind a login |
+| A failed transfer leaves an old copy | Both schedules mark failed copies `--copy-failed`. The isolated scan requires a fresh list. Only the collector can write snapshots under systemd | tests/integration `TestCollectorHosting`, `TestCheckSitesCopyOnly`, `TestCollectorSchedules` | The server can lie or omit files. The transfer tests use a stand-in for SSH. Cron runs both steps under one account. Check both jobs and inventory dates after an interruption |
 
 ### Uploading reports
 
@@ -250,23 +306,26 @@ Stated plainly:
 
 - **It is not a security verdict.** "No known vulnerabilities" means no
   match in the dataset you supplied, for the versions the files claim.
-- **It cannot detect compromise.** Malware, backdoors, modified core files,
-  rogue admin users: none of these are looked for.
+- **It cannot detect compromise.** Comparing listed core files cannot identify
+  malware, backdoors or rogue admin users.
 - **Metadata can lie.** A plugin header can claim any version.
 - **Read-only and no-network are properties of the code, not enforced.**
   Enforcement comes from the OS: read-only mounts, containers, VMs
   ([Isolation](isolation.md)).
 - **It runs with your account's permissions.** Confinement limits which
   paths it opens, not what the account could read otherwise.
-- **Hard links and nested mounts** inside the scan directory are not
-  detected.
+- **Hard links** inside the scan directory are read. Unix also enters
+  nested mounts. Windows refuses volume mount points.
 - **Concurrent changes** to the site during a scan can give inconsistent
-  results.
+  results. On NTFS the open site directory also blocks renames of its parents.
+- **Windows mapped folders** can redirect reads without a reparse point.
+  Data deduplication can put a reparse tag on a regular file. The scanner
+  skips it as `symlink_skipped`.
 - **Access times and caches** may change on live sites.
 - **The deadline cannot interrupt** a single blocked system call.
-- **On platforms without confined opens** (Windows and anything other than
-  Linux and macOS) the scanner refuses to run (exit 4) rather than offer
-  weaker confinement.
+- **Without a confined reader** the scanner refuses to run (exit 4).
+  On [Windows](../start/install.md#windows) the reader requires local NTFS.
+  `scan-all` is unavailable.
 - **Activation status is unknown.** It lives in the database, which is never
   read, so inactive plugins are reported and matched like active ones.
 - **A compromised host, OS, container runtime, toolchain or release** is

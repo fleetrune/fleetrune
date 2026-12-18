@@ -76,9 +76,10 @@ type RaisedFinding struct {
 // SiteDiff is what changed on one site. The lists mean the same as in
 // DiffResult.
 type SiteDiff struct {
-	Site     string   `json:"site"`
-	State    string   `json:"state"`
-	Problems []string `json:"problems"`
+	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	Site      string       `json:"site"`
+	State     string       `json:"state"`
+	Problems  []string     `json:"problems"`
 	// ProblemsNew are the Problems that the old scan did not have: something is
 	// checked less than before. The others are as they were.
 	ProblemsNew []string `json:"problems_new"`
@@ -106,6 +107,11 @@ type SiteDiff struct {
 	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
 	Accepted  []model.Finding `json:"findings_accepted"`
 	Resolved  []model.Finding `json:"findings_resolved"`
+	// Unconfirmed are the findings of the old scan that are gone only because
+	// the new scan could not check the component, as in DiffResult. Unsure
+	// counts them all; this list keeps only those that the filters let
+	// through.
+	Unconfirmed []model.Finding `json:"findings_unconfirmed"`
 	// NotCompared is how many open findings of the new scan could not be
 	// compared, so that they may be new.
 	NotCompared int `json:"findings_not_compared"`
@@ -227,7 +233,7 @@ func emptySite(name, state string, problems ...string) SiteDiff {
 	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
-		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}}
+		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}, Unconfirmed: []model.Finding{}}
 }
 
 // checked reports whether a scan says anything about vulnerabilities. A check
@@ -241,6 +247,9 @@ func checked(inv *model.Inventory) bool {
 // gaps returns what the new scan did not check.
 func gaps(inv *model.Inventory, exploited bool) []string {
 	if !checked(inv) {
+		if incompleteCore(inv) {
+			return []string{ProblemNotChecked, ProblemPartial}
+		}
 		return []string{ProblemNotChecked}
 	}
 	var out []string
@@ -282,6 +291,7 @@ func (d *SiteDiff) stateOf(inv *model.Inventory, exploited bool) {
 func newSite(name string, s Site, exploited bool) SiteDiff {
 	d := emptySite(name, StateNewSite)
 	d.stateOf(s.Inv, exploited)
+	d.CoreFiles = coreChanges(name, nil, s.Inv.CoreChecksums)
 	d.ProblemsNew, d.PartialCauseNew, d.missingNew = d.Problems, d.PartialCause, d.missing
 	if checked(s.Inv) {
 		for _, f := range report.SortFindings(s.Inv.Findings) {
@@ -305,7 +315,7 @@ func (d *SiteDiff) findNewProblems() {
 	}
 	for _, p := range d.Problems {
 		known := false
-		if !checked(b) && p != ProblemNotChecked {
+		if !checked(b) && p != ProblemNotChecked && !(p == ProblemPartial && incompleteCore(b)) {
 			// The old scan was named for having no result, and for nothing else.
 			d.ProblemsNew = append(d.ProblemsNew, p)
 			d.PartialCauseNew, d.missingNew = d.PartialCause, d.missing
@@ -350,6 +360,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		}
 	}
 	x := Diff(before, after)
+	d.CoreFiles = x.CoreFiles
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
 	switch {
 	case !checked(a):
@@ -380,6 +391,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
 	d.Resolved, d.Unsure = x.Resolved, len(x.Unconfirmed)
 	d.unsure = x.Unconfirmed
+	d.Unconfirmed = append([]model.Finding{}, x.Unconfirmed...)
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
 	return d
 }
@@ -531,6 +543,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		keep(&s.Accepted, false)
 		keep(&s.Resolved, false)
+		keep(&s.Unconfirmed, false)
 		raised := []RaisedFinding{}
 		for _, r := range s.Raised {
 			if showsSeverity(min, r.Finding) {
@@ -541,6 +554,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		s.Raised = raised
 		if newOnly {
+			s.CoreFiles = slices.DeleteFunc(slices.Clone(s.CoreFiles), func(c CoreChange) bool { return c.Change == "resolved" })
 			s.Core = nil
 			for _, k := range componentKinds {
 				*k.of(s) = []Change{}
@@ -562,6 +576,7 @@ func (d *FleetDiff) setAttribution() {
 type siteChange struct {
 	what, kind string // for people, and for the CSV
 	was        string // previous severity, when it was raised
+	entry      string // the main file, when other main files share the slug
 	inv        *model.Inventory
 	FleetFinding
 }
@@ -572,6 +587,7 @@ func (c siteChange) attributions() []string { return attributions(c.inv, c.Findi
 func (d FleetDiff) changes() []siteChange {
 	var out []siteChange
 	for _, s := range d.Sites {
+		shared := sharedSlugs(s.before, s.after)
 		var to func(model.Finding) target // of the new scan; resolved findings need none
 		updateOf := func(f model.Finding) target {
 			if to == nil {
@@ -581,7 +597,7 @@ func (d FleetDiff) changes() []siteChange {
 		}
 		add := func(what, kind string, inv *model.Inventory, fs []model.Finding) {
 			for _, f := range fs {
-				c := siteChange{what: what, kind: kind, inv: inv, FleetFinding: FleetFinding{Site: s.Site, Finding: f}}
+				c := siteChange{what: what, kind: kind, inv: inv, entry: sharedEntry(f.ComponentType, f.Slug, f.EntryID, shared), FleetFinding: FleetFinding{Site: s.Site, Finding: f}}
 				if inv == s.after {
 					c.target = updateOf(f)
 				}
@@ -595,15 +611,17 @@ func (d FleetDiff) changes() []siteChange {
 		add("now exploited", "finding_now_exploited", s.after, s.Exploited)
 		add("suspended", "acceptance_suspended", s.after, s.Suspended)
 		for _, r := range s.Raised {
-			out = append(out, siteChange{what: "raised", kind: "severity_raised", was: r.Previous, inv: s.after, FleetFinding: FleetFinding{Site: s.Site, Finding: r.Finding, target: updateOf(r.Finding)}})
+			out = append(out, siteChange{what: "raised", kind: "severity_raised", was: r.Previous, inv: s.after,
+				entry: sharedEntry(r.ComponentType, r.Slug, r.EntryID, shared), FleetFinding: FleetFinding{Site: s.Site, Finding: r.Finding, target: updateOf(r.Finding)}})
 		}
 		add("expired", "acceptance_expired", s.after, s.Expired)
 		add("withdrawn", "acceptance_withdrawn", s.after, s.Withdrawn)
 		add("accepted", "finding_accepted", s.after, s.Accepted)
 		add("resolved", "finding_resolved", s.before, s.Resolved)
+		add("not checked now", "finding_unconfirmed", s.before, s.Unconfirmed)
 	}
 	rank := map[string]int{}
-	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved"} {
+	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", "not checked now"} {
 		rank[k] = i
 	}
 	slices.SortStableFunc(out, func(a, b siteChange) int { return cmp.Compare(rank[a.what], rank[b.what]) })
@@ -757,7 +775,7 @@ type SitesWithProblem struct {
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
-	return len(d.allNotices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
+	return len(d.coreFiles()) == 0 && len(d.allNotices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
 }
 
 // knownNotices are the sentences about what the old scan could not check
@@ -865,13 +883,29 @@ func (d FleetDiff) scope() string {
 	return " at " + d.MinSeverity + " or above"
 }
 
+// comparedText distinguishes vulnerability coverage from a core comparison,
+// which can run without any advisory data.
+func (d FleetDiff) comparedText() string {
+	s := plural(d.Totals.Compared, "site", "sites") + " compared"
+	n := 0
+	for _, site := range d.Sites {
+		if site.after != nil && site.after.CoreChecksums != nil {
+			n++
+		}
+	}
+	if n > 0 {
+		return "Core files checked on " + plural(n, "site", "sites") + ", " + s + " for vulnerabilities"
+	}
+	return s
+}
+
 // nothing is the one line of a diff without anything to report.
 func (d FleetDiff) nothing() string {
 	what := "No changes"
 	if d.NewOnly {
 		what = "Nothing new"
 	}
-	s := what + d.scope() + " (" + plural(d.Totals.Compared, "site", "sites") + " compared"
+	s := what + d.scope() + " (" + d.comparedText()
 	if d.LeftOut > 0 {
 		s += "; " + plural(d.LeftOut, "other finding", "other findings") + " left out by --min-severity"
 	}
@@ -908,7 +942,7 @@ func (d FleetDiff) headline() string {
 			parts = append(parts, report.FormatInt(x.n)+" "+x.text)
 		}
 	}
-	s = plural(d.Totals.Compared, "site", "sites") + " compared. " + strings.Join(append([]string{s}, parts...), ", ")
+	s = d.comparedText() + ". " + strings.Join(append([]string{s}, parts...), ", ")
 	if sc := d.scope(); sc != "" {
 		s += "; shown is only what is" + strings.TrimPrefix(strings.TrimPrefix(sc, " that is"), " that are")
 		if d.MinSeverity != MinExploited {
@@ -974,7 +1008,7 @@ func (d FleetDiff) grouped(want func(what string) bool) []groupedChange {
 		if !want(c.what) {
 			continue
 		}
-		k := strings.Join([]string{c.what, c.was, c.Severity, c.ComponentType, c.Slug, c.AdvisoryID, acceptanceText(c.Finding), exploitedShort(c.Finding)}, "\x00")
+		k := strings.Join([]string{c.what, c.was, c.Severity, c.ComponentType, c.Slug, c.entry, c.AdvisoryID, acceptanceText(c.Finding), exploitedShort(c.Finding)}, "\x00")
 		i, ok := index[k]
 		if !ok {
 			i = len(out)
@@ -986,6 +1020,15 @@ func (d FleetDiff) grouped(want func(what string) bool) []groupedChange {
 		}
 	}
 	return out
+}
+
+// label names the component, and the main file when other main files share
+// its slug.
+func (c groupedChange) label() string {
+	if c.entry != "" {
+		return report.FindingLabel(c.Finding) + " (" + c.entry + ")"
+	}
+	return report.FindingLabel(c.Finding)
 }
 
 func (c groupedChange) severity() string {
@@ -1007,19 +1050,24 @@ type componentChange struct {
 	kind  componentKind
 	c     Change
 	sites []string
+	entry string // as oddEntry, on one of the sites
 }
 
 func (d FleetDiff) componentChanges() []componentChange {
 	var out []componentChange
 	for _, kind := range componentKinds {
 		var cs []Change
-		sites := map[string][]string{}
+		sites, entries := map[string][]string{}, map[string]string{}
 		key := func(c Change) string {
 			return strings.Join([]string{c.ComponentType, c.Slug, deref(c.EntryID), verText(c.Old), verText(c.New)}, "\x00")
 		}
 		for i := range d.Sites {
+			shared := sharedSlugs(d.Sites[i].before, d.Sites[i].after)
 			for _, c := range d.Sites[i].rows(kind) {
 				k := key(c)
+				if e := oddEntry(c, shared); e != "" {
+					entries[k] = e
+				}
 				if sites[k] == nil {
 					cs = append(cs, c)
 				}
@@ -1034,7 +1082,7 @@ func (d FleetDiff) componentChanges() []componentChange {
 				tf.NaturalCompare(deref(x.EntryID), deref(y.EntryID)), strings.Compare(verText(x.Old), verText(y.Old)), strings.Compare(verText(x.New), verText(y.New)))
 		})
 		for _, c := range cs {
-			out = append(out, componentChange{kind: kind, c: c, sites: sites[key(c)]})
+			out = append(out, componentChange{kind: kind, c: c, sites: sites[key(c)], entry: entries[key(c)]})
 		}
 	}
 	return out
@@ -1093,6 +1141,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 		o.heading(fmt.Sprintf("%s (%s)", title, report.FormatInt(len(fs))))
 		o.findingBlocks(fs)
 	}
+	o.coreFiles(d.coreFiles())
 	blocks("NEW FINDINGS", "new")
 	blocks("NOW KNOWN TO BE EXPLOITED", "now exploited", "suspended")
 	other := d.grouped(func(what string) bool { return what != "new" && what != "now exploited" && what != "suspended" })
@@ -1105,7 +1154,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 			if !ok {
 				st = tf.BoldYellow
 			}
-			table.add([]tf.Cell{tf.S(c.whatText(), st), tf.S(c.severity(), report.SeverityStyle(c.Severity)), tf2(report.FindingLabel(c.Finding)), tf2(report.AdvisoryLabel(c.Finding))},
+			table.add([]tf.Cell{tf.S(c.whatText(), st), tf.S(c.severity(), report.SeverityStyle(c.Severity)), tf2(c.label()), tf2(report.AdvisoryLabel(c.Finding))},
 				tf2("on "+siteList(c.sites)))
 		}
 		table.render(o)
@@ -1115,7 +1164,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 		table := componentTable("SITES")
 		for _, c := range cs {
 			from, to := c.versions()
-			table.add([]tf.Cell{tf.S(c.kind.what, c.kind.style), tf2(changeLabel(c.c)), tf2(oddEntry(c.c)), tf2(from), tf2(to), tf2(siteList(c.sites))})
+			table.add([]tf.Cell{tf.S(c.kind.what, c.kind.style), tf2(changeLabel(c.c)), tf2(c.entry), tf2(from), tf2(to), tf2(siteList(c.sites))})
 		}
 		table.render(o)
 		if n := unseenNote(cs); n != "" {
@@ -1159,13 +1208,14 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		mdFindings(b, fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 			func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 	}
+	mdCoreFiles(b, d.coreFiles())
 	section("New findings", "new")
 	section("Now known to be exploited", "now exploited", "suspended")
 	if other := d.grouped(func(what string) bool { return what != "new" && what != "now exploited" && what != "suspended" }); len(other) > 0 {
 		p("### Other changes of findings\n\n")
 		t := tf.MarkdownTable{Headers: []string{"Change", "Severity", "Component", "Advisory", "Sites"}}
 		for _, c := range other {
-			t.Add(tf.Capitalize(md(c.whatText())), tf.Capitalize(md(c.severity())), md(report.FindingLabel(c.Finding)), tf.MarkdownLink(report.AdvisoryLabel(c.Finding), c.Reference), md(siteList(c.sites)))
+			t.Add(tf.Capitalize(md(c.whatText())), tf.Capitalize(md(c.severity())), md(c.label()), tf.MarkdownLink(report.AdvisoryLabel(c.Finding), c.Reference), md(siteList(c.sites)))
 		}
 		t.Render(b)
 		p("\n")
@@ -1175,7 +1225,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		t := tf.MarkdownTable{Headers: []string{"Change", "Component", "Entry", "From", "To", "Sites"}, OmitEmpty: []bool{false, false, true, true, true}}
 		for _, c := range cs {
 			from, to := c.versions()
-			t.Add(tf.Capitalize(c.kind.what), md(changeLabel(c.c)), md(oddEntry(c.c)), md(from), md(to), md(siteList(c.sites)))
+			t.Add(tf.Capitalize(c.kind.what), md(changeLabel(c.c)), md(c.entry), md(from), md(to), md(siteList(c.sites)))
 		}
 		t.Render(b)
 		p("\n")
@@ -1194,6 +1244,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) {
 	row("site", "change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "previous_severity", "advisory_id", "cve", "title",
 		"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "problem", "findings_not_compared", "update_to", "severity_source", "accept_exploited", "attribution")
+	coreCSV(d.coreFiles(), 25, 1, row)
 	state := func(site, change, problem string, n int) {
 		cells := make([]string, 25)
 		cells[0], cells[1], cells[19] = site, change, problem

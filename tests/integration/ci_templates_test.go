@@ -65,7 +65,12 @@ cp "$here/fresh/wordfence.json" "$out/"
 		clean(t, dir)
 		writeFile(t, filepath.Join(dir, "wp-content", "plugins", "acme-premium", "acme-premium.php"), "<?php\n/*\nPlugin Name: Acme\nVersion: 3.1.0\n*/\n")
 	}
+	sums := filepath.Join(tools, "checksums-6.9.json")
+	writeFile(t, sums, `{"checksums":{"wp-login.php":"d41d8cd98f00b204e9800998ecf8427e"}}`)
 	cases := []templateCase{
+		{name: "checksum gate", site: clean, fetch: "ok", settings: map[string]string{
+			"FAIL_ON": "critical,checksums", "SCAN_OPTIONS": "--core-checksums=" + sums,
+		}, want: []string{"FAIL_ON (critical,checksums)", "wp-login.php"}, wantNot: []string{"open findings count"}},
 		{name: "clean site without composer.lock", site: clean, fetch: "ok", passes: true, want: []string{"no open finding counts for FAIL_ON (high,exploited)"}},
 		{name: "finding", site: premium, fetch: "ok", want: []string{"open findings count for FAIL_ON", "acme-premium", "Unauthenticated Remote Code Execution"}},
 		{name: "finding accepted", site: premium, fetch: "ok", accepted: accepted, passes: true, want: []string{"no open finding counts", "Patched by the vendor."}},

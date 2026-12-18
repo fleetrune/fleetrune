@@ -551,7 +551,8 @@ func TestRedactFormat12(t *testing.T) {
 // fix and update_advice.
 func advisedPackages(t testing.TB, plugin bool) []byte {
 	return composerSample(t, func(inv *model.Inventory) {
-		inv.ScannerVersion, inv.SchemaVersion = "0.4.0", model.SchemaVersionAdvice
+		inv.ScannerVersion = "0.4.0"
+		inv.Extend12()
 		for i := range inv.Findings {
 			f := &inv.Findings[i]
 			switch {

@@ -27,6 +27,7 @@ This is the index for readers on GitHub. Start with
 | Page | The task |
 | --- | --- |
 | [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the data, keep it current |
+| [Compare core files](guides/core-checksums.md) | Check listed core files with a local file or a directory of responses |
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
 | [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
@@ -38,6 +39,7 @@ This is the index for readers on GitHub. Start with
 | [AI assistant](guides/ai-assistant.md) | Let Claude Code or Codex sort the findings, without the names of your clients, and check its answer |
 | [Export data](guides/export-data.md) | CSV and `jq` |
 | [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
+| [Collect with a restricted key](guides/collect.md) | Give a machine read access to one site per login and check the restriction |
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |

@@ -365,6 +365,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	if msg := checksumWarning(s); msg != "" {
+		o.para(msg, "  ! ", "    ", tf.Yellow)
+	}
 	if s := missedText(s.missed, someNames); s != "" {
 		o.para(s, "  ! ", "    ", tf.Yellow)
 	}
@@ -774,6 +777,7 @@ func (o *textOut) components(m ComponentMatrix) {
 }
 
 func (o *textOut) findings(l FindingList) {
+	o.coreFiles(l.CoreFiles)
 	o.heading("FINDINGS")
 	sites := map[string]bool{}
 	var c report.SeverityCounts
@@ -1141,12 +1145,58 @@ func changeLabel(c Change) string {
 	return s
 }
 
-// oddEntry is the entry of a plugin whose slug does not say it.
-func oddEntry(c Change) string {
+// sharedSlugs are the plugin slugs that have more than one main file in the
+// scans. scan names the file of such a plugin in every row, and so do the
+// views that compare scans: else two rows would look the same.
+func sharedSlugs(invs ...*model.Inventory) map[string]bool {
+	entries := map[string]map[string]bool{}
+	for _, inv := range invs {
+		if inv == nil {
+			continue
+		}
+		for _, p := range inv.Plugins {
+			if entries[p.Slug] == nil {
+				entries[p.Slug] = map[string]bool{}
+			}
+			entries[p.Slug][p.EntryID] = true
+		}
+	}
+	out := map[string]bool{}
+	for slug, e := range entries {
+		if len(e) > 1 {
+			out[slug] = true
+		}
+	}
+	return out
+}
+
+// sharedEntry is the main file of a plugin whose slug other main files share.
+func sharedEntry(typ, slug string, entry *string, shared map[string]bool) string {
+	if entry != nil && typ == model.ComponentPlugin && shared[slug] {
+		return *entry
+	}
+	return ""
+}
+
+// oddEntry is the entry of a plugin whose slug does not say it, or that
+// shares its slug with another main file.
+func oddEntry(c Change, shared map[string]bool) string {
+	if e := sharedEntry(c.ComponentType, c.Slug, c.EntryID, shared); e != "" {
+		return e
+	}
 	if c.EntryID != nil && c.ComponentType == model.ComponentPlugin && !strings.HasPrefix(*c.EntryID, c.Slug+"/") && *c.EntryID != c.Slug+".php" {
 		return *c.EntryID
 	}
 	return ""
+}
+
+// findingLabelIn is report.FindingLabel with the main file of a plugin whose
+// slug other main files share.
+func findingLabelIn(f model.Finding, shared map[string]bool) string {
+	if e := sharedEntry(f.ComponentType, f.Slug, f.EntryID, shared); e != "" {
+		return report.FindingLabel(f) + " (" + e + ")"
+	}
+	return report.FindingLabel(f)
 }
 
 func (o *textOut) diff(d DiffResult) {
@@ -1156,11 +1206,12 @@ func (o *textOut) diff(d DiffResult) {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
 	o.b.WriteString("\n")
-	table, parts := componentTable(""), d.components()
+	o.coreFiles(d.CoreFiles)
+	table, parts, shared := componentTable(""), d.components(), sharedSlugs(d.before, d.after)
 	for _, k := range componentKinds {
 		for _, c := range parts.rows(k) {
 			from, to := k.versions(c)
-			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c)), tf2(from), tf2(to),
+			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c, shared)), tf2(from), tf2(to),
 				tf.S(c.Direction, map[string]tf.Style{"downgrade": tf.Yellow}[c.Direction])})
 		}
 	}
@@ -1192,7 +1243,7 @@ func (o *textOut) diff(d DiffResult) {
 		if title := report.ShortTitle(tf.Sanitize(f.Title)); title != "" {
 			under = append(under, tf2(title))
 		}
-		ft.add([]tf.Cell{tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.FindingLabel(f)), tf2(report.AdvisoryLabel(f))}, under...)
+		ft.add([]tf.Cell{tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(findingLabelIn(f, shared)), tf2(report.AdvisoryLabel(f))}, under...)
 	}
 	ft.render(o)
 	first := true
@@ -1207,7 +1258,11 @@ func (o *textOut) diff(d DiffResult) {
 		}
 		until := map[string]string{"accepted": "accepted until ", "expired": "acceptance expired on ",
 			"suspended": "known to be exploited, so this does not cover it: accepted until "}[state]
-		o.para(fmt.Sprintf("%s, %s: %s%s: %s", report.ComponentLabel(c.f.ComponentType, c.f.Slug), c.f.AdvisoryID, until, expires, reason), "  - ", "    ", plain)
+		label := report.ComponentLabel(c.f.ComponentType, c.f.Slug)
+		if e := sharedEntry(c.f.ComponentType, c.f.Slug, c.f.EntryID, shared); e != "" {
+			label += " (" + e + ")"
+		}
+		o.para(fmt.Sprintf("%s, %s: %s%s: %s", label, c.f.AdvisoryID, until, expires, reason), "  - ", "    ", plain)
 	}
 	o.attribution(d.Attribution)
 }
@@ -1245,6 +1300,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
+		if msg := checksumWarning(x); msg != "" {
+			p("> %s\n\n", md(msg))
+		}
 		if s := missedText(x.missed, someNames); s != "" {
 			p("> **Warning:** %s\n\n", md(s))
 		}
@@ -1375,6 +1433,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s\n\n", md(line))
 		}
 	case FindingList:
+		mdCoreFiles(&b, x.CoreFiles)
 		p("## Possible known vulnerabilities across the fleet\n\n")
 		if len(x.Findings) == 0 {
 			none := "None matched"
@@ -1418,6 +1477,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		mdAttribution(&b, x.Attribution)
 	case DiffResult:
+		shared := sharedSlugs(x.before, x.after)
 		p("## Maintenance changes: %s\n\n", md(x.Site))
 		p("Compared scans from %s and %s.\n\n", report.FormatTime(x.BeforeAt), report.FormatTime(x.AfterAt))
 		for _, n := range x.Notes {
@@ -1426,6 +1486,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.Notes) > 0 {
 			p("\n")
 		}
+		mdCoreFiles(&b, x.CoreFiles)
 		section := func(title string, cs []Change, from, to bool) {
 			if len(cs) == 0 {
 				return
@@ -1440,7 +1501,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			}
 			t := tf.MarkdownTable{Headers: h}
 			for _, c := range cs {
-				row := []string{md(changeLabel(c))}
+				label := changeLabel(c)
+				if e := oddEntry(c, shared); e != "" {
+					label += " (" + e + ")"
+				}
+				row := []string{md(label)}
 				if from {
 					row = append(row, md(verText(c.Old)))
 				}
@@ -1475,7 +1540,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 					if !c.before {
 						state = acceptanceText(c.f)
 					}
-					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.FindingLabel(f)),
+					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(findingLabelIn(f, shared)),
 						tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(exploitedShort(f)), md(state), md(f.Title))
 				}
 				t.Render(&b)
@@ -1494,7 +1559,21 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 // Related and Title.
 func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
 	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, true, false, false, false, false, true, false, true, true, true}}
+	// A plugin folder with two main files has every finding twice: each row
+	// names its file, as scan does.
+	files := map[string]map[string]bool{}
 	for _, f := range fs {
+		k := f.Site + "\x00" + f.ComponentType + "\x00" + f.Slug
+		if files[k] == nil {
+			files[k] = map[string]bool{}
+		}
+		files[k][deref(f.EntryID)] = true
+	}
+	for _, f := range fs {
+		label := report.FindingLabel(f.Finding)
+		if f.EntryID != nil && len(files[f.Site+"\x00"+f.ComponentType+"\x00"+f.Slug]) > 1 {
+			label = findingLabelIn(f.Finding, map[string]bool{f.Slug: true})
+		}
 		fixed := "no fix listed"
 		if f.Malicious {
 			fixed = report.MaliciousAdvice
@@ -1509,7 +1588,7 @@ func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state f
 		if id := report.AdvisoryIDNote(f.Finding); id != "" {
 			advisory += " (ID " + md(id) + ")"
 		}
-		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(exploitedShort(f.Finding)), md(f.Site), md(report.FindingLabel(f.Finding)),
+		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(exploitedShort(f.Finding)), md(f.Site), md(label),
 			md(f.InstalledVersion), fixed, md(f.target.text()), advisory, conf, md(strings.Join(report.RelatedText(f.Finding), " "))}
 		t.Add(append(append(cells, state(f)...), md(f.Title))...)
 	}
@@ -1595,11 +1674,15 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case FleetSummary:
-		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
+		header := []string{"site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
 			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
 			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale",
-			"composer_listed_not_checked", "missing_software")
+			"composer_listed_not_checked", "missing_software"}
+		if x.Totals.SitesWithCoreDifferences != nil {
+			header = append(header, "core_differences", "sites_with_core_differences")
+		}
+		row(header...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1613,13 +1696,17 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if t, ok := report.ParseTime(r.CollectedAt); ok {
 				age = strconv.Itoa(int(now.Sub(t).Hours() / 24))
 			}
-			row(r.Name, r.File, optStr(r.WordPress), optInt(r.Plugins), optInt(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
+			cells := []string{r.Name, r.File, optStr(r.WordPress), optInt(r.Plugins), optInt(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
 				sev(model.SeverityMedium), sev(model.SeverityLow), sev(model.SeverityUnknown), r.Status, strings.Join(r.IncompleteChecks, " "),
 				r.CollectedAt, age, optStr(r.DatasetFetchedAt), strconv.FormatBool(r.DatasetStale), strconv.Itoa(r.Undetermined), optInt(r.WithoutFix),
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
 				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt),
 				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale),
-				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware))
+				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware)}
+			if x.Totals.SitesWithCoreDifferences != nil {
+				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
+			}
+			row(cells...)
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")
@@ -1638,6 +1725,11 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
 			"acceptance", "acceptance_expires", "acceptance_reason", "composer_group", "malicious", "other_cves", "also_reported",
 			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
+		for _, c := range x.CoreFiles {
+			cells := make([]string, 30)
+			cells[1], cells[2], cells[3], cells[10] = c.Site, model.ComponentCore, "wordpress", c.text()
+			row(cells...)
+		}
 		for _, f := range slices.Concat(x.Findings, x.Accepted) {
 			cvss := ""
 			if f.CVSS != nil {
@@ -1653,6 +1745,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	case DiffResult:
 		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title",
 			"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
+		coreCSV(x.CoreFiles, 21, 0, row)
 		ch := func(kind string, c Change) {
 			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "", "", "", "", "", "", "", "", "", "")
 		}
@@ -1686,4 +1779,33 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		return nil, fmt.Errorf("could not write CSV")
 	}
 	return buf.Bytes(), nil
+}
+
+func checksumWarning(s FleetSummary) string {
+	var changed, partial []string
+	checked := 0
+	for _, site := range s.Sites {
+		if site.CoreDifferences != nil {
+			checked++
+			if *site.CoreDifferences > 0 {
+				changed = append(changed, site.Name)
+			}
+		}
+		if slices.Contains(site.IncompleteChecks, model.CheckCoreChecksums) {
+			partial = append(partial, site.Name)
+		}
+	}
+	var parts []string
+	if len(changed) > 0 {
+		parts = append(parts, "Core files differ or are missing on "+plural(len(changed), "site", "sites")+": "+someNames(changed)+".")
+	} else if s.Totals.SitesWithCoreDifferences != nil {
+		parts = append(parts, "0 sites with different or missing core files. Core files checked on "+plural(checked, "site", "sites")+".")
+	}
+	if len(partial) > 0 {
+		parts = append(parts, "Core files only partly checked on "+someNames(partial)+".")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " ") + " See each site's report for paths and counts."
 }

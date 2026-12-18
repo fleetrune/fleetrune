@@ -220,7 +220,7 @@ fleetrune scan . --advisories=/tmp/data/wordfence.json --exploited=/tmp/data/cis
 # 5: findings that count for --fail-on
 case "$code" in 0|1) ;; *) exit "$code" ;; esac
 # Data older than 7 days: newer vulnerabilities were not checked
-if fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+if ! fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d --fail-if-stale > /dev/null; then
   echo "The vulnerability data is old or wrongly dated" >&2
   exit 1
 fi
@@ -303,21 +303,17 @@ not a security boundary.
 
 ### Does it run on Windows?
 
-Not for scanning. FleetRune only scans where the operating system lets it
-confine every read to the site directory and refuse symlinks (Linux and
-macOS). On Windows `fleetrune scan` exits with code 4 instead of scanning
-with weaker guarantees. Use WSL or a Linux container to scan.
-
-Both programs build on Windows, but nobody has tested `fleet`, `validate`,
-`schema` or the fetcher there. There is no Windows download; build them with
-[`go install`](start/install.md#with-go). Windows support is on the
-[roadmap](contributing/roadmap.md#planned).
+Yes. [Build from the development source](start/install.md#windows) with
+`go build ./cmd/fleetrune`. Run `scan` once per site on local NTFS. Give
+the path without links or junctions. There is no Windows download
+or `scan-all`. Use WSL or a Linux container for the released
+programs. See [Windows limits](reference/limits-and-platforms.md#windows).
 
 ### Why doesn't it follow symlinks?
 
 A site could otherwise point a "plugin" at `/etc`, another client's site
 or your SSH keys and make the scanner read it. Symlinked entries are
-reported as `symlink_skipped` so you know something is missing. The scan
+reported as `symlink_skipped` so you know something is missing. On Linux and macOS the scan
 directory itself may be a symlink (a deploy's `current`), which is
 resolved once at the start.
 

@@ -42,10 +42,10 @@ Use the templates in repositories your own organisation administers. The key is
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `FLEETRUNE_REF` | `v0.3.1` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
-| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, or a severity and `exploited` |
+| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums` or a combination with one severity |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
-| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp` |
+| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. Add `--no-composer-dev` when your deploy runs `composer install --no-dev`: the job's own `composer install --no-dev` only puts the code in place, and says nothing about the server |
 | `MAX_DATA_AGE` | `7d` | vulnerability data older than this fails the job |
 
 With Wordfence data, `medium` fails for every site, also a fully updated one, until you
@@ -55,6 +55,14 @@ With Wordfence data, `medium` fails for every site, also a fully updated one, un
 
 With private Composer packages, also set `COMPOSER_AUTH` to the content of an `auth.json` file:
 as a secret on GitHub, as a masked variable on GitLab.
+
+To fail on [core differences](core-checksums.md), use a reviewed build with
+this option. The pinned release predates it. Put trusted responses outside
+the checkout, for example in `/tmp/core-checksums`. Set `SCAN_OPTIONS` to
+`--core-checksums=/tmp/core-checksums` and `FAIL_ON` to `high,exploited,checksums`.
+The scanner then uses `--fail-on=high,exploited,checksums`. A different or
+missing listed core file gives 5, including a changed `version.php`. A requested
+comparison without a matching file gives 1. Treat both as a failed job.
 
 ## What the job says
 
@@ -106,7 +114,7 @@ fleetrune report /tmp/inventory.json
 [ "$code" -ne 5 ] || exit 5
 # Data older than 7 days: newer vulnerabilities were not checked
 for source in wordfence osv-packagist; do
-  if fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+  if ! fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d --fail-if-stale > /dev/null; then
     echo "The vulnerability data is old or wrongly dated: $source" >&2
     exit 1
   fi
@@ -118,7 +126,9 @@ vulnerable, but a CI system fails the job on any code except 0. That is why the 
 
 Old data does not change the exit code of a scan: it only warns, and the report says so. The last
 lines fail the job for it, as `MAX_DATA_AGE` does in the templates. Without them a job with old data
-passes. Keep `--max-advisory-age` and `--max-age` the same.
+passes. Keep `--max-advisory-age` and `--max-age` the same. `inspect --fail-if-stale` ends with 1 when the
+file is valid but stale, so no text has to be read; in the inventory, `.advisories.stale` and
+`.composer_advisories.stale` say the same for the data that the scan used.
 
 ## Accept a finding you have reviewed
 

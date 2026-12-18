@@ -12,7 +12,7 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
+The container and trace examples were run for 0.1.0 on macOS (Apple silicon) with Docker
 29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
@@ -33,6 +33,20 @@ Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
    the snapshot and the dataset.
 3. The fetcher elsewhere: it needs the network and the API key; it never
    needs site files.
+
+For [core checksums](../guides/core-checksums.md), use a sanitized copy with
+the listed core files. The script below leaves most out. Mount the JSON file
+separately with `--mount type=bind,src="$T/checksums-6.9-en_US.json",dst=/checksums-6.9-en_US.json,readonly`
+and add `--core-checksums=/checksums-6.9-en_US.json` to the scan, using your
+version and locale. For a fleet, mount a separate directory of responses
+read-only at `/checksums` and give `--core-checksums=/checksums`. Only
+`checksums-*.json` files there are used. Allow room for up to 32 MiB of
+responses and their parsed entries. The copy needs the listed core classes,
+including the SimplePie Cache classes, and `wp-includes/sodium_compat/LICENSE`.
+Keep secrets and actual cache data out of it. A link
+must resolve inside the container and outside all sites. Keep the network off.
+A reduced copy gives missing paths. Save the JSON inventory for the full
+list. Text and Markdown show up to 20 missing paths.
 
 ## Step 1: a sanitized snapshot
 
@@ -173,17 +187,19 @@ prints `0` among several thousand symbols; the fetcher has hundreds of
 matches. Release
 builds are stripped (`-s -w`), so `go tool nm` on them shows only about 100
 undefined libc symbols and proves nothing; build your own copy for this
-check. `make guard` runs both checks for five platforms with a positive
-control:
+check. `make guard` checks the package graph on six platforms and the
+linked symbols on the host. The two programs with network access serve
+as positive controls.
 
 ```text
-guard: deps ok for linux/amd64 (141 packages, none forbidden)
-guard: deps ok for linux/arm64 (141 packages, none forbidden)
-guard: deps ok for darwin/amd64 (139 packages, none forbidden)
-guard: deps ok for darwin/arm64 (139 packages, none forbidden)
-guard: deps ok for windows/amd64 (142 packages, none forbidden)
+guard: deps ok for linux/amd64 (144 packages, none forbidden)
+guard: deps ok for linux/arm64 (144 packages, none forbidden)
+guard: deps ok for darwin/amd64 (142 packages, none forbidden)
+guard: deps ok for darwin/arm64 (142 packages, none forbidden)
+guard: deps ok for windows/amd64 (145 packages, none forbidden)
+guard: deps ok for windows/arm64 (145 packages, none forbidden)
 guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
-guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (5782 symbols checked)
+guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (6452 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
 guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
@@ -195,7 +211,7 @@ A macOS build still contains Go's own `syscall.execve`, which comes with the
 `syscall` package. The call graph shows that nothing in the scanner can reach it.
 
 `go version -m` works on stripped binaries too and shows the module, the
-one dependency and the build settings:
+dependencies and the build settings. This example is from macOS.
 
 <!-- docs-check: skip (needs a built binary at bin/fleetrune) -->
 ```sh
@@ -328,6 +344,34 @@ There is no `strace`. Options:
 - `sudo fs_usage -w -f filesys fleetrune` shows file activity live (needs
   root; not run for this page).
 
+### Windows
+
+[Build from source](../start/install.md#windows) and use local NTFS.
+`make guard` checks the ordinary amd64 and arm64 builds. Windows CI runs
+the scanner on a fixture and tests the reader. The tests were cross-compiled
+on macOS. A native run has yet to be verified.
+
+| Boundary | What the Windows scanner does |
+| --- | --- |
+| Site and file options | Starts at the volume root. Opens one name relative to a directory handle and checks that handle for a reparse point before using it. Refuses all tags, including junctions and volume mounts |
+| Names | Refuses streams, devices and `..`. For the site and file options it gets the long path from the last handle and checks it again from the same volume root. Below the site it refuses 8.3 aliases |
+| Directories | Requests only `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` on the way to a file. Adds list access only for a listing |
+| Writes | Opens for reading only. Shares read, write and delete access. Other processes can change or delete files the scan has finished reading. `scan-all` cannot check the permissions of `--out` on Windows |
+
+NTFS refuses to rename a directory with open files below it. The scanner
+holds the site directory open for the scan. Until it closes that handle,
+a deployment cannot rename a directory above the site.
+
+Avoid mapped folders in a container or sandbox. A filter driver such as
+`bindflt` can redirect an open without showing a reparse point. Use a copy
+without data deduplication. Files with a deduplication reparse tag are
+skipped as `symlink_skipped`, even when they are ordinary plugin files.
+
+Use a separate VM with networking disabled, a read-only local NTFS copy
+and an unprivileged account. Leave out hard links. Save stdout outside
+the snapshot. A changing tree can still give a mixed result. For the
+Linux controls and trace above, use the Linux image.
+
 ### Snapshot unchanged
 
 Compare hashes, sizes, modes and modification times before and after (the
@@ -335,6 +379,28 @@ Compare hashes, sizes, modes and modification times before and after (the
 are not covered: macOS has no `O_NOATIME`, and on Linux it only applies to
 files you own. A read-only mount does not prevent atime updates either;
 mount with `noatime` if they matter.
+
+## Separate the copy from the scan
+
+The [collection timer](../guides/collect.md#with-systemd) starts two services. Only
+`fleetrune-collect` has the SSH key and network access. It can write only in `snapshots`
+on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
+transfer gets `--copy-failed`. Failure to make the list stops the scan.
+
+For rsync with `--identity`, the collector unsets `SSH_AUTH_SOCK` before SSH
+runs. This also keeps the agent out of the [jump login](../guides/collect.md#a-jump-host-or-an-alias).
+The collector account can still read both private key files.
+
+Both services protect kernel settings, modules and control groups. Each uses
+the `@system-service` system call filter and limits memory to 512 MiB and tasks
+to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
+
+The scan service can read the snapshots and write only in its own `run` directory
+on persistent storage. That holds the inventories, comparison state, lock and logs.
+The data link points outside it to a read-only directory. The unit hides the key
+directory, sets `PrivateNetwork=yes` and limits sockets to `AF_UNIX`. The
+[cron example](../../examples/collector.cron) runs both steps as one user without
+these barriers. A container run still needs only the finished copy and the data.
 
 ## Without Docker
 
@@ -357,7 +423,9 @@ In decreasing strength:
 - **A malicious image or binary.** The container limits what it can do; it
   can still lie in its output. Verify what you run.
 - **The snapshot step.** `rsync` over SSH runs with whatever access the SSH
-  key has on the server. Restrict that key.
+  key has on the server. [Restrict that key](../guides/collect.md). A forced
+  `rrsync -ro` command alone cannot confine reads through links. Limit what
+  the account can read outside the export too.
 - **The fetcher.** It needs the network by definition. Run it on a machine or
   in a container with no site files and only the API key.
 - **Kernel or container-runtime escapes.** A VM is the stronger boundary.

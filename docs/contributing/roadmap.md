@@ -83,20 +83,35 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
+- [Bounded checksum verification](../guides/core-checksums.md). With
+  `--core-checksums`, compare listed core files with a local file or a
+  directory of files by version and locale. Use `--fail-on=checksums` to
+  stop a job on differences or missing files. A requested comparison without
+  a matching file makes the scan partial. A changed `version.php` does too.
+  Text and Markdown show up to 20 paths per kind. The JSON inventory keeps
+  the full lists. The scanner never fetches checksums.
+- [Confined scanning on Windows](build.md#windows) for one site on local NTFS.
+  A plain Go build includes the reader. It refuses all reparse points
+  and short aliases below the site. It expands short names in the site
+  path and file options without listing the parent directories.
+  It checks the profile by file identity.
+  `scan-all` still needs owner and permission checks on `--out` and its parents.
+  Windows stays source-only until native CI passes and release verification
+  covers archives containing `.exe` files.
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
   too, and `fleetrune-upload` sends it to FleetRune Cloud.
+- [Collect with a restricted key](../guides/collect.md). A separate SSH login copies
+  one site under a server restriction. The setup script checks the read and five
+  refusals, including forwarding to `127.0.0.1:22` and a terminal. Both the site
+  and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
+  and nightly comparison. The systemd services use separate accounts.
 
 ## Planned
 
-Each item is a plan with no committed date.
-
-| Item | What it would do | Notes |
-| --- | --- | --- |
-| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
-| Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
-| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
+Nothing beyond the items in development. A new item here is a plan with no
+committed date.
 
 ## Non-goals
 
@@ -108,7 +123,7 @@ The scanner will not do these, by design:
 - access the network, send telemetry or update itself;
 - search the disk for WordPress installations;
 - change, update or repair a site;
-- detect malware or modified files, or prove that a site is secure;
+- detect malware, look for changes beyond that explicit core comparison or prove that a site is secure;
 - load plugins, remote configuration or downloaded checks.
 
 Ideas and requests: open an issue (no real site data, see

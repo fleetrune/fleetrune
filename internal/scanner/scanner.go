@@ -6,13 +6,14 @@
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
-// accepted vulnerabilities file and the list of known exploited ones
+// accepted vulnerabilities file, the list of known exploited ones and
+// the core checksums file
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
 // what it is (rawFeedHint).
-// The caller reads the last two (internal/accepted, internal/exploited). It
-// never writes, and it has no network or subprocess
-// code.
+// The caller reads the last three (internal/accepted, internal/exploited,
+// internal/checksums). The scanner never writes and has no network or
+// subprocess code.
 package scanner
 
 import (
@@ -29,6 +30,7 @@ import (
 	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/composer"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -44,6 +46,10 @@ import (
 type Options struct {
 	Root, CoreDir, ContentDir string
 	IncludeComposer           bool
+	// NoComposerDev leaves the development packages of composer.lock out,
+	// for a site deployed with composer install --no-dev. Needs
+	// IncludeComposer.
+	NoComposerDev bool
 	// AdvisoryPaths are the datasets to match against, at most one for
 	// WordPress and one for Composer packages; none = no vulnerability check.
 	AdvisoryPaths  []string
@@ -64,6 +70,10 @@ type Options struct {
 	// vulnerabilities, read by exploited.Load.
 	ExploitedPath string
 	Exploited     *exploited.File
+	// CoreChecksumsPath and CoreChecksums name a file or directory, read once
+	// by checksums.Budget.Load and shared by sites that use the same file.
+	CoreChecksumsPath string
+	CoreChecksums     *checksums.Source
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -93,7 +103,9 @@ const (
 	FieldMaxAge     = "max-advisory-age"
 	FieldAccepted   = "accepted"
 	FieldExploited  = "exploited"
-	FieldRoot       = "root"
+	// FieldNoComposerDev is --no-composer-dev.
+	FieldNoComposerDev = "no-composer-dev"
+	FieldRoot          = "root"
 )
 
 // Error is the only error type Run returns.
@@ -139,6 +151,9 @@ func ValidateOptions(opts Options) error {
 	}
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
+	}
+	if opts.NoComposerDev && !opts.IncludeComposer {
+		return usage(FieldNoComposerDev, "needs --include-composer: without it composer.lock is not read")
 	}
 	if (opts.AcceptedPath != "" || opts.Accepted != nil) && len(opts.AdvisoryPaths) == 0 {
 		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
@@ -204,6 +219,14 @@ func Run(opts Options) (*model.Inventory, error) {
 			return nil, &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
 		}
 	}
+	if (opts.CoreChecksumsPath != "") != (opts.CoreChecksums != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the core checksums file was not read"}
+	}
+	if opts.CoreChecksums != nil {
+		if err := opts.CoreChecksums.CheckOutside(opts.Root); err != nil {
+			return nil, usage("core-checksums", "must be outside the scan directory")
+		}
+	}
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -263,6 +286,12 @@ func Run(opts Options) (*model.Inventory, error) {
 	composerCheck := model.Check{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNotEnabled), Skipped: []model.SkippedCount{}}
 	if opts.IncludeComposer {
 		inv.Composer, composerCheck = composer.Scan(root)
+		if opts.NoComposerDev {
+			inv.ComposerDevelopmentLeftOut = true
+			if inv.Composer != nil {
+				inv.Composer = slices.DeleteFunc(inv.Composer, func(p model.ComposerPackage) bool { return p.Group == model.ComposerDevelopment })
+			}
+		}
 		inv.Composer, composerCheck = capComponents(inv, inv.Composer, composerCheck)
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
@@ -285,6 +314,14 @@ func Run(opts Options) (*model.Inventory, error) {
 		inv.Checks = append(inv.Checks, c)
 	}
 
+	if opts.CoreChecksums != nil {
+		inv.Extend12()
+		result, check := wordpress.VerifyChecksums(root, wp, opts.CoreChecksums)
+		inv.CoreChecksums, inv.Checks[len(inv.Checks)-1] = result, check
+		if check.Reason != nil && *check.Reason == model.ReasonVersionMismatch {
+			inv.MismatchedChecksumVersion = model.Str(opts.CoreChecksums.Files[0].Version)
+		}
+	}
 	inv.Status = statusOf(inv.Checks)
 	if opts.Exploited != nil {
 		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)
@@ -293,6 +330,11 @@ func Run(opts Options) (*model.Inventory, error) {
 		// Last, so that nothing above can depend on what is accepted, and an
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
+	}
+	if inv.ComposerDevelopmentLeftOut {
+		// Only 1.2 has the field that says so. Without --core-checksums
+		// its sixth check is skipped.
+		inv.Extend12()
 	}
 	if inv.Extended() {
 		advisory.SetUpdates(inv, updates)

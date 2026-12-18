@@ -508,13 +508,28 @@ func (w *schemaWriter) resolve(ref string) (*object, error) {
 var keywords = []string{
 	"$comment", "$ref", "additionalProperties", "allOf", "anyOf", "const", "description", "else", "enum", "format", "if", "items",
 	"maxItems", "maxLength", "maximum", "minItems", "minLength", "minimum", "pattern", "prefixItems", "properties",
-	"required", "then", "type",
+	"required", "then", "type", "uniqueItems", "not",
 }
 
 func knownKeywords(s *object, more ...string) error {
 	for _, k := range s.keys {
 		if !slices.Contains(keywords, k) && !slices.Contains(more, k) {
 			return fmt.Errorf("unsupported schema keyword %q; teach tools/docsgen how to show it", k)
+		}
+	}
+	if s.has("not") {
+		n, _ := s.get("not").(*object)
+		if n == nil || len(n.keys) != 1 || n.str("pattern") == "" && !n.has("anyOf") && !n.has("const") {
+			return errors.New("unsupported exclusion")
+		}
+		for _, v := range list(n.get("anyOf")) {
+			part, ok := v.(*object)
+			if !ok {
+				return errors.New("expected an exclusion rule")
+			}
+			if err := knownKeywords(part); err != nil {
+				return err
+			}
 		}
 	}
 	if v, ok := s.vals["additionalProperties"]; ok {
@@ -547,6 +562,16 @@ func limits(s *object) []string {
 	}
 	add(span(s, "minLength", "maxLength", "character"))
 	add(span(s, "minItems", "maxItems", "item"))
+	if s.get("uniqueItems") == true {
+		add("unique items")
+	}
+	if n, ok := s.get("not").(*object); ok {
+		if n.has("pattern") {
+			add("excluded pattern, see the schema file")
+		} else {
+			add("exclusions in the schema file")
+		}
+	}
 	add(span(s, "minimum", "maximum", ""))
 	if f := s.str("format"); f != "" {
 		add("format " + code(f))

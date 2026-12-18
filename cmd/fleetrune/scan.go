@@ -6,12 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -23,11 +25,11 @@ import (
 )
 
 type scanFlags struct {
-	format, accepted, exploited, failOn, maxAge, coreDir, contentDir, label string
-	advisories                                                              listFlag
-	includeComposer, offline, dryRun, noColor                               bool
-	explain, listChecks, listFields, allFindings                            bool
-	set                                                                     map[string]bool
+	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
+	advisories                                                                         listFlag
+	includeComposer, noComposerDev, offline, dryRun, noColor                           bool
+	explain, listChecks, listFields, allFindings                                       bool
+	set                                                                                map[string]bool
 }
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
@@ -35,6 +37,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
+	fs.StringVar(&f.checksums, "core-checksums", "", "")
 	fs.StringVar(&f.exploited, "exploited", "", "")
 	fs.StringVar(&f.failOn, "fail-on", "", "")
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
@@ -42,6 +45,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.contentDir, "content-dir", "", "")
 	fs.StringVar(&f.label, "label", "", "")
 	fs.BoolVar(&f.includeComposer, "include-composer", false, "")
+	fs.BoolVar(&f.noComposerDev, "no-composer-dev", false, "")
 	fs.BoolVar(&f.offline, "offline", false, "")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "")
 	fs.BoolVar(&f.noColor, "no-color", false, "")
@@ -121,13 +125,16 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"accepted", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
-			"accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"core-checksums": f.checksums, "accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
 			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if strings.HasPrefix(f.checksums, "-") {
+		return req, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
 	}
 	if f.advisories.blank() {
 		return req, errors.New("--advisories needs a value (--advisories=FILE)")
@@ -143,7 +150,9 @@ func parseScan(args []string) (scanRequest, error) {
 		switch req.failOn, ok = parseThreshold(f.failOn); {
 		case !ok:
 			return req, errors.New(failOnValues)
-		case len(f.advisories) == 0:
+		case req.failOn.checksums && f.checksums == "":
+			return req, errors.New(failOnNeedsChecksums)
+		case req.failOn.findings() && len(f.advisories) == 0:
 			return req, errors.New(failOnNeedsDataset)
 		case req.failOn.exploited && f.exploited == "":
 			return req, errors.New(failOnNeedsList)
@@ -155,15 +164,18 @@ func parseScan(args []string) (scanRequest, error) {
 	if f.exploited != "" && len(f.advisories) == 0 {
 		return req, errors.New(exploitedNeedsDataset)
 	}
+	if f.noComposerDev && !f.includeComposer {
+		return req, errors.New(noDevNeedsComposer)
+	}
 	if req.maxAge, err = parseAge(f.maxAge); err != nil {
 		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
 	}
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
-		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
+		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
-		AcceptedPath: f.accepted, ExploitedPath: f.exploited,
+		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
 	return req, nil
 }
@@ -204,6 +216,12 @@ func cmdScan(args []string, e env) int {
 			return exploitedFailure(e, err, "the list of known exploited vulnerabilities must be outside the scan directory")
 		}
 	}
+	if path := req.opts.CoreChecksumsPath; path != "" {
+		var budget checksums.Budget
+		if req.opts.CoreChecksums, err = budget.Load(path, []string{req.dir}); err != nil {
+			return checksumFailure(e, err, "")
+		}
+	}
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
@@ -241,6 +259,14 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+func checksumFailure(e env, err error, where string) int {
+	if where != "" {
+		where += ": "
+	}
+	return fail(e, exitUsage, where+"--core-checksums: "+err.Error(),
+		"Give a file or directory outside every site. Each file can have up to "+mibText(policy.MaxChecksumBytes)+" and "+report.FormatInt(policy.MaxChecksumEntries)+" entries. See 'fleetrune help scan'.")
+}
 
 // warnSeveral names entries of the accepted file that cover more than one
 // installed component of the site just scanned.
@@ -318,6 +344,10 @@ func failOnExit(e env, inv *model.Inventory, failOn threshold, code int, subject
 		}
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", msg)
 	}
+	if failOn.checksums && inv.CoreChecksums.Changes() > 0 {
+		warn(e, subject, "--fail-on="+failOn.String()+": "+plural(inv.CoreChecksums.Changes(), "core file differs or is missing", "core files differ or are missing"))
+		return exitThreshold
+	}
 	if n > 0 {
 		return exitThreshold
 	}
@@ -376,7 +406,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			if c.Status == model.CheckFailed {
 				verb = "failed"
 			}
-			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckText(c)))
+			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckExplanation(inv, c)))
 			if s := report.CheckCause(inv, c); s != "" {
 				msg = strings.TrimSuffix(msg, ".") + ": " + s + "."
 			}
@@ -385,6 +415,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			}
 			warn(e, subject, msg)
 		}
+	}
+	if s := report.MovedContentHint(inv); s != "" {
+		warn(e, subject, s)
 	}
 	if sus := report.WithSuspended(inv.Findings); len(sus) > 0 {
 		names := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
@@ -517,6 +550,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		}
 		return u("--" + se.Field + " " + se.Reason)
 	case scanner.KindRootNotFound:
+		if req.where != "" && optionAfterSpace(req.dir) {
+			return f(exitUsage, se.Reason, "Options after the directory must follow a tab, not a space: LABEL<TAB>DIR<TAB>--core-dir=PATH ("+req.where+").")
+		}
 		if req.where != "" {
 			return f(exitUsage, se.Reason, "Check the directory given for this site ("+req.where+").")
 		}
@@ -524,7 +560,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 	case scanner.KindDatasets:
 		return f(exitUsage, se.Reason, se.Hints...)
 	case scanner.KindDataset:
-		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json"
+		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)"
 		if n := se.Dataset; n > 0 && n <= len(req.opts.AdvisoryPaths) {
 			reason = "--advisories=" + displayPath(req.opts.AdvisoryPaths[n-1]) + ": " + reason
 			fetch = "Fetch fresh datasets: fleetrune-advisories fetch --source=all --out-dir=DIR"
@@ -548,6 +584,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		hints := []string{
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
 			"It must be a regular file: a symbolic link there is not followed and does not count.",
+			"A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.",
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
 			"  fleetrune scan " + dir + " --core-dir=wp --content-dir=wp-content",
 			"  fleetrune scan " + dir + " --core-dir=public/wp --content-dir=public/content",
@@ -555,9 +592,12 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		if subject != "" {
 			hints = append(hints, "In --sites-file, give them after the directory and a tab: LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=wp-content")
 		}
-		hints = append(hints,
-			"If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/",
-			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
+		if runtime.GOOS == "windows" {
+			hints = append(hints, "Give one site at a time. Check for junctions and other reparse points in the path.")
+		} else {
+			hints = append(hints, "If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/")
+		}
+		hints = append(hints, "FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
 		return f(exitLayout, "no supported WordPress layout found", hints...)
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",
@@ -567,11 +607,18 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"  fleetrune scan "+dir+" --core-dir=.",
 			"  fleetrune scan "+dir+" --core-dir=web/wp --content-dir=web/app")
 	case scanner.KindUnsafeRoot:
+		if runtime.GOOS == "windows" {
+			return f(exitFatal, "the scan directory is not a safe local NTFS path",
+				"Give the site itself using long names. Avoid drive roots, user profiles, .. and reparse points.")
+		}
 		return f(exitFatal, se.Reason,
 			"FleetRune scans exactly one WordPress directory and never searches for installations,",
 			"so it refuses directories that hold far more than a site. Pass the site directory itself,",
 			"e.g. fleetrune scan ~/sites/example.com, or a snapshot of it (see 'fleetrune help snapshots').")
 	case scanner.KindRootUnreadable:
+		if runtime.GOOS == "windows" {
+			return f(exitFatal, se.Reason, "Check read access and use a local NTFS directory without links or junctions.")
+		}
 		if errors.Is(err, fsread.ErrNameTooLong) {
 			return f(exitFatal, se.Reason,
 				"A single directory name can be at most 255 bytes; check the path for a mistake (a pasted value, a missing quote).")
@@ -580,14 +627,13 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"Run as a user that can read the site (e.g. sudo -u www-data fleetrune scan ...), or scan a snapshot (see 'fleetrune help snapshots').")
 	case scanner.KindPlatform:
 		return f(exitFatal, "scanning is not supported on this operating system",
-			"FleetRune only scans where it can confine every file read to the site directory and refuse symlinks: Linux and macOS.",
-			"On Windows, run it in a Linux container or WSL; see 'fleetrune help snapshots'. The fleet, validate and schema commands do not have this limit.")
+			"This build cannot confine reads on this system. Use a Linux container or WSL. See 'fleetrune help snapshots'.")
 	}
 	return f(exitFatal, se.Reason)
 }
 
 func lowerFirst(s string) string {
-	if s == "" {
+	if s == "" || strings.HasPrefix(s, "WordPress ") {
 		return s
 	}
 	return strings.ToLower(s[:1]) + s[1:]

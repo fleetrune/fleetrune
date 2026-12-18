@@ -18,9 +18,11 @@ import (
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
-// Such a scan writes SchemaVersionAdvice instead, which adds the field tagged
-// since:"1.2", when update_to cannot say which version to update to: the
-// highest fix is vulnerable itself, or no version is known to be clean.
+// Such a scan writes SchemaVersionAdvice instead when update_to cannot
+// say which version to update to: the highest fix is vulnerable itself, or no
+// version is known to be clean. A scan with a core checksums file, or one that
+// leaves out the development packages of composer.lock, writes it too. All of
+// them include the fields tagged since:"1.2".
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -56,11 +58,12 @@ const (
 
 // Check IDs.
 const (
-	CheckCore       = "core"
-	CheckPlugins    = "plugins"
-	CheckThemes     = "themes"
-	CheckComposer   = "composer"
-	CheckAdvisories = "advisories"
+	CheckCore          = "core"
+	CheckPlugins       = "plugins"
+	CheckThemes        = "themes"
+	CheckComposer      = "composer"
+	CheckAdvisories    = "advisories"
+	CheckCoreChecksums = "core_checksums"
 )
 
 // Check status values.
@@ -68,7 +71,7 @@ const (
 	CheckOK      = "ok"      // ran to completion
 	CheckPartial = "partial" // ran, but something eligible was skipped or limited
 	CheckSkipped = "skipped" // not run by policy or because input was not supplied
-	CheckFailed  = "failed"  // could not produce a usable result
+	CheckFailed  = "failed"  // no usable result
 	CheckStale   = "stale"   // advisories only: dataset older than the allowed age (still used)
 )
 
@@ -88,7 +91,11 @@ const (
 	ReasonUnknownVersion  = "unknown_version"   // version missing or outside the grammar
 	ReasonUndetermined    = "undetermined"      // advisories: some versions could not be compared
 	ReasonDeadline        = "deadline_exceeded" // scan deadline hit
-	ReasonMultipleReasons = "multiple"          // more than one of the above applied
+	ReasonVersionMismatch = "version_mismatch"
+	ReasonLocaleMismatch  = "locale_mismatch"
+	ReasonReleaseMismatch = "release_mismatch"
+	ReasonNoChecksums     = "no_checksums_for_version"
+	ReasonMultipleReasons = "multiple" // more than one of the above applied
 )
 
 // Plugin kinds.
@@ -151,6 +158,11 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
+	// ComposerDevelopmentLeftOut: the scan was told to leave the development
+	// packages of composer.lock out (--no-composer-dev), so Composer and the
+	// findings have none of them. Only in schema 1.2, which the option makes
+	// the scan write.
+	ComposerDevelopmentLeftOut bool `json:"composer_development_left_out" since:"1.2"`
 	// MissingSoftware is the number of plugins and themes that composer.lock
 	// names and that are not in Plugins and Themes (see the function
 	// MissingSoftware): they were not compared with the dataset for plugins and
@@ -167,9 +179,38 @@ type Inventory struct {
 	KnownExploited *ExploitedMeta `json:"known_exploited" since:"1.1"`
 	// AcceptedFile is true when the scan was given an accepted
 	// vulnerabilities file, whether or not it matched anything.
-	AcceptedFile bool      `json:"accepted_file" since:"1.1"`
-	Findings     []Finding `json:"findings"`
-	Checks       []Check   `json:"checks"`
+	AcceptedFile              bool           `json:"accepted_file" since:"1.1"`
+	Findings                  []Finding      `json:"findings"`
+	MismatchedChecksumVersion *string        `json:"mismatched_checksum_version" since:"1.2"`
+	CoreChecksums             *CoreChecksums `json:"core_checksums" since:"1.2"`
+	Checks                    []Check        `json:"checks"`
+}
+
+// CoreChecksums counts all listed files. Compared includes Different.
+type CoreChecksums struct {
+	Version          string   `json:"version"`
+	Files            int      `json:"files"`
+	Compared         int      `json:"compared"`
+	Different        int      `json:"different"`
+	Missing          int      `json:"missing"`
+	NotCompared      int      `json:"not_compared"`
+	TooLarge         int      `json:"too_large"`
+	Reason           *string  `json:"reason"`
+	DifferentPaths   []string `json:"different_paths"`
+	MissingPaths     []string `json:"missing_paths"`
+	NotComparedPaths []string `json:"not_compared_paths"`
+	TooLargePaths    []string `json:"too_large_paths"`
+	NotRead          int      `json:"not_read"`
+	NotReadPaths     []string `json:"not_read_paths"`
+	AllExamined      bool     `json:"all_examined"`
+	PathSet          string   `json:"path_set"`
+}
+
+func (x *CoreChecksums) Changes() int {
+	if x == nil {
+		return 0
+	}
+	return x.Different + x.Missing
 }
 
 // WordPress holds core metadata.
@@ -418,8 +459,18 @@ func (a Acceptance) MarshalJSON() ([]byte, error) {
 // Extended reports whether inv has the fields tagged since:"1.1".
 func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionExtended) }
 
-// Advised reports whether inv has the field tagged since:"1.2".
+// Advised reports whether inv has the fields tagged since:"1.2".
 func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
+
+// ChecksumsRequested includes a comparison prevented by lack of a matching file.
+func (inv *Inventory) ChecksumsRequested() bool {
+	for _, c := range inv.Checks {
+		if c.ID == CheckCoreChecksums {
+			return c.Reason == nil || *c.Reason != ReasonNotEnabled
+		}
+	}
+	return false
+}
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
 // nothing has filled become [], "none found", and the missing software is
@@ -441,6 +492,18 @@ func (inv *Inventory) Extend() {
 			f.AlsoReported = []OtherReport{}
 		}
 	}
+}
+
+// Extend12 makes inv one of format 1.2 and adds the check that only 1.2 has,
+// skipped until --core-checksums fills it in. ComposerDevelopmentLeftOut keeps
+// what the scan set: false unless --no-composer-dev was given.
+func (inv *Inventory) Extend12() {
+	if inv.Advised() {
+		return
+	}
+	inv.Extend()
+	inv.SchemaVersion = SchemaVersionAdvice
+	inv.Checks = append(inv.Checks, Check{ID: CheckCoreChecksums, Status: CheckSkipped, Reason: Str(ReasonNotEnabled), Skipped: []SkippedCount{}})
 }
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and

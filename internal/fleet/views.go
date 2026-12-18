@@ -16,14 +16,15 @@ import (
 
 // SiteSummary is one row of the fleet summary.
 type SiteSummary struct {
-	Name         string                 `json:"name"`
-	File         string                 `json:"file"`
-	WordPress    *string                `json:"wordpress"`
-	Plugins      *int                   `json:"plugins"`  // null when the plugin list is unavailable
-	Themes       *int                   `json:"themes"`   // null when the theme list is unavailable
-	Findings     *report.SeverityCounts `json:"findings"` // null when no advisory dataset was used
-	Undetermined int                    `json:"undetermined"`
-	Status       string                 `json:"status"`
+	CoreDifferences *int                   `json:"core_differences,omitempty"`
+	Name            string                 `json:"name"`
+	File            string                 `json:"file"`
+	WordPress       *string                `json:"wordpress"`
+	Plugins         *int                   `json:"plugins"`  // null when the plugin list is unavailable
+	Themes          *int                   `json:"themes"`   // null when the theme list is unavailable
+	Findings        *report.SeverityCounts `json:"findings"` // null when no advisory dataset was used
+	Undetermined    int                    `json:"undetermined"`
+	Status          string                 `json:"status"`
 	// WithoutFix is how many of the rated findings list no fixed version
 	// above the installed one; null when the site was not checked.
 	WithoutFix       *int     `json:"findings_without_fix"`
@@ -69,14 +70,15 @@ type SiteSummary struct {
 
 // Totals sums the summary rows.
 type Totals struct {
-	Sites             int                   `json:"sites"`
-	Partial           int                   `json:"partial"`
-	NoDataset         int                   `json:"no_dataset"`
-	SitesWithFindings int                   `json:"sites_with_findings"`
-	Plugins           int                   `json:"plugins"`
-	Themes            int                   `json:"themes"`
-	Findings          report.SeverityCounts `json:"findings"`
-	WithoutFix        int                   `json:"findings_without_fix"`
+	SitesWithCoreDifferences *int                  `json:"sites_with_core_differences,omitempty"`
+	Sites                    int                   `json:"sites"`
+	Partial                  int                   `json:"partial"`
+	NoDataset                int                   `json:"no_dataset"`
+	SitesWithFindings        int                   `json:"sites_with_findings"`
+	Plugins                  int                   `json:"plugins"`
+	Themes                   int                   `json:"themes"`
+	Findings                 report.SeverityCounts `json:"findings"`
+	WithoutFix               int                   `json:"findings_without_fix"`
 	// See SiteSummary.
 	AcceptedFindings   report.SeverityCounts `json:"accepted_findings"`
 	ExpiredAcceptances int                   `json:"expired_acceptances"`
@@ -271,6 +273,15 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			noComposerLock:    noLockfile(inv),
 			MissingSoftware:   missingSoftware(inv),
 			notFound:          hasMissing(inv),
+		}
+		if inv.ChecksumsRequested() && s.Totals.SitesWithCoreDifferences == nil {
+			s.Totals.SitesWithCoreDifferences = intp(0)
+		}
+		if x := inv.CoreChecksums; x != nil {
+			row.CoreDifferences = intp(x.Changes())
+			if *row.CoreDifferences > 0 {
+				(*s.Totals.SitesWithCoreDifferences)++
+			}
 		}
 		if inv.Plugins != nil {
 			row.Plugins = intp(len(inv.Plugins))
@@ -792,6 +803,7 @@ type MissingSoftware struct {
 // FindingList is every finding across the fleet at or above a severity, and
 // those known to be exploited whatever their severity.
 type FindingList struct {
+	CoreFiles   []CoreChange   `json:"core_files,omitempty"`
 	MinSeverity string         `json:"min_severity"`
 	Findings    []FleetFinding `json:"findings"`
 	// NotChecked are the sites whose core, plugins and themes were not checked,
@@ -814,8 +826,8 @@ type FindingList struct {
 	// Repeated: see Totals.
 	LeftOut  int `json:"findings_left_out"`
 	Repeated int `json:"findings_repeated"`
-	// PartlyChecked are the sites whose scan was partial. Those that were not
-	// checked at all are only in NotChecked.
+	// PartlyChecked are the sites whose scan was partial. Includes incomplete core
+	// comparisons even on sites without advisory data.
 	PartlyChecked []PartlyChecked `json:"partly_checked"`
 	// MissingSoftware are the sites where composer.lock names plugins or themes
 	// that the scan did not find, so that they were not checked.
@@ -931,13 +943,14 @@ type Change struct {
 
 // DiffResult compares two scans of one site.
 type DiffResult struct {
-	Site     string   `json:"site"`
-	BeforeAt string   `json:"before_collected_at"`
-	AfterAt  string   `json:"after_collected_at"`
-	Core     *Change  `json:"core"` // null when unchanged
-	Added    []Change `json:"added"`
-	Removed  []Change `json:"removed"`
-	Updated  []Change `json:"updated"`
+	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	Site      string       `json:"site"`
+	BeforeAt  string       `json:"before_collected_at"`
+	AfterAt   string       `json:"after_collected_at"`
+	Core      *Change      `json:"core"` // null when unchanged
+	Added     []Change     `json:"added"`
+	Removed   []Change     `json:"removed"`
+	Updated   []Change     `json:"updated"`
 	// NotSeen are components of the "before" scan that are not in the "after"
 	// scan, whose list is missing or incomplete: no proof that they were
 	// removed, so they are not in Removed. NotKnown is the same for Added, when
@@ -1050,7 +1063,8 @@ func Diff(before, after Site) DiffResult {
 		name = SafeName(*after.Inv.Label) // Load may have suffixed a duplicate label
 	}
 	d := DiffResult{
-		Site: name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
+		CoreFiles: coreChanges(name, b.CoreChecksums, a.CoreChecksums),
+		Site:      name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
@@ -1091,6 +1105,10 @@ func Diff(before, after Site) DiffResult {
 		sortChanges(l, strings.Compare)
 	}
 	d.Notes = append(d.Notes, seenNotes(d.components())...)
+	if incompleteCore(a) {
+		c := a.Checks[len(a.Checks)-1]
+		d.Notes = append(d.Notes, "Core comparison incomplete ("+deref(c.Reason)+"). "+report.CheckExplanation(a, c))
+	}
 
 	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
 	if wp || packages {

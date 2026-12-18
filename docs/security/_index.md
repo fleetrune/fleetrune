@@ -29,8 +29,9 @@ root.
 | `wp-includes/version.php` (first 64 KiB) | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json` |
 | plugin and must-use plugin entry files, `plugins/*.php` and `plugins/*/*.php` (first 8 KiB, headers only) | the database, uploads, logs, caches, backups, Git data |
 | `themes/*/style.css` (first 8 KiB, headers only) | `vendor/`, `node_modules/`, any other PHP file |
+| listed core files with [`--core-checksums`](../guides/core-checksums.md) | paths outside the core rules for this comparison |
 | `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the files you pass with the flags in the next row |
-| the files given with `--advisories`, `--exploited` and `--accepted` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
+| the files given with `--advisories`, `--exploited`, `--accepted` and `--core-checksums` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
 
 Every PHP file directly in a plugin folder is a candidate, because WordPress
 does not fix the name of a plugin's main file. So the first 8 KiB of a
@@ -38,7 +39,7 @@ plugin's own `config.php` are read too, and only header values are kept.
 
 The path patterns and limits are compiled in. `--core-dir` and `--content-dir`
 choose which directories inside the scan directory the patterns apply to;
-`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. Every path and every output field is listed in
+`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. `--core-checksums` adds up to 256 local responses (32 MiB in total) and up to 10,000 listed core files per site. Every path rule and every output field is listed in
 [Data collection](data-collection.md). `fleetrune scan DIR --dry-run`
 prints the paths for one directory without opening anything in it:
 
@@ -67,6 +68,9 @@ service that is not publicly available yet. It takes inventories, not sites, sho
 what it would send, and sends nothing without `--send`
 ([threat model](threat-model.md#uploading-reports)).
 
+[Collecting snapshots](../guides/collect.md) uses separate scripts and SSH. Only the
+server can restrict the key. It may read files the scan never opens.
+
 Copy the dataset file to the machines that scan. The API key never goes on a
 client's server; Wordfence's terms forbid sharing it
 ([licence and attribution](../guides/vulnerability-data.md#licence-and-attribution)).
@@ -85,10 +89,14 @@ client's server; Wordfence's terms forbid sharing it
 | --- | --- | --- | --- |
 | No network access | no `net`, `os/exec` or `crypto/tls` in the scanner's package graph; no raw socket or exec call reachable | `TestNoNetworkImports`, `TestScannerLinkGraph`, [`scripts/guard.sh`](../../scripts/guard.sh), [`strace-test.sh`](../../tests/security/strace-test.sh) | `--network=none`, `PrivateNetwork=yes`, `unshare -rn` |
 | Never writes to a site | files opened read-only, any write flag panics; the only file-writing package is `internal/outdir` | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` | a read-only mount |
-| Never leaves the scan directory | every open is relative to a directory handle: `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS | `TestA08Confinement`, `TestSymlinkMatrix`, `TestRaceSwap` (slow) | a snapshot of only the files it needs |
+| Never leaves the scan directory | every open is relative to a directory handle: `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS, `NtCreateFile` with `FILE_OPEN_REPARSE_POINT` in the [Windows build](../reference/limits-and-platforms.md#windows) | `TestWindowsRaceReplacement`, `TestA08Confinement`, `TestSymlinkMatrix`, `TestRaceSwap` (slow) | a snapshot of only the files it needs |
 | Never reads secrets | fixed allowlist of paths | canaries planted in `wp-config.php`, `.env` and others: `TestNeverReadsSecrets`, `TestA09NoSecretLeak` | the snapshot script leaves them out |
 | Runs no site code | PHP is read as bytes | `TestA07NoExecution`, fuzz targets | |
 | Survives hostile content | size, count, memory and time limits; output escaped | `TestA10Limits`, [tests/security](../../tests/security/README.md), 13 fuzz targets | `--memory`, `timeout` |
+
+The Windows job checks the reader and scanner fixtures on local NTFS.
+The reader was cross-compiled on macOS. A Windows run has yet to be verified.
+`scan-all` refuses to run on Windows.
 
 The black-box tests are in [tests/integration](../../tests/integration), the
 adversarial ones in [tests/security](../../tests/security/README.md), the rest
@@ -114,8 +122,9 @@ Read these before approving; details in
   provenance, and you can rebuild them byte for byte
   ([verify a release](verify-a-release.md)). That shows which source a program
   was built from, not that the source is free of mistakes.
-- **Hard links and nested mounts** inside a site are read like ordinary
-  files, wherever they lead. Only plugin and theme headers reach the output.
+- **Hard links** inside a site are read like ordinary files. Unix also enters
+  nested mounts. Windows refuses volume mount points. A filter driver can
+  still redirect [mapped folders](isolation.md#windows) without a reparse point.
 - **Changes during a scan** can give inconsistent results.
 - **Access times** may change on a live site.
 - **A hung network file system** can block a scan past its 30-second
@@ -127,7 +136,7 @@ Read these before approving; details in
 - **The accepted file decides what `--fail-on` counts.** Someone who can change it
   can let a pipeline pass, but cannot take a finding out of a report.
 - **Findings are by version only.** No finding is not proof of security, and
-  FleetRune does not look for malware or modified files.
+  FleetRune does not detect malware. The optional comparison covers only listed core files.
 
 No external audit has been done. An internal adversarial test pass before
 0.1.0 found one medium and seven low-severity problems, all fixed; its tests
@@ -140,8 +149,9 @@ Do this on your own machine, not on a client's server. The commands run from
 a clone of the repository.
 
 **1. Build from source and check what is linked in** (2 minutes). The first
-line must print the message, and `go version -m` must list one dependency,
-`golang.org/x/sys`:
+check must print the message. On Linux and macOS `go version -m` lists
+one dependency, `golang.org/x/sys`. On Windows the scanner uses only the
+standard library.
 
 ```sh
 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
@@ -149,8 +159,8 @@ test -z "$(go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec|crypt
 go version -m bin/fleetrune
 ```
 
-`make guard` repeats this for five platforms and also checks the linked
-symbols, with the fetcher as a positive control.
+`make guard` checks imports for six platforms and linked symbols on
+the host, with the fetcher and uploader as positive controls.
 
 **2. See what it would read** (1 minute). Take a copy of a real site without
 its secrets, or use a fixture. `--dry-run` opens nothing in the directory:

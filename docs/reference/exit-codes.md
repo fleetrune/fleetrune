@@ -23,9 +23,10 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
-| `fleetrune-advisories` | success, also when `inspect` says `STALE` | | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
+| `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
 | `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked than last time, or a site not checked | something new | |
+| `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
 Every `fleetrune` command also ends with 4 when writing its output fails. `check-sites.sh` runs
@@ -44,18 +45,21 @@ fleetrune scan
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
-     report says which check and why.
+     report says which check and why. Also when a requested core comparison
+     has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --exploited list or accepted
-     file inside DIR, or one that is unreadable, invalid or oversized.
+     unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
+     or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
-     opened; the platform cannot confine reads (Windows); or no usable result.
+     opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
-  5  --fail-on was given and at least one open finding is at or above that
+  5  With --fail-on=checksums, a listed core file differs or is missing.
+     This includes version.php. A hit wins over a partial scan.
+     For vulnerability thresholds, at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
      --accepted do not count until the acceptance expires, or the vulnerability
      is known to be exploited and the entry does not allow for that. The full report is still
@@ -66,8 +70,9 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list or accepted file.
+     --exploited list, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
+     On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
@@ -84,6 +89,8 @@ fleetrune fleet ...
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
+     With checksums, different or missing core files count too, only new ones
+     in diff. checksums alone needs no vulnerability data.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
   files that those commands only name. What its sites were not checked for is in
   the brief, and does not change the exit code. --names-for: also 2 without a
@@ -119,12 +126,31 @@ The sections below add the exact conditions.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
-| 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
+| 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
+
+[Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
+when any listed core file differs or is missing, including `release_mismatch`.
+Combine with one severity or `exploited`, as in `high,exploited,checksums`.
+The checksum gate needs `--core-checksums` on at least one site (otherwise 2).
+The 20 paths shown per kind in text and Markdown do not limit what counts.
+Without a hit, an ordinary difference or missing file alone gives 0.
+A requested comparison without a matching file, a changed `version.php`,
+a read error or a limit gives 1. An unusable input, including a list without
+an eligible path, gives 2. A hit wins over 1.
+
+On [Windows](limits-and-platforms.md#windows) a refused root gives 4.
+This includes a site on FAT32, a junction, a profile reached by another
+drive letter or a site whose long path the scanner cannot check.
+A refused file option or invalid directory override gives 2. A skipped
+plugin with a deduplication tag makes the scan partial (1).
 
 ## fleetrune scan-all
+
+Windows gives 4 before opening the sites list or `--out`, also with
+`--dry-run` and `--missing`.
 
 The codes of `scan` for the whole run, the most serious one winning: 5, then 4,
 then 1, then 0. Code 4 also covers a site that could not be written and a failed
@@ -143,7 +169,14 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
 
-`fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
+For `--fail-on=checksums`, `fleet findings` counts any different or missing
+core file. `fleet diff` counts only new differences or missing files. Both
+give 5 on a hit. With `checksums` alone a missing advisory dataset has no effect.
+A partial comparison gives 1 for `findings` and a new gap gives 1 for `diff`.
+This includes a site with no matching file after a successful comparison.
+The [nightly script](../guides/schedule.md) reports that loss with 4.
+
+For vulnerability thresholds, `fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
 Code 1 means that some site was scanned without `--advisories`, its advisory check
 failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
 same site. It also means that Composer packages of a site were listed but not checked,
@@ -182,6 +215,7 @@ stdout fails.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success. Also when `inspect` prints `STALE`: the dataset is old but valid |
+| 1 | Only `inspect --fail-if-stale`: the dataset or list is valid, but `STALE` |
 | 2 | Invalid usage (also no command), or an input or output path that cannot be used (missing or read-only directory, a FIFO for `--in`) |
 | 3 | API key missing, malformed or rejected |
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |
@@ -202,6 +236,20 @@ The highest code wins, so after 3 or 4 read the output for reports that also nee
 attention.
 
 ## The example scripts
+
+[`setup-collector.sh verify`](../guides/collect.md#check-the-restriction) returns 1 both
+when the key has too much access and when it could not check. Only 0 means the read
+worked and the server refused the upload, parent listing, shell command,
+forwarding to `127.0.0.1:22` and terminal. Use the printed `restrict` line unchanged.
+A timeout, an unknown reply, a missing SSH file, a refused setting or an extra
+identity gives 1. Both `verify` and `snapshot-rsync.sh` return 1 before connecting
+if a jump host or a section with `IdentityFile` lacks `IdentitiesOnly yes` or
+`BatchMode yes`. An invalid port or path gives 2.
+
+For [the two systemd services](../guides/collect.md#with-systemd), `check-sites.sh --copy-only DIR`
+ends with 0 when it has written the list, including any `--copy-failed` lines. A problem
+making the list gives 2 and stops the scan. The second service runs `nightly.sh`.
+A nonzero code makes the service fail, also for new findings.
 
 `check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a list
 that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose

@@ -15,6 +15,10 @@ import (
 // reasonText explains each stable reason code in plain English. A test makes
 // sure every reason constant in internal/model has an entry.
 var reasonText = map[string]string{
+	model.ReasonVersionMismatch: "The checksum file is for another release. Fetch the file for the installed version and locale.",
+	model.ReasonReleaseMismatch: "wp-includes/version.php differs from the supplied file. Either the file is for another release or locale, or version.php was changed. Verify the release and locale before trusting the comparison.",
+	model.ReasonLocaleMismatch:  "No checksum file matches the package locale. Fetch the file for the installed version and package locale.",
+	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version. Fetch it and scan again.",
 	model.ReasonNotEnabled:      "This optional check was not requested.",
 	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
 	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
@@ -39,8 +43,46 @@ func ReasonText(reason string) string {
 	return "Unrecognised reason code."
 }
 
+// CheckExplanation includes the installed and supplied releases when known.
+func CheckExplanation(inv *model.Inventory, c model.Check) string {
+	if c.ID == model.CheckCoreChecksums && inv.WordPress.Version != nil {
+		v := *inv.WordPress.Version
+		switch deref(c.Reason) {
+		case model.ReasonVersionMismatch:
+			return fmt.Sprintf("WordPress is %s now. The supplied checksum file is for %s. Fetch the file for %s.", v, deref(inv.MismatchedChecksumVersion), v)
+		case model.ReasonNoChecksums:
+			return fmt.Sprintf("The directory has no checksum file for WordPress %s. Fetch the file for %s and the installed locale.", v, v)
+		case model.ReasonLocaleMismatch:
+			return fmt.Sprintf("No checksum file matches the package locale. Fetch the file for WordPress %s and the installed locale.", v)
+		}
+	}
+	return CheckText(c)
+}
+
 // CheckText explains why a check is not complete, in one sentence.
 func CheckText(c model.Check) string {
+	if c.ID == model.CheckCoreChecksums {
+		switch deref(c.Reason) {
+		case model.ReasonUnknownVersion:
+			return "The installed core version is unknown. Check wp-includes/version.php and scan again."
+		case model.ReasonMultipleReasons:
+			return "Several problems prevented a full core comparison."
+		case model.ReasonSpecialFile, model.ReasonSymlinkSkipped, model.ReasonUnreadable, model.ReasonUnsafeEntry:
+			n := 0
+			for _, s := range c.Skipped {
+				n += s.Count
+			}
+			switch *c.Reason {
+			case model.ReasonSpecialFile:
+				return plural(n, "listed core file was skipped because it is a special file.", "listed core files were skipped because they are special files.")
+			case model.ReasonSymlinkSkipped:
+				return plural(n, "listed core file was skipped", "listed core files were skipped") + " because the scanner never follows links in a site."
+			case model.ReasonUnsafeEntry:
+				return plural(n, "listed core path was unsafe.", "listed core paths were unsafe.")
+			}
+			return plural(n, "listed core file could not be read.", "listed core files could not be read.")
+		}
+	}
 	if c.ID == model.CheckAdvisories && c.Status == model.CheckPartial && deref(c.Reason) == model.ReasonNoDataset {
 		return textComposerOnly
 	}
@@ -204,6 +246,8 @@ func PartialCause(inv *model.Inventory) string {
 // CheckName returns the display name of a check ID.
 func CheckName(id string) string {
 	switch id {
+	case model.CheckCoreChecksums:
+		return "Core checksums"
 	case model.CheckCore:
 		return "WordPress core"
 	case model.CheckPlugins:
@@ -303,6 +347,8 @@ func SkippedText(c model.Check) string {
 	}
 	var what string
 	switch c.ID {
+	case model.CheckCoreChecksums:
+		return fmt.Sprintf("%s not compared (%s).", plural(total, "core file was", "core files were"), strings.Join(parts, "; "))
 	case model.CheckPlugins:
 		what = plural(total, "plugin folder or file was", "plugin folders or files were")
 	case model.CheckThemes:

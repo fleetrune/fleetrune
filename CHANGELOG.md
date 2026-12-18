@@ -9,13 +9,64 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Compare core files](docs/guides/core-checksums.md) with `--core-checksums=FILE`
+  or a directory of `checksums-*.json` files, also per site in `scan-all`.
+  A missing package locale means `en_US`. A requested comparison without a
+  matching file makes the scan partial. So does a changed `version.php`.
+  Other listed core files are still compared. Inventory 1.2 keeps counts,
+  paths of exceptions and whether all eligible paths were examined.
+  Text and Markdown show up to 20 paths per kind and the number left out.
+  A file within its size limit that would exceed the site budget and all
+  remaining files count as unread.
+  `--fail-on=checksums` gives exit 5 for different or missing files.
+  `fleet summary` and `fleet findings` name sites with incomplete comparisons.
+  `fleet diff` and, by default when configured, `nightly.sh` alert on new
+  differences and lost coverage. Only different or missing files can be
+  marked resolved.
+- launchd jobs for a Mac, `examples/launchd/`, described in the scheduling guide: they fetch the data
+  and run `nightly.sh` every morning, and catch up after sleep.
+- `fleet diff` of two directories lists the findings that could not be checked now, as for two
+  files: `sites[].findings_unconfirmed` in JSON, `finding_unconfirmed` rows in CSV and "not checked
+  now" rows in text and Markdown. Before, only the count `findings_not_checked_now` said so.
+- [Windows](docs/start/install.md#windows) builds from source with
+  `go build ./cmd/fleetrune`. `scan` opens one name at a time on local NTFS
+  relative to a directory handle. It refuses all reparse points, including
+  junctions. It expands 8.3 names in the site path and file options from
+  the open handle and refuses them below the site. It checks the profile
+  and its parents by file identity. It requests only read attributes and
+  synchronization on directories it passes through.
+  No `scan-all` or Windows download. Native tests are pending.
+- [Collect with a restricted key](docs/guides/collect.md). `examples/setup-collector.sh` makes
+  the key, prints the server restrictions and checks the login. `authorize` takes
+  `--rrsync=PATH` and `--from=LIST` for IPv4 and IPv6 addresses and networks.
+  `verify` and copies with `--identity=KEY` in `snapshot-rsync.sh` and `hosting.txt` take
+  `--port=N` and `--ssh-config=FILE` for aliases, jump hosts and host keys. Cron and
+  systemd check the same list every night. The scanner stays offline.
+  `verify` checks that SSH refuses forwarding to `127.0.0.1:22` and a terminal and
+  recognises refusals from Python and older Perl `rrsync`. The scripts work with
+  OpenSSH from 8.0 and use all the settings from 8.5. They check the dedicated
+  config before `ssh -G` and run without an SSH agent. Jump hosts need their own
+  `IdentityFile`, and sections with `IdentityFile` need `IdentitiesOnly yes` and
+  `BatchMode yes`.
+  `FLEETRUNE_RSYNC` selects the local rsync program. Public keys with
+  Windows line endings work. Both systemd services limit system calls, memory and tasks.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",
-  "later than"). A scan writes 1.2 only when it would write 1.1 and `update_to` cannot say what it
+  "later than"). A scan also writes 1.2 when it would write 1.1 and `update_to` cannot say what it
   found; [what 1.2 adds](docs/reference/inventory-schema.md#what-12-adds).
 - `testdata/advisories/sample-update-advice.json`, a sample dataset whose highest fix is
   vulnerable itself.
+- `scan` and `scan-all --no-composer-dev`, with `--include-composer`, leave the development packages
+  of `composer.lock` out of the list and the check, for a site deployed with
+  `composer install --no-dev`. The report says so, and the inventory has
+  `"composer_development_left_out": true`, a field of format 1.2: a scan with the option writes 1.2,
+  and every other file of 1.2 has `false`.
+- `fleet find --version` takes a range: up to four comparisons joined by commas, which must all
+  hold (`--version='>=4.0,<5.3.2'`). In JSON, `query.constraint` has the next one in `and`.
+- `fleetrune-advisories inspect --fail-if-stale` ends with exit code 1 when the dataset or list is
+  valid but stale. The CI templates and the CI guide use it instead of reading the `Status:` line
+  with `grep`.
 
 ### Changed
 
@@ -24,8 +75,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
   except for the fix below.
 - `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse a
-  file of 1.2 as `not a valid FleetRune inventory (unknown field "missing_software")`, naming the
-  first field that their format 1.0 does not have: `validate` and `report` stop, and `fleet` skips
+  file of 1.2 as `not a valid FleetRune inventory (unknown field "composer_development_left_out")`,
+  naming the first field that they do not know: `validate` and `report` stop, and `fleet` skips
   the file with a warning.
 - `fleetrune-upload` sends inventory schema 1.2, which FleetRune Cloud takes. The preview counts
   the components that have `update_advice` (version numbers and a state, nothing else), and says
@@ -41,6 +92,31 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- An inventory of a later schema version than this FleetRune reads was refused with the first
+  field it did not know (`unknown field "missing_software"`), which looked like a broken file. It
+  is now refused with `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update
+  FleetRune`. Releases up to 0.3.1 still name the field.
+- A standard site whose wp-content is not next to wp-includes (moved by `WP_CONTENT_DIR` in
+  `wp-config.php`) only said that plugins and themes were not found. The report and a warning now
+  name wp-content and suggest `--content-dir=PATH`. FleetRune still does not read `wp-config.php`.
+- The hint after a dataset error named the old layout (`--out=advisories.json`); it now says
+  `fetch --source=wordfence --out-dir=DIR`, which writes `DIR/wordfence.json`, as the guides do.
+- `fleetrune-advisories` named no flag in its error for a bad one ("invalid arguments for fetch
+  (unknown flag or bad value)"). It now names the flag, never the value: "invalid arguments for
+  fetch: unknown flag --sourc", and for `--key` it says that the key is read from
+  `WORDFENCE_API_KEY` only.
+- The "matched nothing" warning about an accepted entry for a Composer package now says, when no
+  scan of the run checked Composer packages, that they were not checked, instead of suggesting that
+  the entry can go.
+- "No supported WordPress layout found" (exit 3) now says that a Bedrock or other Composer site has
+  no WordPress until `composer install` has run.
+- A line of a sites file with options after the directory and a space instead of a tab
+  (`acme<TAB>/srv/acme --core-dir=wp`) failed with "the scan directory does not exist" and a hint
+  to check the directory. The hint now says that options must follow a tab.
+- `fleet diff` printed two identical rows for a plugin with two main files, such as
+  `updated plugin agency-tools 2.0.0 2.0.1` and its resolved finding, and counted both. Text and
+  Markdown now name the file of each row, as `scan` does, so the count is of rows that differ. The
+  Markdown table of `fleet findings` does the same.
 - `fleet summary` and `fleet findings` named the version to update to of all findings of a
   component, also when an accepted finding had the highest fix. Like `scan` and `report`, they now
   say "at least" and the highest fix of the open findings then.

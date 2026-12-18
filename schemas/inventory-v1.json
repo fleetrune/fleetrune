@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. A scan with --core-checksums or --no-composer-dev also writes 1.2. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 with --core-checksums or --no-composer-dev, or instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
       "type": "string",
       "enum": [
         "1.0",
@@ -89,6 +89,10 @@
         "$ref": "#/$defs/composerPackage"
       }
     },
+    "composer_development_left_out": {
+      "description": "Format 1.2 only. true when --no-composer-dev left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. Then no package in composer, no finding and nothing in composer_advisories.undetermined has the group development.",
+      "type": "boolean"
+    },
     "missing_software": {
       "description": "Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy.",
       "type": [
@@ -145,17 +149,35 @@
         "$ref": "#/$defs/finding"
       }
     },
+    "mismatched_checksum_version": {
+      "description": "Format 1.2 only. Release named by a single file for another version. Otherwise null.",
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "pattern": "^[0-9]+(\\.[0-9]+)+$"
+    },
+    "core_checksums": {
+      "description": "Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/coreChecksums"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "checks": {
-      "description": "Exactly five checks, always in this order: core, plugins, themes, composer, advisories.",
+      "description": "Five checks in 1.0 and 1.1. Format 1.2 adds core_checksums last.",
       "type": "array",
       "minItems": 5,
-      "maxItems": 5,
+      "maxItems": 6,
       "prefixItems": [
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "core" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "plugins" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "themes" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "composer" } } },
-        { "$ref": "#/$defs/check", "properties": { "id": { "const": "advisories" } } }
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "advisories" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "core_checksums" } } }
       ],
       "items": false
     }
@@ -236,7 +258,7 @@
       }
     },
     {
-      "description": "In format 1.2 each finding has update_advice; in 1.0 and 1.1 none has.",
+      "description": "In format 1.2 each finding has update_advice and the inventory has composer_development_left_out, mismatched_checksum_version, core_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.",
       "if": {
         "properties": {
           "schema_version": {
@@ -245,7 +267,50 @@
         }
       },
       "then": {
+        "required": ["composer_development_left_out", "mismatched_checksum_version", "core_checksums"],
+        "allOf": [
+          {
+            "if": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "reason": { "const": "version_mismatch" } } }] } } },
+            "then": { "properties": { "mismatched_checksum_version": { "type": "string" } } },
+            "else": { "properties": { "mismatched_checksum_version": { "type": "null" } } }
+          },
+          {
+            "if": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "partial" } } }] } } },
+            "then": { "properties": { "status": { "const": "partial" } } }
+          }
+        ],
+        "if": { "properties": { "core_checksums": { "type": "null" } } },
+        "then": {
+          "properties": {
+            "checks": {
+              "prefixItems": [{}, {}, {}, {}, {}, {
+                "properties": { "skipped": { "maxItems": 0 } },
+                "anyOf": [
+                  { "properties": { "status": { "const": "skipped" }, "reason": { "const": "not_enabled" } } },
+                  { "properties": { "status": { "const": "partial" }, "reason": { "enum": ["unknown_version", "version_mismatch", "locale_mismatch", "no_checksums_for_version"] } } }
+                ]
+              }]
+            }
+          }
+        },
+        "else": {
+          "if": { "properties": { "core_checksums": { "properties": { "all_examined": { "const": true } } } } },
+          "then": {
+            "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "skipped": { "maxItems": 0 } } }] } },
+            "if": { "properties": { "core_checksums": { "properties": { "reason": { "const": "release_mismatch" } } } } },
+            "then": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "partial" }, "reason": { "const": "release_mismatch" } } }] } } },
+            "else": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "ok" }, "reason": { "type": "null" } } }] } } }
+          },
+          "else": {
+            "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, {
+              "properties": { "status": { "const": "partial" }, "reason": { "enum": ["special_file", "symlink_skipped", "unreadable", "unsafe_entry", "limit_reached", "deadline_exceeded", "multiple"] } }
+            }] } },
+            "if": { "properties": { "core_checksums": { "properties": { "reason": { "const": "release_mismatch" } } } } },
+            "then": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "reason": { "const": "multiple" } } }] } } }
+          }
+        },
         "properties": {
+          "checks": { "minItems": 6 },
           "findings": {
             "items": {
               "required": [
@@ -257,6 +322,10 @@
       },
       "else": {
         "properties": {
+          "mismatched_checksum_version": false,
+          "core_checksums": false,
+          "checks": { "maxItems": 5 },
+          "composer_development_left_out": false,
           "findings": {
             "items": {
               "properties": {
@@ -390,7 +459,7 @@
           ]
         },
         "active": {
-          "description": "Always null in schema 1.0 and 1.1: activation is not determined.",
+          "description": "Always null in schema 1.0, 1.1 and 1.2: activation is not determined.",
           "type": "null"
         }
       }
@@ -450,7 +519,7 @@
           "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
         },
         "active": {
-          "description": "Always null in schema 1.0 and 1.1.",
+          "description": "Always null in schema 1.0, 1.1 and 1.2.",
           "type": "null"
         }
       }
@@ -1144,6 +1213,182 @@
       },
       "$comment": "Code-only rules: the reason has at least one visible character; expires is at most 12 months after collected_at; accept_exploited is false in suspended_acceptance, and true in accepted when the finding has known_exploited."
     },
+    "corePath": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(wp-includes/sodium_compat/LICENSE|index\\.php|license\\.txt|readme\\.html|xmlrpc\\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$",
+      "not": {
+        "anyOf": [
+          {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][fF][iI][gG]\\.[pP][hH][pP]|[aA][uU][tT][hH]\\.[jJ][sS][oO][nN]|[cC][oO][mM][pP][oO][sS][eE][rR]\\.[jJ][sS][oO][nN])(/|$)"},
+          {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][tT][eE][nN][tT]|[uU][pP][lL][oO][aA][dD][sS]|[lL][oO][gG][sS]|[bB][aA][cC][kK][uU][pP]|[nN][oO][dD][eE]_[mM][oO][dD][uU][lL][eE][sS]|[vV][eE][nN][dD][oO][rR]|[bB][aA][cC][kK][uU][pP][sS])(/|$)"},
+          {"pattern": "/[cC][aA][cC][hH][eE]/", "not": {"pattern": "^wp-includes/SimplePie/(src/|library/SimplePie/)?Cache/"}},
+          {"pattern": "^wp-includes/SimplePie/(src/|library/SimplePie/)?Cache/(.*/)?[cC][aA][cC][hH][eE]/"},
+          {"pattern": "\\.crt$", "not": {"const": "wp-includes/certificates/ca-bundle.crt"}}
+        ]
+      }
+    },
+    "excludedPath": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^wp-(admin|includes)/[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$",
+      "not": {
+        "anyOf": [
+          {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][fF][iI][gG]\\.[pP][hH][pP]|[aA][uU][tT][hH]\\.[jJ][sS][oO][nN]|[cC][oO][mM][pP][oO][sS][eE][rR]\\.[jJ][sS][oO][nN])(/|$)"},
+          {"pattern": "(^|/)([vV][eE][nN][dD][oO][rR]|[lL][iI][bB][rR][aA][rR][yY]|[nN][oO][dD][eE]_[mM][oO][dD][uU][lL][eE][sS]|[wW][pP]-[cC][oO][nN][tT][eE][nN][tT]|[tT][iI][nN][yY][mM][cC][eE]|[sS][oO][dD][iI][uU][mM]_[cC][oO][mM][pP][aA][tT]|[sS][iI][mM][pP][lL][eE][pP][iI][eE])(/|$)"},
+          {"$ref": "#/$defs/corePath"}
+        ]
+      }
+    },
+    "coreChecksums": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "files",
+        "compared",
+        "different",
+        "missing",
+        "not_compared",
+        "too_large",
+        "reason",
+        "different_paths",
+        "missing_paths",
+        "not_compared_paths",
+        "too_large_paths",
+        "not_read",
+        "not_read_paths",
+        "all_examined",
+        "path_set"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9]+(\\.[0-9]+)+$",
+          "description": "Release in the supplied checksum file."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "All entries in the supplied file."
+        },
+        "compared": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Files read in full, including those that differ."
+        },
+        "different": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Compared files that differ."
+        },
+        "missing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Listed core files not found."
+        },
+        "not_compared": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Listed paths outside the read rules."
+        },
+        "too_large": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Files over the per-file size limit."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "release_mismatch",
+            null
+          ],
+          "description": "release_mismatch when wp-includes/version.php differs. Otherwise null."
+        },
+        "different_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "missing_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "not_compared_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/excludedPath"
+          },
+          "description": "Unexpected exclusions under wp-admin and wp-includes, in natural order."
+        },
+        "too_large_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "not_read": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Files left unread at the byte or time limit, including the first file that would exceed the site budget."
+        },
+        "not_read_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "all_examined": {
+          "type": "boolean",
+          "description": "True if every listed path within the read rules was compared or found missing."
+        },
+        "path_set": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "One SHA-256 digest of all eligible paths together, for fleet diff."
+        }
+      },
+      "allOf": [
+        {
+          "description": "The reason is release_mismatch exactly when wp-includes/version.php is in different_paths.",
+          "if": { "properties": { "different_paths": { "contains": { "const": "wp-includes/version.php" } } } },
+          "then": { "properties": { "reason": { "const": "release_mismatch" }, "different": { "minimum": 1 }, "compared": { "minimum": 1 } } },
+          "else": { "properties": { "reason": { "type": "null" } } }
+        },
+        {
+          "description": "An oversized file or a file left unread at a limit rules out all_examined.",
+          "if": { "properties": { "all_examined": { "const": true } } },
+          "then": { "properties": { "too_large": { "const": 0 }, "not_read": { "const": 0 }, "too_large_paths": { "maxItems": 0 }, "not_read_paths": { "maxItems": 0 } } }
+        }
+      ]
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -1161,7 +1406,8 @@
             "plugins",
             "themes",
             "composer",
-            "advisories"
+            "advisories",
+            "core_checksums"
           ]
         },
         "status": {
@@ -1193,6 +1439,10 @@
             "unknown_version",
             "undetermined",
             "deadline_exceeded",
+            "version_mismatch",
+            "locale_mismatch",
+            "release_mismatch",
+            "no_checksums_for_version",
             "multiple",
             null
           ]
@@ -1206,6 +1456,17 @@
           }
         }
       },
+      "allOf": [
+        {
+          "description": "Only core_checksums can have a release or locale mismatch or no_checksums_for_version.",
+          "if": {
+            "properties": { "reason": { "enum": ["version_mismatch", "locale_mismatch", "release_mismatch", "no_checksums_for_version"] } }
+          },
+          "then": {
+            "properties": { "id": { "const": "core_checksums" } }
+          }
+        }
+      ],
       "$comment": "Code-only rules: reason is null exactly when status is ok; stale applies only to the advisories check; ids are unique; skipped reasons are unique and sorted."
     },
     "skippedCount": {

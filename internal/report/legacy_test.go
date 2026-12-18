@@ -60,10 +60,17 @@ func TestInventoryV10InStep(t *testing.T) {
 	}
 }
 
-// TestInventoryV11InStep: the 1.1 writer has every field of model.Inventory, in
-// the same order, and a finding of it writes every field but those of 1.2.
+// TestInventoryV11InStep: the 1.1 writer has the fields of model.Inventory
+// and model.Finding in the same order, except the fields added in 1.2.
 func TestInventoryV11InStep(t *testing.T) {
-	if a, b := fieldOrder(reflect.TypeFor[inventoryV11]()), fieldOrder(reflect.TypeFor[model.Inventory]()); !slices.Equal(a, b) {
+	var want []string
+	invType := reflect.TypeFor[model.Inventory]()
+	for i := range invType.NumField() {
+		if invType.Field(i).Tag.Get("since") != model.SchemaVersionAdvice {
+			want = append(want, jsonName(invType.Field(i)))
+		}
+	}
+	if a, b := fieldOrder(reflect.TypeFor[inventoryV11]()), want; !slices.Equal(a, b) {
 		t.Errorf("inventoryV11 = %v\nmodel.Inventory = %v", a, b)
 	}
 	inv := withAcceptances()

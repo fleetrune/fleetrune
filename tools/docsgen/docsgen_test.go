@@ -332,6 +332,7 @@ func TestSchemaFields(t *testing.T) {
 		{"description of $ref", doc(`"f":{"$ref":"#/$defs/d"}`, `"d":{"type":"string","description":"theirs"}`), []string{"| theirs |"}, ""},
 		{"nullable object", doc(`"f":{"anyOf":[{"$ref":"#/$defs/d"},{"type":"null"}]}`, `"d":{"type":"object","description":"An inner.","properties":{"x":{"type":"string"}}}`),
 			[]string{"| `f` | object | yes, nullable |", "Fields of `f`. An inner.\n", "| `f.x` | string | no |"}, ""},
+		{"unique items", doc(`"f":{"type":"array","uniqueItems":true,"items":{"type":"string","not":{"pattern":"secret"}}}`, ""), []string{"unique items", "excluded pattern"}, ""},
 		{"array of objects", doc(`"f":{"type":"array","maxItems":2,"items":{"$ref":"#/$defs/d"}}`, `"d":{"type":"object","properties":{"x":{"type":"string"}}}`),
 			[]string{"| `f` | array of object | yes | at most 2 items |", "Fields of `f[]`.", "| `f[].x` |"}, ""},
 		{"array of strings", doc(`"f":{"type":"array","items":{"type":"string","maxLength":3}}`, ""), []string{"| array of string | yes | each item: at most 3 characters |"}, ""},

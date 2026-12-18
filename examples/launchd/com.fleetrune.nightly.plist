@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs nightly.sh every morning at 06:30, after the fetch, as the second cron
+  line in docs/guides/schedule.md. launchd sends no mail: when nightly.sh has
+  something to say (any exit code but 0), a notification points to its output
+  in ~/fleetrune/nightly-out.txt. Install and test it as that guide says
+  ("With launchd on a Mac").
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.fleetrune.nightly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>"$HOME/fleetrune/scripts/nightly.sh" &gt; "$HOME/fleetrune/nightly-out.txt" 2&gt;&amp;1 || osascript -e 'display notification "Read ~/fleetrune/nightly-out.txt" with title "FleetRune: something needs you"'</string>
+  </array>
+  <!-- No PATH here: nightly.sh adds /usr/local/bin and /opt/homebrew/bin itself. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>6</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+</dict>
+</plist>

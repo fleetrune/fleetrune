@@ -56,13 +56,12 @@ Check before acting:
 - **Premium forks and renamed folders.** The slug is the plugin's folder
   name ([why that matters](../reference/glossary.md#slug)). A plugin installed under another folder name is not found by slug;
   `fleetrune fleet find 'contact*' DIR` widens the net.
-- **Ranges.** `--version` takes one comparison and can be given only once
-  (0.1.1 and older silently use the last one). For "4.0 up to 5.3.1", run two
-  commands and keep the sites that are in both results:
+- **Ranges.** Join comparisons with commas; all of them must hold. For "4.0 up to
+  5.3.1" (FleetRune 0.3 and older take one comparison: run one command for each and keep
+  the sites that are in both results):
 
   ```sh
-  fleetrune fleet find contact-form-7 testdata/inventories --version='>=4.0'
-  fleetrune fleet find contact-form-7 testdata/inventories --version='<5.3.2'
+  fleetrune fleet find contact-form-7 testdata/inventories --version='>=4.0,<5.3.2'
   ```
 
 For a spreadsheet to hand to account managers:

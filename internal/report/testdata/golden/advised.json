@@ -107,6 +107,7 @@
     }
   ],
   "composer": null,
+  "composer_development_left_out": false,
   "missing_software": null,
   "advisories": {
     "source": "wordfence",
@@ -344,6 +345,8 @@
       "suspended_acceptance": null
     }
   ],
+  "mismatched_checksum_version": null,
+  "core_checksums": null,
   "checks": [
     {
       "id": "core",
@@ -373,6 +376,12 @@
       "id": "advisories",
       "status": "ok",
       "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "core_checksums",
+      "status": "skipped",
+      "reason": "not_enabled",
       "skipped": []
     }
   ]

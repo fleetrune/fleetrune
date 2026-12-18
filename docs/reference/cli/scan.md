@@ -19,7 +19,12 @@ Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
-the list of exploited vulnerabilities and the accepted file.
+the list of exploited vulnerabilities, the accepted file and core checksums.
+
+On Windows build from source and scan one site at a time on local NTFS.
+Give DIR and input files without .. or reparse points (including junctions).
+The scanner expands 8.3 names in those paths. Use long names below DIR, also
+in --core-dir and --content-dir. Windows has no scan-all.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -33,9 +38,27 @@ Output:
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
 
+Core files:
+  --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
+                                Keep them outside every site. Links are resolved
+                                as for --advisories. Save a flat response as
+                                checksums-VERSION.json or checksums-VERSION-LOCALE.json.
+                                A directory uses only checksums-*.json. Each file
+                                must list a core path. Skip wp-content/ and vendor/.
+                                Select by release and package locale (en_US if
+                                absent). No match makes the scan partial (1).
+                                If version.php differs, compare the rest and
+                                mark the scan partial. Check the release and locale.
+                                Text and Markdown show up to 20 paths per kind.
+                                JSON keeps the full lists. No download.
+  --fail-on=checksums           exit 5 for a different or missing listed core file,
+                                including version.php. Needs --core-checksums.
+                                Combine with a severity or exploited, for example
+                                --fail-on=high,exploited,checksums.
+
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
-                                outside DIR. May be a symbolic link, such as
+                                outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
@@ -71,6 +94,10 @@ What to read:
                                 package names can reveal private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
+  --no-composer-dev             with --include-composer: leave out the development
+                                packages (packages-dev), for a site deployed with
+                                composer install --no-dev. The inventory says so
+                                (composer_development_left_out, format 1.2)
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
@@ -95,10 +122,11 @@ Examples:
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
-redirect into the site tree would. To save many inventories, use scan-all.
+redirect into the site tree would. On Linux and macOS, use scan-all to
+save many inventories.
 
-Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
-accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
+Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
+3 no or ambiguous WordPress layout, 4
 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 ```
 
@@ -108,7 +136,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 
 - **`DIR`** is the site directory itself: the one holding `wp-includes/` or, for
   Bedrock, `web/`. Exactly one directory, never the current directory
-  implicitly. `DIR` may itself be a symbolic link (deploy tools use `current`
+  implicitly. On [Windows](../limits-and-platforms.md#windows) give a local
+  NTFS directory without links or junctions, also in its parents.
+  On Linux and macOS `DIR` may itself be a symbolic link (deploy tools use `current`
   links); it is resolved once, and no link below it is followed. `/`, your home
   directory and any directory above it are refused.
 - **`--label`** takes 1 to 100 printable characters, without control or
@@ -120,8 +150,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
   core, plugins and themes were not checked.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
-- **`--fail-on`**: a severity, `exploited`, or both with a comma, such as
-  `high,exploited`. With Wordfence data use `high`.
+- **`--fail-on`**: one severity, `exploited`, `checksums` or a comma-separated
+  list such as `high,exploited,checksums`. Each can occur once. `checksums`
+  needs `--core-checksums` and works without advisories. With Wordfence data use `high`.
   [Why lower levels hit on every site](../matching.md#findings-without-a-fix).
 - **`--accepted`**: findings you have reviewed, with a reason and an expiry date.
   It needs `--advisories`.
@@ -130,11 +161,57 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
-- The JSON has schema 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
+- With `--core-checksums` the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
   without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
-  names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1".
+  names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1", so the same options can
+  give 1.1 one night and 1.2 the next. `--no-composer-dev` always gives 1.2. Plain `--advisories`
+  gives 1.0, which has no `update_to`.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
+
+## Core checksums
+
+`--core-checksums=FILE` takes one local JSON object from the core checksums
+API, version 1.0. [Get the file and read the result](../../guides/core-checksums.md).
+Here is a flat response for one file in the standard fixture.
+
+```json
+{"checksums":{"wp-includes/version.php":"8d30332292157d028380d4e2b9cd70ab"}}
+```
+
+- Save this form as `checksums-6.7.1-en_US.json`. The `checksums-` prefix
+  and `-en_US` locale suffix are optional. Use two or three lowercase
+  letters for the language. Further parts start with an underscore and
+  contain letters and digits. The scanner takes the version
+  and optional locale from the name. A browser suffix such as ` (1)` is refused.
+- A single version key can also hold the map, as in
+  `{"checksums":{"6.7.1":{...}}}`, `{"6.7.1":{"checksums":{...}}}` or
+  `{"6.7.1":{...}}`. The key supplies the version and may include a locale, as in `6.7.1-en_US`. Use numbers separated
+  by dots, up to 64 bytes. [Release spellings](../matching.md#two-spellings-of-one-release)
+  such as `6.9` and `6.9.0` compare equal.
+- Each value in the map is an MD5 sum of 32 hexadecimal digits. Duplicate
+  keys, extra fields, trailing data, an empty map, invalid UTF-8, unsafe paths
+  and credential names stop the scan. A list without a core path the scanner
+  can compare also stops it (exit 2). Other excluded entries count as
+  `not_compared`. Keep inputs outside all sites. As for `--advisories`, a
+  symbolic link is resolved first (up to eight links). The target is checked
+  and opened without following another final link.
+- `--core-checksums=DIR` reads only `checksums-*.json` directly in that
+  directory. Other names are ignored, even for files with a version key.
+  Name flat responses `checksums-VERSION.json` or `checksums-VERSION-LOCALE.json`.
+  Two responses for the same release and locale stop the run. The scanner
+  prefers an exact locale, then a file without one. A missing
+  `$wp_local_package` means `en_US`.
+- No matching release in the directory gives `partial no_checksums_for_version`.
+  A wrong single file gives `partial version_mismatch`. An unmatched package
+  locale gives `partial locale_mismatch`. Each gives exit 1.
+- Only listed files in the [core path rules](../../security/data-collection.md#what-is-opened)
+  are compared. The scanner compares `wp-includes/version.php` first.
+  If it differs, the scan is partial and the comparison continues.
+  Keep it in the list. A custom list without it has no check for a wrong
+  release or locale beyond the version and locale labels.
+  There is no search for extra files.
+  [Limits](../limits-and-platforms.md#limits) apply to the file and to each scan.
 
 ## Examples, one per flag
 

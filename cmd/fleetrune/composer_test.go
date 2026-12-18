@@ -139,3 +139,42 @@ func TestScanAllComposer(t *testing.T) {
 		t.Errorf("dry run: %+v", dry)
 	}
 }
+
+// TestNoComposerDev: --no-composer-dev leaves the development packages out, so
+// that their findings do not count for --fail-on on a site deployed with
+// composer install --no-dev, and the inventory says so. It needs
+// --include-composer, in scan and scan-all.
+func TestNoComposerDev(t *testing.T) {
+	scanSupported(t)
+	args := []string{"scan", sites + "/bedrock", "--include-composer", "--advisories=" + wordpress, "--advisories=" + packageData}
+	// squizlabs/php_codesniffer is a development package with a finding.
+	with := runAt(bedrockNow, nil, false, append(args, "--no-composer-dev", "--format=json")...)
+	if with.code != exitPartial || !strings.Contains(with.stdout, `"composer_development_left_out": true`) || strings.Contains(with.stdout, "php_codesniffer") {
+		t.Errorf("exit %d\n%s", with.code, with.stdout)
+	}
+	text := runAt(bedrockNow, nil, false, append(args, "--no-composer-dev")...)
+	if !strings.Contains(text.stdout, "development packages left out (--no-composer-dev)") {
+		t.Errorf("text:\n%s", text.stdout)
+	}
+	without := runAt(bedrockNow, nil, false, append(args, "--format=json")...)
+	if !strings.Contains(without.stdout, `"group": "development"`) || strings.Contains(without.stdout, "composer_development_left_out") {
+		t.Errorf("without the option:\n%s", without.stdout)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	for _, a := range [][]string{
+		{"scan", sites + "/bedrock", "--no-composer-dev"},
+		{"scan-all", "--out=" + out, sites + "/bedrock", "--no-composer-dev"},
+	} {
+		if r := runCmd(a...); r.code != exitUsage || !strings.Contains(r.stderr, "--no-composer-dev needs --include-composer") {
+			t.Errorf("%v: exit %d, %q", a, r.code, r.stderr)
+		}
+	}
+	r := runCmd("scan-all", "--out="+out, "--include-composer", "--no-composer-dev", sites+"/bedrock")
+	if r.code != exitOK {
+		t.Fatalf("scan-all: exit %d, %q", r.code, r.stderr)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "bedrock.json"))
+	if err != nil || !bytes.Contains(b, []byte(`"composer_development_left_out": true`)) {
+		t.Errorf("scan-all inventory: %v\n%s", err, b)
+	}
+}

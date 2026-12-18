@@ -17,6 +17,19 @@ const (
 	newScan = "2026-12-15T09:00:00Z"
 )
 
+func TestCoreChangesResolved(t *testing.T) {
+	before := &model.CoreChecksums{
+		PathSet: "same", DifferentPaths: []string{"index.php"}, MissingPaths: []string{"wp-login.php"},
+		TooLargePaths: []string{"wp-admin/a.php"}, NotReadPaths: []string{"wp-admin/b.php"},
+	}
+	after := &model.CoreChecksums{PathSet: before.PathSet, AllExamined: true}
+	got := coreChanges("one", before, after)
+	if len(got) != 1 || got[0].Change != "resolved" || got[0].Count != 2 ||
+		!slices.Equal(got[0].Paths, []string{"index.php", "wp-login.php"}) {
+		t.Errorf("resolved: %+v", got)
+	}
+}
+
 // scanOf is a complete scan of a site with these findings.
 func scanOf(label, at string, fs ...model.Finding) *model.Inventory {
 	in := inv(label, at, "6.6.1")

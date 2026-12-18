@@ -44,7 +44,7 @@ var decisions = map[string]string{
 	"plugins": used, "plugins[].slug": out, "plugins[].entry_id": out, "plugins[].kind": out, "plugins[].version": out, "plugins[].requires_php": out,
 	"plugins[].requires_wordpress": out, "plugins[].origin_hint": out, "plugins[].active": out,
 	"themes": used, "themes[].slug": out, "themes[].version": out, "themes[].parent": out, "themes[].requires_php": out, "themes[].requires_wordpress": out, "themes[].active": out,
-	"composer": used, "composer[].name": out, "composer[].version": out, "composer[].group": out, "missing_software": used,
+	"composer": used, "composer[].name": out, "composer[].version": out, "composer[].group": out, "composer_development_left_out": out, "missing_software": used,
 
 	"advisories": used, "advisories.source": used, "advisories.feed_updated_at": out, "advisories.fetched_at": used, "advisories.stale": used,
 	"advisories.records": out, "advisories.attribution": verbatim,
@@ -56,7 +56,12 @@ var decisions = map[string]string{
 	"composer_advisories.undetermined": used, "composer_advisories.undetermined[].component_type": out, "composer_advisories.undetermined[].slug": out,
 	"composer_advisories.undetermined[].entry_id": out, "composer_advisories.undetermined[].installed_version": out, "composer_advisories.undetermined[].composer_group": out,
 	"known_exploited": used, "known_exploited.source": used, "known_exploited.released_at": out, "known_exploited.fetched_at": used, "known_exploited.stale": used, "known_exploited.entries": out,
-	"accepted_file": out,
+	"accepted_file":  out,
+	"core_checksums": out, "core_checksums.version": out,
+	"core_checksums.reason": out, "core_checksums.not_compared": out, "core_checksums.too_large": out,
+	"core_checksums.not_compared_paths": out, "core_checksums.too_large_paths": out, "core_checksums.not_read": out, "core_checksums.not_read_paths": out,
+	"mismatched_checksum_version": out, "core_checksums.path_set": out, "core_checksums.all_examined": out, "core_checksums.files": out, "core_checksums.compared": out,
+	"core_checksums.different": out, "core_checksums.missing": out, "core_checksums.different_paths": out, "core_checksums.missing_paths": out,
 
 	"findings": used, "findings[].component_type": used, "findings[].slug": slug, "findings[].entry_id": out, "findings[].installed_version": version,
 	"findings[].advisory_id": id, "findings[].title": out, "findings[].cve": cve, "findings[].other_cves": cve, "findings[].severity": used, "findings[].cvss": score,

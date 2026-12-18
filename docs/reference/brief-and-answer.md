@@ -36,6 +36,11 @@ the inventory: a test (`TestEveryInventoryFieldIsDecided`) fails until somebody 
 | Accepted finding | Whether, and until when. Never the reason |
 | `attribution` | Copied as it is in the vulnerability data, because the licence requires that. It is the only free text |
 
+The brief leaves out paths, the path set and counts from a [core checksum
+comparison](../guides/core-checksums.md). Differences and missing files
+alone do not reduce coverage unless `version.php` differs. A partial comparison appears as `other` in
+`incomplete_checks`. See the site's report for details.
+
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as
 `Acme (acme-new.json)`, then by their paths, and at last by a number. No name is there twice. The other fleet commands number them in the order in which the files were given.
 

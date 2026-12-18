@@ -15,6 +15,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
 // ValidationError names the JSON path of the first schema violation. It never
@@ -96,9 +97,9 @@ var (
 var (
 	enumStatusValues     = []string{model.StatusComplete, model.StatusPartial}
 	enumLayoutValues     = []string{model.LayoutStandard, model.LayoutBedrock, model.LayoutCustom}
-	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories}
+	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories, model.CheckCoreChecksums}
 	enumCheckStatuses    = []string{model.CheckOK, model.CheckPartial, model.CheckSkipped, model.CheckFailed, model.CheckStale}
-	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonMultipleReasons}
+	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	enumPluginKinds      = []string{model.PluginStandard, model.PluginMustUse}
 	enumOriginHints      = []string{model.OriginUnknown, model.OriginCustomUpdateSource}
 	enumComposerGroups   = []string{model.ComposerRuntime, model.ComposerDevelopment}
@@ -294,10 +295,34 @@ func Validate(inv *model.Inventory) error {
 	if err := validateMissing(inv); err != nil {
 		return err
 	}
+	if err := validateDevelopmentLeftOut(inv); err != nil {
+		return err
+	}
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
 	return validateReferences(inv)
+}
+
+// validateDevelopmentLeftOut checks composer_development_left_out: only in
+// schema 1.2, and then no development package is listed, found or undetermined.
+func validateDevelopmentLeftOut(inv *model.Inventory) error {
+	const path = "composer_development_left_out"
+	switch {
+	case !inv.ComposerDevelopmentLeftOut:
+		return nil
+	case !inv.Advised():
+		return bad(path, "needs schema version "+model.SchemaVersionAdvice)
+	case slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return p.Group == model.ComposerDevelopment }):
+		return bad(path, "is true, but composer lists a development package")
+	case slices.ContainsFunc(inv.Findings, func(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment }):
+		return bad(path, "is true, but a finding is about a development package")
+	case inv.ComposerAdvisories != nil && slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
+		return deref(r.ComposerGroup) == model.ComposerDevelopment
+	}):
+		return bad(path, "is true, but composer_advisories.undetermined has a development package")
+	}
+	return nil
 }
 
 // validateMissing checks missing_software against the lists it was counted
@@ -876,7 +901,13 @@ func validateChecks(inv *model.Inventory) error {
 	if inv.Checks == nil {
 		return bad("checks", "must be an array")
 	}
-	if len(inv.Checks) > numChecks {
+	n := numChecks
+	if inv.Advised() {
+		n++
+	} else if inv.CoreChecksums != nil || inv.MismatchedChecksumVersion != nil {
+		return bad("core_checksums", "needs schema version 1.2")
+	}
+	if len(inv.Checks) > n {
 		return bad("checks", "too many entries")
 	}
 	seen := map[string]bool{}
@@ -889,7 +920,7 @@ func validateChecks(inv *model.Inventory) error {
 		case seen[c.ID]:
 			return bad(p+".id", "duplicate check id")
 		case c.ID != enumCheckIDValues[i]:
-			return bad(p+".id", fmt.Sprintf("checks must be in the order %s; expected %q here", strings.Join(enumCheckIDValues, ", "), enumCheckIDValues[i]))
+			return bad(p+".id", fmt.Sprintf("checks must be in the order %s; expected %q here", strings.Join(enumCheckIDValues[:n], ", "), enumCheckIDValues[i]))
 		case !oneOf(c.Status, enumCheckStatuses):
 			return bad(p+".status", "invalid value")
 		case c.Status == model.CheckStale && c.ID != model.CheckAdvisories:
@@ -904,13 +935,20 @@ func validateChecks(inv *model.Inventory) error {
 		if err := validateSkipped(c.Skipped, p+".skipped"); err != nil {
 			return err
 		}
+		if c.ID == model.CheckCoreChecksums {
+			if err := validateCoreChecksums(inv, c); err != nil {
+				return err
+			}
+		} else if r := deref(c.Reason); r == model.ReasonVersionMismatch || r == model.ReasonLocaleMismatch || r == model.ReasonReleaseMismatch || r == model.ReasonNoChecksums {
+			return bad(p+".reason", "only for core checksums")
+		}
 		seen[c.ID] = true
 		if c.Status == model.CheckPartial || c.Status == model.CheckFailed {
 			incomplete = true
 		}
 	}
-	if len(inv.Checks) < numChecks {
-		return bad("checks", fmt.Sprintf("must list all %d checks (%s)", numChecks, strings.Join(enumCheckIDValues, ", ")))
+	if len(inv.Checks) < n {
+		return bad("checks", fmt.Sprintf("must list all %d checks (%s)", n, strings.Join(enumCheckIDValues[:n], ", ")))
 	}
 	if incomplete && inv.Status != model.StatusPartial {
 		return bad("status", `must be "partial" when a check is partial or failed`)
@@ -948,4 +986,106 @@ func validateSkipped(sk []model.SkippedCount, path string) error {
 		last = idx
 	}
 	return nil
+}
+
+const patternPathSet = `^[0-9a-f]{64}$`
+
+var pathSet = regexp.MustCompile(patternPathSet)
+
+// validateCoreChecksums checks the totals and exceptions against the sixth
+// check. No path or value from a rejected report goes into the error.
+func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
+	const path = "core_checksums"
+	x, r, v := inv.CoreChecksums, deref(c.Reason), inv.WordPress.Version
+	if file := inv.MismatchedChecksumVersion; file != nil {
+		if r != model.ReasonVersionMismatch || !policy.CoreRelease(*file) || v == nil || advisory.SameRelease(model.ComponentCore, *file, *v) {
+			return bad("mismatched_checksum_version", "expected a different release")
+		}
+	} else if r == model.ReasonVersionMismatch {
+		return bad("mismatched_checksum_version", "expected the supplied release")
+	}
+	if x == nil {
+		ok := c.Status == model.CheckSkipped && r == model.ReasonNotEnabled ||
+			c.Status == model.CheckPartial && (v == nil && r == model.ReasonUnknownVersion ||
+				v != nil && (r == model.ReasonVersionMismatch || r == model.ReasonLocaleMismatch || r == model.ReasonNoChecksums))
+		if !ok || len(c.Skipped) != 0 {
+			return bad(path, "missing comparison")
+		}
+		return nil
+	}
+	if !policy.CoreRelease(x.Version) || v == nil || !advisory.SameRelease(model.ComponentCore, *v, x.Version) {
+		return bad(path+".version", "expected the installed release")
+	}
+	if x.Files < 1 || x.Files > policy.MaxChecksumEntries || x.Different < 0 || x.Different > x.Compared || x.NotCompared >= x.Files || !pathSet.MatchString(x.PathSet) {
+		return bad(path, "invalid totals or path set")
+	}
+	left := x.Files
+	for _, n := range []int{x.Compared, x.Missing, x.NotCompared, x.TooLarge, x.NotRead} {
+		if n < 0 || n > left {
+			return bad(path, "invalid file counts")
+		}
+		left -= n
+	}
+	if x.AllExamined != (x.Compared+x.Missing == x.Files-x.NotCompared) {
+		return bad(path+".all_examined", "does not agree with the counts")
+	}
+	seen := map[string]bool{}
+	for _, l := range []struct {
+		paths    []string
+		count    int
+		excluded bool
+	}{
+		{x.DifferentPaths, x.Different, false}, {x.MissingPaths, x.Missing, false},
+		{x.TooLargePaths, x.TooLarge, false}, {x.NotReadPaths, x.NotRead, false},
+		{x.NotComparedPaths, x.NotCompared, true},
+	} {
+		if l.paths == nil || len(l.paths) > l.count || !l.excluded && len(l.paths) != l.count || !slices.IsSortedFunc(l.paths, textfmt.NaturalCompare) {
+			return bad(path, "invalid path list")
+		}
+		for _, p := range l.paths {
+			if seen[p] || l.excluded && !policy.ExcludedPath(p) || !l.excluded && !policy.CorePath(p) {
+				return bad(path, "invalid or repeated path")
+			}
+			seen[p] = true
+		}
+	}
+	var reasons []string
+	if slices.Contains(x.DifferentPaths, policy.CoreVersionFile) {
+		if deref(x.Reason) != model.ReasonReleaseMismatch {
+			return bad(path, "expected release mismatch")
+		}
+		reasons = append(reasons, model.ReasonReleaseMismatch)
+	} else if x.Reason != nil {
+		return bad(path+".reason", "unexpected outcome")
+	}
+	for _, s := range c.Skipped {
+		if s.Count > left {
+			return bad(path, "too many skipped files")
+		}
+		left -= s.Count
+		reasons = append(reasons, s.Reason)
+	}
+	if left != 0 {
+		return bad(path, "unaccounted files")
+	}
+	if x.TooLarge > 0 {
+		reasons = append(reasons, model.ReasonLimitReached)
+	}
+	if x.NotRead > 0 {
+		// A file that would exceed the site budget and the remaining
+		// paths count as unread. That shares limit_reached with a file
+		// over its own limit. A deadline after such a file gives two reasons.
+		if r == model.ReasonDeadline || r == model.ReasonMultipleReasons && x.TooLarge > 0 {
+			reasons = append(reasons, model.ReasonDeadline)
+		} else if x.TooLarge == 0 {
+			reasons = append(reasons, model.ReasonLimitReached)
+		}
+	}
+	if len(reasons) == 0 && c.Status == model.CheckOK {
+		return nil
+	}
+	if len(reasons) > 0 && c.Status == model.CheckPartial && (len(reasons) == 1 && r == reasons[0] || len(reasons) > 1 && r == model.ReasonMultipleReasons) {
+		return nil
+	}
+	return bad(path, "check status or reason does not agree with the comparison")
 }

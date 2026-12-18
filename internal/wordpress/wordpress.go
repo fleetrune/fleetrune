@@ -22,6 +22,8 @@ type Options struct{ CoreDir, ContentDir string }
 
 // Result is the WordPress part of an inventory.
 type Result struct {
+	Locale    string // literal package locale, used only to select checksums
+	CoreDir   string // selected root-relative directory, never exported in the inventory
 	WordPress model.WordPress
 	Plugins   []model.Plugin // nil if the check could not run at all
 	Themes    []model.Theme  // nil if the check could not run at all
@@ -45,7 +47,8 @@ const (
 
 // scanner carries state shared by the plugin and theme checks.
 type scanner struct {
-	fs fsread.FS
+	fs     fsread.FS
+	locale string
 	// components counts plugin and theme records against
 	// policy.MaxComponents. Composer packages are counted separately by the
 	// composer package; the caller combines both if it needs a global total.
@@ -68,6 +71,8 @@ func Scan(fs fsread.FS, opts Options) (Result, error) {
 	plugins, pluginCheck := s.scanPlugins(content)
 	themes, themeCheck := s.scanThemes(content)
 	return Result{
+		Locale:    s.locale,
+		CoreDir:   core,
 		WordPress: model.WordPress{Layout: layout, Version: version},
 		Plugins:   plugins,
 		Themes:    themes,

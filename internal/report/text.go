@@ -30,6 +30,12 @@ type textReport struct {
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
 	r.header()
+	if showChecksums(inv) {
+		r.heading("CORE FILES")
+		for _, line := range checksumLines(inv) {
+			r.para(line, "  ", "    ", tf.Plain)
+		}
+	}
 	r.vulnerabilities()
 	r.accepted()
 	r.plugins()
@@ -76,7 +82,7 @@ func (r *textReport) header() {
 			plural(len(incomplete), "check is", "checks are"))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
-			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckText(c)), "  - ", "    ", tf.Plain)
+			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckExplanation(inv, c)), "  - ", "    ", tf.Plain)
 			if sk := SkippedText(c); sk != "" {
 				r.para(sk, "    ", "    ", tf.Yellow)
 			}
@@ -85,7 +91,7 @@ func (r *textReport) header() {
 	// Skipped optional checks, except the advisory check, which the
 	// vulnerability section explains.
 	for _, c := range inv.Checks {
-		if c.Status == model.CheckSkipped && c.ID != model.CheckAdvisories && c.ID != model.CheckComposer {
+		if c.Status == model.CheckSkipped && c.ID != model.CheckAdvisories && c.ID != model.CheckComposer && c.ID != model.CheckCoreChecksums {
 			r.para(fmt.Sprintf("%s skipped: %s", CheckName(c.ID), checkHint(c)), "  ", "  ", tf.Dim)
 		}
 	}
@@ -447,6 +453,21 @@ func (r *textReport) sectionTitle(name string, n int, check string) string {
 }
 
 // unavailable explains a nil component list.
+// MovedContentHint says where to look when a standard layout has neither
+// plugins nor themes where WordPress keeps them by default: wp-config.php can
+// move wp-content. FleetRune never reads wp-config.php, so it cannot know.
+// "" when that is not the case.
+func MovedContentHint(inv *model.Inventory) string {
+	notFound := func(id string) bool {
+		c := findCheck(inv, id)
+		return c != nil && c.Status == model.CheckFailed && c.Reason != nil && *c.Reason == model.ReasonNotFound
+	}
+	if inv.WordPress.Layout != model.LayoutStandard || !notFound(model.CheckPlugins) || !notFound(model.CheckThemes) {
+		return ""
+	}
+	return "wp-content was not found next to wp-includes. If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH, the directory that holds plugins/ and themes/, relative to the scan directory. FleetRune does not read wp-config.php."
+}
+
 func (r *textReport) unavailable(check string) {
 	msg := "Not available."
 	if c := findCheck(r.inv, check); c != nil && c.Reason != nil {
@@ -460,6 +481,9 @@ func (r *textReport) plugins() {
 	if inv.Plugins == nil {
 		r.heading("PLUGINS")
 		r.unavailable(model.CheckPlugins)
+		if s := MovedContentHint(inv); s != "" {
+			r.para(s, "  ", "  ", tf.Plain)
+		}
 		return
 	}
 	r.heading(r.sectionTitle("PLUGINS", len(inv.Plugins), model.CheckPlugins))
@@ -549,6 +573,24 @@ func composerCounts(ps []model.ComposerPackage) (runtime, dev int) {
 	return runtime, dev
 }
 
+// groupsText counts the Composer packages by group, or says that the
+// development packages were left out.
+func groupsText(inv *model.Inventory) string {
+	rt, dev := composerCounts(inv.Composer)
+	if inv.ComposerDevelopmentLeftOut {
+		return FormatInt(rt) + " runtime; " + leftOutText(inv)
+	}
+	return fmt.Sprintf("%s runtime, %s development.", FormatInt(rt), FormatInt(dev))
+}
+
+// leftOutText says that the development packages were left out, if they were.
+func leftOutText(inv *model.Inventory) string {
+	if inv.ComposerDevelopmentLeftOut {
+		return "development packages left out (--no-composer-dev)."
+	}
+	return ""
+}
+
 func (r *textReport) composer() {
 	inv := r.inv
 	if inv.Composer == nil {
@@ -566,17 +608,20 @@ func (r *textReport) composer() {
 		}
 		return
 	}
-	rt, dev := composerCounts(inv.Composer)
 	r.heading(r.sectionTitle("COMPOSER", len(inv.Composer), model.CheckComposer))
 	if len(inv.Composer) == 0 {
-		r.para("No Composer packages found.", "  ", "  ", tf.Plain)
+		text := "No Composer packages found."
+		if inv.ComposerDevelopmentLeftOut {
+			text = "No runtime Composer packages found; " + leftOutText(inv)
+		}
+		r.para(text, "  ", "  ", tf.Plain)
 		return
 	}
 	checked := "Composer packages are listed but not checked for vulnerabilities."
 	if inv.ComposerAdvisories != nil {
 		checked = "Checked by name and locked version."
 	}
-	r.para(fmt.Sprintf("%s runtime, %s development. %s", FormatInt(rt), FormatInt(dev), checked), "  ", "  ", tf.Dim)
+	r.para(groupsText(inv)+" "+checked, "  ", "  ", tf.Dim)
 	if s := missingSoftware(inv); s != "" {
 		r.para(s, "  ", "  ", tf.Plain)
 	}
