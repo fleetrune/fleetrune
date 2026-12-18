@@ -10,9 +10,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 ### Added
 
 - [Collect with a restricted key](docs/guides/collect.md). `examples/setup-collector.sh` makes
-  the key, prints the server restrictions and checks the login. `snapshot-rsync.sh` and
-  `hosting.txt` take `--identity=KEY` for these copies. There are systemd and cron examples.
-  The scanner stays offline.
+  the key, prints the server restrictions and checks the login. `authorize` takes
+  `--rrsync=PATH` and `--from=LIST` for IPv4 and IPv6 addresses and networks.
+  `verify` and copies with `--identity=KEY` in `snapshot-rsync.sh` and `hosting.txt` take
+  `--port=N` and `--ssh-config=FILE` for aliases, jump hosts and host keys. Cron and
+  systemd check the same list every night. The scanner stays offline.
 
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not

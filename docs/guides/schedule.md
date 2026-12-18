@@ -108,9 +108,10 @@ What is not new is not repeated. Look at the whole list once a week:
 
 To start again with a first run, delete `reported/`.
 
-Use cron on your own computer, or when the sites are on other servers. Use systemd when
-the sites are on the same Linux server: it makes sure that the scan has no network and writes
-only to its own directory. Cron does not.
+Use cron on your own computer. On Linux, systemd can keep the scan offline and limit
+where it writes. For sites on other servers use [the collection timer](collect.md#with-systemd).
+It runs the same list and comparison as cron, with a separate user for SSH. The scan
+timer below is for local sites.
 
 ## With cron on your own computer
 

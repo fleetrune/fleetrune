@@ -348,10 +348,14 @@ Stop the job until they all pass.
 | What happened | What to check |
 | --- | --- |
 | The setup script rejects a site path | Give the real absolute directory without a final slash, quotes inside the name, `.` or `..` parts. Quote the whole argument in the shell if it has spaces |
-| The key works by hand but the script cannot read the version | With `--identity` use `reader@example.com:./`. SSH aliases and custom ports in your config do not apply. Check the host key, the source address in `from=`, the path to `rrsync` and the directory in the forced command. For Bedrock verify with `--core-dir=web/wp` |
+| The key works by hand but the script cannot read the version | With `--identity` use `reader@example.com:./`. Give `verify` and the copy the same `--port=2222` and [`--ssh-config=FILE`](guides/collect.md#set-up-ssh). Check the restricted directory. For Bedrock verify with `--core-dir=web/wp` |
+| A port or SSH file is refused | Give each option once. Use 1 to 65535 without leading zeros and an absolute file name without spaces. Keep `IdentityFile` for the jump host only. Leave out certificates, includes, `Match` and command hooks |
+| Host key verification fails on a custom port or jump | Check the verified entry for `[example.com]:2222` in the file for the real destination. Check the gateway's own login and host key file too |
+| The server refuses the source address | Use the address the server sees, often the jump host. Separate IPs or networks with commas, without spaces. Use `192.0.2.0/24` for a network and `192.0.2.7` for one host |
+| The server cannot find `rrsync` | Check `command -v rrsync` on that server. Install an executable copy and print the line again with `authorize --rrsync=/usr/local/bin/rrsync`, or [use jailed SFTP](guides/collect.md#older-servers-and-sftp-only-hosts) |
 | The upload, parent listing or shell command succeeds | Revoke the key. Check for an unrestricted entry, a missing `-ro` or an account that ignores the forced command. The upload check is a dry run |
 | A refusal cannot be confirmed | A connection error or an unfamiliar message from `rrsync` proves nothing. Have the administrator check the server log and the version of `rrsync` |
-| The scan job did not start | Look at `journalctl -u fleetrune-collect`. A failed collection stops the scan. The previous inventory may still be there |
+| The scan job did not start | Look at `journalctl -u fleetrune-collect -u fleetrune-snapshot`. A missing list stops the scan. One failed transfer skips that site only. A nonzero nightly code also marks the service failed |
 
 ### SSH works by hand but not from cron
 

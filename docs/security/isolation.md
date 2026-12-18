@@ -339,11 +339,16 @@ mount with `noatime` if they matter.
 ## Separate the copy from the scan
 
 The [collection timer](../guides/collect.md#with-systemd) starts two services. Only
-`fleetrune-collect` has the SSH key and network access. It can write the snapshots.
-`fleetrune-scan` can read those copies, and can write only the inventories on persistent
-storage. Its unit hides the key directory, sets `PrivateNetwork=yes` and limits sockets
-to `AF_UNIX`. A failed collection stops the scan. The [cron example](../../examples/collector.cron)
-has no such separation. A container run still needs only the finished copy and the data.
+`fleetrune-collect` has the SSH key and network access. It can write only in `snapshots`
+on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
+transfer gets `--copy-failed`. Failure to make the list stops the scan.
+
+The scan service can read the snapshots and write only in its own `run` directory
+on persistent storage. That holds the inventories, comparison state, lock and logs.
+The data link points outside it to a read-only directory. The unit hides the key
+directory, sets `PrivateNetwork=yes` and limits sockets to `AF_UNIX`. The
+[cron example](../../examples/collector.cron) runs both steps as one user without
+these barriers. A container run still needs only the finished copy and the data.
 
 ## Without Docker
 

@@ -3,7 +3,8 @@
 # WordPress site into a local snapshot directory, then scan the snapshot.
 #
 # Usage:
-#   snapshot-rsync.sh [--identity=KEY] [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
+#   snapshot-rsync.sh [--identity=KEY [--port=N] [--ssh-config=FILE]]
+#                     [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
 #
 #   SOURCE  rsync source of the site root, with a trailing slash, e.g.
 #           deploy@web1.example.com:/var/www/example.com/
@@ -16,7 +17,10 @@
 #   --identity=KEY      use only this SSH key, an absolute path without spaces.
 #                       Give USER@HOST:./ for the root set by rrsync on the
 #                       server. Needs collector.inc beside this script and the
-#                       host key in known_hosts. Ignores ssh config and RSYNC_RSH.
+#                       host key in known_hosts. Ignores RSYNC_RSH and the usual SSH config.
+#   --port=N            SSH port, 1 to 65535. Needs --identity.
+#   --ssh-config=FILE   trusted SSH config for this key, absolute path without
+#                       spaces. Needs --identity. See docs/guides/collect.md.
 #   --composer          also copy composer.lock (for fleetrune scan --include-composer)
 #   --core-dir=PATH     copy core from PATH instead of the two detected candidates
 #   --content-dir=PATH  copy content from PATH instead of wp-content and web/app
@@ -74,6 +78,8 @@ die() {
 
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 identity=""
+port=""
+ssh_config=""
 composer=0
 core_dir=""
 content_dir=""
@@ -85,6 +91,13 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       identity="${1#--identity=}" ;;
+    --port=* | --ssh-config=*)
+      # shellcheck source=examples/collector.inc
+      . "$(dirname "$0")/collector.inc"
+      if ! collector_option "$1"; then
+        echo "snapshot-rsync.sh: invalid or repeated ${1%%=*}" >&2
+        exit 2
+      fi ;;
     --composer) composer=1 ;;
     -h | --help) help; exit 0 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
@@ -100,15 +113,14 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 src="$1"
-if [ -n "$identity" ]; then
+if [ -n "$identity$port$ssh_config" ]; then
   # shellcheck source=examples/collector.inc
   . "$(dirname "$0")/collector.inc"
   if ! collector_key "$identity" || ! collector_source "$src"; then
     echo "snapshot-rsync.sh: use --identity=/path/to/key with USER@HOST:./" >&2
     exit 2
   fi
-  [ -f "$identity" ] && [ -r "$identity" ] || die "cannot read the collection key"
-  RSYNC_RSH="$(collector_rsh "$identity")"
+  RSYNC_RSH="$(collector_rsh "$identity" "${src%:./}")" || die "cannot set up SSH"
   export RSYNC_RSH
 fi
 dest="${2%/}"

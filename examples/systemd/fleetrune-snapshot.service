@@ -1,7 +1,7 @@
-# Require a fresh copy. A failed transfer must stop this run even when
-# yesterday's snapshot is still on disk.
+# Require a fresh list. A failed transfer gets --copy-failed even when
+# yesterday's snapshot is still on disk. See docs/guides/collect.md.
 [Unit]
-Description=FleetRune: scan the new copy of example.com
+Description=FleetRune: scan the new copies and report changes
 Requires=fleetrune-collect.service
 After=fleetrune-collect.service
 
@@ -10,14 +10,15 @@ Type=oneshot
 User=fleetrune-scan
 Group=fleetrune-scan
 SupplementaryGroups=fleetrune-collect
-WorkingDirectory=/var/lib/fleetrune-scan
-ExecStart=/usr/local/bin/fleetrune scan-all --advisories=data/wordfence.json --out=inventories /var/lib/fleetrune-collect/snapshots/example.com
+WorkingDirectory=/var/lib/fleetrune-scan/run
+ExecStart=/usr/local/lib/fleetrune/nightly.sh /var/lib/fleetrune-scan/run
+TimeoutStartSec=3h
 
 NoNewPrivileges=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict
-ReadWritePaths=/var/lib/fleetrune-scan/inventories
+ReadWritePaths=/var/lib/fleetrune-scan/run
 InaccessiblePaths=/var/lib/fleetrune-collect/.ssh
 ProtectHome=yes
 PrivateTmp=yes

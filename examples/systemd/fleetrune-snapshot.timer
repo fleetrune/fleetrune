@@ -1,9 +1,8 @@
 [Unit]
-Description=FleetRune: collect and scan a fresh snapshot each night
+Description=FleetRune: collect and scan fresh snapshots each night
 
 [Timer]
 OnCalendar=*-*-* 03:30:00
-RandomizedDelaySec=30m
 Persistent=true
 
 [Install]

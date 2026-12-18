@@ -160,12 +160,14 @@ The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`,
 once. `Shop` and `shop` count as the same label.
 A site whose WordPress is in neither the standard nor the Bedrock [layout](../reference/layouts.md)
 gets its directories between `rsync` and `FROM`, as for `fleetrune scan`. They are used for the copy and its
-scan. The third option, `--identity=KEY`, goes to the copy only. It uses
-[a restricted key](collect.md) and takes `USER@HOST:./` as the source. All three options
-work only with `rsync`:
+scan. For [a restricted key](collect.md) give `--identity=KEY` and `USER@HOST:./`.
+You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
+These login options go to the copy only. All five options work only with `rsync`.
 
 ```text
 agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
+shop               rsync   --identity=/keys/read --port=2222 reader@example.com:./
+news               rsync   --identity=/keys/read --ssh-config=/keys/collector.conf reader@news:./
 ```
  `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
 ([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in
@@ -223,7 +225,7 @@ No result in this folder for 1 of 3 sites on the list:
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
   replaces them.
 - **Keys.** [Set up a restricted key](collect.md) for unattended runs. With
-  `--identity` the script ignores SSH configuration files and sets a connection timeout of
+  `--identity` the script reads only [the SSH file you name](collect.md#set-up-ssh) and sets a connection timeout of
   20 seconds. Without it, set `ConnectTimeout 20` in `~/.ssh/config` yourself.
 
 ## See what is new

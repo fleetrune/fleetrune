@@ -64,7 +64,7 @@ func TestSitesFileOptionsHosting(t *testing.T) {
 		"custom rsync --core-dir=wp --content-dir=content u@h:/b\n"+
 		"tabbed\trsync\t--core-dir=wp u@h:/c\n"+
 		"mixed rsync --core-dir=wp\tu@h:/d\n"+
-		"restricted\trsync\t--identity=/keys/read reader@example.com:./\n")
+		"restricted\trsync\t--identity=/keys/read --port=2222 --ssh-config=/keys/config reader@example.com:./\n")
 	got, err := readSitesFile(path, "--sites-file", true)
 	if err != nil {
 		t.Fatal(err)

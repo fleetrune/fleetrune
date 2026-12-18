@@ -38,7 +38,8 @@ script says when the site has one.
 
 For scheduled copies, [collect with a restricted key](collect.md). The guide shows how to
 make the key, print the line for each server and check that the server refuses writes, a
-listing outside the site and shell commands.
+listing outside the site and shell commands. For a different port or a jump host,
+give `--port=N` or `--ssh-config=FILE` with `--identity=KEY` on the copy.
 
 | Login | Source for the copying script |
 | --- | --- |

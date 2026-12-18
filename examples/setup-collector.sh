@@ -4,15 +4,19 @@
 #
 # Usage:
 #   setup-collector.sh keygen KEY
-#   setup-collector.sh authorize [--from=IP] KEY.pub SITE [SITE ...]
-#   setup-collector.sh verify [--core-dir=PATH] KEY USER@HOST
+#   setup-collector.sh authorize [--from=LIST] [--rrsync=PATH] KEY.pub SITE [SITE ...]
+#   setup-collector.sh verify [--core-dir=PATH] [--port=N] [--ssh-config=FILE] KEY USER@HOST
 #   setup-collector.sh --help
 #
 # KEY is an absolute file name without spaces. keygen makes an Ed25519 key
 # without a passphrase. Keep it private. Give the server only the printed
 # line, one SITE per account, never the private key.
-# SITE is the absolute directory on the server. Spaces are allowed. IP is
-# the IPv4 address the server sees. Check that /usr/bin/rrsync is installed.
+# SITE is the absolute directory on the server. Spaces are allowed.
+# --rrsync gives the absolute server path (default /usr/bin/rrsync).
+# --from takes comma-separated IPv4 or IPv6 addresses and CIDR networks
+# as seen by the server, without spaces. Lists, networks and IPv6 need Python 3.
+# --port is the SSH port (1 to 65535). --ssh-config names a trusted file
+# instead of /dev/null. Use absolute paths without spaces as for KEY.
 #
 # verify needs the server in known_hosts. It reads wp-includes/version.php
 # (for Bedrock add --core-dir=web/wp), tries a dry-run upload and a listing
@@ -22,7 +26,7 @@
 # Exit codes, this script's own:
 #   0  the key was made, all lines were printed or all four checks passed
 #   1  could not make the key, write the output or confirm a restriction
-#   2  wrong usage, unsafe path or address, or invalid public key
+#   2  wrong usage, unsafe path, port or address, or invalid public key
 set -eu
 umask 077
 LC_ALL=C
@@ -31,6 +35,39 @@ export LC_ALL
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 usage() { echo "setup-collector.sh: $1 (see --help)" >&2; exit 2; }
 fail() { echo "setup-collector.sh: $1" >&2; exit 1; }
+
+valid_from() {
+  case "$1" in
+    '' | *[!0-9a-fA-F:.,/]*) return 1 ;;
+    *[!0-9.]*) ;;
+    *)
+      # Keep the original single IPv4 form working without Python.
+      printf '%s\n' "$1" | awk -F '[.]' '
+        NF != 4 { exit 1 }
+        { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || $i ~ /^0./ || $i > 255) exit 1 }
+      '
+      return ;;
+  esac
+  # Like sshd, reject a network with host bits set. Accept only
+  # decimal prefix lengths, not dotted masks or signed numbers.
+  command -v python3 > /dev/null || fail "address lists, networks and IPv6 need Python 3"
+  python3 -I -S -c '
+import ipaddress
+import re
+import sys
+
+for entry in sys.argv[1].split(","):
+    address, slash, mask = entry.partition("/")
+    if slash and not re.fullmatch("0|[1-9][0-9]{0,2}", mask):
+        sys.exit(1)
+    if "." in address and re.search(r"(^|[.])0[0-9]", address.rsplit(":", 1)[-1]):
+        sys.exit(1)
+    try:
+        ipaddress.ip_network(entry, strict=True)
+    except ValueError:
+        sys.exit(1)
+' "$1"
+}
 
 case "${1:-}" in
   -h | --help) help; exit 0 ;;
@@ -51,17 +88,23 @@ case "$action" in
     ;;
   authorize)
     from=""
-    case "${1:-}" in
-      --from=*)
-        ip="${1#--from=}"
-        case "$ip" in '' | *[!0-9.]*) usage "give one IPv4 address" ;; esac
-        printf '%s\n' "$ip" | awk -F '[.]' '
-          NF != 4 { exit 1 }
-          { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || $i ~ /^0./ || $i > 255) exit 1 }
-        ' || usage "give one IPv4 address"
-        from="from=\"$ip\","
-        shift ;;
-    esac
+    rrsync=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --from=*)
+          [ -z "$from" ] || usage "give --from once"
+          addresses="${1#*=}"
+          valid_from "$addresses" || usage "give IPv4 or IPv6 addresses or CIDR networks separated by commas"
+          from="from=\"$addresses\"," ;;
+        --rrsync=*)
+          if [ -n "$rrsync" ] || ! collector_key "${1#*=}"; then usage "give --rrsync once with an absolute path"; fi
+          rrsync="${1#*=}" ;;
+        -*) usage "unknown authorize option" ;;
+        *) break ;;
+      esac
+      shift
+    done
+    rrsync="${rrsync:-/usr/bin/rrsync}"
     [ "$#" -ge 2 ] || usage "give a public key and at least one site"
     # Drop the comment. A second line must never become another grant.
     [ -f "$1" ] || usage "cannot read the public key"
@@ -80,22 +123,30 @@ case "$action" in
       esac
     done
     for site do
-      printf "%srestrict,command=\"/usr/bin/rrsync -ro '%s'\" %s\n" "$from" "$site" "$public" || fail "could not write the output"
+      printf "%srestrict,command=\"%s -ro '%s'\" %s\n" "$from" "$rrsync" "$site" "$public" || fail "could not write the output"
     done
     exit 0
     ;;
 esac
 
-core=.
-case "${1:-}" in
-  --core-dir=*)
-    core="${1#--core-dir=}"
-    case "$core" in .) ;; '' | -* | /* | */ | *[!A-Za-z0-9._/-]* | *..* | *//*) usage "unsafe core directory" ;; esac
-    shift ;;
-esac
+core=""
+port=""
+ssh_config=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --core-dir=*)
+      [ -z "$core" ] || usage "give --core-dir once"
+      core="${1#--core-dir=}"
+      case "$core" in .) ;; '' | -* | /* | */ | *[!A-Za-z0-9._/-]* | *..* | *//*) usage "unsafe core directory" ;; esac ;;
+    --port=* | --ssh-config=*) collector_option "$1" || usage "invalid or repeated ${1%%=*}" ;;
+    -*) usage "unknown verify option" ;;
+    *) break ;;
+  esac
+  shift
+done
+core="${core:-.}"
 if [ "$#" -ne 2 ] || ! collector_key "$1" || ! collector_source "$2:./"; then usage "give KEY and USER@HOST"; fi
-[ -f "$1" ] && [ -r "$1" ] || fail "cannot read the collection key"
-RSYNC_RSH=$(collector_rsh "$1")
+RSYNC_RSH=$(collector_rsh "$1" "$2") || fail "cannot set up SSH"
 export RSYNC_RSH
 host="$2"
 work=$(mktemp -d "${TMPDIR:-/tmp}/fleetrune-verify.XXXXXX") || fail "cannot make a temporary folder"

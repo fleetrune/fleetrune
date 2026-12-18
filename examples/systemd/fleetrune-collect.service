@@ -1,7 +1,7 @@
 # A copy for fleetrune-snapshot.service. Give this account a key of its
 # own and the server's host key. See docs/guides/collect.md.
 [Unit]
-Description=FleetRune: copy example.com with its read-only login
+Description=FleetRune: copy the sites in hosting.txt
 Wants=network-online.target
 After=network-online.target
 
@@ -10,12 +10,12 @@ Type=oneshot
 User=fleetrune-collect
 Group=fleetrune-collect
 WorkingDirectory=/var/lib/fleetrune-collect
-ExecStart=/usr/local/lib/fleetrune/snapshot-rsync.sh --identity=/var/lib/fleetrune-collect/.ssh/read reader@example.com:./ /var/lib/fleetrune-collect/snapshots/example.com
-# Give the scan group read access to the finished copy, including files
-# that were private on the server. Neither command follows links below it.
-ExecStartPost=/usr/bin/chgrp -hR fleetrune-collect snapshots/example.com
-ExecStartPost=/usr/bin/chmod -R g=rX,o= snapshots/example.com
-TimeoutStartSec=30min
+ExecStart=/usr/local/lib/fleetrune/check-sites.sh --copy-only /var/lib/fleetrune-collect
+# Give the scan group read access to the list and the copies, including
+# files that were private on the server. Do not follow links below them.
+ExecStartPost=/usr/bin/chgrp -hR fleetrune-collect snapshots
+ExecStartPost=/usr/bin/chmod -R g=rX,o= snapshots
+TimeoutStartSec=3h
 
 NoNewPrivileges=yes
 ProtectSystem=strict

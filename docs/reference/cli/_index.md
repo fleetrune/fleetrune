@@ -421,6 +421,9 @@ trusting that: scan a copy, read-only, without network.
    examples/setup-collector.sh --help to make the key and check the restriction.
      examples/snapshot-rsync.sh --identity=/keys/read reader@example.com:./ \
        "$HOME/fleetrune/snapshots/example.com"
+   authorize takes --rrsync=PATH and --from=LIST (IP addresses or CIDR networks).
+   verify and the copy take --port=N and --ssh-config=FILE for a dedicated
+   SSH configuration. In hosting.txt give these with --identity=KEY after rsync.
    The server sets the site directory with rrsync -ro. The key can read every
    file there that the account can read. The scanner never uses the key.
 
