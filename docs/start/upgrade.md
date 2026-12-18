@@ -231,7 +231,7 @@ The first `fleet diff` after the upgrade can then show new findings on a site th
 ## Uninstalling
 
 Remove what you installed. Nothing else is left behind: FleetRune writes
-only where you told it to.
+only where you told it to. The guides set up the parts below; skip what you never did.
 
 1. **Scheduled jobs**, if you set them up from
    [Schedule nightly scans](../guides/schedule.md):
@@ -243,11 +243,17 @@ only where you told it to.
    sudo rm -rf /etc/systemd/system/fleetrune-scan.service.d /etc/systemd/system/fleetrune-fetch.service.d
    sudo rm -f /etc/systemd/system/fleetrune-alert@.service
    sudo systemctl daemon-reload
-   sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
    sudo rm -rf /usr/local/lib/fleetrune
    ```
 
-   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`.
+   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. Two
+   files are only from the guides of older versions: the cron file of 0.1, `/etc/cron.d/fleetrune`,
+   and the script `/usr/local/bin/fleetrune-nightly` of 0.1.2. If you have them:
+
+   <!-- docs-check: skip (removes system files; needs root) -->
+   ```sh
+   sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
+   ```
 
 2. **The API key.** Delete the environment file `wordfence.env`, and remove
    `WORDFENCE_API_KEY` from your CI system's secrets and your password
@@ -260,7 +266,26 @@ only where you told it to.
    sudo rm -r /etc/fleetrune
    ```
 
-3. **Data.** Inventories and reports say which client runs what and what is
+3. **Access to client servers.** A key that is still allowed in can still read the sites.
+   - On each server, delete the line of the [read-only key](../guides/scan-a-snapshot.md#a-key-that-can-only-read)
+     from `~/.ssh/authorized_keys` of the account that you copied with. It is the line with
+     `rrsync` or `internal-sftp -R` in front of the content of `fleetrune_readonly.pub`.
+   - On shared hosting, delete the key under "SSH keys" in the control panel, if you made it
+     [for this](../guides/shared-hosting.md#set-up-the-login-once) only.
+   - If you [brought results back](../guides/schedule.md#bring-results-back-from-client-servers) with
+     `rsync` as the `fleetrune` user, remove the rule in `/etc/sudoers.d` that lets `deploy` do that.
+     Edit it with `sudo visudo -f FILE`, or delete the file if it held only that rule.
+   - On your own computer, delete the key and the `Host` entries for it in `~/.ssh/config`, such as
+     `web1-readonly` or `bakery`:
+
+     <!-- docs-check: skip (deletes your SSH key) -->
+     ```sh
+     rm -f ~/.ssh/fleetrune_readonly ~/.ssh/fleetrune_readonly.pub
+     ```
+
+     `~/.ssh/hosting` from the shared hosting guide too, if you use it for nothing else.
+
+4. **Data.** Inventories and reports say which client runs what and what is
    vulnerable; snapshots hold whole plugin files. Delete them everywhere you
    copied them, or archive what your contracts require first. `~/fleetrune` has the data, the key
    file, your lists, inventories, copies and scripts, and `/var/lib/fleetrune` belongs to the systemd
@@ -272,10 +297,34 @@ only where you told it to.
    sudo rm -r /var/lib/fleetrune
    ```
 
-   The tutorial and examples use `~/fleetrune-tutorial` and
-   `~/fleetrune-demo`. An interrupted run can leave a hidden temporary file
-   next to its output, `.fleetrune-*.tmp` or `.fleetrune-advisories-*.tmp`.
-4. **The binaries**, the data on a server, the service user and the images:
+   An interrupted run can leave a hidden temporary file next to its output, `.fleetrune-*.tmp` or
+   `.fleetrune-advisories-*.tmp`.
+
+5. **What the guides made for trying things out**, in your home folder: the tutorial and demo
+   folders, `~/fleetrune-tutorial`, `~/fleetrune-demo`, `~/fleetrune-ai-demo`,
+   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and example files of the reference pages, such
+   as `~/fleetrune-findings.csv`. This lists them; read the list before you delete anything in it:
+
+   ```sh
+   ls -d "$HOME"/fleetrune-* 2>/dev/null || true
+   ```
+
+   The clone of the repository is the folder `fleetrune` where you ran `git clone`, `fleetrune-source`
+   from the AI guide, or `fleetrune-` with the version from [verify a release](../security/verify-a-release.md).
+
+6. **The AI assistant**, if you followed [work with an AI assistant](../guides/ai-assistant.md):
+   the folder `~/fleetrune-ai` with the skill and the briefs, and the skill where you copied it for
+   all your work:
+
+   <!-- docs-check: skip (deletes your files) -->
+   ```sh
+   rm -rf ~/fleetrune-ai ~/.claude/skills/fleetrune ~/.agents/skills/fleetrune
+   ```
+
+   If you added `web_search = "disabled"` to `~/.codex/config.toml` for this, remove that line, or keep
+   it: it turns web search off in Codex for all your work.
+
+7. **The binaries**, the data on a server, the service user and the images:
 
    <!-- docs-check: skip (removes system files; needs root and Docker) -->
    ```sh
@@ -285,9 +334,11 @@ only where you told it to.
    docker image rm fleetrune:dev fleetrune-advisories:dev
    ```
 
-   Installed with Homebrew: `brew uninstall fleetrune`. Published images:
+   `/usr/local/share/fleetrune` holds the data on a server where you
+   [scan in place](../guides/run-on-a-server.md); delete it there, with the program, and the folder
+   `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
+   fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
    `docker image ls ghcr.io/fleetrune/*` lists them.
 
-   Also delete copies on client servers and the clone.
-5. **CI jobs** made from `examples/github-actions.yml` or
-   `examples/gitlab-ci.yml`, and their cached dataset.
+8. **CI jobs** made from `examples/github-actions.yml` or
+   `examples/gitlab-ci.yml`, their cached dataset, and the variable `FLEETRUNE_ACCEPTED`.
