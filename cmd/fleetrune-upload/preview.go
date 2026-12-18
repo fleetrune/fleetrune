@@ -125,9 +125,6 @@ func describe(b *strings.Builder, it *item) {
 	}
 	line("WordPress %s (%s layout), %s, %s", report.Sanitize(wp), inv.WordPress.Layout,
 		count(len(inv.Plugins), inv.Plugins == nil, "plugin"), count(len(inv.Themes), inv.Themes == nil, "theme"))
-	if s := coreFiles(inv); s != "" {
-		line("core files: %s", s)
-	}
 	// The names most likely to say something about a client.
 	var own []string
 	for _, p := range inv.Plugins {
@@ -141,6 +138,9 @@ func describe(b *strings.Builder, it *item) {
 			own = append(own[:show], fmt.Sprintf("and %d more", n-show))
 		}
 		line("plugins with an update source of their own: %s", strings.Join(own, ", "))
+	}
+	if s := coreFiles(inv); s != "" {
+		line("core files: %s", s)
 	}
 	switch {
 	case inv.Composer != nil:

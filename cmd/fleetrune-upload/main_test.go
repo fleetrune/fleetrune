@@ -839,7 +839,7 @@ func TestPreviewOfCoreComparison(t *testing.T) {
 	} {
 		checkedReport(t, f, how, false)
 		o := exec(t, args...)
-		want(t, o, 0, "1 report ready", "  WordPress 6.7.1 (standard layout), 2 plugins, 0 themes\n"+line, why)
+		want(t, o, 0, "1 report ready", "  WordPress 6.7.1 (standard layout), 2 plugins, 0 themes\n  plugins with an update source of their own: example-booking\n"+line, why)
 		if strings.Count(o.stdout, "core files") != 1 || strings.Contains(o.stdout, "development packages") {
 			t.Errorf("%s: %s", how, o)
 		}
