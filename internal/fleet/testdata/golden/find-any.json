@@ -4,7 +4,8 @@
     "slug": "*wordpress*",
     "constraint": {
       "op": "",
-      "version": ""
+      "version": "",
+      "and": null
     }
   },
   "hits": [

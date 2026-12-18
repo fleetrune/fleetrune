@@ -165,7 +165,7 @@ func sign(n int) int {
 type Constraint struct {
 	Op      string      `json:"op"` // "", "<", "<=", ">", ">=", "=", "!="
 	Version string      `json:"version"`
-	And     *Constraint `json:"and,omitempty"`
+	And     *Constraint `json:"and"`
 }
 
 // maxComparisons bounds the comparisons of one --version.

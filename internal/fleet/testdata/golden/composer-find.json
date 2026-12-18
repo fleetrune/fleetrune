@@ -4,7 +4,8 @@
     "slug": "*w*o*",
     "constraint": {
       "op": "",
-      "version": ""
+      "version": "",
+      "and": null
     }
   },
   "hits": [
