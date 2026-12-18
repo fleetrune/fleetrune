@@ -22,7 +22,7 @@ The made-up sites are in the repository, so clone it too and stay in the clone:
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.3.1 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -78,7 +78,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
 Status: complete
 
 VULNERABILITIES
@@ -200,7 +200,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
 Status: complete
 
 VULNERABILITIES
@@ -258,7 +258,7 @@ It starts like this:
 ```markdown
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.3.0. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.3.1. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 

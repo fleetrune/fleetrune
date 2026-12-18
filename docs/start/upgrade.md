@@ -26,7 +26,7 @@ with step 2 in that folder.
    ```
 
    (In your clone, `git pull` comes before the build. Plain builds all say
-   `0.3.0-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
+   `0.3.1-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
    `go version -m bin/fleetrune` shows the commit.)
 
 2. Replace **both** binaries on every machine that uses them. The fetcher
@@ -69,12 +69,12 @@ Your commands from 0.2 still work. A scan finds the same as with 0.2.1 and write
    was there more than once. Now the sites of all lists are scanned, in the order of the lists. The same
    list given twice, also under another name or through a link, stops the run before the first scan
    (exit code 2). A command with one list works as before.
-3. **Get the [example scripts](install.md#get-the-example-scripts) of 0.3.0.** `snapshot-rsync.sh`
+3. **Get the [example scripts](install.md#get-the-example-scripts) of 0.3.1.** `snapshot-rsync.sh`
    and `snapshot-sftp.sh` now name the files and folders that they leave out because of capital
    letters in the name, such as `Style.css` or `MU-Plugins`, and also leave out `wp-config.php`
    written with capitals ([what is copied](../guides/scan-a-snapshot.md#what-is-copied)). `check-sites.sh`,
    `nightly.sh` and the systemd units are the same as in 0.2. In the [CI templates](../guides/ci.md)
-   only `FLEETRUNE_REF` changed: set it to `v0.3.0`.
+   only `FLEETRUNE_REF` changed: set it to `v0.3.1`.
 4. **Leave `reported/` of `nightly.sh` as it is.** The first run after the upgrade compares with the
    last result that 0.2 reported. When that is from 0.2.0 or earlier, it can show findings of
    WordPress as new although nothing changed on the site, says "The old scan is from FleetRune 0.2.0

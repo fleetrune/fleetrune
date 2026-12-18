@@ -22,7 +22,7 @@ variables:
   # --- Settings ---------------------------------------------------------------
   # The release to build, or the full SHA of a commit you have reviewed. Not a
   # branch name.
-  FLEETRUNE_REF: v0.3.0
+  FLEETRUNE_REF: v0.3.1
   # What fails the job: low, medium, high, critical, exploited, or a severity
   # and "exploited".
   FAIL_ON: high,exploited
