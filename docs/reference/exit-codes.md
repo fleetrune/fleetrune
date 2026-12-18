@@ -23,7 +23,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
-| `fleetrune-advisories` | success, also when `inspect` says `STALE` | | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
+| `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
 | `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked than last time, or a site not checked | something new | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
@@ -182,6 +182,7 @@ stdout fails.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success. Also when `inspect` prints `STALE`: the dataset is old but valid |
+| 1 | Only `inspect --fail-if-stale`: the dataset or list is valid, but `STALE` |
 | 2 | Invalid usage (also no command), or an input or output path that cannot be used (missing or read-only directory, a FIFO for `--in`) |
 | 3 | API key missing, malformed or rejected |
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |

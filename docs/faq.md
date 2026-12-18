@@ -220,7 +220,7 @@ fleetrune scan . --advisories=/tmp/data/wordfence.json --exploited=/tmp/data/cis
 # 5: findings that count for --fail-on
 case "$code" in 0|1) ;; *) exit "$code" ;; esac
 # Data older than 7 days: newer vulnerabilities were not checked
-if fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+if ! fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d --fail-if-stale > /dev/null; then
   echo "The vulnerability data is old or wrongly dated" >&2
   exit 1
 fi

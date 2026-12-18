@@ -34,6 +34,7 @@ import (
 
 const (
 	exitOK      = 0
+	exitStale   = 1 // inspect --fail-if-stale: valid, but stale
 	exitUsage   = 2
 	exitAuth    = 3
 	exitNetwork = 4 // network, feed server, reading --in, or writing to stdout
@@ -54,7 +55,7 @@ Usage:
   fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
   fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
-  fleetrune-advisories inspect FILE [--max-age=7d]
+  fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
   fleetrune-advisories --version | --help
 
 Sources:
@@ -86,9 +87,10 @@ Commands:
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
             than 24 hours in the future; inspect says which. A stale dataset
-            is still valid: the exit code is 0. FILE may be a symbolic link to
-            the dataset. A list from cisa-kev is stale when it was fetched
-            more than --max-age ago or released more than 30 days ago.
+            is still valid: the exit code is 0, or 1 with --fail-if-stale.
+            FILE may be a symbolic link to the dataset. A list from cisa-kev
+            is stale when it was fetched more than --max-age ago or released
+            more than 30 days ago.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -102,6 +104,8 @@ Flags:
   --timeout=DURATION   Download limit for each source (fetch only; default 5m,
                        max 1h).
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
+  --fail-if-stale      inspect ends with exit code 1 when the file is valid but
+                       stale, so that a script need not read the Status line.
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
 for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
@@ -135,7 +139,8 @@ Air-gapped: download the feed on another machine, then:
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
 
 Exit codes:
-  0  success
+  0  success, also when inspect says STALE
+  1  inspect --fail-if-stale: the file is valid, but STALE
   2  invalid usage (also: no command), or an input/output path that cannot be used
   3  API key missing, malformed or rejected
   4  network or feed server error (including rate limiting), reading --in
@@ -518,6 +523,7 @@ func fetchFail(e env, err error) int {
 func cmdInspect(args []string, e env) int {
 	fs := newFlags("inspect")
 	maxAgeFlag := fs.String("max-age", "7d", "")
+	failIfStale := fs.Bool("fail-if-stale", false, "")
 	// Accept the flag after the file too ("inspect FILE --max-age=14d").
 	var pos []string
 	for len(args) > 0 {
@@ -549,7 +555,7 @@ func cmdInspect(args []string, e env) int {
 		return inspectOpenErr(e, displayName(path), err)
 	}
 	if isExploited(resolved) {
-		return inspectExploited(e, resolved, displayName(path), maxAge)
+		return inspectExploited(e, resolved, displayName(path), maxAge, *failIfStale)
 	}
 	n, err := advisory.ReadFile(resolved, advisory.Limits{}, func(h advisory.Header) error { hdr = h; return nil },
 		func(r *model.AdvisoryRecord) error {
@@ -601,7 +607,8 @@ func cmdInspect(args []string, e env) int {
 	fetched, _ := time.Parse(time.RFC3339, hdr.FetchedAt)
 	fmt.Fprintf(&w, "Fetched:       %s (age %s)\n", hdr.FetchedAt, humanAge(now.Sub(fetched)))
 	limit := ageText(maxAge)
-	switch advisory.Staleness(hdr, now, maxAge) {
+	staleness := advisory.Staleness(hdr, now, maxAge)
+	switch staleness {
 	case advisory.StaleFetch:
 		fmt.Fprintf(&w, "Status:        STALE: fetched more than %s ago; fetch a new dataset\n", limit)
 	case advisory.StaleFeed:
@@ -641,7 +648,16 @@ func cmdInspect(args []string, e env) int {
 		fmt.Fprintf(&w, "  %s\n", line)
 	}
 	fmt.Fprintln(&w, "Valid:         yes")
-	return e.write(w.String())
+	return staleCode(e.write(w.String()), staleness != advisory.NotStale, *failIfStale)
+}
+
+// staleCode is the exit code of inspect: that of writing the report, unless
+// --fail-if-stale asks for 1 for a stale file.
+func staleCode(written int, stale, failIfStale bool) int {
+	if written == exitOK && stale && failIfStale {
+		return exitStale
+	}
+	return written
 }
 
 // isExploited reports whether the file says it is a list of known exploited
@@ -657,7 +673,7 @@ func isExploited(path string) bool {
 	return exploited.Recognise(start[:n])
 }
 
-func inspectExploited(e env, path, name string, maxAge time.Duration) int {
+func inspectExploited(e env, path, name string, maxAge time.Duration, failIfStale bool) int {
 	f, err := exploited.Load(path, nil)
 	if err != nil {
 		return fail(e, exitInvalid, name+": "+err.Error(), "Recreate it with fleetrune-advisories fetch (or convert).")
@@ -673,7 +689,8 @@ func inspectExploited(e env, path, name string, maxAge time.Duration) int {
 	fetched, _ := time.Parse(time.RFC3339, f.FetchedAt)
 	released := ageText(max(maxAge, policy.MaxExploitedReleaseAge))
 	var status string
-	switch exploited.Staleness(&f.ExploitedList, now, maxAge) {
+	staleness := exploited.Staleness(&f.ExploitedList, now, maxAge)
+	switch staleness {
 	case advisory.StaleFetch, advisory.StaleBoth:
 		status = "STALE: fetched more than " + ageText(maxAge) + " ago; fetch a new list"
 	case advisory.StaleFeed:
@@ -693,7 +710,7 @@ func inspectExploited(e env, path, name string, maxAge time.Duration) int {
 	fmt.Fprintf(&w, "Entries:       %d vulnerabilities known to be exploited, %d of them in ransomware campaigns\n", len(f.Entries), ransomware)
 	fmt.Fprintf(&w, "Newest entry:  added %s\n", newest)
 	fmt.Fprintln(&w, "Valid:         yes")
-	return e.write(w.String())
+	return staleCode(e.write(w.String()), staleness != advisory.NotStale, failIfStale)
 }
 
 // records is "1 record" or "n records".

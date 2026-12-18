@@ -138,8 +138,8 @@ fleetrune-scan:
 
       old=
       for source in wordfence osv-packagist; do
-        if fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" |
-          grep '^Status: *STALE' > /dev/null; then old="$old $source"; fi
+        if ! fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" \
+          --fail-if-stale > /dev/null; then old="$old $source"; fi
       done
       case "$code" in
         0) result="PASSED: no open finding counts for FAIL_ON ($FAIL_ON)." ;;

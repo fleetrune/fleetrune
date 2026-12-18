@@ -496,3 +496,28 @@ func TestHelpHasNoCommentsToPaste(t *testing.T) {
 		t.Errorf("put this above the commands: %s", bad)
 	}
 }
+
+// TestInspectFailIfStale: with --fail-if-stale, a valid but stale dataset or
+// list ends with 1, so that a script need not read the text. A current one
+// ends with 0, and errors keep their own codes.
+func TestInspectFailIfStale(t *testing.T) {
+	for _, file := range []string{sampleData, "../../testdata/advisories/sample-exploited.json"} {
+		if r := runCLI(t, nil, "", "inspect", file, "--max-age=3650d", "--fail-if-stale"); r.code != exitOK {
+			t.Errorf("%s current: %+v", file, r)
+		}
+		r := runCLI(t, nil, "", "inspect", "--fail-if-stale", file, "--max-age=30m")
+		if r.code != exitStale || !strings.Contains(r.stdout, "STALE") || r.stderr != "" {
+			t.Errorf("%s stale: %+v", file, r)
+		}
+		// Without the flag, stale is still a success.
+		if r := runCLI(t, nil, "", "inspect", file, "--max-age=30m"); r.code != exitOK {
+			t.Errorf("%s stale without the flag: %+v", file, r)
+		}
+	}
+	if r := runCLI(t, nil, "", "inspect", "missing.json", "--fail-if-stale"); r.code != exitUsage {
+		t.Errorf("missing: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "inspect", sampleData, "--fail-if-stale=maybe"); r.code != exitUsage {
+		t.Errorf("bad value: %+v", r)
+	}
+}

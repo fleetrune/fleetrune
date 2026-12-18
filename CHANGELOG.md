@@ -16,6 +16,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   found; [what 1.2 adds](docs/reference/inventory-schema.md#what-12-adds).
 - `testdata/advisories/sample-update-advice.json`, a sample dataset whose highest fix is
   vulnerable itself.
+- `fleetrune-advisories inspect --fail-if-stale` ends with exit code 1 when the dataset or list is
+  valid but stale. The CI templates and the CI guide use it instead of reading the `Status:` line
+  with `grep`.
 
 ### Changed
 

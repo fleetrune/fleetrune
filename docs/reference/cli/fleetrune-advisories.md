@@ -27,7 +27,7 @@ Usage:
   fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
   fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
-  fleetrune-advisories inspect FILE [--max-age=7d]
+  fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
   fleetrune-advisories --version | --help
 
 Sources:
@@ -59,9 +59,10 @@ Commands:
             "fleetrune scan", when it was fetched OR the feed was last updated
             more than --max-age ago (default 7d), or when either date is more
             than 24 hours in the future; inspect says which. A stale dataset
-            is still valid: the exit code is 0. FILE may be a symbolic link to
-            the dataset. A list from cisa-kev is stale when it was fetched
-            more than --max-age ago or released more than 30 days ago.
+            is still valid: the exit code is 0, or 1 with --fail-if-stale.
+            FILE may be a symbolic link to the dataset. A list from cisa-kev
+            is stale when it was fetched more than --max-age ago or released
+            more than 30 days ago.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -75,6 +76,8 @@ Flags:
   --timeout=DURATION   Download limit for each source (fetch only; default 5m,
                        max 1h).
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
+  --fail-if-stale      inspect ends with exit code 1 when the file is valid but
+                       stale, so that a script need not read the Status line.
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
 for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
@@ -108,7 +111,8 @@ Air-gapped: download the feed on another machine, then:
   fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
 
 Exit codes:
-  0  success
+  0  success, also when inspect says STALE
+  1  inspect --fail-if-stale: the file is valid, but STALE
   2  invalid usage (also: no command), or an input/output path that cannot be used
   3  API key missing, malformed or rejected
   4  network or feed server error (including rate limiting), reading --in
@@ -224,7 +228,17 @@ both, or a date more than 24 hours in the future. `--max-age` may come before
 or after the file.
 
 A stale dataset is still a valid one, so `inspect` prints `STALE` and exits 0. A
-script that must stop on old data has to read the `Status:` line.
+script that must stop on old data adds `--fail-if-stale`: then a valid but stale file ends with
+exit code 1, and every other code means what it means without the flag.
+
+```console
+$ fleetrune-advisories inspect testdata/advisories/sample-advisories.json --max-age=1h --fail-if-stale > /dev/null; echo $?
+1
+```
+
+A saved inventory says the same about the data that scan used: `advisories.stale`,
+`composer_advisories.stale` and `known_exploited.stale` are `true` when that file was stale at
+scan time ([inventory schema](../inventory-schema.md#fields)).
 
 ## Output and interrupts
 
