@@ -39,8 +39,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
   except for the fix below.
 - `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse a
-  file of 1.2 as `not a valid FleetRune inventory (unknown field "missing_software")`, naming the
-  first field that their format 1.0 does not have: `validate` and `report` stop, and `fleet` skips
+  file of 1.2 as `not a valid FleetRune inventory (unknown field "composer_development_left_out")`,
+  naming the first field that they do not know: `validate` and `report` stop, and `fleet` skips
   the file with a warning. `fleetrune-upload` refuses 1.2 too, until FleetRune Cloud takes it.
 - The JSON of `fleet findings` and `fleet diff` has `update_advice` in each finding, `null` for
   files of format 1.0 and 1.1. In `fleet summary`, `top_components[].update_to` can now be a later
