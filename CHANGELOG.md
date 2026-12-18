@@ -42,6 +42,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- A line of a sites file with options after the directory and a space instead of a tab
+  (`acme<TAB>/srv/acme --core-dir=wp`) failed with "the scan directory does not exist" and a hint
+  to check the directory. The hint now says that options must follow a tab.
 - `fleet diff` printed two identical rows for a plugin with two main files, such as
   `updated plugin agency-tools 2.0.0 2.0.1` and its resolved finding, and counted both. Text and
   Markdown now name the file of each row, as `scan` does, so the count is of rows that differ. The

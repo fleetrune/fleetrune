@@ -521,6 +521,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		}
 		return u("--" + se.Field + " " + se.Reason)
 	case scanner.KindRootNotFound:
+		if req.where != "" && optionAfterSpace(req.dir) {
+			return f(exitUsage, se.Reason, "Options after the directory must follow a tab, not a space: LABEL<TAB>DIR<TAB>--core-dir=PATH ("+req.where+").")
+		}
 		if req.where != "" {
 			return f(exitUsage, se.Reason, "Check the directory given for this site ("+req.where+").")
 		}

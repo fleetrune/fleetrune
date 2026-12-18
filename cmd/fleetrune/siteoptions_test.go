@@ -144,3 +144,23 @@ func TestScanAllSiteOptions(t *testing.T) {
 		t.Errorf("missing directory, code %d:\n%s", r.code, r.stderr)
 	}
 }
+
+// TestSitesFileOptionAfterSpace: options after the directory need a tab. A
+// directory that is not there and ends in what looks like one after a space
+// gets a hint that says so, and nothing of the line.
+func TestSitesFileOptionAfterSpace(t *testing.T) {
+	dir, _ := filepath.Abs(sites + "/standard")
+	for _, line := range []string{"acme\t" + dir + " --core-dir=wp", "acme " + dir + " --content-dir=content --copy-failed", "acme\t" + dir + "  --copy-failed"} {
+		list := tempFile(t, "sites.txt", line+"\n")
+		r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--sites-file="+list)
+		if r.code != exitFatal || !strings.Contains(r.stderr, "the scan directory does not exist") ||
+			!strings.Contains(r.stderr, "Options after the directory must follow a tab, not a space") {
+			t.Errorf("%q: exit %d\n%s", line, r.code, r.stderr)
+		}
+	}
+	// A directory that is not there for another reason gets the usual hint.
+	list := tempFile(t, "sites.txt", "acme\t"+dir+"-gone\n")
+	if r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--sites-file="+list); strings.Contains(r.stderr, "tab") {
+		t.Errorf("hint without need:\n%s", r.stderr)
+	}
+}

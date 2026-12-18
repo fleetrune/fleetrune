@@ -289,6 +289,20 @@ func (s *siteArg) siteOptions(text string) error {
 	return nil
 }
 
+// optionAfterSpace reports whether a directory of --sites-file ends in what
+// looks like a site option after a space, as in "/srv/a --core-dir=wp". Such a
+// directory may exist, so this is only a hint when it does not.
+func optionAfterSpace(dir string) bool {
+	words := strings.Split(dir, " ")
+	for _, w := range words[1:] {
+		name, _, _ := strings.Cut(w, "=")
+		if name == "--core-dir" || name == "--content-dir" || name == "--copy-failed" {
+			return true
+		}
+	}
+	return false
+}
+
 // fileStem turns a label into the output file name stem: letters, digits,
 // '.', '_' and '-' kept, every other run replaced by one '-', no leading
 // '.' or '-', at most 100 characters; "site" when nothing is left.
