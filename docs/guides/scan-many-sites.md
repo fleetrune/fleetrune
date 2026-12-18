@@ -128,8 +128,12 @@ see [export data](export-data.md).
 
 ## Sites with an unusual layout
 
-A site whose layout needs `--core-dir` or `--content-dir` cannot be given
-those per site in the list; scan it on its own into the same directory:
+After the label, a tab and the directory, add a tab and the site's options,
+for example `--core-dir=wp --content-dir=content`. To [compare core files](core-checksums.md)
+add `--core-checksums=FILE` there too, one file for the site's version and locale.
+A site without that option uses the file given to `scan-all`, if any.
+
+You can also scan one site into the same directory on its own.
 
 ```sh
 fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir \

@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. A scan with --core-checksums also writes 1.2. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 with --core-checksums, or instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
       "type": "string",
       "enum": [
         "1.0",
@@ -145,17 +145,29 @@
         "$ref": "#/$defs/finding"
       }
     },
+    "core_checksums": {
+      "description": "Format 1.2 only. The comparison with the supplied checksums, null when skipped.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/coreChecksums"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "checks": {
-      "description": "Exactly five checks, always in this order: core, plugins, themes, composer, advisories.",
+      "description": "Five checks in 1.0 and 1.1. Format 1.2 adds core_checksums last.",
       "type": "array",
       "minItems": 5,
-      "maxItems": 5,
+      "maxItems": 6,
       "prefixItems": [
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "core" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "plugins" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "themes" } } },
         { "$ref": "#/$defs/check", "properties": { "id": { "const": "composer" } } },
-        { "$ref": "#/$defs/check", "properties": { "id": { "const": "advisories" } } }
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "advisories" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "core_checksums" } } }
       ],
       "items": false
     }
@@ -236,7 +248,7 @@
       }
     },
     {
-      "description": "In format 1.2 each finding has update_advice; in 1.0 and 1.1 none has.",
+      "description": "In format 1.2 each finding has update_advice and the inventory has core_checksums and six checks. In 1.0 and 1.1 both fields are absent and there are five checks.",
       "if": {
         "properties": {
           "schema_version": {
@@ -245,7 +257,9 @@
         }
       },
       "then": {
+        "required": ["core_checksums"],
         "properties": {
+          "checks": { "minItems": 6 },
           "findings": {
             "items": {
               "required": [
@@ -257,6 +271,8 @@
       },
       "else": {
         "properties": {
+          "core_checksums": false,
+          "checks": { "maxItems": 5 },
           "findings": {
             "items": {
               "properties": {
@@ -1144,6 +1160,65 @@
       },
       "$comment": "Code-only rules: the reason has at least one visible character; expires is at most 12 months after collected_at; accept_exploited is false in suspended_acceptance, and true in accepted when the finding has known_exploited."
     },
+    "corePath": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(index\\.php|license\\.txt|readme\\.html|xmlrpc\\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$"
+    },
+    "coreChecksums": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "files",
+        "compared",
+        "different",
+        "missing",
+        "different_paths",
+        "missing_paths"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9]+(\\.[0-9]+)+$"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "compared": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "different": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "missing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "different_paths": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          }
+        },
+        "missing_paths": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          }
+        }
+      }
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -1161,7 +1236,8 @@
             "plugins",
             "themes",
             "composer",
-            "advisories"
+            "advisories",
+            "core_checksums"
           ]
         },
         "status": {
@@ -1193,6 +1269,8 @@
             "unknown_version",
             "undetermined",
             "deadline_exceeded",
+            "version_mismatch",
+            "checksum_mismatch",
             "multiple",
             null
           ]
@@ -1206,6 +1284,17 @@
           }
         }
       },
+      "allOf": [
+        {
+          "description": "Only core_checksums can have the reason version_mismatch or checksum_mismatch.",
+          "if": {
+            "properties": { "reason": { "enum": ["version_mismatch", "checksum_mismatch"] } }
+          },
+          "then": {
+            "properties": { "id": { "const": "core_checksums" } }
+          }
+        }
+      ],
       "$comment": "Code-only rules: reason is null exactly when status is ok; stale applies only to the advisories check; ids are unique; skipped reasons are unique and sorted."
     },
     "skippedCount": {

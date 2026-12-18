@@ -31,6 +31,7 @@ the page with the details. For `jq` over saved results, see the
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
 | [Fail a script or CI job](../guides/ci.md) on serious findings (exit code 5) | `fleetrune scan DIR --advisories="$D/wordfence.json" --exploited="$D/cisa-kev.json" --fail-on=high,exploited` |
 | With [accepted findings](../guides/accept-findings.md) | `fleetrune scan DIR --advisories="$D/wordfence.json" --accepted=accepted.json` |
+| [Compare core files](../guides/core-checksums.md) | `fleetrune scan DIR --core-checksums=FILE` |
 | An [unusual layout](layouts.md) | `fleetrune scan DIR --core-dir=web/wp --content-dir=web/app` |
 | A saved result as a report | `fleetrune report NAME.json` (`--format=markdown`) |
 | What a scan reads and never reads | `fleetrune scan --explain` |

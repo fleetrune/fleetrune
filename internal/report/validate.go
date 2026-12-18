@@ -96,9 +96,9 @@ var (
 var (
 	enumStatusValues     = []string{model.StatusComplete, model.StatusPartial}
 	enumLayoutValues     = []string{model.LayoutStandard, model.LayoutBedrock, model.LayoutCustom}
-	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories}
+	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories, model.CheckCoreChecksums}
 	enumCheckStatuses    = []string{model.CheckOK, model.CheckPartial, model.CheckSkipped, model.CheckFailed, model.CheckStale}
-	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonMultipleReasons}
+	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonChecksumMismatch, model.ReasonMultipleReasons}
 	enumPluginKinds      = []string{model.PluginStandard, model.PluginMustUse}
 	enumOriginHints      = []string{model.OriginUnknown, model.OriginCustomUpdateSource}
 	enumComposerGroups   = []string{model.ComposerRuntime, model.ComposerDevelopment}
@@ -876,7 +876,13 @@ func validateChecks(inv *model.Inventory) error {
 	if inv.Checks == nil {
 		return bad("checks", "must be an array")
 	}
-	if len(inv.Checks) > numChecks {
+	n := numChecks
+	if inv.Advised() {
+		n++
+	} else if inv.CoreChecksums != nil {
+		return bad("core_checksums", "needs schema version 1.2")
+	}
+	if len(inv.Checks) > n {
 		return bad("checks", "too many entries")
 	}
 	seen := map[string]bool{}
@@ -889,7 +895,7 @@ func validateChecks(inv *model.Inventory) error {
 		case seen[c.ID]:
 			return bad(p+".id", "duplicate check id")
 		case c.ID != enumCheckIDValues[i]:
-			return bad(p+".id", fmt.Sprintf("checks must be in the order %s; expected %q here", strings.Join(enumCheckIDValues, ", "), enumCheckIDValues[i]))
+			return bad(p+".id", fmt.Sprintf("checks must be in the order %s; expected %q here", strings.Join(enumCheckIDValues[:n], ", "), enumCheckIDValues[i]))
 		case !oneOf(c.Status, enumCheckStatuses):
 			return bad(p+".status", "invalid value")
 		case c.Status == model.CheckStale && c.ID != model.CheckAdvisories:
@@ -904,13 +910,20 @@ func validateChecks(inv *model.Inventory) error {
 		if err := validateSkipped(c.Skipped, p+".skipped"); err != nil {
 			return err
 		}
+		if c.ID == model.CheckCoreChecksums {
+			if err := validateCoreChecksums(inv, c); err != nil {
+				return err
+			}
+		} else if r := deref(c.Reason); r == model.ReasonVersionMismatch || r == model.ReasonChecksumMismatch {
+			return bad(p+".reason", "only for core checksums")
+		}
 		seen[c.ID] = true
 		if c.Status == model.CheckPartial || c.Status == model.CheckFailed {
 			incomplete = true
 		}
 	}
-	if len(inv.Checks) < numChecks {
-		return bad("checks", fmt.Sprintf("must list all %d checks (%s)", numChecks, strings.Join(enumCheckIDValues, ", ")))
+	if len(inv.Checks) < n {
+		return bad("checks", fmt.Sprintf("must list all %d checks (%s)", n, strings.Join(enumCheckIDValues[:n], ", ")))
 	}
 	if incomplete && inv.Status != model.StatusPartial {
 		return bad("status", `must be "partial" when a check is partial or failed`)
@@ -946,6 +959,81 @@ func validateSkipped(sk []model.SkippedCount, path string) error {
 			return bad(p+".count", "must be at least 1")
 		}
 		last = idx
+	}
+	return nil
+}
+
+// validateCoreChecksums checks the totals and samples against the sixth
+// check. No path or value from a rejected report goes into the error.
+func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
+	const path = "core_checksums"
+	x, r := inv.CoreChecksums, deref(c.Reason)
+	if x == nil {
+		if c.Status != model.CheckSkipped || r != model.ReasonNotEnabled || len(c.Skipped) != 0 {
+			return bad(path, "missing comparison")
+		}
+		return nil
+	}
+	if !policy.CoreRelease(x.Version) {
+		return bad(path+".version", "invalid core release")
+	}
+	if x.Files < 1 || x.Files > policy.MaxChecksumEntries || x.Compared < 0 || x.Compared > x.Files ||
+		x.Different < 0 || x.Different > x.Compared || x.Missing < 0 || x.Missing > x.Files-x.Compared {
+		return bad(path, "invalid file counts")
+	}
+	seen := map[string]bool{}
+	for _, list := range []struct {
+		paths []string
+		count int
+	}{{x.DifferentPaths, x.Different}, {x.MissingPaths, x.Missing}} {
+		if list.paths == nil || len(list.paths) != min(list.count, policy.MaxChecksumPaths) || !slices.IsSorted(list.paths) {
+			return bad(path, "invalid path list")
+		}
+		for _, p := range list.paths {
+			if seen[p] || !policy.CorePath(p) {
+				return bad(path, "invalid or repeated core path")
+			}
+			seen[p] = true
+		}
+	}
+	left := x.Files - x.Compared - x.Missing
+	var reasons []string
+	for _, s := range c.Skipped {
+		if s.Count > left {
+			return bad(path, "too many skipped files")
+		}
+		left -= s.Count
+		reasons = append(reasons, s.Reason)
+	}
+	status := model.CheckFailed
+	switch v := inv.WordPress.Version; {
+	case v == nil || !advisory.SameRelease(model.ComponentCore, *v, x.Version):
+		if left != x.Files {
+			return bad(path, "cannot compare without a matching release")
+		}
+		reasons = append(reasons, pick(v == nil, model.ReasonUnknownVersion, model.ReasonVersionMismatch))
+	default:
+		if x.Different > 0 {
+			reasons = append(reasons, model.ReasonChecksumMismatch)
+		}
+		if x.Missing > 0 {
+			reasons = append(reasons, model.ReasonNotFound)
+		}
+		if left > 0 {
+			// The skipped counts do not include size and time limits.
+			if r != model.ReasonLimitReached && r != model.ReasonDeadline && r != model.ReasonMultipleReasons {
+				return bad(path, "missing reason for unchecked files")
+			}
+			reasons = append(reasons, r)
+		}
+		if left > 0 || len(c.Skipped) > 0 {
+			status = model.CheckPartial
+		} else if len(reasons) == 0 {
+			status = model.CheckOK
+		}
+	}
+	if c.Status != status || len(reasons) == 1 && r != reasons[0] || len(reasons) > 1 && r != model.ReasonMultipleReasons {
+		return bad(path, "check status or reason does not agree with the comparison")
 	}
 	return nil
 }

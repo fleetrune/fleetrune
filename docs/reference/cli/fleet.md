@@ -81,6 +81,9 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+summary names sites where core checksums failed or were only partly checked.
+Use report for the paths. These differences are never vulnerability findings.
+
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
 expired since the scan no longer counts here. diff reports findings that were

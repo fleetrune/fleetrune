@@ -14,12 +14,13 @@ the repository as [schemas/inventory-v1.json](../../schemas/inventory-v1.json):
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
-There are three versions. A scan writes **1.0**, and **1.1** when it is given
+There are three versions. With `--core-checksums` a scan writes **1.2**.
+Otherwise it writes **1.0**, and **1.1** when it is given
 `--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
 with the same meaning, and adds three at the top and nine in each finding
 ([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
 1.1 writes **1.2** instead when `update_to` cannot say what the scan found: 1.2 has all fields
-of 1.1 and adds one in each finding ([below](#what-12-adds)). `schemas/inventory-v1.json`
+of 1.1, a core comparison, a sixth check and one more field in each finding ([below](#what-12-adds)). `schemas/inventory-v1.json`
 covers all three; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
 1.0 schema as FleetRune 0.1 published it.
 
@@ -35,8 +36,8 @@ The inventories on this page were checked against the schema with Python's
 - `status` is `partial` if and only if at least one check is `partial` or
   `failed`; otherwise `complete`. `stale` and `skipped` checks do not make
   an inventory partial.
-- `checks` always has exactly five entries, in this order: `core`,
-  `plugins`, `themes`, `composer`, `advisories`.
+- `checks` starts with `core`, `plugins`, `themes`, `composer`, `advisories`,
+  in that order. Only 1.2 has a sixth check, `core_checksums`.
 - `findings` is `null` when the scan had no dataset, else a list. `advisories` is
   `null` when it had none for core, plugins and themes, and in 1.1 `composer_advisories` is
   `null` when it had none for Composer packages. So in 1.0 `findings` and `advisories` are both
@@ -61,7 +62,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -76,11 +77,12 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
 | `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched. |
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
-| `checks` | array of object | yes | exactly 5 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories` | Exactly five checks, always in this order: core, plugins, themes, composer, advisories. |
+| `core_checksums` | object | no, nullable |  | Format 1.2 only. The comparison with the supplied checksums, null when skipped. |
+| `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
-In format 1.2 each finding has update\_advice; in 1.0 and 1.1 none has.
+In format 1.2 each finding has update\_advice and the inventory has core\_checksums and six checks. In 1.0 and 1.1 both fields are absent and there are five checks.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -269,14 +271,28 @@ Fields of `findings[].suspended_acceptance`. An entry of the accepted vulnerabil
 | `findings[].suspended_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
 | `findings[].suspended_acceptance.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
+Fields of `core_checksums`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `core_checksums.version` | string | yes | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` |  |
+| `core_checksums.files` | integer | yes | 1 to 10000 |  |
+| `core_checksums.compared` | integer | yes | 0 to 10000 |  |
+| `core_checksums.different` | integer | yes | 0 to 10000 |  |
+| `core_checksums.missing` | integer | yes | 0 to 10000 |  |
+| `core_checksums.different_paths` | array of string | yes | at most 20 items; each item: at most 200 characters, a long pattern, see the schema file |  |
+| `core_checksums.missing_paths` | array of string | yes | at most 20 items; each item: at most 200 characters, a long pattern, see the schema file |  |
+
 Fields of `checks[]`. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories` |  |
+| `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `checksum_mismatch`, `multiple` |  |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
+
+Only core\_checksums can have the reason version\_mismatch or checksum\_mismatch.
 
 Fields of `checks[].skipped[]`. No other fields are allowed.
 
@@ -358,8 +374,22 @@ or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
 
-`update_advice`, in each finding ([below](#which-version-to-update-to)). A scan writes 1.2 only
-when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
+With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
+without advisories. The sixth check is `core_checksums`. The top-level object
+of the same name holds the release in `version` and the counts below.
+
+- `files` counts the listed core paths after exclusions.
+- `compared` counts files read in full. `different` counts those among them
+  that differ from the published checksum. `missing` counts paths not found.
+  Subtract `compared` and `missing` from `files` to get the number unchecked.
+- `different_paths` and `missing_paths` hold the first 20 paths of each kind
+  relative to the core directory, or all if fewer. They are disjoint, with no
+  duplicates. The counts still include paths beyond the first 20.
+- Without the flag in 1.2 the object is `null` and the check is `skipped`
+  with reason `not_enabled`. In 1.0 and 1.1 the field and the check are absent.
+
+Format 1.2 also adds `update_advice` in each finding ([below](#which-version-to-update-to)).
+Without the flag a scan writes 1.2 when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
 answer is a later version than the highest fix, "at least" or "later than" that fix, or a highest
 fix that the format orders differently. Otherwise it writes 1.1 as before. Every field of 1.1 keeps
 its meaning: `update_to` is still `null` where it was.
@@ -527,6 +557,7 @@ build and dataset differ only in `collected_at`. Order:
 | `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id`, `installed_version` |
 | `advisories.undetermined` | same as findings, without the advisory ID and version |
 | `composer_advisories.undetermined` | `slug`, `installed_version`. One entry for each version; `runtime` stands for both groups, as in findings |
+| `core_checksums.different_paths`, `core_checksums.missing_paths` | each by path |
 | `checks` | fixed order (see above) |
 
 String comparison is byte-wise: `Zeta` sorts before `alpha`. Findings are
@@ -549,6 +580,9 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 - **Major version (2.0)**: anything else, including new values for `status`,
   `checks[].status`, `checks[].id`, `severity` or `kind`, tighter
   constraints, or a changed sort order.
+- **Format 1.2 is still in development.** Its sixth check and result were
+  added before the format was frozen. Scan again if you saved an earlier
+  development build's 1.2 file. The two released formats are unchanged.
 - **Before 0.1.0**, schema 1.0 was not frozen: pre-release
   builds added the required fields `advisories.stale`, `checks[].skipped`
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from

@@ -95,6 +95,13 @@ fleetrune scan testdata/sites/bedrock --include-composer \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 
+To [compare core files](docs/guides/core-checksums.md), supply a local file of checksums
+for the installed release and locale. Try the small example with the standard fixture.
+
+```sh
+fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
+```
+
 ## Scan a real site
 
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
@@ -222,14 +229,16 @@ maintenance reports).
 | the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
 | the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
 | the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
-| directory listings of the directories above | 10,000 entries per scan |
+| `--core-checksums` file outside every site | 2 MiB, 10,000 entries |
+| listed core files only with that flag, excluding `wp-content/` and `vendor/` | whole files, 16 MiB each (64 KiB for `version.php`), 128 MiB total |
+| directory listings for plugins and themes | 10,000 entries per scan |
 
 | Never reads |
 | --- |
 | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
-| anything outside the scan directory (except the files named with `--advisories`, `--exploited` and `--accepted`) |
+| anything outside the scan directory (except the files named with `--advisories`, `--exploited`, `--accepted` and `--core-checksums`) |
 | anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices |
 
 From plugin and theme headers only `Version`, `Requires PHP`,
@@ -286,8 +295,8 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 
 ## Exit codes, platforms and limits
 
-- **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage, or a dataset, exploited list
-  or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+- **Exit codes of `scan`:** 0 complete, 1 partial (also a failed core comparison), 2 invalid usage,
+  or a dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
   Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
   invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).
 - **Findings without a fix** can be

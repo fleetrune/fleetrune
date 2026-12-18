@@ -53,6 +53,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/model` | Every shared type: `Inventory`, `Plugin`, `Theme`, `Finding`, `Check`, the advisory dataset; status, reason and severity constants; `fields.go` documents every output field (printed by `--list-data-fields`). A change here is a schema change. |
 | `internal/fsread` | The **only** code that touches the scan target. `Open(root)` returns a confined, read-only `FS` (`Kind`, `ReadHead`, `ReadAll`, `ReadDir`) with a directory-entry budget and a deadline. Linux: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`; macOS: `O_NOFOLLOW_ANY`; fallback: per-component `O_NOFOLLOW` walk; other OSes: refuse. `MemFS` is an in-memory `FS` for tests. Design and residual risks: `root_doc.go`. |
 | `internal/wordpress` | Layout detection (standard, Bedrock, overrides), core version from `version.php`, plugin, must-use plugin and theme discovery and header parsing with WordPress's `get_file_data()` grammar. Returns the `core`, `plugins` and `themes` checks. |
+| `internal/checksums` | Reads the local response. `internal/wordpress` compares the listed paths through `fsread` under the scan deadline. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
 | `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
 | `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
@@ -97,7 +98,8 @@ scanner.Run
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
-  7. status = partial if any check partial/failed
+  7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
+     status = partial if any check partial/failed
      exploited.List marks findings if --exploited
   8. accepted.File.Apply(inventory) if --accepted: after everything else is
      settled, so it cannot change it; sets schema version 1.1
@@ -191,7 +193,7 @@ check (`wp-content/*.php` drop-ins such as `object-cache.php`) as example:
    `internal/model`, plus field documentation in `fields.go`
    (`TestFieldsCoverInventory` fails until you do). Decide the
    schema version change ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)): a new
-   array field and a new check ID; a new check ID is a major change under
+   array field and a new check ID; the sixth check was added before 1.2 was frozen. A new check ID is a major change under
    the policy, so this needs discussion first.
 3. **Parser.** A package (or a file in `internal/wordpress`) that takes an
    `fsread.FS`, never a path, and returns `(data, model.Check)`. Validate

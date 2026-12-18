@@ -19,7 +19,7 @@ Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
-the list of exploited vulnerabilities and the accepted file.
+the list of exploited vulnerabilities, the accepted file and core checksums.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -32,6 +32,16 @@ Output:
   --label=TEXT                  site name stored in the inventory (fleet views use it)
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
+
+Core files:
+  --core-checksums=FILE         compare listed core files with the published MD5
+                                checksums for one version and locale. Keep FILE
+                                outside the site. Save a response without a version
+                                as checksums-VERSION-LOCALE.json. No download.
+                                Skip wp-content/ and vendor/. A difference, missing
+                                file or wrong version gives a partial scan (1).
+                                Compare with a clean copy before you reinstall core.
+                                Differences never count for --fail-on.
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
@@ -97,8 +107,8 @@ Examples:
 Write output files outside DIR: scan itself writes nothing, but a shell
 redirect into the site tree would. To save many inventories, use scan-all.
 
-Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
-accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
+Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
+3 no or ambiguous WordPress layout, 4
 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 ```
 
@@ -130,11 +140,39 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
-- The JSON has schema 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
+- With `--core-checksums` the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
   without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
   names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1".
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
+
+## Core checksums
+
+`--core-checksums=FILE` takes one local JSON object from the core checksums
+API, version 1.0. [Get the file and read the result](../../guides/core-checksums.md).
+Here is a flat response for one file in the standard fixture.
+
+```json
+{"checksums":{"wp-includes/version.php":"8d30332292157d028380d4e2b9cd70ab"}}
+```
+
+- Save this form as `checksums-6.7.1-en_US.json`. The `checksums-` prefix
+  and `-en_US` locale suffix are optional. Use two or three lowercase
+  letters for the language. Further parts start with an underscore and
+  contain letters and digits. The scanner takes the version
+  from the name and cannot check which locale you downloaded.
+- A single version key can also hold the map, as in
+  `{"checksums":{"6.7.1":{...}}}`, `{"6.7.1":{"checksums":{...}}}` or
+  `{"6.7.1":{...}}`. The key supplies the version. Use numbers separated
+  by dots, up to 64 bytes. [Release spellings](../matching.md#two-spellings-of-one-release)
+  such as `6.9` and `6.9.0` compare equal.
+- Each value in the map is an MD5 sum of 32 hexadecimal digits. Duplicate
+  keys, extra fields, trailing data, invalid paths or no eligible core path
+  stop the scan. Use a regular file outside all sites. A link as the file
+  itself is refused.
+- Only listed files in the [core path rules](../../security/data-collection.md#what-is-opened)
+  are compared. There is no search for extra files.
+  [Limits](../limits-and-platforms.md#limits) apply to the file and to each scan.
 
 ## Examples, one per flag
 

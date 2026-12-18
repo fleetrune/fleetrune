@@ -46,11 +46,13 @@ site.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH and --content-dir=PATH, as for scan,
+                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
+  --core-checksums=FILE         as for scan. A site can give its own file instead.
+                                At most 16 files, each outside every site.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -94,7 +96,8 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file or --exploited list stops it before the first scan.
+invalid accepted file, --core-checksums file or --exploited list stops it
+before the first scan.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
@@ -113,7 +116,7 @@ Examples:
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset, --exploited list or accepted file. With --missing: 1 if a site has no
+dataset, list, accepted file or core checksums file. With --missing: 1 if a site has no
 result, 4 if DIR cannot be read.
 ```
 
@@ -140,9 +143,12 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
   from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
-- Per-site layout flags (`--core-dir`, `--content-dir`) are not available;
-  scan such a site with `fleetrune scan` into the same directory
-  ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
+- After `LABEL<TAB>DIR<TAB>` give `--core-dir=PATH`, `--content-dir=PATH`
+  or `--core-checksums=FILE`, each at most once. Separate them with spaces or tabs.
+  A checksum file on the line replaces the default given to `scan-all`.
+  No spaces in option values. Relative file names start at the current directory.
+  The scanner checks each distinct file before writing anything, up to 16 per run.
+  See [compare core files](../../guides/core-checksums.md).
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`, not a partial scan.
 

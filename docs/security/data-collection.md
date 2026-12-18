@@ -8,18 +8,20 @@ weight: 10
 
 This is the exact list of what `fleetrune scan` opens, how much of each file
 it reads, what it keeps, and what it outputs. It is derived from the source
-(`internal/policy/policy.go`, `internal/wordpress`, `internal/composer`,
+(`internal/policy`, `internal/checksums`, `internal/wordpress`, `internal/composer`,
 `internal/advisory`, `internal/model/fields.go`) and from runs against the
 fixtures. To see the exact paths for one directory, without opening anything in
 it, run `fleetrune scan DIR --dry-run`.
 
 The path patterns and limits are compiled in; no flag, environment variable
-or file changes them. Six flags decide what they are applied to:
+or file changes them. Seven flags decide what they are applied to:
 
 - `--core-dir` and `--content-dir` choose the core and content directories.
   They must be inside the scan directory. Point `--content-dir` only at the
   real content directory: given `wp-content/uploads`, FleetRune would look
   for `plugins/` and `themes/` in there.
+- [`--core-checksums`](../guides/core-checksums.md) adds one local response and the
+  listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
 - `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
   components and one for Composer packages.
@@ -59,6 +61,18 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
+| `--core-checksums` file outside every site | read whole | 2 MiB, 10,000 entries | paths and expected MD5 sums |
+| listed files under `CORE` with that flag | read whole through the confined reader | 16 MiB each, 64 KiB for `version.php`, 128 MiB total | compare MD5 sums |
+
+At the core root the allowed names are `index.php`, `xmlrpc.php`, `readme.html`,
+`license.txt` and `wp-*.php` with one of these stems after `wp-`:
+`activate`, `blog-header`, `comments-post`, `config-sample`, `cron`, `links-opml`,
+`load`, `login`, `mail`, `settings`, `signup`, `trackback`. Below `wp-admin/`
+and `wp-includes/` only the core file types in
+[`internal/policy/checksums.go`](../../internal/policy/checksums.go) are eligible.
+A path is at most 200 bytes, with the name rules below on each part.
+The scanner skips `wp-content/` and bundled scripts under `wp-includes/js/dist/vendor/`.
+Other paths outside the rules invalidate the file. There is no directory walk.
 
 Entry rules, mirroring what WordPress itself does (`get_plugins()`,
 `get_mu_plugins()`, `search_theme_directories()`):
@@ -108,6 +122,7 @@ Only these headers are parsed, with WordPress's own header grammar
 | `style.css` | `Template` | parent theme slug, if it matches the slug grammar | `themes[].parent` |
 | `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
+| core checksums | release, paths and MD5 sums | version, counts and up to 20 differing and 20 missing paths from the list | `core_checksums` |
 | datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
 | list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
 | accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
@@ -128,19 +143,19 @@ The scanner does not open, and so cannot output:
 
 - the site's `wp-config.php`, `.env`, `.env.*`, `auth.json`, `composer.json`
 - the database, in any form (no connection, no SQL dumps)
-- `uploads/` and all media, logs (`debug.log`), caches, backups
+- `uploads/` and uploaded media, logs (`debug.log`), caches, backups
 - `vendor/`, `node_modules/`, Git data (`.git/`, remotes)
-- any PHP file other than the plugin entry candidates above. Every PHP file
+- any PHP file outside the core and plugin rules above. Every PHP file
   directly in a plugin folder is a candidate, whatever its name, because
   WordPress does not fix the name of a plugin's main file. If a plugin keeps
   settings or keys in such a file (`plugins/NAME/config.php`), its first 8 KiB
   are read into memory, and only header values can be output
 - anything outside the scan directory, except the files you name with
-  `--advisories`, `--exploited` and `--accepted`
+  `--advisories`, `--exploited`, `--accepted` and `--core-checksums`
 - anything reached through a symbolic link below the scan directory
 - FIFOs, sockets, device files
 
-And it does not produce, at any point:
+It never puts these in the inventory:
 
 - hostnames, domains, IP addresses, URLs of the site
 - absolute paths (error messages show relative paths as you typed them, and
@@ -189,14 +204,15 @@ Where the values come from:
 
 ```text {class=flow}
 Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
-Composer dataset, and 1.2 instead when update_advice says more than update_to; full schema:
-fleetrune schema inventory)
+Composer dataset, and 1.2 with --core-checksums or when update_advice says more than update_to; full
+schema: fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given, and "1.2" instead when update_advice says more than update_to.
-    Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
+    Composer packages was given, and "1.2" instead when update_advice says more than update_to or
+    --core-checksums was given. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2)
+    only in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -590,11 +606,35 @@ findings[].suspended_acceptance.expires  (string)
 findings[].suspended_acceptance.accept_exploited  (boolean)
     Always false.
 
+core_checksums  (object|null)
+    (1.2) Comparison with the file given with --core-checksums. null when none was given.
+
+core_checksums.version  (string)
+    Release named by the checksum file.
+
+core_checksums.files  (integer)
+    Core paths in the file, excluding bundled content and vendor files.
+
+core_checksums.compared  (integer)
+    Files read in full and compared, including those that differ.
+
+core_checksums.different  (integer)
+    Files that differ from the published checksum.
+
+core_checksums.missing  (integer)
+    Listed core files that could not be found.
+
+core_checksums.different_paths  (array)
+    First 20 differing paths in byte order, relative to core.
+
+core_checksums.missing_paths  (array)
+    First 20 missing paths in byte order, relative to core.
+
 checks  (array)
-    Exactly five entries, in the order core, plugins, themes, composer, advisories.
+    In order, core, plugins, themes, composer, advisories and (1.2) core_checksums.
 
 checks[].id  (string)
-    "core", "plugins", "themes", "composer" or "advisories".
+    "core", "plugins", "themes", "composer", "advisories" or (1.2) "core_checksums".
 
 checks[].status  (string)
     "ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than
@@ -734,6 +774,11 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      16 MiB: package name, version, group
+   The --core-checksums file        outside DIR, at most 2 MiB and 10,000 entries
+   Listed core files                only with --core-checksums, at the core root
+                                    and under wp-admin/ and wp-includes/. Read
+                                    whole, up to 16 MiB each (version.php 64 KiB)
+                                    and 128 MiB in total. Skip vendor/.
    The --advisories files            outside DIR, streamed, up to 256 MiB
                                      each; at most one for WordPress and one for
                                      Composer packages
@@ -757,7 +802,7 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --exploited and --accepted), and
+   (except the files you name: datasets, --exploited, --accepted and --core-checksums), and
    anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
@@ -770,14 +815,15 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept; and the status of each check with a stable
-   reason code. No paths, hostnames, contents, secrets or telemetry.
+   for the findings you accept. With --core-checksums, the release, counts
+   and up to 20 differing and 20 missing core paths. Each check has a stable
+   reason code. No absolute paths, hostnames, contents or secrets.
    Fields: fleetrune scan --list-data-fields
 
 5. What FleetRune cannot know
    - Whether a plugin or theme is active: that is in the database.
-   - Whether files were modified or are genuine: versions are what the files
-     claim; nothing is hashed or compared with WordPress.org.
+   - Whether files are genuine. Only --core-checksums compares files, and
+     only listed core files against the checksums you supply.
    - Whether a slug is the WordPress.org plugin of that name: premium and
      forked plugins can share slugs (flagged as low confidence when they
      declare their own update source).

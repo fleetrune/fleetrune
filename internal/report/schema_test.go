@@ -161,7 +161,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				// always present ([] when empty); every other slice and
 				// pointer is nullable.
 				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
-					fp != "checks" && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
+					fp != "checks" && fp != "core_checksums.different_paths" && fp != "core_checksums.missing_paths" && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
 					fp != "findings[].other_cves" && fp != "findings[].also_reported" && fp != "findings[].also_reported[].composer_group"
 				wantNull = wantNull && f.Tag.Get("within") == "" || f.Tag.Get("nullable") == "true"
 				if nullOK != wantNull {
@@ -267,6 +267,8 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 	root := loadSchema(t)
 	for path, want := range map[string]string{
 		"$defs/identifier":                           patternIdentifier,
+		"$defs/corePath":                             policy.CorePathPattern,
+		"$defs/coreChecksums/properties/version":     policy.CoreReleasePattern,
 		"$defs/path":                                 patternPath,
 		"$defs/version":                              patternVersion,
 		"$defs/timestamp":                            patternTimestamp,
@@ -298,34 +300,42 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]int{
-		"$defs/identifier/maxLength":                          policy.MaxIdentifierLen,
-		"$defs/path/maxLength":                                policy.MaxIdentifierLen,
-		"$defs/version/maxLength":                             policy.MaxVersionLen,
-		"properties/scanner_version/maxLength":                policy.MaxVersionLen,
-		"properties/label/maxLength":                          policy.MaxLabelLen,
-		"$defs/plugin/properties/version/maxLength":           policy.MaxVersionLen,
-		"$defs/theme/properties/parent/maxLength":             policy.MaxIdentifierLen,
-		"$defs/composerPackage/properties/name/maxLength":     policy.MaxIdentifierLen,
-		"$defs/composerPackage/properties/version/maxLength":  policy.MaxVersionLen,
-		"$defs/finding/properties/title/maxLength":            policy.MaxTitleLen,
-		"$defs/finding/properties/advisory_id/maxLength":      maxAdvisoryIDLen,
-		"$defs/finding/properties/cve/maxLength":              maxCVELen,
-		"$defs/finding/properties/reference/maxLength":        maxReferenceLen,
-		"$defs/finding/properties/cvss/maximum":               10,
-		"$defs/finding/properties/other_cves/maxItems":        policy.MaxOtherCVEs,
-		"$defs/finding/properties/other_cves/items/maxLength": maxCVELen,
-		"$defs/finding/properties/also_reported/maxItems":     policy.MaxOtherReports,
-		"$defs/acceptance/properties/reason/maxLength":        policy.MaxReasonLen,
-		"$defs/advisories/properties/attribution/maxLength":   maxAttributionLen,
-		"$defs/advisories/properties/records/maximum":         policy.MaxAdvisoryRecords,
-		"$defs/advisories/properties/undetermined/maxItems":   maxUndetermined,
-		"properties/plugins/maxItems":                         policy.MaxComponents,
-		"properties/themes/maxItems":                          policy.MaxComponents,
-		"properties/composer/maxItems":                        policy.MaxComponents,
-		"properties/findings/maxItems":                        policy.MaxFindings,
-		"properties/checks/maxItems":                          numChecks,
-		"properties/checks/minItems":                          numChecks,
-		"$defs/check/properties/skipped/maxItems":             len(model.SkippedReasons),
+		"$defs/identifier/maxLength":                              policy.MaxIdentifierLen,
+		"$defs/path/maxLength":                                    policy.MaxIdentifierLen,
+		"$defs/version/maxLength":                                 policy.MaxVersionLen,
+		"properties/scanner_version/maxLength":                    policy.MaxVersionLen,
+		"properties/label/maxLength":                              policy.MaxLabelLen,
+		"$defs/plugin/properties/version/maxLength":               policy.MaxVersionLen,
+		"$defs/theme/properties/parent/maxLength":                 policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/name/maxLength":         policy.MaxIdentifierLen,
+		"$defs/composerPackage/properties/version/maxLength":      policy.MaxVersionLen,
+		"$defs/finding/properties/title/maxLength":                policy.MaxTitleLen,
+		"$defs/finding/properties/advisory_id/maxLength":          maxAdvisoryIDLen,
+		"$defs/finding/properties/cve/maxLength":                  maxCVELen,
+		"$defs/finding/properties/reference/maxLength":            maxReferenceLen,
+		"$defs/finding/properties/cvss/maximum":                   10,
+		"$defs/finding/properties/other_cves/maxItems":            policy.MaxOtherCVEs,
+		"$defs/finding/properties/other_cves/items/maxLength":     maxCVELen,
+		"$defs/finding/properties/also_reported/maxItems":         policy.MaxOtherReports,
+		"$defs/acceptance/properties/reason/maxLength":            policy.MaxReasonLen,
+		"$defs/advisories/properties/attribution/maxLength":       maxAttributionLen,
+		"$defs/advisories/properties/records/maximum":             policy.MaxAdvisoryRecords,
+		"$defs/advisories/properties/undetermined/maxItems":       maxUndetermined,
+		"properties/plugins/maxItems":                             policy.MaxComponents,
+		"properties/themes/maxItems":                              policy.MaxComponents,
+		"properties/composer/maxItems":                            policy.MaxComponents,
+		"properties/findings/maxItems":                            policy.MaxFindings,
+		"properties/checks/maxItems":                              numChecks + 1,
+		"$defs/corePath/maxLength":                                policy.MaxIdentifierLen,
+		"$defs/coreChecksums/properties/version/maxLength":        policy.MaxVersionLen,
+		"$defs/coreChecksums/properties/files/maximum":            policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/compared/maximum":         policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/missing/maximum":          policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/different/maximum":        policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/missing_paths/maxItems":   policy.MaxChecksumPaths,
+		"$defs/coreChecksums/properties/different_paths/maxItems": policy.MaxChecksumPaths,
+		"properties/checks/minItems":                              numChecks,
+		"$defs/check/properties/skipped/maxItems":                 len(model.SkippedReasons),
 	} {
 		i := strings.LastIndex(path, "/")
 		if got := num(at(root, path[:i]), path[i+1:]); got != want {

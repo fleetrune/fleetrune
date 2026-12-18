@@ -11,7 +11,7 @@ import (
 // advisedSite is updateSite of format 1.2: each finding with a fix has the advice.
 func advisedSite(label string, a model.UpdateAdvice, fixes ...string) *model.Inventory {
 	i := updateSite(label, true, "", fixes...)
-	i.SchemaVersion = model.SchemaVersionAdvice
+	i.Extend12()
 	for n := range i.Findings {
 		if i.Findings[n].FixedVersion != nil {
 			i.Findings[n].UpdateAdvice = &a

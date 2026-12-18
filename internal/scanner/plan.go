@@ -32,6 +32,7 @@ type PlanInfo struct {
 	// vulnerabilities file.
 	Accepted           string
 	AcceptedInsideRoot bool
+	CoreChecksums      *PlanFile
 	Exploited          *PlanFile // the list of known exploited vulnerabilities; nil = none
 	NeverRead          []string
 	Limits             []string
@@ -65,6 +66,9 @@ func Plan(opts Options) PlanInfo {
 	}
 	for _, d := range opts.AdvisoryPaths {
 		p.Advisories = append(p.Advisories, PlanFile{Path: d, InsideRoot: looksInside(d, opts.Root)})
+	}
+	if path := opts.CoreChecksumsPath; path != "" {
+		p.CoreChecksums = &PlanFile{Path: path, InsideRoot: looksInside(path, opts.Root)}
 	}
 	if opts.ExploitedPath != "" {
 		p.Exploited = &PlanFile{Path: opts.ExploitedPath, InsideRoot: looksInside(opts.ExploitedPath, opts.Root)}
@@ -148,8 +152,8 @@ func NeverRead() []string {
 		"the site's wp-config.php, .env, auth.json and other credentials files",
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
-		"PHP files other than the plugin entry candidates above, and anything deeper than shown",
-		"anything outside the scan directory, except the --advisories dataset files, the --exploited list and the --accepted file",
+		"other PHP files, except listed core files with --core-checksums",
+		"anything outside the scan directory, except the --advisories dataset files, the --exploited list, the --accepted file and the --core-checksums file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }
@@ -160,6 +164,7 @@ func Limits() []string {
 		"plugin and theme headers: first " + kib(policy.MaxHeaderBytes) + " of each file",
 		"wp-includes/version.php: first " + kib(policy.MaxCoreVersionBytes),
 		"composer.lock: " + mib(policy.MaxComposerLockBytes) + " (larger files are refused, not truncated)",
+		"core checksums: " + mib(policy.MaxChecksumBytes) + ", " + itoa(policy.MaxChecksumEntries) + " entries. Core files: " + mib(policy.MaxChecksumFileBytes) + " each, " + mib(policy.MaxChecksumTotalBytes) + " in total",
 		"directory entries listed per scan: " + itoa(policy.MaxDirEntries),
 		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
 		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),

@@ -13,6 +13,9 @@ scan without running FleetRune on the server.
 This page shows what is copied, and how to do it for one site. For a list of sites, one command
 copies and scans them all: [sites on many servers](scan-many-sites.md#sites-on-many-servers).
 
+For [core checksums](core-checksums.md), use a copy that includes the listed core files.
+The scripts here leave most of them out, so the comparison would report missing files.
+
 You need `rsync` on both sides and
 [snapshot-rsync.sh](../../examples/snapshot-rsync.sh), one of the
 [example scripts](../start/install.md#get-the-example-scripts). Where the server has only

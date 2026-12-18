@@ -12,6 +12,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -23,11 +24,11 @@ import (
 )
 
 type scanFlags struct {
-	format, accepted, exploited, failOn, maxAge, coreDir, contentDir, label string
-	advisories                                                              listFlag
-	includeComposer, offline, dryRun, noColor                               bool
-	explain, listChecks, listFields, allFindings                            bool
-	set                                                                     map[string]bool
+	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
+	advisories                                                                         listFlag
+	includeComposer, offline, dryRun, noColor                                          bool
+	explain, listChecks, listFields, allFindings                                       bool
+	set                                                                                map[string]bool
 }
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
@@ -35,6 +36,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
+	fs.StringVar(&f.checksums, "core-checksums", "", "")
 	fs.StringVar(&f.exploited, "exploited", "", "")
 	fs.StringVar(&f.failOn, "fail-on", "", "")
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
@@ -121,13 +123,16 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"accepted", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
-			"accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"core-checksums": f.checksums, "accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
 			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	if strings.HasPrefix(f.checksums, "-") {
+		return req, errors.New("--core-checksums needs a file (--core-checksums=FILE)")
 	}
 	if f.advisories.blank() {
 		return req, errors.New("--advisories needs a value (--advisories=FILE)")
@@ -163,7 +168,7 @@ func parseScan(args []string) (scanRequest, error) {
 	req.opts = scanner.Options{
 		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
-		AcceptedPath: f.accepted, ExploitedPath: f.exploited,
+		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
 	return req, nil
 }
@@ -204,6 +209,11 @@ func cmdScan(args []string, e env) int {
 			return exploitedFailure(e, err, "the list of known exploited vulnerabilities must be outside the scan directory")
 		}
 	}
+	if path := req.opts.CoreChecksumsPath; path != "" {
+		if req.opts.CoreChecksums, err = checksums.Load(path, []string{req.dir}); err != nil {
+			return checksumFailure(e, err, "")
+		}
+	}
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
@@ -241,6 +251,14 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+func checksumFailure(e env, err error, where string) int {
+	if where != "" {
+		where += ": "
+	}
+	return fail(e, exitUsage, where+"--core-checksums: "+err.Error(),
+		"Give a regular file outside every site, up to "+mibText(policy.MaxChecksumBytes)+" and "+report.FormatInt(policy.MaxChecksumEntries)+" entries. See 'fleetrune help scan'.")
+}
 
 // warnSeveral names entries of the accepted file that cover more than one
 // installed component of the site just scanned.

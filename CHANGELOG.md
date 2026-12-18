@@ -9,10 +9,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Compare core files](docs/guides/core-checksums.md) with a local file of published checksums.
+  `scan` and `scan-all` take `--core-checksums=FILE`, also per site in the sites file.
+  Inventory 1.2 adds the `core_checksums` check, counts and up to 20 differing and 20 missing
+  paths. A failed or partial comparison makes the scan partial. Differences never count as findings.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",
-  "later than"). A scan writes 1.2 only when it would write 1.1 and `update_to` cannot say what it
+  "later than"). A scan also writes 1.2 when it would write 1.1 and `update_to` cannot say what it
   found; [what 1.2 adds](docs/reference/inventory-schema.md#what-12-adds).
 - `testdata/advisories/sample-update-advice.json`, a sample dataset whose highest fix is
   vulnerable itself.

@@ -65,15 +65,16 @@ Exit codes: [all commands](exit-codes.md).
 
 ## Partial results and reason codes
 
-Every inventory has five checks, always in this order: `core`, `plugins`,
-`themes`, `composer`, `advisories`. Each has a status and a reason.
+Every inventory starts its checks with `core`, `plugins`, `themes`, `composer`,
+`advisories`. [Format 1.2](inventory-schema.md#what-12-adds) adds `core_checksums`
+last. Each has a status and a reason.
 
 | Status | Meaning | Makes the inventory `partial`? |
 | --- | --- | --- |
 | `ok` | Finished. Reason is `null`. | no |
 | `partial` | Finished, but something eligible was skipped, limited or could not be compared. The list may be incomplete. | yes |
-| `failed` | No usable result. The list is `null`, never `[]`. | yes |
-| `skipped` | Not requested (`composer` without `--include-composer`, `advisories` without `--advisories`). | no |
+| `failed` | No usable list, or the core comparison failed. The comparison keeps its counts and paths. | yes |
+| `skipped` | Not requested. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
 | `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
 
 The inventory `status` is `partial` exactly when some check is `partial` or
@@ -93,7 +94,9 @@ The names of refused entries are never output.
 
 | Reason | Typical cause | What to do |
 | --- | --- | --- |
-| `not_enabled` | Optional check not requested: `composer` without `--include-composer` | Nothing, or add the flag |
+| `version_mismatch` | Checksum file for another core release | Get the file for the installed version and locale |
+| `checksum_mismatch` | A file differs from the published checksum | Compare with a clean copy and reinstall core if needed |
+| `not_enabled` | Optional check not requested, such as `composer` or `core_checksums` | Nothing, or add the flag |
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
 | `not_found` | Wrong `--content-dir`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
@@ -107,6 +110,10 @@ The names of refused entries are never output.
 | `undetermined` | `advisories` only: the version of a component that has advisories is unknown or a branch such as `dev-main`, only the Composer dataset was given, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` and `composer_advisories.undetermined`. Such a component has no finding to accept: [what then](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |
 | `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
 | `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
+
+For [core checksums](../guides/core-checksums.md), `not_found` means a listed
+file is missing. A refusal or a limit gives `partial` even if other files
+differ. A wrong or unknown version gives `failed` before any comparison.
 
 The hostile fixture shows several at once:
 
@@ -172,11 +179,16 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
               At most 20,000 findings.
               status: ok, partial, stale; skipped without --advisories
 
+  core_checksums In format 1.2. Listed core files under CORE, only with --core-checksums. Up to
+              128 MiB in total.
+              status: ok, partial, failed, skipped
+
 Status: ok = finished. partial = finished, but something was skipped, limited or could not be
 compared; the inventory becomes partial (exit code 1); refused entries are counted in
-checks[].skipped. failed = no usable result for this check; its list is null, never empty. skipped =
-not requested. stale = the advisory dataset is older than --max-advisory-age; it is still used. A
-scan that runs past 30s stops reading; unfinished checks become partial.
+checks[].skipped. failed = no usable result for this check, or the core comparison failed. An
+unavailable list is null, never empty. skipped = not requested. stale = the advisory dataset is
+older than --max-advisory-age; it is still used. A scan that runs past 30s stops reading; unfinished
+checks become partial.
 
 Reason codes (checks[].reason):
   not_enabled        This optional check was not requested.
@@ -195,6 +207,9 @@ Reason codes (checks[].reason):
   unknown_version    One or more versions are missing or not in a recognised format.
   undetermined       Some installed versions could not be compared with the advisory data.
   deadline_exceeded  The scan ran out of time before this check finished.
+  version_mismatch   The checksum file is for a different WordPress release. Use the installed
+                     version and locale.
+  checksum_mismatch  A core file differs from the published checksum.
   multiple           More than one kind of problem occurred, such as skipped symlinks, special files
                      or unsafe names, unreadable files, limits or unknown versions.
 ```

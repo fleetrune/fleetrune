@@ -471,7 +471,7 @@ func TestRedactUnknownFormat(t *testing.T) {
 func TestRedactFormat12(t *testing.T) {
 	data := sample(t, func(inv *model.Inventory) {
 		inv.Extend()
-		inv.SchemaVersion = model.SchemaVersionAdvice
+		inv.Extend12()
 		f := &inv.Findings[0]
 		f.FixedVersion = model.Str("5.3.2")
 		f.UpdateAdvice = &model.UpdateAdvice{Version: "5.3.3", InsteadOf: f.FixedVersion, State: model.AdviceClean}

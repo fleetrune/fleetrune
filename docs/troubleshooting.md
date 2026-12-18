@@ -141,6 +141,19 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Preview the paths a scan would read: fleetrune scan testdata/sites/standard --core-dir=web/wp --dry-run
 ```
 
+## Core checksum errors
+
+- Exit 2 with `--core-checksums` means the file could not be used. Keep a regular
+  file outside every site. A flat response needs the version in the file name.
+  Check the [input format](reference/cli/scan.md#core-checksums) and limits.
+- If MD5 is disabled, the published checksums cannot be compared in that
+  environment. The scan stops before it opens the site.
+- With `version_mismatch` get the file for the installed version. With
+  `unknown_version` check `wp-includes/version.php` first. Both give exit 1.
+- If most files are missing, check whether you scanned a reduced snapshot.
+  If a file differs from the published checksum, check the locale and compare
+  with a clean copy. [What the counts mean](guides/core-checksums.md#read-the-result).
+
 ## Advisory dataset errors
 
 All exit 2: FleetRune never silently falls back to a scan without the
@@ -282,7 +295,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |

@@ -20,6 +20,7 @@ On the scan directory and below, for the paths in
 | the scan directory | execute (search) and read; it is opened as a directory handle |
 | each directory on the way to a file (`wp-includes`, `wp-content`, `plugins`, each plugin folder, `mu-plugins` and its subfolders, `themes`, each theme folder) | execute (search); read where it is listed |
 | `wp-includes/version.php`, plugin entry files, `style.css` files | read |
+| listed core files and the checksum file (only with `--core-checksums`) | read |
 | `composer.lock` (only with `--include-composer`) | read |
 | the dataset files (only with `--advisories`) | read |
 | the list of known exploited vulnerabilities (only with `--exploited`) | read |
@@ -42,7 +43,7 @@ macOS detail: intermediate directories are opened for reading, not just
 searched, so a directory with search but no read permission on the way to a
 file gives `unreadable` on macOS even though a plain `cat` would succeed.
 
-If some of these are not readable, the scan does not fail: the affected
+An unusable checksum file stops the run with exit 2. If some site files are not readable, the scan does not fail: the affected
 check becomes `partial` or `failed` with reason `unreadable`, and the rest of
 the inventory is still produced (exit code 1). If the scan directory itself
 cannot be opened, the scan stops with exit code 4.

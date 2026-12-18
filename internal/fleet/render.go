@@ -365,6 +365,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	if msg := checksumWarning(s); msg != "" {
+		o.para(msg, "  ! ", "    ", tf.Yellow)
+	}
 	if s := missedText(s.missed, someNames); s != "" {
 		o.para(s, "  ! ", "    ", tf.Yellow)
 	}
@@ -1245,6 +1248,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
+		if msg := checksumWarning(x); msg != "" {
+			p("> %s\n\n", md(msg))
+		}
 		if s := missedText(x.missed, someNames); s != "" {
 			p("> **Warning:** %s\n\n", md(s))
 		}
@@ -1686,4 +1692,17 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		return nil, fmt.Errorf("could not write CSV")
 	}
 	return buf.Bytes(), nil
+}
+
+func checksumWarning(s FleetSummary) string {
+	var names []string
+	for _, site := range s.Sites {
+		if slices.Contains(site.IncompleteChecks, model.CheckCoreChecksums) {
+			names = append(names, site.Name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Core checksums failed or only partly checked on " + someNames(names) + ". See each site's report for paths and counts."
 }

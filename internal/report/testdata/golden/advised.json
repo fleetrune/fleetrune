@@ -344,6 +344,7 @@
       "suspended_acceptance": null
     }
   ],
+  "core_checksums": null,
   "checks": [
     {
       "id": "core",
@@ -373,6 +374,12 @@
       "id": "advisories",
       "status": "ok",
       "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "core_checksums",
+      "status": "skipped",
+      "reason": "not_enabled",
       "skipped": []
     }
   ]

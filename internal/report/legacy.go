@@ -55,8 +55,8 @@ func asV10(inv *model.Inventory) *inventoryV10 {
 	return out
 }
 
-// inventoryV11 is model.Inventory as schema 1.1 writes it: every field in the
-// same order, and findings without the field added in 1.2.
+// inventoryV11 is model.Inventory as schema 1.1 writes it: the same order,
+// without fields added in 1.2 in the inventory and in each finding.
 // TestInventoryV11InStep fails when a field is added to one and not to the other.
 type inventoryV11 struct {
 	SchemaVersion      string                  `json:"schema_version"`

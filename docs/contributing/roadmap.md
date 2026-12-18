@@ -83,6 +83,10 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
+- [Bounded checksum verification](../guides/core-checksums.md). With
+  `--core-checksums=FILE`, compare listed core files against the published
+  checksums in a file you supply. The scanner never fetches it.
+
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
@@ -96,7 +100,6 @@ Each item is a plan with no committed date.
 | --- | --- | --- |
 | SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
-| Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 
 ## Non-goals
 
@@ -108,7 +111,7 @@ The scanner will not do these, by design:
 - access the network, send telemetry or update itself;
 - search the disk for WordPress installations;
 - change, update or repair a site;
-- detect malware or modified files, or prove that a site is secure;
+- detect malware, look for changes beyond that explicit core comparison or prove that a site is secure;
 - load plugins, remote configuration or downloaded checks.
 
 Ideas and requests: open an issue (no real site data, see

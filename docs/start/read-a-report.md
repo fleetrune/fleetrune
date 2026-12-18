@@ -100,6 +100,14 @@ The second block says either `Status: complete` or `PARTIAL SCAN`.
 In the example the vulnerability check is partial because one plugin,
 `cache-control`, does not say which version it is.
 
+## Core checksums
+
+This section appears only when the person running the scan supplied a
+[checksum file](../guides/core-checksums.md). A listed file differs from the
+published checksum or is missing for many possible reasons, including local edits
+and an incomplete copy. Ask for a comparison with a clean copy of the same version
+and locale before reinstalling core. These counts are separate from vulnerabilities.
+
 ## The action table
 
 One row per plugin, theme or WordPress itself that has findings, the worst

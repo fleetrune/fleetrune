@@ -44,7 +44,7 @@ Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
-the list of exploited vulnerabilities and the accepted file.
+the list of exploited vulnerabilities, the accepted file and core checksums.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -57,6 +57,16 @@ Output:
   --label=TEXT                  site name stored in the inventory (fleet views use it)
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
+
+Core files:
+  --core-checksums=FILE         compare listed core files with the published MD5
+                                checksums for one version and locale. Keep FILE
+                                outside the site. Save a response without a version
+                                as checksums-VERSION-LOCALE.json. No download.
+                                Skip wp-content/ and vendor/. A difference, missing
+                                file or wrong version gives a partial scan (1).
+                                Compare with a clean copy before you reinstall core.
+                                Differences never count for --fail-on.
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
@@ -122,8 +132,8 @@ Examples:
 Write output files outside DIR: scan itself writes nothing, but a shell
 redirect into the site tree would. To save many inventories, use scan-all.
 
-Exit codes: 0 complete, 1 partial, 2 usage error, or a dataset, list or
-accepted file that cannot be used, 3 no or ambiguous WordPress layout, 4
+Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
+3 no or ambiguous WordPress layout, 4
 cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 `
 
@@ -160,11 +170,13 @@ site.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH and --content-dir=PATH, as for scan,
+                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
+  --core-checksums=FILE         as for scan. A site can give its own file instead.
+                                At most 16 files, each outside every site.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -208,7 +220,8 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file or --exploited list stops it before the first scan.
+invalid accepted file, --core-checksums file or --exploited list stops it
+before the first scan.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
@@ -227,7 +240,7 @@ Examples:
 Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
 scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
-dataset, --exploited list or accepted file. With --missing: 1 if a site has no
+dataset, list, accepted file or core checksums file. With --missing: 1 if a site has no
 result, 4 if DIR cannot be read.
 `
 
@@ -299,6 +312,9 @@ Commands:
                                       see 'fleetrune help brief'
 
 Common flags: --format=text|markdown|csv|json  --no-color
+
+summary names sites where core checksums failed or were only partly checked.
+Use report for the paths. These differences are never vulnerability findings.
 
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
@@ -433,7 +449,8 @@ const helpReport = `Usage: fleetrune report FILE [flags]
 Shows one saved inventory (fleetrune scan --format=json, or a file that
 scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
-gives. An acceptance that has run out since the scan counts as expired.
+gives. Core checksums, when present, are shown as at scan time.
+An acceptance that has run out since the scan counts as expired.
 
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
@@ -754,11 +771,12 @@ fleetrune scan
      unless --fail-on is given.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
-     uncomparable version). Treat the lists as possibly incomplete; the
+     uncomparable version), or core checksums failed (a different or missing
+     file, or the wrong version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --exploited list or accepted
-     file inside DIR, or one that is unreadable, invalid or oversized.
+     unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
+     or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
@@ -776,7 +794,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list or accepted file.
+     --exploited list, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
@@ -851,6 +869,8 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
+  - A false or incomplete checksum file can hide or invent differences.
+    Only listed core paths are compared. MD5 does not prove authenticity.
   - A tampered dataset can hide or invent findings, and a tampered --exploited
     list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for
@@ -1077,6 +1097,11 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
+   The --core-checksums file        outside DIR, at most 2 MiB and 10,000 entries
+   Listed core files                only with --core-checksums, at the core root
+                                    and under wp-admin/ and wp-includes/. Read
+                                    whole, up to 16 MiB each (version.php 64 KiB)
+                                    and 128 MiB in total. Skip vendor/.
    The --advisories files            outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
                                      each; at most one for WordPress and one for
                                      Composer packages
@@ -1100,7 +1125,7 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --exploited and --accepted), and
+   (except the files you name: datasets, --exploited, --accepted and --core-checksums), and
    anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
@@ -1113,14 +1138,15 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept; and the status of each check with a stable
-   reason code. No paths, hostnames, contents, secrets or telemetry.
+   for the findings you accept. With --core-checksums, the release, counts
+   and up to 20 differing and 20 missing core paths. Each check has a stable
+   reason code. No absolute paths, hostnames, contents or secrets.
    Fields: fleetrune scan --list-data-fields
 
 5. What FleetRune cannot know
    - Whether a plugin or theme is active: that is in the database.
-   - Whether files were modified or are genuine: versions are what the files
-     claim; nothing is hashed or compared with WordPress.org.
+   - Whether files are genuine. Only --core-checksums compares files, and
+     only listed core files against the checksums you supply.
    - Whether a slug is the WordPress.org plugin of that name: premium and
      forked plugins can share slugs (flagged as low confidence when they
      declare their own update source).
@@ -1161,10 +1187,11 @@ func listChecksText(width int) string {
 		{model.CheckAdvisories, "The --advisories datasets, outside DIR; each refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
 			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
 			"ok, partial, stale; skipped without --advisories"},
+		{model.CheckCoreChecksums, "In format 1.2. Listed core files under CORE, only with --core-checksums. Up to " + mibText(policy.MaxChecksumTotalBytes) + " in total.", "ok, partial, failed, skipped"},
 	}
 	for _, r := range rows {
 		b.WriteString("\n")
-		for _, l := range tf.Wrap(r.reads, width, fmt.Sprintf("  %-12s", r.id), strings.Repeat(" ", 14)) {
+		for _, l := range tf.Wrap(r.reads, width, fmt.Sprintf("  %-12s", r.id+" "), strings.Repeat(" ", 14)) {
 			b.WriteString(l + "\n")
 		}
 		for _, l := range tf.Wrap("status: "+r.statuses, width, strings.Repeat(" ", 14), strings.Repeat(" ", 22)) {
@@ -1173,7 +1200,7 @@ func listChecksText(width int) string {
 	}
 	b.WriteString("\n")
 	for _, l := range tf.Wrap("Status: ok = finished. partial = finished, but something was skipped, limited or could not be "+
-		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check; its list is null, "+
+		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check, or the core comparison failed. An unavailable list is null, "+
 		"never empty. skipped = not requested. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
 		"A scan that runs past "+policy.ScanDeadline.String()+" stops reading; unfinished checks become partial.", width, "", "") {
 		b.WriteString(l + "\n")
@@ -1181,7 +1208,7 @@ func listChecksText(width int) string {
 	b.WriteString("\nReason codes (checks[].reason):\n")
 	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
-		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonMultipleReasons}
+		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonChecksumMismatch, model.ReasonMultipleReasons}
 	for _, r := range reasons {
 		for _, l := range tf.Wrap(report.ReasonText(r), width, fmt.Sprintf("  %-18s ", r), strings.Repeat(" ", 21)) {
 			b.WriteString(l + "\n")
@@ -1194,7 +1221,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" instead when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --core-checksums or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {
@@ -1312,6 +1339,13 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 			para("Advisory dataset: "+displayPath(a.Path)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
 		} else {
 			para("Advisory dataset: "+displayPath(a.Path)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
+		}
+	}
+	if x := p.CoreChecksums; x != nil {
+		if x.InsideRoot {
+			para("Core checksums: "+displayPath(x.Path)+" is inside the scan directory. The scan would refuse it (exit code 2).", "", "  ")
+		} else {
+			para("Core checksums: "+displayPath(x.Path)+". For the same release, read listed core files in full under wp-admin/ and wp-includes/ and at the core root. Skip wp-content/ and vendor/.", "", "  ")
 		}
 	}
 	switch x := p.Exploited; {

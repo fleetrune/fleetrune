@@ -30,6 +30,12 @@ type textReport struct {
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
 	r.header()
+	if inv.CoreChecksums != nil {
+		r.heading("CORE CHECKSUMS")
+		for _, line := range checksumLines(inv) {
+			r.para(line, "  ", "    ", tf.Plain)
+		}
+	}
 	r.vulnerabilities()
 	r.accepted()
 	r.plugins()
@@ -85,7 +91,7 @@ func (r *textReport) header() {
 	// Skipped optional checks, except the advisory check, which the
 	// vulnerability section explains.
 	for _, c := range inv.Checks {
-		if c.Status == model.CheckSkipped && c.ID != model.CheckAdvisories && c.ID != model.CheckComposer {
+		if c.Status == model.CheckSkipped && c.ID != model.CheckAdvisories && c.ID != model.CheckComposer && c.ID != model.CheckCoreChecksums {
 			r.para(fmt.Sprintf("%s skipped: %s", CheckName(c.ID), checkHint(c)), "  ", "  ", tf.Dim)
 		}
 	}

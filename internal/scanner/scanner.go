@@ -6,13 +6,14 @@
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
-// accepted vulnerabilities file and the list of known exploited ones
+// accepted vulnerabilities file, the list of known exploited ones and
+// the core checksums file
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
 // what it is (rawFeedHint).
-// The caller reads the last two (internal/accepted, internal/exploited). It
-// never writes, and it has no network or subprocess
-// code.
+// The caller reads the last three (internal/accepted, internal/exploited,
+// internal/checksums). The scanner never writes and has no network or
+// subprocess code.
 package scanner
 
 import (
@@ -29,6 +30,7 @@ import (
 	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/composer"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -64,6 +66,10 @@ type Options struct {
 	// vulnerabilities, read by exploited.Load.
 	ExploitedPath string
 	Exploited     *exploited.File
+	// CoreChecksumsPath and CoreChecksums name one release, read once
+	// by checksums.Load and shared by sites that use the same file.
+	CoreChecksumsPath string
+	CoreChecksums     *checksums.File
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -204,6 +210,14 @@ func Run(opts Options) (*model.Inventory, error) {
 			return nil, &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
 		}
 	}
+	if (opts.CoreChecksumsPath != "") != (opts.CoreChecksums != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the core checksums file was not read"}
+	}
+	if opts.CoreChecksums != nil {
+		if err := opts.CoreChecksums.CheckOutside(opts.Root); err != nil {
+			return nil, usage("core-checksums", "must be outside the scan directory")
+		}
+	}
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -285,6 +299,10 @@ func Run(opts Options) (*model.Inventory, error) {
 		inv.Checks = append(inv.Checks, c)
 	}
 
+	if opts.CoreChecksums != nil {
+		inv.Extend12()
+		inv.CoreChecksums, inv.Checks[len(inv.Checks)-1] = wordpress.VerifyChecksums(root, wp, opts.CoreChecksums)
+	}
 	inv.Status = statusOf(inv.Checks)
 	if opts.Exploited != nil {
 		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)

@@ -18,7 +18,8 @@ Usage: fleetrune report FILE [flags]
 Shows one saved inventory (fleetrune scan --format=json, or a file that
 scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
-gives. An acceptance that has run out since the scan counts as expired.
+gives. Core checksums, when present, are shown as at scan time.
+An acceptance that has run out since the scan counts as expired.
 
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
@@ -71,7 +72,7 @@ things can differ:
   in [`update_to`](../inventory-schema.md#which-version-to-update-to), but not the later version that `scan`
   names when the highest one is vulnerable: where `scan` said "6.7.2, not 6.7.1", the report says "at least
   6.7.1". Schema 1.2 has that too, in `update_advice`, and the report then says what `scan` said. A scan
-  writes 1.2 when it would write 1.1 and `update_to` cannot hold the answer. In a file made by 0.2.0 the
+  writes 1.2 with `--core-checksums` or when it would write 1.1 and `update_to` cannot hold the answer. In a file made by 0.2.0 the
   answer can be wrong, so it is not used.
 
 A file that FleetRune 0.2.0 or earlier made about a WordPress version with two numbers, such as 6.9, [misses

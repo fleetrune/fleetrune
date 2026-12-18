@@ -22,6 +22,7 @@ type Options struct{ CoreDir, ContentDir string }
 
 // Result is the WordPress part of an inventory.
 type Result struct {
+	CoreDir   string // selected root-relative directory, never exported in the inventory
 	WordPress model.WordPress
 	Plugins   []model.Plugin // nil if the check could not run at all
 	Themes    []model.Theme  // nil if the check could not run at all
@@ -68,6 +69,7 @@ func Scan(fs fsread.FS, opts Options) (Result, error) {
 	plugins, pluginCheck := s.scanPlugins(content)
 	themes, themeCheck := s.scanThemes(content)
 	return Result{
+		CoreDir:   core,
 		WordPress: model.WordPress{Layout: layout, Version: version},
 		Plugins:   plugins,
 		Themes:    themes,

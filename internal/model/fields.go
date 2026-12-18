@@ -12,7 +12,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
+	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to or --core-checksums was given. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
 	{"scanner_version", "string", "FleetRune version that produced the file."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"label", "string|null", "Your --label text (for example a site name); null when not given. For a site without a label, scan-all uses the name of its directory, with names above it when needed. Never read from the site's files."},
@@ -127,8 +127,16 @@ var Fields = []Field{
 	{"findings[].suspended_acceptance.reason", "string|null", "The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does. Untrusted free text: escape before display."},
 	{"findings[].suspended_acceptance.expires", "string", "Last day the entry counts, YYYY-MM-DD in UTC."},
 	{"findings[].suspended_acceptance.accept_exploited", "boolean", "Always false."},
-	{"checks", "array", "Exactly five entries, in the order core, plugins, themes, composer, advisories."},
-	{"checks[].id", "string", `"core", "plugins", "themes", "composer" or "advisories".`},
+	{"core_checksums", "object|null", "(1.2) Comparison with the file given with --core-checksums. null when none was given."},
+	{"core_checksums.version", "string", "Release named by the checksum file."},
+	{"core_checksums.files", "integer", "Core paths in the file, excluding bundled content and vendor files."},
+	{"core_checksums.compared", "integer", "Files read in full and compared, including those that differ."},
+	{"core_checksums.different", "integer", "Files that differ from the published checksum."},
+	{"core_checksums.missing", "integer", "Listed core files that could not be found."},
+	{"core_checksums.different_paths", "array", "First 20 differing paths in byte order, relative to core."},
+	{"core_checksums.missing_paths", "array", "First 20 missing paths in byte order, relative to core."},
+	{"checks", "array", "In order, core, plugins, themes, composer, advisories and (1.2) core_checksums."},
+	{"checks[].id", "string", `"core", "plugins", "themes", "composer", "advisories" or (1.2) "core_checksums".`},
 	{"checks[].status", "string", `"ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than --max-advisory-age, still used).`},
 	{"checks[].reason", "string|null", "Stable reason code (see fleetrune scan --list-checks); null exactly when status is ok."},
 	{"checks[].skipped", "array", "Directory entries the check refused to inspect, counted by reason; [] when none. Refused entries are not listed and were not checked for vulnerabilities. Their names are never exported."},

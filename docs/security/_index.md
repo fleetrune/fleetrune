@@ -29,8 +29,9 @@ root.
 | `wp-includes/version.php` (first 64 KiB) | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json` |
 | plugin and must-use plugin entry files, `plugins/*.php` and `plugins/*/*.php` (first 8 KiB, headers only) | the database, uploads, logs, caches, backups, Git data |
 | `themes/*/style.css` (first 8 KiB, headers only) | `vendor/`, `node_modules/`, any other PHP file |
+| listed core files with [`--core-checksums`](../guides/core-checksums.md) | paths outside the core rules for this comparison |
 | `composer.lock`, only with `--include-composer` | anything outside the scan directory, except the files you pass with the flags in the next row |
-| the files given with `--advisories`, `--exploited` and `--accepted` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
+| the files given with `--advisories`, `--exploited`, `--accepted` and `--core-checksums` | anything reached through a symbolic link below the scan directory; FIFOs, sockets, devices |
 
 Every PHP file directly in a plugin folder is a candidate, because WordPress
 does not fix the name of a plugin's main file. So the first 8 KiB of a
@@ -38,7 +39,7 @@ plugin's own `config.php` are read too, and only header values are kept.
 
 The path patterns and limits are compiled in. `--core-dir` and `--content-dir`
 choose which directories inside the scan directory the patterns apply to;
-`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. Every path and every output field is listed in
+`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. `--core-checksums` adds a file and up to 10,000 listed core files. Every path rule and every output field is listed in
 [Data collection](data-collection.md). `fleetrune scan DIR --dry-run`
 prints the paths for one directory without opening anything in it:
 
@@ -127,7 +128,7 @@ Read these before approving; details in
 - **The accepted file decides what `--fail-on` counts.** Someone who can change it
   can let a pipeline pass, but cannot take a finding out of a report.
 - **Findings are by version only.** No finding is not proof of security, and
-  FleetRune does not look for malware or modified files.
+  FleetRune does not detect malware. The optional comparison covers only listed core files.
 
 No external audit has been done. An internal adversarial test pass before
 0.1.0 found one medium and seven low-severity problems, all fixed; its tests

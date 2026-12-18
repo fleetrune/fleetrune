@@ -166,6 +166,26 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
 
+### Core checksums
+
+The [optional comparison](../guides/core-checksums.md) treats the site and the
+file as hostile. A file outside every site can select only the compiled core
+paths. Names and MD5 sums are validated even for excluded content. The limit
+is 2 MiB and 10,000 entries per file, 16 distinct files per run. Each site
+has a 128 MiB budget and the usual deadline. Reads use `fsread.ReadAll`,
+up to 16 MiB each (64 KiB for the version file). A file that grows during
+the read can cost its whole allowance. Refusals and limits leave a partial
+comparison. See `TestChecksumHostileSite` and `TestChecksumRefusals` in
+`cmd/fleetrune`, `TestChecksumBudget` in `internal/wordpress` and `FuzzParse`
+in `internal/checksums`.
+
+A false version, an incomplete list or a file given the wrong name can hide
+or invent differences. MD5 does not authenticate a release. A list can test
+whether an allowed file exists or matches a guess. Review the source of the
+list and keep it outside the site's control. At most 20 differing and 20
+missing relative paths are shown, never hashes or file contents. Hard links,
+mounts and concurrent changes have the same risks as above.
+
 ### A2 and A3: malicious dataset or compromised feed
 
 | Threat | Mitigation | Tests | Residual risk |
@@ -250,8 +270,8 @@ Stated plainly:
 
 - **It is not a security verdict.** "No known vulnerabilities" means no
   match in the dataset you supplied, for the versions the files claim.
-- **It cannot detect compromise.** Malware, backdoors, modified core files,
-  rogue admin users: none of these are looked for.
+- **It cannot detect compromise.** Comparing listed core files cannot identify
+  malware, backdoors or rogue admin users.
 - **Metadata can lie.** A plugin header can claim any version.
 - **Read-only and no-network are properties of the code, not enforced.**
   Enforcement comes from the OS: read-only mounts, containers, VMs

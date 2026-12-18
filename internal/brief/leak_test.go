@@ -56,7 +56,9 @@ var decisions = map[string]string{
 	"composer_advisories.undetermined": used, "composer_advisories.undetermined[].component_type": out, "composer_advisories.undetermined[].slug": out,
 	"composer_advisories.undetermined[].entry_id": out, "composer_advisories.undetermined[].installed_version": out, "composer_advisories.undetermined[].composer_group": out,
 	"known_exploited": used, "known_exploited.source": used, "known_exploited.released_at": out, "known_exploited.fetched_at": used, "known_exploited.stale": used, "known_exploited.entries": out,
-	"accepted_file": out,
+	"accepted_file":  out,
+	"core_checksums": out, "core_checksums.version": out, "core_checksums.files": out, "core_checksums.compared": out,
+	"core_checksums.different": out, "core_checksums.missing": out, "core_checksums.different_paths": out, "core_checksums.missing_paths": out,
 
 	"findings": used, "findings[].component_type": used, "findings[].slug": slug, "findings[].entry_id": out, "findings[].installed_version": version,
 	"findings[].advisory_id": id, "findings[].title": out, "findings[].cve": cve, "findings[].other_cves": cve, "findings[].severity": used, "findings[].cvss": score,

@@ -534,10 +534,10 @@ func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
 		}
 		more = more || f.UpdateTo == nil && Updatable(f) && of(f) != nil
 	}
-	if !more || !inv.Extended() {
+	if !inv.Extended() || !more && !inv.Advised() {
 		return
 	}
-	inv.SchemaVersion = model.SchemaVersionAdvice
+	inv.Extend12()
 	for i := range inv.Findings {
 		if f := &inv.Findings[i]; Updatable(f) {
 			f.UpdateAdvice = adviceOf(of(f))

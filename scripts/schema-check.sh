@@ -10,7 +10,7 @@
 # `fleetrune-advisories convert` writes for every source, and a brief of these
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
-# One scan writes format 1.2, with testdata/advisories/sample-update-advice.json.
+# Format 1.2 with update advice, with core checksums, and with both.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -108,6 +108,10 @@ done
 # so the scan names a later version in update_advice. The list of exploited ones
 # makes it 1.1 first.
 advice=testdata/advisories/sample-update-advice.json
+sums=testdata/checksums/checksums-6.7.1-en_US.json
+scan checksums 0 testdata/sites/standard --core-checksums="$sums"
+scan wrong-release 1 testdata/sites/bedrock --core-checksums="$sums"
+scan both-checks 0,1 testdata/sites/standard --advisories="$advice" --core-checksums="$sums"
 scan advised 0,1 testdata/sites/standard --advisories="$advice" --exploited="$list" --max-advisory-age=3650d
 grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
 	echo "schema-check: the scan of format 1.2 wrote another format" >&2
@@ -226,6 +230,18 @@ control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0
 advised = load(pathlib.Path(sys.argv[2]) / "advised.json")
 if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in advised["findings"]):
     sys.exit("schema-check: the control document of format 1.2 has no advice")
+sums = load(pathlib.Path(sys.argv[2]) / "checksums.json")
+if sums["schema_version"] != "1.2" or sums["core_checksums"]["compared"] != 1 or sums["checks"][-1]["id"] != "core_checksums":
+    sys.exit("schema-check: expected a core comparison of one file")
+control(inv, "checksum reason on core", doc, lambda d: d["checks"][0].update(status="failed", reason="checksum_mismatch"))
+control(inv, "missing comparison field", sums, lambda d: d.pop("core_checksums"))
+control(inv, "missing sixth check", sums, lambda d: d["checks"].pop())
+control(inv, "comparison in 1.1", sums, lambda d: d.update(schema_version="1.1"))
+control(inv, "comparison in 1.0", doc, lambda d: d.update(core_checksums=None))
+control(inv, "sixth check in 1.0", doc, lambda d: d["checks"].append(sums["checks"][-1]))
+control(inv, "too many comparisons", sums, lambda d: d["core_checksums"].update(compared=10001))
+control(inv, "too many paths", sums, lambda d: d["core_checksums"].update(missing_paths=["index.php"] * 21))
+control(inv, "non-core path", sums, lambda d: d["core_checksums"].update(different_paths=["wp-config.php"]))
 control(inv, "1.2 finding without update_advice", advised, lambda d: d["findings"][0].pop("update_advice"))
 control(inv, "1.2 inventory that says 1.1", advised, lambda d: d.update(schema_version="1.1"))
 control(inv, "update_advice with an unknown state", advised, lambda d: d["findings"][0]["update_advice"].update(state="safe"))

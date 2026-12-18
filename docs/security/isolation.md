@@ -34,6 +34,12 @@ Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
 3. The fetcher elsewhere: it needs the network and the API key; it never
    needs site files.
 
+For [core checksums](../guides/core-checksums.md), use a sanitized copy with
+the listed core files. The script below leaves most out. Mount the JSON file
+separately with `--mount type=bind,src="$T/checksums-6.9-en_US.json",dst=/checksums-6.9-en_US.json,readonly`
+and add `--core-checksums=/checksums-6.9-en_US.json` to the scan, using your
+version and locale. Keep the network off. A reduced copy gives missing paths.
+
 ## Step 1: a sanitized snapshot
 
 Use [examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh); its rules

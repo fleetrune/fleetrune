@@ -346,6 +346,7 @@ The boundary
       - plugin and theme headers: first 8 KiB of each file
       - wp-includes/version.php: first 64 KiB
       - composer.lock: 16 MiB (larger files are refused, not truncated)
+      - core checksums: 2 MiB, 10,000 entries. Core files: 16 MiB each, 128 MiB in total
       - directory entries listed per scan: 10,000
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
@@ -368,6 +369,8 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
+  - A false or incomplete checksum file can hide or invent differences.
+    Only listed core paths are compared. MD5 does not prove authenticity.
   - A tampered dataset can hide or invent findings, and a tampered --exploited
     list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for

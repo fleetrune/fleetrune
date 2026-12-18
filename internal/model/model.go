@@ -18,9 +18,9 @@ import (
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
-// Such a scan writes SchemaVersionAdvice instead, which adds the field tagged
-// since:"1.2", when update_to cannot say which version to update to: the
-// highest fix is vulnerable itself, or no version is known to be clean.
+// Such a scan writes SchemaVersionAdvice instead when update_to cannot
+// say which version to update to. A scan with a core checksums file also
+// writes SchemaVersionAdvice. Both include the fields tagged since:"1.2".
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -56,11 +56,12 @@ const (
 
 // Check IDs.
 const (
-	CheckCore       = "core"
-	CheckPlugins    = "plugins"
-	CheckThemes     = "themes"
-	CheckComposer   = "composer"
-	CheckAdvisories = "advisories"
+	CheckCore          = "core"
+	CheckPlugins       = "plugins"
+	CheckThemes        = "themes"
+	CheckComposer      = "composer"
+	CheckAdvisories    = "advisories"
+	CheckCoreChecksums = "core_checksums"
 )
 
 // Check status values.
@@ -68,27 +69,29 @@ const (
 	CheckOK      = "ok"      // ran to completion
 	CheckPartial = "partial" // ran, but something eligible was skipped or limited
 	CheckSkipped = "skipped" // not run by policy or because input was not supplied
-	CheckFailed  = "failed"  // could not produce a usable result
+	CheckFailed  = "failed"  // no usable list, or the core comparison failed
 	CheckStale   = "stale"   // advisories only: dataset older than the allowed age (still used)
 )
 
 // Stable reason codes. Reasons are machine-readable; never put raw OS errors,
 // paths or file contents in them.
 const (
-	ReasonNotEnabled      = "not_enabled"       // optional check not requested
-	ReasonNoDataset       = "no_dataset"        // --advisories not given
-	ReasonStaleDataset    = "stale_dataset"     // dataset older than max age
-	ReasonNotFound        = "not_found"         // expected file or directory missing
-	ReasonUnreadable      = "unreadable"        // permission denied or I/O error
-	ReasonSymlinkSkipped  = "symlink_skipped"   // one or more symlinks were refused
-	ReasonUnsafeEntry     = "unsafe_entry"      // bad name, traversal attempt, or a directory in place of a file
-	ReasonSpecialFile     = "special_file"      // FIFO, socket or device; never opened
-	ReasonLimitReached    = "limit_reached"     // entry, record, size or time bound hit
-	ReasonMalformed       = "malformed"         // metadata present but not parseable
-	ReasonUnknownVersion  = "unknown_version"   // version missing or outside the grammar
-	ReasonUndetermined    = "undetermined"      // advisories: some versions could not be compared
-	ReasonDeadline        = "deadline_exceeded" // scan deadline hit
-	ReasonMultipleReasons = "multiple"          // more than one of the above applied
+	ReasonNotEnabled       = "not_enabled"       // optional check not requested
+	ReasonNoDataset        = "no_dataset"        // --advisories not given
+	ReasonStaleDataset     = "stale_dataset"     // dataset older than max age
+	ReasonNotFound         = "not_found"         // expected file or directory missing
+	ReasonUnreadable       = "unreadable"        // permission denied or I/O error
+	ReasonSymlinkSkipped   = "symlink_skipped"   // one or more symlinks were refused
+	ReasonUnsafeEntry      = "unsafe_entry"      // bad name, traversal attempt, or a directory in place of a file
+	ReasonSpecialFile      = "special_file"      // FIFO, socket or device; never opened
+	ReasonLimitReached     = "limit_reached"     // entry, record, size or time bound hit
+	ReasonMalformed        = "malformed"         // metadata present but not parseable
+	ReasonUnknownVersion   = "unknown_version"   // version missing or outside the grammar
+	ReasonUndetermined     = "undetermined"      // advisories: some versions could not be compared
+	ReasonDeadline         = "deadline_exceeded" // scan deadline hit
+	ReasonVersionMismatch  = "version_mismatch"
+	ReasonChecksumMismatch = "checksum_mismatch"
+	ReasonMultipleReasons  = "multiple" // more than one of the above applied
 )
 
 // Plugin kinds.
@@ -167,9 +170,22 @@ type Inventory struct {
 	KnownExploited *ExploitedMeta `json:"known_exploited" since:"1.1"`
 	// AcceptedFile is true when the scan was given an accepted
 	// vulnerabilities file, whether or not it matched anything.
-	AcceptedFile bool      `json:"accepted_file" since:"1.1"`
-	Findings     []Finding `json:"findings"`
-	Checks       []Check   `json:"checks"`
+	AcceptedFile  bool           `json:"accepted_file" since:"1.1"`
+	Findings      []Finding      `json:"findings"`
+	CoreChecksums *CoreChecksums `json:"core_checksums" since:"1.2"`
+	Checks        []Check        `json:"checks"`
+}
+
+// CoreChecksums counts only listed core files. Compared includes Different.
+// Files minus Compared and Missing is the number still unchecked.
+type CoreChecksums struct {
+	Version        string   `json:"version"`
+	Files          int      `json:"files"`
+	Compared       int      `json:"compared"`
+	Different      int      `json:"different"`
+	Missing        int      `json:"missing"`
+	DifferentPaths []string `json:"different_paths"`
+	MissingPaths   []string `json:"missing_paths"`
 }
 
 // WordPress holds core metadata.
@@ -418,7 +434,7 @@ func (a Acceptance) MarshalJSON() ([]byte, error) {
 // Extended reports whether inv has the fields tagged since:"1.1".
 func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionExtended) }
 
-// Advised reports whether inv has the field tagged since:"1.2".
+// Advised reports whether inv has the fields tagged since:"1.2".
 func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
@@ -441,6 +457,17 @@ func (inv *Inventory) Extend() {
 			f.AlsoReported = []OtherReport{}
 		}
 	}
+}
+
+// Extend12 adds the check that only format 1.2 has. It is skipped
+// when update advice alone calls for this format.
+func (inv *Inventory) Extend12() {
+	if inv.Advised() {
+		return
+	}
+	inv.Extend()
+	inv.SchemaVersion = SchemaVersionAdvice
+	inv.Checks = append(inv.Checks, Check{ID: CheckCoreChecksums, Status: CheckSkipped, Reason: Str(ReasonNotEnabled), Skipped: []SkippedCount{}})
 }
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and
