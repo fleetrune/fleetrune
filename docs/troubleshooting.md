@@ -153,7 +153,7 @@ $ fleetrune scan testdata/sites/standard --advisories=/missing/wordfence.json
 fleetrune: error: the advisory dataset could not be read (missing, not a regular file, or no permission)
   Check the --advisories path (ls -lL it); it must name a regular file, directly or through a symbolic link, not a directory or FIFO.
   FleetRune does not fall back to a scan without the vulnerability check.
-  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 

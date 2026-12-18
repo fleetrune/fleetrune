@@ -406,6 +406,7 @@ func TestScanExitCodes(t *testing.T) {
 		{[]string{"scan", sites + "/standard", "--core-dir=nope"}, exitLayout, "--core-dir=nope has no wp-includes/version.php"},
 		{[]string{"scan", sites + "/does-not-exist"}, exitUsage, "does not exist"},
 		{[]string{"scan", sites + "/standard", "--advisories=missing.json"}, exitUsage, "does not fall back"},
+		{[]string{"scan", sites + "/standard", "--advisories=missing.json"}, exitUsage, "fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)"},
 		{[]string{"scan", sites + "/standard", "--advisories=" + sites + "/standard/wp-includes/version.php"}, exitUsage, "outside the scan directory"},
 		{[]string{"scan", "/"}, exitFatal, "fleetrune: error: refusing to scan the filesystem root"},
 		{[]string{"scan", sites + "/standard", "--content-dir", "--format=json"}, exitUsage, "looks like a flag"},

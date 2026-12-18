@@ -531,7 +531,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 	case scanner.KindDatasets:
 		return f(exitUsage, se.Reason, se.Hints...)
 	case scanner.KindDataset:
-		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json"
+		reason, fetch := se.Reason, "Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)"
 		if n := se.Dataset; n > 0 && n <= len(req.opts.AdvisoryPaths) {
 			reason = "--advisories=" + displayPath(req.opts.AdvisoryPaths[n-1]) + ": " + reason
 			fetch = "Fetch fresh datasets: fleetrune-advisories fetch --source=all --out-dir=DIR"

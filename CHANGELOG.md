@@ -44,6 +44,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The hint after a dataset error named the old layout (`--out=advisories.json`); it now says
+  `fetch --source=wordfence --out-dir=DIR`, which writes `DIR/wordfence.json`, as the guides do.
 - `fleetrune-advisories` named no flag in its error for a bad one ("invalid arguments for fetch
   (unknown flag or bad value)"). It now names the flag, never the value: "invalid arguments for
   fetch: unknown flag --sourc", and for `--key` it says that the key is read from

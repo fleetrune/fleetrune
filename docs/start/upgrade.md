@@ -209,7 +209,7 @@ $ fleetrune scan testdata/sites/standard --advisories="$HOME/old-format.json"
 fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 1)
   Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).
   FleetRune does not fall back to a scan without the vulnerability check.
-  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
