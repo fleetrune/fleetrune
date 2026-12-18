@@ -84,8 +84,9 @@ yet. The scanner gains no network access.
 In the repository, not in a release yet:
 
 - [Bounded checksum verification](../guides/core-checksums.md). With
-  `--core-checksums=FILE`, compare listed core files against the published
-  checksums in a file you supply. The scanner never fetches it.
+  `--core-checksums`, compare listed core files with a local file or a
+  directory of files by version and locale. Use `--fail-on=checksums` to
+  stop a job on differences or missing files. The scanner never fetches them.
 
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean

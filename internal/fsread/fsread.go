@@ -98,3 +98,20 @@ func Join(elem ...string) string {
 	}
 	return strings.Join(parts, "/")
 }
+
+// A read that failed after consuming bytes still costs those bytes.
+// ReadAll never gives the caller partial file contents.
+type readError struct {
+	error
+	n int64
+}
+
+func (e *readError) Unwrap() error { return e.error }
+
+func BytesRead(data []byte, err error) int64 {
+	var e *readError
+	if errors.As(err, &e) {
+		return e.n
+	}
+	return int64(len(data))
+}

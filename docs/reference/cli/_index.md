@@ -256,6 +256,10 @@ never in the scanner's environment, and write it outside the checkout: scan
 refuses a dataset inside the directory it scans. Fetch at most once a day
 (the feed is rate-limited); cache the file between jobs.
 
+For core files, set --core-checksums=DIR and add checksums to --fail-on,
+for example --fail-on=high,checksums. Use a trusted directory outside the site.
+A different or missing core file gives 5. A skipped comparison does not.
+
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
 WordPress versions and has no fix. The report's headline says how many findings
@@ -307,7 +311,7 @@ GitLab CI (two jobs, so the scanner never sees the key):
   (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
   environment "advisories")
 
-Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
+Exit codes a pipeline sees: 5 = --fail-on hit (the job should
 fail), 1 = partial inventory (something could not be read or compared; the
 report says what), 2/3/4 = no inventory. To fail only on findings and accept
 partial scans:

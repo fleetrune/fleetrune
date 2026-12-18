@@ -12,6 +12,7 @@ package safeopen
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -98,4 +99,25 @@ func Open(path string, maxBytes int64) (*os.File, os.FileInfo, error) {
 		return nil, nil, ErrTooLarge
 	}
 	return f, fi, nil
+}
+
+// Names reads at most limit directory entries, without following a final
+// link. The caller checks the location before asking for the listing.
+func Names(path string, limit int) ([]string, error) {
+	f, err := openNoFollow(path)
+	if err != nil {
+		return nil, ErrUnreadable
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.IsDir() {
+		return nil, ErrNotRegular
+	}
+	names, err := f.Readdirnames(limit + 1)
+	if err != nil && err != io.EOF {
+		return nil, ErrUnreadable
+	}
+	if len(names) > limit {
+		return nil, ErrTooLarge
+	}
+	return names, nil
 }

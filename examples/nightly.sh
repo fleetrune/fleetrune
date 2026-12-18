@@ -55,7 +55,8 @@
 #
 # Environment:
 #   ALERT_ON   which findings count: low, medium, high, critical, exploited, or
-#              a severity and "exploited". Default: high,exploited
+#              a severity and "exploited". Add checksums for differing or missing
+#              core files, or use checksums alone. Default: high,exploited
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180
 set -uo pipefail
@@ -283,10 +284,15 @@ if [ -d "$state" ]; then
 fi
 
 status=0
+# checksums is a gate, not a severity. Pass the original list to --fail-on.
+severity=",$alert_on,"
+severity="${severity/,checksums,/,}"
+severity="${severity#,}"
+severity="${severity%,}"
 if [ -n "$since" ]; then
-  news="$(fleetrune fleet diff "$work/old" "$new" --new-only --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+  news="$(fleetrune fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 else
-  news="$(fleetrune fleet findings "$new" --min-severity="$alert_on" --fail-on="$alert_on" 2>&1)"
+  news="$(fleetrune fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 fi
 compare=$?
 # These lines repeat what the report says, for who gave that flag.

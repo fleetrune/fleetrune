@@ -168,3 +168,11 @@ reach the output.
   `../../../etc/passwd` rejected, parent null), `ok-theme` 1.0. The
   `no-stylesheet` directory has no style.css at either level: no record, adds
   `malformed`.
+
+## Core checksums
+
+`../checksums/checksums-6.7.1-en_US.json` has the version file of `standard`
+and one excluded file. `../checksums/release/` has a larger synthetic list
+for the same fixture. It covers the root, admin, includes, libraries, assets,
+languages, bundled plugins and themes. Except for the version file, the sums
+are for empty files. Most paths are missing on purpose.

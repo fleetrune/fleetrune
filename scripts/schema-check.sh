@@ -110,7 +110,16 @@ done
 advice=testdata/advisories/sample-update-advice.json
 sums=testdata/checksums/checksums-6.7.1-en_US.json
 scan checksums 0 testdata/sites/standard --core-checksums="$sums"
-scan wrong-release 1 testdata/sites/bedrock --core-checksums="$sums"
+printf '%s\n' '{"checksums":{"wp-includes/version.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
+scan release-mismatch 5 testdata/sites/standard --core-checksums="$work/checksums-6.7.1.json" --fail-on=checksums
+mkdir -p "$work/large/wp-includes" "$work/large/wp-content/plugins" "$work/large/wp-content/themes"
+cp testdata/sites/standard/wp-includes/version.php "$work/large/wp-includes/"
+"$PYTHON" -c 'import sys; open(sys.argv[1], "wb").truncate(17 << 20)' "$work/large/index.php"
+printf '%s\n' '{"checksums":{"index.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
+scan too-large 1 "$work/large" --core-checksums="$work/checksums-6.7.1.json"
+scan core-differences 5 testdata/sites/standard --core-checksums=testdata/checksums/release --fail-on=checksums
+scan no-checksums 0 testdata/sites/bedrock --core-checksums=testdata/checksums/release
+scan wrong-release 0 testdata/sites/bedrock --core-checksums="$sums"
 scan both-checks 0,1 testdata/sites/standard --advisories="$advice" --core-checksums="$sums"
 scan advised 0,1 testdata/sites/standard --advisories="$advice" --exploited="$list" --max-advisory-age=3650d
 grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
@@ -233,7 +242,22 @@ if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in adv
 sums = load(pathlib.Path(sys.argv[2]) / "checksums.json")
 if sums["schema_version"] != "1.2" or sums["core_checksums"]["compared"] != 1 or sums["checks"][-1]["id"] != "core_checksums":
     sys.exit("schema-check: expected a core comparison of one file")
-control(inv, "checksum reason on core", doc, lambda d: d["checks"][0].update(status="failed", reason="checksum_mismatch"))
+large = load(pathlib.Path(sys.argv[2]) / "too-large.json")
+mismatch = load(pathlib.Path(sys.argv[2]) / "release-mismatch.json")
+if large["core_checksums"]["too_large_paths"] != ["index.php"] or mismatch["core_checksums"]["reason"] != "release_mismatch":
+    sys.exit("schema-check: expected an oversized file and a release mismatch")
+control(inv, "excluded core path", sums, lambda d: d["core_checksums"].update(not_compared_paths=["index.php"]))
+control(inv, "compared vendor file", sums, lambda d: d["core_checksums"].update(different_paths=["wp-admin/vendor/file.php"]))
+control(inv, "checksum reason on core", doc, lambda d: d["checks"][0].update(status="failed", reason="locale_mismatch"))
+control(inv, "ok without a result", sums, lambda d: d.update(core_checksums=None))
+control(inv, "skipped with a result", sums, lambda d: d["checks"][-1].update(status="skipped", reason="version_mismatch"))
+control(inv, "unknown comparison outcome", sums, lambda d: d["core_checksums"].update(reason="unknown"))
+control(inv, "release mismatch without version.php", sums, lambda d: d["core_checksums"].update(reason="release_mismatch"))
+control(inv, "invalid path result", sums, lambda d: d["core_checksums"].update(path_results=["match:bad"]))
+control(inv, "secret in excluded paths", sums, lambda d: d["core_checksums"].update(not_compared_paths=["wp-config.php"]))
+control(inv, "unsafe oversized path", sums, lambda d: d["core_checksums"].update(too_large_paths=["../x"]))
+for field in ("not_compared", "too_large", "not_compared_paths", "too_large_paths", "path_results", "reason"):
+    control(inv, "missing " + field, sums, lambda d: d["core_checksums"].pop(field))
 control(inv, "missing comparison field", sums, lambda d: d.pop("core_checksums"))
 control(inv, "missing sixth check", sums, lambda d: d["checks"].pop())
 control(inv, "comparison in 1.1", sums, lambda d: d.update(schema_version="1.1"))

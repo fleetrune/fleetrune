@@ -20,7 +20,7 @@ or file changes them. Seven flags decide what they are applied to:
   They must be inside the scan directory. Point `--content-dir` only at the
   real content directory: given `wp-content/uploads`, FleetRune would look
   for `plugins/` and `themes/` in there.
-- [`--core-checksums`](../guides/core-checksums.md) adds one local response and the
+- [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
 - `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
@@ -61,7 +61,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
-| `--core-checksums` file outside every site | read whole | 2 MiB, 10,000 entries | paths and expected MD5 sums |
+| `--core-checksums` outside every site | list at most 256 directory entries, read up to 16 JSON files whole | 2 MiB and 10,000 entries each | paths and expected MD5 sums |
 | listed files under `CORE` with that flag | read whole through the confined reader | 16 MiB each, 64 KiB for `version.php`, 128 MiB total | compare MD5 sums |
 
 At the core root the allowed names are `index.php`, `xmlrpc.php`, `readme.html`,
@@ -70,9 +70,26 @@ At the core root the allowed names are `index.php`, `xmlrpc.php`, `readme.html`,
 `load`, `login`, `mail`, `settings`, `signup`, `trackback`. Below `wp-admin/`
 and `wp-includes/` only the core file types in
 [`internal/policy/checksums.go`](../../internal/policy/checksums.go) are eligible.
-A path is at most 200 bytes, with the name rules below on each part.
-The scanner skips `wp-content/` and bundled scripts under `wp-includes/js/dist/vendor/`.
-Other paths outside the rules invalidate the file. There is no directory walk.
+A path opened for comparison is at most 200 bytes, with the name rules below
+on each part. Only `wp-includes/certificates/ca-bundle.crt` is read as a certificate.
+There is no directory walk. The scanner skips `wp-content/`, `vendor/`,
+`node_modules/`, uploads, logs, backups and cache directories. The two
+`SimplePie/Cache/` and `SimplePie/src/Cache/` directories under `wp-includes/`
+hold core classes and are eligible with this exact spelling. On a case-insensitive
+filesystem the same name with different capital letters may open the same file.
+Credential names are refused regardless of case.
+
+An absolute path, an empty, `.` or `..` part, backslash, NUL, invalid UTF-8 or
+any part called `wp-config.php`, `.env`, `.env.*`, `auth.json` or `composer.json`
+invalidates the input. Other paths outside the read rules count as not compared.
+The report quotes excluded paths only up to 200 bytes, with letters and digits
+(ASCII), `_`, `.`, `,`, `+` and `-` in each part. Each part must start with
+a letter, digit or `_`. These names come from the supplied file. No site
+file is opened to check one.
+
+A link to a response is resolved as for `--advisories`, up to eight links.
+The directory and every target must be outside every site. This never permits
+following links below the site root for a comparison.
 
 Entry rules, mirroring what WordPress itself does (`get_plugins()`,
 `get_mu_plugins()`, `search_theme_directories()`):
@@ -122,7 +139,8 @@ Only these headers are parsed, with WordPress's own header grammar
 | `style.css` | `Template` | parent theme slug, if it matches the slug grammar | `themes[].parent` |
 | `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
-| core checksums | release, paths and MD5 sums | version, counts and up to 20 differing and 20 missing paths from the list | `core_checksums` |
+| `version.php` | `$wp_local_package` | literal package locale for choosing checksums | never |
+| core checksums | release, paths and MD5 sums | version, counts, outcome, up to 20 paths per kind and [path IDs](../reference/inventory-schema.md#what-12-adds) for compared and missing files | `core_checksums` |
 | datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
 | list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
 | accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
@@ -607,28 +625,47 @@ findings[].suspended_acceptance.accept_exploited  (boolean)
     Always false.
 
 core_checksums  (object|null)
-    (1.2) Comparison with the file given with --core-checksums. null when none was given.
+    (1.2) Comparison with the file given with --core-checksums. null when skipped.
 
 core_checksums.version  (string)
     Release named by the checksum file.
 
 core_checksums.files  (integer)
-    Core paths in the file, excluding bundled content and vendor files.
+    All paths in the supplied file, including those outside the read rules.
 
 core_checksums.compared  (integer)
     Files read in full and compared, including those that differ.
 
 core_checksums.different  (integer)
-    Files that differ from the published checksum.
+    Files that differ from the checksum in the supplied file.
 
 core_checksums.missing  (integer)
     Listed core files that could not be found.
 
+core_checksums.not_compared  (integer)
+    Paths outside the read rules.
+
+core_checksums.too_large  (integer)
+    Files larger than the allowed read.
+
+core_checksums.reason  (string|null)
+    release_mismatch when wp-includes/version.php differs. Otherwise null.
+
 core_checksums.different_paths  (array)
-    First 20 differing paths in byte order, relative to core.
+    First 20 differing paths in natural order, relative to core.
 
 core_checksums.missing_paths  (array)
-    First 20 missing paths in byte order, relative to core.
+    First 20 missing paths in natural order, relative to core.
+
+core_checksums.not_compared_paths  (array)
+    First 20 reportable paths outside the read rules in natural order.
+
+core_checksums.too_large_paths  (array)
+    First 20 oversized paths in natural order.
+
+core_checksums.path_results  (array)
+    Outcome and a relative path ID per compared or missing file, for fleet diff. No file contents or
+    file checksums.
 
 checks  (array)
     In order, core, plugins, themes, composer, advisories and (1.2) core_checksums.
@@ -774,7 +811,8 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      16 MiB: package name, version, group
-   The --core-checksums file        outside DIR, at most 2 MiB and 10,000 entries
+   The --core-checksums files       outside DIR, at most 16 files, each up to 2 MiB
+                                    and 10,000 entries. Up to 256 directory entries.
    Listed core files                only with --core-checksums, at the core root
                                     and under wp-admin/ and wp-includes/. Read
                                     whole, up to 16 MiB each (version.php 64 KiB)
@@ -816,7 +854,9 @@ opens a network connection and never asks a question.
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept. With --core-checksums, the release, counts
-   and up to 20 differing and 20 missing core paths. Each check has a stable
+   and up to 20 paths each for differences, missing files, files outside the
+   read rules and oversized files. For fleet diff, a path ID and result for
+   each compared or missing path. Each check has a stable
    reason code. No absolute paths, hostnames, contents or secrets.
    Fields: fleetrune scan --list-data-fields
 

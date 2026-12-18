@@ -76,9 +76,10 @@ type RaisedFinding struct {
 // SiteDiff is what changed on one site. The lists mean the same as in
 // DiffResult.
 type SiteDiff struct {
-	Site     string   `json:"site"`
-	State    string   `json:"state"`
-	Problems []string `json:"problems"`
+	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	Site      string       `json:"site"`
+	State     string       `json:"state"`
+	Problems  []string     `json:"problems"`
 	// ProblemsNew are the Problems that the old scan did not have: something is
 	// checked less than before. The others are as they were.
 	ProblemsNew []string `json:"problems_new"`
@@ -282,6 +283,7 @@ func (d *SiteDiff) stateOf(inv *model.Inventory, exploited bool) {
 func newSite(name string, s Site, exploited bool) SiteDiff {
 	d := emptySite(name, StateNewSite)
 	d.stateOf(s.Inv, exploited)
+	d.CoreFiles = coreChanges(name, nil, s.Inv.CoreChecksums)
 	d.ProblemsNew, d.PartialCauseNew, d.missingNew = d.Problems, d.PartialCause, d.missing
 	if checked(s.Inv) {
 		for _, f := range report.SortFindings(s.Inv.Findings) {
@@ -350,6 +352,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		}
 	}
 	x := Diff(before, after)
+	d.CoreFiles = x.CoreFiles
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
 	switch {
 	case !checked(a):
@@ -541,6 +544,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		s.Raised = raised
 		if newOnly {
+			s.CoreFiles = slices.DeleteFunc(slices.Clone(s.CoreFiles), func(c CoreChange) bool { return c.Change == "resolved" })
 			s.Core = nil
 			for _, k := range componentKinds {
 				*k.of(s) = []Change{}
@@ -757,7 +761,7 @@ type SitesWithProblem struct {
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
-	return len(d.allNotices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
+	return len(d.coreFiles()) == 0 && len(d.allNotices()) == 0 && (d.NewOnly || len(d.stillIncomplete()) == 0) && len(d.changes()) == 0 && len(d.componentChanges()) == 0
 }
 
 // knownNotices are the sentences about what the old scan could not check
@@ -865,13 +869,29 @@ func (d FleetDiff) scope() string {
 	return " at " + d.MinSeverity + " or above"
 }
 
+// comparedText distinguishes vulnerability coverage from a core comparison,
+// which can run without any advisory data.
+func (d FleetDiff) comparedText() string {
+	s := plural(d.Totals.Compared, "site", "sites") + " compared"
+	n := 0
+	for _, site := range d.Sites {
+		if site.after != nil && site.after.CoreChecksums != nil {
+			n++
+		}
+	}
+	if n > 0 {
+		return "Core files checked on " + plural(n, "site", "sites") + ", " + s + " for vulnerabilities"
+	}
+	return s
+}
+
 // nothing is the one line of a diff without anything to report.
 func (d FleetDiff) nothing() string {
 	what := "No changes"
 	if d.NewOnly {
 		what = "Nothing new"
 	}
-	s := what + d.scope() + " (" + plural(d.Totals.Compared, "site", "sites") + " compared"
+	s := what + d.scope() + " (" + d.comparedText()
 	if d.LeftOut > 0 {
 		s += "; " + plural(d.LeftOut, "other finding", "other findings") + " left out by --min-severity"
 	}
@@ -908,7 +928,7 @@ func (d FleetDiff) headline() string {
 			parts = append(parts, report.FormatInt(x.n)+" "+x.text)
 		}
 	}
-	s = plural(d.Totals.Compared, "site", "sites") + " compared. " + strings.Join(append([]string{s}, parts...), ", ")
+	s = d.comparedText() + ". " + strings.Join(append([]string{s}, parts...), ", ")
 	if sc := d.scope(); sc != "" {
 		s += "; shown is only what is" + strings.TrimPrefix(strings.TrimPrefix(sc, " that is"), " that are")
 		if d.MinSeverity != MinExploited {
@@ -1093,6 +1113,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 		o.heading(fmt.Sprintf("%s (%s)", title, report.FormatInt(len(fs))))
 		o.findingBlocks(fs)
 	}
+	o.coreFiles(d.coreFiles())
 	blocks("NEW FINDINGS", "new")
 	blocks("NOW KNOWN TO BE EXPLOITED", "now exploited", "suspended")
 	other := d.grouped(func(what string) bool { return what != "new" && what != "now exploited" && what != "suspended" })
@@ -1159,6 +1180,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		mdFindings(b, fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 			func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 	}
+	mdCoreFiles(b, d.coreFiles())
 	section("New findings", "new")
 	section("Now known to be exploited", "now exploited", "suspended")
 	if other := d.grouped(func(what string) bool { return what != "new" && what != "now exploited" && what != "suspended" }); len(other) > 0 {
@@ -1194,6 +1216,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) {
 	row("site", "change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "previous_severity", "advisory_id", "cve", "title",
 		"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "problem", "findings_not_compared", "update_to", "severity_source", "accept_exploited", "attribution")
+	coreCSV(d.coreFiles(), 25, 1, row)
 	state := func(site, change, problem string, n int) {
 		cells := make([]string, 25)
 		cells[0], cells[1], cells[19] = site, change, problem

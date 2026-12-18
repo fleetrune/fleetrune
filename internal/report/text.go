@@ -30,8 +30,8 @@ type textReport struct {
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
 	r.header()
-	if inv.CoreChecksums != nil {
-		r.heading("CORE CHECKSUMS")
+	if showChecksums(inv) {
+		r.heading("CORE FILES")
 		for _, line := range checksumLines(inv) {
 			r.para(line, "  ", "    ", tf.Plain)
 		}

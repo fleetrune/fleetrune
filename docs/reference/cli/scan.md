@@ -34,14 +34,18 @@ Output:
                                 output that is not a terminal)
 
 Core files:
-  --core-checksums=FILE         compare listed core files with the published MD5
-                                checksums for one version and locale. Keep FILE
-                                outside the site. Save a response without a version
-                                as checksums-VERSION-LOCALE.json. No download.
-                                Skip wp-content/ and vendor/. A difference, missing
-                                file or wrong version gives a partial scan (1).
-                                Compare with a clean copy before you reinstall core.
-                                Differences never count for --fail-on.
+  --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
+                                Keep them outside every site. Links are resolved
+                                as for --advisories. Save a flat response as
+                                checksums-VERSION.json or checksums-VERSION-LOCALE.json.
+                                A directory selects by version and package locale.
+                                No match skips this check. No download.
+                                Skip wp-content/ and vendor/. If version.php
+                                differs, check the release and locale first.
+  --fail-on=checksums           exit 5 for a different or missing listed core file,
+                                including version.php. Needs --core-checksums.
+                                Combine with a severity or exploited, for example
+                                --fail-on=high,exploited,checksums.
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
@@ -130,8 +134,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
   core, plugins and themes were not checked.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
-- **`--fail-on`**: a severity, `exploited`, or both with a comma, such as
-  `high,exploited`. With Wordfence data use `high`.
+- **`--fail-on`**: one severity, `exploited`, `checksums` or a comma-separated
+  list such as `high,exploited,checksums`. Each can occur once. `checksums`
+  needs `--core-checksums` and works without advisories. With Wordfence data use `high`.
   [Why lower levels hit on every site](../matching.md#findings-without-a-fix).
 - **`--accepted`**: findings you have reviewed, with a reason and an expiry date.
   It needs `--advisories`.
@@ -160,18 +165,32 @@ Here is a flat response for one file in the standard fixture.
   and `-en_US` locale suffix are optional. Use two or three lowercase
   letters for the language. Further parts start with an underscore and
   contain letters and digits. The scanner takes the version
-  from the name and cannot check which locale you downloaded.
+  and optional locale from the name. A browser suffix such as ` (1)` is refused.
 - A single version key can also hold the map, as in
   `{"checksums":{"6.7.1":{...}}}`, `{"6.7.1":{"checksums":{...}}}` or
-  `{"6.7.1":{...}}`. The key supplies the version. Use numbers separated
+  `{"6.7.1":{...}}`. The key supplies the version and may include a locale, as in `6.7.1-en_US`. Use numbers separated
   by dots, up to 64 bytes. [Release spellings](../matching.md#two-spellings-of-one-release)
   such as `6.9` and `6.9.0` compare equal.
 - Each value in the map is an MD5 sum of 32 hexadecimal digits. Duplicate
-  keys, extra fields, trailing data, invalid paths or no eligible core path
-  stop the scan. Use a regular file outside all sites. A link as the file
-  itself is refused.
+  keys, extra fields, trailing data, an empty map, invalid UTF-8, unsafe paths
+  and credential names stop the scan. Other excluded entries count as
+  `not_compared`. Keep inputs outside all sites. As for `--advisories`, a
+  symbolic link is resolved first (up to eight links). The target is checked
+  and opened without following another final link.
+- `--core-checksums=DIR` reads the `.json` files directly in that directory.
+  Name flat responses `checksums-VERSION.json` or `checksums-VERSION-LOCALE.json`.
+  A version key works in any JSON file. Two responses for the same release
+  and locale stop the run. The scanner prefers an exact locale, then a file
+  without a locale. If the site gives none and there is only one response
+  for its release, that one is used. It never guesses between two locales.
+  No version in the directory gives `skipped no_checksums_for_version`.
+  A wrong single file gives `skipped version_mismatch`. A locale that cannot
+  be matched gives `skipped locale_mismatch`.
 - Only listed files in the [core path rules](../../security/data-collection.md#what-is-opened)
-  are compared. There is no search for extra files.
+  are compared. The scanner compares `wp-includes/version.php` first.
+  Keep it in the list. A custom list without it has no check for a wrong
+  release or locale beyond the version and locale labels.
+  There is no search for extra files.
   [Limits](../limits-and-platforms.md#limits) apply to the file and to each scan.
 
 ## Examples, one per flag

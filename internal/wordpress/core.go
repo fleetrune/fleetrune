@@ -34,6 +34,9 @@ func (s *scanner) scanCore(core string) (*string, model.Check) {
 	v, res := parseCoreVersion(data)
 	switch res {
 	case coreFound:
+		if loc, res := parseCoreLiteral(data, "wp_local_package", policy.CoreLocale); res == coreFound {
+			s.locale = loc
+		}
 		return model.Str(v), t.check(model.CheckCore)
 	case coreMissing:
 		t.add(model.ReasonMalformed)
@@ -64,6 +67,10 @@ func (s *scanner) scanCore(core string) (*string, model.Check) {
 // recognised (documented residual risk): variable variables (`${'wp_version'}`), $GLOBALS writes, references
 // and destructuring or foreach targets. The real file uses none of these.
 func parseCoreVersion(src []byte) (string, coreResult) {
+	return parseCoreLiteral(src, "wp_version", validVersion)
+}
+
+func parseCoreLiteral(src []byte, name string, valid func(string) bool) (string, coreResult) {
 	var (
 		n      = len(src)
 		i      int
@@ -126,7 +133,7 @@ func parseCoreVersion(src []byte) (string, coreResult) {
 			for end < n && isIdentByte(src[end]) {
 				end++
 			}
-			if string(src[start:end]) == "wp_version" {
+			if string(src[start:end]) == name {
 				incDec := (prev == '+' && prev2 == '+') || (prev == '-' && prev2 == '-')
 				use, lit := classifyUse(src, end)
 				if incDec && use == useRead {
@@ -178,7 +185,7 @@ func parseCoreVersion(src []byte) (string, coreResult) {
 	switch {
 	case writes == 0:
 		return "", coreMissing
-	case bad || !have || !validVersion(value):
+	case bad || !have || !valid(value):
 		return "", coreUnknown
 	}
 	return value, coreFound

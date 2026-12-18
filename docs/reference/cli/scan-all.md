@@ -51,7 +51,7 @@ site.
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
-  --core-checksums=FILE         as for scan. A site can give its own file instead.
+  --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 At most 16 files, each outside every site.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
@@ -59,10 +59,10 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
-  --fail-on=low|medium|high|critical|exploited
+  --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
-                                both as for scan
+                                checksums counts different or missing core files
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -145,9 +145,9 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
 - After `LABEL<TAB>DIR<TAB>` give `--core-dir=PATH`, `--content-dir=PATH`
   or `--core-checksums=FILE`, each at most once. Separate them with spaces or tabs.
-  A checksum file on the line replaces the default given to `scan-all`.
+  A checksum file or directory on the line replaces the default given to `scan-all`.
   No spaces in option values. Relative file names start at the current directory.
-  The scanner checks each distinct file before writing anything, up to 16 per run.
+  The scanner checks each distinct file before writing anything, up to 16 files across all inputs per run.
   See [compare core files](../../guides/core-checksums.md).
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`, not a partial scan.

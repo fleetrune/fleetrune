@@ -22,8 +22,8 @@ type mdReport struct {
 func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.updates(inv)}
 	r.header()
-	if inv.CoreChecksums != nil {
-		r.p("### Core checksums\n\n")
+	if showChecksums(inv) {
+		r.p("### Core files\n\n")
 		for _, line := range checksumLines(inv) {
 			r.p("- %s\n", md(line))
 		}

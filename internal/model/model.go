@@ -10,6 +10,8 @@ package model
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 )
@@ -69,29 +71,30 @@ const (
 	CheckOK      = "ok"      // ran to completion
 	CheckPartial = "partial" // ran, but something eligible was skipped or limited
 	CheckSkipped = "skipped" // not run by policy or because input was not supplied
-	CheckFailed  = "failed"  // no usable list, or the core comparison failed
+	CheckFailed  = "failed"  // no usable result
 	CheckStale   = "stale"   // advisories only: dataset older than the allowed age (still used)
 )
 
 // Stable reason codes. Reasons are machine-readable; never put raw OS errors,
 // paths or file contents in them.
 const (
-	ReasonNotEnabled       = "not_enabled"       // optional check not requested
-	ReasonNoDataset        = "no_dataset"        // --advisories not given
-	ReasonStaleDataset     = "stale_dataset"     // dataset older than max age
-	ReasonNotFound         = "not_found"         // expected file or directory missing
-	ReasonUnreadable       = "unreadable"        // permission denied or I/O error
-	ReasonSymlinkSkipped   = "symlink_skipped"   // one or more symlinks were refused
-	ReasonUnsafeEntry      = "unsafe_entry"      // bad name, traversal attempt, or a directory in place of a file
-	ReasonSpecialFile      = "special_file"      // FIFO, socket or device; never opened
-	ReasonLimitReached     = "limit_reached"     // entry, record, size or time bound hit
-	ReasonMalformed        = "malformed"         // metadata present but not parseable
-	ReasonUnknownVersion   = "unknown_version"   // version missing or outside the grammar
-	ReasonUndetermined     = "undetermined"      // advisories: some versions could not be compared
-	ReasonDeadline         = "deadline_exceeded" // scan deadline hit
-	ReasonVersionMismatch  = "version_mismatch"
-	ReasonChecksumMismatch = "checksum_mismatch"
-	ReasonMultipleReasons  = "multiple" // more than one of the above applied
+	ReasonNotEnabled      = "not_enabled"       // optional check not requested
+	ReasonNoDataset       = "no_dataset"        // --advisories not given
+	ReasonStaleDataset    = "stale_dataset"     // dataset older than max age
+	ReasonNotFound        = "not_found"         // expected file or directory missing
+	ReasonUnreadable      = "unreadable"        // permission denied or I/O error
+	ReasonSymlinkSkipped  = "symlink_skipped"   // one or more symlinks were refused
+	ReasonUnsafeEntry     = "unsafe_entry"      // bad name, traversal attempt, or a directory in place of a file
+	ReasonSpecialFile     = "special_file"      // FIFO, socket or device; never opened
+	ReasonLimitReached    = "limit_reached"     // entry, record, size or time bound hit
+	ReasonMalformed       = "malformed"         // metadata present but not parseable
+	ReasonUnknownVersion  = "unknown_version"   // version missing or outside the grammar
+	ReasonUndetermined    = "undetermined"      // advisories: some versions could not be compared
+	ReasonDeadline        = "deadline_exceeded" // scan deadline hit
+	ReasonVersionMismatch = "version_mismatch"
+	ReasonLocaleMismatch  = "locale_mismatch"
+	ReasonNoChecksums     = "no_checksums_for_version"
+	ReasonMultipleReasons = "multiple" // more than one of the above applied
 )
 
 // Plugin kinds.
@@ -176,16 +179,37 @@ type Inventory struct {
 	Checks        []Check        `json:"checks"`
 }
 
-// CoreChecksums counts only listed core files. Compared includes Different.
-// Files minus Compared and Missing is the number still unchecked.
+const ReleaseMismatch = "release_mismatch"
+
+// CoreChecksums counts all listed files. Compared includes Different.
 type CoreChecksums struct {
-	Version        string   `json:"version"`
-	Files          int      `json:"files"`
-	Compared       int      `json:"compared"`
-	Different      int      `json:"different"`
-	Missing        int      `json:"missing"`
-	DifferentPaths []string `json:"different_paths"`
-	MissingPaths   []string `json:"missing_paths"`
+	Version          string   `json:"version"`
+	Files            int      `json:"files"`
+	Compared         int      `json:"compared"`
+	Different        int      `json:"different"`
+	Missing          int      `json:"missing"`
+	NotCompared      int      `json:"not_compared"`
+	TooLarge         int      `json:"too_large"`
+	Reason           *string  `json:"reason"`
+	DifferentPaths   []string `json:"different_paths"`
+	MissingPaths     []string `json:"missing_paths"`
+	NotComparedPaths []string `json:"not_compared_paths"`
+	TooLargePaths    []string `json:"too_large_paths"`
+	PathResults      []string `json:"path_results"`
+}
+
+// CorePathID lets diff recognise a path beyond the sample limit. Only the
+// relative name in the supplied list goes into the ID, never site data.
+func CorePathID(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (x *CoreChecksums) Changes() int {
+	if x == nil {
+		return 0
+	}
+	return x.Different + x.Missing
 }
 
 // WordPress holds core metadata.
@@ -436,6 +460,16 @@ func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, Sc
 
 // Advised reports whether inv has the fields tagged since:"1.2".
 func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
+
+// ChecksumsRequested includes a comparison skipped for lack of a matching file.
+func (inv *Inventory) ChecksumsRequested() bool {
+	for _, c := range inv.Checks {
+		if c.ID == CheckCoreChecksums {
+			return c.Reason == nil || *c.Reason != ReasonNotEnabled
+		}
+	}
+	return false
+}
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
 // nothing has filled become [], "none found", and the missing software is

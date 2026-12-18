@@ -777,6 +777,7 @@ func (o *textOut) components(m ComponentMatrix) {
 }
 
 func (o *textOut) findings(l FindingList) {
+	o.coreFiles(l.CoreFiles)
 	o.heading("FINDINGS")
 	sites := map[string]bool{}
 	var c report.SeverityCounts
@@ -1159,6 +1160,7 @@ func (o *textOut) diff(d DiffResult) {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
 	o.b.WriteString("\n")
+	o.coreFiles(d.CoreFiles)
 	table, parts := componentTable(""), d.components()
 	for _, k := range componentKinds {
 		for _, c := range parts.rows(k) {
@@ -1381,6 +1383,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s\n\n", md(line))
 		}
 	case FindingList:
+		mdCoreFiles(&b, x.CoreFiles)
 		p("## Possible known vulnerabilities across the fleet\n\n")
 		if len(x.Findings) == 0 {
 			none := "None matched"
@@ -1432,6 +1435,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if len(x.Notes) > 0 {
 			p("\n")
 		}
+		mdCoreFiles(&b, x.CoreFiles)
 		section := func(title string, cs []Change, from, to bool) {
 			if len(cs) == 0 {
 				return
@@ -1601,11 +1605,15 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case FleetSummary:
-		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
+		header := []string{"site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
 			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
 			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale",
-			"composer_listed_not_checked", "missing_software")
+			"composer_listed_not_checked", "missing_software"}
+		if x.Totals.SitesWithCoreDifferences != nil {
+			header = append(header, "core_differences", "sites_with_core_differences")
+		}
+		row(header...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1619,13 +1627,17 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if t, ok := report.ParseTime(r.CollectedAt); ok {
 				age = strconv.Itoa(int(now.Sub(t).Hours() / 24))
 			}
-			row(r.Name, r.File, optStr(r.WordPress), optInt(r.Plugins), optInt(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
+			cells := []string{r.Name, r.File, optStr(r.WordPress), optInt(r.Plugins), optInt(r.Themes), sev(model.SeverityCritical), sev(model.SeverityHigh),
 				sev(model.SeverityMedium), sev(model.SeverityLow), sev(model.SeverityUnknown), r.Status, strings.Join(r.IncompleteChecks, " "),
 				r.CollectedAt, age, optStr(r.DatasetFetchedAt), strconv.FormatBool(r.DatasetStale), strconv.Itoa(r.Undetermined), optInt(r.WithoutFix),
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
 				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt),
 				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale),
-				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware))
+				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware)}
+			if x.Totals.SitesWithCoreDifferences != nil {
+				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
+			}
+			row(cells...)
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")
@@ -1644,6 +1656,11 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
 			"acceptance", "acceptance_expires", "acceptance_reason", "composer_group", "malicious", "other_cves", "also_reported",
 			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
+		for _, c := range x.CoreFiles {
+			cells := make([]string, 30)
+			cells[1], cells[2], cells[3], cells[10] = c.Site, model.ComponentCore, "wordpress", c.text()
+			row(cells...)
+		}
 		for _, f := range slices.Concat(x.Findings, x.Accepted) {
 			cvss := ""
 			if f.CVSS != nil {
@@ -1659,6 +1676,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	case DiffResult:
 		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title",
 			"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
+		coreCSV(x.CoreFiles, 21, 0, row)
 		ch := func(kind string, c Change) {
 			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "", "", "", "", "", "", "", "", "", "")
 		}
@@ -1695,14 +1713,30 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 }
 
 func checksumWarning(s FleetSummary) string {
-	var names []string
+	var changed, partial []string
+	checked := 0
 	for _, site := range s.Sites {
+		if site.CoreDifferences != nil {
+			checked++
+			if *site.CoreDifferences > 0 {
+				changed = append(changed, site.Name)
+			}
+		}
 		if slices.Contains(site.IncompleteChecks, model.CheckCoreChecksums) {
-			names = append(names, site.Name)
+			partial = append(partial, site.Name)
 		}
 	}
-	if len(names) == 0 {
+	var parts []string
+	if len(changed) > 0 {
+		parts = append(parts, "Core files differ or are missing on "+plural(len(changed), "site", "sites")+": "+someNames(changed)+".")
+	} else if s.Totals.SitesWithCoreDifferences != nil {
+		parts = append(parts, "0 sites with different or missing core files. Core files checked on "+plural(checked, "site", "sites")+".")
+	}
+	if len(partial) > 0 {
+		parts = append(parts, "Core files only partly checked on "+someNames(partial)+".")
+	}
+	if len(parts) == 0 {
 		return ""
 	}
-	return "Core checksums failed or only partly checked on " + someNames(names) + ". See each site's report for paths and counts."
+	return strings.Join(parts, " ") + " See each site's report for paths and counts."
 }

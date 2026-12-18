@@ -59,14 +59,18 @@ Output:
                                 output that is not a terminal)
 
 Core files:
-  --core-checksums=FILE         compare listed core files with the published MD5
-                                checksums for one version and locale. Keep FILE
-                                outside the site. Save a response without a version
-                                as checksums-VERSION-LOCALE.json. No download.
-                                Skip wp-content/ and vendor/. A difference, missing
-                                file or wrong version gives a partial scan (1).
-                                Compare with a clean copy before you reinstall core.
-                                Differences never count for --fail-on.
+  --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
+                                Keep them outside every site. Links are resolved
+                                as for --advisories. Save a flat response as
+                                checksums-VERSION.json or checksums-VERSION-LOCALE.json.
+                                A directory selects by version and package locale.
+                                No match skips this check. No download.
+                                Skip wp-content/ and vendor/. If version.php
+                                differs, check the release and locale first.
+  --fail-on=checksums           exit 5 for a different or missing listed core file,
+                                including version.php. Needs --core-checksums.
+                                Combine with a severity or exploited, for example
+                                --fail-on=high,exploited,checksums.
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
@@ -175,7 +179,7 @@ site.
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
-  --core-checksums=FILE         as for scan. A site can give its own file instead.
+  --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 At most 16 files, each outside every site.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
@@ -183,10 +187,10 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
-  --fail-on=low|medium|high|critical|exploited
+  --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
-                                both as for scan
+                                checksums counts different or missing core files
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -271,7 +275,7 @@ Commands:
                                       (or informational: also list informational
                                       notices). What is known to be exploited is
                                       always listed; exploited lists only that
-               --fail-on=low|medium|high|critical|exploited
+               --fail-on=low|medium|high|critical|exploited|checksums
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
                                       those that --min-severity leaves out of the
@@ -313,8 +317,11 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-summary names sites where core checksums failed or were only partly checked.
-Use report for the paths. These differences are never vulnerability findings.
+summary counts sites with different or missing core files. diff shows new
+differences and files that match again. --new-only omits resolved ones.
+Add checksums to --fail-on for these differences, alone or with a level,
+as in high,checksums. Only new differences count in diff. --min-severity
+filters vulnerability findings only.
 
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
@@ -771,8 +778,7 @@ fleetrune scan
      unless --fail-on is given.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
-     uncomparable version), or core checksums failed (a different or missing
-     file, or the wrong version). Treat the lists as possibly incomplete; the
+     uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
@@ -784,7 +790,9 @@ fleetrune scan
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
-  5  --fail-on was given and at least one open finding is at or above that
+  5  With --fail-on=checksums, a listed core file differs or is missing.
+     A skipped comparison or a difference alone leaves the scan complete.
+     For vulnerability thresholds, at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
      --accepted do not count until the acceptance expires, or the vulnerability
      is known to be exploited and the entry does not allow for that. The full report is still written. When the scan is also
@@ -812,6 +820,8 @@ fleetrune fleet ...
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
+     With checksums, different or missing core files count too, only new ones
+     in diff. checksums alone needs no vulnerability data.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
   files that those commands only name. What its sites were not checked for is in
   the brief, and does not change the exit code. --names-for: also 2 without a
@@ -950,6 +960,10 @@ never in the scanner's environment, and write it outside the checkout: scan
 refuses a dataset inside the directory it scans. Fetch at most once a day
 (the feed is rate-limited); cache the file between jobs.
 
+For core files, set --core-checksums=DIR and add checksums to --fail-on,
+for example --fail-on=high,checksums. Use a trusted directory outside the site.
+A different or missing core file gives 5. A skipped comparison does not.
+
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
 WordPress versions and has no fix. The report's headline says how many findings
@@ -1001,7 +1015,7 @@ GitLab CI (two jobs, so the scanner never sees the key):
   (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
   environment "advisories")
 
-Exit codes a pipeline sees: 5 = finding at or above --fail-on (the job should
+Exit codes a pipeline sees: 5 = --fail-on hit (the job should
 fail), 1 = partial inventory (something could not be read or compared; the
 report says what), 2/3/4 = no inventory. To fail only on findings and accept
 partial scans:
@@ -1097,7 +1111,8 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
-   The --core-checksums file        outside DIR, at most 2 MiB and 10,000 entries
+   The --core-checksums files       outside DIR, at most 16 files, each up to 2 MiB
+                                    and 10,000 entries. Up to 256 directory entries.
    Listed core files                only with --core-checksums, at the core root
                                     and under wp-admin/ and wp-includes/. Read
                                     whole, up to 16 MiB each (version.php 64 KiB)
@@ -1139,7 +1154,9 @@ opens a network connection and never asks a question.
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept. With --core-checksums, the release, counts
-   and up to 20 differing and 20 missing core paths. Each check has a stable
+   and up to 20 paths each for differences, missing files, files outside the
+   read rules and oversized files. For fleet diff, a path ID and result for
+   each compared or missing path. Each check has a stable
    reason code. No absolute paths, hostnames, contents or secrets.
    Fields: fleetrune scan --list-data-fields
 
@@ -1200,15 +1217,15 @@ func listChecksText(width int) string {
 	}
 	b.WriteString("\n")
 	for _, l := range tf.Wrap("Status: ok = finished. partial = finished, but something was skipped, limited or could not be "+
-		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check, or the core comparison failed. An unavailable list is null, "+
-		"never empty. skipped = not requested. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
+		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check. An unavailable list is null, "+
+		"never empty. skipped = not requested or no matching input. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
 		"A scan that runs past "+policy.ScanDeadline.String()+" stops reading; unfinished checks become partial.", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	b.WriteString("\nReason codes (checks[].reason):\n")
 	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
-		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonChecksumMismatch, model.ReasonMultipleReasons}
+		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	for _, r := range reasons {
 		for _, l := range tf.Wrap(report.ReasonText(r), width, fmt.Sprintf("  %-18s ", r), strings.Repeat(" ", 21)) {
 			b.WriteString(l + "\n")

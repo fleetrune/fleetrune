@@ -82,7 +82,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		}
 	}
 	if strings.HasPrefix(*checksumPath, "-") {
-		return req, false, errors.New("--core-checksums needs a file (--core-checksums=FILE)")
+		return req, false, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
 	}
 	if sitesFiles.blank() {
 		return req, false, errors.New("--sites-file needs a value (--sites-file=VALUE)")
@@ -105,7 +105,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		switch req.failOn, ok = parseThreshold(*failOn); {
 		case !ok:
 			return req, false, errors.New(failOnValues)
-		case len(advisories) == 0:
+		case req.failOn.findings() && len(advisories) == 0:
 			return req, false, errors.New(failOnNeedsDataset)
 		case req.failOn.exploited && *exploitedPath == "":
 			return req, false, errors.New(failOnNeedsList)
@@ -158,6 +158,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		if req.sites[i].checksumsPath == "" {
 			req.sites[i].checksumsPath = *checksumPath
 		}
+	}
+	if req.failOn.checksums && !slices.ContainsFunc(req.sites, func(s siteArg) bool { return s.checksumsPath != "" }) {
+		return req, false, errors.New(failOnNeedsChecksums)
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
 	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
@@ -279,7 +282,7 @@ func (s *siteArg) siteOptions(text string) error {
 		switch {
 		case name == "--core-checksums":
 			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
-				return fmt.Errorf("%s: --core-checksums needs a file (--core-checksums=FILE)", s.where)
+				return fmt.Errorf("%s: --core-checksums needs a file or directory (--core-checksums=FILE or DIR)", s.where)
 			}
 			s.checksumsPath = value
 		case name == "--copy-failed" && !hasValue:
@@ -442,7 +445,8 @@ func cmdScanAll(args []string, e env) int {
 		}
 	}
 	// Validate each distinct checksum file once, before creating --out.
-	files := map[string]*checksums.File{}
+	left := policy.MaxChecksumFiles
+	files := map[string]*checksums.Source{}
 	for _, s := range req.sites {
 		path := s.checksumsPath
 		if _, seen := files[path]; path == "" || seen {
@@ -455,7 +459,10 @@ func cmdScanAll(args []string, e env) int {
 			files[path] = nil
 			err = optionfile.CheckOutside(path, roots)
 		} else {
-			files[path], err = checksums.Load(path, roots)
+			files[path], err = checksums.Load(path, roots, left)
+			if err == nil {
+				left -= len(files[path].Files)
+			}
 		}
 		if err != nil {
 			return checksumFailure(e, err, s.where)
@@ -657,6 +664,11 @@ func siteLine(inv *model.Inventory) string {
 		", " + countText(len(inv.Themes), inv.Themes == nil, "theme", "themes")
 	if x := inv.CoreChecksums; x != nil {
 		s += fmt.Sprintf(", core checksums %s (%d compared, %d different, %d missing)", inv.Checks[len(inv.Checks)-1].Status, x.Compared, x.Different, x.Missing)
+		if x.Reason != nil {
+			s += ", " + *x.Reason
+		}
+	} else if inv.Advised() && deref(inv.Checks[5].Reason) != model.ReasonNotEnabled {
+		s += ", core checksums skipped (" + deref(inv.Checks[5].Reason) + ")"
 	}
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"

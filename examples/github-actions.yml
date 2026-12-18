@@ -29,6 +29,10 @@ env:
   FLEETRUNE_REF: v0.3.1
   # What fails the job: low, medium, high, critical, exploited, or a severity
   # and "exploited".
+  # Optional with a reviewed build that supports --core-checksums:
+  # put trusted files outside the checkout, set SCAN_OPTIONS to
+  # --core-checksums=/tmp/core-checksums and use high,exploited,checksums
+  # for --fail-on. A different or missing listed core file then gives 5.
   FAIL_ON: high,exploited
   # "true" for Bedrock and other sites whose repository has no WordPress or
   # plugins in it until Composer has run. For private packages, add the secret
@@ -150,10 +154,12 @@ jobs:
             if fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" |
               grep '^Status: *STALE' > /dev/null; then old="$old $source"; fi
           done
-          case "$code" in
-            0) result="Passed: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
-            1) result="Passed, but the scan is partial: something could not be checked." ;;
-            5) result="Failed: open findings count for FAIL_ON ($FAIL_ON)." ;;
+          case "$code,$FAIL_ON," in
+            0,*checksums,*) result="Passed: no result meets FAIL_ON ($FAIL_ON)." ;;
+            5,*checksums,*) result="Failed: a finding or core file difference meets FAIL_ON ($FAIL_ON)." ;;
+            0,*) result="Passed: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
+            1,*) result="Passed, but the scan is partial: something could not be checked." ;;
+            5,*) result="Failed: open findings count for FAIL_ON ($FAIL_ON)." ;;
             *) result="Failed: not scanned (exit code $code). The log of this step says why." ;;
           esac
           if [ "$code" -le 1 ] && [ -n "$old" ]; then

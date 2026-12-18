@@ -9,18 +9,20 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
-// threshold is a parsed --fail-on value: a severity, "exploited", or both. A
-// finding that meets either counts. The zero value is no --fail-on.
+// threshold holds the conditions in --fail-on. Any one can give exit 5.
+// The zero value is no --fail-on.
 type threshold struct {
 	severity  string // "" = none
 	exploited bool
+	checksums bool
 }
 
 const (
-	failOnValues       = "--fail-on must be low, medium, high or critical (informational notices never count), exploited, or both, such as high,exploited"
-	failOnNeedsDataset = "--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')"
-	failOnNeedsList    = "--fail-on with exploited needs --exploited=FILE: without the list nothing is known to be exploited (see 'fleetrune help exploited')"
-	needsDataset       = " needs --advisories=FILE: without a dataset there are no findings to "
+	failOnValues         = "--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums"
+	failOnNeedsDataset   = "--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')"
+	failOnNeedsChecksums = "--fail-on with checksums needs --core-checksums=FILE or DIR"
+	failOnNeedsList      = "--fail-on with exploited needs --exploited=FILE: without the list nothing is known to be exploited (see 'fleetrune help exploited')"
+	needsDataset         = " needs --advisories=FILE: without a dataset there are no findings to "
 )
 
 // parseThreshold parses a --fail-on value.
@@ -33,6 +35,11 @@ func parseThreshold(s string) (threshold, bool) {
 				return threshold{}, false
 			}
 			t.severity = v
+		case "checksums":
+			if t.checksums {
+				return threshold{}, false
+			}
+			t.checksums = true
 		case "exploited":
 			if t.exploited {
 				return threshold{}, false
@@ -47,8 +54,7 @@ func parseThreshold(s string) (threshold, bool) {
 
 const minSeverityValues = "--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited"
 
-// parseMinSeverity parses a --min-severity value: what --fail-on takes, and
-// informational. It returns the severity for the fleet views, which show what
+// parseMinSeverity takes the finding thresholds and informational. It returns the severity for the fleet views, which show what
 // is known to be exploited at every level, so high,exploited is the same as high.
 // given is the value itself, for the messages.
 func parseMinSeverity(s string) (min, given string, ok bool) {
@@ -56,11 +62,16 @@ func parseMinSeverity(s string) (min, given string, ok bool) {
 		return s, s, true
 	}
 	t, ok := parseThreshold(s)
+	if t.checksums {
+		return "", "", false
+	}
 	if ok && t.severity == "" {
 		return fleet.MinExploited, t.String(), true
 	}
 	return t.severity, t.String(), ok
 }
+
+func (t threshold) findings() bool { return t.exploited || t.severity != "" }
 
 // met reports whether f counts. Findings without a rating ("unknown") rank
 // below low, so only exploited can count them.
@@ -86,6 +97,9 @@ func (t threshold) String() string {
 	}
 	if t.exploited {
 		v = append(v, "exploited")
+	}
+	if t.checksums {
+		v = append(v, "checksums")
 	}
 	return strings.Join(v, ",")
 }

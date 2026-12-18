@@ -95,8 +95,8 @@ fleetrune scan testdata/sites/bedrock --include-composer \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 
-To [compare core files](docs/guides/core-checksums.md), supply a local file of checksums
-for the installed release and locale. Try the small example with the standard fixture.
+To [compare core files](docs/guides/core-checksums.md), supply a local file for the installed release and locale, or a directory of files for a fleet.
+Add `--fail-on=checksums` for exit 5 when a listed core file differs or is missing. Try the small example with the standard fixture.
 
 ```sh
 fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
@@ -221,7 +221,7 @@ maintenance reports).
 
 | Reads (only these, read-only) | Limit |
 | --- | --- |
-| `wp-includes/version.php` in the core directory | first 64 KiB; only a literal `$wp_version = '...';` is used |
+| `wp-includes/version.php` in the core directory | first 64 KiB; literal `$wp_version` and package locale (`$wp_local_package`) |
 | `plugins/*.php` and `plugins/*/*.php` in the content directory | first 8 KiB of each, plugin headers only. Any PHP file directly in a plugin folder counts, also a plugin's own `config.php` |
 | `mu-plugins/*.php` and `mu-plugins/*/*.php` | first 8 KiB of each; subfolder files are listed only with a `Plugin Name` header |
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
@@ -229,7 +229,7 @@ maintenance reports).
 | the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
 | the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
 | the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
-| `--core-checksums` file outside every site | 2 MiB, 10,000 entries |
+| `--core-checksums` file or directory outside every site | 256 directory entries, 16 files, each 2 MiB and 10,000 entries |
 | listed core files only with that flag, excluding `wp-content/` and `vendor/` | whole files, 16 MiB each (64 KiB for `version.php`), 128 MiB total |
 | directory listings for plugins and themes | 10,000 entries per scan |
 
@@ -295,7 +295,7 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 
 ## Exit codes, platforms and limits
 
-- **Exit codes of `scan`:** 0 complete, 1 partial (also a failed core comparison), 2 invalid usage,
+- **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage,
   or a dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
   Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
   invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).

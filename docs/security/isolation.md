@@ -38,7 +38,9 @@ For [core checksums](../guides/core-checksums.md), use a sanitized copy with
 the listed core files. The script below leaves most out. Mount the JSON file
 separately with `--mount type=bind,src="$T/checksums-6.9-en_US.json",dst=/checksums-6.9-en_US.json,readonly`
 and add `--core-checksums=/checksums-6.9-en_US.json` to the scan, using your
-version and locale. Keep the network off. A reduced copy gives missing paths.
+version and locale. For a fleet, mount a separate directory of responses
+read-only at `/checksums` and give `--core-checksums=/checksums`. A link
+must resolve inside the container and outside all sites. Keep the network off. A reduced copy gives missing paths.
 
 ## Step 1: a sanitized snapshot
 

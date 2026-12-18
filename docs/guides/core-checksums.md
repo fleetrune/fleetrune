@@ -1,17 +1,17 @@
 ---
 title: "Compare core files"
-description: "Check listed WordPress core files against a local copy of the published checksums for one release and locale."
+description: "Check listed WordPress core files against a file or directory of local checksums."
 weight: 65
 ---
 
 # Compare core files
 
-Use `--core-checksums=FILE` on a site or a copy that includes the core files.
+Use `--core-checksums=FILE` or `--core-checksums=DIR` on a site or a copy that includes the core files.
 The [snapshot scripts](scan-a-snapshot.md) copy only the version file of core.
 On such a copy most paths will be missing.
 
 Try it with a made-up response for the standard fixture. It lists one core file
-and one file in `wp-content/`, which is left out.
+and one file in `wp-content/`, which counts as not compared.
 
 ```sh
 fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
@@ -59,23 +59,73 @@ fleetrune scan-all --sites-file="$HOME/check-demo/sites.txt" --out="$HOME/check-
 fleetrune report "$HOME/check-demo/reports/demo.json"
 ```
 
+## Several releases
+
+Use a separate directory for the responses. `scan-all` reads its `.json` files before
+scanning the first site. A file or directory on a site's line still takes precedence.
+This example lists the numbered releases in a saved fleet summary. Review them
+before downloading. The inventory does not keep the package locale.
+
+```sh
+fleetrune fleet summary testdata/inventories --format=json |
+  jq -r '.core_versions[].version | strings | select(test("^[0-9]+([.][0-9]+)+$"))' |
+  sort -u
+```
+
+On the machine with network access, use your own inventories and set `WP_API_HOST`
+as above. This loop assumes the packages all use `en_US`. Repeat it with the other
+locales you need. Keep at most 16 responses in a run.
+
+<!-- docs-check: skip (network, requires the API host and your own inventories) -->
+```sh
+set -eo pipefail
+dir="$HOME/fleetrune/checksums"
+mkdir -p -m 700 "$dir"
+locale=en_US
+fleetrune fleet summary "$HOME/fleetrune/inventories" --format=json |
+  jq -r '.core_versions[].version | strings | select(test("^[0-9]+([.][0-9]+)+$"))' |
+  sort -u |
+  while IFS= read -r version; do
+    file="$dir/checksums-$version-$locale.json"
+    curl -q --proto '=https' --fail --silent --show-error --max-time 60 \
+      --max-filesize 2097152 --output "$file.part" \
+      "https://${WP_API_HOST:?}/core/checksums/1.0/?version=$version&locale=$locale"
+    mv "$file.part" "$file"
+  done
+```
+
+Try a directory with a synthetic release list. The standard fixture has only
+a few core files. The other site has a different release.
+
+```sh
+fleetrune scan-all testdata/sites/standard testdata/sites/bedrock \
+  --out="$HOME/check-demo/mixed" --core-checksums=testdata/checksums/release
+fleetrune fleet summary "$HOME/check-demo/mixed" --format=json |
+  jq '.totals.sites_with_core_differences'
+```
+
 ## Read the result
 
-- **ok** means that every listed core file compared equal.
-- **failed** means a listed file differs from the published checksum or is
-  missing. Compare with a clean copy of the same version and locale. Check
-  for local edits or files left out at deployment. If needed, reinstall core
-  and scan again. With `version_mismatch` or `unknown_version`, no comparison
-  ran. Check the version first.
-- **partial** means files remain unchecked, for example because of a link,
-  a read error or a [limit](../reference/limits-and-platforms.md#limits).
-  Any differences already seen stay in the report.
+- **Core files** shows how many listed files were compared, differ, are missing,
+  were too large or fall outside the read rules. `ok` means the comparison finished.
+  A difference or missing file alone leaves the scan complete. Add
+  `--fail-on=checksums` for exit 5, also with a severity as in `--fail-on=high,checksums`.
+- **Skipped** means no comparison ran. Check the version and the package
+  locale. The scanner reads a literal `$wp_local_package` from the same
+  `version.php` it reads for the version. It never runs PHP.
+- **Release mismatch** means `wp-includes/version.php` differs from the supplied
+  file. Either the file is for another release or locale, or `version.php` was
+  changed. The scanner stops that comparison and counts the difference for
+  `--fail-on=checksums`. Other changes may remain. Verify both files first.
+- **Partial** means a link, read error or [limit](../reference/limits-and-platforms.md#limits)
+  left files unchecked. This gives exit 1 unless a threshold was hit.
+  Differences already seen stay in the report.
 
-The last two give [exit code 1](../reference/exit-codes.md#fleetrune-scan).
-These are separate from vulnerability findings. A difference does not tell
-you why a file changed. A match proves neither the source of the files nor
-that the site is secure. MD5 is used because the published list uses it.
-Files absent from the list, including extra PHP files, are never compared.
+Compare with a clean copy of the same version and locale. Check for local edits
+and files left out at deployment. If needed, reinstall core and scan again.
+These results are separate from vulnerability findings. MD5 is the algorithm in
+the supplied list. A match proves neither the source of the files nor that the
+site is secure. Extra files outside the list are never compared.
 
 See the [input format](../reference/cli/scan.md#core-checksums) and
 [what the JSON keeps](../reference/inventory-schema.md#what-12-adds).

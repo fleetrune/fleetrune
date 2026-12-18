@@ -159,6 +159,9 @@ func cmdFleet(args []string, e env) int {
 	case "findings":
 		l := fleet.Findings(sites, *minSev)
 		l.Given = givenSev
+		if limit.checksums {
+			l.CoreFiles = fleet.CoreFiles(sites)
+		}
 		view = l
 	}
 	// findings carries the attribution in its last column; the other views
@@ -201,7 +204,20 @@ func cmdFleet(args []string, e env) int {
 		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
-		if warnNotChecked(e, sites, limit) {
+		if limit.checksums {
+			for _, s := range sites {
+				if s.Inv.CoreChecksums.Changes() > 0 {
+					n++
+					warn(e, "", "--fail-on="+limit.String()+": core files differ or are missing on "+s.Name)
+				}
+				for _, c := range report.IncompleteChecks(s.Inv) {
+					if c.ID == model.CheckCoreChecksums {
+						code = exitPartial
+					}
+				}
+			}
+		}
+		if limit.findings() && warnNotChecked(e, sites, limit) {
 			code = exitPartial
 		}
 		if n > 0 {

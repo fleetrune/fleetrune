@@ -297,11 +297,14 @@ func (r *Root) ReadAll(rel string, max int64) ([]byte, error) {
 	}
 	// The file may grow after fstat, so the read itself is bounded too.
 	data, err := r.readBounded(fd, plusOne(max))
-	if err != nil {
-		return nil, err
-	}
 	if int64(len(data)) > max {
-		return nil, ErrTooLarge
+		err = ErrTooLarge
+	}
+	if err != nil {
+		if len(data) > 0 {
+			return nil, &readError{err, int64(len(data))}
+		}
+		return nil, err
 	}
 	return data, nil
 }
@@ -558,7 +561,7 @@ func (r *Root) readBounded(fd int, limit int64) ([]byte, error) {
 	buf := make([]byte, 0, min(limit, 64<<10))
 	for int64(len(buf)) < limit {
 		if err := r.checkDeadline(); err != nil {
-			return nil, err
+			return buf, err
 		}
 		if len(buf) == cap(buf) {
 			buf = slices.Grow(buf, int(min(int64(cap(buf)), limit-int64(len(buf)))))
@@ -569,7 +572,7 @@ func (r *Root) readBounded(fd int, limit int64) ([]byte, error) {
 			continue
 		}
 		if err != nil {
-			return nil, ErrIO
+			return buf, ErrIO
 		}
 		if n <= 0 {
 			break

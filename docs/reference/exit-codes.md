@@ -43,8 +43,7 @@ fleetrune scan
      unless --fail-on is given.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
-     uncomparable version), or core checksums failed (a different or missing
-     file, or the wrong version). Treat the lists as possibly incomplete; the
+     uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
@@ -56,7 +55,9 @@ fleetrune scan
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
-  5  --fail-on was given and at least one open finding is at or above that
+  5  With --fail-on=checksums, a listed core file differs or is missing.
+     A skipped comparison or a difference alone leaves the scan complete.
+     For vulnerability thresholds, at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
      --accepted do not count until the acceptance expires, or the vulnerability
      is known to be exploited and the entry does not allow for that. The full report is still
@@ -85,6 +86,8 @@ fleetrune fleet ...
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
+     With checksums, different or missing core files count too, only new ones
+     in diff. checksums alone needs no vulnerability data.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
   files that those commands only name. What its sites were not checked for is in
   the brief, and does not change the exit code. --names-for: also 2 without a
@@ -123,11 +126,14 @@ The sections below add the exact conditions.
 | 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
-| 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
+| 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
-[Core checksums](../guides/core-checksums.md) use the same rule. A different or
-missing file, wrong or unknown release, refusal or limit means 1. A bad input
-file means 2. A difference never triggers 5.
+[Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
+when any listed core file differs or is missing, including `release_mismatch`.
+Combine with one severity or `exploited`, as in `high,exploited,checksums`.
+The checksum gate needs `--core-checksums` on at least one site (otherwise 2).
+A skipped comparison or a completed one with differences alone gives 0.
+A read error or limit gives 1. An unusable input gives 2. A hit wins over 1.
 
 ## fleetrune scan-all
 
@@ -148,7 +154,12 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
 
-`fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
+For `--fail-on=checksums`, `fleet findings` counts any different or missing
+core file. `fleet diff` counts only new differences or missing files. Both
+give 5 on a hit. With `checksums` alone a missing advisory dataset has no effect.
+A partial comparison gives 1 for `findings` and a new gap gives 1 for `diff`.
+
+For vulnerability thresholds, `fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
 Code 1 means that some site was scanned without `--advisories`, its advisory check
 failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
 same site. It also means that Composer packages of a site were listed but not checked,

@@ -15,22 +15,23 @@ import (
 // reasonText explains each stable reason code in plain English. A test makes
 // sure every reason constant in internal/model has an entry.
 var reasonText = map[string]string{
-	model.ReasonVersionMismatch:  "The checksum file is for a different WordPress release. Use the installed version and locale.",
-	model.ReasonChecksumMismatch: "A core file differs from the published checksum.",
-	model.ReasonNotEnabled:       "This optional check was not requested.",
-	model.ReasonNoDataset:        "No advisory dataset was given, so no vulnerability check was run.",
-	model.ReasonStaleDataset:     "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
-	model.ReasonNotFound:         "An expected file or directory was not found.",
-	model.ReasonUnreadable:       "A file or directory could not be read (permissions or an I/O error).",
-	model.ReasonSymlinkSkipped:   "One or more symbolic links were not followed.",
-	model.ReasonUnsafeEntry:      "One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be (or the reverse).",
-	model.ReasonSpecialFile:      "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
-	model.ReasonLimitReached:     "A size, count or time limit was reached, so the list may be incomplete.",
-	model.ReasonMalformed:        "Metadata was present but could not be parsed.",
-	model.ReasonUnknownVersion:   "One or more versions are missing or not in a recognised format.",
-	model.ReasonUndetermined:     "Some installed versions could not be compared with the advisory data.",
-	model.ReasonDeadline:         "The scan ran out of time before this check finished.",
-	model.ReasonMultipleReasons:  "More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.",
+	model.ReasonVersionMismatch: "The checksum file is for a different WordPress release. Use the installed version and locale.",
+	model.ReasonLocaleMismatch:  "No checksum file matches the package locale. Check the locale or supply the right file.",
+	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version.",
+	model.ReasonNotEnabled:      "This optional check was not requested.",
+	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
+	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
+	model.ReasonNotFound:        "An expected file or directory was not found.",
+	model.ReasonUnreadable:      "A file or directory could not be read (permissions or an I/O error).",
+	model.ReasonSymlinkSkipped:  "One or more symbolic links were not followed.",
+	model.ReasonUnsafeEntry:     "One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be (or the reverse).",
+	model.ReasonSpecialFile:     "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
+	model.ReasonLimitReached:    "A size, count or time limit was reached, so the list may be incomplete.",
+	model.ReasonMalformed:       "Metadata was present but could not be parsed.",
+	model.ReasonUnknownVersion:  "One or more versions are missing or not in a recognised format.",
+	model.ReasonUndetermined:    "Some installed versions could not be compared with the advisory data.",
+	model.ReasonDeadline:        "The scan ran out of time before this check finished.",
+	model.ReasonMultipleReasons: "More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.",
 }
 
 // ReasonText returns a one-sentence explanation of a reason code.
@@ -48,11 +49,21 @@ func CheckText(c model.Check) string {
 		case model.ReasonUnknownVersion:
 			return "The installed core version is unknown. No checksums were compared."
 		case model.ReasonMultipleReasons:
-			return "Several problems occurred during the core comparison. See Core checksums."
-		case model.ReasonSpecialFile:
-			return "A special file was refused in place of a core file."
-		case model.ReasonNotFound:
-			return "A listed core file is missing."
+			return "Several problems prevented a full core comparison."
+		case model.ReasonSpecialFile, model.ReasonSymlinkSkipped, model.ReasonUnreadable, model.ReasonUnsafeEntry:
+			n := 0
+			for _, s := range c.Skipped {
+				n += s.Count
+			}
+			switch *c.Reason {
+			case model.ReasonSpecialFile:
+				return plural(n, "listed core file was skipped because it is a special file.", "listed core files were skipped because they are special files.")
+			case model.ReasonSymlinkSkipped:
+				return plural(n, "listed core file was skipped", "listed core files were skipped") + " because the scanner never follows links in a site."
+			case model.ReasonUnsafeEntry:
+				return plural(n, "listed core path was unsafe.", "listed core paths were unsafe.")
+			}
+			return plural(n, "listed core file could not be read.", "listed core files could not be read.")
 		}
 	}
 	if c.ID == model.CheckAdvisories && c.Status == model.CheckPartial && deref(c.Reason) == model.ReasonNoDataset {

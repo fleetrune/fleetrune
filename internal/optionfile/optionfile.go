@@ -6,7 +6,6 @@ package optionfile
 
 import (
 	"io"
-	"path/filepath"
 
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
@@ -31,20 +30,6 @@ func Read(path string, roots []string, max int64) (data []byte, resolved string,
 		return nil, "", err
 	}
 	return read(resolved, roots, max)
-}
-
-// ReadRegular is Read for a file whose final name must not be a link.
-// Resolve its parent once, then check and open the same path.
-func ReadRegular(path string, roots []string, max int64) ([]byte, string, error) {
-	dir, base := filepath.Split(path)
-	if dir == "" {
-		dir = "."
-	}
-	dir, err := filepath.EvalSymlinks(dir)
-	if err != nil || base == "" || base == "." || base == ".." {
-		return nil, "", safeopen.ErrUnreadable
-	}
-	return read(filepath.Join(dir, base), roots, max)
 }
 
 func read(resolved string, roots []string, max int64) ([]byte, string, error) {

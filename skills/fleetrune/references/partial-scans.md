@@ -1,8 +1,7 @@
 # Why a scan is partial or failed
 
 A partial scan is a valid result with gaps. For a core checksum check the
-brief shows `other`. Ask the developer to read the site report. A failed
-comparison can mean a file differs or is missing. It is not a finding.
+brief shows `other`. Ask the developer to read the site report. Differences and missing files alone do not make a scan partial.
 
 For lists of components, `coverage.incomplete_checks` in the
 brief has the check, the status, the reason codes and the sites. `partial`: the list
@@ -25,7 +24,8 @@ you do not read.
 | `limit_reached` | too many entries, or a file that is too large | look for a folder that does not belong there |
 | `malformed` | a file is there, but cannot be read as what it should be | look at the file: damaged, or changed by hand |
 | `version_mismatch` | the checksum file is for a different version | use the file for the installed version and locale |
-| `checksum_mismatch` | a core file differs from the published checksum | compare with a clean copy of the same version and locale and reinstall core if needed |
+| `locale_mismatch` | no checksum file matches the package locale | check the language of the installed package |
+| `no_checksums_for_version` | the directory has no file for this version | add a file for the installed version |
 | `unknown_version` | a version is missing or unusual | look up the version by hand |
 | `undetermined` | a version could not be compared with the vulnerability data | compare it by hand with the advisory |
 | `deadline_exceeded` | the scan took longer than its time limit | scan again, or scan a local copy; slow network drives cause this |

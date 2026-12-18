@@ -20,7 +20,7 @@ On the scan directory and below, for the paths in
 | the scan directory | execute (search) and read; it is opened as a directory handle |
 | each directory on the way to a file (`wp-includes`, `wp-content`, `plugins`, each plugin folder, `mu-plugins` and its subfolders, `themes`, each theme folder) | execute (search); read where it is listed |
 | `wp-includes/version.php`, plugin entry files, `style.css` files | read |
-| listed core files and the checksum file (only with `--core-checksums`) | read |
+| listed core files and the checksum files or directory (only with `--core-checksums`) | read |
 | `composer.lock` (only with `--include-composer`) | read |
 | the dataset files (only with `--advisories`) | read |
 | the list of known exploited vulnerabilities (only with `--exploited`) | read |

@@ -73,8 +73,8 @@ last. Each has a status and a reason.
 | --- | --- | --- |
 | `ok` | Finished. Reason is `null`. | no |
 | `partial` | Finished, but something eligible was skipped, limited or could not be compared. The list may be incomplete. | yes |
-| `failed` | No usable list, or the core comparison failed. The comparison keeps its counts and paths. | yes |
-| `skipped` | Not requested. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
+| `failed` | No usable result for this check. | yes |
+| `skipped` | Not requested or no matching input. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
 | `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
 
 The inventory `status` is `partial` exactly when some check is `partial` or
@@ -95,7 +95,8 @@ The names of refused entries are never output.
 | Reason | Typical cause | What to do |
 | --- | --- | --- |
 | `version_mismatch` | Checksum file for another core release | Get the file for the installed version and locale |
-| `checksum_mismatch` | A file differs from the published checksum | Compare with a clean copy and reinstall core if needed |
+| `locale_mismatch` | Cannot select a package locale | Check the locale or give one file |
+| `no_checksums_for_version` | No response for this release in the directory | Add a file for the installed version |
 | `not_enabled` | Optional check not requested, such as `composer` or `core_checksums` | Nothing, or add the flag |
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
@@ -111,9 +112,11 @@ The names of refused entries are never output.
 | `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
 | `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
 
-For [core checksums](../guides/core-checksums.md), `not_found` means a listed
-file is missing. A refusal or a limit gives `partial` even if other files
-differ. A wrong or unknown version gives `failed` before any comparison.
+For [core checksums](../guides/core-checksums.md), **Core files** lists
+differences, missing files, oversized files and excluded entries. A completed
+comparison is `ok`. A refusal or limit gives `partial`. An unknown version
+or a mismatch of version or locale skips the check. If `version.php` differs,
+`core_checksums.reason` is `release_mismatch`. Check the file and locale first.
 
 The hostile fixture shows several at once:
 
@@ -185,10 +188,10 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
 
 Status: ok = finished. partial = finished, but something was skipped, limited or could not be
 compared; the inventory becomes partial (exit code 1); refused entries are counted in
-checks[].skipped. failed = no usable result for this check, or the core comparison failed. An
-unavailable list is null, never empty. skipped = not requested. stale = the advisory dataset is
-older than --max-advisory-age; it is still used. A scan that runs past 30s stops reading; unfinished
-checks become partial.
+checks[].skipped. failed = no usable result for this check. An unavailable list is null, never
+empty. skipped = not requested or no matching input. stale = the advisory dataset is older than
+--max-advisory-age; it is still used. A scan that runs past 30s stops reading; unfinished checks
+become partial.
 
 Reason codes (checks[].reason):
   not_enabled        This optional check was not requested.
@@ -209,7 +212,9 @@ Reason codes (checks[].reason):
   deadline_exceeded  The scan ran out of time before this check finished.
   version_mismatch   The checksum file is for a different WordPress release. Use the installed
                      version and locale.
-  checksum_mismatch  A core file differs from the published checksum.
+  locale_mismatch    No checksum file matches the package locale. Check the locale or supply the
+                     right file.
+  no_checksums_for_version The directory has no checksum file for the installed version.
   multiple           More than one kind of problem occurred, such as skipped symlinks, special files
                      or unsafe names, unreadable files, limits or unknown versions.
 ```

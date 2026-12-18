@@ -2,6 +2,8 @@ package checksums
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,16 +50,17 @@ func TestParse(t *testing.T) {
 		"wp-includes/WP-CONFIG.PHP",
 		"wp-includes/auth.json",
 		"wp-admin/.env",
-		"wp-admin/vendor/key.php",
-		"wp-admin/foo.log",
+		"wp-content/.env.local",
+		"wp-admin/COMPOSER.json",
+		"wp-includes/a\u0000b",
+		"wp-admin/\xff.php",
+		"C:/wp-login.php",
 		"wp-includes/../../secret.php",
 		"/wp-login.php",
 		"wp-admin//index.php",
 		"wp-includes/a\\\\b.php",
 		"wp-content/../index.php",
-		"wp-content/index.php",
-		"wp-evil.php",
-		"wp-includes/" + strings.Repeat("a", 300) + ".php",
+		"wp-content/themes/wp-config.php",
 	} {
 		if _, err := Parse([]byte(strings.Replace(flat, "wp-login.php", path, 1)), "6.9.json"); err == nil {
 			t.Errorf("accepted %q", path)
@@ -99,7 +102,7 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		file, err := Parse(data, "6.9.json")
 		if err == nil {
-			if len(file.Entries) == 0 || len(file.Entries) > policy.MaxChecksumEntries {
+			if len(file.Entries)+file.NotCompared == 0 || len(file.Entries)+file.NotCompared > policy.MaxChecksumEntries {
 				t.Fatal("bad count")
 			}
 			for _, e := range file.Entries {
@@ -109,4 +112,72 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestReleasePaths(t *testing.T) {
+	const name = "checksums-6.7.1-en_US.json"
+	data, err := os.ReadFile("../../testdata/checksums/release/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Parse(data, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Entries) < 90 || f.NotCompared != 22 {
+		t.Fatalf("%d compared, %d excluded", len(f.Entries), f.NotCompared)
+	}
+	for _, p := range []string{"wp-includes/SimplePie/Cache/Base.php", "wp-includes/SimplePie/src/Cache/File.php"} {
+		if !policy.CorePath(p) {
+			t.Errorf("excluded %s", p)
+		}
+	}
+	for _, p := range []string{"6.9", "wp-includes/SimplePie/Cache/Cache/index.php", "wp-admin/vendor/key.php", "wp-admin/foo.log", "wp-content/index.php", "wp-evil.php", "wp-includes/" + strings.Repeat("a", 300) + ".php", "wp-includes/cache/data.php", "wp-admin/uploads/a.jpg", "wp-admin/logs/a.php", "wp-includes/node_modules/index.js"} {
+		f, err := Parse([]byte(strings.Replace(flat, "wp-login.php", p, 1)), name)
+		if err != nil || len(f.Entries) != 0 || f.NotCompared != 1 {
+			t.Errorf("%q must never be opened: %v", p, err)
+		}
+	}
+}
+
+func TestLocaleInReleaseKey(t *testing.T) {
+	f, err := Parse([]byte(`{"6.9-fi":{"checksums":{`+entry+`}}}`), "local.json")
+	if err != nil || f.Locale != "fi" || f.Version != "6.9" {
+		t.Fatalf("%+v %v", f, err)
+	}
+}
+
+func TestDirectoryLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		n    int
+		ext  string
+	}{{"listing", policy.MaxChecksumDirEntries, ".txt"}, {"files", policy.MaxChecksumFiles, ".json"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := t.TempDir()
+			for i := 0; i <= tc.n; i++ {
+				if i == tc.n {
+					if _, err := Load(d, nil, policy.MaxChecksumFiles); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.WriteFile(filepath.Join(d, fmt.Sprintf("checksums-6.%d%s", i, tc.ext)), []byte(flat), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Load(d, nil, policy.MaxChecksumFiles); err == nil {
+				t.Fatal("over limit")
+			}
+		})
+	}
+}
+
+func TestStrictDirectoryNames(t *testing.T) {
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "6.9.json"), []byte(flat), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(d, nil, policy.MaxChecksumFiles); err == nil {
+		t.Fatal("accepted a flat response without checksums-")
+	}
 }

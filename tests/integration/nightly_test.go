@@ -383,3 +383,26 @@ func TestNightlyMidnight(t *testing.T) {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 }
+
+func TestNightlyChecksums(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("bedrock"), shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	file := filepath.Join(n.base, "checksums-6.6.2.json")
+	writeFile(t, file, `{"checksums":{"wp-login.php":"d41d8cd98f00b204e9800998ecf8427e"}}`)
+	n.list("shop\t" + shop + "\t--core-checksums=" + file)
+	level := []string{"ALERT_ON=critical,checksums"}
+	n.check("missing", level, 5, []string{"shop", "wp-login.php"}, nil)
+	n.next()
+	n.check("still missing", level, 0, nil, nil)
+	n.next()
+	login := filepath.Join(shop, "web/wp/wp-login.php")
+	writeFile(t, login, "")
+	n.check("restored", level, 0, nil, nil)
+	n.next()
+	writeFile(t, login, "local edit")
+	n.check("changed", level, 5, []string{"shop", "wp-login.php"}, nil)
+	n.next()
+	n.check("checksums alone", []string{"ALERT_ON=checksums"}, 5, []string{"wp-login.php"}, nil)
+}

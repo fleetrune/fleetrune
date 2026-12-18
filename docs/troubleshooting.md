@@ -42,7 +42,7 @@ All exit 2.
 | `--label needs a value (--label=VALUE)` | `--label` as the last word, or `--label=` | `--label="Acme Ltd"` |
 | `--label must be 1 to 100 printable characters (no control or invisible formatting characters)` | tab, newline, escape codes, zero-width characters, over 100 characters | plain text; quote spaces: `--label="Acme Ltd"` |
 | `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | `--fail-on` alone | add `--advisories=FILE` |
-| `--fail-on must be low, medium, high or critical (informational notices never count), exploited, or both, such as high,exploited` | e.g. `--fail-on=severe` | |
+| `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums` | e.g. `--fail-on=severe` | |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
 | `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
@@ -143,15 +143,23 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 
 ## Core checksum errors
 
-- Exit 2 with `--core-checksums` means the file could not be used. Keep a regular
-  file outside every site. A flat response needs the version in the file name.
+- Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
+  outside every site. Check each `.json` file in the directory. Rename a browser
+  copy such as `checksums-6.7.1 (1).json` to `checksums-6.7.1.json` after
+  checking its version. A link must resolve outside every site.
   Check the [input format](reference/cli/scan.md#core-checksums) and limits.
-- If MD5 is disabled, the published checksums cannot be compared in that
+- If MD5 is disabled, the supplied checksums cannot be compared in that
   environment. The scan stops before it opens the site.
-- With `version_mismatch` get the file for the installed version. With
-  `unknown_version` check `wp-includes/version.php` first. Both give exit 1.
+- With `version_mismatch` or `no_checksums_for_version` get the file for the
+  installed release. With `locale_mismatch` check the package language. These
+  skip the comparison. With `unknown_version` check `wp-includes/version.php`.
+- `release_mismatch` means `version.php` differs. Check it against a clean
+  copy and verify the release and locale. Other files were not checked.
+  The difference gives 5 with `--fail-on=checksums`.
+- `too_large` counts files over the size or remaining byte limit. A limit
+  makes the comparison partial even when other files match.
 - If most files are missing, check whether you scanned a reduced snapshot.
-  If a file differs from the published checksum, check the locale and compare
+  If a file differs from the checksum in the supplied file, check the locale and compare
   with a clean copy. [What the counts mean](guides/core-checksums.md#read-the-result).
 
 ## Advisory dataset errors

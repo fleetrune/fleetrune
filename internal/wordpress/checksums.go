@@ -1,84 +1,92 @@
 package wordpress
 
 import (
-	"crypto/md5" // the published format uses MD5
+	"crypto/md5"
 	"errors"
+	"slices"
+	"strings"
 
-	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
 // VerifyChecksums reads only the paths named for this release. The root
 // enforces the same deadline as for the other checks.
-func VerifyChecksums(fs fsread.FS, site Result, file *checksums.File) (*model.CoreChecksums, model.Check) {
-	return verifyChecksums(fs, site.CoreDir, site.WordPress.Version, file, policy.MaxChecksumTotalBytes)
+func VerifyChecksums(fs fsread.FS, site Result, source *checksums.Source) (*model.CoreChecksums, model.Check) {
+	file, reason := source.Select(site.WordPress.Version, site.Locale)
+	if reason != "" {
+		return nil, model.Check{ID: model.CheckCoreChecksums, Status: model.CheckSkipped, Reason: model.Str(reason), Skipped: []model.SkippedCount{}}
+	}
+	return verifyChecksums(fs, site.CoreDir, file, policy.MaxChecksumTotalBytes)
 }
 
-func verifyChecksums(fs fsread.FS, core string, version *string, file *checksums.File, left int64) (*model.CoreChecksums, model.Check) {
+func verifyChecksums(fs fsread.FS, core string, file *checksums.File, left int64) (*model.CoreChecksums, model.Check) {
 	var t tally
 	x := &model.CoreChecksums{
-		Version: file.Version, Files: len(file.Entries),
-		DifferentPaths: []string{}, MissingPaths: []string{},
+		Version: file.Version, Files: len(file.Entries) + file.NotCompared,
+		NotCompared: file.NotCompared, NotComparedPaths: file.NotComparedPaths,
+		DifferentPaths: []string{}, MissingPaths: []string{}, TooLargePaths: []string{}, PathResults: []string{},
 	}
-	switch {
-	case version == nil:
-		t.fail(model.ReasonUnknownVersion)
-	case !advisory.SameRelease(model.ComponentCore, *version, file.Version):
-		t.fail(model.ReasonVersionMismatch)
-	}
-	if t.failed {
-		return x, t.check(model.CheckCoreChecksums)
-	}
-
-	for i, e := range file.Entries {
-		if left <= 0 || i >= policy.MaxChecksumEntries {
-			t.add(model.ReasonLimitReached)
-			break
-		}
-		if !policy.CorePath(e.Path) {
-			t.skip(model.ReasonUnsafeEntry)
-			continue
-		}
-		limit := min(left, policy.MaxChecksumFileBytes)
-		if e.Path == policy.CoreVersionFile {
-			limit = min(limit, policy.MaxCoreVersionBytes)
-		}
-		data, err := fs.ReadAll(fsread.Join(core, e.Path), limit)
-		if errors.Is(err, fsread.ErrNotExist) {
-			x.Missing++
-			if len(x.MissingPaths) < policy.MaxChecksumPaths {
-				x.MissingPaths = append(x.MissingPaths, e.Path)
-			}
-			t.add(model.ReasonNotFound)
-			continue
-		}
-		if err != nil {
-			t.skipErr(err)
-			if errors.Is(err, fsread.ErrDeadline) {
-				break
-			}
-			// A growing file or a read error can cost the whole allowance
-			// even when ReadAll has no bytes to return.
-			if errors.Is(err, fsread.ErrTooLarge) || errors.Is(err, fsread.ErrIO) {
-				left -= limit
-			}
-			continue
-		}
-		left -= int64(len(data))
-		x.Compared++
-		if md5.Sum(data) != e.MD5 {
-			x.Different++
-			if len(x.DifferentPaths) < policy.MaxChecksumPaths {
-				x.DifferentPaths = append(x.DifferentPaths, e.Path)
-			}
-			t.add(model.ReasonChecksumMismatch)
+	sample := func(paths *[]string, path string) {
+		at, _ := slices.BinarySearchFunc(*paths, path, textfmt.NaturalCompare)
+		if at < policy.MaxChecksumPaths {
+			list := slices.Insert(*paths, at, path)
+			*paths = list[:min(len(list), policy.MaxChecksumPaths)]
 		}
 	}
-	// A complete comparison can fail. Refused or unexamined files
-	// make it partial even when some differences are already known.
-	t.failed = x.Compared+x.Missing == x.Files && (x.Different > 0 || x.Missing > 0)
+	// Check the release marker first. A mismatch makes the rest of the
+	// list unreliable, but must still trip --fail-on=checksums.
+	for _, anchor := range []bool{true, false} {
+		for i, e := range file.Entries {
+			if (e.Path == policy.CoreVersionFile) != anchor {
+				continue
+			}
+			if left <= 0 || i >= policy.MaxChecksumEntries {
+				t.add(model.ReasonLimitReached)
+				return x, t.check(model.CheckCoreChecksums)
+			}
+			if !policy.CorePath(e.Path) {
+				t.skip(model.ReasonUnsafeEntry)
+				continue
+			}
+			limit := min(left, policy.MaxChecksumFileBytes)
+			if strings.EqualFold(e.Path, policy.CoreVersionFile) {
+				limit = min(limit, policy.MaxCoreVersionBytes)
+			}
+			data, err := fs.ReadAll(fsread.Join(core, e.Path), limit)
+			left -= fsread.BytesRead(data, err)
+			switch {
+			case errors.Is(err, fsread.ErrNotExist):
+				x.Missing++
+				sample(&x.MissingPaths, e.Path)
+				x.PathResults = append(x.PathResults, "missing:"+model.CorePathID(e.Path))
+			case err != nil:
+				t.skipErr(err)
+				if errors.Is(err, fsread.ErrDeadline) {
+					return x, t.check(model.CheckCoreChecksums)
+				}
+				if errors.Is(err, fsread.ErrTooLarge) {
+					x.TooLarge++
+					sample(&x.TooLargePaths, e.Path)
+				}
+			default:
+				x.Compared++
+				if md5.Sum(data) == e.MD5 {
+					x.PathResults = append(x.PathResults, "match:"+model.CorePathID(e.Path))
+					continue
+				}
+				x.Different++
+				sample(&x.DifferentPaths, e.Path)
+				x.PathResults = append(x.PathResults, "different:"+model.CorePathID(e.Path))
+				if anchor {
+					x.Reason = model.Str(model.ReleaseMismatch)
+					return x, t.check(model.CheckCoreChecksums)
+				}
+			}
+		}
+	}
 	return x, t.check(model.CheckCoreChecksums)
 }

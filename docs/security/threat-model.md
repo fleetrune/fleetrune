@@ -171,10 +171,15 @@ What the code must hold to. Comments in the code and tests use these IDs.
 The [optional comparison](../guides/core-checksums.md) treats the site and the
 file as hostile. A file outside every site can select only the compiled core
 paths. Names and MD5 sums are validated even for excluded content. The limit
-is 2 MiB and 10,000 entries per file, 16 distinct files per run. Each site
+is 2 MiB and 10,000 entries per file, 16 files per run and 256 directory
+entries per listing. The same link resolution and identity checks as for
+advisories apply to the directory and files. Keep them outside the site's
+control. In the site, only the compiled read rules apply. Credential names
+are protected in every case. On a case-insensitive disk a listed name can
+open the same file under another spelling. Each site
 has a 128 MiB budget and the usual deadline. Reads use `fsread.ReadAll`,
-up to 16 MiB each (64 KiB for the version file). A file that grows during
-the read can cost its whole allowance. Refusals and limits leave a partial
+up to 16 MiB each (64 KiB for the version file). Only bytes actually read count.
+An oversized file refused from its size alone costs no bytes. Refusals and limits leave a partial
 comparison. See `TestChecksumHostileSite` and `TestChecksumRefusals` in
 `cmd/fleetrune`, `TestChecksumBudget` in `internal/wordpress` and `FuzzParse`
 in `internal/checksums`.
@@ -182,8 +187,12 @@ in `internal/checksums`.
 A false version, an incomplete list or a file given the wrong name can hide
 or invent differences. MD5 does not authenticate a release. A list can test
 whether an allowed file exists or matches a guess. Review the source of the
-list and keep it outside the site's control. At most 20 differing and 20
-missing relative paths are shown, never hashes or file contents. Hard links,
+list. The package locale and version in `version.php` can lie. A different
+`version.php` stops the comparison and trips `--fail-on=checksums`. A list
+without that path has no such protection. At most 20 paths per kind are shown.
+For fleet comparisons, stable IDs identify compared and missing paths. Anyone
+with a candidate name can compute its ID. No file contents or file checksums
+are saved. Hard links,
 mounts and concurrent changes have the same risks as above.
 
 ### A2 and A3: malicious dataset or compromised feed

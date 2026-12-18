@@ -39,7 +39,7 @@ Commands:
                                       (or informational: also list informational
                                       notices). What is known to be exploited is
                                       always listed; exploited lists only that
-               --fail-on=low|medium|high|critical|exploited
+               --fail-on=low|medium|high|critical|exploited|checksums
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
                                       those that --min-severity leaves out of the
@@ -81,8 +81,11 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-summary names sites where core checksums failed or were only partly checked.
-Use report for the paths. These differences are never vulnerability findings.
+summary counts sites with different or missing core files. diff shows new
+differences and files that match again. --new-only omits resolved ones.
+Add checksums to --fail-on for these differences, alone or with a level,
+as in high,checksums. Only new differences count in diff. --min-severity
+filters vulnerability findings only.
 
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
@@ -371,7 +374,23 @@ some finding changes come from the data, not the site). It warns on stderr
 when the labels differ (probably two different sites) and when OLD was
 scanned after NEW (arguments swapped); the diff is still printed.
 
-### Two directories
+### Core files
+
+When a scan requested [core checksums](../../guides/core-checksums.md), `summary`
+includes `totals.sites_with_core_differences` in JSON. Each site with a result has
+`core_differences`, the number different or missing. CSV adds both columns and
+repeats the total on each row. A blank site count means no comparison.
+
+`diff` lists `core_files` changes for a site, also without advisories. Each has
+`site`, `change` (`different`, `missing` or `resolved`), `count` and `paths`.
+The count includes changes beyond the samples. CSV uses `core_different`,
+`core_missing` or `core_resolved` in `change` and the available paths in `entry_id`.
+`--new-only` leaves out resolved paths. Only a new match proves a resolution.
+A skipped check or a shorter checksum list cannot prove one. With
+`--fail-on=checksums` a newly different or missing file gives 5. On a first run
+`findings --fail-on=checksums` counts every difference or missing file.
+
+## Two directories
 
 Sites are paired by their label, whatever the files are called. The view starts with what could not
 be compared, then lists the new findings by advisory, each with its sites, then the other changes.

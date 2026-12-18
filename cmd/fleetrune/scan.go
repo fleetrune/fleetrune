@@ -132,7 +132,7 @@ func parseScan(args []string) (scanRequest, error) {
 		}
 	}
 	if strings.HasPrefix(f.checksums, "-") {
-		return req, errors.New("--core-checksums needs a file (--core-checksums=FILE)")
+		return req, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
 	}
 	if f.advisories.blank() {
 		return req, errors.New("--advisories needs a value (--advisories=FILE)")
@@ -148,7 +148,9 @@ func parseScan(args []string) (scanRequest, error) {
 		switch req.failOn, ok = parseThreshold(f.failOn); {
 		case !ok:
 			return req, errors.New(failOnValues)
-		case len(f.advisories) == 0:
+		case req.failOn.checksums && f.checksums == "":
+			return req, errors.New(failOnNeedsChecksums)
+		case req.failOn.findings() && len(f.advisories) == 0:
 			return req, errors.New(failOnNeedsDataset)
 		case req.failOn.exploited && f.exploited == "":
 			return req, errors.New(failOnNeedsList)
@@ -210,7 +212,7 @@ func cmdScan(args []string, e env) int {
 		}
 	}
 	if path := req.opts.CoreChecksumsPath; path != "" {
-		if req.opts.CoreChecksums, err = checksums.Load(path, []string{req.dir}); err != nil {
+		if req.opts.CoreChecksums, err = checksums.Load(path, []string{req.dir}, policy.MaxChecksumFiles); err != nil {
 			return checksumFailure(e, err, "")
 		}
 	}
@@ -257,7 +259,7 @@ func checksumFailure(e env, err error, where string) int {
 		where += ": "
 	}
 	return fail(e, exitUsage, where+"--core-checksums: "+err.Error(),
-		"Give a regular file outside every site, up to "+mibText(policy.MaxChecksumBytes)+" and "+report.FormatInt(policy.MaxChecksumEntries)+" entries. See 'fleetrune help scan'.")
+		"Give a file or directory outside every site. Each file can have up to "+mibText(policy.MaxChecksumBytes)+" and "+report.FormatInt(policy.MaxChecksumEntries)+" entries. See 'fleetrune help scan'.")
 }
 
 // warnSeveral names entries of the accepted file that cover more than one
@@ -336,6 +338,10 @@ func failOnExit(e env, inv *model.Inventory, failOn threshold, code int, subject
 		}
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", msg)
 	}
+	if failOn.checksums && inv.CoreChecksums.Changes() > 0 {
+		warn(e, subject, "--fail-on="+failOn.String()+": "+plural(inv.CoreChecksums.Changes(), "core file differs or is missing", "core files differ or are missing"))
+		return exitThreshold
+	}
 	if n > 0 {
 		return exitThreshold
 	}
@@ -389,6 +395,10 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	}
 	for _, c := range inv.Checks {
 		switch c.Status {
+		case model.CheckSkipped:
+			if c.ID == model.CheckCoreChecksums && deref(c.Reason) != model.ReasonNotEnabled {
+				warn(e, subject, "core_checksums skipped ("+deref(c.Reason)+"): "+lowerFirst(report.CheckText(c)))
+			}
 		case model.CheckPartial, model.CheckFailed:
 			verb := "is partial"
 			if c.Status == model.CheckFailed {

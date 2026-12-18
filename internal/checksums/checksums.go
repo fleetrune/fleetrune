@@ -8,21 +8,24 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 )
 
 // File holds only the core entries, in path order.
 type File struct {
-	Version string
-	Entries []Entry
-	path    string
+	Version          string
+	Entries          []Entry
+	Locale           string
+	NotCompared      int
+	NotComparedPaths []string
+	path             string
 }
 
 type Entry struct {
@@ -30,33 +33,16 @@ type Entry struct {
 	MD5  [md5.Size]byte
 }
 
-func Load(path string, roots []string) (*File, error) {
-	// In FIPS-only mode Write returns an error and Sum would panic.
-	if _, err := md5.New().Write(nil); err != nil {
-		return nil, errors.New("MD5 is disabled by the runtime")
-	}
-	data, resolved, err := optionfile.ReadRegular(path, roots, policy.MaxChecksumBytes)
-	if err != nil {
-		return nil, err
-	}
-	f, err := Parse(data, filepath.Base(resolved))
-	if err != nil {
-		return nil, err
-	}
-	f.path = resolved
-	return f, nil
-}
-
-func (f *File) CheckOutside(root string) error {
-	return optionfile.CheckOutside(f.path, []string{root})
-}
-
 var (
-	errInvalid = errors.New("invalid core checksums file (expected one release and a non-empty map of core paths to MD5 checksums)")
-	errVersion = errors.New("the response has no version. Save it as checksums-VERSION-LOCALE.json")
+	errInvalid = errors.New("invalid core checksums file (expected one release and a non-empty map of safe relative paths to MD5 checksums)")
+	errVersion = errors.New("expected checksums-VERSION.json or checksums-VERSION-LOCALE.json for a response without a version")
 	filename   = regexp.MustCompile(`^(checksums-)?([0-9]+(\.[0-9]+)+)(-[a-z]{2,3}(_[A-Za-z0-9]+)*)?\.json$`)
-	relative   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$`)
 )
+
+func releaseKey(key string) bool {
+	v, locale, has := strings.Cut(key, "-")
+	return policy.CoreRelease(v) && (!has || policy.CoreLocale(locale))
+}
 
 // Parse accepts the flat response, or one version key around the response
 // or the map. Read tokens so even a duplicate with a JSON escape is refused.
@@ -64,54 +50,66 @@ func Parse(data []byte, name string) (*File, error) {
 	if len(data) > policy.MaxChecksumBytes {
 		return nil, safeopen.ErrTooLarge
 	}
+	if !utf8.Valid(data) {
+		return nil, errInvalid
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	token := func() json.Token { v, _ := dec.Token(); return v }
 	if token() != json.Delim('{') {
 		return nil, errInvalid
 	}
 	key, _ := token().(string)
-	if key != "checksums" && !policy.CoreRelease(key) {
+	if key != "checksums" && !releaseKey(key) {
 		return nil, errInvalid
 	}
 	if token() != json.Delim('{') {
 		return nil, errInvalid
 	}
 	first, _ := token().(string)
+	value := token()
 	depth := 2
 	version := ""
+	m := filename.FindStringSubmatch(name)
 	switch {
 	case key != "checksums":
 		version = key
-		if first == "checksums" {
+		if first == "checksums" && value == json.Delim('{') {
 			depth++
 		}
-	case policy.CoreRelease(first):
+	case value == json.Delim('{') && releaseKey(first):
 		version = first
 		depth++
 	default:
-		m := filename.FindStringSubmatch(name)
 		if m == nil || !policy.CoreRelease(m[2]) {
 			return nil, errVersion
 		}
 		version = m[2]
 	}
 	if depth == 3 {
-		if token() != json.Delim('{') {
+		first, _ = token().(string)
+		value = token()
+	}
+	version, locale, _ := strings.Cut(version, "-")
+	f := &File{Version: version, Locale: locale, NotComparedPaths: []string{}}
+	if m != nil && m[4] != "" {
+		if locale != "" && locale != m[4][1:] {
 			return nil, errInvalid
 		}
-		first, _ = token().(string)
+		f.Locale = m[4][1:]
+		if !policy.CoreLocale(f.Locale) {
+			return nil, errVersion
+		}
 	}
-	f := &File{Version: version}
 	seen := map[string]bool{}
 	for path := first; ; {
 		if len(seen) >= policy.MaxChecksumEntries {
 			return nil, safeopen.ErrTooLarge
 		}
-		if seen[path] || len(path) > policy.MaxIdentifierLen {
+		if seen[path] || !policy.ChecksumPath(path) {
 			return nil, errInvalid
 		}
 		seen[path] = true
-		sum, _ := token().(string)
+		sum, _ := value.(string)
 		e := Entry{Path: path}
 		if len(sum) != md5.Size*2 {
 			return nil, errInvalid
@@ -119,27 +117,30 @@ func Parse(data []byte, name string) (*File, error) {
 		if _, err := hex.Decode(e.MD5[:], []byte(sum)); err != nil {
 			return nil, errInvalid
 		}
-		switch {
-		case policy.CorePath(path):
+		if policy.CorePath(path) {
 			f.Entries = append(f.Entries, e)
-		case (strings.HasPrefix(path, "wp-content/") || strings.HasPrefix(path, "wp-includes/js/dist/vendor/")) && relative.MatchString(path):
-		// Bundled content and vendor directories are outside the read policy.
-		default:
-			return nil, errInvalid
+		} else {
+			f.NotCompared++
+			if policy.ExcludedPath(path) {
+				f.NotComparedPaths = append(f.NotComparedPaths, path)
+			}
 		}
 		if !dec.More() {
 			break
 		}
 		path, _ = token().(string)
+		value = token()
 	}
 	for range depth {
 		if token() != json.Delim('}') {
 			return nil, errInvalid
 		}
 	}
-	if _, err := dec.Token(); err != io.EOF || len(f.Entries) == 0 {
+	if _, err := dec.Token(); err != io.EOF || len(seen) == 0 {
 		return nil, errInvalid
 	}
-	slices.SortFunc(f.Entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(f.Entries, func(a, b Entry) int { return textfmt.NaturalCompare(a.Path, b.Path) })
+	slices.SortFunc(f.NotComparedPaths, textfmt.NaturalCompare)
+	f.NotComparedPaths = slices.Clone(f.NotComparedPaths[:min(len(f.NotComparedPaths), policy.MaxChecksumPaths)])
 	return f, nil
 }

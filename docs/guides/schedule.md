@@ -32,6 +32,12 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
+To include [core files](core-checksums.md), add `--core-checksums=DIR` after
+a tab on each local site's line in `sites.txt`. Use a copy with the full core.
+Set `ALERT_ON=high,exploited,checksums` or `ALERT_ON=checksums`. A newly
+different or missing listed file gives 5. The first run counts every such file.
+A file that still differs does not alert again.
+
 Two levels can have the same time in cron. Only one run works in the folder at a time; the other one
 waits for it, at most three hours (`WAIT_MINUTES`), and then ends with a message and exit code 2. Each run copies and
 scans all sites again. A run that was killed stops nobody. Do not start `check-sites.sh` by hand for the

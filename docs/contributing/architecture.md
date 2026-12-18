@@ -53,7 +53,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/model` | Every shared type: `Inventory`, `Plugin`, `Theme`, `Finding`, `Check`, the advisory dataset; status, reason and severity constants; `fields.go` documents every output field (printed by `--list-data-fields`). A change here is a schema change. |
 | `internal/fsread` | The **only** code that touches the scan target. `Open(root)` returns a confined, read-only `FS` (`Kind`, `ReadHead`, `ReadAll`, `ReadDir`) with a directory-entry budget and a deadline. Linux: `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`; macOS: `O_NOFOLLOW_ANY`; fallback: per-component `O_NOFOLLOW` walk; other OSes: refuse. `MemFS` is an in-memory `FS` for tests. Design and residual risks: `root_doc.go`. |
 | `internal/wordpress` | Layout detection (standard, Bedrock, overrides), core version from `version.php`, plugin, must-use plugin and theme discovery and header parsing with WordPress's `get_file_data()` grammar. Returns the `core`, `plugins` and `themes` checks. |
-| `internal/checksums` | Reads the local response. `internal/wordpress` compares the listed paths through `fsread` under the scan deadline. |
+| `internal/checksums` | Reads one local response or a bounded directory of them. Selects by version and package locale. `internal/wordpress` compares the listed paths through `fsread` under the scan deadline. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
 | `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
 | `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
@@ -86,7 +86,7 @@ scanner.Run
   3. fsread.Open(root): resolve the root once; refuse /, $HOME and above ─> exit 4;
      unsupported OS ─> exit 4; missing / not a dir ─> exit 2
   4. wordpress.Scan(fs): detect layout ─> none or two ─> exit 3
-       core: ReadHead(version.php, 64 KiB) ─> literal $wp_version
+       core: ReadHead(version.php, 64 KiB) ─> literal $wp_version and $wp_local_package
        plugins: ReadDir(plugins) ─> ReadHead(entry, 8 KiB) ─> headers
        mu-plugins, themes likewise
        each part ─> a Check {status, reason}
@@ -109,7 +109,7 @@ scanner.Run
         v
 cmd/fleetrune: report.Render to stdout (8 MiB cap ─> exit 4, nothing written)
         warnings to stderr; exit 0 / 1 (partial) / 5 (--fail-on,
-        open findings only)
+        open findings and, with checksums, core differences)
 ```
 
 `scan` writes nothing except stdout and stderr; a failed stdout write is
@@ -169,7 +169,7 @@ just written.
   branch), or `null`. `fixed_version_branch_dependent` is true when there
   are several and the chosen one is inside an affected range.
 - JSON and CSV are sorted byte-wise; text and Markdown use natural order
-  (`textfmt.NaturalCompare`), applied only when rendering.
+  (`textfmt.NaturalCompare`), applied when rendering. Core path samples use natural order in all formats.
 - Informational notices are findings with severity `unknown`. They are
   listed last and never counted as vulnerabilities or by `--fail-on`.
 - An accepted finding keeps its place and severity; only the marks `accepted` and

@@ -36,10 +36,10 @@ the inventory: a test (`TestEveryInventoryFieldIsDecided`) fails until somebody 
 | Accepted finding | Whether, and until when. Never the reason |
 | `attribution` | Copied as it is in the vulnerability data, because the licence requires that. It is the only free text |
 
-The brief leaves out the paths and counts from a [core checksum
-comparison](../guides/core-checksums.md). If it fails or is partial,
-`incomplete_checks` gives its status. The check and the two new reason
-codes appear as `other` in this format. See the site's report for details.
+The brief leaves out paths, IDs and counts from a [core checksum
+comparison](../guides/core-checksums.md). Differences and missing files
+do not reduce coverage. A partial comparison appears as `other` in
+`incomplete_checks`. See the site's report for details.
 
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as
 `Acme (acme-new.json)`, then by their paths, and at last by a number. No name is there twice. The other fleet commands number them in the order in which the files were given.

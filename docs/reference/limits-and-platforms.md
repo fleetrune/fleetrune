@@ -18,9 +18,9 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Plugin and theme header read | first 8 KiB per file |
 | `wp-includes/version.php` read | first 64 KiB |
 | `composer.lock` | 16 MiB (larger files are refused, not truncated) |
-| [Core checksums](../guides/core-checksums.md) | 2 MiB and 10,000 entries per file including excluded paths, 16 distinct files per run |
+| [Core checksums](../guides/core-checksums.md) | 2 MiB and 10,000 entries per file including excluded paths, 16 files per run, 256 directory entries per listing |
 | Listed core files | 16 MiB each (64 KiB for `version.php`), 128 MiB per site, paths up to 200 bytes |
-| Core paths in a report | first 20 differing and first 20 missing, counts in full |
+| Core paths in a report | first 20 reportable paths per kind in natural order, full counts and up to 10,000 path results |
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
 | Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |

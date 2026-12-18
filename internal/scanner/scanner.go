@@ -66,10 +66,10 @@ type Options struct {
 	// vulnerabilities, read by exploited.Load.
 	ExploitedPath string
 	Exploited     *exploited.File
-	// CoreChecksumsPath and CoreChecksums name one release, read once
+	// CoreChecksumsPath and CoreChecksums name a file or directory, read once
 	// by checksums.Load and shared by sites that use the same file.
 	CoreChecksumsPath string
-	CoreChecksums     *checksums.File
+	CoreChecksums     *checksums.Source
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the

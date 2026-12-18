@@ -127,6 +127,22 @@ func cmdFleetDiff(args []string, e env) int {
 	if s := limit.text(n, accepted, "new finding", "new findings"); s != "" {
 		fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 	}
+	if limit.checksums {
+		added, incomplete := d.CoreCounts()
+		if added > 0 {
+			fmt.Fprintf(e.stderr, "fleetrune: --fail-on=%s: %s\n", limit, plural(added, "new core file difference", "new core file differences"))
+			n += added
+		}
+		if incomplete {
+			code = exitPartial
+		}
+	}
+	if !limit.findings() {
+		if n > 0 {
+			return exitThreshold
+		}
+		return code
+	}
 	for _, u := range d.Unanswered() {
 		if !limit.exploited && strings.HasPrefix(u.Text, fleet.ProblemText(fleet.ProblemNoExploitedList)) {
 			// Not what --fail-on asks: text shows it in the view.
