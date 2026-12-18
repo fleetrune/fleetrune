@@ -94,7 +94,12 @@ func TestCollectorKey(t *testing.T) {
 			}
 		}
 	})
-	for _, bad := range []string{string(raw) + string(raw), "ssh-ed25519 bogus\n", "command=\"id\" " + string(raw)} {
+	crlf := fields[0] + " " + fields[1] + "\r\n"
+	writeFile(t, pub, crlf)
+	if r := collector(t, nil, "authorize", pub, "/srv/my site"); r.code != 0 || r.stdout != first {
+		t.Errorf("CRLF: %d %q", r.code, r.out())
+	}
+	for _, bad := range []string{crlf + crlf, string(raw) + string(raw), "ssh-ed25519 bogus\n", "command=\"id\" " + string(raw)} {
 		writeFile(t, pub, bad)
 		if r := collector(t, nil, "authorize", pub, "/srv/site"); r.code != 2 || r.stdout != "" {
 			t.Errorf("bad public key: %d %q", r.code, r.out())
@@ -110,9 +115,32 @@ func collectorServer(t *testing.T, root string) (env []string, key, log string) 
 	key, log = filepath.Join(bin, "read"), filepath.Join(bin, "calls")
 	writeFile(t, key, "synthetic\n")
 	writeFile(t, filepath.Join(bin, "ssh"), `#!/bin/sh
-if [ "$1" = -G ]; then exec "$OPENSSH" "$@"; fi
+if [ "$1" = -G ]; then
+  echo "$*" >> "$CALLS.config"
+  exec "$OPENSSH" "$@"
+fi
 echo "$*" >> "$CALLS"
 for last do :; done
+case " $* " in
+  *" -W 127.0.0.1:22 "*)
+    case "$FAULT" in
+      forward) exit 0 ;;
+      forward-offline) exit 255 ;;
+      forward-connect) echo "channel 0: open failed: connect failed: Connection refused" >&2; exit 255 ;;
+      forward-banner) echo "SSH-2.0-test" ;;
+      forward-hang) touch "$CALLS.hang"; exec "$REAL_SLEEP" 65 ;;
+    esac
+    echo "channel 12: open failed: administratively prohibited: open failed" >&2
+    echo "stdio forwarding failed" >&2
+    [ "$FAULT" != forward-jump ] || echo "kex_exchange_identification: Connection closed by remote host" >&2
+    [ "$FAULT" != forward-success ] || exit 0
+    exit 255 ;;
+  *" -tt "*)
+    [ "$FAULT" != tty ] || exit 0
+    [ "$FAULT" != tty-offline ] || exit 255
+    echo "PTY allocation request failed on channel 0" >&2
+    exit 255 ;;
+esac
 case "$last" in
   true) what=shell; why='SSH_ORIGINAL_COMMAND does not run rsync' ;;
   ../) what=outside; why='do not use .. in a path' ;;
@@ -126,8 +154,19 @@ case "$last" in
 esac
 [ "$FAULT" != "$what-offline" ] || exit 255
 [ "$FAULT" != "$what" ] || exit 0
+if [ "$FAULT" = perl ]; then
+  case "$what" in
+    shell) why="true is not rsync" ;;
+    outside) why="Do not use .. in any path!" ;;
+    write) why="sending to read-only server not allowed" ;;
+  esac
+  echo "/usr/bin/rrsync: $why" >&2
+  exit 255
+fi
+[ "$FAULT" != "$what-unrelated" ] || why="invalid command line: read-only file system outside the transfer"
 [ "$FAULT" != "$what-missing" ] || why="../: no such file or directory"
 echo "rrsync error: $why" >&2
+[ "$FAULT" != "$what-transport" ] || exit 255
 exit 1
 `)
 	if err := os.Chmod(filepath.Join(bin, "ssh"), 0o700); err != nil {
@@ -145,7 +184,8 @@ func checkCollectorCalls(t *testing.T, key, log string, n int) string {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		for _, want := range []string{"-F /dev/null", "IdentityFile=" + key, "IdentitiesOnly=yes", "PreferredAuthentications=publickey", "BatchMode=yes", "StrictHostKeyChecking=yes",
-			"ControlPath=none", "ControlMaster=no", "ControlPersist=no", "ForwardAgent=no", "CertificateFile=none", "example.com"} {
+			"ControlPath=none", "ControlMaster=no", "ControlPersist=no", "ForwardAgent=no", "CertificateFile=none", "example.com",
+			"PKCS11Provider=none", "KnownHostsCommand=none", "SecurityKeyProvider=internal"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("missing %q in %s", want, line)
 			}
@@ -162,16 +202,64 @@ func TestCollectorVerify(t *testing.T) {
 	if r := verify(""); r.code != 0 {
 		t.Fatalf("verify: %d %s", r.code, r.out())
 	}
-	calls := checkCollectorCalls(t, key, log, 4)
-	for _, want := range []string{"./web/wp/wp-includes/version.php", " -n", "./.fleetrune-probe", "../", " true"} {
+	calls := checkCollectorCalls(t, key, log, 6)
+	for _, want := range []string{"./web/wp/wp-includes/version.php", " -n", "./.fleetrune-probe", "../", " true", " -N -W 127.0.0.1:22 reader@example.com", " -tt reader@example.com true"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("missing %q in %s", want, calls)
 		}
 	}
-	for _, fault := range []string{"read", "write", "outside", "shell", "write-offline", "outside-offline", "shell-offline", "outside-missing"} {
+	if r := verify("perl"); r.code != 0 {
+		t.Errorf("Perl rrsync: %d %s", r.code, r.out())
+	}
+	for _, fault := range []string{"read", "write", "outside", "shell", "write-offline", "outside-offline", "shell-offline", "outside-missing",
+		"write-unrelated", "outside-unrelated", "shell-unrelated", "shell-transport",
+		"forward-jump", "forward", "forward-success", "forward-offline", "forward-connect", "forward-banner", "tty", "tty-offline"} {
 		if r := verify(fault); r.code != 1 {
 			t.Errorf("%s: %d %s", fault, r.code, r.out())
 		}
+	}
+}
+
+func TestCollectorVerifyTimeout(t *testing.T) {
+	env, key, log := collectorServer(t, site("standard"))
+	// Let only the watchdog finish early. A hung SSH outlives the test guard.
+	sleep := filepath.Join(filepath.Dir(key), "sleep")
+	writeFile(t, sleep, `#!/bin/sh
+while [ ! -f "$CALLS.hang" ]; do "$REAL_SLEEP" 0.1; done
+`)
+	if err := os.Chmod(sleep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "REAL_SLEEP="+needTool(t, "sleep"), "FAULT=forward-hang")
+	if r := collector(t, env, "verify", key, "reader@example.com"); r.code != 1 || !strings.Contains(r.out(), "forward") {
+		t.Fatalf("hung forward: %d %s", r.code, r.out())
+	}
+	if _, err := os.Stat(log + ".hang"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCollectorRsync(t *testing.T) {
+	env, key, _ := collectorServer(t, site("standard"))
+	path := key + "-rsync"
+	writeFile(t, path, `#!/bin/sh
+echo "$*" >> "$CALLS.rsync"
+exec "$REAL" "$@"
+`)
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "RSYNC="+path)
+	if r := collector(t, env, "verify", key, "reader@example.com"); r.code != 0 {
+		t.Fatal(r.out())
+	}
+	copySite := snapshotScript(t, "rsync", env...)
+	if out, ok := copySite("reader@example.com:.", filepath.Join(t.TempDir(), "shop"), "--identity="+key); !ok {
+		t.Fatal(out)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(key), "calls.rsync"))
+	if err != nil || strings.Count(string(raw), "\n") != 6 {
+		t.Errorf("RSYNC: %v\n%s", err, raw)
 	}
 }
 
@@ -253,21 +341,22 @@ func TestCollectorSSHConfig(t *testing.T) {
 	env = append(env, "OPENSSH="+ssh)
 	config := key + ".config"
 	settings := `Host jump
+    HostName 2001:db8::1
+    User relay
     IdentityFile /keys/jump
+    IdentitiesOnly yes
+    PreferredAuthentications publickey
+    BatchMode yes
+    StrictHostKeyChecking yes
+    ForwardAgent no
 Host shop
-    HostName example.org
-    Port 2200
+    "HoStNaMe" example.org
+    Port=2200
     ProxyJump jump
     UserKnownHostsFile /keys/known
-    ControlMaster auto
-    ControlPath /keys/socket
-    ControlPersist yes
-    ForwardAgent yes
-    BatchMode no
-    IdentitiesOnly no
-    StrictHostKeyChecking no
-    PreferredAuthentications password
     ConnectTimeout 300
+    ServerAliveInterval 15
+    ServerAliveCountMax 2
 `
 	verify := func() result {
 		return collector(t, env, "verify", "--ssh-config="+config, "--core-dir=web/wp", "--port=2222", key, "reader@shop")
@@ -282,12 +371,30 @@ Host shop
 	if _, err := os.Stat(log); !os.IsNotExist(err) {
 		t.Fatal("connected with another identity")
 	}
+	for _, other := range []string{
+		`"ProxyCommand" false`, `"KnownHostsCommand" false`, `"Match" exec "true"`,
+		"\"Match\" command \"rsync*\"\n    IdentityFile /keys/other", "Match all", `"iNclUde"=/keys/more`,
+		"PKCS11Provider /lib/key", "SecurityKeyProvider /lib/key", "IdentityAgent /keys/socket",
+		"LocalCommand true", "RemoteCommand true", "ControlMaster auto", "ControlPath /keys/socket",
+		"ControlPersist yes", "ForwardAgent yes", "BatchMode no", "IdentitiesOnly no",
+		"StrictHostKeyChecking no", "PreferredAuthentications password", "IgnoreUnknown *",
+		"\t\"pRoXyCoMmAnD\" = false", `"mAtCh"=exec "true"`, "ProxyJump jump;true",
+	} {
+		writeFile(t, config, settings+"    "+other+"\n")
+		writeFile(t, log+".config", "")
+		if r := verify(); r.code != 1 {
+			t.Errorf("%s: %d %s", other, r.code, r.out())
+		}
+		if raw, err := os.ReadFile(log + ".config"); err != nil || len(raw) != 0 {
+			t.Errorf("ran ssh -G for %s: %v %s", other, err, raw)
+		}
+	}
 	writeFile(t, config, settings)
 	if r := verify(); r.code != 0 {
 		t.Fatalf("verify: %d %s", r.code, r.out())
 	}
 	raw, err := os.ReadFile(log)
-	if err != nil || strings.Count(string(raw), "\n") != 4 {
+	if err != nil || strings.Count(string(raw), "\n") != 6 {
 		t.Fatalf("calls: %v\n%s", err, raw)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
@@ -372,7 +479,7 @@ func TestCollectorSchedules(t *testing.T) {
 		"collector.cron":                   {"30 3 * * *", "nightly.sh"},
 		"systemd/fleetrune-snapshot.timer": {"OnCalendar=*-*-* 03:30:00", "Persistent=true"},
 		"systemd/fleetrune-collect.service": {"User=fleetrune-collect", "check-sites.sh --copy-only /var/lib/fleetrune-collect",
-			"ReadWritePaths=/var/lib/fleetrune-collect/snapshots\n"},
+			"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "ReadWritePaths=/var/lib/fleetrune-collect/snapshots\n"},
 		"systemd/fleetrune-snapshot.service": {"User=fleetrune-scan", "Requires=fleetrune-collect.service", "After=fleetrune-collect.service",
 			"nightly.sh /var/lib/fleetrune-scan/run", "PrivateNetwork=yes", "RestrictAddressFamilies=AF_UNIX",
 			"InaccessiblePaths=/var/lib/fleetrune-collect/.ssh", "ReadWritePaths=/var/lib/fleetrune-scan/run\n"},
@@ -382,7 +489,8 @@ func TestCollectorSchedules(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.HasSuffix(name, ".service") {
-			want = append(want, "NoNewPrivileges=yes", "ProtectSystem=strict", "PrivateTmp=yes", "ProtectHome=yes", "PrivateDevices=yes", "CapabilityBoundingSet=\n", "UMask=0077")
+			want = append(want, "NoNewPrivileges=yes", "ProtectSystem=strict", "PrivateTmp=yes", "ProtectHome=yes", "PrivateDevices=yes", "CapabilityBoundingSet=\n", "UMask=0077",
+				"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes", "SystemCallFilter=@system-service", "MemoryMax=512M", "TasksMax=64")
 		}
 		for _, s := range want {
 			if !strings.Contains(string(raw), s) {

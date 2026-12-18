@@ -57,6 +57,7 @@
 # script looks for them with one more rsync, which only lists, and names them.
 #
 # Environment:
+#   RSYNC         path to the local rsync program (default: rsync on PATH)
 #   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
 #                 (read by rsync itself)
 #   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
@@ -113,6 +114,7 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 src="$1"
+rsync_bin="${RSYNC:-rsync}"
 if [ -n "$identity$port$ssh_config" ]; then
   # shellcheck source=examples/collector.inc
   . "$(dirname "$0")/collector.inc"
@@ -298,7 +300,7 @@ entries() {
 # be part of a name.
 list() {
   code=0
-  rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
+  "$rsync_bin" -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
   if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
   entries "$work/listing" > "$work/entries"
 }
@@ -400,7 +402,7 @@ if [ "$composer" -eq 0 ] && grep -q '^. composer\.lock$' "$work/entries"; then
   echo "snapshot-rsync.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2
 fi
 
-rsync "${options[@]}" "${rules[@]}" "$src" "$new/" ||
+"$rsync_bin" "${options[@]}" "${rules[@]}" "$src" "$new/" ||
   die "not everything could be copied; $dest was not changed"
 # The mode of a file on the server can be one that only lets others read it.
 chmod -R u+rwX "$new"
@@ -497,7 +499,7 @@ fi
 
 # Sites in folders next to wp-content. The names are what follows the four
 # columns of the list. Not being able to look is no reason to fail.
-others=$(rsync --list-only -r --include='/*/' --include='/*/wp-includes/' \
+others=$("$rsync_bin" --list-only -r --include='/*/' --include='/*/wp-includes/' \
   --include='/*/wp-includes/version.php' --exclude='*' "$src" 2> /dev/null |
   sed -nE 's/^[-l]([^ ]+ +){4}([^/]+)\/wp-includes\/version\.php( -> .*)?$/\2/p' |
   grep -vxF -- "${core_dir%/}" || true)

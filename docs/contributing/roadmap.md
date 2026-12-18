@@ -89,8 +89,9 @@ In the repository, not in a release yet:
   too. `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
 
 - [Collect with a restricted key](../guides/collect.md). A separate SSH login copies
-  one site under a server restriction. The setup script checks the login, also on a
-  custom port or through a jump host. Cron and systemd run the same `hosting.txt` list
+  one site under a server restriction. The setup script checks the read and five
+  refusals, including port forwarding and a terminal, also through a jump host.
+  Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
 
 ## Planned

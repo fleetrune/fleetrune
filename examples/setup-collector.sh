@@ -17,14 +17,17 @@
 # as seen by the server, without spaces. Lists, networks and IPv6 need Python 3.
 # --port is the SSH port (1 to 65535). --ssh-config names a trusted file
 # instead of /dev/null. Use absolute paths without spaces as for KEY.
+# Only the settings in docs/guides/collect.md work. No Match or Include.
+# For an IPv6 address use a Host alias. Set RSYNC to the local rsync path.
 #
 # verify needs the server in known_hosts. It reads wp-includes/version.php
 # (for Bedrock add --core-dir=web/wp), tries a dry-run upload and a listing
-# of the parent directory, and asks for a shell command. Only explicit
-# refusals by rrsync count. No file is written on the server.
+# of the parent directory, and asks for a shell command, a TCP connection
+# and a terminal. Each check has 30 seconds. Only explicit refusals by
+# rrsync and SSH count. No file is written on the server.
 #
 # Exit codes, this script's own:
-#   0  the key was made, all lines were printed or all four checks passed
+#   0  the key was made, all lines were printed or all six checks passed
 #   1  could not make the key, write the output or confirm a restriction
 #   2  wrong usage, unsafe path, port or address, or invalid public key
 set -eu
@@ -109,6 +112,7 @@ case "$action" in
     # Drop the comment. A second line must never become another grant.
     [ -f "$1" ] || usage "cannot read the public key"
     public=$(awk '
+      { sub(/\r$/, "") }
       NR != 1 || $1 != "ssh-ed25519" || length($2) != 68 || $2 ~ /[^A-Za-z0-9+\/]/ { exit 1 }
       { print $1, $2 }
     ' < "$1") || usage "give one Ed25519 public key"
@@ -154,31 +158,77 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 version=wp-includes/version.php
 if [ "$core" != . ]; then version="$core/$version"; fi
-if ! rsync "$host:./$version" "$work/version.php" || [ ! -f "$work/version.php" ] || [ ! -s "$work/version.php" ]; then
+
+# ConnectTimeout ends at the handshake. An allowed -W can stay open even
+# with stdin closed. Bound each check, also on systems without timeout.
+probe() {
+  "$@" < /dev/null &
+  client=$!
+  (
+    sleep 30 &
+    timer=$!
+    trap 'kill "$timer" 2>/dev/null || :; exit 0' TERM
+    wait "$timer" && kill -KILL "$client"
+  ) > /dev/null 2>&1 &
+  watchdog=$!
+  code=0
+  wait "$client" || code=$?
+  kill "$watchdog" 2>/dev/null || :
+  wait "$watchdog" 2>/dev/null || :
+  return "$code"
+}
+
+rsync_bin="${RSYNC:-rsync}"
+if ! probe "$rsync_bin" "$host:./$version" "$work/version.php" || [ ! -f "$work/version.php" ] || [ ! -s "$work/version.php" ]; then
   fail "could not read version.php"
 fi
 
-# No success, transport error or missing file counts as a refusal.
+# Match the refusal for this request. A missing file, a read-only filesystem
+# or an rsync transport error alone proves nothing. Perl die can exit 255.
 refused() {
   test_name="$1"
   reason="$2"
   shift 2
-  if "$@" < /dev/null > /dev/null 2> "$work/error"; then
+  if probe "$@" > "$work/output" 2> "$work/error"; then
     fail "$test_name succeeded"
   else
     code=$?
   fi
-  if [ "$code" -eq 255 ] || ! grep -Ei "^([/A-Za-z0-9._-]*/)?rrsync( error)?:.*($reason)" "$work/error" > /dev/null; then
+  prefix='rrsync( error)?'
+  if [ "$code" -eq 255 ]; then prefix=rrsync; fi
+  if [ -s "$work/output" ] || [ "$code" -eq 137 ] ||
+     ! grep -Ei "^([/A-Za-z0-9._-]*/)?$prefix:[[:blank:]]*($reason)[[:space:]]*$" "$work/error" > /dev/null; then
     fail "could not confirm that rrsync refused $test_name"
   fi
 }
 
 : > "$work/empty"
-refused "the upload" 'read-only|read only' rsync --dry-run "$work/empty" "$host:./.fleetrune-probe"
-bad_path='(do not use|invalid|unsafe|insecure|forbidden|disallowed|not allowed|not permitted).*\.\.'
-bad_path="$bad_path"'|\.\..*(not allowed|not permitted|forbidden)|outside|path traversal|dot-dot'
-refused "the parent listing" "$bad_path" rsync --list-only "$host:../"
+refused "the upload" 'sending to read-only server (is )?not allowed[.!]?' "$rsync_bin" --dry-run "$work/empty" "$host:./.fleetrune-probe"
+refused "the parent listing" 'do not use \.\. in .*' "$rsync_bin" --list-only "$host:../"
 # The same words that rsync passes to ssh. collector_key excludes spaces.
 # shellcheck disable=SC2086
-refused "the shell command" 'does not run rsync|not an? rsync|invalid command|not allowed to run' $RSYNC_RSH "$host" true
-echo "setup-collector.sh: read version.php. rrsync refused the upload, parent listing and shell command."
+refused "the shell command" 'SSH_ORIGINAL_COMMAND does not run rsync|.* is not rsync[.!]?' $RSYNC_RSH "$host" true
+
+ssh_refused() {
+  test_name="$1"
+  reason="$2"
+  shift 2
+  code=0
+  # shellcheck disable=SC2086
+  probe $RSYNC_RSH "$@" > "$work/output" 2> "$work/error" || code=$?
+  # A jump can also refuse a channel. Reject any other diagnostic, such
+  # as a broken connection to the destination, and any forwarded bytes.
+  if [ "$code" -ne 255 ] || [ -s "$work/output" ] ||
+     ! awk -v reason="$reason" '
+       { sub(/[[:space:]]+$/, ""); line = tolower($0) }
+       line ~ ("^" reason "$") { refused++; next }
+       line != "stdio forwarding failed" { bad = 1 }
+       END { exit (bad || refused != 1) }
+     ' "$work/error"; then
+    fail "could not confirm that SSH refused $test_name"
+  fi
+}
+
+ssh_refused "port forwarding" 'channel [0-9]+: open failed: administratively prohibited(: .*)?' -N -W 127.0.0.1:22 "$host"
+ssh_refused "a terminal" 'pty allocation request failed on channel [0-9]+' -tt "$host" true
+echo "setup-collector.sh: read version.php. rrsync refused the upload, parent listing and shell command. SSH refused port forwarding and a terminal."

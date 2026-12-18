@@ -38,7 +38,7 @@ script says when the site has one.
 
 For scheduled copies, [collect with a restricted key](collect.md). The guide shows how to
 make the key, print the line for each server and check that the server refuses writes, a
-listing outside the site and shell commands. For a different port or a jump host,
+parent listing, a shell command, port forwarding and a terminal. For a different port or a jump host,
 give `--port=N` or `--ssh-config=FILE` with `--identity=KEY` on the copy.
 
 | Login | Source for the copying script |
@@ -48,7 +48,7 @@ give `--port=N` or `--ssh-config=FILE` with `--identity=KEY` on the copy.
 | SFTP in a jail with the site mounted at `/site` | `shop-copy:/site` |
 
 A stolen key can read every file the login can read in the allowed directory. That can
-include passwords and uploads. On shared hosting without a server restriction, the key
+include passwords and uploads. Links can give access outside it too. On shared hosting without a server restriction, the key
 has all the rights of the account. Keep a passphrase and run the copy by hand.
 
 ## What is copied

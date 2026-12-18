@@ -898,9 +898,12 @@ trusting that: scan a copy, read-only, without network.
        "$HOME/fleetrune/snapshots/example.com"
    authorize takes --rrsync=PATH and --from=LIST (IP addresses or CIDR networks).
    verify and the copy take --port=N and --ssh-config=FILE for a dedicated
-   SSH configuration. In hosting.txt give these with --identity=KEY after rsync.
-   The server sets the site directory with rrsync -ro. The key can read every
-   file there that the account can read. The scanner never uses the key.
+   SSH configuration. Use the settings in docs/guides/collect.md. No Match or
+   Include. In hosting.txt give these with --identity=KEY after rsync.
+   verify checks the read and refusals of an upload, a parent listing, a shell
+   command, port forwarding and a terminal. The forced rrsync -ro command is
+   no jail. A stolen key can read secrets, even through links out of the site
+   if the server allows it. The scanner never uses the key.
 
 2. On the server, as the site user
    Copy the fleetrune binary (one static file) to the server and run it as

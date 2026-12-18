@@ -13,7 +13,8 @@ run outside FleetRune. The scanner opens local directories and needs neither SSH
 
 **The key can read more than the script copies.** Anyone with it can ask for every file the
 account can read under that directory, including `wp-config.php`, uploads, backups and any
-second site there. Where possible, expose a read-only export with just
+second site there. A link can give access outside the directory too. Where possible,
+expose a read-only export with just
 [the files needed](scan-a-snapshot.md#what-is-copied). Keep keys, copies and reports on
 an encrypted disk, out of shared folders and repositories.
 
@@ -22,8 +23,22 @@ an encrypted disk, out of shared folders and repositories.
 Start in a development checkout with [setup-collector.sh](../../examples/setup-collector.sh).
 [Install FleetRune](../start/install.md). Use Bash, OpenSSH and a current, patched
 `rsync` on the copying machine. For `--from` with IPv6, a network or a list of addresses,
-you need Python 3 there too. A single IPv4 address works without it. On a Mac check
-`rsync --version` and the path cron uses. Use the same programs for the trial and the job.
+you need Python 3 there too. A single IPv4 address works without it.
+
+On a Mac the system `rsync` can be `openrsync`. It can send options that the
+server's `rrsync` refuses. Install rsync 3.x with Homebrew and point both
+`verify` and `snapshot-rsync.sh` at it:
+
+<!-- docs-check: skip (installs software on a Mac) -->
+```sh
+brew install rsync
+export RSYNC="$(brew --prefix rsync)/bin/rsync"
+"$RSYNC" --version
+```
+
+Give the program path alone, without options. Put the same absolute path in
+the crontab on a line of its own, for example `RSYNC=/opt/homebrew/bin/rsync`.
+Without `RSYNC` the scripts use the first `rsync` on `PATH`.
 
 Pick **one** setup below. Keep the shell open for the rest of the steps. Replace the
 example names, ports, addresses and directories with your own.
@@ -100,7 +115,11 @@ scripts=/usr/local/lib/fleetrune
 
 ## Make the key
 
-As the collector, once per machine, for either setup:
+As the collector, once per machine, for either setup. If `$HOME` contains a space,
+use a private directory with no spaces in the full path for the key and any SSH
+config. For example, have the administrator give your account `/var/lib/collector-keys`
+with mode 0700 and use `key=/var/lib/collector-keys/read` below. Quoting the path
+alone does not work because rsync splits the SSH command into words.
 
 <!-- docs-check: skip (makes a private key) -->
 ```sh
@@ -129,8 +148,13 @@ Ask the administrator for each site's real directory and an account with read an
 search rights there and no write access. For rsync it needs a working shell for the forced
 command and OpenSSH with `restrict`. Keep the home, shell startup files, SSH settings, site
 root and its parents out of the site's control. Check for links on the way, links out of
-the tree, hard links and other mounts inside it. `rrsync` checks arguments and paths.
-Use filesystem permissions or a jail to confine it on a hostile, changing tree.
+the tree, hard links and other mounts inside it.
+
+`rrsync -ro` checks the command and paths. It does not put the account in a jail.
+If the server accepts `-L` or `-k`, someone with the key can ask rsync to follow
+links a compromised site plants, even to files outside the site. The copying
+script does not ask for that. Limit what the account can read with filesystem
+permissions, a jail or a separate export the site cannot change.
 
 On **each server** have the administrator check the installed, patched rsync package:
 
@@ -153,7 +177,8 @@ sudo install -m 0755 /usr/share/doc/rsync/scripts/rrsync /usr/local/bin/rrsync
 Keep a copied script patched when the package changes. If the host cannot provide
 `rrsync`, use [the SFTP steps](#older-servers-and-sftp-only-hosts) for that site.
 
-On the **collector**, print one line per site. Use the server's executable path.
+On the **collector**, print one line per site. Give one Ed25519 public key,
+with a Unix or Windows line ending. Use the server's executable path.
 Omit `--rrsync` for `/usr/bin/rrsync`. The SSH port belongs to the connection,
 so `authorize` needs no port and makes no connection.
 
@@ -179,7 +204,7 @@ Have the administrator install each complete line in the corresponding login's
 `~/.ssh/authorized_keys` (directory mode 0700, file 0600). Remove any unrestricted entry
 for this key. Never send the private file. Two lines for the same key on one account
 do not let the client choose the site. `restrict` disables forwarding, a terminal and
-user rc files. The forced command permits only rsync reads under that root.
+user rc files. The forced command starts read-only rsync at the named directory.
 
 Site paths start with `/` and use letters a to z in either case, digits, dots, underscores,
 hyphens and spaces inside names. No trailing slash, empty part, `.` or `..`. The script
@@ -204,6 +229,11 @@ Use `--port=2222` for a different port. Give a decimal number from 1 to 65535 wi
 leading zeros. Without it SSH uses the port in the dedicated file, otherwise 22.
 Old lines without the login options still use your usual settings.
 
+For IPv6 use an alias such as `Host news` with `HostName 2001:db8::7` in the
+file below. Use `reader@news` for `verify` and `reader@news:./` for the copy.
+The scripts refuse literal addresses with colons in `USER@HOST`. Some rsync
+clients split even `reader@[::1]:./` at the first colon.
+
 ### A jump host or an alias
 
 Skip this step for direct logins. For a jump host make a separate key. Have its
@@ -225,9 +255,6 @@ Host gateway
     StrictHostKeyChecking yes
     ConnectTimeout 20
     ForwardAgent no
-    ControlMaster no
-    ControlPath none
-    ControlPersist no
 
 Host news
     HostName example.com
@@ -246,16 +273,31 @@ gateway setup. Use `--ssh-config="$cfg"` on every connection to the alias.
 writable only by the collector or administrator. Keep `hosting.txt` private too. It chooses
 the file and the destination. Use simple `Host` sections.
 
+Before calling `ssh -G` the scripts check every section, including the jump.
+Even `ssh -G` can run a program in a `Match exec` rule. A `Match command` rule can
+choose a different key for the copy. No `Match`, `Include`, command hooks, providers,
+agent sockets or connection sharing settings are allowed, even with quoted keywords.
+These are all the settings you can give:
+
+- `Host`, `HostName` (a name or address), `Port`, `User`, `ProxyJump` (one alias),
+  `UserKnownHostsFile`, `HostKeyAlias`, `ConnectTimeout`, `ServerAliveInterval` and
+  `ServerAliveCountMax`. Use plain names without quotes or substitutions for
+  `HostName`, `User` and `ProxyJump`.
+- `IdentityFile` for the jump, and the five login settings in the gateway example
+  with those values only (`IdentitiesOnly yes`, `PreferredAuthentications publickey`,
+  `BatchMode yes`, `StrictHostKeyChecking yes` and `ForwardAgent no`).
+
+Check which settings apply to each login:
+
 - OpenSSH reads command-line options first. For most options the first value wins.
   The scripts force public key authentication, `IdentitiesOnly yes`, batch mode, strict
   host key checks and a 20-second connection timeout. They disable agent, X11 and port
   forwarding, local commands and connection sharing. `ControlMaster no` alone can still
-  use somebody else's connection. The scripts also set `ControlPath none`.
-- `IdentityFile` and `CertificateFile` **add** entries. Leave both out for the site,
-  also under `Host *`. The scripts check the destination with `ssh -G` before connecting
-  and refuse extra identities or certificates. They reject `Include`, `Match`,
-  `ProxyCommand` and `KnownHostsCommand`. These can change the settings for the real
-  command, read more files or run programs.
+  use somebody else's connection. The scripts also set `ControlPath none`,
+  `PKCS11Provider none`, `KnownHostsCommand none` and `SecurityKeyProvider internal`.
+- `IdentityFile` **adds** entries. Leave it out for the site, also under `Host *`.
+  The scripts check the destination with `ssh -G` before connecting and refuse
+  extra identities or certificates.
 - The jump uses its own SSH process. Destination options do not secure that process.
   Keep the gateway settings above. Avoid `ForwardAgent yes`, shared sockets and other
   keys there too. Check which server and host key file each alias selects.
@@ -277,11 +319,19 @@ For Bedrock add `--core-dir=web/wp`. For another layout give the directory above
 2. Ask rsync to receive an empty file with `--dry-run`. Even a login that allows uploads gets no file.
 3. Ask rsync to list `../`.
 4. Ask SSH to run `true`.
+5. Ask SSH to forward a connection to `127.0.0.1:22` on the server.
+6. Ask SSH for a terminal with `true`.
 
-Only an explicit refusal by `rrsync` counts for each of the last three. Exit 0 means all
-four checks passed. An unexpected success, an unfamiliar refusal or a broken connection
-gives 1. Wrong arguments give 2. Check the installed root too. Another site can also have
-a `version.php`. [If a check fails](../troubleshooting.md#the-collection-key).
+Steps 2 to 4 need explicit refusals from Perl or Python `rrsync`. The last two
+need SSH to report `administratively prohibited` and a failed terminal request.
+Even on a custom SSH port, the forwarding test asks for port 22. A closed port
+proves nothing. Each check has 30 seconds. Exit 0 means all six passed. An
+unexpected success, an unfamiliar reply, a broken connection or a timeout gives 1.
+Wrong arguments give 2. [If a check fails](../troubleshooting.md#the-collection-key).
+
+Check the installed line too. One refused destination cannot rule out forwarding
+to other ports. The checks do not test agent forwarding or prove which directory
+is served. Another site can also have a `version.php`.
 
 ## Older servers and SFTP-only hosts
 
@@ -420,6 +470,8 @@ sudo -u fleetrune-scan /usr/local/bin/fleetrune scan-all --missing --sites-file=
 | [fleetrune-snapshot.service](../../examples/systemd/fleetrune-snapshot.service) | Requires that list. Runs `nightly.sh` as `fleetrune-scan` without network or access to the key. Writes in `/var/lib/fleetrune-scan/run` |
 | [fleetrune-snapshot.timer](../../examples/systemd/fleetrune-snapshot.timer) | Starts the scan job at 03:30 local time. Catches up after downtime |
 
+Both services protect kernel settings, modules and control groups. Each limits
+system calls to `@system-service`, memory to 512 MiB and tasks to 64.
 A nonzero nightly code makes the service show as failed, also for new findings.
 Check the journal for both services. A bad list or a failed service before the list
 is ready stops the scan. Previous inventories may still be there. Check `collected_at`.

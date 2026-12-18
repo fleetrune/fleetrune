@@ -343,6 +343,10 @@ The [collection timer](../guides/collect.md#with-systemd) starts two services. O
 on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
 transfer gets `--copy-failed`. Failure to make the list stops the scan.
 
+Both services protect kernel settings, modules and control groups. Each uses
+the `@system-service` system call filter and limits memory to 512 MiB and tasks
+to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
+
 The scan service can read the snapshots and write only in its own `run` directory
 on persistent storage. That holds the inventories, comparison state, lock and logs.
 The data link points outside it to a read-only directory. The unit hides the key
@@ -371,7 +375,9 @@ In decreasing strength:
 - **A malicious image or binary.** The container limits what it can do; it
   can still lie in its output. Verify what you run.
 - **The snapshot step.** `rsync` over SSH runs with whatever access the SSH
-  key has on the server. [Restrict that key](../guides/collect.md).
+  key has on the server. [Restrict that key](../guides/collect.md). A forced
+  `rrsync -ro` command alone cannot confine reads through links. Limit what
+  the account can read outside the export too.
 - **The fetcher.** It needs the network by definition. Run it on a machine or
   in a container with no site files and only the API key.
 - **Kernel or container-runtime escapes.** A VM is the stronger boundary.

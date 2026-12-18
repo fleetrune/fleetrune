@@ -206,8 +206,9 @@ attention.
 
 [`setup-collector.sh verify`](../guides/collect.md#check-the-restriction) returns 1 both
 when the key has too much access and when it could not check. Only 0 means the read
-worked and the server refused all three other requests. A missing SSH file or extra
-identity gives 1. An invalid port or path gives 2.
+worked and the server refused the upload, parent listing, shell command, port
+forwarding and terminal. A timeout, an unknown reply, a missing SSH file, a refused
+setting or an extra identity gives 1. An invalid port or path gives 2.
 
 For [the two systemd services](../guides/collect.md#with-systemd), `check-sites.sh --copy-only DIR`
 ends with 0 when it has written the list, including any `--copy-failed` lines. A problem

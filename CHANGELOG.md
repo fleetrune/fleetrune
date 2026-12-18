@@ -15,6 +15,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `verify` and copies with `--identity=KEY` in `snapshot-rsync.sh` and `hosting.txt` take
   `--port=N` and `--ssh-config=FILE` for aliases, jump hosts and host keys. Cron and
   systemd check the same list every night. The scanner stays offline.
+  `verify` checks that SSH refuses port forwarding and a terminal and recognises
+  refusals from both Perl and Python `rrsync`. The scripts check the allowed SSH
+  settings before `ssh -G` and take `RSYNC` for the local program. Public keys with
+  Windows line endings work. Both systemd services limit system calls, memory and tasks.
 
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
