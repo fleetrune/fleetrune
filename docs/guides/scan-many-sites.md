@@ -128,13 +128,21 @@ see [export data](export-data.md).
 
 ## Sites with an unusual layout
 
-A site whose layout needs `--core-dir` or `--content-dir` cannot be given
-those per site in the list; scan it on its own into the same directory:
+A site whose layout needs `--core-dir` or `--content-dir` gets them in the list, after the
+directory and a **tab**: `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. The label
+needs a tab after it too, and the options are separated by spaces. Many editors turn a tab into
+spaces; `printf` writes a real one with `\t`:
 
 ```sh
-fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir \
-  --advisories=testdata/advisories/sample-advisories.json --format=json > "$demo/inventories/2026-12-15/subdir.json"
+printf 'subdir\ttestdata/sites/subdir\t--core-dir=wp --content-dir=content\n' > "$demo/sites-layout.txt"
+fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json \
+  --sites-file="$demo/sites-layout.txt"
 ```
+
+`cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
+become part of the directory and the site ends with "the scan directory does not exist", with a
+hint that they must follow a tab. Only `--core-dir`, `--content-dir` and `--copy-failed` can be
+given per site; the other flags apply to the whole run.
 
 ## Sites on many servers
 
