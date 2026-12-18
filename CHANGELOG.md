@@ -7,7 +7,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
-## [0.3.1] - DATE
+## [0.3.1] - 2026-12-18
 
 ### Added
 
