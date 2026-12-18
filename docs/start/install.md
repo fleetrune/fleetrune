@@ -46,7 +46,7 @@ Set the version and your platform: `linux_amd64`, `linux_arm64`,
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-VERSION=0.3.0
+VERSION=0.3.1
 PLATFORM=linux_amd64
 URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
 curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
@@ -72,8 +72,8 @@ Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
 
 <!-- docs-check: skip (downloads modules) -->
 ```sh
-go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.3.0
-go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.3.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.3.1
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.3.1
 ```
 
 This builds both programs from source into `$(go env GOPATH)/bin`. Go checks
@@ -87,7 +87,7 @@ release are in its `digests.txt`; this prints them in the form Docker uses:
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.3.0/digests.txt |
+curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.3.1/digests.txt |
   sed -n 's/^\([0-9a-f]*\)  \(.*\):[^:]*$/\2@sha256:\1/p' | sort -u
 ```
 
@@ -102,7 +102,7 @@ compiler is needed.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.3.1 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -114,13 +114,13 @@ export PATH="$PWD/bin:$PATH"
 
 ```console
 $ fleetrune --version
-fleetrune 0.3.0-dev (go1.27.5 darwin/arm64)
+fleetrune 0.3.1-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
-fleetrune-advisories 0.3.0-dev
+fleetrune-advisories 0.3.1-dev
 ```
 
-The clone is of the release that these pages describe. Without `--branch v0.3.0` you get the newest
-development state, which can differ from them. Every plain source build says `0.3.0-dev`. `make build` does the same and adds
+The clone is of the release that these pages describe. Without `--branch v0.3.1` you get the newest
+development state, which can differ from them. Every plain source build says `0.3.1-dev`. `make build` does the same and adds
 the version from Git; [building and testing](../contributing/build.md#build) has the details.
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
@@ -137,7 +137,7 @@ repository has them in `examples/`. Without a clone, download them once:
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
-curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.3.0/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly}.sh
+curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.3.1/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly}.sh
 chmod +x ./*.sh
 ```
 
