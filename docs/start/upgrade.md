@@ -213,6 +213,10 @@ fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
+The hint names the file of 0.1, `advisories.json`. With the folder of the guides, fetch with
+`--source=all --out-dir="$HOME/fleetrune/data"` as in [fetch the data](../guides/vulnerability-data.md#fetch-the-data),
+and give `--advisories="$HOME/fleetrune/data/wordfence.json"`.
+
 To see which saved inventories the new version still reads:
 
 ```sh

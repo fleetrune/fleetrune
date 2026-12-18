@@ -156,6 +156,17 @@ fleetrune: error: the advisory dataset could not be read (missing, not a regular
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
+The hint fetches one file, `advisories.json`, into the current folder: the name of 0.1. The guides
+and scripts use the [data folder](guides/vulnerability-data.md#fetch-the-data) with three files. There
+the same fix is:
+
+<!-- docs-check: skip (needs a real Wordfence API key and network) -->
+```sh
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
+```
+
+and the scan takes `--advisories="$HOME/fleetrune/data/wordfence.json"`.
+
 | Message | Cause | Fix |
 | --- | --- | --- |
 | `the advisory dataset could not be read (missing, not a regular file, or no permission)` | wrong path, a directory, a FIFO, a link whose target is missing | check the path; `ls -lL` it |
