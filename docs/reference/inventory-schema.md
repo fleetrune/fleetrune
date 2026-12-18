@@ -560,7 +560,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   exactly `"1.0"`, 0.2 and 0.3 also `"1.1"`, and the next release also `"1.2"`. All of them reject
   unknown fields. A newer inventory will be refused by an older FleetRune with "unsupported schema
   version" or "unknown field", never misread. Upgrade FleetRune to read newer files.
-  `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
+  `fleetrune-upload` and FleetRune Cloud take 1.2 too.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
 - A change to the Go types in `internal/model` is a schema change by

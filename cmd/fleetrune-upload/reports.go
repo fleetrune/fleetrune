@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +43,8 @@ type item struct {
 	aboutPackages, namePackages int
 	unchecked                   []string // packages that could not be checked, before any removal
 	wasPartial                  bool     // before any removal
-	because                     string   // why the report has format 1.1; "" = 1.0
+	because                     string   // why the report has format 1.1 or 1.2; "" = 1.0
+	advised                     int      // components with update_advice in what would be sent
 	reasons                     reasonState
 	sum                         [sha256.Size]byte // of the bytes that would be sent
 	size                        int
@@ -76,6 +78,7 @@ type loaded struct {
 	unchecked                   []string
 	wasPartial                  bool
 	because                     string
+	advised                     int
 }
 
 // load reads a report and leaves out what r says.
@@ -99,9 +102,51 @@ func load(path string, r upload.Removal) (loaded, error) {
 	}
 	l.aboutPackages, l.namePackages = packageFindings(before)
 	l.unchecked, l.wasPartial = uncheckedPackages(before), before.Status == model.StatusPartial
-	l.because = whyExtended(before)
-	l.body, l.inv, err = upload.Redact(data, r)
+	_, more := updateAdvice(data)
+	l.because = whyExtended(before, more)
+	if l.body, l.inv, err = upload.Redact(data, r); err == nil {
+		l.advised, _ = updateAdvice(l.body)
+	}
 	return l, err
+}
+
+// updateAdvice counts the components that have update_advice in a valid report, and
+// those of them whose update_to is null. It reads the bytes: report.Decode
+// leaves the advice out of a file that says it is from FleetRune 0.2.0 or older,
+// and the preview describes what is sent.
+func updateAdvice(body []byte) (all, more int) {
+	var doc struct {
+		Findings []struct {
+			ComponentType    string          `json:"component_type"`
+			Slug             string          `json:"slug"`
+			EntryID          *string         `json:"entry_id"`
+			InstalledVersion string          `json:"installed_version"`
+			UpdateTo         *string         `json:"update_to"`
+			UpdateAdvice     json.RawMessage `json:"update_advice"`
+		} `json:"findings"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return 0, 0
+	}
+	type key struct {
+		typ, slug, entry, version string
+		missing                   bool
+	}
+	seen, beyond := map[key]bool{}, map[key]bool{}
+	for _, f := range doc.Findings {
+		if len(f.UpdateAdvice) == 0 || string(f.UpdateAdvice) == "null" {
+			continue
+		}
+		k := key{typ: f.ComponentType, slug: f.Slug, version: f.InstalledVersion, missing: f.EntryID == nil}
+		if f.EntryID != nil {
+			k.entry = *f.EntryID
+		}
+		seen[k] = true
+		if f.UpdateTo == nil {
+			beyond[k] = true
+		}
+	}
+	return len(seen), len(beyond)
 }
 
 // packageFindings counts the findings about Composer packages, and those about
@@ -134,8 +179,9 @@ func uncheckedPackages(inv *model.Inventory) []string {
 	return out
 }
 
-// whyExtended says which options of the scan gave the report format 1.1.
-func whyExtended(inv *model.Inventory) string {
+// whyExtended says which options of the scan gave the report format 1.1, and
+// for 1.2 that update_to cannot say which version to update more components to.
+func whyExtended(inv *model.Inventory, more int) string {
 	var with []string
 	if inv.AcceptedFile {
 		with = append(with, "--accepted")
@@ -146,15 +192,24 @@ func whyExtended(inv *model.Inventory) string {
 	if inv.ComposerAdvisories != nil {
 		with = append(with, "a dataset for Composer packages")
 	}
+	why := ""
 	switch n := len(with); {
 	case !inv.Extended():
 		return ""
 	case n == 0:
-		return "its findings hold details that format 1.0 does not have"
+		why = "its findings hold details that format 1.0 does not have"
 	case n == 1:
-		return "it was scanned with " + with[0]
+		why = "it was scanned with " + with[0]
 	default:
-		return "it was scanned with " + strings.Join(with[:n-1], ", ") + " and " + with[n-1]
+		why = "it was scanned with " + strings.Join(with[:n-1], ", ") + " and " + with[n-1]
+	}
+	switch {
+	case !inv.Advised():
+		return why
+	case more > 0:
+		return why + ", and update_to cannot say which version to update " + plural(more, "component") + " to"
+	default:
+		return why + ", and its findings have update_advice, which format 1.1 does not have"
 	}
 }
 
@@ -354,7 +409,7 @@ func (it *item) read(req request) {
 		return
 	}
 	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
-	it.aboutPackages, it.namePackages, it.because = l.aboutPackages, l.namePackages, l.because
+	it.aboutPackages, it.namePackages, it.because, it.advised = l.aboutPackages, l.namePackages, l.because, l.advised
 	it.unchecked, it.wasPartial = l.unchecked, l.wasPartial
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	switch {

@@ -252,15 +252,27 @@ nothing to decide. The preview names the CVE numbers:
 
 ### Report formats
 
-FleetRune Cloud takes report formats 1.0 and 1.1. A scan with `--accepted`, `--exploited` or a
+FleetRune Cloud takes report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
 dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
 Such a scan writes format 1.2 instead when `update_to` cannot say which version to update a
 component to: a later one than the highest fix, or "at least" or "later than" that fix
-([why](../reference/inventory-schema.md#what-12-adds)). `fleetrune-upload` does not
-send 1.2 yet: it says that the report has a newer format than it can describe.
+([why](../reference/inventory-schema.md#what-12-adds)). Each finding then has `update_advice`:
+the version that the scan named, the highest fix when that is a later one, and a word on whether
+the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.
+The preview counts the components that have it, and says why the report has format 1.2:
+
+```text
+  versions to update to, as the scan named them, for 1 component: version numbers and whether each is known to be free of vulnerabilities, nothing else
+  report format 1.2, because it was scanned with --exploited, and update_to cannot say which version to update 1 component to
+```
+
+`--remove-composer` takes the advice about a package away with its findings, and a finding about a
+plugin or theme keeps its own. The report keeps format 1.2, also when the only advice that needed
+it was about a package. A newer format than this version of `fleetrune-upload` knows, such as 1.3,
+is not sent: it says that the report has a newer format than it can describe.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with

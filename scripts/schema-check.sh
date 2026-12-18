@@ -130,6 +130,12 @@ grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
 	exit 1
 }
 "$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
+# Format 1.2 goes as it is, with every option.
+"$work/fleetrune-upload" "$work/docs/advised.json" --remove-label --remove-composer --remove-reasons --print-body >"$work/docs/upload-advised.json"
+grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"update_advice": {' "$work/docs/upload-advised.json" || {
+	echo "schema-check: fleetrune-upload did not send the report of format 1.2 as it is" >&2
+	exit 1
+}
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
 cp "$ds" "$packages" "$advice" "$work/data/"
 cp "$list" "$work/exploited/"

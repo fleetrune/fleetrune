@@ -26,7 +26,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse a
   file of 1.2 as `not a valid FleetRune inventory (unknown field "missing_software")`, naming the
   first field that their format 1.0 does not have: `validate` and `report` stop, and `fleet` skips
-  the file with a warning. `fleetrune-upload` refuses 1.2 too, until FleetRune Cloud takes it.
+  the file with a warning.
+- `fleetrune-upload` sends inventory schema 1.2, which FleetRune Cloud takes. The preview counts
+  the components that have `update_advice` (version numbers and a state, nothing else), and says
+  why the report has format 1.2. No option changes the advice: `--remove-composer` takes a
+  package's findings away with theirs, and a finding about a plugin or theme keeps its own. A
+  newer format, such as 1.3, is refused as one ("the report has a newer format than this version
+  of fleetrune-upload can describe"), not as an invalid report because of its first unknown
+  field.
 - The JSON of `fleet findings` and `fleet diff` has `update_advice` in each finding, `null` for
   files of format 1.0 and 1.1. In `fleet summary`, `top_components[].update_to` can now be a later
   version than `fixed_in`, when every site's file of 1.2 names that version as clean ("6.7.2, not

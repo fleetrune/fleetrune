@@ -6,7 +6,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -134,7 +136,7 @@ func TestRedactRefuses(t *testing.T) {
 		"trailing data":   good + "{}",
 		"duplicate label": strings.Replace(good, `"status"`, `"label": null, "status"`, 1),
 		"unknown field":   strings.Replace(good, `"status"`, `"password": "x", "status"`, 1),
-		"newer format":    strings.Replace(good, `"1.0"`, `"1.2"`, 1),
+		"newer format":    strings.Replace(good, `"1.0"`, `"1.3"`, 1),
 	} {
 		if out, _, err := Redact([]byte(in), Removal{Label: true}); err == nil || out != nil {
 			t.Errorf("%s: accepted", name)
@@ -466,18 +468,188 @@ func TestRedactUnknownFormat(t *testing.T) {
 	}
 }
 
-// The scanner and its readers know format 1.2. This program refuses it, as the
-// service does, until the preview describes update_advice.
-func TestRedactFormat12(t *testing.T) {
-	data := sample(t, func(inv *model.Inventory) {
+// advisedSample is sample after a scan with --accepted and
+// testdata/advisories/sample-update-advice.json, by a FleetRune that writes
+// format 1.2: the highest fix of woocommerce 9.4.2, 9.4.3, is vulnerable itself,
+// so update_to is null and update_advice says "9.4.4, not 9.4.3". edit runs
+// last.
+func advisedSample(t testing.TB, edit func(*model.Inventory)) []byte {
+	return sample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion, inv.AcceptedFile = "0.4.0", true
+		inv.Plugins = append(inv.Plugins, model.Plugin{Slug: "woocommerce", EntryID: "woocommerce/woocommerce.php", Kind: model.PluginStandard,
+			Version: model.Str("9.4.2"), OriginHint: model.OriginUnknown})
+		mine := inv.Findings
+		var targets []advisory.UpdateTarget
+		c, err := advisory.Match([]string{"../../testdata/advisories/sample-update-advice.json"}, inv,
+			advisory.Options{Now: time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC), MaxAge: 3650 * 24 * time.Hour, Updates: &targets})
+		if err != nil || c.Status != model.CheckOK || len(inv.Findings) != 1 {
+			t.Fatalf("match: %v, %+v, %d findings", err, c, len(inv.Findings))
+		}
+		inv.Checks[4] = c
+		inv.Findings = append(mine, inv.Findings...)
 		inv.Extend()
-		inv.SchemaVersion = model.SchemaVersionAdvice
-		f := &inv.Findings[0]
-		f.FixedVersion = model.Str("5.3.2")
-		f.UpdateAdvice = &model.UpdateAdvice{Version: "5.3.3", InsteadOf: f.FixedVersion, State: model.AdviceClean}
+		advisory.SetUpdates(inv, targets)
+		if edit != nil {
+			edit(inv)
+		}
 	})
-	if out, _, err := Redact(data, Removal{}); !errors.Is(err, ErrSchema) || out != nil {
-		t.Errorf("accepted (err %v)", err)
+}
+
+// wooAdvice is what the scan says about woocommerce in advisedSample.
+var wooAdvice = &model.UpdateAdvice{Version: "9.4.4", InsteadOf: model.Str("9.4.3"), State: model.AdviceClean}
+
+// Format 1.2 is sent. Every option leaves update_advice as it is: it holds
+// version numbers and a state, names nothing that an option leaves out, and the
+// result is still a valid report of format 1.2.
+func TestRedactFormat12(t *testing.T) {
+	in := advisedSample(t, func(inv *model.Inventory) {
+		inv.Findings[0].Accepted = &model.Acceptance{Reason: "Ask Maija", Expires: "2027-03-31"}
+	})
+	orig := decode(t, in)
+	if f := orig.Findings[1]; orig.SchemaVersion != "1.2" || f.UpdateTo != nil || !reflect.DeepEqual(f.UpdateAdvice, wooAdvice) || orig.Findings[0].UpdateAdvice != nil {
+		t.Fatalf("not the fixture this test is about:\n%s", in)
+	}
+	if out, _, err := Redact(in, Removal{}); err != nil || !bytes.Equal(in, out) {
+		t.Fatalf("bytes changed (err %v)", err)
+	}
+	for name, c := range map[string]struct {
+		r    Removal
+		edit func(*model.Inventory)
+	}{
+		"label":   {Removal{Label: true}, func(inv *model.Inventory) { inv.Label = nil }},
+		"reasons": {Removal{Reasons: true}, func(inv *model.Inventory) { inv.Findings[0].Accepted.Reason = "" }},
+		"composer": {Removal{Composer: true}, func(inv *model.Inventory) {
+			inv.Composer = nil
+			inv.Checks[3] = model.Check{ID: "composer", Status: "skipped", Reason: model.Str("not_enabled"), Skipped: []model.SkippedCount{}}
+		}},
+	} {
+		out, inv, err := Redact(in, c.r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := decode(t, in)
+		c.edit(want)
+		if got := decode(t, out); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(inv, want) || got.SchemaVersion != "1.2" {
+			t.Errorf("%s: more or less changed than asked:\n%s", name, out)
+		}
+		if !bytes.Contains(out, []byte(`"update_advice": {
+        "version": "9.4.4",
+        "instead_of": "9.4.3",
+        "state": "clean"
+      },`)) {
+			t.Errorf("%s: the advice changed:\n%s", name, out)
+		}
+	}
+	all, inv, err := Redact(in, Removal{Label: true, Composer: true, Reasons: true})
+	if err != nil || inv.SchemaVersion != "1.2" || !reflect.DeepEqual(inv.Findings[1].UpdateAdvice, wooAdvice) || bytes.Contains(all, []byte("Maija")) {
+		t.Errorf("all options: err %v\n%s", err, all)
+	}
+}
+
+// advisedPackages is composerSample in format 1.2: each finding about
+// example/private-lib, and with plugin true each about contact-form-7, has a
+// fix and update_advice.
+func advisedPackages(t testing.TB, plugin bool) []byte {
+	return composerSample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion, inv.SchemaVersion = "0.4.0", model.SchemaVersionAdvice
+		for i := range inv.Findings {
+			f := &inv.Findings[i]
+			switch {
+			case f.ComponentType == model.ComponentComposer:
+				f.FixedVersion = model.Str("1.2.4")
+				f.UpdateAdvice = &model.UpdateAdvice{Version: "1.2.5", InsteadOf: model.Str("1.2.4"), State: model.AdviceClean}
+			case plugin:
+				f.FixedVersion = model.Str("5.3.2")
+				f.UpdateAdvice = &model.UpdateAdvice{Version: "5.3.3", InsteadOf: model.Str("5.3.2"), State: model.AdviceUnfixed}
+			}
+		}
+	})
+}
+
+// Without Composer packages, their findings go with their advice. A finding
+// about a plugin keeps its own, also when a package's report was merged into
+// it: it names no package, and the version to update the plugin to is the
+// same. The report stays 1.2 and valid when no advice is left that 1.1 could not
+// hold: the format may say more than the findings need, never less.
+func TestRedactFormat12Composer(t *testing.T) {
+	for _, plugin := range []bool{true, false} {
+		in := advisedPackages(t, plugin)
+		for _, r := range []Removal{{Composer: true}, {Composer: true, Reasons: true, Label: true}} {
+			out, inv, err := Redact(in, r)
+			if err != nil {
+				t.Fatalf("plugin advice %v, %+v: %v", plugin, r, err)
+			}
+			if got := decode(t, out); got.SchemaVersion != "1.2" || !reflect.DeepEqual(got, inv) || len(got.Findings) != 3 {
+				t.Errorf("plugin advice %v, %+v:\n%s", plugin, r, out)
+			}
+			for _, gone := range []string{`"1.2.4"`, `"1.2.5"`} {
+				if bytes.Contains(out, []byte(gone)) {
+					t.Errorf("plugin advice %v: %s is still in the report", plugin, gone)
+				}
+			}
+			for _, f := range inv.Findings {
+				if plugin != (f.UpdateAdvice != nil && f.UpdateAdvice.Version == "5.3.3" && f.UpdateAdvice.State == model.AdviceUnfixed) {
+					t.Errorf("plugin advice %v: %+v", plugin, f.UpdateAdvice)
+				}
+			}
+			if again, _, err := Redact(out, r); err != nil || !bytes.Equal(again, out) {
+				t.Errorf("a second time gives something else (err %v)", err)
+			}
+		}
+		// Only the removed findings differ.
+		out, _, _ := Redact(in, Removal{Composer: true})
+		want := decode(t, in)
+		want.Composer, want.ComposerAdvisories = nil, nil
+		want.Findings = []model.Finding{want.Findings[2], want.Findings[4], want.Findings[5]}
+		want.Findings[1].AlsoReported = []model.OtherReport{}
+		want.Checks[3].Status, want.Checks[3].Reason = "skipped", model.Str("not_enabled")
+		want.Checks[4].Status, want.Checks[4].Reason = "ok", nil
+		want.Status = "complete"
+		if got := decode(t, out); !reflect.DeepEqual(got, want) {
+			t.Errorf("plugin advice %v: got\n%s", plugin, out)
+		}
+		// Including them sends every byte.
+		if out, _, err := Redact(in, Removal{}); err != nil || !bytes.Equal(out, in) {
+			t.Errorf("plugin advice %v: changed without a removal (err %v)", plugin, err)
+		}
+	}
+}
+
+// A format newer than every one this program knows is refused as newer, not
+// as invalid: an older reader fails on its first unknown field, and that would
+// send the user looking for a broken file.
+func TestRedactNewerFormat(t *testing.T) {
+	v12 := string(advisedSample(t, nil))
+	v10 := string(sample(t, nil))
+	for name, in := range map[string]string{
+		"1.3":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1),
+		"1.3, 1.0 body":  strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.3"`, 1),
+		"1.10":           strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.10"`, 1),
+		"2.0":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "2.0"`, 1),
+		"escaped 1.3":    strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1\u002e3"`, 1),
+		"1.3 with a key": strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3", "new": {"x": [1]}`, 1),
+	} {
+		if out, inv, err := Redact([]byte(in), Removal{Label: true}); !errors.Is(err, ErrSchema) || out != nil || inv != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// What is not a newer version stays invalid.
+	for name, in := range map[string]string{
+		"0.9":       strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "0.9"`, 1),
+		"1.3.0":     strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3.0"`, 1),
+		"01.3":      strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "01.3"`, 1),
+		"a number":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": 1.3`, 1),
+		"not JSON":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3",,`, 1),
+		"no object": `"1.3"`,
+	} {
+		if _, _, err := Redact([]byte(in), Removal{}); err == nil || errors.Is(err, ErrSchema) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The size limit comes first.
+	big := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1) + strings.Repeat(" ", policy.MaxOutputBytes)
+	if _, _, err := Redact([]byte(big), Removal{}); !errors.Is(err, report.ErrTooLarge) {
+		t.Errorf("9 MiB: %v", err)
 	}
 }
 
@@ -498,6 +670,8 @@ func TestRedactChecksItsOwnResult(t *testing.T) {
 func FuzzRedact(f *testing.F) {
 	f.Add([]byte(`{"label":"x"}`), true, true, true)
 	f.Add(composerSample(f, nil), true, true, true)
+	f.Add(advisedSample(f, nil), true, true, true)
+	f.Add(advisedPackages(f, true), true, true, true)
 	f.Fuzz(func(t *testing.T, in []byte, label, composer, reasons bool) {
 		out, inv, err := Redact(in, Removal{Label: label, Composer: composer, Reasons: reasons})
 		if err != nil {

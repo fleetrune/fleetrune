@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -688,6 +689,103 @@ func TestServiceRefusesFormat11(t *testing.T) {
 	want(t, o, 1, "acme.json: not sent", "This report format is newer than accepted", "scanned with --accepted. A scan with none of", "2 stored")
 }
 
+// advisedReport writes the report of a scan with --accepted and
+// testdata/advisories/sample-update-advice.json by a FleetRune that writes
+// format 1.2: woocommerce 9.4.2 is to be updated to 9.4.4, not to its highest
+// fix 9.4.3. With composer, a Composer package has such advice too.
+func advisedReport(t *testing.T, path, scanner string, composer bool) {
+	t.Helper()
+	inventory(t, path, "Acme", 0)
+	b, _ := os.ReadFile(path)
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.ScannerVersion, inv.AcceptedFile = scanner, true
+	inv.Plugins = append(inv.Plugins, model.Plugin{Slug: "woocommerce", EntryID: "woocommerce/woocommerce.php", Kind: model.PluginStandard,
+		Version: model.Str("9.4.2"), OriginHint: model.OriginUnknown})
+	var targets []advisory.UpdateTarget
+	c, err := advisory.Match([]string{"../../testdata/advisories/sample-update-advice.json"}, inv,
+		advisory.Options{Now: time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC), MaxAge: 3650 * 24 * time.Hour, Updates: &targets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.Checks[4] = c
+	if composer {
+		inv.Composer = []model.ComposerPackage{{Name: "example/private-lib", Version: "1.2.3", Group: model.ComposerRuntime}}
+		inv.Checks[3] = model.Check{ID: "composer", Status: "ok", Skipped: []model.SkippedCount{}}
+		inv.ComposerAdvisories = &model.AdvisoryMeta{Source: "osv-packagist", FetchedAt: "2026-12-15T06:00:00Z", Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
+		inv.Findings = append(inv.Findings, model.Finding{ComponentType: "composer", Slug: "example/private-lib", InstalledVersion: "1.2.3", AdvisoryID: "GHSA-made-up-2",
+			Title: "Made-up problem", Severity: "high", Source: "osv-packagist", Confidence: "slug_and_version", ComposerGroup: model.Str("runtime"), FixedVersion: model.Str("1.2.4")})
+	}
+	inv.Extend()
+	advisory.SetUpdates(inv, targets)
+	if composer {
+		inv.Findings[1].UpdateAdvice = &model.UpdateAdvice{Version: "1.2.5", InsteadOf: model.Str("1.2.4"), State: model.AdviceClean}
+	}
+	if inv.SchemaVersion != model.SchemaVersionAdvice {
+		t.Fatalf("format %s", inv.SchemaVersion)
+	}
+	if b, err = report.MarshalJSON(inv); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+}
+
+// The preview says what update_advice holds, for the bytes that are sent, and
+// why the report has format 1.2.
+func TestPreviewOfUpdateAdvice(t *testing.T) {
+	const (
+		advice = "  versions to update to, as the scan named them, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else\n"
+		why    = "  report format 1.2, because it was scanned with %s, and update_to cannot say which version to update %s to\n"
+	)
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	advisedReport(t, f, "0.4.0", false)
+	args := []string{f, "--url=" + s.URL, "--site=" + idA}
+	want(t, exec(t, args...), 0, "1 report ready", "  1 finding from the advisory source wordfence\n",
+		fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
+	body := exec(t, append(args, "--print-body")...).stdout
+	want(t, exec(t, append(args, "--send")...), 0, "1 stored")
+	if s.got[idA][0] != body || !strings.Contains(body, `"instead_of": "9.4.3"`) || !strings.Contains(body, `"schema_version": "1.2"`) {
+		t.Errorf("sent %s", s.got[idA][0])
+	}
+	// The advice about a package goes with it. Why the file has format 1.2 stays
+	// as it was.
+	advisedReport(t, f, "0.4.0", true)
+	both := fmt.Sprintf(why, "--accepted and a dataset for Composer packages", "2 components")
+	want(t, exec(t, append(args, "--include-composer")...), 0, fmt.Sprintf(advice, "2 components"), both)
+	o := exec(t, append(args, "--remove-composer")...)
+	want(t, o, 0, fmt.Sprintf(advice, "1 component"), both, "  1 finding about Composer packages: removed; the service will not know of them\n")
+	if body := exec(t, append(args, "--remove-composer", "--print-body")...).stdout; strings.Contains(body, "1.2.5") || !strings.Contains(body, `"9.4.4"`) {
+		t.Errorf("sends %s", body)
+	}
+	// fleetrune reads no advice in a file that says it is from 0.2.0, but the
+	// bytes that are sent hold it, so the preview counts it.
+	advisedReport(t, f, "0.2.0", false)
+	want(t, exec(t, args...), 0, fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
+	// Format 1.1 has none.
+	acceptedReport(t, f)
+	if o := exec(t, append(args, "--include-reasons")...); strings.Contains(o.stdout, "versions to update") || strings.Contains(o.stdout, "update_to") {
+		t.Errorf("speaks of advice without any: %s", o)
+	}
+}
+
+// A service that does not take format 1.2 yet hears why the report has it.
+func TestServiceRefusesFormat12(t *testing.T) {
+	s := newService(t)
+	f := filepath.Join(t.TempDir(), "acme.json")
+	advisedReport(t, f, "0.4.0", false)
+	s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(422)
+		io.WriteString(w, `{"message":"Invalid.","errors":{"schema_version":["This report format is newer than accepted. Nothing was stored."]}}`)
+		return true
+	}
+	want(t, exec(t, f, "--url="+s.URL, "--site="+idA, "--send"), 1, "acme.json: not sent",
+		"This report has format 1.2, because it was scanned with --accepted, and update_to cannot say which version to update 1 component to. A scan with none of")
+}
+
 // The service's reasons decide which advice follows them. One that is not about
 // the format must not suggest leaving checks out.
 func TestAdviceFitsTheServicesReason(t *testing.T) {
@@ -979,9 +1077,9 @@ func TestInvalidReportsStayHere(t *testing.T) {
 	dir, sites := fleet(t)
 	write(t, filepath.Join(dir, "acme.json"), `{"password": "\u001b[2J"}`)
 	b, _ := os.ReadFile(filepath.Join(dir, "blog.json"))
-	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.2"`, 1))
+	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.3"`, 1))
 	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
-	want(t, o, 1, "acme.json", "blog.json", "1 stored", "2 not sent")
+	want(t, o, 1, "acme.json", "blog.json: not sent: the report has a newer format than this version of fleetrune-upload can describe", "1 stored", "2 not sent")
 	if s.requests() != 1 || strings.Contains(o.stderr, "\x1b") {
 		t.Errorf("%d requests, stderr %q", s.requests(), o.stderr)
 	}

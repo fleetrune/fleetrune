@@ -177,6 +177,9 @@ func describe(b *strings.Builder, it *item) {
 			describePackages(line, it, "included", "included")
 		}
 		describeExploited(line, inv)
+		if it.advised > 0 {
+			line("versions to update to, as the scan named them, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else", plural(it.advised, "component"))
+		}
 		switch it.reasons {
 		case reasonsRemoved:
 			line("reasons of accepted findings: removed; the service will not know of them")

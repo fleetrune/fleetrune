@@ -661,7 +661,9 @@ service that is not publicly available yet, sends nothing either until you add
   account. The label, the Composer packages with the findings about them, and the
   reasons of accepted findings can be left out. The last two are not sent before you
   decide. The titles and links of findings come from the vulnerability data that you
-  scanned with, and the marks of known exploited vulnerabilities from CISA's public list;
+  scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
+  The versions to update to (`update_to`, and `update_advice` in format 1.2) hold only
+  version numbers and a state, and are sent as the scanner wrote them;
 - the site id that your sites file gives for it, in the address;
 - your token, and the program's name and version.
 

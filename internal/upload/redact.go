@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -20,6 +22,11 @@ import (
 // say that plugins or themes were left out: without them, and without their
 // findings, the site would look smaller and safer than it is. Renaming them
 // is no better, because no advisory would match the new name.
+//
+// No option changes update_to or update_advice (format 1.2): they hold version
+// numbers and a state, and say what to update the component of their finding
+// to. A finding about a Composer package goes with them, and a finding about a
+// plugin or theme keeps them, also when a package's report was merged into it.
 type Removal struct {
 	Label bool
 	// Composer is everything that names a Composer package: the list, the
@@ -33,8 +40,9 @@ type Removal struct {
 // and not taken from the model on purpose: a newer format can hold data that
 // the preview does not describe, so it is refused until the preview does.
 // 1.1 adds the reasons of accepted findings, findings about Composer packages
-// and the marks of known exploited vulnerabilities.
-var knownSchemas = []string{"1.0", "1.1"}
+// and the marks of known exploited vulnerabilities. 1.2 adds update_advice:
+// version numbers and a state, which the preview counts. Oldest first.
+var knownSchemas = []string{"1.0", "1.1", "1.2"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
@@ -49,6 +57,11 @@ var (
 func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	inv, err := report.Decode(bytes.NewReader(data))
 	if err != nil {
+		// A newer format fails on its first field that the decoder does not
+		// know. Say why.
+		if !errors.Is(err, report.ErrTooLarge) && newer(data) {
+			return nil, nil, ErrSchema
+		}
 		return nil, nil, err
 	}
 	if !slices.Contains(knownSchemas, inv.SchemaVersion) {
@@ -83,6 +96,33 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 		return nil, nil, errRedact
 	}
 	return out, got, nil
+}
+
+// schemaNumber is a format version: major and minor, without leading zeros.
+var schemaNumber = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+
+// newer reports whether data is a JSON object whose schema_version is a version
+// above every known one.
+func newer(data []byte) bool {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if json.Unmarshal(data, &head) != nil {
+		return false
+	}
+	v, last := parseSchema(head.SchemaVersion), parseSchema(knownSchemas[len(knownSchemas)-1])
+	return v != nil && last != nil && (v[0] > last[0] || v[0] == last[0] && v[1] > last[1])
+}
+
+// parseSchema returns the major and minor number of a format version, or nil.
+func parseSchema(s string) []int {
+	m := schemaNumber.FindStringSubmatch(s)
+	if m == nil {
+		return nil
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return []int{major, minor}
 }
 
 // removeComposer leaves out the list of packages, their dataset and what the

@@ -86,7 +86,7 @@ In the repository, not in a release yet:
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
-  too. `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
+  too, and `fleetrune-upload` sends it to FleetRune Cloud.
 
 ## Planned
 
