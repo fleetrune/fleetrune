@@ -169,6 +169,49 @@ The line was run with a stand-in for the webhook on the same computer, which rec
 The scripts and the fetch line were run in a shell with test data, the fetch with a
 stand-in program, but not by a cron daemon.
 
+## With launchd on a Mac
+
+On a Mac, launchd is the better choice than cron: a job whose time came while the Mac was asleep
+runs when it wakes. Two files in [examples/launchd/](../../examples/launchd/) do what the two cron
+lines above do, at 06:00 and 06:30. Set up the folder, the key file and the scripts as
+[for cron](#with-cron-on-your-own-computer) first, and run `nightly.sh` once by hand. Then, from a
+clone of the repository:
+
+<!-- docs-check: skip (changes your launchd jobs) -->
+```sh
+mkdir -p "$HOME/Library/LaunchAgents"
+cp examples/launchd/com.fleetrune.fetch.plist examples/launchd/com.fleetrune.nightly.plist "$HOME/Library/LaunchAgents/"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.fetch.plist"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.nightly.plist"
+```
+
+Run each once now, and see how it ended (`last exit code`):
+
+<!-- docs-check: skip (runs your launchd jobs) -->
+```sh
+launchctl kickstart "gui/$(id -u)/com.fleetrune.fetch"
+launchctl print "gui/$(id -u)/com.fleetrune.fetch" | grep 'last exit code'
+```
+
+- They run as you, and only while you are logged in. A Mac that is switched off misses the run;
+  one that sleeps makes it up when it wakes.
+- launchd sends no mail. What the fetch printed is in `~/fleetrune/fetch-out.txt`, what
+  `nightly.sh` printed in `~/fleetrune/nightly-out.txt`, and when `nightly.sh` has something to say,
+  a notification tells you to read it. For a chat, change the `nightly.sh` line in the file as in
+  [without mail](#without-mail).
+- launchd gives a job only `/usr/bin:/bin:/usr/sbin:/sbin` as `PATH`. The fetch file adds
+  `/opt/homebrew/bin` and `/usr/local/bin`; `nightly.sh` adds them itself. Elsewhere, change the
+  `PATH` in the file.
+- launchd expands neither `~` nor `$HOME` in the file, so each job runs its command with `sh`, which
+  does.
+- For sites on other servers, use a key of its own without a passphrase, as
+  [for cron](#with-cron-on-your-own-computer).
+- To change a time, edit `StartCalendarInterval`, then `launchctl bootout "gui/$(id -u)/com.fleetrune.nightly"`
+  and `bootstrap` again. To stop: `bootout` both and delete the two files.
+
+The files pass `plutil -lint`, and their commands were run with `sh` and a stand-in for `nightly.sh`
+and the fetch. They were not run by launchd.
+
 ## With systemd on a server
 
 Three systemd units in [examples/systemd/](../../examples/systemd/) run the

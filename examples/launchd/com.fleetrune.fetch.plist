@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Fetches the vulnerability data every morning at 06:00, as the first cron line
+  in docs/guides/schedule.md. A LaunchAgent: it runs as you, while you are
+  logged in. Install and test it as that guide says ("With launchd on a Mac").
+
+  launchd expands neither ~ nor $HOME in a plist, so the command runs in sh,
+  which does. Its output goes to ~/fleetrune/fetch-out.txt.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.fleetrune.fetch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>. "$HOME/fleetrune/wordfence.env" &amp;&amp; export WORDFENCE_API_KEY &amp;&amp; exec fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m &gt; "$HOME/fleetrune/fetch-out.txt" 2&gt;&amp;1</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd's own PATH has only /usr/bin, /bin, /usr/sbin and /sbin. -->
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>6</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+</dict>
+</plist>

@@ -261,7 +261,10 @@ only where you told it to. The guides set up the parts below; skip what you neve
    sudo rm -rf /usr/local/lib/fleetrune
    ```
 
-   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. Two
+   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. On a
+   Mac with the [launchd jobs](../guides/schedule.md#with-launchd-on-a-mac):
+   `launchctl bootout "gui/$(id -u)/com.fleetrune.fetch"`, the same for `com.fleetrune.nightly`, and
+   delete both files from `~/Library/LaunchAgents`. Two
    files are only from the guides of older versions: the cron file of 0.1, `/etc/cron.d/fleetrune`,
    and the script `/usr/local/bin/fleetrune-nightly` of 0.1.2. If you have them:
 

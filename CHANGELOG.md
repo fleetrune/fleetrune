@@ -9,6 +9,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- launchd jobs for a Mac, `examples/launchd/`, described in the scheduling guide: they fetch the data
+  and run `nightly.sh` every morning, and catch up after sleep.
 - `fleet diff` of two directories lists the findings that could not be checked now, as for two
   files: `sites[].findings_unconfirmed` in JSON, `finding_unconfirmed` rows in CSV and "not checked
   now" rows in text and Markdown. Before, only the count `findings_not_checked_now` said so.

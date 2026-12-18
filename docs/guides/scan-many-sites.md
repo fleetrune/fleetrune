@@ -234,6 +234,21 @@ No result in this folder for 1 of 3 sites on the list:
   passphrase, and only a restricted one is fit for that. A server that does not answer
   should not hold up the others: write `ConnectTimeout 20` for the host into
   `~/.ssh/config`.
+- **Many sites on one server.** The copy of one site opens several SSH connections (a listing,
+  the copy, a check for other WordPress sites), and each logs in again. SSH can keep one
+  connection open and reuse it for all of them. In `~/.ssh/config`, for that host:
+
+  ```text
+  Host web1.example.com
+      ControlMaster auto
+      ControlPath ~/.ssh/cm-%C
+      ControlPersist 2m
+  ```
+
+  The connection stays open for two minutes after the last copy. Some hosts limit the sessions of
+  one connection (`MaxSessions`) or forbid this; then leave it out. A key that the server restricts
+  to reading stays restricted: the server applies the restriction to every session of the
+  connection.
 
 ## See what is new
 
