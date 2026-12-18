@@ -466,6 +466,21 @@ func TestRedactUnknownFormat(t *testing.T) {
 	}
 }
 
+// The scanner and its readers know format 1.2. This program refuses it, as the
+// service does, until the preview describes update_advice.
+func TestRedactFormat12(t *testing.T) {
+	data := sample(t, func(inv *model.Inventory) {
+		inv.Extend()
+		inv.SchemaVersion = model.SchemaVersionAdvice
+		f := &inv.Findings[0]
+		f.FixedVersion = model.Str("5.3.2")
+		f.UpdateAdvice = &model.UpdateAdvice{Version: "5.3.3", InsteadOf: f.FixedVersion, State: model.AdviceClean}
+	})
+	if out, _, err := Redact(data, Removal{}); !errors.Is(err, ErrSchema) || out != nil {
+		t.Errorf("accepted (err %v)", err)
+	}
+}
+
 // If the editing had a bug, the check after it must refuse the result: one
 // that still holds the value, one that lost a finding, one that is not valid.
 func TestRedactChecksItsOwnResult(t *testing.T) {

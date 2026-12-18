@@ -89,7 +89,7 @@ func TestValidateComposer(t *testing.T) {
 		if err := Validate(inv); !errors.As(err, &ve) || ve.Path != tc.path {
 			t.Errorf("%s: got %v, want an error at %q", tc.name, err, tc.path)
 		}
-		b, err := json.Marshal(inv)
+		b, err := marshalCase(inv)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -242,13 +242,14 @@ func TestSchemaEnumsMatchModel(t *testing.T) {
 		"$defs/finding/properties/component_type":      "ComponentCore",
 		"$defs/finding/properties/severity":            "SeverityUnknown",
 		"$defs/finding/properties/confidence":          "ConfidenceSlugAndVersion",
+		"$defs/updateAdvice/properties/state":          "AdviceClean",
 	} {
 		got := enumOf(at(root, path))
 		if !slices.Equal(got, blocks[block]) {
 			t.Errorf("%s: schema enum %v, model %s block %v", path, got, block, blocks[block])
 		}
 	}
-	if got := enumOf(at(root, "properties/schema_version")); !slices.Equal(got, []string{model.SchemaVersion, model.SchemaVersionExtended}) {
+	if got := enumOf(at(root, "properties/schema_version")); !slices.Equal(got, model.SchemaVersions) {
 		t.Errorf("schema_version enum %v differs from the versions in internal/model", got)
 	}
 }
@@ -285,6 +286,8 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/finding/properties/advisory_id":       patternAdvisoryID,
 		"$defs/finding/properties/cve":               patternCVE,
 		"$defs/finding/properties/fixed_version":     patternVersion,
+		"$defs/updateAdvice/properties/version":      patternVersion,
+		"$defs/updateAdvice/properties/instead_of":   patternVersion,
 		"$defs/finding/properties/installed_version": patternComposerVersion,
 		"$defs/finding/properties/other_cves/items":  patternCVE,
 		"$defs/finding/properties/reference":         patternReference,
@@ -366,6 +369,13 @@ func schemaCheck(root, n node, v any, path string) error {
 		}
 	}
 	n = resolve(root, n)
+	if all, ok := n["allOf"].([]any); ok {
+		for _, a := range all {
+			if err := schemaCheck(root, a.(node), v, path); err != nil {
+				return err
+			}
+		}
+	}
 	if cond, ok := n["if"].(node); ok {
 		branch := "then"
 		if schemaCheck(root, cond, v, path) != nil {
@@ -550,13 +560,23 @@ func TestSchemaRejectsWhatValidateRejects(t *testing.T) {
 	}
 }
 
+// marshalCase writes an inventory of a test case. One of 1.1 is written as the
+// scanner writes it, without the field of 1.2; any other one with every field,
+// because some cases are about a field in the wrong version.
+func marshalCase(inv *model.Inventory) ([]byte, error) {
+	if inv.SchemaVersion == model.SchemaVersionExtended {
+		return json.Marshal(asV11(inv))
+	}
+	return json.Marshal(inv)
+}
+
 // TestSchemaRejectsBadAcceptance does the same for the fields of schema 1.1.
 func TestSchemaRejectsBadAcceptance(t *testing.T) {
 	root := loadSchema(t)
 	for _, tc := range acceptanceCases() {
 		inv := withAcceptances()
 		tc.m(inv)
-		b, err := json.Marshal(inv)
+		b, err := marshalCase(inv)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

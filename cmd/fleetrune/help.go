@@ -317,10 +317,12 @@ complete, and else "not seen now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
-remain ("unfixed"). It says "at least" when that version may bring another one,
-when the sites need different versions, or when an inventory does not say: one of
-schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
-better version. "Fixed in" is about one finding only.
+remain ("unfixed"). An inventory of schema 1.2 can name a later version than the
+highest fix ("6.7.2, not 6.7.1"), or say that every fix in the data has a known
+vulnerability ("later than 6.7.1"). It says "at least" when that version may
+bring another one, when the sites need different versions, or when an inventory
+does not say: one of schema 1.0 or 1.1, or made by 0.2.0. Then the report of the
+scan itself can name a better version. "Fixed in" is about one finding only.
 
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
 two numbers, such as 6.9. The views name the sites with such a result: scan them
@@ -444,10 +446,13 @@ Flags:
   --no-color               no ANSI colour
 
 "Update to" names the version that a scan found to clear all findings of a
-component that have a fix, and to bring no other known vulnerability. An inventory of schema 1.0
-does not hold it, and one made by 0.2.0 can have it wrong. For these, and where
-the highest "fixed in" version is vulnerable itself, report gives that version as
-"at least". Only the report of the scan itself can then name a better one.
+component that have a fix, and to bring no other known vulnerability. An
+inventory of schema 1.2 holds what the scan said also when that is not the
+highest "fixed in" version ("6.7.2, not 6.7.1"), or when no version is clean.
+One of schema 1.0 does not hold it, and one made by 0.2.0 can have it wrong. For
+these, and for one of schema 1.1 where the highest "fixed in" version is
+vulnerable itself, report gives that version as "at least". Only the report of
+the scan itself can then name a better one.
 
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with two
 numbers, such as 6.9. The report of such a file says so: scan the site again.
@@ -1189,7 +1194,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" instead when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {

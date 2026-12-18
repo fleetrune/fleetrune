@@ -592,6 +592,7 @@ func enumBlocks() map[string][]string {
 		"ComponentCore":            enumComponentTypes,
 		"SeverityUnknown":          enumSeverityValues,
 		"ConfidenceSlugAndVersion": enumConfidenceValues,
+		"AdviceClean":              enumAdviceStates,
 	}
 }
 

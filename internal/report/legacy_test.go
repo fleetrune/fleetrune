@@ -59,3 +59,28 @@ func TestInventoryV10InStep(t *testing.T) {
 		t.Errorf("a 1.0 finding writes %v, want %v", got, want)
 	}
 }
+
+// TestInventoryV11InStep: the 1.1 writer has every field of model.Inventory, in
+// the same order, and a finding of it writes every field but those of 1.2.
+func TestInventoryV11InStep(t *testing.T) {
+	if a, b := fieldOrder(reflect.TypeFor[inventoryV11]()), fieldOrder(reflect.TypeFor[model.Inventory]()); !slices.Equal(a, b) {
+		t.Errorf("inventoryV11 = %v\nmodel.Inventory = %v", a, b)
+	}
+	inv := withAcceptances()
+	inv.Findings[0].UpdateAdvice = &model.UpdateAdvice{Version: "5.3.2", State: model.AdviceClean}
+	b, err := json.Marshal(asV11(inv).Findings[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	ft := reflect.TypeFor[model.Finding]()
+	for i := range ft.NumField() {
+		name, since := jsonName(ft.Field(i)), ft.Field(i).Tag.Get("since")
+		if _, ok := got[name]; ok != (since != model.SchemaVersionAdvice) {
+			t.Errorf("a 1.1 finding has %s: %v", name, ok)
+		}
+	}
+}

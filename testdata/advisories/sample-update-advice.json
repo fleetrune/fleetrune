@@ -1,0 +1,4 @@
+{"format":"fleetrune-advisories","version":"1.0","source":"wordfence","feed_updated_at":"2026-12-14T06:00:00Z","fetched_at":"2026-12-15T00:00:00Z","attribution":"Synthetic sample data of the FleetRune repository, not from an advisory source.","records":[
+{"id":"00000000-0000-4000-8000-000000000021","type":"plugin","slug":"woocommerce","title":"WooCommerce <= 9.4.2 - Made-up problem fixed in 9.4.3 (sample record)","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"9.4.2","to_inclusive":true}],"fixed_versions":["9.4.3"],"reference":""},
+{"id":"00000000-0000-4000-8000-000000000022","type":"plugin","slug":"woocommerce","title":"WooCommerce 9.4.3 - Made-up problem brought by that version (sample record)","cve":null,"cvss":null,"severity":"medium","affected":[{"from":"9.4.3","from_inclusive":true,"to":"9.4.3","to_inclusive":true}],"fixed_versions":["9.4.4"],"reference":""}
+]}

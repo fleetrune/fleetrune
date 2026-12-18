@@ -10,6 +10,8 @@
 # `fleetrune-advisories convert` writes for every source, and a brief of these
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
+# One scan writes format 1.2, with testdata/advisories/sample-update-advice.json.
+#
 # Negative controls: changed documents must be rejected.
 #
 # Needs: go, python3 (3.11 or newer, with venv), and network access to
@@ -102,6 +104,16 @@ for dir in testdata/sites/*/; do
 		--exploited="$list" --accepted="$work/accepted/scan.json" --max-advisory-age=3650d
 done
 
+# Format 1.2: the highest fix of woocommerce in this dataset is vulnerable itself,
+# so the scan names a later version in update_advice. The list of exploited ones
+# makes it 1.1 first.
+advice=testdata/advisories/sample-update-advice.json
+scan advised 0,1 testdata/sites/standard --advisories="$advice" --exploited="$list" --max-advisory-age=3650d
+grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
+	echo "schema-check: the scan of format 1.2 wrote another format" >&2
+	exit 1
+}
+
 code=0
 "$work/fleetrune" scan-all --out="$work/all" --accepted="$work/accepted/scan.json" --advisories="$ds" --max-advisory-age=3650d \
 	testdata/sites/standard testdata/sites/bedrock >/dev/null 2>"$work/err" || code=$?
@@ -119,7 +131,7 @@ grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
 }
 "$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
-cp "$ds" "$packages" "$work/data/"
+cp "$ds" "$packages" "$advice" "$work/data/"
 cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=wordfence \
 	--in=testdata/advisories/wordfence-sample-feed.json --out="$work/data/converted.json" >/dev/null
@@ -209,6 +221,17 @@ control(inv, "accepted finding without accept_exploited", marked, lambda d: d["f
 control(inv, "1.1 finding without update_to", marked, lambda d: d["findings"][0].pop("update_to"))
 control(inv, "1.1 finding without severity_source", marked, lambda d: d["findings"][0].pop("severity_source"))
 control(inv, "1.1 inventory without missing_software", marked, lambda d: d.pop("missing_software"))
+control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0].update(update_advice=None))
+
+advised = load(pathlib.Path(sys.argv[2]) / "advised.json")
+if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in advised["findings"]):
+    sys.exit("schema-check: the control document of format 1.2 has no advice")
+control(inv, "1.2 finding without update_advice", advised, lambda d: d["findings"][0].pop("update_advice"))
+control(inv, "1.2 inventory that says 1.1", advised, lambda d: d.update(schema_version="1.1"))
+control(inv, "update_advice with an unknown state", advised, lambda d: d["findings"][0]["update_advice"].update(state="safe"))
+control(inv, "update_advice with another field", advised, lambda d: d["findings"][0]["update_advice"].update(note="x"))
+control(inv, "update_advice without instead_of", advised, lambda d: d["findings"][0]["update_advice"].pop("instead_of"))
+control(inv, "update_advice with an empty version", advised, lambda d: d["findings"][0]["update_advice"].update(version=""))
 entries = load(pathlib.Path(sys.argv[6]) / "scan.json")
 control(acc, "accepted entry without a reason", entries, lambda d: d["accepted"][0].pop("reason"))
 control(acc, "accepted entry without an expiry date", entries, lambda d: d["accepted"][0].pop("expires"))

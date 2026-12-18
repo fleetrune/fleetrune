@@ -429,7 +429,7 @@ func TestForClientTellsTheDeveloper(t *testing.T) {
 	}
 	inv.Findings[0].ExpiredAcceptance = &model.Acceptance{Reason: "canary", Expires: "2026-01-01"}
 	inv.Findings[1].Accepted = &model.Acceptance{Reason: "canary", Expires: time.Now().AddDate(0, 0, 5).Format(time.DateOnly)}
-	data, err := json.Marshal(inv)
+	data, err := report.MarshalJSON(inv)
 	if err != nil {
 		t.Fatal(err)
 	}

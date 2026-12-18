@@ -134,6 +134,7 @@ type ComponentExposure struct {
 	UpdateTo *string `json:"update_to"`
 
 	updates []target
+	to      target // what updates say together
 	atLeast string // without UpdateTo: the highest version that a site needs
 }
 
@@ -398,7 +399,8 @@ func exposures(sites []Site) []ComponentExposure {
 	out := make([]ComponentExposure, 0, len(keys))
 	for _, k := range keys {
 		e := idx[k]
-		if u := commonUpdate(e.ComponentType, e.updates); u.sure {
+		u := commonUpdate(e.ComponentType, e.updates)
+		if e.to = u; u.sure {
 			e.UpdateTo = &u.version
 		} else {
 			e.atLeast = u.version

@@ -131,7 +131,8 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
 - The JSON has schema 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
-  without them ([schema](../inventory-schema.md)).
+  without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
+  names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1".
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
 

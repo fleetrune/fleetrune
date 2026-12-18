@@ -189,12 +189,14 @@ Where the values come from:
 
 ```text {class=flow}
 Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
-Composer dataset; full schema: fleetrune schema inventory)
+Composer dataset, and 1.2 instead when update_advice says more than update_to; full schema:
+fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given. Fields marked (1.1) are only there in 1.1.
+    Composer packages was given, and "1.2" instead when update_advice says more than update_to.
+    Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -447,7 +449,27 @@ findings[].update_to  (string|null)
     update. The same on each of its findings that has a fix, accepted or not. null when one covers
     that version, or may cover it, so that a later one can be needed, and on a finding without a
     fix, an informational one and one with malicious true. Another finding of a malicious package
-    can have a value: do not offer it.
+    can have a value: do not offer it. In 1.2, update_advice says which later one.
+
+findings[].update_advice  (object|null)
+    (1.2) The version to update this component to as the text report of the scan names it, also when
+    update_to is null. The same on each of its findings that an update clears. null on a finding
+    that no update clears, and when the scan does not know.
+
+findings[].update_advice.version  (string)
+    The version to update to. With state "none_known", the highest fixed_version: a later one is
+    needed.
+
+findings[].update_advice.instead_of  (string|null)
+    The highest fixed_version of the component's findings when version is a later one, because an
+    advisory covers it too ("6.7.2, not 6.7.1"); else null.
+
+findings[].update_advice.state  (string)
+    "clean": no advisory covers version, apart from findings without a fix that the site has
+    already. "unfixed": version clears every finding that has a fix, but an advisory without a fix
+    covers it too, and the data names no later version without it. "uncertain": as unfixed, but the
+    data does not say of every advisory whether it covers version. "none_known": an advisory covers
+    version, and every later fix in the data: look for a newer release.
 
 findings[].source  (string)
     The source of the dataset the finding comes from.

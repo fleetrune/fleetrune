@@ -28,7 +28,7 @@ type textReport struct {
 }
 
 func renderText(inv *model.Inventory, opts Options) string {
-	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.Updates}
+	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
 	r.header()
 	r.vulnerabilities()
 	r.accepted()

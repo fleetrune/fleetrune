@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -29,7 +30,7 @@ var (
 //
 // update_to is left out of an inventory that FleetRune 0.2.0 wrote: it can name a
 // version that the data listed as vulnerable. The views then say "at least" (see
-// oldProgram).
+// oldProgram). So is update_advice of a file that says it is from such a program.
 func Decode(r io.Reader) (*model.Inventory, error) {
 	data, err := io.ReadAll(io.LimitReader(r, policy.MaxOutputBytes+1))
 	if err != nil {
@@ -44,14 +45,18 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	var head struct {
 		SchemaVersion json.RawMessage `json:"schema_version"`
 	}
-	if json.Unmarshal(data, &head) == nil && string(head.SchemaVersion) == `"`+model.SchemaVersionExtended+`"` {
-		version = model.SchemaVersionExtended
+	if json.Unmarshal(data, &head) == nil {
+		for _, v := range model.SchemaVersions {
+			if string(head.SchemaVersion) == `"`+v+`"` {
+				version = v
+			}
+		}
 	}
 	var inv model.Inventory
 	if err := decodeStrict(data, &inv, version, "inventory document"); err != nil {
 		return nil, err
 	}
-	if inv.Extended() != (version == model.SchemaVersionExtended) {
+	if inv.SchemaVersion != version && slices.Contains(model.SchemaVersions, inv.SchemaVersion) {
 		// The version was written with escapes, so the wrong set of fields
 		// was checked. No FleetRune writes it like that.
 		return nil, bad("schema_version", "unsupported schema version")
@@ -61,7 +66,7 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	}
 	if oldProgram(inv.ScannerVersion) {
 		for i := range inv.Findings {
-			inv.Findings[i].UpdateTo = nil
+			inv.Findings[i].UpdateTo, inv.Findings[i].UpdateAdvice = nil, nil
 		}
 	}
 	return &inv, nil
@@ -109,7 +114,7 @@ func checkShape(data []byte, t reflect.Type, version, doc string) error {
 
 type shaper struct {
 	dec     *json.Decoder
-	version string // fields tagged since:"..." exist only in that version
+	version string // fields tagged since:"..." exist from that version on
 }
 
 func (s *shaper) syntax(err error) error {
@@ -283,7 +288,7 @@ func (s *shaper) fields(t reflect.Type, path string) map[string]reflect.StructFi
 		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(path, in+".") {
 			continue
 		}
-		if since := f.Tag.Get("since"); since == "" || since == s.version {
+		if model.HasFieldsOf(s.version, f.Tag.Get("since")) {
 			m[jsonName(f)] = f
 		}
 	}

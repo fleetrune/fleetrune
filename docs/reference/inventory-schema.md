@@ -14,11 +14,13 @@ the repository as [schemas/inventory-v1.json](../../schemas/inventory-v1.json):
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
-There are two versions. A scan writes **1.0**, and **1.1** when it is given
+There are three versions. A scan writes **1.0**, and **1.1** when it is given
 `--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
 with the same meaning, and adds three at the top and nine in each finding
-([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. `schemas/inventory-v1.json`
-covers both; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
+([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
+1.1 writes **1.2** instead when `update_to` cannot say what the scan found: 1.2 has all fields
+of 1.1 and adds one in each finding ([below](#what-12-adds)). `schemas/inventory-v1.json`
+covers all three; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
 1.0 schema as FleetRune 0.1 published it.
 
 The inventories on this page were checked against the schema with Python's
@@ -59,7 +61,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: a later version than the highest fix, or why no version is clean. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -76,7 +78,9 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
 | `checks` | array of object | yes | exactly 5 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories` | Exactly five checks, always in this order: core, plugins, themes, composer, advisories. |
 
-When `schema_version` is `1.1`, the fields of format 1.1 are there; otherwise none of them is, and no finding is about a Composer package.
+In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
+
+In format 1.2 each finding has update\_advice; in 1.0 and 1.1 none has.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -186,7 +190,8 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].severity_source` | string | no, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.1 only. The source that severity and cvss are from when that is not source: the other dataset rates the same vulnerability higher. Otherwise null. |
 | `findings[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `findings[].fixed_version_branch_dependent` | boolean | yes |  |  |
-| `findings[].update_to` | string | no, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Format 1.1 only. The version to update this component to: the highest fixed\_version of its findings, when no advisory for the component covers that version, also none that does not match the installed one; findings of the site for which nobody has a fix do not count, and stay after the update. null when one covers it or may cover it, and on a finding that no update clears: without a fix, informational or about a malicious package. |
+| `findings[].update_to` | string | no, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Format 1.1 and later. The version to update this component to: the highest fixed\_version of its findings, when no advisory for the component covers that version, also none that does not match the installed one; findings of the site for which nobody has a fix do not count, and stay after the update. null when one covers it or may cover it, and on a finding that no update clears: without a fix, informational or about a malicious package. In format 1.2, update\_advice then says more. |
+| `findings[].update_advice` | object | no, nullable |  | Format 1.2 only. The version to update this component to as the text report of the scan names it, also where update\_to is null; the same on each of its findings that an update clears. null on a finding that no update clears, and when the scan does not know. |
 | `findings[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
 | `findings[].confidence` | string | yes | one of `slug_and_version`, `low` |  |
@@ -198,6 +203,14 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does. |
 | `findings[].expired_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when its last day was before the day of the scan; otherwise null. The finding counts again. |
 | `findings[].suspended_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when the vulnerability is known to be exploited and the entry does not say accept\_exploited; otherwise null. The finding counts. |
+
+Fields of `findings[].update_advice`. The version to update a component to, as the text report of the scan names it: "6.7.1", "6.7.2, not 6.7.1", "at least 6.7.2" or "later than 6.7.1". No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].update_advice.version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | The version to update to, or with state none\_known the highest fixed\_version, after which a later version is needed. |
+| `findings[].update_advice.instead_of` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | The highest fixed\_version of the component's findings when version is a later one, because an advisory covers it too; otherwise null. |
+| `findings[].update_advice.state` | string | yes | one of `clean`, `unfixed`, `uncertain`, `none_known` | clean: no advisory covers version, apart from findings without a fix that the site has already. unfixed: version clears every finding that has a fix, but an advisory without a fix covers it too, and the data names no later version without it. uncertain: as unfixed, but the data does not say of every advisory whether it covers version. none\_known: an advisory covers version and every later fix in the data. |
 
 Fields of `findings[].installed_as`. A component in the inventory. No other fields are allowed.
 
@@ -341,6 +354,14 @@ that are there are still correct observations.
 `--include-composer` alone still writes 1.0. Without the option the fields are `null`, `false`
 or `[]`. `component_type` can also be `composer` in 1.1.
 
+## What 1.2 adds
+
+`update_advice`, in each finding ([below](#which-version-to-update-to)). A scan writes 1.2 only
+when it would write 1.1, and the version to update a component to is one that `update_to` cannot
+hold: a later version than the highest fix, or none, because every fix is vulnerable too. Otherwise
+it writes 1.1 as before. Every field of 1.1 keeps its meaning: `update_to` is still `null` where it
+was.
+
 ## Findings about Composer packages
 
 From scans with [a dataset for them](../guides/check-composer-packages.md):
@@ -378,6 +399,21 @@ have one that the site does not have yet. Say "at least" then, and do not offer 
 to. The text or Markdown report of the same scan names a later version when the data has one, such as
 "6.7.2, not 6.7.1".
 
+In format 1.2, `update_advice` says what that report says. It is on each finding that an update clears,
+also where `update_to` has a value, so a reader of 1.2 can use it alone:
+
+| `state` | `instead_of` | The report says | Meaning |
+| --- | --- | --- | --- |
+| `clean` | `null` | `6.7.1` | The same as `update_to`. |
+| `clean` | `6.7.1` | `6.7.2, not 6.7.1` | Update to `version`. The highest fix has a known vulnerability itself; this later fix does not. |
+| `unfixed` | `null` or a version | `at least 6.7.2` | `version` clears every finding that has a fix, but an advisory without a fix covers it as well. |
+| `uncertain` | `null` or a version | `at least 6.7.2` | As `unfixed`, but the data does not say of every advisory whether it covers `version`. |
+| `none_known` | `null` | `later than 6.7.1` | `version` is the highest fix. It and every later fix in the data have a known vulnerability: look for a newer release. |
+
+With `unfixed` and `uncertain`, `instead_of` is the highest fix when `version` is a later one
+("at least 6.7.2, not 6.7.1"). `update_advice` is `null` where `update_to` is `null` for the other
+reasons below, and in every finding of 1.0 and 1.1 it is not there at all.
+
 `update_to` is also `null` on a finding without a fix, on an informational one (`severity` `unknown`) and
 on one that says that the package is malicious. Another finding about the same package can have a value. Do not offer
 it: when one finding of a package has `malicious: true`, the package has to be removed.
@@ -395,6 +431,19 @@ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-a
   --exploited=testdata/advisories/sample-exploited.json --format=json |
   jq -r '[.findings[]? | select(.update_to != null) | "\(.slug) \(.installed_version) -> \(.update_to)"] | unique[]'
 ```
+
+To read both formats, use `update_advice` when it is there and fall back to `update_to`. In this
+sample dataset the highest fix of woocommerce, 9.4.3, is vulnerable itself:
+
+```sh
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json \
+  --exploited=testdata/advisories/sample-exploited.json --format=json |
+  jq -r '[.findings[]? | (.update_advice // (.update_to | values | {version: ., instead_of: null, state: "clean"}))
+    as $a | select($a != null) | "\(.slug) \(.installed_version) -> \($a.version) \($a.state)"
+    + (if $a.instead_of then ", not \($a.instead_of)" else "" end)] | unique[]'
+```
+
+It prints `woocommerce 9.4.2 -> 9.4.4 clean, not 9.4.3`.
 
 ## Plugins and themes without a folder
 
@@ -485,7 +534,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 
 - **`schema_version` changes only when the format changes**, not with every
   FleetRune release. `scanner_version` tells you which build wrote it.
-- **Minor version (1.0 to 1.1)**: additions only. New fields, new
+- **Minor version (1.0 to 1.1, 1.1 to 1.2)**: additions only. New fields, new
   `checks[].reason` values. No field removed, renamed, retyped or given a
   different meaning; `null` stays allowed where it was.
 - **Major version (2.0)**: anything else, including new values for `status`,
@@ -498,10 +547,11 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   on, these rules apply.
 - **A scan writes the oldest version that can hold its result**, so 1.0 without
   the options above. Nothing changes for your readers until you use one.
-- **Readers in FleetRune** (`validate`, `fleet`) are strict: 0.1 accepts
-  exactly `"1.0"`, later versions also `"1.1"`, and both reject unknown fields. A newer inventory will be
-  refused by an older FleetRune with "unsupported schema version" or
-  "unknown field", never misread. Upgrade FleetRune to read newer files.
+- **Readers in FleetRune** (`validate`, `report`, `fleet`) are strict: 0.1 accepts
+  exactly `"1.0"`, 0.2 and 0.3 also `"1.1"`, and the next release also `"1.2"`. All of them reject
+  unknown fields. A newer inventory will be refused by an older FleetRune with "unsupported schema
+  version" or "unknown field", never misread. Upgrade FleetRune to read newer files.
+  `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
 - A change to the Go types in `internal/model` is a schema change by

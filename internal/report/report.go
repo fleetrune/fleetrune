@@ -59,12 +59,21 @@ type Options struct {
 	// most maxShownPerComponent per component. Markdown always has them all.
 	AllFindings bool
 	// Updates are the versions to update to that the matcher found. Without
-	// them the action table knows only those in the inventory, and words every
-	// other one "at least".
+	// them the action table knows only those in the inventory: update_to, and
+	// in schema 1.2 update_advice. It words every other one "at least".
 	Updates []advisory.UpdateTarget
 	// AsOf, when it is set, is the day on which a saved inventory is read:
 	// acceptances that have run out since the scan count as expired.
 	AsOf time.Time
+}
+
+// updates are those that an inventory of schema 1.2 holds, the same as the scan
+// found, else Updates.
+func (o Options) updates(inv *model.Inventory) []advisory.UpdateTarget {
+	if inv.Advised() {
+		return advisory.SavedTargets(inv.Findings)
+	}
+	return o.Updates
 }
 
 func (o Options) asOf(inv *model.Inventory) *model.Inventory {
@@ -134,6 +143,8 @@ func Render(w io.Writer, inv *model.Inventory, f Format, opts Options) error {
 func MarshalJSON(v any) ([]byte, error) {
 	if inv, ok := v.(*model.Inventory); ok && !inv.Extended() {
 		v = asV10(inv)
+	} else if ok && !inv.Advised() {
+		v = asV11(inv)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

@@ -236,3 +236,65 @@ func TestUpdateAndThePackagesReport(t *testing.T) {
 		}
 	}
 }
+
+// TestSetUpdatesAdvice: when update_to cannot say what the search found, an
+// inventory of schema 1.1 becomes one of 1.2 and each finding that an update
+// clears says it. One of 1.0 stays 1.0, without either.
+func TestSetUpdatesAdvice(t *testing.T) {
+	low := rec("W1", model.ComponentPlugin, "forms", span("", "1.2"))
+	low.FixedVersions = []string{"1.2"}
+	high := rec("W2", model.ComponentPlugin, "forms", span("", "1.10"))
+	high.FixedVersions = []string{"1.10"}
+	notice := rec("W4", model.ComponentPlugin, "forms", span("", "9"))
+	notice.Severity, notice.FixedVersions = model.SeverityUnknown, []string{"9"}
+	// Version 1.10 is affected again, and fixed in 1.11.
+	again := rec("W5", model.ComponentPlugin, "forms", span("", "1.1"), span("1.10", "1.11"))
+	again.FixedVersions = []string{"1.1", "1.11"}
+	// From 1.10 on, without a fix; not a finding of 1.0.
+	later := rec("W6", model.ComponentPlugin, "forms", span("1.10", ""))
+
+	run := func(extended bool, recs ...model.AdvisoryRecord) (string, string) {
+		inv := inventory(model.Str("6.8"), []model.Plugin{plugin("forms", "forms/forms.php", model.Str("1.0"))}, []model.Theme{})
+		var targets []UpdateTarget
+		if _, err := Match([]string{writeDataset(t, recs)}, inv, Options{Now: fetched, Updates: &targets}); err != nil {
+			t.Fatal(err)
+		}
+		if extended {
+			inv.Extend()
+		}
+		SetUpdates(inv, targets)
+		var out []string
+		for _, f := range inv.Findings {
+			s := f.AdvisoryID + ":"
+			if f.UpdateTo != nil {
+				s += *f.UpdateTo
+			}
+			s += ":"
+			if a := f.UpdateAdvice; a != nil {
+				s += a.Version + " " + a.State
+				if a.InsteadOf != nil {
+					s += " not " + *a.InsteadOf
+				}
+			}
+			out = append(out, s)
+		}
+		return inv.SchemaVersion, strings.Join(out, ", ")
+	}
+	for _, c := range []struct {
+		name     string
+		extended bool
+		recs     []model.AdvisoryRecord
+		version  string
+		want     string
+	}{
+		{"update_to says it", true, []model.AdvisoryRecord{low, high, notice}, "1.1", "W1:1.10:, W2:1.10:, W4::"},
+		{"a later fix is clean", true, []model.AdvisoryRecord{low, high, again, notice}, "1.2",
+			"W1::1.11 clean not 1.10, W2::1.11 clean not 1.10, W4::, W5::1.11 clean not 1.10"},
+		{"none is clean", true, []model.AdvisoryRecord{low, high, later}, "1.2", "W1::1.10 none_known, W2::1.10 none_known"},
+		{"format 1.0", false, []model.AdvisoryRecord{low, high, again}, "", "W1::, W2::, W5::"},
+	} {
+		if version, got := run(c.extended, c.recs...); version != c.version || got != c.want {
+			t.Errorf("%s: %s %s\nwant %s %s", c.name, version, got, c.version, c.want)
+		}
+	}
+}

@@ -81,7 +81,8 @@ ransomware uses it.
 Their last columns before the attribution come from [schema 1.1](../reference/inventory-schema.md#what-11-adds)
 and are empty for other scans. `update_to` is the version that clears all findings of the component that have a fix and brings no other known vulnerability.
 When it is empty and `fixed_version` is not, a version later than `fixed_version` can be needed: that one clears this
-finding, but can have [another vulnerability](../reference/inventory-schema.md#which-version-to-update-to).
+finding, but can have [another vulnerability](../reference/inventory-schema.md#which-version-to-update-to). The JSON of
+`fleet findings` says which one in `update_advice` when the scan wrote format 1.2; the CSV does not.
 `severity_source` names the dataset that the severity is from when it is not `source`, and
 `accept_exploited` is `true` when your acceptance also covers a known exploited vulnerability.
 In the CSV of `summary`, `missing_software` is how many plugins and themes `composer.lock` names that the

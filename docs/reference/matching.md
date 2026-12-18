@@ -244,10 +244,13 @@ the search would take more than 5 million comparisons. Real data is far below bo
 
 The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
 each finding also has `update_to`: the version from the table when it is the highest `fixed_version`, and `null`
-for every other cell. The other versions that the table can name are not in the JSON. Other than the table, it looks at accepted findings too.
+for every other cell. Other than the table, it looks at accepted findings too. When the table names anything
+else, the scan writes format 1.2, in which `update_advice` holds every cell of the table: the version, the one
+after "not", and which row it is.
 
-The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_to`, so they
-say "at least 6.7.1" where the scan itself said "6.7.2, not 6.7.1".
+The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_advice` and
+`update_to`. From a file of format 1.2 they say what the scan said; from one of format 1.1 they say "at least
+6.7.1" where the scan itself said "6.7.2, not 6.7.1".
 
 ## Findings without a fix
 

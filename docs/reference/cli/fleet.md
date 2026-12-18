@@ -98,10 +98,12 @@ complete, and else "not seen now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
-remain ("unfixed"). It says "at least" when that version may bring another one,
-when the sites need different versions, or when an inventory does not say: one of
-schema 1.0, or made by 0.2.0. Then the report of the scan itself can name a
-better version. "Fixed in" is about one finding only.
+remain ("unfixed"). An inventory of schema 1.2 can name a later version than the
+highest fix ("6.7.2, not 6.7.1"), or say that every fix in the data has a known
+vulnerability ("later than 6.7.1"). It says "at least" when that version may
+bring another one, when the sites need different versions, or when an inventory
+does not say: one of schema 1.0 or 1.1, or made by 0.2.0. Then the report of the
+scan itself can name a better version. "Fixed in" is about one finding only.
 
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with
 two numbers, such as 6.9. The views name the sites with such a result: scan them
@@ -227,12 +229,21 @@ not reveal your home directory.
 
 UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
 have a fix, on every site that has it, and that brings no other known vulnerability. Only a scan can check that. An
-inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer. The view says "at
-least" and the highest fixed version in all other cases, and `update_to` in JSON is then `null`, with the highest
-fixed version in `fixed_in`:
+inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer when it is the highest
+fixed version, and one of schema 1.2 also when it is not. The view then names the version as the scan did, and
+explains it below the table:
 
-- that version has a known vulnerability that the site does not have yet, or may have one;
-- the sites need different versions;
+- "6.7.2, not 6.7.1": the highest fix, 6.7.1, has a known vulnerability itself, and 6.7.2 does not. `update_to` in
+  JSON is `6.7.2`.
+- "later than 6.7.1": 6.7.1 and every later fix in the data have a known vulnerability. Look for a newer release.
+- "at least 6.7.2, not 6.7.1": 6.7.2 clears every finding that has a fix, but one without a fix may cover it too.
+
+The view says "at least" and the highest fixed version in all other cases, and `update_to` in JSON is then `null`,
+with the highest fixed version in `fixed_in`:
+
+- that version has a known vulnerability that the site does not have yet, or may have one, and the inventory is of
+  schema 1.1;
+- the sites need different versions, or say different things about them;
 - one of the sites has an inventory of schema 1.0, which does not say it, or one made by 0.2.0, which could name a
   version with a known vulnerability.
 
@@ -240,7 +251,12 @@ Findings that nobody has a fix for remain after the update: "6.7.1 (some unfixed
 always has [one](../matching.md#findings-without-a-fix).
 
 "At least 6.7.1" is no advice to install 6.7.1. Take the newest release, or scan one of the sites: the
-text of `scan` [names a later version](../matching.md#what-to-update-the-action-table) when the data has one.
+text of `scan` [names a later version](../matching.md#what-to-update-the-action-table) when the data has one, and
+so does its JSON when it is of schema 1.2.
+
+In JSON, each finding of `findings` and `diff` has the field
+[`update_advice`](../inventory-schema.md#which-version-to-update-to) of its site, `null` for inventories of schema
+1.0 and 1.1. The CSV has no column for it.
 
 In `findings` and in the new findings of `diff`, "fixed in" is about that one vulnerability. When other findings of
 the component need another version, a line below says which one, also with "at least", and how many findings without a

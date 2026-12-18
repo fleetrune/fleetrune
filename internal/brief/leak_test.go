@@ -61,6 +61,9 @@ var decisions = map[string]string{
 	"findings": used, "findings[].component_type": used, "findings[].slug": slug, "findings[].entry_id": out, "findings[].installed_version": version,
 	"findings[].advisory_id": id, "findings[].title": out, "findings[].cve": cve, "findings[].other_cves": cve, "findings[].severity": used, "findings[].cvss": score,
 	"findings[].severity_source": out, "findings[].fixed_version": version, "findings[].fixed_version_branch_dependent": used, "findings[].update_to": version,
+	// Out until a brief format can say it: brief 1.0 refuses unknown fields, and
+	// check-answer refuses a version that the brief does not have.
+	"findings[].update_advice": out, "findings[].update_advice.version": out, "findings[].update_advice.instead_of": out, "findings[].update_advice.state": out,
 	"findings[].source": used, "findings[].reference": used, "findings[].confidence": used, "findings[].composer_group": used, "findings[].malicious": used,
 	"findings[].installed_as": out, "findings[].installed_as.component_type": out, "findings[].installed_as.slug": out, "findings[].installed_as.entry_id": out,
 	"findings[].also_reported": used, "findings[].also_reported[].component_type": out, "findings[].also_reported[].slug": out, "findings[].also_reported[].composer_group": out,

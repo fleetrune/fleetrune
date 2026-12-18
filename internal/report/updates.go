@@ -144,6 +144,13 @@ func componentUpdates(fs []model.Finding, extended bool, targets []advisory.Upda
 // AtLeastMeaning explains "at least" where no more is known. The fleet views use it too.
 const AtLeastMeaning = "a later version can be needed: the one named may still have a known vulnerability, one of the findings or another."
 
+// What the other answers of the matcher mean. The fleet views use them too.
+const (
+	NotMeaning     = "The version after \"not\" fixes a finding here, but the data also lists it as affected by a known vulnerability, which the one before it does not have."
+	LaterMeaning   = "Where it says \"later than\", the data lists that version, and every later one that it names as a fix, as affected by a known vulnerability: look for a newer one."
+	CoveredMeaning = "Where it says \"at least\", that version clears every finding that has a fix, but one without a fix covers it as well, and the data names no version that is free of it."
+)
+
 // updateNote explains the table's last columns, as far as this table uses
 // them.
 func updateNote(us []componentUpdate) string {
@@ -176,16 +183,16 @@ func updateNote(us []componentUpdate) string {
 		parts = append(parts, textComposerUpdate)
 	}
 	if not {
-		parts = append(parts, "The version after \"not\" fixes a finding here, but the data also lists it as affected by a known vulnerability, which the one before it does not have.")
+		parts = append(parts, NotMeaning)
 	}
 	if none {
-		parts = append(parts, "Where it says \"later than\", the data lists that version, and every later one that it names as a fix, as affected by a known vulnerability: look for a newer one.")
+		parts = append(parts, LaterMeaning)
 	}
 	switch {
 	case atLeast:
 		parts = append(parts, "Where it says \"at least\", "+AtLeastMeaning)
 	case covered:
-		parts = append(parts, "Where it says \"at least\", that version clears every finding that has a fix, but one without a fix covers it as well, and the data names no version that is free of it.")
+		parts = append(parts, CoveredMeaning)
 	}
 	if unfixed {
 		parts = append(parts, "\"No fix\" counts findings that list no fixed version, which no update is known to clear; consider replacing a plugin or theme that has one.")

@@ -263,6 +263,39 @@ func withAcceptances() *model.Inventory {
 	return inv
 }
 
+// advisedTargets are what the matcher would say about advisedSite: the highest
+// fix of contact-form-7 is clean, the one of gravityforms is vulnerable itself and
+// 2.7.5 is not, an advisory without a fix covers the one of woocommerce, the data
+// is incomplete about the one of wordpress-seo, and akismet has no clean fix at all.
+var advisedTargets = func() []advisory.UpdateTarget {
+	ref := func(slug string) model.ComponentRef {
+		return model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: slug, EntryID: ptr(slug + "/" + slug + ".php")}
+	}
+	return []advisory.UpdateTarget{
+		{Component: ref("contact-form-7"), Installed: "5.3.1", Version: "5.3.2"},
+		{Component: ref("gravityforms"), Installed: "2.7.3", Version: "2.7.5", Instead: "2.7.4"},
+		{Component: ref("woocommerce"), Installed: "8.2.0", Version: "8.2.1", State: advisory.Unfixed},
+		{Component: ref("wordpress-seo"), Installed: "21.5", Version: "21.7", Instead: "21.6", State: advisory.Uncertain},
+		{Component: ref("akismet"), Installed: "5.3", Version: "5.3.1", State: advisory.NoneKnown},
+	}
+}()
+
+// advisedSite is the everyday site scanned with --accepted, and with findings for
+// akismet and wordpress-seo, where update_to cannot say what the scan found: it has
+// format 1.2.
+func advisedSite() *model.Inventory {
+	inv := completeWithFindings()
+	inv.ScannerVersion = "0.3.2"
+	inv.AcceptedFile = true
+	ak := finding(model.ComponentPlugin, "akismet", "5.3", "6c1f0a2e-0006", model.SeverityHigh, "5.3.1", "Akismet <= 5.3 - Stored Cross-Site Scripting")
+	seo := finding(model.ComponentPlugin, "wordpress-seo", "21.5", "6c1f0a2e-0007", model.SeverityMedium, "21.6", "Yoast SEO <= 21.5 - Reflected Cross-Site Scripting")
+	inv.Findings = append([]model.Finding{ak}, inv.Findings...)
+	inv.Findings = append(inv.Findings, seo)
+	inv.Extend()
+	advisory.SetUpdates(inv, advisedTargets)
+	return inv
+}
+
 // allAccepted has one finding, for WordPress core, and it is accepted.
 func allAccepted() *model.Inventory {
 	inv := emptySite()
@@ -391,4 +424,5 @@ var cases = []struct {
 	{"composer", composerSite},
 	{"composer-only", composerOnly},
 	{"exploited", exploitedSite},
+	{"advised", advisedSite},
 }

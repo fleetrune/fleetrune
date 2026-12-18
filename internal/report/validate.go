@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -104,6 +105,7 @@ var (
 	enumComponentTypes   = []string{model.ComponentCore, model.ComponentPlugin, model.ComponentTheme, model.ComponentComposer}
 	enumSeverityValues   = []string{model.SeverityUnknown, model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}
 	enumConfidenceValues = []string{model.ConfidenceSlugAndVersion, model.ConfidenceLow}
+	enumAdviceStates     = []string{model.AdviceClean, model.AdviceUnfixed, model.AdviceUncertain, model.AdviceNoneKnown}
 )
 
 func oneOf(s string, vals []string) bool {
@@ -240,7 +242,7 @@ func Validate(inv *model.Inventory) error {
 	if inv == nil {
 		return bad("", "inventory is null")
 	}
-	if inv.SchemaVersion != model.SchemaVersion && inv.SchemaVersion != model.SchemaVersionExtended {
+	if !slices.Contains(model.SchemaVersions, inv.SchemaVersion) {
 		return bad("schema_version", "unsupported schema version")
 	}
 	if !matchLen(reScannerVersion, inv.ScannerVersion, policy.MaxVersionLen) {
@@ -520,7 +522,10 @@ func validateAdvisories(inv *model.Inventory) error {
 			return err
 		}
 	}
-	return validateUpdates(inv.Findings)
+	if err := validateUpdates(inv.Findings); err != nil {
+		return err
+	}
+	return validateAdvice(inv)
 }
 
 // validateUpdates checks update_to: the highest fixed_version of the
@@ -545,6 +550,59 @@ func validateUpdates(fs []model.Finding) error {
 			return bad(path, "is there on some findings of the component only")
 		}
 		has[k] = f.UpdateTo != nil
+	}
+	return nil
+}
+
+// validateAdvice checks update_advice: only in schema 1.2, and there the same on
+// all findings of a component that an update clears or on none. It names the
+// highest fixed_version of them, as version or, when that is a later one, as
+// instead_of, and says the same as update_to where that is set.
+func validateAdvice(inv *model.Inventory) error {
+	fs := inv.Findings
+	high, seen := advisory.HighestFixes(fs), map[string]*model.UpdateAdvice{}
+	for i := range fs {
+		f, path := &fs[i], fmt.Sprintf("findings[%d].update_advice", i)
+		a := f.UpdateAdvice
+		switch {
+		case a != nil && !inv.Advised():
+			return bad(path, "needs schema version "+model.SchemaVersionAdvice)
+		case !advisory.Updatable(f):
+			if a != nil {
+				return bad(path, "must be null on a finding that no update clears")
+			}
+			continue
+		case !inv.Advised():
+			continue
+		case f.UpdateTo != nil && (a == nil || a.Version != *f.UpdateTo || a.InsteadOf != nil || a.State != model.AdviceClean):
+			return bad(path, "must say update_to, as clean, when update_to is set")
+		}
+		k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion)
+		if other, ok := seen[k]; ok && !reflect.DeepEqual(other, a) {
+			return bad(path, "is not the same on all findings of the component")
+		}
+		seen[k] = a
+		if a == nil {
+			continue
+		}
+		h := high(f)
+		switch {
+		case !optVersion(&a.Version):
+			return bad(path+".version", "invalid version")
+		case !optVersion(a.InsteadOf):
+			return bad(path+".instead_of", "invalid version")
+		case !oneOf(a.State, enumAdviceStates):
+			return bad(path+".state", "invalid value")
+		case a.InsteadOf == nil && a.Version != h:
+			return bad(path+".version", "is not the highest fixed_version of the component's findings, and instead_of is null")
+		case a.InsteadOf == nil:
+		case *a.InsteadOf != h:
+			return bad(path+".instead_of", "is not the highest fixed_version of the component's findings")
+		case a.State == model.AdviceNoneKnown:
+			return bad(path+".state", "is none_known, which names the highest fixed_version itself, but instead_of is set")
+		case a.Version == h || advisory.HigherVersion(f.ComponentType, h, a.Version) != a.Version:
+			return bad(path+".version", "is not later than instead_of")
+		}
 	}
 	return nil
 }

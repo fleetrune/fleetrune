@@ -7,6 +7,26 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
+  to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
+  6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",
+  "later than"). A scan writes 1.2 only when it would write 1.1 and `update_to` cannot say what it
+  found; [what 1.2 adds](docs/reference/inventory-schema.md#what-12-adds).
+- `testdata/advisories/sample-update-advice.json`, a sample dataset whose highest fix is
+  vulnerable itself.
+
+### Changed
+
+- `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
+  they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
+  it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before.
+- `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse it
+  with "unsupported schema version". `fleetrune-upload` refuses it too, until FleetRune Cloud
+  takes it. Fleet JSON (`summary`, `findings`, `diff`) has `update_advice` in each finding, `null`
+  for files of format 1.0 and 1.1. The brief for an AI assistant does not carry it.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added

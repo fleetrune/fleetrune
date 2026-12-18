@@ -11,16 +11,35 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 )
 
 // Inventory schema versions. A scan that uses nothing newer than FleetRune 0.1
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
+// Such a scan writes SchemaVersionAdvice instead, which adds the field tagged
+// since:"1.2", when update_to cannot say which version to update to: the
+// highest fix is vulnerable itself, or no version is known to be clean.
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
+	SchemaVersionAdvice   = "1.2"
 )
+
+// SchemaVersions are the inventory versions, oldest first. Each has every field
+// of the one before it, with the same meaning.
+var SchemaVersions = []string{SchemaVersion, SchemaVersionExtended, SchemaVersionAdvice}
+
+// HasFieldsOf reports whether an inventory of format version has the fields
+// tagged since:"since". An unknown version has none of them.
+func HasFieldsOf(version, since string) bool {
+	if since == "" {
+		return true
+	}
+	v, s := slices.Index(SchemaVersions, version), slices.Index(SchemaVersions, since)
+	return v >= 0 && s >= 0 && s <= v
+}
 
 // Inventory status values.
 const (
@@ -105,6 +124,14 @@ const (
 	SeverityMedium   = "medium"
 	SeverityHigh     = "high"
 	SeverityCritical = "critical"
+)
+
+// Values of UpdateAdvice.State: what is known about UpdateAdvice.Version.
+const (
+	AdviceClean     = "clean"      // no advisory that counts covers it
+	AdviceUnfixed   = "unfixed"    // it clears every finding with a fix, but an advisory without a fix covers it too
+	AdviceUncertain = "uncertain"  // as unfixed, but the data does not say of every advisory whether it covers it
+	AdviceNoneKnown = "none_known" // the highest fix, and every later fix in the data, is covered: update to a later version
 )
 
 // Finding confidence values.
@@ -257,10 +284,16 @@ type Finding struct {
 	// of the findings with a fix has it. Null when the highest FixedVersion may have a
 	// known vulnerability, and on a finding that no update clears. 0.2.0 looked
 	// only at the advisories that match (see report.Decode).
-	UpdateTo   *string `json:"update_to" since:"1.1"`
-	Source     string  `json:"source"`
-	Reference  string  `json:"reference"`
-	Confidence string  `json:"confidence"`
+	UpdateTo *string `json:"update_to" since:"1.1"`
+	// UpdateAdvice is what the scan found when it compared versions to update to
+	// with every advisory for the component: the same on each finding that has
+	// UpdateTo, or that would have it if the highest FixedVersion were clean.
+	// Null on a finding that no update clears, and when the scan does not know
+	// (its search was cut short). It says more than UpdateTo when that is null.
+	UpdateAdvice *UpdateAdvice `json:"update_advice" since:"1.2"`
+	Source       string        `json:"source"`
+	Reference    string        `json:"reference"`
+	Confidence   string        `json:"confidence"`
 	// ComposerGroup is the package's group for a finding about a Composer
 	// package, else null.
 	ComposerGroup *string `json:"composer_group" since:"1.1"`
@@ -288,6 +321,19 @@ type Finding struct {
 	Accepted            *Acceptance `json:"accepted" since:"1.1"`
 	ExpiredAcceptance   *Acceptance `json:"expired_acceptance" since:"1.1"`
 	SuspendedAcceptance *Acceptance `json:"suspended_acceptance" since:"1.1"`
+}
+
+// UpdateAdvice is the version to update a component to, as the text report of
+// the scan names it.
+type UpdateAdvice struct {
+	// Version is the version to update to: with State AdviceClean free of every
+	// known vulnerability that counts, else the least one. With AdviceNoneKnown
+	// it is the highest fix, and a later version is needed.
+	Version string `json:"version"`
+	// InsteadOf is the highest FixedVersion of the component's findings when
+	// Version is a later one, because an advisory covers that one too; else null.
+	InsteadOf *string `json:"instead_of"`
+	State     string  `json:"state"` // one of the Advice values
 }
 
 // ExploitedMeta describes the list of known exploited vulnerabilities a scan
@@ -370,13 +416,18 @@ func (a Acceptance) MarshalJSON() ([]byte, error) {
 }
 
 // Extended reports whether inv has the fields tagged since:"1.1".
-func (inv *Inventory) Extended() bool { return inv.SchemaVersion == SchemaVersionExtended }
+func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionExtended) }
+
+// Advised reports whether inv has the field tagged since:"1.2".
+func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
 // nothing has filled become [], "none found", and the missing software is
-// counted. Calling it again is harmless.
+// counted. Calling it again is harmless, also on an inventory of version 1.2.
 func (inv *Inventory) Extend() {
-	inv.SchemaVersion = SchemaVersionExtended
+	if !inv.Extended() {
+		inv.SchemaVersion = SchemaVersionExtended
+	}
 	if inv.Plugins != nil && inv.Themes != nil && inv.Composer != nil {
 		n := len(MissingSoftware(inv))
 		inv.MissingSoftware = &n

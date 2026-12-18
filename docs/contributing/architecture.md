@@ -101,6 +101,8 @@ scanner.Run
      exploited.List marks findings if --exploited
   8. accepted.File.Apply(inventory) if --accepted: after everything else is
      settled, so it cannot change it; sets schema version 1.1
+     advisory.SetUpdates(inventory) if 1.1: update_to, and update_advice with
+     schema version 1.2 when update_to cannot say what the table names
   9. report.Validate(inventory) ─> internal error if it ever fails
         v
 cmd/fleetrune: report.Render to stdout (8 MiB cap ─> exit 4, nothing written)

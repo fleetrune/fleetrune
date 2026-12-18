@@ -248,6 +248,7 @@ func said(typ string, t UpdateTarget) string {
 func TestTargetProperty(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	named, states := 0, [5]int{} // each TargetState, and those with a version that another stands in for
+	advised := 0                 // findings of inventories of schema 1.2
 	for round := 0; round < 4000 && !t.Failed(); round++ {
 		shop, core := fmt.Sprintf("%d.%d", 1+r.Intn(3), r.Intn(4)), spelled(r, []string{"1.1", "2.0"}[r.Intn(2)])
 		http, shopPkg := spelled(r, "1.2"), spelled(r, shop)
@@ -303,7 +304,15 @@ func TestTargetProperty(t *testing.T) {
 		}
 		for i := range first.Findings {
 			f, g := first.Findings[i], plain.Findings[i]
-			f.UpdateTo = nil
+			// The advice is the target, in an inventory of schema 1.1 or 1.2 where
+			// update_to does not say it.
+			if a, want := f.UpdateAdvice, adviceOf(TargetOf(targets)(&f)); first.Advised() && Updatable(&f) && !reflect.DeepEqual(a, want) || !first.Advised() && a != nil {
+				t.Errorf("round %d: %s %s: advice %+v, want %+v", round, f.Slug, f.InstalledVersion, a, want)
+			}
+			if first.Advised() {
+				advised++
+			}
+			f.UpdateTo, f.UpdateAdvice = nil, nil
 			if !reflect.DeepEqual(f, g) {
 				t.Errorf("round %d: %+v without targets, %+v with", round, g, f)
 			}
@@ -361,7 +370,7 @@ func TestTargetProperty(t *testing.T) {
 			}
 		}
 	}
-	if named < 300 || slices.Min(states[:]) < 50 {
-		t.Errorf("update_to %d times, states %v: this tests too little", named, states)
+	if named < 300 || slices.Min(states[:]) < 50 || advised < 300 {
+		t.Errorf("update_to %d times, states %v, %d findings with advice: this tests too little", named, states, advised)
 	}
 }

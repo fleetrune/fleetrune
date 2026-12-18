@@ -20,7 +20,7 @@ type mdReport struct {
 }
 
 func renderMarkdown(inv *model.Inventory, opts Options) string {
-	r := &mdReport{inv: inv, updates: opts.Updates}
+	r := &mdReport{inv: inv, updates: opts.updates(inv)}
 	r.header()
 	r.vulnerabilities()
 	r.accepted()

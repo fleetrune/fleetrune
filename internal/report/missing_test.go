@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -105,7 +104,7 @@ func TestMissingSoftwareCount(t *testing.T) {
 		if tc.path == "" && err != nil || tc.path != "" && (!errors.As(err, &ve) || ve.Path != tc.path) {
 			t.Errorf("%s: got %v, want an error at %q", tc.name, err, tc.path)
 		}
-		b, err := json.Marshal(inv)
+		b, err := marshalCase(inv)
 		if err != nil {
 			t.Fatal(err)
 		}

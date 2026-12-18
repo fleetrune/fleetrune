@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -91,26 +92,54 @@ func TestUpdateTargetIsNotVulnerable(t *testing.T) {
 
 	js := runCmd("scan", dir, "--label=old", "--advisories="+data, "--exploited="+exploited, "--format=json").stdout
 	var inv struct {
+		Version  string `json:"schema_version"`
 		Findings []struct {
-			ID string  `json:"advisory_id"`
-			To *string `json:"update_to"`
+			ID     string  `json:"advisory_id"`
+			To     *string `json:"update_to"`
+			Advice *struct {
+				Version   string  `json:"version"`
+				InsteadOf *string `json:"instead_of"`
+				State     string  `json:"state"`
+			} `json:"update_advice"`
 		} `json:"findings"`
 	}
-	if err := json.Unmarshal([]byte(js), &inv); err != nil || len(inv.Findings) != 2 {
-		t.Fatalf("%v, %d findings", err, len(inv.Findings))
+	if err := json.Unmarshal([]byte(js), &inv); err != nil || len(inv.Findings) != 2 || inv.Version != "1.2" {
+		t.Fatalf("%v, %d findings, format %s", err, len(inv.Findings), inv.Version)
 	}
 	for _, f := range inv.Findings {
 		if f.To != nil {
 			t.Errorf("json: update_to of %s is %s", f.ID, *f.To)
 		}
+		if a := f.Advice; a == nil || a.Version != "6.7.2" || a.InsteadOf == nil || *a.InsteadOf != "6.7.1" || a.State != "clean" {
+			t.Errorf("json: update_advice of %s is %+v", f.ID, a)
+		}
 	}
 
-	// What is saved knows only that 6.7.1 is not certain.
-	checkSaved(t, writeFile(t, "old.json", js))
+	// What is saved says what the scan said.
+	p := writeFile(t, "new.json", js)
+	if r := runCmd("validate", p); r.code != exitOK {
+		t.Errorf("%+v", r)
+	}
+	checkAdvised(t, p, "6.7.2, not 6.7.1", `The version after "not" fixes a finding here`)
+	has(t, "findings", runCmd("fleet", "findings", p).stdout, "update to 6.7.2, which also clears its other findings that have a fix; not to 6.7.1, which has a known vulnerability itself")
+	has(t, "findings, markdown", strings.ReplaceAll(runCmd("fleet", "findings", p, "--format=markdown").stdout, `\`, ""), "| 6.7.1 | 6.7.2, not 6.7.1 |")
+	for _, view := range []string{"summary", "findings"} {
+		if out := runCmd("fleet", view, p, "--format=json").stdout; !strings.Contains(out, `"update_to": "6.7.2"`) && !strings.Contains(out, `"version": "6.7.2"`) {
+			t.Errorf("fleet %s, json: %s", view, out)
+		}
+	}
+
+	// A file of format 1.1, as FleetRune 0.3 wrote it, knows only that 6.7.1 is
+	// not certain.
+	v11 := strings.Replace(withoutAdvice.ReplaceAllString(js, ""), `"schema_version": "1.2"`, `"schema_version": "1.1"`, 1)
+	if strings.Contains(v11, "update_advice") {
+		t.Fatalf("not the file this test needs:\n%s", v11)
+	}
+	checkSaved(t, writeFile(t, "old.json", v11))
 
 	// FleetRune 0.2.0 saved it as certain. That is not repeated.
-	old := strings.Replace(strings.ReplaceAll(js, `"update_to": null`, `"update_to": "6.7.1"`), `"scanner_version": "`+buildinfo.Version+`"`, `"scanner_version": "0.2.0"`, 1)
-	p := writeFile(t, "v020.json", old)
+	old := strings.Replace(strings.ReplaceAll(v11, `"update_to": null`, `"update_to": "6.7.1"`), `"scanner_version": "`+buildinfo.Version+`"`, `"scanner_version": "0.2.0"`, 1)
+	p = writeFile(t, "v020.json", old)
 	if strings.Count(old, `"update_to": "6.7.1"`) != 2 || !strings.Contains(old, `"0.2.0"`) {
 		t.Fatalf("not the file this test needs:\n%s", old)
 	}
@@ -118,6 +147,25 @@ func TestUpdateTargetIsNotVulnerable(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	checkSaved(t, p)
+}
+
+// withoutAdvice matches update_advice and its value in an inventory.
+var withoutAdvice = regexp.MustCompile(`(?s)\n\s*"update_advice": (null|\{.*?\}),`)
+
+// checkAdvised: report and fleet summary of a saved inventory say in the row of
+// WordPress core what the scan said, and explain it. The summary can add a note
+// in brackets.
+func checkAdvised(t *testing.T, p, cell, note string) {
+	t.Helper()
+	for _, args := range [][]string{{"report", p}, {"report", p, "--format=markdown"}, {"fleet", "summary", p}, {"fleet", "summary", p, "--format=markdown"}} {
+		r := runCmd(args...)
+		if row := strings.ReplaceAll(strings.TrimSuffix(tableRow(t, r.stdout), " |"), `\`, ""); !strings.Contains(row, " "+cell) {
+			t.Errorf("%v: %s, want %s", args, row, cell)
+		}
+		if !strings.Contains(flatten(strings.ReplaceAll(r.stdout, `\`, "")), note) {
+			t.Errorf("%v: the note does not say %q:\n%s", args, note, r.stdout)
+		}
+	}
 }
 
 // always is like CVE-2017-14990: it covers every version and nobody has a fix.
@@ -132,13 +180,18 @@ func TestUpdateTargetWithoutCleanVersion(t *testing.T) {
 		"a finding fixed on an older branch only": {[]string{coreRecord("branch", "CVE-2026-70005", "low", "", "", `"6.3.9"`)}, " 1 at least 6.7.2, not 6.7.1", "but one without a fix covers it as well"},
 		"no fix, and not yet a finding":           {[]string{always, coreRecord("new-d", "CVE-2026-70004", "high", "6.6", "", "")}, " 1 later than 6.7.1", "look for a newer one"},
 	} {
-		dir, data, _ := oldSite(t, c.more...)
+		dir, data, exploited := oldSite(t, c.more...)
 		for _, format := range []string{"text", "markdown"} {
 			r := runCmd("scan", dir, "--advisories="+data, "--format="+format)
 			if row := strings.ReplaceAll(strings.TrimSuffix(tableRow(t, r.stdout), " |"), "| ", ""); !strings.HasSuffix(row, c.row) || !strings.Contains(flatten(r.stdout), c.note) {
 				t.Errorf("%s, %s: %s\n%s", name, format, row, r.stdout)
 			}
 		}
+		// Saved, it says the same.
+		p := writeFile(t, "saved.json", runCmd("scan", dir, "--label=old", "--advisories="+data, "--exploited="+exploited, "--format=json").stdout)
+		cell := strings.TrimPrefix(c.row, " 1 ")
+		checkAdvised(t, p, cell, c.note)
+		has(t, name+": findings", runCmd("fleet", "findings", p).stdout, map[bool]string{true: "update to a version " + cell, false: "update to " + cell}[strings.HasPrefix(cell, "later")])
 	}
 }
 

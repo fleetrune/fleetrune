@@ -518,15 +518,71 @@ func TargetOf(targets []UpdateTarget) func(*model.Finding) *UpdateTarget {
 
 // SetUpdates fills UpdateTo in the findings of a schema 1.1 inventory. It stays
 // null where the format counts another version as the highest fix.
+//
+// When a target is then not in UpdateTo, the inventory becomes one of schema
+// 1.2, the oldest that can hold it, and each finding that an update clears gets
+// the target of its component as UpdateAdvice. An inventory of schema 1.0 stays
+// one: it has no update_to either.
 func SetUpdates(inv *model.Inventory, targets []UpdateTarget) {
 	to, allowed := ConfirmedUpdates(inv.Findings, targets), FormatHighestFixes(inv.Findings)
+	of, more := TargetOf(targets), false
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
-		f.UpdateTo = nil
+		f.UpdateTo, f.UpdateAdvice = nil, nil
 		if v := to(f); v != "" && v == allowed(f) && Updatable(f) {
 			f.UpdateTo = &v
 		}
+		more = more || f.UpdateTo == nil && Updatable(f) && of(f) != nil
 	}
+	if !more || !inv.Extended() {
+		return
+	}
+	inv.SchemaVersion = model.SchemaVersionAdvice
+	for i := range inv.Findings {
+		if f := &inv.Findings[i]; Updatable(f) {
+			f.UpdateAdvice = adviceOf(of(f))
+		}
+	}
+}
+
+// The values of model.UpdateAdvice.State, by TargetState.
+var adviceStates = []string{Clean: model.AdviceClean, Unfixed: model.AdviceUnfixed, Uncertain: model.AdviceUncertain, NoneKnown: model.AdviceNoneKnown}
+
+func adviceOf(t *UpdateTarget) *model.UpdateAdvice {
+	if t == nil {
+		return nil
+	}
+	a := &model.UpdateAdvice{Version: t.Version, State: adviceStates[t.State]}
+	if t.Instead != "" {
+		a.InsteadOf = &t.Instead
+	}
+	return a
+}
+
+// SavedTargets returns the targets that the findings of an inventory of schema 1.2
+// hold, as the scan found them; nil for any other inventory.
+func SavedTargets(fs []model.Finding) []UpdateTarget {
+	var out []UpdateTarget
+	seen := map[updateKey]bool{}
+	for i := range fs {
+		f := &fs[i]
+		a, k := f.UpdateAdvice, findingKey(f)
+		if a == nil || seen[k] {
+			continue
+		}
+		seen[k] = true
+		state := TargetState(slices.Index(adviceStates, a.State))
+		if state < 0 {
+			continue // Validate refuses it
+		}
+		t := UpdateTarget{Component: model.ComponentRef{ComponentType: f.ComponentType, Slug: f.Slug, EntryID: f.EntryID},
+			Installed: f.InstalledVersion, Version: a.Version, State: state}
+		if a.InsteadOf != nil {
+			t.Instead = *a.InsteadOf
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // HigherVersion returns the higher of two versions of a component of type

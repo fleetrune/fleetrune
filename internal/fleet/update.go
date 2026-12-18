@@ -11,8 +11,9 @@ import (
 
 // Which version clears the findings of a component. A finding's fixed version
 // clears that finding only. An inventory of format 1.1 has the version that the
-// scan compared with all it knew about the component; for every other one a
-// later version can be needed, and the views say "at least".
+// scan compared with all it knew about the component, when that is the highest
+// fix; one of format 1.2 also what the scan found when it is not. For every
+// other one a later version can be needed, and the views say "at least".
 
 // target is what the inventory of a finding says about the component.
 type target struct {
@@ -22,17 +23,29 @@ type target struct {
 	// unfixed counts the open findings of the component without a fix, which
 	// stay after the update: -1 when the sites differ.
 	unfixed int
+	// From update_advice: instead is the highest fix when version is a later
+	// one, because that one is vulnerable itself. later: version is the highest
+	// fix, and every later fix in the data is vulnerable too. covered: version
+	// is the least, because an advisory without a fix covers it as well.
+	instead        string
+	later, covered bool
 }
 
 // text is the cell "update to" of a finding.
 func (u target) text() string {
+	s := u.version
+	if u.instead != "" {
+		s += ", not " + u.instead
+	}
 	switch {
 	case u.version == "" || u.sure && u.unfixed == 0:
-		return u.version
+		return s
 	case u.sure:
-		return u.version + " (" + report.FormatInt(u.unfixed) + " unfixed)"
+		return s + " (" + report.FormatInt(u.unfixed) + " unfixed)"
+	case u.later:
+		return "later than " + s
 	}
-	return "at least " + u.version
+	return "at least " + s
 }
 
 // updatesOf returns the update for each finding of inv.
@@ -55,7 +68,15 @@ func updatesOf(inv *model.Inventory) func(model.Finding) target {
 		case !advisory.Updatable(&f):
 			return target{}
 		case f.UpdateTo != nil:
-			return target{*f.UpdateTo, true, *f.UpdateTo != *f.FixedVersion, unfixed[key(&f)]}
+			return target{version: *f.UpdateTo, sure: true, tell: *f.UpdateTo != *f.FixedVersion, unfixed: unfixed[key(&f)]}
+		case f.UpdateAdvice != nil:
+			a := f.UpdateAdvice
+			u := target{version: a.Version, sure: a.State == model.AdviceClean, tell: true, later: a.State == model.AdviceNoneKnown,
+				covered: a.State == model.AdviceUnfixed, instead: deref(a.InsteadOf)}
+			if u.sure {
+				u.unfixed = unfixed[key(&f)]
+			}
+			return u
 		}
 		// Format 1.0 does not know. When every finding has the same fix, outside
 		// its own range, there is nothing to add to it. A branch fix has its note.
@@ -63,18 +84,22 @@ func updatesOf(inv *model.Inventory) func(model.Finding) target {
 		for _, g := range fixes[key(&f)] {
 			tell = tell || *g.FixedVersion != *f.FixedVersion || g.FixedVersionBranchDependent != f.FixedVersionBranchDependent
 		}
-		return target{high(&f), false, tell, 0}
+		return target{version: high(&f), tell: tell}
 	}
 }
 
 // commonUpdate joins what several sites say: the one version that all of them
-// are sure of, or the highest as "at least".
+// are sure of, or the highest as "at least". What update_advice adds stays only
+// when all of them say it.
 func commonUpdate(typ string, us []target) target {
 	var out target
 	for i, u := range us {
 		if i == 0 {
 			out = u
 			continue
+		}
+		if out.instead != u.instead || out.later != u.later || out.covered != u.covered || !advisory.SameRelease(typ, out.version, u.version) {
+			out.sure, out.instead, out.later, out.covered = false, "", false, false
 		}
 		out.sure = out.sure && u.sure && advisory.SameRelease(typ, out.version, u.version)
 		out.tell = out.tell || u.tell
@@ -94,6 +119,9 @@ func updateLine(u target) string {
 		return ""
 	case u.sure:
 		s := "update to " + u.version + ", which also clears its other findings that have a fix"
+		if u.instead != "" {
+			s += "; not to " + u.instead + ", which has a known vulnerability itself"
+		}
 		switch {
 		case u.unfixed < 0:
 			s += "; some without a fix remain"
@@ -101,6 +129,8 @@ func updateLine(u target) string {
 			s += "; " + plural(u.unfixed, "without a fix remains", "without a fix remain")
 		}
 		return s
+	case u.later:
+		return "update to a version later than " + u.version + ": the data lists it, and every later fix that it names, as affected by a known vulnerability"
 	}
 	return "update to " + u.text() + "; a later version can be needed"
 }
@@ -116,8 +146,16 @@ func updateText(e ComponentExposure) string {
 		return "no fix listed"
 	case e.UpdateTo != nil:
 		s = *e.UpdateTo
+		if e.to.instead != "" {
+			s += ", not " + e.to.instead
+		}
+	case e.to.later:
+		s = "later than " + e.to.version
 	default:
 		s = "at least " + cmp.Or(e.atLeast, *e.FixedIn)
+		if e.to.instead != "" {
+			s += ", not " + e.to.instead
+		}
 		if e.FixedInBranchDependent {
 			notes = append(notes, "branch fix")
 		}
@@ -133,12 +171,30 @@ func updateText(e ComponentExposure) string {
 
 const atLeastNote = `"At least" means that ` + report.AtLeastMeaning
 
-// atLeastText explains the cells that say "at least"; "" without one.
+// atLeastText explains the cells that say "at least", "not" or "later than", as
+// the report of one site does; "" without one.
 func atLeastText(es []ComponentExposure) string {
+	not, later, atLeast, covered := false, false, false, false
 	for _, e := range es {
-		if strings.HasPrefix(updateText(e), "at least ") {
-			return atLeastNote
+		cell := updateText(e)
+		not = not || strings.Contains(cell, ", not ")
+		later = later || strings.HasPrefix(cell, "later than ")
+		if strings.HasPrefix(cell, "at least ") {
+			atLeast, covered = atLeast || !e.to.covered, covered || e.to.covered
 		}
 	}
-	return ""
+	var parts []string
+	if not {
+		parts = append(parts, report.NotMeaning)
+	}
+	if later {
+		parts = append(parts, report.LaterMeaning)
+	}
+	switch {
+	case atLeast:
+		parts = append(parts, atLeastNote)
+	case covered:
+		parts = append(parts, report.CoveredMeaning)
+	}
+	return strings.Join(parts, " ")
 }
