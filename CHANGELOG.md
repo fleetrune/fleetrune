@@ -21,6 +21,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `composer install --no-dev`. The report says so, and the inventory has
   `"composer_development_left_out": true`, a field of format 1.2: a scan with the option writes 1.2,
   and every other file of 1.2 has `false`.
+- `fleet find --version` takes a range: up to four comparisons joined by commas, which must all
+  hold (`--version='>=4.0,<5.3.2'`). In JSON, `query.constraint` has the next one in `and`.
 - `fleetrune-advisories inspect --fail-if-stale` ends with exit code 1 when the dataset or list is
   valid but stale. The CI templates and the CI guide use it instead of reading the `Status:` line
   with `grep`.

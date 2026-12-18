@@ -29,8 +29,8 @@ Commands:
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
                                       a bare version such as 8.2 means =8.2,
                                       and 8.2.0 is the same version.
-                                      Give it once; for a range, run one command
-                                      per comparison
+                                      Give it once; for a range, join comparisons
+                                      with commas: --version='>=4.0,<5.3.2'
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
@@ -277,9 +277,10 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   version; no operator means `=` (`--version=8.2` is exactly 8.2). The
   version must start with a digit (or `v` and a digit) and have no empty
   parts; anything else (`~8.2`, `8..2`, `-1`) is a usage error, exit 2.
-  Quote it in the shell (`--version='<6.0.2'`). A second `--version` is a usage
-  error too: for a range, run one command per comparison and keep the sites that
-  are in both results.
+  Quote it in the shell (`--version='<6.0.2'`). For a range, join up to four
+  comparisons with commas; all must hold: `--version='>=4.0,<5.3.2'`. In JSON,
+  `query.constraint` then has the next comparison in `and`. A second `--version`
+  is a usage error.
 - The version filter uses display ordering (numeric parts as numbers,
   `dev < alpha < beta < RC < release < pl`), not the advisory matcher. `6.9` and `6.9.0` are the same
   version, so `--version=6.9.0` finds both. For a plugin or theme `2.0` can also be older than `2.0.0`

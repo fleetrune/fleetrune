@@ -253,8 +253,8 @@ Commands:
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
                                       a bare version such as 8.2 means =8.2,
                                       and 8.2.0 is the same version.
-                                      Give it once; for a range, run one command
-                                      per comparison
+                                      Give it once; for a range, join comparisons
+                                      with commas: --version='>=4.0,<5.3.2'
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those

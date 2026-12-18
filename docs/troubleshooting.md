@@ -395,8 +395,8 @@ Usage errors (exit 2):
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
-| `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3)` | one comparison per `--version`, a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
-| `--version can be given only once; run one command per comparison and keep the sites in both results` | for a range, run `fleet find` twice, for example with `--version='>=4.0'` and with `--version='<5.3.2'`; the sites in both results are in the range |
+| `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3, >=4.0,<5.3.2)` | a comparison, or up to four joined by commas, each with a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
+| `--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'` | give one `--version` with the comparisons that must all hold |
 
 Files that cannot be loaded are skipped with a line each, and the view is
 built from the rest:
