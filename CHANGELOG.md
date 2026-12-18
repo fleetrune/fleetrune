@@ -44,6 +44,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- "No supported WordPress layout found" (exit 3) now says that a Bedrock or other Composer site has
+  no WordPress until `composer install` has run.
 - A line of a sites file with options after the directory and a space instead of a tab
   (`acme<TAB>/srv/acme --core-dir=wp`) failed with "the scan directory does not exist" and a hint
   to check the directory. The hint now says that options must follow a tab.

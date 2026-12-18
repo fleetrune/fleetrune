@@ -401,6 +401,7 @@ func TestScanExitCodes(t *testing.T) {
 		{[]string{"scan", sites + "/standard", "--advisories=" + sample, "--fail-on=critical", "--format=json"}, exitThreshold, "1 possible known vulnerability"},
 		{[]string{"scan", sites + "/ambiguous"}, exitLayout, "--core-dir=web/wp --content-dir=web/app"},
 		{[]string{"scan", sites + "/not-wordpress"}, exitLayout, "Looked for wp-includes/version.php"},
+		{[]string{"scan", sites + "/not-wordpress"}, exitLayout, "has no WordPress until composer install has run"},
 		{[]string{"scan", sites + "/subdir"}, exitLayout, "--core-dir=wp"},
 		{[]string{"scan", sites + "/standard", "--core-dir=nope"}, exitLayout, "--core-dir=nope has no wp-includes/version.php"},
 		{[]string{"scan", sites + "/does-not-exist"}, exitUsage, "does not exist"},

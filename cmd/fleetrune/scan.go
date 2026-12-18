@@ -555,6 +555,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		hints := []string{
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
 			"It must be a regular file: a symbolic link there is not followed and does not count.",
+			"A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.",
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
 			"  fleetrune scan " + dir + " --core-dir=wp --content-dir=wp-content",
 			"  fleetrune scan " + dir + " --core-dir=public/wp --content-dir=public/content",
