@@ -10,7 +10,8 @@
 # `fleetrune-advisories convert` writes for every source, and a brief of these
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
-# One scan writes format 1.2, with testdata/advisories/sample-update-advice.json.
+# One scan writes format 1.2, with testdata/advisories/sample-update-advice.json,
+# and one with --no-composer-dev.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -111,6 +112,14 @@ advice=testdata/advisories/sample-update-advice.json
 scan advised 0,1 testdata/sites/standard --advisories="$advice" --exploited="$list" --max-advisory-age=3650d
 grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
 	echo "schema-check: the scan of format 1.2 wrote another format" >&2
+	exit 1
+}
+
+# Format 1.2 without the other options: --no-composer-dev leaves the
+# development packages of composer.lock out, and says so.
+scan nodev 0,1 testdata/sites/bedrock --include-composer --no-composer-dev
+grep -q '"composer_development_left_out": true' "$work/docs/nodev.json" || {
+	echo "schema-check: the scan with --no-composer-dev does not say so" >&2
 	exit 1
 }
 
