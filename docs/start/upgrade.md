@@ -310,7 +310,7 @@ only where you told it to. The guides set up the parts below; skip what you neve
    as `~/fleetrune-findings.csv`. This lists them; read the list before you delete anything in it:
 
    ```sh
-   ls -d "$HOME"/fleetrune-* 2>/dev/null || true
+   find "$HOME" -maxdepth 1 -name 'fleetrune-*'
    ```
 
    The clone of the repository is the folder `fleetrune` where you ran `git clone`, `fleetrune-source`

@@ -147,7 +147,7 @@ MAILTO=you@example.com
 
 If the computer cannot send mail, send the report to a chat or a monitoring tool through its
 webhook. `nightly.sh` prints only when something needs you, and then ends with another code than 0,
-so this line posts only then. In place of the second cron line above, as one line:
+so this line posts only then. In place of the `nightly.sh` line above, as one line:
 
 <!-- docs-check: skip (crontab entry; posts to a real webhook) -->
 ```text

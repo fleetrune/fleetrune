@@ -31,7 +31,7 @@ Wordfence Intelligence's data but is not affiliated with Wordfence.
 
 ### How does it compare with Patchstack or an agency dashboard?
 
-They are another kind of tool. Each of them works through a plugin on every site, which connects the
+They are another kind of tool. Each of them normally works through a plugin on every site, which connects the
 site to a dashboard:
 
 - **Patchstack** is an online security service with a vulnerability database of its own. Its plugin
@@ -215,12 +215,12 @@ treats every non-zero exit as failure. Handle it explicitly:
 <!-- docs-check: skip (CI fragment) -->
 ```sh
 code=0
-fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
+fleetrune scan . --advisories=/tmp/data/wordfence.json --exploited=/tmp/data/cisa-kev.json --fail-on=high,exploited || code=$?
 # 5: findings that count for --fail-on
 case "$code" in 0|1) ;; *) exit "$code" ;; esac
 # Data older than 7 days: newer vulnerabilities were not checked
 if fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d | grep '^Status: *STALE' > /dev/null; then
-  echo "The vulnerability data is older than 7 days" >&2
+  echo "The vulnerability data is old or wrongly dated" >&2
   exit 1
 fi
 ```
