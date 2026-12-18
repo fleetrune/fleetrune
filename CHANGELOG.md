@@ -44,6 +44,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- `fleetrune-advisories` named no flag in its error for a bad one ("invalid arguments for fetch
+  (unknown flag or bad value)"). It now names the flag, never the value: "invalid arguments for
+  fetch: unknown flag --sourc", and for `--key` it says that the key is read from
+  `WORDFENCE_API_KEY` only.
 - The "matched nothing" warning about an accepted entry for a Composer package now says, when no
   scan of the run checked Composer packages, that they were not checked, instead of suggesting that
   the entry can go.

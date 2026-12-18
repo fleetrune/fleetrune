@@ -469,7 +469,8 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | --- | --- | --- | --- |
 | `a command is required: fetch, convert or inspect` (after the help text, on stderr) | 2 | no command | `fleetrune-advisories --help` |
 | `unknown command (use fetch, convert or inspect)` | 2 | typo | |
-| `invalid arguments for fetch (unknown flag or bad value)` | 2 | unknown flag, including `--key` (the key is accepted only from the environment) | |
+| `invalid arguments for fetch: unknown flag --key` | 2 | unknown flag; `--key` in particular: the key is accepted only from the environment (`WORDFENCE_API_KEY`) | |
+| `invalid arguments for fetch: --source needs a value (--source=VALUE)` | 2 | a flag without its value, or (`takes no value`) a value for `--fail-if-stale` | |
 | `fetch takes no positional arguments` | 2 | e.g. a site path. The fetcher never reads sites | |
 | `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (...)` | 2 | `convert` takes one source, not `all` | name a source |
 | `--out is required` / `--in is required` | 2 | | |

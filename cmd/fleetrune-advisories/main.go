@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -237,12 +238,44 @@ func parse(fs *flag.FlagSet, args []string, e env) (bool, int) {
 		if errors.Is(err, flag.ErrHelp) {
 			return false, e.write(usage)
 		}
-		return false, usageErr(e, "invalid arguments for "+fs.Name()+" (unknown flag or bad value)")
+		name, msg := flagMessage(err)
+		if name == "--key" || name == "--api-key" {
+			return false, fail(e, exitUsage, "invalid arguments for "+fs.Name()+": "+msg,
+				"The Wordfence API key is read from the "+keyEnv+" environment variable only.")
+		}
+		return false, usageErr(e, "invalid arguments for "+fs.Name()+": "+msg)
 	}
 	if fs.NArg() != 0 && fs.Name() != "inspect" {
 		return false, usageErr(e, fs.Name()+" takes no positional arguments")
 	}
 	return true, 0
+}
+
+var (
+	quotedRE  = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+	flagErrRE = regexp.MustCompile(` -([A-Za-z0-9][A-Za-z0-9_-]{0,39})`)
+)
+
+// flagMessage says what is wrong with a flag, naming the flag (as --name) but
+// never its value, which could be a pasted secret.
+func flagMessage(err error) (name, msg string) {
+	// The flag package quotes offending values; drop them before looking for
+	// the flag name.
+	text := quotedRE.ReplaceAllString(err.Error(), `""`)
+	if m := flagErrRE.FindStringSubmatch(text); m != nil {
+		name = "--" + m[1]
+	}
+	switch {
+	case name == "":
+		return "", "unknown flag or bad value"
+	case strings.HasPrefix(text, "flag provided but not defined"):
+		return name, "unknown flag " + name
+	case strings.HasPrefix(text, "flag needs an argument"):
+		return name, name + " needs a value (" + name + "=VALUE)"
+	case strings.Contains(text, "invalid boolean value"):
+		return name, name + " takes no value"
+	}
+	return name, "invalid value for " + name
 }
 
 // sourceNames lists the supported sources for messages.

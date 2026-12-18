@@ -84,9 +84,10 @@ What the commands print and where: [output](../output.md). What they return:
   reaches `fleetrune` as it is written. It is refused with a message; write
   `--advisories="$HOME/data.json"`. The same goes for a `~` in a sites file.
 - `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
-  also accepts flags after its file), and its error for a bad flag is
-  generic ("invalid arguments for fetch (unknown flag or bad value)").
-  `fleetrune-upload` does too, and accepts flags before and after its argument.
+  also accepts flags after its file). Its error for a bad flag names the flag, not
+  the value ("invalid arguments for fetch: unknown flag --sourc"), but suggests nothing.
+  `fleetrune-upload` uses the same parsing, accepts flags before and after its argument,
+  and its error for a bad flag is generic.
 
 ## Environment variables
 

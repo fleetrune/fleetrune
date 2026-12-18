@@ -521,3 +521,25 @@ func TestInspectFailIfStale(t *testing.T) {
 		t.Errorf("bad value: %+v", r)
 	}
 }
+
+// TestBadFlagIsNamed: a flag error names the flag, never its value.
+func TestBadFlagIsNamed(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"fetch", "--sourc=wordfence"}, "invalid arguments for fetch: unknown flag --sourc"},
+		{[]string{"fetch", "--key=SECRET-VALUE"}, "invalid arguments for fetch: unknown flag --key"},
+		{[]string{"fetch", "--source"}, "invalid arguments for fetch: --source needs a value (--source=VALUE)"},
+		{[]string{"inspect", sampleData, "--fail-if-stale=SECRET-VALUE"}, "invalid arguments for inspect: --fail-if-stale takes no value"},
+		{[]string{"convert", "--timeout=SECRET-VALUE"}, "invalid arguments for convert: unknown flag --timeout"},
+	} {
+		r := runCLI(t, nil, "", tc.args...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, tc.want) || strings.Contains(r.stderr, "SECRET") {
+			t.Errorf("%v: exit %d, %q", tc.args, r.code, r.stderr)
+		}
+	}
+	if r := runCLI(t, nil, "", "fetch", "--key=SECRET-VALUE"); !strings.Contains(r.stderr, keyEnv) {
+		t.Errorf("--key: no word about %s: %q", keyEnv, r.stderr)
+	}
+}
