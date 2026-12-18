@@ -26,6 +26,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
 | `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked than last time, or a site not checked | something new | |
+| `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
 Every `fleetrune` command also ends with 4 when writing its output fails. `check-sites.sh` runs
@@ -213,6 +214,20 @@ The highest code wins, so after 3 or 4 read the output for reports that also nee
 attention.
 
 ## The example scripts
+
+[`setup-collector.sh verify`](../guides/collect.md#check-the-restriction) returns 1 both
+when the key has too much access and when it could not check. Only 0 means the read
+worked and the server refused the upload, parent listing, shell command,
+forwarding to `127.0.0.1:22` and terminal. Use the printed `restrict` line unchanged.
+A timeout, an unknown reply, a missing SSH file, a refused setting or an extra
+identity gives 1. Both `verify` and `snapshot-rsync.sh` return 1 before connecting
+if a jump host or a section with `IdentityFile` lacks `IdentitiesOnly yes` or
+`BatchMode yes`. An invalid port or path gives 2.
+
+For [the two systemd services](../guides/collect.md#with-systemd), `check-sites.sh --copy-only DIR`
+ends with 0 when it has written the list, including any `--copy-failed` lines. A problem
+making the list gives 2 and stops the scan. The second service runs `nightly.sh`.
+A nonzero code makes the service fail, also for new findings.
 
 `check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a list
 that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose

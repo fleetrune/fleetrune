@@ -63,7 +63,8 @@ func TestSitesFileOptionsHosting(t *testing.T) {
 	path := tempFile(t, "hosting.txt", "# LABEL HOW [OPTIONS] FROM\nplain rsync u@h:/a\n"+
 		"custom rsync --core-dir=wp --content-dir=content u@h:/b\n"+
 		"tabbed\trsync\t--core-dir=wp u@h:/c\n"+
-		"mixed rsync --core-dir=wp\tu@h:/d\n")
+		"mixed rsync --core-dir=wp\tu@h:/d\n"+
+		"restricted\trsync\t--identity=/keys/read --port=2222 --ssh-config=/keys/config reader@example.com:./\n")
 	got, err := readSitesFile(path, "--sites-file", true)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +73,7 @@ func TestSitesFileOptionsHosting(t *testing.T) {
 	for _, s := range got {
 		labels = append(labels, s.label)
 	}
-	if strings.Join(labels, " ") != "plain custom tabbed mixed" {
+	if strings.Join(labels, " ") != "plain custom tabbed mixed restricted" {
 		t.Errorf("labels %q", labels)
 	}
 	// The same file is not a list of sites to scan.

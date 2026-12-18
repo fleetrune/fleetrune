@@ -286,8 +286,11 @@ only where you told it to. The guides set up the parts below; skip what you neve
 
 3. **Access to client servers.** A key that is still allowed in can still read the sites.
    - On each server, delete the line of the [read-only key](../guides/scan-a-snapshot.md#a-key-that-can-only-read)
-     from `~/.ssh/authorized_keys` of the account that you copied with. It is the line with
-     `rrsync` or `internal-sftp -R` in front of the content of `fleetrune_readonly.pub`.
+     from the account's `authorized_keys`. Match the key itself, as the comment can be missing.
+     For a [separate collector](../guides/collect.md), disable `fleetrune-snapshot.timer` or
+     remove its cron entry. Remove the two services and timer, the collection key and the
+     copies and inventories under `/var/lib/fleetrune-collect` and `/var/lib/fleetrune-scan`
+     when you no longer need them.
    - On shared hosting, delete the key under "SSH keys" in the control panel, if you made it
      [for this](../guides/shared-hosting.md#set-up-the-login-once) only.
    - If you [brought results back](../guides/schedule.md#bring-results-back-from-client-servers) with

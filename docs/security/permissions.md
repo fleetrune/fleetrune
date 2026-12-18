@@ -78,6 +78,10 @@ read access to the inventories, the sites file and the token file, and outbound
 HTTPS to the address you give. It writes no files and needs no access to any
 site.
 
+The [snapshot collector](../guides/collect.md) needs SSH access to the server and write
+access to the snapshot directory. Keep the key private to the collector. The server
+account needs read and directory search access to the exported site only.
+
 ## What the scanner inherits
 
 FleetRune is an ordinary process. It runs with the user ID, groups,
@@ -155,7 +159,8 @@ Make the files read-only for the process regardless of permissions:
   `examples/systemd/fleetrune-scan.service`.
 - **A snapshot**: copy only the files the scanner reads to another machine
   with [examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh). The live
-  site is not touched at all, and secrets are never copied.
+  site is read over SSH. The copy leaves out the site's `wp-config.php` but includes
+  whole plugin files, which can contain secrets.
 
 ### 4. A container or VM
 

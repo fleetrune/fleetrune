@@ -4,6 +4,7 @@
 #
 # Usage:
 #   check-sites.sh [DIR]        DIR is "$HOME/fleetrune" unless you give one
+#   check-sites.sh --copy-only DIR
 #   check-sites.sh --help
 #
 # The lists, one or both:
@@ -11,14 +12,18 @@
 #     bakery.example   rsync   bakery:public_html
 #     florist.example  sftp    florist:public_html
 #     agency.example   rsync   --core-dir=wp --content-dir=content agency:site
+#     shop             rsync   --identity=/keys/read --port=2222 reader@example.com:./
 #   DIR/sites.txt     sites on this machine: a label and a directory
 #     shop.example     /var/www/shop.example
 #
 # A site whose WordPress is in neither the standard nor the Bedrock layout gets
 # its directories as in the third line: between rsync and FROM, relative to
 # FROM, as for `fleetrune scan`. They are used for the copy and for its scan.
-# Only --core-dir=PATH and --content-dir=PATH can be there, only with rsync, and
-# PATH only with the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
+# --identity=KEY goes only to the copy. KEY is an absolute path, FROM is
+# USER@HOST:./ for the site that the server lets this key read. See
+# setup-collector.sh --help. With --identity you can give --port=N and
+# --ssh-config=FILE for a trusted SSH config. All options need rsync. Paths
+# take only the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
 #
@@ -42,6 +47,10 @@
 # snapshot-sftp.sh above "LABEL: COPY FAILED"; see also
 # https://docs.fleetrune.com/troubleshooting/
 #
+# --copy-only takes an absolute DIR. It reads hosting.txt and writes
+# DIR/snapshots/.sites.txt for a separate scan. It returns 0 for a finished
+# list, including any --copy-failed lines, and 2 if it cannot make the list.
+#
 # Exit codes, those of fleetrune scan-all and this script's own 2:
 #   0  every site was copied and scanned completely
 #   1  a scan was partial
@@ -59,12 +68,20 @@ die() {
 
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
+copy_only=0
 case "${1:-}" in
+  --copy-only)
+    shift
+    case "${1:-}" in /*) copy_only=1 ;; *) die "give --copy-only an absolute directory" ;; esac ;;
   -h | --help) help; exit 0 ;;
   -*) die "unknown option $1; see check-sites.sh --help" ;;
 esac
 if [ $# -gt 1 ]; then die "give one directory; see check-sites.sh --help"; fi
 base="${1:-$HOME/fleetrune}"
+if [ "$copy_only" -eq 1 ]; then
+  # Only a finished list may reach the second service.
+  rm -f "$base/snapshots/.sites.txt" || die "cannot clear the previous list"
+fi
 here="$(cd "$(dirname "$0")" && pwd)"
 today="${RUN_DATE:-$(date +%F)}"
 case "$today" in
@@ -112,6 +129,8 @@ for list in hosting.txt sites.txt; do
 done
 [ -f "$base/hosting.txt" ] || [ -f "$base/sites.txt" ] || die "$base has no sites.txt and no hosting.txt; make a list of your sites"
 
+if [ "$copy_only" -eq 1 ] && [ ! -f "$base/hosting.txt" ]; then die "--copy-only needs hosting.txt"; fi
+
 options=(--advisories="$wordfence")
 composer=()
 if [ -n "$packages" ]; then
@@ -124,22 +143,25 @@ if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json")
 # Whatever stops this script, such as a full disk, must not look like the exit
 # code 1 of a scan: then the results of an earlier run would count as new.
 scanning=0
+scan_list="$base/scan-list.txt"
+if [ "$copy_only" -eq 1 ]; then scan_list="$base/snapshots/.sites.txt.part"; fi
 # shellcheck disable=SC2329 # the trap calls it
 ended() {
   local code=$?
-  rm -f "$base/scan-list.txt.new" 2> /dev/null || :
+  rm -f "$scan_list.new" 2> /dev/null || :
   if [ "$code" -ne 0 ] && [ "$scanning" -eq 0 ]; then exit 2; fi
 }
 trap ended EXIT
 cannot_write() { die "cannot write to $base"; }
-mkdir -p "$base/snapshots" "$base/inventories"
+mkdir -p "$base/snapshots"
+if [ "$copy_only" -eq 0 ]; then mkdir -p "$base/inventories"; fi
 
 # The loops below say themselves when they cannot write: the bash of macOS goes on
 # after a loop whose file cannot be opened.
 #
 # Read the whole list before the first copy, so that a mistake in the last line
 # does not show up after an hour.
-: > "$base/scan-list.txt.new"
+: > "$scan_list.new"
 if [ -f "$base/hosting.txt" ]; then
   seen=$'\n'
   while read -r label how src || [ -n "$label" ]; do
@@ -149,6 +171,10 @@ if [ -f "$base/hosting.txt" ]; then
     # The options of the copy: words before FROM. No line of earlier versions
     # had one there, as no copy can start with '-'.
     given=""
+    login=""
+    identity=""
+    port=""
+    ssh_config=""
     while :; do
       case "$src" in -*) ;; *) break ;; esac
       word="${src%%[[:space:]]*}"
@@ -156,8 +182,21 @@ if [ -f "$base/hosting.txt" ]; then
       src="${src#"${src%%[![:space:]]*}"}"
       name="${word%%=*}"
       case "$word" in
+        --identity=* | --port=* | --ssh-config=*)
+          if [ "$how" != rsync ]; then die "$label: $name works only with rsync"; fi
+          # shellcheck source=examples/collector.inc
+          . "$here/collector.inc"
+          if [ "$name" = --identity ]; then
+            if [ -n "$identity" ]; then die "$label: --identity is there twice"; fi
+            identity="${word#*=}"
+            if ! collector_key "$identity"; then die "$label: --identity must be an absolute key path without spaces"; fi
+          elif ! collector_option "$word"; then
+            die "$label: invalid or repeated $name"
+          fi
+          login="${login:+$login }$word"
+          continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then
@@ -167,37 +206,44 @@ if [ -f "$base/hosting.txt" ]; then
       given="${given:+$given }$word"
     done
     if [ -z "$src" ]; then die "$label: write LABEL, then rsync or sftp, then HOST:PATH"; fi
+    if [ -n "$login" ] && [ -z "$identity" ]; then die "$label: --port and --ssh-config need --identity"; fi
+    if [ -n "$identity" ] && ! collector_source "${src%/}/"; then die "$label: use --identity with USER@HOST:./"; fi
     case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
     seen="$seen$(lower "$label")"$'\n'
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
-    printf '%s\t%s\t+%s\t%s\n' "$label" "$how" "$given" "${src%/}" || cannot_write
-  done < "$base/hosting.txt" > "$base/scan-list.txt.new" || cannot_write
+    printf '%s\t%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "${src%/}" || cannot_write
+  done < "$base/hosting.txt" > "$scan_list.new" || cannot_write
 fi
 
-: > "$base/scan-list.txt"
-if [ -f "$base/sites.txt" ]; then
+: > "$scan_list"
+if [ "$copy_only" -eq 0 ] && [ -f "$base/sites.txt" ]; then
   # With a line end after the last line, also when the file has none.
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "$line" || cannot_write
-  done < "$base/sites.txt" >> "$base/scan-list.txt" || cannot_write
+  done < "$base/sites.txt" >> "$scan_list" || cannot_write
 fi
-while IFS=$'\t' read -r label how given src; do
+while IFS=$'\t' read -r label how login given src; do
+  login="${login#+}"
   given="${given#+}"
   extra=()
-  if [ -n "$given" ]; then IFS=' ' read -r -a extra <<< "$given"; fi
+  if [ -n "$given$login" ]; then IFS=' ' read -r -a extra <<< "$given $login"; fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
   if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null; then
     if [ -n "$given" ]; then copy="$copy"$'\t'"$given"; fi
-    printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt" || cannot_write
+    printf '%s\t%s\n' "$label" "$copy" >> "$scan_list" || cannot_write
   else
     echo "$label: COPY FAILED" >&2 # nightly.sh looks for this line too
     # scan-all says that the copy failed, and never opens a directory for it.
-    printf '%s\t%s\t--copy-failed\n' "$label" "$base/snapshots/FAILED/$label" >> "$base/scan-list.txt" || cannot_write
+    printf '%s\t%s\t--copy-failed\n' "$label" "$base/snapshots/FAILED/$label" >> "$scan_list" || cannot_write
   fi
-done < "$base/scan-list.txt.new" || cannot_write
+done < "$scan_list.new" || cannot_write
 
+if [ "$copy_only" -eq 1 ]; then
+  mv "$scan_list" "$base/snapshots/.sites.txt" || cannot_write
+  exit 0
+fi
 rm -f "$out"/*.json
 scanning=1
-fleetrune scan-all --out="$out" "${options[@]}" --sites-file="$base/scan-list.txt"
+fleetrune scan-all --out="$out" "${options[@]}" --sites-file="$scan_list"

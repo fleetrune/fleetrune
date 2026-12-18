@@ -12,7 +12,7 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-The container examples were run for 0.1.0 on macOS (Apple silicon) with Docker
+The container and trace examples were run for 0.1.0 on macOS (Apple silicon) with Docker
 29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
@@ -366,6 +366,28 @@ are not covered: macOS has no `O_NOATIME`, and on Linux it only applies to
 files you own. A read-only mount does not prevent atime updates either;
 mount with `noatime` if they matter.
 
+## Separate the copy from the scan
+
+The [collection timer](../guides/collect.md#with-systemd) starts two services. Only
+`fleetrune-collect` has the SSH key and network access. It can write only in `snapshots`
+on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
+transfer gets `--copy-failed`. Failure to make the list stops the scan.
+
+For rsync with `--identity`, the collector unsets `SSH_AUTH_SOCK` before SSH
+runs. This also keeps the agent out of the [jump login](../guides/collect.md#a-jump-host-or-an-alias).
+The collector account can still read both private key files.
+
+Both services protect kernel settings, modules and control groups. Each uses
+the `@system-service` system call filter and limits memory to 512 MiB and tasks
+to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
+
+The scan service can read the snapshots and write only in its own `run` directory
+on persistent storage. That holds the inventories, comparison state, lock and logs.
+The data link points outside it to a read-only directory. The unit hides the key
+directory, sets `PrivateNetwork=yes` and limits sockets to `AF_UNIX`. The
+[cron example](../../examples/collector.cron) runs both steps as one user without
+these barriers. A container run still needs only the finished copy and the data.
+
 ## Without Docker
 
 In decreasing strength:
@@ -387,7 +409,9 @@ In decreasing strength:
 - **A malicious image or binary.** The container limits what it can do; it
   can still lie in its output. Verify what you run.
 - **The snapshot step.** `rsync` over SSH runs with whatever access the SSH
-  key has on the server. Restrict that key.
+  key has on the server. [Restrict that key](../guides/collect.md). A forced
+  `rrsync -ro` command alone cannot confine reads through links. Limit what
+  the account can read outside the export too.
 - **The fetcher.** It needs the network by definition. Run it on a machine or
   in a container with no site files and only the API key.
 - **Kernel or container-runtime escapes.** A VM is the stronger boundary.

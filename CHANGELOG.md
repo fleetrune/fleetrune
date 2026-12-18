@@ -22,6 +22,20 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   and its parents by file identity. It requests only read attributes and
   synchronization on directories it passes through.
   No `scan-all` or Windows download. Native tests are pending.
+- [Collect with a restricted key](docs/guides/collect.md). `examples/setup-collector.sh` makes
+  the key, prints the server restrictions and checks the login. `authorize` takes
+  `--rrsync=PATH` and `--from=LIST` for IPv4 and IPv6 addresses and networks.
+  `verify` and copies with `--identity=KEY` in `snapshot-rsync.sh` and `hosting.txt` take
+  `--port=N` and `--ssh-config=FILE` for aliases, jump hosts and host keys. Cron and
+  systemd check the same list every night. The scanner stays offline.
+  `verify` checks that SSH refuses forwarding to `127.0.0.1:22` and a terminal and
+  recognises refusals from Python and older Perl `rrsync`. The scripts work with
+  OpenSSH from 8.0 and use all the settings from 8.5. They check the dedicated
+  config before `ssh -G` and run without an SSH agent. Jump hosts need their own
+  `IdentityFile`, and sections with `IdentityFile` need `IdentitiesOnly yes` and
+  `BatchMode yes`.
+  `FLEETRUNE_RSYNC` selects the local rsync program. Public keys with
+  Windows line endings work. Both systemd services limit system calls, memory and tasks.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",

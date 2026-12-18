@@ -3,7 +3,8 @@
 # WordPress site into a local snapshot directory, then scan the snapshot.
 #
 # Usage:
-#   snapshot-rsync.sh [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
+#   snapshot-rsync.sh [--identity=KEY [--port=N] [--ssh-config=FILE]]
+#                     [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
 #
 #   SOURCE  rsync source of the site root, with a trailing slash, e.g.
 #           deploy@web1.example.com:/var/www/example.com/
@@ -13,6 +14,14 @@
 #           Must not be a site, or inside the site. Its content is replaced
 #           on every run.
 #
+#   --identity=KEY      use only this SSH key, an absolute path without spaces.
+#                       Give USER@HOST:./ for the root set by rrsync on the
+#                       server. Needs collector.inc beside this script and the
+#                       host key in known_hosts. Ignores RSYNC_RSH, the SSH agent
+#                       and the usual SSH config.
+#   --port=N            SSH port, 1 to 65535. Needs --identity.
+#   --ssh-config=FILE   trusted SSH config for this key, absolute path without
+#                       spaces. Needs --identity. See docs/guides/collect.md.
 #   --composer          also copy composer.lock (for fleetrune scan --include-composer)
 #   --core-dir=PATH     copy core from PATH instead of the two detected candidates
 #   --content-dir=PATH  copy content from PATH instead of wp-content and web/app
@@ -49,9 +58,10 @@
 # script looks for them with one more rsync, which only lists, and names them.
 #
 # Environment:
-#   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
-#                 (read by rsync itself)
-#   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
+#   FLEETRUNE_RSYNC  path to the local rsync program (default: rsync on PATH)
+#   RSYNC_RSH        remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
+#                    (read by rsync itself)
+#   RSYNC_LINKS      set to "drop" to leave out symbolic links (see above)
 #
 # Exit codes, this script's own:
 #   0  the snapshot is in DEST
@@ -69,11 +79,27 @@ die() {
 }
 
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+identity=""
+port=""
+ssh_config=""
 composer=0
 core_dir=""
 content_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --identity=*)
+      if [ -n "$identity" ] || [ "$1" = --identity= ]; then
+        echo "snapshot-rsync.sh: give --identity=KEY once, with a value" >&2
+        exit 2
+      fi
+      identity="${1#--identity=}" ;;
+    --port=* | --ssh-config=*)
+      # shellcheck source=examples/collector.inc
+      . "$(dirname "$0")/collector.inc"
+      if ! collector_option "$1"; then
+        echo "snapshot-rsync.sh: invalid or repeated ${1%%=*}" >&2
+        exit 2
+      fi ;;
     --composer) composer=1 ;;
     -h | --help) help; exit 0 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
@@ -89,6 +115,18 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 src="$1"
+rsync_bin="${FLEETRUNE_RSYNC:-rsync}"
+if [ -n "$identity$port$ssh_config" ]; then
+  # shellcheck source=examples/collector.inc
+  . "$(dirname "$0")/collector.inc"
+  if ! collector_key "$identity" || ! collector_source "$src"; then
+    echo "snapshot-rsync.sh: use --identity=/path/to/key with USER@HOST:./" >&2
+    exit 2
+  fi
+  unset SSH_AUTH_SOCK
+  RSYNC_RSH="$(collector_rsh "$identity" "${src%:./}")" || die "cannot set up SSH"
+  export RSYNC_RSH
+fi
 dest="${2%/}"
 [ -n "$dest" ] || die "DEST must not be the root directory"
 if [ -L "$dest" ]; then die "DEST is a symbolic link: $dest"; fi
@@ -264,7 +302,7 @@ entries() {
 # be part of a name.
 list() {
   code=0
-  rsync -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
+  "$rsync_bin" -rptgoD --list-only "${listed[@]}" "$src" > "$work/listing" || code=$?
   if [ "$code" -ne 0 ] && [ "$code" -ne 23 ]; then die "cannot list $src"; fi
   entries "$work/listing" > "$work/entries"
 }
@@ -366,7 +404,7 @@ if [ "$composer" -eq 0 ] && grep -q '^. composer\.lock$' "$work/entries"; then
   echo "snapshot-rsync.sh: note: the site has a composer.lock, which is not in this copy; add --composer to copy it" >&2
 fi
 
-rsync "${options[@]}" "${rules[@]}" "$src" "$new/" ||
+"$rsync_bin" "${options[@]}" "${rules[@]}" "$src" "$new/" ||
   die "not everything could be copied; $dest was not changed"
 # The mode of a file on the server can be one that only lets others read it.
 chmod -R u+rwX "$new"
@@ -463,7 +501,7 @@ fi
 
 # Sites in folders next to wp-content. The names are what follows the four
 # columns of the list. Not being able to look is no reason to fail.
-others=$(rsync --list-only -r --include='/*/' --include='/*/wp-includes/' \
+others=$("$rsync_bin" --list-only -r --include='/*/' --include='/*/wp-includes/' \
   --include='/*/wp-includes/version.php' --exclude='*' "$src" 2> /dev/null |
   sed -nE 's/^[-l]([^ ]+ +){4}([^/]+)\/wp-includes\/version\.php( -> .*)?$/\2/p' |
   grep -vxF -- "${core_dir%/}" || true)

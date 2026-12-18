@@ -150,6 +150,9 @@ chmod +x ./*.sh
 | [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
 | [upload-nightly.sh](../../examples/upload-nightly.sh) | runs `nightly.sh` and sends its results to [FleetRune Cloud](../guides/upload-to-cloud.md#6-run-it-every-night), which is not publicly available yet |
 
+For [restricted copies](../guides/collect.md) use the development checkout. The release
+download above lacks `setup-collector.sh`, `collector.inc` and the `--identity`, `--port` and `--ssh-config` options.
+
 They are short, so read them before you run them. Use the scripts of the version you
 have installed: they use its flags.
 

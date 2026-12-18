@@ -34,6 +34,10 @@ its `--sites-file` (outside the sites, at most 1 MiB) and is the only
 command that writes files: one inventory per site, into `--out`, which must
 be outside every site ([scan-all](../reference/cli/scan-all.md)).
 
+The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
+They list remote directories and copy whole files. The [collection key](../guides/collect.md)
+can read more than they copy. Neither the key nor the SSH login goes into an inventory.
+
 ## What is opened
 
 `CORE` and `CONTENT` are the core and content directories chosen by layout

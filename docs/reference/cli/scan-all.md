@@ -144,6 +144,9 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
   from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
+  The [copy options](../../guides/collect.md) `--identity=KEY`, `--port=N` and
+  `--ssh-config=FILE` are ignored here. They cannot be given to the scanner as flags
+  or options after a directory.
 - Per-site layout flags go after the directory and a tab:
   `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
   the options become part of the directory, and the error then says that they must follow a tab
