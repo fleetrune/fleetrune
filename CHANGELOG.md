@@ -7,6 +7,21 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- A line of `hosting.txt` can give the copy of a site `--core-dir` and `--content-dir`, between
+  `rsync` and the source, so that a site with another layout can be in the nightly check.
+  `check-sites.sh` refuses any other word there. In `scan-all --sites-file`, `LABEL<TAB>DIR` can be
+  followed by a tab and `--core-dir=PATH`, `--content-dir=PATH` or `--copy-failed`.
+
+### Changed
+
+- A site whose copy failed is reported as "not scanned, because the copy of this site failed", with
+  where to find why, instead of "the scan directory does not exist" and a hint about `fleetrune scan`.
+- Each example script states its own exit codes in `--help`. No number changed.
+- The quick start of `fleetrune help` fetches with `--source=all`, unsets the key and scans with all
+  three files, as the README does.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
