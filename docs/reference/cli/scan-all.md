@@ -52,7 +52,8 @@ site.
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
-                                At most 16 files, each outside every site.
+                                Up to 256 files and 32 MiB outside every site.
+                                A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -147,7 +148,9 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
   or `--core-checksums=FILE`, each at most once. Separate them with spaces or tabs.
   A checksum file or directory on the line replaces the default given to `scan-all`.
   No spaces in option values. Relative file names start at the current directory.
-  The scanner checks each distinct file before writing anything, up to 16 files across all inputs per run.
+  The scanner checks each distinct file before writing anything, up to 256 files
+  and 32 MiB across all inputs per run. In a directory only `checksums-*.json`
+  count. A site with no matching file has a partial inventory.
   See [compare core files](../../guides/core-checksums.md).
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`, not a partial scan.

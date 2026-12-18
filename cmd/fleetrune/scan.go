@@ -212,7 +212,8 @@ func cmdScan(args []string, e env) int {
 		}
 	}
 	if path := req.opts.CoreChecksumsPath; path != "" {
-		if req.opts.CoreChecksums, err = checksums.Load(path, []string{req.dir}, policy.MaxChecksumFiles); err != nil {
+		var budget checksums.Budget
+		if req.opts.CoreChecksums, err = budget.Load(path, []string{req.dir}); err != nil {
 			return checksumFailure(e, err, "")
 		}
 	}
@@ -395,16 +396,12 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	}
 	for _, c := range inv.Checks {
 		switch c.Status {
-		case model.CheckSkipped:
-			if c.ID == model.CheckCoreChecksums && deref(c.Reason) != model.ReasonNotEnabled {
-				warn(e, subject, "core_checksums skipped ("+deref(c.Reason)+"): "+lowerFirst(report.CheckText(c)))
-			}
 		case model.CheckPartial, model.CheckFailed:
 			verb := "is partial"
 			if c.Status == model.CheckFailed {
 				verb = "failed"
 			}
-			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckText(c)))
+			msg := fmt.Sprintf("%s check %s (%s): %s", c.ID, verb, deref(c.Reason), lowerFirst(report.CheckExplanation(inv, c)))
 			if s := report.CheckCause(inv, c); s != "" {
 				msg = strings.TrimSuffix(msg, ".") + ": " + s + "."
 			}
@@ -615,7 +612,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 }
 
 func lowerFirst(s string) string {
-	if s == "" {
+	if s == "" || strings.HasPrefix(s, "WordPress ") {
 		return s
 	}
 	return strings.ToLower(s[:1]) + s[1:]

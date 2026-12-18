@@ -82,7 +82,7 @@ func (r *textReport) header() {
 			plural(len(incomplete), "check is", "checks are"))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
-			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckText(c)), "  - ", "    ", tf.Plain)
+			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckExplanation(inv, c)), "  - ", "    ", tf.Plain)
 			if sk := SkippedText(c); sk != "" {
 				r.para(sk, "    ", "    ", tf.Yellow)
 			}

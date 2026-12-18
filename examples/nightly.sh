@@ -56,7 +56,8 @@
 # Environment:
 #   ALERT_ON   which findings count: low, medium, high, critical, exploited, or
 #              a severity and "exploited". Add checksums for differing or missing
-#              core files, or use checksums alone. Default: high,exploited
+#              core files, or use checksums alone. Default: high,exploited,
+#              plus checksums when a site uses --core-checksums.
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180
 set -uo pipefail
@@ -181,12 +182,6 @@ while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other
 # an earlier run would pass for those of this one.
 today="$(date +%F)"
 new="$base/inventories/$today"
-# last/ has the sites of the last reported run, gone/ those that were missing
-# from it, when says when that was. work is only used while this script runs.
-state="$base/reported/$alert_on"
-work="$base/reported/.work"
-if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
-
 log="$base/last-run.log"
 last="$base/last-report.txt"
 if ! { : >> "$last"; } 2> /dev/null; then cannot_write "$last"; fi
@@ -264,6 +259,20 @@ case "$scan" in
   *) tell "$(could_not_run)"
      exit 2 ;;
 esac
+
+# Use the options passed to scan-all. Ignore comments and site names.
+if [ -z "${ALERT_ON:-}" ] && [ -f "$base/scan-list.txt" ] && awk -F '\t' '
+  /^[[:space:]]*#/ { next }
+  { for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--core-checksums=/) found = 1 }
+  END { exit !found }' "$base/scan-list.txt"; then
+  alert_on="$alert_on,checksums"
+fi
+
+# last/ has the sites of the last reported run, gone/ those that were missing
+# from it, when says when that was. work is only used while this script runs.
+state="$base/reported/$alert_on"
+work="$base/reported/.work"
+if [ ! -d "$state" ] && [ -d "$state.old" ]; then mv "$state.old" "$state"; fi
 
 # What to compare with: the last run, and the last result of each site that was
 # missing then and is back now.

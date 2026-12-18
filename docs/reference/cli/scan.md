@@ -38,10 +38,13 @@ Core files:
                                 Keep them outside every site. Links are resolved
                                 as for --advisories. Save a flat response as
                                 checksums-VERSION.json or checksums-VERSION-LOCALE.json.
-                                A directory selects by version and package locale.
-                                No match skips this check. No download.
-                                Skip wp-content/ and vendor/. If version.php
-                                differs, check the release and locale first.
+                                A directory uses only checksums-*.json. Each file
+                                must list a core path. Skip wp-content/ and vendor/.
+                                Select by release and package locale (en_US if
+                                absent). No match makes the scan partial (1).
+                                If version.php differs, compare the rest and
+                                mark the scan partial. Check the release and locale.
+                                No download.
   --fail-on=checksums           exit 5 for a different or missing listed core file,
                                 including version.php. Needs --core-checksums.
                                 Combine with a severity or exploited, for example
@@ -173,21 +176,23 @@ Here is a flat response for one file in the standard fixture.
   such as `6.9` and `6.9.0` compare equal.
 - Each value in the map is an MD5 sum of 32 hexadecimal digits. Duplicate
   keys, extra fields, trailing data, an empty map, invalid UTF-8, unsafe paths
-  and credential names stop the scan. Other excluded entries count as
+  and credential names stop the scan. A list without a core path the scanner
+  can compare also stops it (exit 2). Other excluded entries count as
   `not_compared`. Keep inputs outside all sites. As for `--advisories`, a
   symbolic link is resolved first (up to eight links). The target is checked
   and opened without following another final link.
-- `--core-checksums=DIR` reads the `.json` files directly in that directory.
+- `--core-checksums=DIR` reads only `checksums-*.json` directly in that
+  directory. Other names are ignored, even for files with a version key.
   Name flat responses `checksums-VERSION.json` or `checksums-VERSION-LOCALE.json`.
-  A version key works in any JSON file. Two responses for the same release
-  and locale stop the run. The scanner prefers an exact locale, then a file
-  without a locale. If the site gives none and there is only one response
-  for its release, that one is used. It never guesses between two locales.
-  No version in the directory gives `skipped no_checksums_for_version`.
-  A wrong single file gives `skipped version_mismatch`. A locale that cannot
-  be matched gives `skipped locale_mismatch`.
+  Two responses for the same release and locale stop the run. The scanner
+  prefers an exact locale, then a file without one. A missing
+  `$wp_local_package` means `en_US`.
+- No matching release in the directory gives `partial no_checksums_for_version`.
+  A wrong single file gives `partial version_mismatch`. An unmatched package
+  locale gives `partial locale_mismatch`. Each gives exit 1.
 - Only listed files in the [core path rules](../../security/data-collection.md#what-is-opened)
   are compared. The scanner compares `wp-includes/version.php` first.
+  If it differs, the scan is partial and the comparison continues.
   Keep it in the list. A custom list without it has no check for a wrong
   release or locale beyond the version and locale labels.
   There is no search for extra files.

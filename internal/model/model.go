@@ -10,8 +10,6 @@ package model
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"slices"
 )
@@ -93,6 +91,7 @@ const (
 	ReasonDeadline        = "deadline_exceeded" // scan deadline hit
 	ReasonVersionMismatch = "version_mismatch"
 	ReasonLocaleMismatch  = "locale_mismatch"
+	ReasonReleaseMismatch = "release_mismatch"
 	ReasonNoChecksums     = "no_checksums_for_version"
 	ReasonMultipleReasons = "multiple" // more than one of the above applied
 )
@@ -173,13 +172,12 @@ type Inventory struct {
 	KnownExploited *ExploitedMeta `json:"known_exploited" since:"1.1"`
 	// AcceptedFile is true when the scan was given an accepted
 	// vulnerabilities file, whether or not it matched anything.
-	AcceptedFile  bool           `json:"accepted_file" since:"1.1"`
-	Findings      []Finding      `json:"findings"`
-	CoreChecksums *CoreChecksums `json:"core_checksums" since:"1.2"`
-	Checks        []Check        `json:"checks"`
+	AcceptedFile              bool           `json:"accepted_file" since:"1.1"`
+	Findings                  []Finding      `json:"findings"`
+	MismatchedChecksumVersion *string        `json:"mismatched_checksum_version" since:"1.2"`
+	CoreChecksums             *CoreChecksums `json:"core_checksums" since:"1.2"`
+	Checks                    []Check        `json:"checks"`
 }
-
-const ReleaseMismatch = "release_mismatch"
 
 // CoreChecksums counts all listed files. Compared includes Different.
 type CoreChecksums struct {
@@ -195,14 +193,10 @@ type CoreChecksums struct {
 	MissingPaths     []string `json:"missing_paths"`
 	NotComparedPaths []string `json:"not_compared_paths"`
 	TooLargePaths    []string `json:"too_large_paths"`
-	PathResults      []string `json:"path_results"`
-}
-
-// CorePathID lets diff recognise a path beyond the sample limit. Only the
-// relative name in the supplied list goes into the ID, never site data.
-func CorePathID(path string) string {
-	sum := sha256.Sum256([]byte(path))
-	return hex.EncodeToString(sum[:16])
+	NotRead          int      `json:"not_read"`
+	NotReadPaths     []string `json:"not_read_paths"`
+	AllExamined      bool     `json:"all_examined"`
+	PathSet          string   `json:"path_set"`
 }
 
 func (x *CoreChecksums) Changes() int {
@@ -461,7 +455,7 @@ func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, Sc
 // Advised reports whether inv has the fields tagged since:"1.2".
 func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
 
-// ChecksumsRequested includes a comparison skipped for lack of a matching file.
+// ChecksumsRequested includes a comparison prevented by lack of a matching file.
 func (inv *Inventory) ChecksumsRequested() bool {
 	for _, c := range inv.Checks {
 		if c.ID == CheckCoreChecksums {

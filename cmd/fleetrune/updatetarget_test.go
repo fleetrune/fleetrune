@@ -133,7 +133,8 @@ func TestUpdateTargetIsNotVulnerable(t *testing.T) {
 	// A file of format 1.1, as FleetRune 0.3 wrote it, knows only that 6.7.1 is
 	// not certain.
 	v11 := strings.Replace(withoutAdvice.ReplaceAllString(js, ""), `"schema_version": "1.2"`, `"schema_version": "1.1"`, 1)
-	v11 = strings.Replace(v11, `  "core_checksums": null,
+	v11 = strings.Replace(v11, `  "mismatched_checksum_version": null,
+  "core_checksums": null,
 `, "", 1)
 	v11 = strings.Replace(v11, `,
     {

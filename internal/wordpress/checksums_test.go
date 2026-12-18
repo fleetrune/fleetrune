@@ -41,7 +41,7 @@ func TestChecksumBudget(t *testing.T) {
 	}
 	for _, v := range []*string{nil, model.Str("6.9-RC1"), model.Str("6.10")} {
 		x, c := VerifyChecksums(fs, Result{CoreDir: ".", WordPress: model.WordPress{Version: v}}, &checksums.Source{Files: []*checksums.File{file}})
-		if len(fs.calls) != 0 || x != nil || c.Status != model.CheckSkipped {
+		if len(fs.calls) != 0 || x != nil || c.Status != model.CheckPartial {
 			t.Fatal("read for another or unknown release")
 		}
 	}
@@ -49,8 +49,11 @@ func TestChecksumBudget(t *testing.T) {
 	if len(fs.calls) != 2 || x.Compared != 2 || x.Different != 2 || c.Status != model.CheckPartial {
 		t.Fatalf("%v %+v %+v", fs.calls, x, c)
 	}
+	if x.TooLarge != 0 || x.NotRead != policy.MaxChecksumPaths+2 || len(x.NotReadPaths) != x.NotRead || x.NotReadPaths[0] != "wp-admin/d.php" || x.AllExamined {
+		t.Errorf("budget: %+v", x)
+	}
 	x, c = verifyChecksums(fs, ".", file, 100)
-	if x.Missing != policy.MaxChecksumPaths+1 || len(x.MissingPaths) != policy.MaxChecksumPaths ||
+	if x.Missing != policy.MaxChecksumPaths+1 || len(x.MissingPaths) != policy.MaxChecksumPaths+1 ||
 		x.MissingPaths[0] != "wp-includes/000.php" || x.DifferentPaths[0] != "wp-admin/b.php" || c.Status != model.CheckOK {
 		t.Fatalf("%+v %+v", x, c)
 	}

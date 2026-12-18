@@ -85,7 +85,9 @@ summary counts sites with different or missing core files. diff shows new
 differences and files that match again. --new-only omits resolved ones.
 Add checksums to --fail-on for these differences, alone or with a level,
 as in high,checksums. Only new differences count in diff. --min-severity
-filters vulnerability findings only.
+filters vulnerability findings only. A new gap in a requested core check
+gives 1 with --fail-on=checksums. A file that still differs does not
+count again, even if it changed again. No file checksums are saved.
 
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
@@ -380,13 +382,17 @@ When a scan requested [core checksums](../../guides/core-checksums.md), `summary
 includes `totals.sites_with_core_differences` in JSON. Each site with a result has
 `core_differences`, the number different or missing. CSV adds both columns and
 repeats the total on each row. A blank site count means no comparison.
+`summary` and `findings` name sites where a requested comparison was incomplete,
+even without advisory data. A new gap gives 1 with `diff --fail-on=checksums`.
 
 `diff` lists `core_files` changes for a site, also without advisories. Each has
 `site`, `change` (`different`, `missing` or `resolved`), `count` and `paths`.
-The count includes changes beyond the samples. CSV uses `core_different`,
+The count includes changes beyond the first 20 paths shown per kind. CSV uses `core_different`,
 `core_missing` or `core_resolved` in `change` and the available paths in `entry_id`.
 `--new-only` leaves out resolved paths. Only a new match proves a resolution.
-A skipped check or a shorter checksum list cannot prove one. With
+The eligible path list must be the same and fully examined, without a release
+mismatch. A file already different can change again without showing up in
+`diff`. No file checksums are saved. With
 `--fail-on=checksums` a newly different or missing file gives 5. On a first run
 `findings --fail-on=checksums` counts every difference or missing file.
 

@@ -266,9 +266,9 @@ func num(n node, k string) int {
 func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 	root := loadSchema(t)
 	for path, want := range map[string]string{
-		"$defs/identifier":   patternIdentifier,
-		"$defs/excludedPath": policy.ExcludedPathPattern,
-		"$defs/coreChecksums/properties/path_results/items": patternPathResult,
+		"$defs/identifier":                           patternIdentifier,
+		"$defs/excludedPath":                         policy.ExcludedPathPattern,
+		"$defs/coreChecksums/properties/path_set":    patternPathSet,
 		"$defs/corePath":                             policy.CorePathPattern,
 		"$defs/coreChecksums/properties/version":     policy.CoreReleasePattern,
 		"$defs/path":                                 patternPath,
@@ -331,17 +331,18 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/excludedPath/maxLength":                               policy.MaxIdentifierLen,
 		"$defs/coreChecksums/properties/not_compared/maximum":        policy.MaxChecksumEntries,
 		"$defs/coreChecksums/properties/too_large/maximum":           policy.MaxChecksumEntries,
-		"$defs/coreChecksums/properties/path_results/maxItems":       policy.MaxChecksumEntries,
-		"$defs/coreChecksums/properties/too_large_paths/maxItems":    policy.MaxChecksumPaths,
-		"$defs/coreChecksums/properties/not_compared_paths/maxItems": policy.MaxChecksumPaths,
+		"$defs/coreChecksums/properties/not_read/maximum":            policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/not_read_paths/maxItems":     policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/too_large_paths/maxItems":    policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/not_compared_paths/maxItems": policy.MaxChecksumEntries,
 		"$defs/corePath/maxLength":                                   policy.MaxIdentifierLen,
 		"$defs/coreChecksums/properties/version/maxLength":           policy.MaxVersionLen,
 		"$defs/coreChecksums/properties/files/maximum":               policy.MaxChecksumEntries,
 		"$defs/coreChecksums/properties/compared/maximum":            policy.MaxChecksumEntries,
 		"$defs/coreChecksums/properties/missing/maximum":             policy.MaxChecksumEntries,
 		"$defs/coreChecksums/properties/different/maximum":           policy.MaxChecksumEntries,
-		"$defs/coreChecksums/properties/missing_paths/maxItems":      policy.MaxChecksumPaths,
-		"$defs/coreChecksums/properties/different_paths/maxItems":    policy.MaxChecksumPaths,
+		"$defs/coreChecksums/properties/missing_paths/maxItems":      policy.MaxChecksumEntries,
+		"$defs/coreChecksums/properties/different_paths/maxItems":    policy.MaxChecksumEntries,
 		"properties/checks/minItems":                                 numChecks,
 		"$defs/check/properties/skipped/maxItems":                    len(model.SkippedReasons),
 	} {
@@ -459,6 +460,11 @@ func schemaCheck(root, n node, v any, path string) error {
 			}
 		}
 	case []any:
+		if sub, ok := n["contains"].(node); ok && !slices.ContainsFunc(x, func(item any) bool {
+			return schemaCheck(root, sub, item, path) == nil
+		}) {
+			return fmt.Errorf("%s: contains", path)
+		}
 		if n["uniqueItems"] == true {
 			seen := map[string]bool{}
 			for _, item := range x {

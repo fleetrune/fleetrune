@@ -8,14 +8,15 @@ import (
 const (
 	MaxChecksumBytes      = 2 << 20 // one response
 	MaxChecksumEntries    = 10000   // including wp-content
-	MaxChecksumDirEntries = 256
-	MaxChecksumFiles      = 16 // distinct responses held by scan-all
+	MaxChecksumDirEntries = 1024
+	MaxChecksumFiles      = 256      // distinct responses held by scan-all
+	MaxChecksumInputBytes = 32 << 20 // all responses in one run
 	MaxChecksumFileBytes  = MaxComposerLockBytes
 	MaxChecksumTotalBytes = 128 << 20 // per site
-	MaxChecksumPaths      = 20        // per list in a report
-	ExcludedPathPattern   = `^[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$`
+	MaxChecksumPaths      = 20        // paths per change in a fleet view
+	ExcludedPathPattern   = `^wp-(admin|includes)/[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$`
 	CoreReleasePattern    = `^[0-9]+(\.[0-9]+)+$`
-	CorePathPattern       = `^(index\.php|license\.txt|readme\.html|xmlrpc\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$`
+	CorePathPattern       = `^(wp-includes/sodium_compat/LICENSE|index\.php|license\.txt|readme\.html|xmlrpc\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$`
 )
 
 var (
@@ -49,9 +50,19 @@ func ChecksumPath(s string) bool {
 	return true
 }
 
-// ExcludedPath limits what a report may quote from outside the read rules.
+// ExcludedPath names unexpected exclusions only. Count bundled libraries
+// and files outside the two core directories without printing their names.
 func ExcludedPath(s string) bool {
-	return len(s) <= MaxIdentifierLen && excludedPath.MatchString(s) && ChecksumPath(s) && !CorePath(s)
+	if len(s) > MaxIdentifierLen || !excludedPath.MatchString(s) || !ChecksumPath(s) || CorePath(s) {
+		return false
+	}
+	for part := range strings.SplitSeq(s, "/") {
+		switch strings.ToLower(part) {
+		case "vendor", "library", "node_modules", "wp-content", "tinymce", "sodium_compat", "simplepie":
+			return false
+		}
+	}
+	return true
 }
 
 // CorePath is the fixed read policy, also applied to saved paths. A checksum
@@ -60,11 +71,14 @@ func CorePath(s string) bool {
 	if len(s) > MaxIdentifierLen || !corePath.MatchString(s) || !ChecksumPath(s) {
 		return false
 	}
-	// Only these two directories named Cache hold core classes. Keep
+	// Only these three directories named Cache hold core classes. Keep
 	// checking their descendants, including any further cache directory.
 	rest := strings.TrimPrefix(s, "wp-includes/SimplePie/Cache/")
 	if rest == s {
 		rest = strings.TrimPrefix(s, "wp-includes/SimplePie/src/Cache/")
+	}
+	if rest == s {
+		rest = strings.TrimPrefix(s, "wp-includes/SimplePie/library/SimplePie/Cache/")
 	}
 	for part := range strings.SplitSeq(rest, "/") {
 		switch strings.ToLower(part) {

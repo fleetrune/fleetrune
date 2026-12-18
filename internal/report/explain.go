@@ -15,9 +15,10 @@ import (
 // reasonText explains each stable reason code in plain English. A test makes
 // sure every reason constant in internal/model has an entry.
 var reasonText = map[string]string{
-	model.ReasonVersionMismatch: "The checksum file is for a different WordPress release. Use the installed version and locale.",
-	model.ReasonLocaleMismatch:  "No checksum file matches the package locale. Check the locale or supply the right file.",
-	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version.",
+	model.ReasonVersionMismatch: "The checksum file is for another release. Fetch the file for the installed version and locale.",
+	model.ReasonReleaseMismatch: "wp-includes/version.php differs from the supplied file. Either the file is for another release or locale, or version.php was changed. Verify the release and locale before trusting the comparison.",
+	model.ReasonLocaleMismatch:  "No checksum file matches the package locale. Fetch the file for the installed version and package locale.",
+	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version. Fetch it and scan again.",
 	model.ReasonNotEnabled:      "This optional check was not requested.",
 	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
 	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
@@ -42,12 +43,28 @@ func ReasonText(reason string) string {
 	return "Unrecognised reason code."
 }
 
+// CheckExplanation includes the installed and supplied releases when known.
+func CheckExplanation(inv *model.Inventory, c model.Check) string {
+	if c.ID == model.CheckCoreChecksums && inv.WordPress.Version != nil {
+		v := *inv.WordPress.Version
+		switch deref(c.Reason) {
+		case model.ReasonVersionMismatch:
+			return fmt.Sprintf("WordPress is %s now. The supplied checksum file is for %s. Fetch the file for %s.", v, deref(inv.MismatchedChecksumVersion), v)
+		case model.ReasonNoChecksums:
+			return fmt.Sprintf("The directory has no checksum file for WordPress %s. Fetch the file for %s and the installed locale.", v, v)
+		case model.ReasonLocaleMismatch:
+			return fmt.Sprintf("No checksum file matches the package locale. Fetch the file for WordPress %s and the installed locale.", v)
+		}
+	}
+	return CheckText(c)
+}
+
 // CheckText explains why a check is not complete, in one sentence.
 func CheckText(c model.Check) string {
 	if c.ID == model.CheckCoreChecksums {
 		switch deref(c.Reason) {
 		case model.ReasonUnknownVersion:
-			return "The installed core version is unknown. No checksums were compared."
+			return "The installed core version is unknown. Check wp-includes/version.php and scan again."
 		case model.ReasonMultipleReasons:
 			return "Several problems prevented a full core comparison."
 		case model.ReasonSpecialFile, model.ReasonSymlinkSkipped, model.ReasonUnreadable, model.ReasonUnsafeEntry:

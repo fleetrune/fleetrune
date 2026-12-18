@@ -61,9 +61,8 @@ this option. The pinned release predates it. Put trusted responses outside
 the checkout, for example in `/tmp/core-checksums`. Set `SCAN_OPTIONS` to
 `--core-checksums=/tmp/core-checksums` and `FAIL_ON` to `high,exploited,checksums`.
 The scanner then uses `--fail-on=high,exploited,checksums`. A different or
-missing listed core file gives 5, including a changed `version.php`. A skipped
-comparison does not. If a comparison is required, also check that the last
-check in the JSON is `core_checksums` with status `ok`.
+missing listed core file gives 5, including a changed `version.php`. A requested
+comparison without a matching file gives 1. Treat both as a failed job.
 
 ## What the job says
 

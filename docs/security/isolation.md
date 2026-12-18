@@ -39,7 +39,11 @@ the listed core files. The script below leaves most out. Mount the JSON file
 separately with `--mount type=bind,src="$T/checksums-6.9-en_US.json",dst=/checksums-6.9-en_US.json,readonly`
 and add `--core-checksums=/checksums-6.9-en_US.json` to the scan, using your
 version and locale. For a fleet, mount a separate directory of responses
-read-only at `/checksums` and give `--core-checksums=/checksums`. A link
+read-only at `/checksums` and give `--core-checksums=/checksums`. Only
+`checksums-*.json` files there are used. Allow room for up to 32 MiB of
+responses and their parsed entries. The copy needs the listed core classes,
+including the SimplePie Cache classes, and `wp-includes/sodium_compat/LICENSE`.
+Keep secrets and actual cache data out of it. A link
 must resolve inside the container and outside all sites. Keep the network off. A reduced copy gives missing paths.
 
 ## Step 1: a sanitized snapshot

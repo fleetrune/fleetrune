@@ -109,7 +109,9 @@ and an incomplete copy. Ask for a comparison with a clean copy of the same versi
 and locale before reinstalling core. These counts are separate from vulnerabilities.
 A completed comparison is `ok` even when files differ. When `version.php`
 differs, check the release and locale and whether that file was changed.
-The rest of the comparison stopped there.
+The report still lists other differences. Treat the scan as partial until
+you verify the release. A requested check with no matching file also makes
+the scan partial.
 
 ## The action table
 

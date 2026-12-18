@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
-// CoreChange counts paths, including those outside the two samples.
+// CoreChange counts paths, with a short sample for the fleet view.
 type CoreChange struct {
 	Site   string   `json:"site"`
 	Change string   `json:"change"`
@@ -17,55 +18,60 @@ type CoreChange struct {
 	Paths  []string `json:"paths"`
 }
 
+func coreExceptions(x *model.CoreChecksums) map[string]string {
+	out := map[string]string{}
+	if x != nil {
+		for _, path := range x.DifferentPaths {
+			out[path] = "different"
+		}
+		for _, path := range x.MissingPaths {
+			out[path] = "missing"
+		}
+		for _, path := range x.TooLargePaths {
+			out[path] = "too_large"
+		}
+		for _, path := range x.NotReadPaths {
+			out[path] = "not_read"
+		}
+	}
+	return out
+}
+
 func coreChanges(site string, before, after *model.CoreChecksums) []CoreChange {
-	if after == nil || before.Changes()+after.Changes() == 0 {
+	if after == nil {
 		return nil
 	}
-	old, names := map[string]string{}, map[string]string{}
-	for _, x := range []*model.CoreChecksums{before, after} {
-		if x == nil {
-			continue
-		}
-		for _, p := range slices.Concat(x.DifferentPaths, x.MissingPaths) {
-			names[model.CorePathID(p)] = p
+	old, now := coreExceptions(before), coreExceptions(after)
+	changes := map[string][]string{}
+	for p, kind := range now {
+		if (kind == "different" || kind == "missing") && kind != old[p] {
+			changes[kind] = append(changes[kind], p)
 		}
 	}
-	if before != nil {
-		for _, r := range before.PathResults {
-			kind, id, _ := strings.Cut(r, ":")
-			old[id] = kind
-		}
-	}
-	changes := map[string]*CoreChange{}
-	for _, r := range after.PathResults {
-		kind, id, _ := strings.Cut(r, ":")
-		if kind == old[id] {
-			continue
-		}
-		if kind == "match" {
-			// Disappearance from a sample or a shorter list proves nothing.
-			if old[id] == "" {
-				continue
+	// A shorter or different list, an unread file or a doubtful release
+	// cannot establish that an old exception matches now.
+	if before != nil && after.AllExamined && after.Reason == nil && before.PathSet == after.PathSet {
+		for p := range old {
+			if now[p] == "" {
+				changes["resolved"] = append(changes["resolved"], p)
 			}
-			kind = "resolved"
-		}
-		if changes[kind] == nil {
-			changes[kind] = &CoreChange{Site: site, Change: kind, Paths: []string{}}
-		}
-		c := changes[kind]
-		c.Count++
-		if p := names[id]; p != "" {
-			c.Paths = append(c.Paths, p)
 		}
 	}
 	var out []CoreChange
 	for _, kind := range []string{"different", "missing", "resolved"} {
-		if c := changes[kind]; c != nil {
-			slices.SortFunc(c.Paths, tf.NaturalCompare)
-			out = append(out, *c)
+		if paths := changes[kind]; len(paths) > 0 {
+			slices.SortFunc(paths, tf.NaturalCompare)
+			out = append(out, CoreChange{Site: site, Change: kind, Count: len(paths), Paths: paths[:min(len(paths), policy.MaxChecksumPaths)]})
 		}
 	}
 	return out
+}
+
+// incompleteCore reports a gap even when the site had no advisory data.
+func incompleteCore(inv *model.Inventory) bool {
+	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.ID == model.CheckCoreChecksums && c.Status == model.CheckPartial
+	})
 }
 
 // CoreFiles is the first run, when all differences count.
@@ -96,7 +102,7 @@ func (d FleetDiff) CoreCounts() (added int, incomplete bool) {
 		if s.State == StateNotScannedNow || slices.Contains(s.Problems, ProblemDuplicateLabel) || slices.Contains(s.Problems, ProblemOldScanNewer) {
 			incomplete = true
 		}
-		if s.after != nil && s.after.CoreChecksums != nil && s.after.Status == model.StatusPartial {
+		if s.after != nil && incompleteCore(s.after) {
 			before := s.before
 			if before == nil {
 				before = &model.Inventory{}
@@ -117,7 +123,7 @@ func (c CoreChange) text() string {
 		s += ": " + strings.Join(c.Paths, ", ")
 	}
 	if n := c.Count - len(c.Paths); n > 0 {
-		s += " (" + report.FormatInt(n) + " outside the samples)"
+		s += " (" + report.FormatInt(n) + " more not shown)"
 	}
 	return s
 }

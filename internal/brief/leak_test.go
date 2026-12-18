@@ -59,7 +59,8 @@ var decisions = map[string]string{
 	"accepted_file":  out,
 	"core_checksums": out, "core_checksums.version": out,
 	"core_checksums.reason": out, "core_checksums.not_compared": out, "core_checksums.too_large": out,
-	"core_checksums.not_compared_paths": out, "core_checksums.too_large_paths": out, "core_checksums.path_results": out, "core_checksums.files": out, "core_checksums.compared": out,
+	"core_checksums.not_compared_paths": out, "core_checksums.too_large_paths": out, "core_checksums.not_read": out, "core_checksums.not_read_paths": out,
+	"mismatched_checksum_version": out, "core_checksums.path_set": out, "core_checksums.all_examined": out, "core_checksums.files": out, "core_checksums.compared": out,
 	"core_checksums.different": out, "core_checksums.missing": out, "core_checksums.different_paths": out, "core_checksums.missing_paths": out,
 
 	"findings": used, "findings[].component_type": used, "findings[].slug": slug, "findings[].entry_id": out, "findings[].installed_version": version,

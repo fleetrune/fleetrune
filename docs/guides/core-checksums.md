@@ -61,8 +61,9 @@ fleetrune report "$HOME/check-demo/reports/demo.json"
 
 ## Several releases
 
-Use a separate directory for the responses. `scan-all` reads its `.json` files before
-scanning the first site. A file or directory on a site's line still takes precedence.
+In a directory `scan-all` reads only `checksums-*.json` before scanning the
+first site. Other names are ignored. Each file must list at least one core
+path that FleetRune compares. A file or directory on a site's line still takes precedence.
 This example lists the numbered releases in a saved fleet summary. Review them
 before downloading. The inventory does not keep the package locale.
 
@@ -74,32 +75,40 @@ fleetrune fleet summary testdata/inventories --format=json |
 
 On the machine with network access, use your own inventories and set `WP_API_HOST`
 as above. This loop assumes the packages all use `en_US`. Repeat it with the other
-locales you need. Keep at most 16 responses in a run.
+locales you need. A run takes up to 256 responses and 32 MiB in total.
+The parentheses keep the shell options inside the loop's subshell.
 
 <!-- docs-check: skip (network, requires the API host and your own inventories) -->
 ```sh
-set -eo pipefail
-dir="$HOME/fleetrune/checksums"
-mkdir -p -m 700 "$dir"
-locale=en_US
-fleetrune fleet summary "$HOME/fleetrune/inventories" --format=json |
-  jq -r '.core_versions[].version | strings | select(test("^[0-9]+([.][0-9]+)+$"))' |
-  sort -u |
-  while IFS= read -r version; do
-    file="$dir/checksums-$version-$locale.json"
-    curl -q --proto '=https' --fail --silent --show-error --max-time 60 \
-      --max-filesize 2097152 --output "$file.part" \
-      "https://${WP_API_HOST:?}/core/checksums/1.0/?version=$version&locale=$locale"
-    mv "$file.part" "$file"
-  done
+(
+  set -eo pipefail
+  dir="$HOME/fleetrune/checksums"
+  mkdir -p -m 700 "$dir"
+  locale=en_US
+  fleetrune fleet summary "$HOME/fleetrune/inventories" --format=json |
+    jq -r '.core_versions[].version | strings | select(test("^[0-9]+([.][0-9]+)+$"))' |
+    sort -u |
+    while IFS= read -r version; do
+      file="$dir/checksums-$version-$locale.json"
+      curl -q --proto '=https' --fail --silent --show-error --max-time 60 \
+        --max-filesize 2097152 --output "$file.part" \
+        "https://${WP_API_HOST:?}/core/checksums/1.0/?version=$version&locale=$locale"
+      mv "$file.part" "$file"
+    done
+)
 ```
 
 Try a directory with a synthetic release list. The standard fixture has only
-a few core files. The other site has a different release.
+a few core files. The other site has a different release, so its scan is
+partial (exit 1).
 
+<!-- docs-check: exit 1 -->
 ```sh
 fleetrune scan-all testdata/sites/standard testdata/sites/bedrock \
   --out="$HOME/check-demo/mixed" --core-checksums=testdata/checksums/release
+```
+
+```sh
 fleetrune fleet summary "$HOME/check-demo/mixed" --format=json |
   jq '.totals.sites_with_core_differences'
 ```
@@ -110,16 +119,19 @@ fleetrune fleet summary "$HOME/check-demo/mixed" --format=json |
   were too large or fall outside the read rules. `ok` means the comparison finished.
   A difference or missing file alone leaves the scan complete. Add
   `--fail-on=checksums` for exit 5, also with a severity as in `--fail-on=high,checksums`.
-- **Skipped** means no comparison ran. Check the version and the package
-  locale. The scanner reads a literal `$wp_local_package` from the same
-  `version.php` it reads for the version. It never runs PHP.
-- **Release mismatch** means `wp-includes/version.php` differs from the supplied
-  file. Either the file is for another release or locale, or `version.php` was
-  changed. The scanner stops that comparison and counts the difference for
-  `--fail-on=checksums`. Other changes may remain. Verify both files first.
-- **Partial** means a link, read error or [limit](../reference/limits-and-platforms.md#limits)
-  left files unchecked. This gives exit 1 unless a threshold was hit.
-  Differences already seen stay in the report.
+- **No comparison** makes the scan partial (exit 1). Fetch the file for the
+  installed release and package locale. The scanner reads the literal
+  `$wp_local_package` in `version.php`. An absent assignment means `en_US`.
+  Only a check you did not ask for is `skipped`.
+- **Release mismatch** means `wp-includes/version.php` differs. Either the file
+  is for another release or locale, or `version.php` was changed. The scanner
+  compares the rest and lists all differences. Verify the release and locale
+  before trusting them. The scan is partial and `--fail-on=checksums` gives 5.
+- A link, read error or [limit](../reference/limits-and-platforms.md#limits)
+  also makes a scan partial. `too_large` counts files too big to read.
+  `not_read` counts files left when the bytes or time ran out.
+- Themes, plugins and other expected exclusions count together. Check any
+  paths listed as not compared under `wp-admin/` or `wp-includes/`.
 
 Compare with a clean copy of the same version and locale. Check for local edits
 and files left out at deployment. If needed, reinstall core and scan again.

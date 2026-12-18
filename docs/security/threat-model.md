@@ -171,8 +171,12 @@ What the code must hold to. Comments in the code and tests use these IDs.
 The [optional comparison](../guides/core-checksums.md) treats the site and the
 file as hostile. A file outside every site can select only the compiled core
 paths. Names and MD5 sums are validated even for excluded content. The limit
-is 2 MiB and 10,000 entries per file, 16 files per run and 256 directory
-entries per listing. The same link resolution and identity checks as for
+is 2 MiB and 10,000 entries per file, 256 files and 32 MiB per run and
+1,024 directory entries per listing. Only `checksums-*.json` files in a
+directory are read. A list without an eligible path stops the run.
+For comparison only, the exact SimplePie Cache directories and
+`wp-includes/sodium_compat/LICENSE` are eligible. The [path rules](data-collection.md#what-is-opened)
+still exclude nested caches and credential names. The same link resolution and identity checks as for
 advisories apply to the directory and files. Keep them outside the site's
 control. In the site, only the compiled read rules apply. Credential names
 are protected in every case. On a case-insensitive disk a listed name can
@@ -188,11 +192,15 @@ A false version, an incomplete list or a file given the wrong name can hide
 or invent differences. MD5 does not authenticate a release. A list can test
 whether an allowed file exists or matches a guess. Review the source of the
 list. The package locale and version in `version.php` can lie. A different
-`version.php` stops the comparison and trips `--fail-on=checksums`. A list
-without that path has no such protection. At most 20 paths per kind are shown.
-For fleet comparisons, stable IDs identify compared and missing paths. Anyone
-with a candidate name can compute its ID. No file contents or file checksums
-are saved. Hard links,
+`version.php` makes the scan partial and trips `--fail-on=checksums`.
+The rest is still compared. A list without that path has no such protection.
+A requested comparison that cannot run makes the scan partial too.
+
+Inventories name exception paths from the supplied list, up to 10,000.
+One digest of the eligible path list lets `fleet diff` recognise the same
+list. Anyone can test a guess at that list. No file contents or file checksums
+are saved. A file that still differs can change again without a new alert.
+Hard links,
 mounts and concurrent changes have the same risks as above.
 
 ### A2 and A3: malicious dataset or compromised feed

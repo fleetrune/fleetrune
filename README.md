@@ -96,7 +96,9 @@ fleetrune scan testdata/sites/bedrock --include-composer \
 ```
 
 To [compare core files](docs/guides/core-checksums.md), supply a local file for the installed release and locale, or a directory of files for a fleet.
-Add `--fail-on=checksums` for exit 5 when a listed core file differs or is missing. Try the small example with the standard fixture.
+Add `--fail-on=checksums` for exit 5 when a listed core file differs or is missing. A requested comparison with no matching file gives a partial scan (exit 1).
+A different `version.php` also makes the scan partial. Exit 5 wins over 1.
+Try the small example with the standard fixture.
 
 ```sh
 fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
@@ -229,7 +231,7 @@ maintenance reports).
 | the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
 | the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
 | the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
-| `--core-checksums` file or directory outside every site | 256 directory entries, 16 files, each 2 MiB and 10,000 entries |
+| `--core-checksums` file or directory outside every site | 1,024 directory entries, 256 files and 32 MiB per run, each file up to 2 MiB and 10,000 entries |
 | listed core files only with that flag, excluding `wp-content/` and `vendor/` | whole files, 16 MiB each (64 KiB for `version.php`), 128 MiB total |
 | directory listings for plugins and themes | 10,000 entries per scan |
 

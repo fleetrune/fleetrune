@@ -139,8 +139,10 @@ func Parse(data []byte, name string) (*File, error) {
 	if _, err := dec.Token(); err != io.EOF || len(seen) == 0 {
 		return nil, errInvalid
 	}
+	if len(f.Entries) == 0 {
+		return nil, errors.New("the checksum file must list at least one core path FleetRune compares")
+	}
 	slices.SortFunc(f.Entries, func(a, b Entry) int { return textfmt.NaturalCompare(a.Path, b.Path) })
 	slices.SortFunc(f.NotComparedPaths, textfmt.NaturalCompare)
-	f.NotComparedPaths = slices.Clone(f.NotComparedPaths[:min(len(f.NotComparedPaths), policy.MaxChecksumPaths)])
 	return f, nil
 }

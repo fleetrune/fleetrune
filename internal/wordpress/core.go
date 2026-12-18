@@ -34,8 +34,11 @@ func (s *scanner) scanCore(core string) (*string, model.Check) {
 	v, res := parseCoreVersion(data)
 	switch res {
 	case coreFound:
-		if loc, res := parseCoreLiteral(data, "wp_local_package", policy.CoreLocale); res == coreFound {
+		switch loc, res := parseCoreLiteral(data, "wp_local_package", policy.CoreLocale); res {
+		case coreFound:
 			s.locale = loc
+		case coreMissing:
+			s.locale = "en_US"
 		}
 		return model.Str(v), t.check(model.CheckCore)
 	case coreMissing:

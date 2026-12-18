@@ -242,6 +242,9 @@ func checked(inv *model.Inventory) bool {
 // gaps returns what the new scan did not check.
 func gaps(inv *model.Inventory, exploited bool) []string {
 	if !checked(inv) {
+		if incompleteCore(inv) {
+			return []string{ProblemNotChecked, ProblemPartial}
+		}
 		return []string{ProblemNotChecked}
 	}
 	var out []string
@@ -307,7 +310,7 @@ func (d *SiteDiff) findNewProblems() {
 	}
 	for _, p := range d.Problems {
 		known := false
-		if !checked(b) && p != ProblemNotChecked {
+		if !checked(b) && p != ProblemNotChecked && !(p == ProblemPartial && incompleteCore(b)) {
 			// The old scan was named for having no result, and for nothing else.
 			d.ProblemsNew = append(d.ProblemsNew, p)
 			d.PartialCauseNew, d.missingNew = d.PartialCause, d.missing

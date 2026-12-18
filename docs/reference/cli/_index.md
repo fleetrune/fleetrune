@@ -258,7 +258,7 @@ refuses a dataset inside the directory it scans. Fetch at most once a day
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
-A different or missing core file gives 5. A skipped comparison does not.
+A different or missing core file gives 5. No matching file gives 1.
 
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known

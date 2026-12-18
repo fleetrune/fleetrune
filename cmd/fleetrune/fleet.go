@@ -170,7 +170,7 @@ func cmdFleet(args []string, e env) int {
 	if sub == "findings" {
 		where = " (also in the CSV, column \"attribution\")"
 	}
-	if code := writeView(e, view, f, *noColor, limit != (threshold{}), where); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit.findings(), where); code != exitOK {
 		return code
 	}
 

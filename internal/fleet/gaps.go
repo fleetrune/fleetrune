@@ -78,7 +78,7 @@ func listGaps(site Site, plugins, themes, composer bool) (missing []NotChecked, 
 func partlyChecked(sites []Site) []PartlyChecked {
 	out := []PartlyChecked{}
 	for _, s := range sites {
-		if !checked(s.Inv) || s.Inv.Status != model.StatusPartial && report.MissedCore(s.Inv) == "" {
+		if !incompleteCore(s.Inv) && (!checked(s.Inv) || s.Inv.Status != model.StatusPartial && report.MissedCore(s.Inv) == "") {
 			continue
 		}
 		cause := CheckedPartly(s.Inv)

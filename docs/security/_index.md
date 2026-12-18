@@ -39,7 +39,7 @@ plugin's own `config.php` are read too, and only header values are kept.
 
 The path patterns and limits are compiled in. `--core-dir` and `--content-dir`
 choose which directories inside the scan directory the patterns apply to;
-`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. `--core-checksums` adds up to 16 local responses and up to 10,000 listed core files per site. Every path rule and every output field is listed in
+`--include-composer`, `--exploited` and `--accepted` add one file each, `--advisories` one or two. `--core-checksums` adds up to 256 local responses (32 MiB in total) and up to 10,000 listed core files per site. Every path rule and every output field is listed in
 [Data collection](data-collection.md). `fleetrune scan DIR --dry-run`
 prints the paths for one directory without opening anything in it:
 

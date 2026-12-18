@@ -112,7 +112,7 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
-	if code := writeView(e, view, f, *noColor, limit != (threshold{}), " (also in the CSV, column \"attribution\")"); code != exitOK {
+	if code := writeView(e, view, f, *noColor, limit.findings(), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}
 	code := exitOK

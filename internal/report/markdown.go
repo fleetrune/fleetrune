@@ -96,7 +96,7 @@ func (r *mdReport) header() {
 	r.p("- **Scan status:** partial\n\n")
 	r.p("> **Partial scan.** %s incomplete, so the results below may be missing items.\n>\n", tf.Capitalize(plural(len(inc), "check is", "checks are")))
 	for _, c := range inc {
-		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckText(c)))
+		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckExplanation(inv, c)))
 		if sk := SkippedText(c); sk != "" {
 			r.p(">   %s\n", md(sk))
 		}

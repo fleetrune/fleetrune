@@ -144,20 +144,24 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 ## Core checksum errors
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
-  outside every site. Check each `.json` file in the directory. Rename a browser
+  outside every site. Check the named file. It must list at least one core
+  path the scanner compares. In a directory only `checksums-*.json` is read. Rename a browser
   copy such as `checksums-6.7.1 (1).json` to `checksums-6.7.1.json` after
   checking its version. A link must resolve outside every site.
   Check the [input format](reference/cli/scan.md#core-checksums) and limits.
 - If MD5 is disabled, the supplied checksums cannot be compared in that
   environment. The scan stops before it opens the site.
 - With `version_mismatch` or `no_checksums_for_version` get the file for the
-  installed release. With `locale_mismatch` check the package language. These
-  skip the comparison. With `unknown_version` check `wp-includes/version.php`.
+  installed release. With `locale_mismatch` check the package language. A
+  missing `$wp_local_package` means `en_US`. With `unknown_version` check
+  `wp-includes/version.php`. Each leaves the comparison undone and the scan
+  partial (exit 1).
 - `release_mismatch` means `version.php` differs. Check it against a clean
-  copy and verify the release and locale. Other files were not checked.
+  copy and verify the release and locale. Other files are still checked. The scan is partial.
   The difference gives 5 with `--fail-on=checksums`.
-- `too_large` counts files over the size or remaining byte limit. A limit
-  makes the comparison partial even when other files match.
+- `too_large` counts files over the size or remaining byte limit. After the byte
+  or time limit, remaining paths count as `not_read`. Check the rest on a
+  complete local copy. Limits make the scan partial.
 - If most files are missing, check whether you scanned a reduced snapshot.
   If a file differs from the checksum in the supplied file, check the locale and compare
   with a clean copy. [What the counts mean](guides/core-checksums.md#read-the-result).

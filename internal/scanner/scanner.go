@@ -67,7 +67,7 @@ type Options struct {
 	ExploitedPath string
 	Exploited     *exploited.File
 	// CoreChecksumsPath and CoreChecksums name a file or directory, read once
-	// by checksums.Load and shared by sites that use the same file.
+	// by checksums.Budget.Load and shared by sites that use the same file.
 	CoreChecksumsPath string
 	CoreChecksums     *checksums.Source
 }
@@ -301,7 +301,11 @@ func Run(opts Options) (*model.Inventory, error) {
 
 	if opts.CoreChecksums != nil {
 		inv.Extend12()
-		inv.CoreChecksums, inv.Checks[len(inv.Checks)-1] = wordpress.VerifyChecksums(root, wp, opts.CoreChecksums)
+		result, check := wordpress.VerifyChecksums(root, wp, opts.CoreChecksums)
+		inv.CoreChecksums, inv.Checks[len(inv.Checks)-1] = result, check
+		if check.Reason != nil && *check.Reason == model.ReasonVersionMismatch {
+			inv.MismatchedChecksumVersion = model.Str(opts.CoreChecksums.Files[0].Version)
+		}
 	}
 	inv.Status = statusOf(inv.Checks)
 	if opts.Exploited != nil {

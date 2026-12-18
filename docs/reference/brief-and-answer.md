@@ -36,9 +36,9 @@ the inventory: a test (`TestEveryInventoryFieldIsDecided`) fails until somebody 
 | Accepted finding | Whether, and until when. Never the reason |
 | `attribution` | Copied as it is in the vulnerability data, because the licence requires that. It is the only free text |
 
-The brief leaves out paths, IDs and counts from a [core checksum
+The brief leaves out paths, the path set and counts from a [core checksum
 comparison](../guides/core-checksums.md). Differences and missing files
-do not reduce coverage. A partial comparison appears as `other` in
+alone do not reduce coverage unless `version.php` differs. A partial comparison appears as `other` in
 `incomplete_checks`. See the site's report for details.
 
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as

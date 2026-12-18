@@ -74,7 +74,7 @@ last. Each has a status and a reason.
 | `ok` | Finished. Reason is `null`. | no |
 | `partial` | Finished, but something eligible was skipped, limited or could not be compared. The list may be incomplete. | yes |
 | `failed` | No usable result for this check. | yes |
-| `skipped` | Not requested or no matching input. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
+| `skipped` | Not requested, or no `composer.lock` for `composer`. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
 | `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
 
 The inventory `status` is `partial` exactly when some check is `partial` or
@@ -94,6 +94,7 @@ The names of refused entries are never output.
 
 | Reason | Typical cause | What to do |
 | --- | --- | --- |
+| `release_mismatch` | `version.php` differs from the supplied file | Check the release, locale and `version.php` before trusting the comparison |
 | `version_mismatch` | Checksum file for another core release | Get the file for the installed version and locale |
 | `locale_mismatch` | Cannot select a package locale | Check the locale or give one file |
 | `no_checksums_for_version` | No response for this release in the directory | Add a file for the installed version |
@@ -113,10 +114,11 @@ The names of refused entries are never output.
 | `multiple` | More than one of the above in one check | Read the report and `checks[].skipped` in the JSON; check each component it names |
 
 For [core checksums](../guides/core-checksums.md), **Core files** lists
-differences, missing files, oversized files and excluded entries. A completed
-comparison is `ok`. A refusal or limit gives `partial`. An unknown version
-or a mismatch of version or locale skips the check. If `version.php` differs,
-`core_checksums.reason` is `release_mismatch`. Check the file and locale first.
+differences, missing files, oversized files and paths left unread at a limit.
+Expected exclusions count together. A completed comparison is `ok`.
+A refusal, limit, unknown version or unmatched release or locale gives
+`partial`. If `version.php` differs, `core_checksums.reason` is `release_mismatch`.
+The scan is partial. The other results stay in the report.
 
 The hostile fixture shows several at once:
 
@@ -184,12 +186,12 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
 
   core_checksums In format 1.2. Listed core files under CORE, only with --core-checksums. Up to
               128 MiB in total.
-              status: ok, partial, failed, skipped
+              status: ok, partial, skipped when not requested
 
 Status: ok = finished. partial = finished, but something was skipped, limited or could not be
 compared; the inventory becomes partial (exit code 1); refused entries are counted in
 checks[].skipped. failed = no usable result for this check. An unavailable list is null, never
-empty. skipped = not requested or no matching input. stale = the advisory dataset is older than
+empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than
 --max-advisory-age; it is still used. A scan that runs past 30s stops reading; unfinished checks
 become partial.
 
@@ -210,11 +212,15 @@ Reason codes (checks[].reason):
   unknown_version    One or more versions are missing or not in a recognised format.
   undetermined       Some installed versions could not be compared with the advisory data.
   deadline_exceeded  The scan ran out of time before this check finished.
-  version_mismatch   The checksum file is for a different WordPress release. Use the installed
+  version_mismatch   The checksum file is for another release. Fetch the file for the installed
                      version and locale.
-  locale_mismatch    No checksum file matches the package locale. Check the locale or supply the
-                     right file.
-  no_checksums_for_version The directory has no checksum file for the installed version.
+  locale_mismatch    No checksum file matches the package locale. Fetch the file for the installed
+                     version and package locale.
+  release_mismatch   wp-includes/version.php differs from the supplied file. Either the file is for
+                     another release or locale, or version.php was changed. Verify the release and
+                     locale before trusting the comparison.
+  no_checksums_for_version The directory has no checksum file for the installed version. Fetch it
+                     and scan again.
   multiple           More than one kind of problem occurred, such as skipped symlinks, special files
                      or unsafe names, unreadable files, limits or unknown versions.
 ```

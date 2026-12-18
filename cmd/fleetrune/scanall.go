@@ -445,7 +445,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 	}
 	// Validate each distinct checksum file once, before creating --out.
-	left := policy.MaxChecksumFiles
+	var budget checksums.Budget
 	files := map[string]*checksums.Source{}
 	for _, s := range req.sites {
 		path := s.checksumsPath
@@ -453,16 +453,15 @@ func cmdScanAll(args []string, e env) int {
 			continue
 		}
 		if len(files) >= policy.MaxChecksumFiles {
-			return usageErr(e, fmt.Sprintf("give at most %d different --core-checksums files per run", policy.MaxChecksumFiles), "scan-all")
+			return usageErr(e, fmt.Sprintf("%q: give at most %d different --core-checksums files per run", report.Sanitize(filepath.Base(path)), policy.MaxChecksumFiles), "scan-all")
 		}
 		if req.dryRun {
 			files[path] = nil
-			err = optionfile.CheckOutside(path, roots)
-		} else {
-			files[path], err = checksums.Load(path, roots, left)
-			if err == nil {
-				left -= len(files[path].Files)
+			if err = optionfile.CheckOutside(path, roots); err != nil {
+				err = fmt.Errorf("%q: %w", report.Sanitize(filepath.Base(path)), err)
 			}
+		} else {
+			files[path], err = budget.Load(path, roots)
 		}
 		if err != nil {
 			return checksumFailure(e, err, s.where)
@@ -668,7 +667,7 @@ func siteLine(inv *model.Inventory) string {
 			s += ", " + *x.Reason
 		}
 	} else if inv.Advised() && deref(inv.Checks[5].Reason) != model.ReasonNotEnabled {
-		s += ", core checksums skipped (" + deref(inv.Checks[5].Reason) + ")"
+		s += ", core checksums partial (" + deref(inv.Checks[5].Reason) + ")"
 	}
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"

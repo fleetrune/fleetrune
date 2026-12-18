@@ -145,8 +145,14 @@
         "$ref": "#/$defs/finding"
       }
     },
+    "mismatched_checksum_version": {
+      "description": "Format 1.2 only. Release named by a single file for another version. Otherwise null.",
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "pattern": "^[0-9]+(\\.[0-9]+)+$"
+    },
     "core_checksums": {
-      "description": "Format 1.2 only. The comparison with the supplied checksums, null when skipped.",
+      "description": "Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran.",
       "anyOf": [
         {
           "$ref": "#/$defs/coreChecksums"
@@ -248,7 +254,7 @@
       }
     },
     {
-      "description": "In format 1.2 each finding has update_advice and the inventory has core_checksums and six checks. In 1.0 and 1.1 both fields are absent and there are five checks.",
+      "description": "In format 1.2 each finding has update_advice and the inventory has mismatched_checksum_version, core_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.",
       "if": {
         "properties": {
           "schema_version": {
@@ -257,31 +263,46 @@
         }
       },
       "then": {
-        "required": ["core_checksums"],
+        "required": ["mismatched_checksum_version", "core_checksums"],
+        "allOf": [
+          {
+            "if": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "reason": { "const": "version_mismatch" } } }] } } },
+            "then": { "properties": { "mismatched_checksum_version": { "type": "string" } } },
+            "else": { "properties": { "mismatched_checksum_version": { "type": "null" } } }
+          },
+          {
+            "if": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "partial" } } }] } } },
+            "then": { "properties": { "status": { "const": "partial" } } }
+          }
+        ],
         "if": { "properties": { "core_checksums": { "type": "null" } } },
         "then": {
           "properties": {
             "checks": {
               "prefixItems": [{}, {}, {}, {}, {}, {
-                "properties": {
-                  "status": { "const": "skipped" },
-                  "reason": { "enum": ["not_enabled", "unknown_version", "version_mismatch", "locale_mismatch", "no_checksums_for_version"] },
-                  "skipped": { "maxItems": 0 }
-                }
+                "properties": { "skipped": { "maxItems": 0 } },
+                "anyOf": [
+                  { "properties": { "status": { "const": "skipped" }, "reason": { "const": "not_enabled" } } },
+                  { "properties": { "status": { "const": "partial" }, "reason": { "enum": ["unknown_version", "version_mismatch", "locale_mismatch", "no_checksums_for_version"] } } }
+                ]
               }]
             }
           }
         },
         "else": {
-          "properties": {
-            "checks": {
-              "prefixItems": [{}, {}, {}, {}, {}, {
-                "anyOf": [
-                  { "properties": { "status": { "const": "ok" }, "reason": { "type": "null" }, "skipped": { "maxItems": 0 } } },
-                  { "properties": { "status": { "const": "partial" }, "reason": { "enum": ["special_file", "symlink_skipped", "unreadable", "unsafe_entry", "limit_reached", "deadline_exceeded", "multiple"] } } }
-                ]
-              }]
-            }
+          "if": { "properties": { "core_checksums": { "properties": { "all_examined": { "const": true } } } } },
+          "then": {
+            "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "skipped": { "maxItems": 0 } } }] } },
+            "if": { "properties": { "core_checksums": { "properties": { "reason": { "const": "release_mismatch" } } } } },
+            "then": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "partial" }, "reason": { "const": "release_mismatch" } } }] } } },
+            "else": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "status": { "const": "ok" }, "reason": { "type": "null" } } }] } } }
+          },
+          "else": {
+            "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, {
+              "properties": { "status": { "const": "partial" }, "reason": { "enum": ["special_file", "symlink_skipped", "unreadable", "unsafe_entry", "limit_reached", "deadline_exceeded", "multiple"] } }
+            }] } },
+            "if": { "properties": { "core_checksums": { "properties": { "reason": { "const": "release_mismatch" } } } } },
+            "then": { "properties": { "checks": { "prefixItems": [{}, {}, {}, {}, {}, { "properties": { "reason": { "const": "multiple" } } }] } } }
           }
         },
         "properties": {
@@ -297,6 +318,7 @@
       },
       "else": {
         "properties": {
+          "mismatched_checksum_version": false,
           "core_checksums": false,
           "checks": { "maxItems": 5 },
           "findings": {
@@ -1189,13 +1211,13 @@
     "corePath": {
       "type": "string",
       "maxLength": 200,
-      "pattern": "^(index\\.php|license\\.txt|readme\\.html|xmlrpc\\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$",
+      "pattern": "^(wp-includes/sodium_compat/LICENSE|index\\.php|license\\.txt|readme\\.html|xmlrpc\\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$",
       "not": {
         "anyOf": [
           {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][fF][iI][gG]\\.[pP][hH][pP]|[aA][uU][tT][hH]\\.[jJ][sS][oO][nN]|[cC][oO][mM][pP][oO][sS][eE][rR]\\.[jJ][sS][oO][nN])(/|$)"},
           {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][tT][eE][nN][tT]|[uU][pP][lL][oO][aA][dD][sS]|[lL][oO][gG][sS]|[bB][aA][cC][kK][uU][pP]|[nN][oO][dD][eE]_[mM][oO][dD][uU][lL][eE][sS]|[vV][eE][nN][dD][oO][rR]|[bB][aA][cC][kK][uU][pP][sS])(/|$)"},
-          {"pattern": "/[cC][aA][cC][hH][eE]/", "not": {"pattern": "^wp-includes/SimplePie/(src/)?Cache/"}},
-          {"pattern": "^wp-includes/SimplePie/(src/)?Cache/(.*/)?[cC][aA][cC][hH][eE]/"},
+          {"pattern": "/[cC][aA][cC][hH][eE]/", "not": {"pattern": "^wp-includes/SimplePie/(src/|library/SimplePie/)?Cache/"}},
+          {"pattern": "^wp-includes/SimplePie/(src/|library/SimplePie/)?Cache/(.*/)?[cC][aA][cC][hH][eE]/"},
           {"pattern": "\\.crt$", "not": {"const": "wp-includes/certificates/ca-bundle.crt"}}
         ]
       }
@@ -1203,10 +1225,11 @@
     "excludedPath": {
       "type": "string",
       "maxLength": 200,
-      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$",
+      "pattern": "^wp-(admin|includes)/[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$",
       "not": {
         "anyOf": [
           {"pattern": "(^|/)([wW][pP]-[cC][oO][nN][fF][iI][gG]\\.[pP][hH][pP]|[aA][uU][tT][hH]\\.[jJ][sS][oO][nN]|[cC][oO][mM][pP][oO][sS][eE][rR]\\.[jJ][sS][oO][nN])(/|$)"},
+          {"pattern": "(^|/)([vV][eE][nN][dD][oO][rR]|[lL][iI][bB][rR][aA][rR][yY]|[nN][oO][dD][eE]_[mM][oO][dD][uU][lL][eE][sS]|[wW][pP]-[cC][oO][nN][tT][eE][nN][tT]|[tT][iI][nN][yY][mM][cC][eE]|[sS][oO][dD][iI][uU][mM]_[cC][oO][mM][pP][aA][tT]|[sS][iI][mM][pP][lL][eE][pP][iI][eE])(/|$)"},
           {"$ref": "#/$defs/corePath"}
         ]
       }
@@ -1227,7 +1250,10 @@
         "missing_paths",
         "not_compared_paths",
         "too_large_paths",
-        "path_results"
+        "not_read",
+        "not_read_paths",
+        "all_examined",
+        "path_set"
       ],
       "properties": {
         "version": {
@@ -1285,84 +1311,76 @@
         },
         "different_paths": {
           "type": "array",
-          "maxItems": 20,
+          "maxItems": 10000,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/corePath"
           },
-          "description": "First 20 reportable paths in natural order."
+          "description": "All such paths in natural order."
         },
         "missing_paths": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/corePath"
-          },
-          "description": "First 20 reportable paths in natural order."
-        },
-        "not_compared_paths": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/excludedPath"
-          },
-          "description": "First 20 reportable paths in natural order."
-        },
-        "too_large_paths": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/corePath"
-          },
-          "description": "First 20 reportable paths in natural order."
-        },
-        "path_results": {
           "type": "array",
           "maxItems": 10000,
           "uniqueItems": true,
           "items": {
-            "type": "string",
-            "pattern": "^(match|different|missing):[0-9a-f]{32}$"
+            "$ref": "#/$defs/corePath"
           },
-          "description": "Outcome and path ID for every compared or missing file. Used by fleet diff."
+          "description": "All such paths in natural order."
+        },
+        "not_compared_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/excludedPath"
+          },
+          "description": "Unexpected exclusions under wp-admin and wp-includes, in natural order."
+        },
+        "too_large_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "not_read": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Listed core files left unread at the byte or time limit."
+        },
+        "not_read_paths": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/corePath"
+          },
+          "description": "All such paths in natural order."
+        },
+        "all_examined": {
+          "type": "boolean",
+          "description": "True if every listed path within the read rules was compared or found missing."
+        },
+        "path_set": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "One SHA-256 digest of all eligible paths together, for fleet diff."
         }
       },
       "allOf": [
         {
-          "description": "With release_mismatch the only comparison is wp-includes/version.php and it differs.",
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "release_mismatch"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "different": {
-                "const": 1
-              },
-              "compared": {
-                "const": 1
-              },
-              "missing": {
-                "const": 0
-              },
-              "too_large": {
-                "const": 0
-              },
-              "different_paths": {
-                "minItems": 1,
-                "maxItems": 1,
-                "items": {
-                  "const": "wp-includes/version.php"
-                }
-              }
-            }
-          }
+          "description": "The reason is release_mismatch exactly when wp-includes/version.php is in different_paths.",
+          "if": { "properties": { "different_paths": { "contains": { "const": "wp-includes/version.php" } } } },
+          "then": { "properties": { "reason": { "const": "release_mismatch" }, "different": { "minimum": 1 }, "compared": { "minimum": 1 } } },
+          "else": { "properties": { "reason": { "type": "null" } } }
+        },
+        {
+          "description": "An oversized file or a file left unread at a limit rules out all_examined.",
+          "if": { "properties": { "all_examined": { "const": true } } },
+          "then": { "properties": { "too_large": { "const": 0 }, "not_read": { "const": 0 }, "too_large_paths": { "maxItems": 0 }, "not_read_paths": { "maxItems": 0 } } }
         }
       ]
     },
@@ -1418,6 +1436,7 @@
             "deadline_exceeded",
             "version_mismatch",
             "locale_mismatch",
+            "release_mismatch",
             "no_checksums_for_version",
             "multiple",
             null
@@ -1436,7 +1455,7 @@
         {
           "description": "Only core_checksums can have a release or locale mismatch or no_checksums_for_version.",
           "if": {
-            "properties": { "reason": { "enum": ["version_mismatch", "locale_mismatch", "no_checksums_for_version"] } }
+            "properties": { "reason": { "enum": ["version_mismatch", "locale_mismatch", "release_mismatch", "no_checksums_for_version"] } }
           },
           "then": {
             "properties": { "id": { "const": "core_checksums" } }

@@ -44,7 +44,8 @@ fleetrune scan
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
-     report says which check and why.
+     report says which check and why. Also when a requested core comparison
+     has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
      or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
@@ -56,7 +57,7 @@ fleetrune scan
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
   5  With --fail-on=checksums, a listed core file differs or is missing.
-     A skipped comparison or a difference alone leaves the scan complete.
+     This includes version.php. A hit wins over a partial scan.
      For vulnerability thresholds, at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
      --accepted do not count until the acceptance expires, or the vulnerability
@@ -132,8 +133,10 @@ The sections below add the exact conditions.
 when any listed core file differs or is missing, including `release_mismatch`.
 Combine with one severity or `exploited`, as in `high,exploited,checksums`.
 The checksum gate needs `--core-checksums` on at least one site (otherwise 2).
-A skipped comparison or a completed one with differences alone gives 0.
-A read error or limit gives 1. An unusable input gives 2. A hit wins over 1.
+Without a hit, an ordinary difference or missing file alone gives 0.
+A requested comparison without a matching file, a changed `version.php`,
+a read error or a limit gives 1. An unusable input, including a list without
+an eligible path, gives 2. A hit wins over 1.
 
 ## fleetrune scan-all
 
@@ -158,6 +161,8 @@ For `--fail-on=checksums`, `fleet findings` counts any different or missing
 core file. `fleet diff` counts only new differences or missing files. Both
 give 5 on a hit. With `checksums` alone a missing advisory dataset has no effect.
 A partial comparison gives 1 for `findings` and a new gap gives 1 for `diff`.
+This includes a site with no matching file after a successful comparison.
+The [nightly script](../guides/schedule.md) reports that loss with 4.
 
 For vulnerability thresholds, `fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
 Code 1 means that some site was scanned without `--advisories`, its advisory check

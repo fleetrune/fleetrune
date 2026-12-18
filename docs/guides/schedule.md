@@ -34,9 +34,13 @@ for another level prints every finding again.
 
 To include [core files](core-checksums.md), add `--core-checksums=DIR` after
 a tab on each local site's line in `sites.txt`. Use a copy with the full core.
-Set `ALERT_ON=high,exploited,checksums` or `ALERT_ON=checksums`. A newly
+When any site asks for core checksums, the default `ALERT_ON` becomes
+`high,exploited,checksums`. An explicit value still decides what counts.
+For core files alone set `ALERT_ON=checksums`. A newly
 different or missing listed file gives 5. The first run counts every such file.
-A file that still differs does not alert again.
+A file that still differs does not alert again, even if it changed again.
+The inventories keep no file checksums. If the next run cannot find the
+right file for a site, the script reports less checked (exit 4).
 
 Two levels can have the same time in cron. Only one run works in the folder at a time; the other one
 waits for it, at most three hours (`WAIT_MINUTES`), and then ends with a message and exit code 2. Each run copies and

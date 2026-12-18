@@ -77,12 +77,13 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
 | `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched. |
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
-| `core_checksums` | object | no, nullable |  | Format 1.2 only. The comparison with the supplied checksums, null when skipped. |
+| `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Format 1.2 only. Release named by a single file for another version. Otherwise null. |
+| `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
-In format 1.2 each finding has update\_advice and the inventory has core\_checksums and six checks. In 1.0 and 1.1 both fields are absent and there are five checks.
+In format 1.2 each finding has update\_advice and the inventory has mismatched\_checksum\_version, core\_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -283,13 +284,18 @@ Fields of `core_checksums`. No other fields are allowed.
 | `core_checksums.not_compared` | integer | yes | 0 to 10000 | Listed paths outside the read rules. |
 | `core_checksums.too_large` | integer | yes | 0 to 10000 | Files larger than the allowed read. |
 | `core_checksums.reason` | string | yes, nullable | one of `release_mismatch` | release\_mismatch when wp-includes/version.php differs. Otherwise null. |
-| `core_checksums.different_paths` | array of string | yes | at most 20 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | First 20 reportable paths in natural order. |
-| `core_checksums.missing_paths` | array of string | yes | at most 20 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | First 20 reportable paths in natural order. |
-| `core_checksums.not_compared_paths` | array of string | yes | at most 20 items; unique items; each item: at most 200 characters, exclusions in the schema file, pattern `^[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$` | First 20 reportable paths in natural order. |
-| `core_checksums.too_large_paths` | array of string | yes | at most 20 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | First 20 reportable paths in natural order. |
-| `core_checksums.path_results` | array of string | yes | at most 10000 items; unique items; each item: pattern `^(match\|different\|missing):[0-9a-f]{32}$` | Outcome and path ID for every compared or missing file. Used by fleet diff. |
+| `core_checksums.different_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
+| `core_checksums.missing_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
+| `core_checksums.not_compared_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | Unexpected exclusions under wp-admin and wp-includes, in natural order. |
+| `core_checksums.too_large_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
+| `core_checksums.not_read` | integer | yes | 0 to 10000 | Listed core files left unread at the byte or time limit. |
+| `core_checksums.not_read_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
+| `core_checksums.all_examined` | boolean | yes |  | True if every listed path within the read rules was compared or found missing. |
+| `core_checksums.path_set` | string | yes | pattern `^[0-9a-f]{64}$` | One SHA-256 digest of all eligible paths together, for fleet diff. |
 
-With release\_mismatch the only comparison is wp-includes/version.php and it differs.
+The reason is release\_mismatch exactly when wp-includes/version.php is in different\_paths.
+
+An oversized file or a file left unread at a limit rules out all\_examined.
 
 Fields of `checks[]`. No other fields are allowed.
 
@@ -297,7 +303,7 @@ Fields of `checks[]`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
 
 Only core\_checksums can have a release or locale mismatch or no\_checksums\_for\_version.
@@ -386,41 +392,51 @@ With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required
 at the top level and is the sixth entry in `checks`. Both are absent in 1.0 and 1.1.
 
-The field is `null` exactly when the check is `skipped`. Its check reason is
-`not_enabled` without the flag, `unknown_version` without a usable installed version,
-`version_mismatch` for a single file for another version, `no_checksums_for_version`
-when the directory has no matching release, or `locale_mismatch` when no locale
-can be selected. Skipping adds no partial status. The separate `core` check
-can still be incomplete.
+When no comparison ran, `core_checksums` is `null`. Read the sixth check.
 
-Otherwise the field is an object. Every field in the table above is required.
-Only `reason` can be `null`. Arrays with no entries are `[]`.
+- `skipped not_enabled` means no comparison was requested.
+- `partial unknown_version` means the installed version is unknown.
+- `partial version_mismatch` means a single file was for another release.
+  The top-level `mismatched_checksum_version` gives its numbered release.
+  This field is required in 1.2, null in every other case and absent in 1.0 and 1.1.
+- `partial no_checksums_for_version` means the directory had no matching release.
+  `partial locale_mismatch` means the package locale could not be matched.
+  A missing `$wp_local_package` means `en_US`.
 
-- `version` is the supplied numbered release. It must match the installed
+When the comparison ran, every field of the object is required. Only `reason`
+can be null. Empty arrays are `[]`.
+
+- `version` is the numbered release of the file. It matches the installed
   release, allowing the two spellings described in [matching](matching.md#two-spellings-of-one-release).
-- `files` counts every entry. `not_compared` counts those outside the read rules.
-  `compared` counts files read in full, including `different`, those that differ
-  from the checksum in the supplied file. `missing` counts core paths not found.
+- `files` counts all 1 to 10,000 entries. `not_compared` counts those outside
+  the read rules. At least one path must be eligible. `compared` counts files
+  read in full, including `different`. `missing` counts eligible files not found.
   `too_large` counts files larger than the per-file or remaining byte limit.
-  Subtract `not_compared`, `compared`, `missing` and `too_large` from `files`
-  to get the rest, including refused files and those never reached.
-- `reason` is normally `null`. If `wp-includes/version.php` differs, it is
-  `release_mismatch`. That file is checked first and is the only comparison.
-  `compared` and `different` are 1, `missing` and `too_large` are 0.
-  This counts for `--fail-on=checksums`. The check itself is `ok` with
-  a null check reason, as for any completed comparison, whatever it found.
-  Limits and read errors give `partial` and keep results already known.
-- `different_paths`, `missing_paths`, `too_large_paths` and `not_compared_paths`
-  hold the first 20 paths of each kind, relative to core, or all if fewer.
-  Each list uses natural order. Paths are disjoint. Excluded names outside
-  the [reporting rules](../security/data-collection.md#what-is-opened) still
-  count but are omitted from the sample.
-- `path_results` lets `fleet diff` compare paths beyond the samples. There are
-  `compared + missing` entries, one per path. Each starts with `match:`,
-  `different:` or `missing:` followed by the first 16 bytes of SHA-256 of
-  the exact relative path as UTF-8, in 32 lowercase hexadecimal digits.
-  IDs are unique. They identify names in the supplied list. No file contents
-  or file checksums enter the ID. A path is resolved only on a later `match:`.
+  `not_read` counts the rest left unread when the bytes or time ran out.
+  These counts, except `different`, plus the sixth check's `skipped` counts
+  for refused or unreadable files, add up to `files`.
+- A finished comparison is `ok` even with differences or missing files.
+  Read errors and limits give `partial`. If `wp-includes/version.php` differs,
+  `reason` is `release_mismatch` and the scan is partial. The other paths
+  are still checked. Verify the release and locale before trusting the results.
+  The check reason is `multiple` if there was also another problem.
+- `different_paths`, `missing_paths`, `too_large_paths` and `not_read_paths`
+  give every path counted by the corresponding field. `not_compared_paths`
+  lists only unexpected exclusions inside `wp-admin/` and `wp-includes/` that
+  meet the [reporting rules](../security/data-collection.md#what-is-opened).
+  The remaining exclusions count together. All five arrays are disjoint,
+  at most 10,000 paths together, relative to core, at most 200 ASCII bytes
+  each, in natural order.
+- `all_examined` is true exactly when `compared + missing = files - not_compared`.
+  For a path known to be eligible and listed, true and no exception mean it
+  matched. False leaves doubt. Absence alone never proves a path was listed.
+- `path_set` is one SHA-256 digest of all eligible relative names in natural
+  order, each followed by a zero byte, in 64 lowercase hexadecimal digits.
+  It identifies the list as a whole. It cannot tell you which paths matched.
+  `fleet diff` calls an earlier exception resolved only if the set is the same,
+  the new comparison examined it all, the release check did not fail and
+  the path is no longer an exception. A file that differs and changes again
+  still counts as different. No file contents or file checksums are saved.
 
 Format 1.2 also adds `update_advice` in each finding ([below](#which-version-to-update-to)).
 Without the flag a scan writes 1.2 when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
@@ -591,8 +607,7 @@ build and dataset differ only in `collected_at`. Order:
 | `findings` | component type (`core`, `plugin`, `theme`, `composer`), `slug`, `entry_id` (null first), `advisory_id`, `installed_version` |
 | `advisories.undetermined` | same as findings, without the advisory ID and version |
 | `composer_advisories.undetermined` | `slug`, `installed_version`. One entry for each version; `runtime` stands for both groups, as in findings |
-| The four `core_checksums` path samples | each in natural path order, so `2.php` precedes `10.php` |
-| `core_checksums.path_results` | `wp-includes/version.php` first when present, then natural path order |
+| The five `core_checksums` path lists | each in natural path order, so `2.php` precedes `10.php` |
 | `checks` | fixed order (see above) |
 
 Except for core path order, string comparison is byte-wise: `Zeta` sorts before `alpha`. Findings are

@@ -63,10 +63,13 @@ Core files:
                                 Keep them outside every site. Links are resolved
                                 as for --advisories. Save a flat response as
                                 checksums-VERSION.json or checksums-VERSION-LOCALE.json.
-                                A directory selects by version and package locale.
-                                No match skips this check. No download.
-                                Skip wp-content/ and vendor/. If version.php
-                                differs, check the release and locale first.
+                                A directory uses only checksums-*.json. Each file
+                                must list a core path. Skip wp-content/ and vendor/.
+                                Select by release and package locale (en_US if
+                                absent). No match makes the scan partial (1).
+                                If version.php differs, compare the rest and
+                                mark the scan partial. Check the release and locale.
+                                No download.
   --fail-on=checksums           exit 5 for a different or missing listed core file,
                                 including version.php. Needs --core-checksums.
                                 Combine with a severity or exploited, for example
@@ -180,7 +183,8 @@ site.
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
-                                At most 16 files, each outside every site.
+                                Up to 256 files and 32 MiB outside every site.
+                                A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -321,7 +325,9 @@ summary counts sites with different or missing core files. diff shows new
 differences and files that match again. --new-only omits resolved ones.
 Add checksums to --fail-on for these differences, alone or with a level,
 as in high,checksums. Only new differences count in diff. --min-severity
-filters vulnerability findings only.
+filters vulnerability findings only. A new gap in a requested core check
+gives 1 with --fail-on=checksums. A file that still differs does not
+count again, even if it changed again. No file checksums are saved.
 
 Findings accepted at scan time (scan --accepted) are counted and listed apart
 from the open ones and never count for --fail-on. An acceptance that has
@@ -779,7 +785,8 @@ fleetrune scan
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
-     report says which check and why.
+     report says which check and why. Also when a requested core comparison
+     has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
      or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
@@ -791,7 +798,7 @@ fleetrune scan
      opened; the platform cannot confine reads (Windows); or no usable result.
      Nothing is written to stdout.
   5  With --fail-on=checksums, a listed core file differs or is missing.
-     A skipped comparison or a difference alone leaves the scan complete.
+     This includes version.php. A hit wins over a partial scan.
      For vulnerability thresholds, at least one open finding is at or above that
      severity or, with exploited, known to be exploited. Findings accepted with
      --accepted do not count until the acceptance expires, or the vulnerability
@@ -962,7 +969,7 @@ refuses a dataset inside the directory it scans. Fetch at most once a day
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
-A different or missing core file gives 5. A skipped comparison does not.
+A different or missing core file gives 5. No matching file gives 1.
 
 Use --fail-on=high. With Wordfence data, --fail-on=medium (or low) fails for
 every site, also a fully updated one: CVE-2017-14990 (medium) covers all known
@@ -1111,8 +1118,9 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
-   The --core-checksums files       outside DIR, at most 16 files, each up to 2 MiB
-                                    and 10,000 entries. Up to 256 directory entries.
+   The --core-checksums files       outside DIR, up to 256 files and 32 MiB in total.
+                                    Each up to 2 MiB and 10,000 entries. List up to
+                                    1,024 directory entries. Read checksums-*.json.
    Listed core files                only with --core-checksums, at the core root
                                     and under wp-admin/ and wp-includes/. Read
                                     whole, up to 16 MiB each (version.php 64 KiB)
@@ -1154,9 +1162,9 @@ opens a network connection and never asks a question.
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept. With --core-checksums, the release, counts
-   and up to 20 paths each for differences, missing files, files outside the
-   read rules and oversized files. For fleet diff, a path ID and result for
-   each compared or missing path. Each check has a stable
+   and relative paths of exceptions. Expected exclusions count together.
+   For fleet diff, whether all eligible paths were examined and one digest
+   of those paths together. Each check has a stable
    reason code. No absolute paths, hostnames, contents or secrets.
    Fields: fleetrune scan --list-data-fields
 
@@ -1204,7 +1212,7 @@ func listChecksText(width int) string {
 		{model.CheckAdvisories, "The --advisories datasets, outside DIR; each refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
 			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
 			"ok, partial, stale; skipped without --advisories"},
-		{model.CheckCoreChecksums, "In format 1.2. Listed core files under CORE, only with --core-checksums. Up to " + mibText(policy.MaxChecksumTotalBytes) + " in total.", "ok, partial, failed, skipped"},
+		{model.CheckCoreChecksums, "In format 1.2. Listed core files under CORE, only with --core-checksums. Up to " + mibText(policy.MaxChecksumTotalBytes) + " in total.", "ok, partial, skipped when not requested"},
 	}
 	for _, r := range rows {
 		b.WriteString("\n")
@@ -1218,14 +1226,14 @@ func listChecksText(width int) string {
 	b.WriteString("\n")
 	for _, l := range tf.Wrap("Status: ok = finished. partial = finished, but something was skipped, limited or could not be "+
 		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check. An unavailable list is null, "+
-		"never empty. skipped = not requested or no matching input. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
+		"never empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
 		"A scan that runs past "+policy.ScanDeadline.String()+" stops reading; unfinished checks become partial.", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	b.WriteString("\nReason codes (checks[].reason):\n")
 	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
-		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
+		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	for _, r := range reasons {
 		for _, l := range tf.Wrap(report.ReasonText(r), width, fmt.Sprintf("  %-18s ", r), strings.Repeat(" ", 21)) {
 			b.WriteString(l + "\n")
@@ -1362,7 +1370,7 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 		if x.InsideRoot {
 			para("Core checksums: "+displayPath(x.Path)+" is inside the scan directory. The scan would refuse it (exit code 2).", "", "  ")
 		} else {
-			para("Core checksums: "+displayPath(x.Path)+". For the same release, read listed core files in full under wp-admin/ and wp-includes/ and at the core root. Skip wp-content/ and vendor/.", "", "  ")
+			para("Core checksums: "+displayPath(x.Path)+". In a directory use only checksums-*.json. For the same release, read listed core files in full under wp-admin/ and wp-includes/ and at the core root. Skip wp-content/ and vendor/.", "", "  ")
 		}
 	}
 	switch x := p.Exploited; {

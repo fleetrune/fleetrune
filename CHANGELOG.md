@@ -10,10 +10,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 ### Added
 
 - [Compare core files](docs/guides/core-checksums.md) with `--core-checksums=FILE`
-  or a directory of responses, also per site in `scan-all`. Inventory 1.2 keeps counts,
-  samples and a result per compared or missing path. `--fail-on=checksums` gives exit 5
-  for different or missing files. Differences alone leave the scan complete.
-  `fleet summary` counts affected sites. `fleet diff` and `nightly.sh` can alert on new changes.
+  or a directory of `checksums-*.json` files, also per site in `scan-all`.
+  A missing package locale means `en_US`. A requested comparison without a
+  matching file makes the scan partial. So does a changed `version.php`.
+  Other listed core files are still compared. Inventory 1.2 keeps counts,
+  paths of exceptions and whether all eligible paths were examined.
+  `--fail-on=checksums` gives exit 5 for different or missing files.
+  `fleet summary` and `fleet findings` name sites with incomplete comparisons.
+  `fleet diff` and, by default when configured, `nightly.sh` alert on new
+  differences and lost coverage.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",

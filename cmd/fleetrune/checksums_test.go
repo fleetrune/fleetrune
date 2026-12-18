@@ -24,7 +24,7 @@ func TestCoreChecksums(t *testing.T) {
 	}{
 		{"standard", "", 0, `"schema_version": "1.0"`},
 		{"standard", "--core-checksums=" + sums, 0, `"compared": 1`},
-		{"bedrock", "--core-checksums=" + sums, 0, `"reason": "version_mismatch"`},
+		{"bedrock", "--core-checksums=" + sums, 1, `"reason": "version_mismatch"`},
 	} {
 		args := []string{"scan", sites + "/" + tc.site, "--format=json"}
 		if tc.flag != "" {
@@ -140,7 +140,7 @@ func TestSiteChecksums(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 	list := tempFile(t, "sites", "one\t"+sites+"/standard\ntwo\t"+sites+"/bedrock\t--content-dir=web/app --core-checksums="+path+"\n")
 	r := runCmd("scan-all", "--out="+out, "--sites-file="+list, "--core-checksums="+sums)
-	if r.code != 0 {
+	if r.code != 1 || !strings.Contains(r.stdout, "release_mismatch") {
 		t.Fatalf("%+v", r)
 	}
 	for name, n := range map[string]int{"one": 0, "two": 1} {
@@ -232,18 +232,18 @@ func TestChecksumGate(t *testing.T) {
 	for _, tc := range []struct {
 		gate string
 		code int
-	}{{"", 0}, {"checksums", 5}, {"high,checksums", 2}, {"checksums,checksums", 2}} {
+	}{{"", 1}, {"checksums", 5}, {"high,checksums", 2}, {"checksums,checksums", 2}} {
 		args := []string{"scan", sites + "/standard", "--core-checksums=" + file, "--format=json"}
 		if tc.gate != "" {
 			args = append(args, "--fail-on="+tc.gate)
 		}
 		r := runCmd(args...)
-		if r.code != tc.code || tc.code != 2 && (!strings.Contains(r.stdout, `"reason": "release_mismatch"`) || !strings.Contains(r.stdout, `"missing": 0`) || !strings.Contains(r.stdout, `"status": "complete"`)) {
+		if r.code != tc.code || tc.code != 2 && (!strings.Contains(r.stdout, `"reason": "release_mismatch"`) || !strings.Contains(r.stdout, `"different": 2`) || !strings.Contains(r.stdout, `"status": "partial"`)) {
 			t.Errorf("%s: %d %s", tc.gate, r.code, r.stderr)
 		}
 	}
 	r := runCmd("scan", sites+"/standard", "--core-checksums="+file)
-	if !strings.Contains(flatten(r.stdout), "version.php differs from the supplied file") || strings.Contains(r.stdout, "PARTIAL SCAN") {
+	if !strings.Contains(flatten(r.stdout), "version.php differs from the supplied file") || !strings.Contains(r.stdout, "PARTIAL SCAN") || !strings.Contains(r.stdout, "index.php") {
 		t.Errorf("%s", r.stdout)
 	}
 	if r := runCmd("scan", sites+"/standard", "--core-checksums="+file, "--advisories="+sample, "--fail-on=checksums,critical"); r.code != 5 {
@@ -268,10 +268,18 @@ func TestChecksumDirectory(t *testing.T) {
 	}
 	wrong := write("checksums-6.9-sv_SE.json", `{"checksums":{"wp-includes/version.php":"`+emptyMD5+`"}}`)
 	write("checksums-6.9-fi.json", fmt.Sprintf(`{"checksums":{"wp-includes/version.php":"%x"}}`, md5.Sum(data)))
-	write("other.json", `{"6.7.1":{"wp-login.php":"`+emptyMD5+`"}}`)
-	for _, tc := range []struct{ site, path, want string }{{dir, wrong, `"reason": "locale_mismatch"`}, {dir, d, `"compared": 1`}, {sites + "/bedrock", d, `"reason": "no_checksums_for_version"`}} {
+	write("other.json", "unrelated")
+	write("checksums-6.7.1.json", `{"6.7.1":{"wp-login.php":"`+emptyMD5+`"}}`)
+	for _, tc := range []struct {
+		site, path, want string
+		code             int
+	}{
+		{dir, wrong, `"reason": "locale_mismatch"`, 1},
+		{dir, d, `"compared": 1`, 0},
+		{sites + "/bedrock", d, `"reason": "no_checksums_for_version"`, 1},
+	} {
 		r := runCmd("scan", tc.site, "--core-checksums="+tc.path, "--format=json", "--fail-on=checksums")
-		if r.code != 0 || !strings.Contains(r.stdout, tc.want) {
+		if r.code != tc.code || !strings.Contains(r.stdout, tc.want) {
 			t.Errorf("%s: %d %s", tc.want, r.code, r.stderr)
 		}
 	}
@@ -279,10 +287,10 @@ func TestChecksumDirectory(t *testing.T) {
 	if r.code != 5 || !strings.Contains(r.stdout, "1 missing") {
 		t.Errorf("%+v", r)
 	}
-	if err := os.Symlink(v, filepath.Join(d, "unsafe.json")); err != nil {
+	if err := os.Symlink(v, filepath.Join(d, "checksums-unsafe.json")); err != nil {
 		t.Fatal(err)
 	}
-	if r := runCmd("scan", dir, "--core-checksums="+d); r.code != 2 || !strings.Contains(r.stderr, "outside") {
+	if r := runCmd("scan", dir, "--core-checksums="+d); r.code != 2 || !strings.Contains(r.stderr, "outside") || !strings.Contains(r.stderr, "checksums-unsafe.json") {
 		t.Errorf("%+v", r)
 	}
 	if r := runCmd("scan", dir, "--core-checksums="+write("checksums-6.9 (1).json", `{"checksums":{"index.php":"`+emptyMD5+`"}}`)); r.code != 2 || !strings.Contains(r.stderr, "checksums-VERSION.json") {
@@ -304,8 +312,9 @@ func TestChecksumFleetChanges(t *testing.T) {
 		if r.code != 0 {
 			t.Fatalf("scan: %d %s", r.code, r.stderr)
 		}
-		if n > 20 && strings.Contains(r.stdout, `"missing": 21`) && (strings.Contains(r.stdout, "wp-admin/21.php") || !strings.Contains(r.stdout, "wp-admin/2.php")) {
-			t.Fatal("not the first 20 in natural order")
+		if n > 20 && strings.Contains(r.stdout, `"missing": 21`) && (!strings.Contains(r.stdout, "wp-admin/21.php") ||
+			!strings.Contains(r.stdout, "wp-admin/2.php") || strings.Index(r.stdout, "wp-admin/2.php") > strings.Index(r.stdout, "wp-admin/10.php")) {
+			t.Fatal("missing paths beyond 20 or wrong natural order")
 		}
 		return tempFile(t, "one.json", r.stdout)
 	}
@@ -358,5 +367,112 @@ func TestChecksumBriefCoverage(t *testing.T) {
 	b := runCmd("fleet", "brief", tempFile(t, "one.json", r.stdout), "--format=json")
 	if b.code != 0 || !strings.Contains(b.stdout, `"incomplete_checks": []`) || strings.Contains(b.stdout, "absent.php") {
 		t.Fatalf("%+v", b)
+	}
+}
+
+func TestChecksumNotRun(t *testing.T) {
+	dir := siteOf(t, "6.7.2")
+	de := tempFile(t, "checksums-6.7.2-de_DE.json", `{"checksums":{"wp-includes/version.php":"`+emptyMD5+`"}}`)
+	en := tempFile(t, "checksums-6.7.2-en_US.json", `{"checksums":{"wp-login.php":"`+emptyMD5+`"}}`)
+	before := runCmd("scan", dir, "--core-checksums="+en, "--label=demo", "--format=json")
+	if before.code != 0 {
+		t.Fatal(before.stderr)
+	}
+	old := tempFile(t, "demo.json", before.stdout)
+	for _, tc := range []struct{ path, reason, want string }{
+		{sums, "version_mismatch", "6.7.1"},
+		{t.TempDir(), "no_checksums_for_version", "6.7.2"},
+		{de, "locale_mismatch", "locale"},
+		{filepath.Dir(de), "locale_mismatch", "locale"},
+	} {
+		flag := "--core-checksums=" + tc.path
+		r := runCmd("scan", dir, flag, "--label=demo", "--format=json", "--fail-on=checksums")
+		if r.code != 1 || !strings.Contains(r.stdout, `"status": "partial"`) || !strings.Contains(r.stdout, tc.reason) || !strings.Contains(r.stdout, `"core_checksums": null`) {
+			t.Errorf("%s: %d %s", tc.reason, r.code, r.stderr)
+			continue
+		}
+		now := tempFile(t, "demo.json", r.stdout)
+		for _, format := range []string{"text", "markdown"} {
+			scan := runCmd("scan", dir, flag, "--label=demo", "--format="+format)
+			report := runCmd("report", now, "--format="+format)
+			if scan.code != 1 || report.stdout != scan.stdout || !strings.Contains(scan.stdout, tc.want) || strings.Count(strings.ToLower(scan.stdout), "fetch") != 1 {
+				t.Errorf("%s: %+v %+v", tc.reason, scan, report)
+			}
+		}
+		for _, view := range []string{"findings", "summary"} {
+			v := runCmd("fleet", view, now)
+			if !strings.Contains(v.stdout, "demo") || !strings.Contains(strings.ToLower(v.stdout), "core") || !strings.Contains(strings.ToLower(v.stdout), "partly") {
+				t.Errorf("%s: %+v", view, v)
+			}
+		}
+		if v := runCmd("fleet", "findings", now, "--fail-on=checksums"); v.code != 1 {
+			t.Errorf("findings: %+v", v)
+		}
+		// In CSV there may be no finding rows. The warning still names
+		// the site and the lost check on stderr.
+		for _, args := range [][]string{{"findings", now}, {"diff", filepath.Dir(old), filepath.Dir(now), "--new-only"}} {
+			v := runCmd(append([]string{"fleet", args[0], "--format=csv", "--fail-on=checksums"}, args[1:]...)...)
+			if v.code != 1 || !strings.Contains(v.stderr, "demo") || !strings.Contains(v.stderr, tc.reason) {
+				t.Errorf("CSV: %d %s", v.code, v.stderr)
+			}
+		}
+		for _, args := range [][]string{{old, now}, {filepath.Dir(old), filepath.Dir(now), "--new-only"}} {
+			v := runCmd(append([]string{"fleet", "diff", "--fail-on=checksums"}, args...)...)
+			if v.code != 1 || !strings.Contains(v.stdout+v.stderr, tc.reason) {
+				t.Errorf("diff: %+v", v)
+			}
+		}
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(de), filepath.Base(en)), []byte(`{"checksums":{"wp-login.php":"`+emptyMD5+`"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCmd("scan", dir, "--core-checksums="+filepath.Dir(de)); r.code != 0 || !strings.Contains(r.stdout, "wp-login.php") {
+		t.Errorf("implicit en_US: %+v", r)
+	}
+}
+
+func TestChecksumExclusions(t *testing.T) {
+	dir := siteOf(t, "6.9")
+	paths := map[string]string{"wp-login.php": emptyMD5, "wp-includes/other.xyz": emptyMD5, "wp-includes/js/dist/vendor/a.js": emptyMD5}
+	for i := 0; i < 842; i++ {
+		paths[fmt.Sprintf("wp-content/themes/%d.php", i)] = emptyMD5
+	}
+	b, _ := json.Marshal(paths)
+	file := tempFile(t, "6.9.json", `{"checksums":`+string(b)+"}")
+	r := runCmd("scan", dir, "--core-checksums="+file)
+	out := flatten(r.stdout)
+	if r.code != 0 || !strings.Contains(out, "wp-includes/other.xyz was not compared") || strings.Contains(out, "vendor/a.js") || strings.Contains(out, "themes/0.php") || !strings.Contains(out, "843 listed files were not compared") || strings.Index(out, "wp-login.php is missing") < 0 || strings.Index(out, "wp-login.php is missing") > strings.Index(out, "843 listed") {
+		t.Errorf("%s", out)
+	}
+	for _, path := range []string{"bad", "wp-content/themes/a.php", "wp-includes/js/vendor/a.js"} {
+		bad := tempFile(t, "checksums-6.9.json", `{"checksums":{"`+path+`":"`+emptyMD5+`"}}`)
+		for _, p := range []string{bad, filepath.Dir(bad)} {
+			v := runCmd("scan", dir, "--core-checksums="+p)
+			if v.code != 2 || !strings.Contains(v.stderr, filepath.Base(bad)) || !strings.Contains(v.stderr, "core path") || strings.Contains(v.stderr, filepath.Dir(bad)) {
+				t.Errorf("%q: %d %s", path, v.code, v.stderr)
+			}
+		}
+	}
+}
+
+func TestChecksumCleanCoverage(t *testing.T) {
+	dir := siteOf(t, "6.9")
+	scan := func(path string) string {
+		file := tempFile(t, "6.9.json", `{"checksums":{"`+path+`":"`+emptyMD5+`"}}`)
+		r := runCmd("scan", dir, "--core-checksums="+file, "--format=json")
+		if r.code != 0 || strings.Contains(r.stdout, "path_results") || !strings.Contains(r.stdout, `"all_examined": true`) || strings.Contains(r.stdout, `"compared": 1`) && strings.Contains(r.stdout, path) {
+			t.Errorf("unexpected comparison for %s: %s", path, r.stderr)
+		}
+		return tempFile(t, "one.json", r.stdout)
+	}
+	old := scan("wp-login.php")
+	for _, path := range []string{"wp-mail.php", "wp-login.php"} {
+		if err := os.WriteFile(filepath.Join(dir, path), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		r := runCmd("fleet", "diff", old, scan(path), "--fail-on=checksums")
+		if r.code != 0 || strings.Contains(r.stdout, "resolved") != (path == "wp-login.php") {
+			t.Errorf("%s: %+v", path, r)
+		}
 	}
 }

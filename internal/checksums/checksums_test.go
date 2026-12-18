@@ -48,6 +48,7 @@ func TestParse(t *testing.T) {
 	for _, path := range []string{
 		"wp-config.php",
 		"wp-includes/WP-CONFIG.PHP",
+		"wp-includes/SimplePie/library/SimplePie/Cache/Wp-config.php",
 		"wp-includes/auth.json",
 		"wp-admin/.env",
 		"wp-content/.env.local",
@@ -62,8 +63,13 @@ func TestParse(t *testing.T) {
 		"wp-content/../index.php",
 		"wp-content/themes/wp-config.php",
 	} {
-		if _, err := Parse([]byte(strings.Replace(flat, "wp-login.php", path, 1)), "6.9.json"); err == nil {
-			t.Errorf("accepted %q", path)
+		// Include a valid core path too. Otherwise the empty core list alone
+		// would reject a credential name even if the name check regressed.
+		bad := strings.Replace(flat, "wp-login.php", path, 1)
+		for _, data := range []string{bad, strings.Replace(bad, "}}", ","+entry+"}}", 1)} {
+			if _, err := Parse([]byte(data), "6.9.json"); err == nil {
+				t.Errorf("accepted %q", path)
+			}
 		}
 	}
 }
@@ -102,7 +108,7 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		file, err := Parse(data, "6.9.json")
 		if err == nil {
-			if len(file.Entries)+file.NotCompared == 0 || len(file.Entries)+file.NotCompared > policy.MaxChecksumEntries {
+			if len(file.Entries) == 0 || len(file.Entries)+file.NotCompared > policy.MaxChecksumEntries {
 				t.Fatal("bad count")
 			}
 			for _, e := range file.Entries {
@@ -124,17 +130,21 @@ func TestReleasePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Entries) < 90 || f.NotCompared != 22 {
+	if len(f.Entries) < 90 || f.NotCompared != 21 {
 		t.Fatalf("%d compared, %d excluded", len(f.Entries), f.NotCompared)
 	}
-	for _, p := range []string{"wp-includes/SimplePie/Cache/Base.php", "wp-includes/SimplePie/src/Cache/File.php"} {
+	for _, p := range []string{"wp-includes/SimplePie/Cache/Base.php", "wp-includes/SimplePie/src/Cache/File.php", "wp-includes/SimplePie/library/SimplePie/Cache/File.php", "wp-includes/sodium_compat/LICENSE"} {
 		if !policy.CorePath(p) {
 			t.Errorf("excluded %s", p)
 		}
 	}
-	for _, p := range []string{"6.9", "wp-includes/SimplePie/Cache/Cache/index.php", "wp-admin/vendor/key.php", "wp-admin/foo.log", "wp-content/index.php", "wp-evil.php", "wp-includes/" + strings.Repeat("a", 300) + ".php", "wp-includes/cache/data.php", "wp-admin/uploads/a.jpg", "wp-admin/logs/a.php", "wp-includes/node_modules/index.js"} {
-		f, err := Parse([]byte(strings.Replace(flat, "wp-login.php", p, 1)), name)
-		if err != nil || len(f.Entries) != 0 || f.NotCompared != 1 {
+	for _, p := range []string{"6.9", "wp-includes/SimplePie/library/SimplePie/Cache/Cache/index.php", "wp-includes/SimplePie/Cache/Cache/index.php", "wp-admin/vendor/key.php", "wp-admin/foo.log", "wp-content/index.php", "wp-evil.php", "wp-includes/" + strings.Repeat("a", 300) + ".php", "wp-includes/cache/data.php", "wp-admin/uploads/a.jpg", "wp-admin/logs/a.php", "wp-includes/node_modules/index.js"} {
+		data := strings.Replace(flat, "wp-login.php", p, 1)
+		if _, err := Parse([]byte(data), name); err == nil || !strings.Contains(err.Error(), "core path") {
+			t.Errorf("no core path in %q: %v", p, err)
+		}
+		f, err := Parse([]byte(strings.Replace(data, "}}", ","+entry+"}}", 1)), name)
+		if err != nil || len(f.Entries) != 1 || f.NotCompared != 1 {
 			t.Errorf("%q must never be opened: %v", p, err)
 		}
 	}
@@ -148,6 +158,9 @@ func TestLocaleInReleaseKey(t *testing.T) {
 }
 
 func TestDirectoryLimits(t *testing.T) {
+	if policy.MaxChecksumFiles < 256 {
+		t.Error("too few releases and locales")
+	}
 	for _, tc := range []struct {
 		name string
 		n    int
@@ -157,7 +170,7 @@ func TestDirectoryLimits(t *testing.T) {
 			d := t.TempDir()
 			for i := 0; i <= tc.n; i++ {
 				if i == tc.n {
-					if _, err := Load(d, nil, policy.MaxChecksumFiles); err != nil {
+					if _, err := new(Budget).Load(d, nil); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -165,7 +178,7 @@ func TestDirectoryLimits(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := Load(d, nil, policy.MaxChecksumFiles); err == nil {
+			if _, err := new(Budget).Load(d, nil); err == nil {
 				t.Fatal("over limit")
 			}
 		})
@@ -177,7 +190,21 @@ func TestStrictDirectoryNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(d, "6.9.json"), []byte(flat), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(d, nil, policy.MaxChecksumFiles); err == nil {
-		t.Fatal("accepted a flat response without checksums-")
+	if s, err := new(Budget).Load(d, nil); err != nil || len(s.Files) != 0 {
+		t.Fatalf("did not ignore 6.9.json: %v", err)
+	}
+}
+
+func TestDirectoryBytes(t *testing.T) {
+	d := t.TempDir()
+	data := []byte(flat + strings.Repeat(" ", policy.MaxChecksumBytes-len(flat)))
+	for i := 0; i < 17; i++ {
+		p := filepath.Join(d, fmt.Sprintf("checksums-6.%02d.json", i))
+		if err := os.WriteFile(p, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := new(Budget).Load(d, nil); err == nil || !strings.Contains(err.Error(), "checksums-6.16.json") || !strings.Contains(err.Error(), "32 MiB") {
+		t.Errorf("expected a named error past 32 MiB, got %v", err)
 	}
 }

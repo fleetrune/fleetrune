@@ -99,6 +99,8 @@ scanner.Run
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
+     no matching file or version.php differs ─> partial
+     compare the remaining eligible files even if version.php differs
      status = partial if any check partial/failed
      exploited.List marks findings if --exploited
   8. accepted.File.Apply(inventory) if --accepted: after everything else is
@@ -169,7 +171,7 @@ just written.
   branch), or `null`. `fixed_version_branch_dependent` is true when there
   are several and the chosen one is inside an affected range.
 - JSON and CSV are sorted byte-wise; text and Markdown use natural order
-  (`textfmt.NaturalCompare`), applied when rendering. Core path samples use natural order in all formats.
+  (`textfmt.NaturalCompare`), applied when rendering. Core path lists use natural order in all formats.
 - Informational notices are findings with severity `unknown`. They are
   listed last and never counted as vulnerabilities or by `--fail-on`.
 - An accepted finding keeps its place and severity; only the marks `accepted` and

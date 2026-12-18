@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -15,7 +16,7 @@ func TestChecksumSchema(t *testing.T) {
 		t.Fatalf("checks: %+v", inv.Checks)
 	}
 	inv.Checks[5] = model.Check{ID: model.CheckCoreChecksums, Status: model.CheckOK, Skipped: []model.SkippedCount{}}
-	inv.CoreChecksums = &model.CoreChecksums{Version: *inv.WordPress.Version, Files: 1, Compared: 1, DifferentPaths: []string{}, MissingPaths: []string{}, NotComparedPaths: []string{}, TooLargePaths: []string{}, PathResults: []string{"match:" + model.CorePathID("index.php")}}
+	inv.CoreChecksums = &model.CoreChecksums{Version: *inv.WordPress.Version, Files: 1, Compared: 1, DifferentPaths: []string{}, MissingPaths: []string{}, NotComparedPaths: []string{}, TooLargePaths: []string{}, NotReadPaths: []string{}, AllExamined: true, PathSet: strings.Repeat("a", 64)}
 	for _, tc := range []struct {
 		name         string
 		change       func(*model.Inventory)
@@ -27,8 +28,17 @@ func TestChecksumSchema(t *testing.T) {
 		{"unexamined", func(i *model.Inventory) { i.CoreChecksums.Compared = 0 }, false},
 		{"bad count", func(i *model.Inventory) { i.CoreChecksums.Files = -1 }, true},
 		{"invalid outcome", func(i *model.Inventory) { i.CoreChecksums.Reason = model.Str("other") }, true},
-		{"null ids", func(i *model.Inventory) { i.CoreChecksums.PathResults = nil }, true},
-		{"bad id", func(i *model.Inventory) { i.CoreChecksums.PathResults = []string{"match:xyz"} }, true},
+		{"null unread", func(i *model.Inventory) { i.CoreChecksums.NotReadPaths = nil }, true},
+		{"wrong path set", func(i *model.Inventory) { i.CoreChecksums.PathSet = "bad" }, true},
+		{"wrong coverage", func(i *model.Inventory) { i.CoreChecksums.AllExamined = false }, true},
+		{"unread", func(i *model.Inventory) { i.CoreChecksums.NotRead = 1 }, true},
+		{"missing release", func(i *model.Inventory) { i.CoreChecksums.Reason = model.Str(model.ReasonReleaseMismatch) }, true},
+		{"hidden release mismatch", func(i *model.Inventory) {
+			i.CoreChecksums.Different = 1
+			i.CoreChecksums.DifferentPaths = []string{policy.CoreVersionFile}
+		}, true},
+		{"unexpected version", func(i *model.Inventory) { i.MismatchedChecksumVersion = model.Str("6.9") }, true},
+		{"excluded theme", func(i *model.Inventory) { i.CoreChecksums.NotComparedPaths = []string{"wp-content/themes/a.php"} }, true},
 		{"oversized match", func(i *model.Inventory) { i.CoreChecksums.TooLarge = 1 }, false},
 		{"excluded secret", func(i *model.Inventory) {
 			i.CoreChecksums.NotCompared = 1
@@ -81,7 +91,7 @@ func TestChecksumCheckText(t *testing.T) {
 func TestChecksumPathSchema(t *testing.T) {
 	root := loadSchema(t)
 	for _, p := range []string{
-		"index.php", "wp-includes/SimplePie/Cache/Base.php", "wp-includes/SimplePie/src/Cache/File.php",
+		"index.php", "wp-includes/SimplePie/library/SimplePie/Cache/File.php", "wp-includes/sodium_compat/LICENSE", "wp-includes/SimplePie/Cache/Base.php", "wp-includes/SimplePie/src/Cache/File.php",
 		"wp-includes/cache/data.php", "wp-includes/SimplePie/Cache/Cache/index.php", "wp-admin/Cache/a.php",
 		"wp-admin/vendor/a.php", "wp-includes/UPLOADS/file.php", "wp-includes/certificates/ca-bundle.crt",
 		"wp-includes/private.crt", "wp-includes/COMPOSER.json", "wp-content/index.php", "wp-includes/LICENSE",

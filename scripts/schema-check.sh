@@ -118,8 +118,10 @@ cp testdata/sites/standard/wp-includes/version.php "$work/large/wp-includes/"
 printf '%s\n' '{"checksums":{"index.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
 scan too-large 1 "$work/large" --core-checksums="$work/checksums-6.7.1.json"
 scan core-differences 5 testdata/sites/standard --core-checksums=testdata/checksums/release --fail-on=checksums
-scan no-checksums 0 testdata/sites/bedrock --core-checksums=testdata/checksums/release
-scan wrong-release 0 testdata/sites/bedrock --core-checksums="$sums"
+scan no-checksums 1 testdata/sites/bedrock --core-checksums=testdata/checksums/release
+scan wrong-release 1 testdata/sites/bedrock --core-checksums="$sums"
+cp "$sums" "$work/checksums-6.7.1-de_DE.json"
+scan wrong-locale 1 testdata/sites/standard --core-checksums="$work/checksums-6.7.1-de_DE.json" --fail-on=checksums
 scan both-checks 0,1 testdata/sites/standard --advisories="$advice" --core-checksums="$sums"
 scan advised 0,1 testdata/sites/standard --advisories="$advice" --exploited="$list" --max-advisory-age=3650d
 grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
@@ -253,10 +255,21 @@ control(inv, "ok without a result", sums, lambda d: d.update(core_checksums=None
 control(inv, "skipped with a result", sums, lambda d: d["checks"][-1].update(status="skipped", reason="version_mismatch"))
 control(inv, "unknown comparison outcome", sums, lambda d: d["core_checksums"].update(reason="unknown"))
 control(inv, "release mismatch without version.php", sums, lambda d: d["core_checksums"].update(reason="release_mismatch"))
-control(inv, "invalid path result", sums, lambda d: d["core_checksums"].update(path_results=["match:bad"]))
+if not sums["core_checksums"]["all_examined"] or large["core_checksums"]["all_examined"]:
+    sys.exit("schema-check: expected only the first list to be fully examined")
+for name in ("wrong-locale", "wrong-release", "no-checksums", "release-mismatch"):
+    partial = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
+    if partial["status"] != "partial" or partial["checks"][-1]["status"] != "partial":
+        sys.exit("schema-check: expected partial for " + name)
+    control(inv, name + " skipped", partial, lambda d: d["checks"][-1].update(status="skipped"))
+control(inv, "old path results", sums, lambda d: d["core_checksums"].update(path_results=[]))
+control(inv, "invalid path set", sums, lambda d: d["core_checksums"].update(path_set="bad"))
+control(inv, "unexpected content path", sums, lambda d: d["core_checksums"].update(not_compared_paths=["wp-content/a.php"]))
+control(inv, "unsafe unread path", sums, lambda d: d["core_checksums"].update(not_read_paths=["../x"]))
+control(inv, "oversized but fully examined", large, lambda d: d["core_checksums"].update(all_examined=True))
 control(inv, "secret in excluded paths", sums, lambda d: d["core_checksums"].update(not_compared_paths=["wp-config.php"]))
 control(inv, "unsafe oversized path", sums, lambda d: d["core_checksums"].update(too_large_paths=["../x"]))
-for field in ("not_compared", "too_large", "not_compared_paths", "too_large_paths", "path_results", "reason"):
+for field in ("not_compared", "too_large", "not_compared_paths", "too_large_paths", "not_read", "not_read_paths", "all_examined", "path_set", "reason"):
     control(inv, "missing " + field, sums, lambda d: d["core_checksums"].pop(field))
 control(inv, "missing comparison field", sums, lambda d: d.pop("core_checksums"))
 control(inv, "missing sixth check", sums, lambda d: d["checks"].pop())
@@ -264,7 +277,7 @@ control(inv, "comparison in 1.1", sums, lambda d: d.update(schema_version="1.1")
 control(inv, "comparison in 1.0", doc, lambda d: d.update(core_checksums=None))
 control(inv, "sixth check in 1.0", doc, lambda d: d["checks"].append(sums["checks"][-1]))
 control(inv, "too many comparisons", sums, lambda d: d["core_checksums"].update(compared=10001))
-control(inv, "too many paths", sums, lambda d: d["core_checksums"].update(missing_paths=["index.php"] * 21))
+control(inv, "too many paths", sums, lambda d: d["core_checksums"].update(missing_paths=["index.php"] * 10001))
 control(inv, "non-core path", sums, lambda d: d["core_checksums"].update(different_paths=["wp-config.php"]))
 control(inv, "1.2 finding without update_advice", advised, lambda d: d["findings"][0].pop("update_advice"))
 control(inv, "1.2 inventory that says 1.1", advised, lambda d: d.update(schema_version="1.1"))

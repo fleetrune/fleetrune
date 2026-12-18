@@ -826,8 +826,8 @@ type FindingList struct {
 	// Repeated: see Totals.
 	LeftOut  int `json:"findings_left_out"`
 	Repeated int `json:"findings_repeated"`
-	// PartlyChecked are the sites whose scan was partial. Those that were not
-	// checked at all are only in NotChecked.
+	// PartlyChecked are the sites whose scan was partial. Includes incomplete core
+	// comparisons even on sites without advisory data.
 	PartlyChecked []PartlyChecked `json:"partly_checked"`
 	// MissingSoftware are the sites where composer.lock names plugins or themes
 	// that the scan did not find, so that they were not checked.
@@ -1105,6 +1105,10 @@ func Diff(before, after Site) DiffResult {
 		sortChanges(l, strings.Compare)
 	}
 	d.Notes = append(d.Notes, seenNotes(d.components())...)
+	if incompleteCore(a) {
+		c := a.Checks[len(a.Checks)-1]
+		d.Notes = append(d.Notes, "Core comparison incomplete ("+deref(c.Reason)+"). "+report.CheckExplanation(a, c))
+	}
 
 	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
 	if wp || packages {

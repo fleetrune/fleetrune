@@ -1,7 +1,9 @@
 # Why a scan is partial or failed
 
 A partial scan is a valid result with gaps. For a core checksum check the
-brief shows `other`. Ask the developer to read the site report. Differences and missing files alone do not make a scan partial.
+brief shows `other`. Ask the developer to read the site report. A requested
+comparison without a matching file or a changed `version.php` makes the scan
+partial. Other differences and missing files alone do not.
 
 For lists of components, `coverage.incomplete_checks` in the
 brief has the check, the status, the reason codes and the sites. `partial`: the list
@@ -23,6 +25,7 @@ you do not read.
 | `special_file` | a pipe, socket or device in place of a file | look at that folder by hand; it does not belong there |
 | `limit_reached` | too many entries, or a file that is too large | look for a folder that does not belong there |
 | `malformed` | a file is there, but cannot be read as what it should be | look at the file: damaged, or changed by hand |
+| `release_mismatch` | `version.php` differs | check that file, the release and the locale before trusting the results |
 | `version_mismatch` | the checksum file is for a different version | use the file for the installed version and locale |
 | `locale_mismatch` | no checksum file matches the package locale | check the language of the installed package |
 | `no_checksums_for_version` | the directory has no file for this version | add a file for the installed version |
