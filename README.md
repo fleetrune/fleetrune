@@ -54,7 +54,7 @@ lines with `go build` and `export`.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 

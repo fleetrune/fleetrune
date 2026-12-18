@@ -56,7 +56,11 @@ checked" are FleetRune's.
 ### 1. Install the skill
 
 A skill is a folder of instructions: text, not a program. The assistant reads it when your question
-fits. It comes with the repository. This gets the one that belongs to your program:
+fits. It comes with the repository.
+
+If you built FleetRune from a clone, you have it already: go on in that clone. `fleetrune version`
+then says `0.3.0-dev`, which is not the name of a release, so the command below would fail. For a
+program from Homebrew, a download or `go install`, this gets the skill that belongs to it:
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
@@ -64,8 +68,8 @@ git clone --depth 1 --branch "v$(fleetrune version | cut -d ' ' -f 2)" https://g
 cd fleetrune-source
 ```
 
-In a clone that you built FleetRune from, you have it already. Read `skills/fleetrune/SKILL.md`, as
-with all instructions that you give an assistant, and check that the files are those of this page:
+Read `skills/fleetrune/SKILL.md`, as with all instructions that you give an assistant, and check that
+the files are those of this page:
 
 ```console
 $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)

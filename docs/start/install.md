@@ -102,7 +102,7 @@ compiler is needed.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -119,7 +119,8 @@ $ fleetrune-advisories --version
 fleetrune-advisories 0.3.0-dev
 ```
 
-Every plain source build says `0.3.0-dev`. `make build` does the same and adds
+The clone is of the release that these pages describe. Without `--branch v0.3.0` you get the newest
+development state, which can differ from them. Every plain source build says `0.3.0-dev`. `make build` does the same and adds
 the version from Git; [building and testing](../contributing/build.md#build) has the details.
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
