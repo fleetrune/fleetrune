@@ -204,7 +204,8 @@ in use. Sentences name at most ten sites and count the rest; the table, the CSV 
 of them.
 
 A plugin with several main files has one finding for each file. The headline says how many findings
-are such repeats, and text lists name a site once.
+are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
+file and names it.
 
 When an [acceptance](../../guides/accept-findings.md) runs out within 30 days, a line names the
 finding, the date and the number of sites. `scan-all` ends with the same summary. In JSON it
@@ -335,6 +336,10 @@ incomplete is named, as in `find`: a component that is not shown may still be th
 ## diff
 
 OLD and NEW are two inventories of one site, or two directories with the inventories of all sites.
+
+A plugin with several main files has a row for each file, as in `scan`: text and Markdown name the
+file (`plugin agency-tools (agency-tools/agency-tools.php)`), and the counts are of these rows. CSV and
+JSON have `entry_id`.
 
 ### Two inventories
 

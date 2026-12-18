@@ -34,6 +34,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- `fleet diff` printed two identical rows for a plugin with two main files, such as
+  `updated plugin agency-tools 2.0.0 2.0.1` and its resolved finding, and counted both. Text and
+  Markdown now name the file of each row, as `scan` does, so the count is of rows that differ. The
+  Markdown table of `fleet findings` does the same.
 - `fleet summary` and `fleet findings` named the version to update to of all findings of a
   component, also when an accepted finding had the highest fix. Like `scan` and `report`, they now
   say "at least" and the highest fix of the open findings then.
