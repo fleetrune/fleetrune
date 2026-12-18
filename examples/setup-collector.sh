@@ -18,8 +18,9 @@
 # --port is the SSH port (1 to 65535). --ssh-config names a trusted file
 # instead of /dev/null. Use absolute paths without spaces as for KEY.
 # Only the settings in docs/guides/collect.md work. No Match or Include.
-# Give each ProxyJump alias its own Host section. There and in every section
-# with IdentityFile, set IdentitiesOnly yes and BatchMode yes. Leave agent
+# Give each ProxyJump alias its own Host section with the jump key's
+# IdentityFile. There and in every section with IdentityFile, set
+# IdentitiesOnly yes and BatchMode yes. Leave agent
 # forwarding off. verify and copies with --identity run without an SSH agent.
 # For an IPv6 address use a Host alias. Set FLEETRUNE_RSYNC to the local rsync path.
 #

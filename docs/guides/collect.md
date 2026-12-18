@@ -299,9 +299,10 @@ Check which settings apply to each login:
   The scripts check the destination with `ssh -G` before connecting and refuse
   extra identities or certificates.
 - The jump runs its own SSH process with its own settings. Give each `ProxyJump`
-  alias a `Host` line of its own, spelled exactly the same way. In that section
-  and every section with `IdentityFile`, set both `IdentitiesOnly yes` and
-  `BatchMode yes`. Settings in another section do not count. Leave `ForwardAgent`
+  alias a `Host` line of its own, spelled exactly the same way, with the jump
+  key's `IdentityFile`: without one SSH offers your default keys to the gateway.
+  In that section and every section with `IdentityFile`, set both
+  `IdentitiesOnly yes` and `BatchMode yes`. Settings in another section do not count. Leave `ForwardAgent`
   out or set it to `no`. Check which server and host key file each alias selects.
 
 ## Check the restriction

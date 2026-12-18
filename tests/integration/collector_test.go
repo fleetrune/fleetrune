@@ -419,6 +419,10 @@ func TestCollectorJump(t *testing.T) {
 		{jump + both + "    ForwardAgent yes\n" + shop, "ForwardAgent no"},
 		{shop + jump + "    IdentitiesOnly no\n    BatchMode yes\n", "IdentitiesOnly yes"},
 		{shop + jump + "    BatchMode no\n    IdentitiesOnly yes\n", "BatchMode yes"},
+		// Without its own key the jump offers ~/.ssh/id_* to the gateway.
+		{shop + jump + both, "own IdentityFile"},
+		{jump + identity + both + "Host jump2\n" + both + "Host jump\n    ProxyJump jump2\n" + both + identity + shop, "own IdentityFile"},
+		{jump + identity + both + jump + both + shop, "own IdentityFile"},
 	} {
 		if r := verify(tt.settings); r.code != 1 || !strings.Contains(r.stderr, tt.want) {
 			t.Errorf("%q: want refusal with %q, got %d %s", tt.settings, tt.want, r.code, r.out())

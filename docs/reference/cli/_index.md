@@ -428,8 +428,9 @@ trusting that: scan a copy, read-only, without network.
    verify and the copy take --port=N and --ssh-config=FILE for a dedicated
    SSH configuration. Use the settings in docs/guides/collect.md. No Match or
    Include. In hosting.txt give these with --identity=KEY after rsync.
-   Give each ProxyJump alias its own Host section. There and in sections with
-   IdentityFile, set IdentitiesOnly yes and BatchMode yes. Leave forwarding of
+   Give each ProxyJump alias its own Host section with the jump key's
+   IdentityFile. There and in sections with IdentityFile, set
+   IdentitiesOnly yes and BatchMode yes. Leave forwarding of
    the agent off. Both scripts run these logins without an SSH agent.
    Set FLEETRUNE_RSYNC to the local rsync path if needed.
    verify checks the read and refusals of an upload, a parent listing, a shell

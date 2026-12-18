@@ -104,6 +104,10 @@ collector_config() {
       for (n in host)
         if ((identity[n] || host[n] in jump) && (!only[n] || !batch[n]))
           refuse(n, "this Host section needs IdentitiesOnly yes and BatchMode yes")
+      # Without its own IdentityFile the jump offers the default keys.
+      for (n in host)
+        if (host[n] in jump && !identity[n])
+          refuse(n, "give the ProxyJump alias its own IdentityFile in this Host section")
     }
   ' < "$1" >&2
 }
