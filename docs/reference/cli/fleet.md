@@ -392,7 +392,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | ..., as in the old scan | The old scan had the same gap |
 | Not seen now, not known before | As for [two inventories](#two-inventories): possibly removed or added, without proof |
 | With a higher severity | An open finding of both scans that is rated higher now |
-| Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more ([more](#two-inventories)). The line says how severe the findings were |
+| Could not be checked now, so not shown as resolved | The component is still there without a usable version, its folder could not be read, or the scan has no Composer packages any more ([more](#two-inventories)). The line says how severe the findings were; each finding is a row "not checked now" under the other changes |
 
 "New" compares two scans. A new finding can come from a change on the site, from an advisory that
 was published in between, or from a FleetRune that finds more than the one before.
@@ -424,11 +424,14 @@ printed.
 
 JSON has one entry per site in `sites`, with `state` (`compared`, `not_compared`, `new_site` or
 `not_scanned_now`), `problems`, and a list for each kind of change. `problems_new` has the problems that
-the old scan did not have, and `partial_cause_new` what in a partial scan is new. `sites_checked_less` in
+the old scan did not have, and `partial_cause_new` what in a partial scan is new. The findings that could not
+be checked now are in `findings_unconfirmed` of the site (as for two inventories; the CSV change is
+`finding_unconfirmed`), and `findings_not_checked_now` counts them, also those that `--min-severity` leaves
+out of the list. `sites_checked_less` in
 `totals` counts the sites with a new problem, with findings that could not be checked again, or not scanned
 now. `totals` counts everything, also what the
-filters left out. The CSV has a row per change, and a row with the column `problem` for each
-reason why a site was not, or only partly, compared.
+filters left out: `findings_not_checked_now` there is the sum over the sites. The CSV has a row per change, and a
+row with the column `problem` for each reason why a site was not, or only partly, compared.
 
 ## brief
 

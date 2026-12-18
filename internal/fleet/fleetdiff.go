@@ -106,6 +106,11 @@ type SiteDiff struct {
 	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
 	Accepted  []model.Finding `json:"findings_accepted"`
 	Resolved  []model.Finding `json:"findings_resolved"`
+	// Unconfirmed are the findings of the old scan that are gone only because
+	// the new scan could not check the component, as in DiffResult. Unsure
+	// counts them all; this list keeps only those that the filters let
+	// through.
+	Unconfirmed []model.Finding `json:"findings_unconfirmed"`
 	// NotCompared is how many open findings of the new scan could not be
 	// compared, so that they may be new.
 	NotCompared int `json:"findings_not_compared"`
@@ -227,7 +232,7 @@ func emptySite(name, state string, problems ...string) SiteDiff {
 	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
-		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}}
+		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}, Unconfirmed: []model.Finding{}}
 }
 
 // checked reports whether a scan says anything about vulnerabilities. A check
@@ -380,6 +385,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
 	d.Resolved, d.Unsure = x.Resolved, len(x.Unconfirmed)
 	d.unsure = x.Unconfirmed
+	d.Unconfirmed = append([]model.Finding{}, x.Unconfirmed...)
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
 	return d
 }
@@ -531,6 +537,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		keep(&s.Accepted, false)
 		keep(&s.Resolved, false)
+		keep(&s.Unconfirmed, false)
 		raised := []RaisedFinding{}
 		for _, r := range s.Raised {
 			if showsSeverity(min, r.Finding) {
@@ -604,9 +611,10 @@ func (d FleetDiff) changes() []siteChange {
 		add("withdrawn", "acceptance_withdrawn", s.after, s.Withdrawn)
 		add("accepted", "finding_accepted", s.after, s.Accepted)
 		add("resolved", "finding_resolved", s.before, s.Resolved)
+		add("not checked now", "finding_unconfirmed", s.before, s.Unconfirmed)
 	}
 	rank := map[string]int{}
-	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved"} {
+	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", "not checked now"} {
 		rank[k] = i
 	}
 	slices.SortStableFunc(out, func(a, b siteChange) int { return cmp.Compare(rank[a.what], rank[b.what]) })

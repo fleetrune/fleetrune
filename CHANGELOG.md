@@ -9,6 +9,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- `fleet diff` of two directories lists the findings that could not be checked now, as for two
+  files: `sites[].findings_unconfirmed` in JSON, `finding_unconfirmed` rows in CSV and "not checked
+  now" rows in text and Markdown. Before, only the count `findings_not_checked_now` said so.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",

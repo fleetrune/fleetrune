@@ -125,7 +125,9 @@ JSON. Do these in this order:
    `fleet` commands has changed too; scripts should read CSV or JSON. With these two formats, stderr
    now says which sites were not, or only partly, checked. In the JSON of `fleet diff`,
    `findings_resolved` and `removed` have only what is proven to be gone; the rest is in
-   `findings_unconfirmed` and `not_seen_now`.
+   `findings_unconfirmed` and `not_seen_now`. For two directories, 0.3 gives only the count
+   `sites[].findings_not_checked_now`; the list `sites[].findings_unconfirmed` and its CSV rows
+   come with the next release.
 6. **Replace the systemd units and cron lines** with those of
    [the guide](../guides/schedule.md). They use the new folder, and report only what is new. The site
    list moves from `/etc/fleetrune/sites.txt` to `/var/lib/fleetrune/sites.txt`:
