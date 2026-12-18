@@ -44,6 +44,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The "matched nothing" warning about an accepted entry for a Composer package now says, when no
+  scan of the run checked Composer packages, that they were not checked, instead of suggesting that
+  the entry can go.
 - "No supported WordPress layout found" (exit 3) now says that a Bedrock or other Composer site has
   no WordPress until `composer install` has run.
 - A line of a sites file with options after the directory and a space instead of a tab

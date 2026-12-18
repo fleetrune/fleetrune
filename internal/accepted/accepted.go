@@ -107,7 +107,10 @@ type File struct {
 	labels  map[string]bool // labels of the sites seen
 	byLabel map[string]bool // labels that made an entry accept a finding
 	partial bool            // some site was not, or not fully, looked at
-	several []string        // entries that cover several components of the last site
+	// packages: a site of the run had its Composer packages checked, so an
+	// entry about one that matched nothing may really be unused.
+	packages bool
+	several  []string // entries that cover several components of the last site
 }
 
 // Load reads the file at path. It first checks that the file lies outside
@@ -491,6 +494,7 @@ func (f *File) Apply(inv *model.Inventory) {
 	if inv.Findings == nil || inv.Status != model.StatusComplete {
 		f.partial = true
 	}
+	f.packages = f.packages || inv.ComposerAdvisories != nil
 	day := report.FormatDate(inv.CollectedAt)
 	if inv.Label != nil {
 		f.labels[*inv.Label] = true
@@ -689,6 +693,9 @@ func (f *File) why(i int) string {
 	}
 	if e := f.entries[i]; e.Labels != nil && !slices.ContainsFunc(e.Labels, func(l string) bool { return f.labels[l] }) {
 		return "no site here has its label"
+	}
+	if f.entries[i].ComponentType == model.ComponentComposer && !f.packages {
+		return "Composer packages were not checked: scan with --include-composer and a Composer dataset"
 	}
 	return ""
 }
