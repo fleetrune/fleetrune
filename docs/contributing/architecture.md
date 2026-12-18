@@ -22,6 +22,10 @@ They share types (`internal/model`), the dataset reader/writer
 version string (`internal/buildinfo`), not a process. The uploader also uses
 `internal/report` to check inventories.
 
+The [SSH collector](../guides/collect.md) is in `examples/`. The scripts run SSH and
+rsync. Only a local directory passes to the scanner, with the same layout flags as for
+a site on disk. The systemd units run the two steps under separate accounts.
+
 ## Package map
 
 ```text

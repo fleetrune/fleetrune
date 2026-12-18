@@ -340,6 +340,19 @@ NOT CHECKED:
 | `check-sites.sh: DIR/data/wordfence.json is missing; fetch it with fleetrune-advisories` | no data | [fetch the data](guides/vulnerability-data.md#fetch-the-data) into `DIR/data` |
 | `check-sites.sh: DIR has no sites.txt and no hosting.txt; make a list of your sites` | no list in that folder | [make one](guides/scan-many-sites.md) |
 
+### The collection key
+
+Run [the four checks](guides/collect.md#check-the-restriction) as the user of the job.
+Stop the job until they all pass.
+
+| What happened | What to check |
+| --- | --- |
+| The setup script rejects a site path | Give the real absolute directory without a final slash, quotes inside the name, `.` or `..` parts. Quote the whole argument in the shell if it has spaces |
+| The key works by hand but the script cannot read the version | With `--identity` use `reader@example.com:./`. SSH aliases and custom ports in your config do not apply. Check the host key, the source address in `from=`, the path to `rrsync` and the directory in the forced command. For Bedrock verify with `--core-dir=web/wp` |
+| The upload, parent listing or shell command succeeds | Revoke the key. Check for an unrestricted entry, a missing `-ro` or an account that ignores the forced command. The upload check is a dry run |
+| A refusal cannot be confirmed | A connection error or an unfamiliar message from `rrsync` proves nothing. Have the administrator check the server log and the version of `rrsync` |
+| The scan job did not start | Look at `journalctl -u fleetrune-collect`. A failed collection stops the scan. The previous inventory may still be there |
+
 ### SSH works by hand but not from cron
 
 Cron starts the scripts without your terminal, without your `ssh-agent` and with a small `PATH`.
@@ -363,7 +376,7 @@ env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/fleetrune/scripts/nightly.sh" < /d
 
 **Under systemd** the scan unit has no network (`PrivateNetwork=yes`), on purpose, and it runs as the
 `fleetrune` user. It is for sites on the same server: sites in `hosting.txt` cannot be copied from
-there. Copy those with cron on your own computer ([schedule](guides/schedule.md#with-cron-on-your-own-computer)).
+there. Use [the separate collection service](guides/collect.md#with-systemd) or [cron](guides/collect.md#with-cron).
 
 ### Other messages of nightly.sh
 

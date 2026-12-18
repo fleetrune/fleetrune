@@ -29,6 +29,7 @@ where the name alone is ambiguous.
 | The host running the scan | your laptop, CI runner or server | the scanner inherits its user's access |
 | The inventory and report | stdout, then wherever you store it | a map of what is vulnerable where |
 | The Wordfence API key | fetcher environment | quota, account abuse |
+| The SSH collection key | the machine that makes copies | access to every site that lets that key in |
 | The upload token | environment or a private file on the uploading machine | storing false reports for the sites of its collector |
 | Correctness of findings | report | false "no known vulnerabilities" leads to inaction |
 | Whoever reads the output | terminal, spreadsheet, Markdown renderer, your scripts | escape sequences, formula and link injection |
@@ -59,7 +60,8 @@ where the name alone is ambiguous.
   │ sends only with --send   │
   └──────────────────────────┘
 
-  future: SSH/snapshot adapter
+  site server <──SSH── snapshot-rsync.sh ──> local copy ──> scanner
+  forced command       collection key         untrusted
 ```
 
 1. **Site ↔ scanner.** Everything in the site is attacker-controlled: file
@@ -81,8 +83,10 @@ where the name alone is ambiguous.
    its own credential, the token. Only reports you approved cross, and only with
    `--send`. What comes back is untrusted: it is bounded, cleaned and shown, and
    never decides what is sent or where. The service is not publicly available yet.
-6. **Future SSH adapter** (planned): a separate boundary with its own
-   credentials. The scanner itself will not gain network access for it.
+6. **Site server ↔ collection machine.** SSH and rsync run outside the scanner.
+   The server enforces the key's rights. The scanner treats the copy as hostile like
+   a live site. The [systemd example](../guides/collect.md#with-systemd) gives the
+   scanner a separate account with no network or access to the collection key.
 
 ## Attacker models
 
@@ -211,6 +215,14 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | You give names away in the chat | The guide tells you to ask about `site-03` and put the names in afterwards, in a terminal | none | what you type or paste into the chat, and the output of every command the assistant runs, goes to the assistant's company like the brief does. FleetRune cannot see or filter it |
 | The answer leaves out findings, or invents some | `check-answer` | those of S-17 | wrong advice passes, three plain cases with a warning, and so do wrong sentences without an ID or a version. A site without an inventory is missing in the brief, and only the number of sites shows it. The assistant may say something else in the chat than in its answer |
 | The answer carries escape sequences, links or Markdown | Escaped as every untrusted text; web addresses are refused | `TestWorkList`, `FuzzAnswer` | none known |
+
+### Collecting snapshots
+
+| Threat | Mitigation | Tests | Residual risk |
+| --- | --- | --- | --- |
+| Stolen collection key used to write, get a shell, forward connections or read another site | One key per machine, one site per server login, `restrict` and a forced `rrsync -ro` command with an absolute root. Optional `from=` limits where the key works | tests/integration `TestCollectorKey`, `TestCollectorVerify`, [checks on your server](../guides/collect.md#check-the-restriction) | Depends on the server enforcing the line and filesystem permissions. No protection from a second unrestricted grant, a changed root, links or mounts exposing other files, or a broken server. A source limit still admits the compromised machine |
+| Stolen collection key used to read secrets | Expose only a sanitized export where possible. Revoke the key everywhere and rotate readable secrets after a loss | review of the exported tree and account rights | The key can read **every readable file** in every allowed tree, even when the script skips it. That can include database passwords, backups and uploads. Read-only SFTP without a jail can reach other trees too |
+| Another identity, wrong host or failed copy | `--identity` ignores SSH configuration, pins one identity and requires a known host key. A failed copy gives no scan of the old copy | tests/integration `TestCollectorSnapshot`, `TestCollectorHosting`, `TestCollectorVerifyArguments` | Trust the initial host key, scripts, local settings, patched SSH and rsync and the list of sites. The server can lie or omit files. The tests use a stand-in for SSH. The login checks cannot prove the identity of the site or the absence of other grants |
 
 ### Uploading reports
 

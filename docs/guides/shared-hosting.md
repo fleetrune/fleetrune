@@ -71,8 +71,8 @@ times for each site.
 
 This is for a check that you start yourself. A check that runs at night without you cannot use
 this key, because nobody types the passphrase. It needs
-[a second key that can only read](scan-a-snapshot.md#a-key-that-can-only-read). Many cheap hosts do not
-allow one: then run the check by hand [once a week](#a-routine-that-works-for-one-person).
+[a second key that can only read](scan-a-snapshot.md#a-key-that-can-only-read). Without [server restrictions](collect.md#older-servers-and-sftp-only-hosts)
+a second key still has all the rights of the account. Then run the check by hand [once a week](#a-routine-that-works-for-one-person).
 
 Then connect once by hand:
 

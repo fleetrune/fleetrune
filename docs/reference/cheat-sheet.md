@@ -43,6 +43,7 @@ the page with the details. For `jq` over saved results, see the
 | Which sites on the list have no result in a folder | `fleetrune scan-all --missing --sites-file=sites.txt --out=INV` |
 | [Copy and scan](../guides/scan-many-sites.md#sites-on-many-servers) every site in `~/fleetrune` | `~/fleetrune/scripts/check-sites.sh` |
 | The same, and say only [what is new](../guides/schedule.md) | `~/fleetrune/scripts/nightly.sh` |
+| [Check a restricted login](../guides/collect.md) | `examples/setup-collector.sh verify /keys/read reader@example.com` |
 | [Copy one site](../guides/scan-a-snapshot.md) | `snapshot-rsync.sh HOST:PATH/ DEST` or `snapshot-sftp.sh HOST:PATH DEST` |
 
 ## Saved results

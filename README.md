@@ -122,6 +122,7 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 More than one site? [Scan many sites](docs/guides/scan-many-sites.md), also on other servers,
 and [every night](docs/guides/schedule.md), with a mail only when something is new.
+For scheduled copies, [collect with a restricted key](docs/guides/collect.md) (in development).
 
 ## What a report looks like
 

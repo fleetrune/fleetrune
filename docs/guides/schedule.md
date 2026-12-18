@@ -14,7 +14,11 @@ last one, and send a mail only when something needs you. Two jobs do it:
 2. **[nightly.sh](../../examples/nightly.sh)** runs
    [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
    [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
-   reported. It needs no key.
+   reported. It needs no API key. For sites on other servers it needs an SSH login.
+
+For unattended copies [collect with a restricted key](collect.md). That guide has
+[a cron file](../../examples/collector.cron) and [separate systemd jobs](collect.md#with-systemd)
+for copying and scanning on your own Linux machine.
 
 `nightly.sh` prints nothing only when nothing got worse, and that includes how much could be
 checked. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
@@ -176,7 +180,7 @@ same two jobs, each with only the access it needs:
 
 | Unit | Does | Enforced by systemd |
 | --- | --- | --- |
-| `fleetrune-fetch.service` | Fetches the data to `/var/lib/fleetrune/data` | Only unit with network and the API key (`EnvironmentFile`, root-only); writes only that directory |
+| `fleetrune-fetch.service` | Fetches the data to `/var/lib/fleetrune/data` | Only one of these units with network access and the API key (`EnvironmentFile`, root-only); writes only that directory |
 | `fleetrune-scan.service` | Runs `nightly.sh` for the sites in `/var/lib/fleetrune/sites.txt` | `PrivateNetwork=yes`, `ProtectSystem=strict`, writable only `/var/lib/fleetrune`, no capabilities, memory and task limits |
 | `fleetrune-scan.timer` | Starts the scan nightly at 03:30 (+ up to 30 min random delay); the scan pulls in the fetch first | |
 

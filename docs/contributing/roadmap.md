@@ -88,13 +88,16 @@ In the repository, not in a release yet:
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
   too. `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
 
+- [Collect with a restricted key](../guides/collect.md). A separate SSH login copies
+  one site under a server restriction. The setup script checks the login. A systemd timer
+  starts the copy and a scan under separate accounts. Cron can run the list in `hosting.txt`.
+
 ## Planned
 
 Each item is a plan with no committed date.
 
 | Item | What it would do | Notes |
 | --- | --- | --- |
-| SSH / snapshot adapter | Agency-controlled collection of snapshots from servers on a schedule, with server-side restrictions | 0.3 or later. Separate process and permissions. The scripts of 0.2 copy with your own SSH login |
 | Windows | Confined scanning on Windows, once there is an implementation with equivalent guarantees (no reparse points followed, handle-relative opens) and tests | Until then `scan` refuses to run on Windows |
 | Bounded checksum verification | Optional comparison of core files against published checksums from an explicitly supplied file | |
 

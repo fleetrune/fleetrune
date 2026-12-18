@@ -3,7 +3,7 @@
 # WordPress site into a local snapshot directory, then scan the snapshot.
 #
 # Usage:
-#   snapshot-rsync.sh [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
+#   snapshot-rsync.sh [--identity=KEY] [--composer] [--core-dir=PATH --content-dir=PATH] SOURCE DEST
 #
 #   SOURCE  rsync source of the site root, with a trailing slash, e.g.
 #           deploy@web1.example.com:/var/www/example.com/
@@ -13,6 +13,10 @@
 #           Must not be a site, or inside the site. Its content is replaced
 #           on every run.
 #
+#   --identity=KEY      use only this SSH key, an absolute path without spaces.
+#                       Give USER@HOST:./ for the root set by rrsync on the
+#                       server. Needs collector.inc beside this script and the
+#                       host key in known_hosts. Ignores ssh config and RSYNC_RSH.
 #   --composer          also copy composer.lock (for fleetrune scan --include-composer)
 #   --core-dir=PATH     copy core from PATH instead of the two detected candidates
 #   --content-dir=PATH  copy content from PATH instead of wp-content and web/app
@@ -69,11 +73,18 @@ die() {
 }
 
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+identity=""
 composer=0
 core_dir=""
 content_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --identity=*)
+      if [ -n "$identity" ] || [ "$1" = --identity= ]; then
+        echo "snapshot-rsync.sh: give --identity=KEY once, with a value" >&2
+        exit 2
+      fi
+      identity="${1#--identity=}" ;;
     --composer) composer=1 ;;
     -h | --help) help; exit 0 ;;
     --core-dir=*) core_dir="${1#--core-dir=}" ;;
@@ -89,6 +100,17 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 src="$1"
+if [ -n "$identity" ]; then
+  # shellcheck source=examples/collector.inc
+  . "$(dirname "$0")/collector.inc"
+  if ! collector_key "$identity" || ! collector_source "$src"; then
+    echo "snapshot-rsync.sh: use --identity=/path/to/key with USER@HOST:./" >&2
+    exit 2
+  fi
+  [ -f "$identity" ] && [ -r "$identity" ] || die "cannot read the collection key"
+  RSYNC_RSH="$(collector_rsh "$identity")"
+  export RSYNC_RSH
+fi
 dest="${2%/}"
 [ -n "$dest" ] || die "DEST must not be the root directory"
 if [ -L "$dest" ]; then die "DEST is a symbolic link: $dest"; fi

@@ -11,14 +11,17 @@
 #     bakery.example   rsync   bakery:public_html
 #     florist.example  sftp    florist:public_html
 #     agency.example   rsync   --core-dir=wp --content-dir=content agency:site
+#     shop             rsync   --identity=/keys/read reader@example.com:./
 #   DIR/sites.txt     sites on this machine: a label and a directory
 #     shop.example     /var/www/shop.example
 #
 # A site whose WordPress is in neither the standard nor the Bedrock layout gets
 # its directories as in the third line: between rsync and FROM, relative to
 # FROM, as for `fleetrune scan`. They are used for the copy and for its scan.
-# Only --core-dir=PATH and --content-dir=PATH can be there, only with rsync, and
-# PATH only with the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
+# --identity=KEY goes only to the copy. KEY is an absolute path, FROM is
+# USER@HOST:./ for the site that the server lets this key read. See
+# setup-collector.sh --help. All three options work only with rsync. Paths
+# take only the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
 #
@@ -149,6 +152,7 @@ if [ -f "$base/hosting.txt" ]; then
     # The options of the copy: words before FROM. No line of earlier versions
     # had one there, as no copy can start with '-'.
     given=""
+    identity=""
     while :; do
       case "$src" in -*) ;; *) break ;; esac
       word="${src%%[[:space:]]*}"
@@ -156,8 +160,16 @@ if [ -f "$base/hosting.txt" ]; then
       src="${src#"${src%%[![:space:]]*}"}"
       name="${word%%=*}"
       case "$word" in
+        --identity=*)
+          if [ "$how" != rsync ]; then die "$label: --identity works only with rsync"; fi
+          if [ -n "$identity" ]; then die "$label: --identity is there twice"; fi
+          # shellcheck source=examples/collector.inc
+          . "$here/collector.inc"
+          identity="${word#*=}"
+          if ! collector_key "$identity"; then die "$label: --identity must be an absolute key path without spaces"; fi
+          continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY for the login; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then
@@ -167,11 +179,12 @@ if [ -f "$base/hosting.txt" ]; then
       given="${given:+$given }$word"
     done
     if [ -z "$src" ]; then die "$label: write LABEL, then rsync or sftp, then HOST:PATH"; fi
+    if [ -n "$identity" ] && ! collector_source "${src%/}/"; then die "$label: use --identity with USER@HOST:./"; fi
     case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
     seen="$seen$(lower "$label")"$'\n'
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
-    printf '%s\t%s\t+%s\t%s\n' "$label" "$how" "$given" "${src%/}" || cannot_write
+    printf '%s\t%s\t+%s\t+%s\t%s\n' "$label" "$how" "$identity" "$given" "${src%/}" || cannot_write
   done < "$base/hosting.txt" > "$base/scan-list.txt.new" || cannot_write
 fi
 
@@ -182,10 +195,12 @@ if [ -f "$base/sites.txt" ]; then
     printf '%s\n' "$line" || cannot_write
   done < "$base/sites.txt" >> "$base/scan-list.txt" || cannot_write
 fi
-while IFS=$'\t' read -r label how given src; do
+while IFS=$'\t' read -r label how identity given src; do
+  identity="${identity#+}"
   given="${given#+}"
   extra=()
   if [ -n "$given" ]; then IFS=' ' read -r -a extra <<< "$given"; fi
+  if [ -n "$identity" ]; then extra+=("--identity=$identity"); fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
   if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null; then

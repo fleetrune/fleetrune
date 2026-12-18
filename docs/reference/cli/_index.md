@@ -417,6 +417,13 @@ trusting that: scan a copy, read-only, without network.
    follow them and says so. examples/snapshot-rsync.sh copies only the files
    that a scan needs, and checks that none is missing.
 
+   For scheduled copies, restrict a separate key on the server. See
+   examples/setup-collector.sh --help to make the key and check the restriction.
+     examples/snapshot-rsync.sh --identity=/keys/read reader@example.com:./ \
+       "$HOME/fleetrune/snapshots/example.com"
+   The server sets the site directory with rrsync -ro. The key can read every
+   file there that the account can read. The scanner never uses the key.
+
 2. On the server, as the site user
    Copy the fleetrune binary (one static file) to the server and run it as
    the account that owns the site, never as root:

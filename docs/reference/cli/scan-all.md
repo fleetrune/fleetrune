@@ -140,6 +140,8 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
   from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
+  The copy option [`--identity=KEY`](../../guides/collect.md) is ignored here. It cannot
+  be given to the scanner as a flag or an option after a directory.
 - Per-site layout flags (`--core-dir`, `--content-dir`) are not available;
   scan such a site with `fleetrune scan` into the same directory
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).

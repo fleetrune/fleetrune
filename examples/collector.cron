@@ -1,0 +1,5 @@
+# In the dedicated user's crontab (crontab -e). Put the restricted login
+# in $HOME/fleetrune/hosting.txt and refresh the data in a separate job.
+# Cron runs both steps as this user. See docs/guides/collect.md.
+PATH=/usr/local/bin:/usr/bin:/bin
+30 3 * * * "$HOME/fleetrune/scripts/nightly.sh" "$HOME/fleetrune"

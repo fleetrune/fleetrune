@@ -12,7 +12,7 @@ network and not to read outside the scan directory. This page shows how to make 
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
-Everything here was run for 0.1.0 on macOS (Apple silicon) with Docker
+The container and trace examples were run for 0.1.0 on macOS (Apple silicon) with Docker
 29.10.1 and, for the Linux checks, in a `golang:1.27` container
 (linux/arm64). Commands that need a Linux host or root are marked.
 
@@ -336,6 +336,15 @@ are not covered: macOS has no `O_NOATIME`, and on Linux it only applies to
 files you own. A read-only mount does not prevent atime updates either;
 mount with `noatime` if they matter.
 
+## Separate the copy from the scan
+
+The [collection timer](../guides/collect.md#with-systemd) starts two services. Only
+`fleetrune-collect` has the SSH key and network access. It can write the snapshots.
+`fleetrune-scan` can read those copies, and can write only the inventories on persistent
+storage. Its unit hides the key directory, sets `PrivateNetwork=yes` and limits sockets
+to `AF_UNIX`. A failed collection stops the scan. The [cron example](../../examples/collector.cron)
+has no such separation. A container run still needs only the finished copy and the data.
+
 ## Without Docker
 
 In decreasing strength:
@@ -357,7 +366,7 @@ In decreasing strength:
 - **A malicious image or binary.** The container limits what it can do; it
   can still lie in its output. Verify what you run.
 - **The snapshot step.** `rsync` over SSH runs with whatever access the SSH
-  key has on the server. Restrict that key.
+  key has on the server. [Restrict that key](../guides/collect.md).
 - **The fetcher.** It needs the network by definition. Run it on a machine or
   in a container with no site files and only the API key.
 - **Kernel or container-runtime escapes.** A VM is the stronger boundary.

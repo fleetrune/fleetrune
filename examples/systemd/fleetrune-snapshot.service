@@ -1,0 +1,26 @@
+# Require a fresh copy. A failed transfer must stop this run even when
+# yesterday's snapshot is still on disk.
+[Unit]
+Description=FleetRune: scan the new copy of example.com
+Requires=fleetrune-collect.service
+After=fleetrune-collect.service
+
+[Service]
+Type=oneshot
+User=fleetrune-scan
+Group=fleetrune-scan
+SupplementaryGroups=fleetrune-collect
+WorkingDirectory=/var/lib/fleetrune-scan
+ExecStart=/usr/local/bin/fleetrune scan-all --advisories=data/wordfence.json --out=inventories /var/lib/fleetrune-collect/snapshots/example.com
+
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleetrune-scan/inventories
+InaccessiblePaths=/var/lib/fleetrune-collect/.ssh
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+UMask=0077

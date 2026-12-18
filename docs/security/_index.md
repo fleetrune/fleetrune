@@ -67,6 +67,9 @@ service that is not publicly available yet. It takes inventories, not sites, sho
 what it would send, and sends nothing without `--send`
 ([threat model](threat-model.md#uploading-reports)).
 
+[Collecting snapshots](../guides/collect.md) uses separate scripts and SSH. Only the
+server can restrict the key. It may read files the scan never opens.
+
 Copy the dataset file to the machines that scan. The API key never goes on a
 client's server; Wordfence's terms forbid sharing it
 ([licence and attribution](../guides/vulnerability-data.md#licence-and-attribution)).

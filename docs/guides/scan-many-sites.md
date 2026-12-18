@@ -160,7 +160,9 @@ The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`,
 once. `Shop` and `shop` count as the same label.
 A site whose WordPress is in neither the standard nor the Bedrock [layout](../reference/layouts.md)
 gets its directories between `rsync` and `FROM`, as for `fleetrune scan`. They are used for the copy and its
-scan. Only `--core-dir` and `--content-dir` can be there, and only with `rsync`:
+scan. The third option, `--identity=KEY`, goes to the copy only. It uses
+[a restricted key](collect.md) and takes `USER@HOST:./` as the source. All three options
+work only with `rsync`:
 
 ```text
 agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
@@ -220,12 +222,9 @@ No result in this folder for 1 of 3 sites on the list:
   so use `rsync` for Bedrock.
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
   replaces them.
-- **Keys.** Use an SSH key that the server
-  [restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). With `rsync` the paths in
-  the list then start at the allowed directory. A run without you needs a key of its own without a
-  passphrase, and only a restricted one is fit for that. A server that does not answer
-  should not hold up the others: write `ConnectTimeout 20` for the host into
-  `~/.ssh/config`.
+- **Keys.** [Set up a restricted key](collect.md) for unattended runs. With
+  `--identity` the script ignores SSH configuration files and sets a connection timeout of
+  20 seconds. Without it, set `ConnectTimeout 20` in `~/.ssh/config` yourself.
 
 ## See what is new
 
