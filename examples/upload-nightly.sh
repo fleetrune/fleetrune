@@ -24,11 +24,14 @@
 # Only results of this run are sent. A site that could not be copied or scanned
 # has none: its last result is not sent in its place, and the upload names it.
 #
-# Exit codes:
-#   0, 3, 4, 5  everything on the list was sent; the number is that of nightly.sh
+# Exit codes, this script's own:
+#   0, 3, 4, 5  everything on the list was sent (without --send: is ready to be
+#      sent); the number is that of nightly.sh
 #   2  the check could not run or could not be compared, or the options or the
-#      list are missing; nothing was sent
-#   1  a site on the list was not sent, or a result is not on the list
+#      list are missing or wrong; nothing was sent
+#   1  not everything was sent: no site could be checked, fleetrune-upload
+#      ended with an error (what it said is printed), a site on the list was not
+#      sent, or a result is not on the list
 #
 # Environment: ALERT_ON and WAIT_MINUTES, as in nightly.sh.
 set -uo pipefail
