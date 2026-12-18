@@ -563,8 +563,11 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   the options above. Nothing changes for your readers until you use one.
 - **Readers in FleetRune** (`validate`, `report`, `fleet`) are strict: 0.1 accepts
   exactly `"1.0"`, 0.2 and 0.3 also `"1.1"`, and the next release also `"1.2"`. All of them reject
-  unknown fields. A newer inventory will be refused by an older FleetRune with "unsupported schema
-  version" or "unknown field", never misread. Upgrade FleetRune to read newer files.
+  unknown fields. A newer inventory will be refused by an older FleetRune, never misread. 0.1 to
+  0.3 name the first field they do not know (`unknown field "missing_software"`, `unknown field
+  "composer_development_left_out"`); from the next release on the message names the version:
+  `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`. Upgrade
+  FleetRune to read newer files.
   `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".

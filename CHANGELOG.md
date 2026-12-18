@@ -44,6 +44,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- An inventory of a later schema version than this FleetRune reads was refused with the first
+  field it did not know (`unknown field "missing_software"`), which looked like a broken file. It
+  is now refused with `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update
+  FleetRune`. Releases up to 0.3.1 still name the field.
 - A standard site whose wp-content is not next to wp-includes (moved by `WP_CONTENT_DIR` in
   `wp-config.php`) only said that plugins and themes were not found. The report and a warning now
   name wp-content and suggest `--content-dir=PATH`. FleetRune still does not read `wp-config.php`.

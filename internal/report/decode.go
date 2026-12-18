@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -51,6 +53,12 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 				version = v
 			}
 		}
+		// A later FleetRune wrote it. Its first new field would be named
+		// as unknown, which reads as a broken file.
+		latest := model.SchemaVersions[len(model.SchemaVersions)-1]
+		if v, ok := newerVersion(head.SchemaVersion, latest); ok {
+			return nil, bad("schema_version", v+" is newer than this FleetRune reads (up to "+latest+"); update FleetRune")
+		}
 	}
 	var inv model.Inventory
 	if err := decodeStrict(data, &inv, version, "inventory document"); err != nil {
@@ -70,6 +78,31 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 		}
 	}
 	return &inv, nil
+}
+
+// versionRE is a schema version as FleetRune writes them: MAJOR.MINOR without
+// leading zeros.
+var versionRE = regexp.MustCompile(`^"([1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})"$`)
+
+// newerVersion reports whether raw, the JSON of schema_version, is a version
+// after latest, and returns it.
+func newerVersion(raw json.RawMessage, latest string) (string, bool) {
+	m := versionRE.FindSubmatch(raw)
+	if m == nil {
+		return "", false
+	}
+	l := versionRE.FindStringSubmatch(`"` + latest + `"`)
+	major, minor := atoi(string(m[1])), atoi(string(m[2]))
+	lmajor, lminor := atoi(l[1]), atoi(l[2])
+	if major > lmajor || major == lmajor && minor > lminor {
+		return string(m[1]) + "." + string(m[2]), true
+	}
+	return "", false
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }
 
 // DecodeStrict decodes exactly one JSON document into the struct v points
