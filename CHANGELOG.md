@@ -44,6 +44,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- A standard site whose wp-content is not next to wp-includes (moved by `WP_CONTENT_DIR` in
+  `wp-config.php`) only said that plugins and themes were not found. The report and a warning now
+  name wp-content and suggest `--content-dir=PATH`. FleetRune still does not read `wp-config.php`.
 - The hint after a dataset error named the old layout (`--out=advisories.json`); it now says
   `fetch --source=wordfence --out-dir=DIR`, which writes `DIR/wordfence.json`, as the guides do.
 - `fleetrune-advisories` named no flag in its error for a bad one ("invalid arguments for fetch

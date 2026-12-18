@@ -323,6 +323,9 @@ func (r *mdReport) plugins() {
 	r.skipped(model.CheckPlugins)
 	if inv.Plugins == nil {
 		r.unavailable(model.CheckPlugins)
+		if s := MovedContentHint(inv); s != "" {
+			r.p("%s\n\n", md(s))
+		}
 		return
 	}
 	if len(inv.Plugins) == 0 {

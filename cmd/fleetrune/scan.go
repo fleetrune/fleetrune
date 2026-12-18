@@ -390,6 +390,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			warn(e, subject, msg)
 		}
 	}
+	if s := report.MovedContentHint(inv); s != "" {
+		warn(e, subject, s)
+	}
 	if sus := report.WithSuspended(inv.Findings); len(sus) > 0 {
 		names := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
 		what := "an accepted finding is known to be exploited, so it counts"

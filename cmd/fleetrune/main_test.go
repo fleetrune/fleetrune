@@ -793,3 +793,23 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 		t.Errorf("long list: %+v", r.stderr)
 	}
 }
+
+// TestMovedContent: a standard site whose wp-content is elsewhere gets a
+// warning that names --content-dir, also with JSON.
+func TestMovedContent(t *testing.T) {
+	scanSupported(t)
+	dir := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "wp-content"), filepath.Join(dir, "app")); err != nil {
+		t.Fatal(err)
+	}
+	r := runCmd("scan", dir, "--format=json")
+	if r.code != exitPartial || !strings.Contains(r.stderr, "If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH") {
+		t.Errorf("exit %d\n%s", r.code, r.stderr)
+	}
+	if r := runCmd("scan", dir, "--content-dir=app"); r.code != exitOK || strings.Contains(r.stderr, "WP_CONTENT_DIR") {
+		t.Errorf("with --content-dir: exit %d\n%s", r.code, r.stderr)
+	}
+}

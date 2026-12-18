@@ -254,6 +254,17 @@ What each reason means, its usual cause and what to do is in one table:
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
+When a standard site has neither `wp-content/plugins` nor `wp-content/themes`, wp-content is
+probably somewhere else: `wp-config.php` can move it with `WP_CONTENT_DIR`. FleetRune never
+reads `wp-config.php`, so it cannot follow; the report and a warning say so:
+
+```text
+fleetrune: warning: wp-content was not found next to wp-includes. If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH, the directory that holds plugins/ and themes/, relative to the scan directory. FleetRune does not read wp-config.php.
+```
+
+Look up the directory in `wp-config.php` yourself and scan with `--content-dir=PATH`
+(in a sites file, after the directory and a tab).
+
 An old dataset on a site that also has an undetermined version gives `partial`
 with reason `multiple`. The text and Markdown reports, the stderr warning (where
 there is one) and the JSON still say the data is stale. (`false` here: the sample dataset is current until
