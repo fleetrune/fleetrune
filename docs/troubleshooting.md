@@ -301,9 +301,9 @@ their name. `ssh`, `sftp` and `rsync` add lines of their own, which say most abo
 ### A copy failed
 
 `check-sites.sh` copies every site in `hosting.txt` first and scans afterwards. When a copy fails, it
-prints `LABEL: COPY FAILED` below what the copying script said, and does not scan the older copy.
-It gives `scan-all` a folder that is not there instead, `snapshots/FAILED/LABEL`, so that the site
-counts as not scanned. Later in the output, after all copies:
+prints `LABEL: COPY FAILED` below what the copying script said, and does not scan the older copy:
+it marks the site `--copy-failed` in the list it gives `scan-all`, so that the site counts as not
+scanned. Later in the output, after all copies:
 
 ```text
 check-sites.sh: copying florist
@@ -312,13 +312,12 @@ Connection closed
 snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
 florist: COPY FAILED
 [...]
-fleetrune: error: florist: the scan directory does not exist
-  Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com
+fleetrune: error: florist: not scanned, because the copy of this site failed
+[...]
 florist: not scanned (see the error above)
 ```
 
-So **"the scan directory does not exist" after `COPY FAILED` means that the copy failed**, not that the
-path in `hosting.txt` is wrong: read the lines above `COPY FAILED`. The exit code is 4, and the earlier
+The reason is in the lines above `COPY FAILED`. The exit code is 4, and the earlier
 copy in `snapshots/LABEL` stays as it was. `nightly.sh` puts the same lines under `NOT CHECKED`, says it
 on every run until the copy works, and ends with 4:
 
