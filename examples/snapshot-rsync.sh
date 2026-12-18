@@ -17,7 +17,8 @@
 #   --identity=KEY      use only this SSH key, an absolute path without spaces.
 #                       Give USER@HOST:./ for the root set by rrsync on the
 #                       server. Needs collector.inc beside this script and the
-#                       host key in known_hosts. Ignores RSYNC_RSH and the usual SSH config.
+#                       host key in known_hosts. Ignores RSYNC_RSH, the SSH agent
+#                       and the usual SSH config.
 #   --port=N            SSH port, 1 to 65535. Needs --identity.
 #   --ssh-config=FILE   trusted SSH config for this key, absolute path without
 #                       spaces. Needs --identity. See docs/guides/collect.md.
@@ -57,10 +58,10 @@
 # script looks for them with one more rsync, which only lists, and names them.
 #
 # Environment:
-#   RSYNC         path to the local rsync program (default: rsync on PATH)
-#   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
-#                 (read by rsync itself)
-#   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
+#   FLEETRUNE_RSYNC  path to the local rsync program (default: rsync on PATH)
+#   RSYNC_RSH        remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
+#                    (read by rsync itself)
+#   RSYNC_LINKS      set to "drop" to leave out symbolic links (see above)
 #
 # Exit codes, this script's own:
 #   0  the snapshot is in DEST
@@ -114,7 +115,7 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 src="$1"
-rsync_bin="${RSYNC:-rsync}"
+rsync_bin="${FLEETRUNE_RSYNC:-rsync}"
 if [ -n "$identity$port$ssh_config" ]; then
   # shellcheck source=examples/collector.inc
   . "$(dirname "$0")/collector.inc"
@@ -122,6 +123,7 @@ if [ -n "$identity$port$ssh_config" ]; then
     echo "snapshot-rsync.sh: use --identity=/path/to/key with USER@HOST:./" >&2
     exit 2
   fi
+  unset SSH_AUTH_SOCK
   RSYNC_RSH="$(collector_rsh "$identity" "${src%:./}")" || die "cannot set up SSH"
   export RSYNC_RSH
 fi

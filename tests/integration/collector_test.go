@@ -115,10 +115,24 @@ func collectorServer(t *testing.T, root string) (env []string, key, log string) 
 	key, log = filepath.Join(bin, "read"), filepath.Join(bin, "calls")
 	writeFile(t, key, "synthetic\n")
 	writeFile(t, filepath.Join(bin, "ssh"), `#!/bin/sh
-if [ "$1" = -G ]; then
-  echo "$*" >> "$CALLS.config"
-  exec "$OPENSSH" "$@"
+if [ "${SSH_AUTH_SOCK+set}" = set ]; then echo "$*" >> "$CALLS.agent"; fi
+if [ "$OLD_SSH" = yes ]; then
+  # Older clients stop at an unknown option. IgnoreUnknown cannot
+  # cover an option the client has already read.
+  ignore=
+  for option do
+    case "$option" in
+      -oIgnoreUnknown=*) ignore=",${option#*=}," ;;
+      -oKnownHostsCommand=*) case "$ignore" in *,knownhostscommand,*) ;; *) exit 255 ;; esac ;;
+      -oSecurityKeyProvider=*) case "$ignore" in *,securitykeyprovider,*) ;; *) exit 255 ;; esac ;;
+    esac
+  done
+  [ "$1" = -oIgnoreUnknown=knownhostscommand,securitykeyprovider ] || exit 255
 fi
+case " $* " in *" -G "*)
+  echo "$*" >> "$CALLS.config"
+  exec "$OPENSSH" "$@" ;;
+esac
 echo "$*" >> "$CALLS"
 for last do :; done
 case " $* " in
@@ -154,6 +168,10 @@ case "$last" in
 esac
 [ "$FAULT" != "$what-offline" ] || exit 255
 [ "$FAULT" != "$what" ] || exit 0
+if [ "$FAULT" = "$what-perl" ]; then
+  echo "$MESSAGE" >&2
+  exit 255
+fi
 if [ "$FAULT" = perl ]; then
   case "$what" in
     shell) why="true is not rsync" ;;
@@ -211,6 +229,30 @@ func TestCollectorVerify(t *testing.T) {
 	if r := verify("perl"); r.code != 0 {
 		t.Errorf("Perl rrsync: %d %s", r.code, r.out())
 	}
+	for _, tt := range []struct {
+		fault, message string
+		want           int
+	}{
+		{"write-perl", "/usr/local/bin/rrsync sending to read-only server not allowed", 0},
+		{"write-perl", "rrsync sending to read-only server not allowed", 0},
+		{"outside-perl", "Do not use .. in any path!", 0},
+		{"write-perl", "other rrsync sending to read-only server not allowed", 1},
+		{"write-perl", "other/rrsync sending to read-only server not allowed", 1},
+		{"write-perl", "rrsync sending to read-only server is not allowed", 1},
+		{"write-perl", "rrsync sending to read-only server not allowed!", 1},
+		{"write-perl", "sending to read-only server not allowed", 1},
+		{"write-perl", "Do not use .. in any path!", 1},
+		{"outside-perl", "warning: Do not use .. in any path!", 1},
+		{"outside-perl", "Do not use .. in any path! extra", 1},
+		{"outside-perl", "Do not use xx in any path!", 1},
+		{"outside-perl", "do not use .. in any path!", 1},
+		{"shell-perl", "Do not use .. in any path!", 1},
+	} {
+		r := collector(t, append(env, "FAULT="+tt.fault, "MESSAGE="+tt.message), "verify", "--core-dir=web/wp", key, "reader@example.com")
+		if r.code != tt.want {
+			t.Errorf("%s %q: %d %s", tt.fault, tt.message, r.code, r.out())
+		}
+	}
 	for _, fault := range []string{"read", "write", "outside", "shell", "write-offline", "outside-offline", "shell-offline", "outside-missing",
 		"write-unrelated", "outside-unrelated", "shell-unrelated", "shell-transport",
 		"forward-jump", "forward", "forward-success", "forward-offline", "forward-connect", "forward-banner", "tty", "tty-offline"} {
@@ -249,7 +291,7 @@ exec "$REAL" "$@"
 	if err := os.Chmod(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env = append(env, "RSYNC="+path)
+	env = append(env, "FLEETRUNE_RSYNC="+path)
 	if r := collector(t, env, "verify", key, "reader@example.com"); r.code != 0 {
 		t.Fatal(r.out())
 	}
@@ -259,7 +301,7 @@ exec "$REAL" "$@"
 	}
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(key), "calls.rsync"))
 	if err != nil || strings.Count(string(raw), "\n") != 6 {
-		t.Errorf("RSYNC: %v\n%s", err, raw)
+		t.Errorf("FLEETRUNE_RSYNC: %v\n%s", err, raw)
 	}
 }
 
@@ -333,6 +375,65 @@ func TestCollectorSnapshot(t *testing.T) {
 	}
 }
 
+func TestCollectorSSHOptions(t *testing.T) {
+	env, key, log := collectorServer(t, site("standard"))
+	config := key + ".config"
+	writeFile(t, config, "Host shop\n    HostName example.com\n")
+	env = append(env, "OPENSSH="+needTool(t, "ssh"), "SSH_AUTH_SOCK="+key+".socket")
+	for _, old := range []string{"no", "yes"} {
+		login := append(env, "OLD_SSH="+old)
+		if r := collector(t, login, "verify", "--ssh-config="+config, key, "reader@shop"); r.code != 0 {
+			t.Errorf("old SSH %s, verify: %d %s", old, r.code, r.out())
+		}
+		copySite := snapshotScript(t, "rsync", login...)
+		if out, ok := copySite("reader@example.com:.", filepath.Join(t.TempDir(), "shop"), "--identity="+key); !ok {
+			t.Errorf("old SSH %s, copy: %s", old, out)
+		}
+	}
+	if _, err := os.Stat(log + ".agent"); !os.IsNotExist(err) {
+		t.Error("ssh inherited SSH_AUTH_SOCK")
+	}
+}
+
+func TestCollectorJump(t *testing.T) {
+	env, key, log := collectorServer(t, site("standard"))
+	env = append(env, "OPENSSH="+needTool(t, "ssh"))
+	config := key + ".config"
+	verify := func(settings string) result {
+		writeFile(t, config, settings)
+		return collector(t, env, "verify", "--ssh-config="+config, key, "reader@shop")
+	}
+	const shop = "Host shop\n    ProxyJump jump\n"
+	const jump = "Host jump\n"
+	const identity = "    IdentityFile /keys/jump\n"
+	const both = "    IdentitiesOnly yes\n    BatchMode yes\n"
+	for _, tt := range []struct{ settings, want string }{
+		{jump + identity + "    BatchMode yes\n" + shop, "IdentitiesOnly yes"},
+		{shop + jump + identity + "    IdentitiesOnly yes\n", "BatchMode yes"},
+		{jump + identity + "Host shop\n" + both, "IdentitiesOnly yes"},
+		{identity + both + shop + jump + both, "IdentityFile"},
+		{shop + both + jump, "BatchMode yes"},
+		{jump + both + jump + identity + shop, "IdentitiesOnly yes"},
+		{shop, "ProxyJump"},
+		{shop + "Host Jump\n" + both, "ProxyJump"},
+		{jump + both + "    ForwardAgent yes\n" + shop, "ForwardAgent no"},
+		{shop + jump + "    IdentitiesOnly no\n    BatchMode yes\n", "IdentitiesOnly yes"},
+		{shop + jump + "    BatchMode no\n    IdentitiesOnly yes\n", "BatchMode yes"},
+	} {
+		if r := verify(tt.settings); r.code != 1 || !strings.Contains(r.stderr, tt.want) {
+			t.Errorf("%q: want refusal with %q, got %d %s", tt.settings, tt.want, r.code, r.out())
+		}
+	}
+	for _, name := range []string{log + ".config", log} {
+		if _, err := os.Stat(name); !os.IsNotExist(err) {
+			t.Errorf("ran ssh with unsafe jump settings: %s", name)
+		}
+	}
+	if r := verify(shop + jump + identity + "    \"IdentitiesOnly\" yes\n    batchmode=YES # no prompts\n"); r.code != 0 {
+		t.Errorf("jump after destination: %d %s", r.code, r.out())
+	}
+}
+
 // Resolve the actual command sent to SSH with OpenSSH, without a connection.
 // Most options take the first value. Each IdentityFile adds another key.
 func TestCollectorSSHConfig(t *testing.T) {
@@ -361,6 +462,11 @@ Host shop
 	verify := func() result {
 		return collector(t, env, "verify", "--ssh-config="+config, "--core-dir=web/wp", "--port=2222", key, "reader@shop")
 	}
+	// With both login settings present, ssh -G must still catch an extra key.
+	writeFile(t, config, settings+"    IdentitiesOnly yes\n    BatchMode yes\n    IdentityFile /keys/other\n")
+	if r := verify(); r.code != 1 || !strings.Contains(r.stderr, "use only the collection key") {
+		t.Errorf("extra key: %d %s", r.code, r.out())
+	}
 	for _, other := range []string{"IdentityFile /keys/other", "CertificateFile /keys/other-cert.pub",
 		"Match command true\n    IdentityFile /keys/other", "iNcLuDe=/keys/other-config", "ProxyCommand false", "KnownHostsCommand false"} {
 		writeFile(t, config, settings+"    "+other+"\n")
@@ -378,6 +484,7 @@ Host shop
 		"LocalCommand true", "RemoteCommand true", "ControlMaster auto", "ControlPath /keys/socket",
 		"ControlPersist yes", "ForwardAgent yes", "BatchMode no", "IdentitiesOnly no",
 		"StrictHostKeyChecking no", "PreferredAuthentications password", "IgnoreUnknown *",
+		"IgnoreUnknown knownhostscommand,securitykeyprovider", "KnownHostsCommand none", "SecurityKeyProvider internal",
 		"\t\"pRoXyCoMmAnD\" = false", `"mAtCh"=exec "true"`, "ProxyJump jump;true",
 	} {
 		writeFile(t, config, settings+"    "+other+"\n")
@@ -467,7 +574,7 @@ func TestCollectorLoginArguments(t *testing.T) {
 }
 
 func TestCollectorHelp(t *testing.T) {
-	for _, opt := range []string{"--port=", "--ssh-config=", "--rrsync=", "--from="} {
+	for _, opt := range []string{"--port=", "--ssh-config=", "--rrsync=", "--from=", "FLEETRUNE_RSYNC", "IdentitiesOnly yes", "BatchMode yes"} {
 		if !strings.Contains(collector(t, nil, "--help").stdout, opt) || !strings.Contains(fleetrune(t, "help", "snapshots").stdout, opt) {
 			t.Errorf("missing %s in collector help", opt)
 		}

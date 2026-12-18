@@ -25,6 +25,13 @@ Start in a development checkout with [setup-collector.sh](../../examples/setup-c
 `rsync` on the copying machine. For `--from` with IPv6, a network or a list of addresses,
 you need Python 3 there too. A single IPv4 address works without it.
 
+Use a patched **OpenSSH 8.5 or later** client for all the SSH protections below.
+The minimum supported client is 8.0. Versions 8.0 to 8.4 work with the settings
+they know. `SecurityKeyProvider` needs 8.2 and `KnownHostsCommand` needs 8.5.
+The scripts put `-oIgnoreUnknown=knownhostscommand,securitykeyprovider` first.
+As `ssh_config(5)` explains, it only covers unknown options that come after it.
+The dedicated config file cannot set any of these three options on any version.
+
 On a Mac the system `rsync` can be `openrsync`. It can send options that the
 server's `rrsync` refuses. Install rsync 3.x with Homebrew and point both
 `verify` and `snapshot-rsync.sh` at it:
@@ -32,13 +39,13 @@ server's `rrsync` refuses. Install rsync 3.x with Homebrew and point both
 <!-- docs-check: skip (installs software on a Mac) -->
 ```sh
 brew install rsync
-export RSYNC="$(brew --prefix rsync)/bin/rsync"
-"$RSYNC" --version
+export FLEETRUNE_RSYNC="$(brew --prefix rsync)/bin/rsync"
+"$FLEETRUNE_RSYNC" --version
 ```
 
 Give the program path alone, without options. Put the same absolute path in
-the crontab on a line of its own, for example `RSYNC=/opt/homebrew/bin/rsync`.
-Without `RSYNC` the scripts use the first `rsync` on `PATH`.
+the crontab on a line of its own, for example `FLEETRUNE_RSYNC=/opt/homebrew/bin/rsync`.
+Without `FLEETRUNE_RSYNC` the scripts use the first `rsync` on `PATH`.
 
 Pick **one** setup below. Keep the shell open for the rest of the steps. Replace the
 example names, ports, addresses and directories with your own.
@@ -130,17 +137,10 @@ key="$HOME/.ssh/read"
 ```
 
 This makes an Ed25519 key without a passphrase. It refuses to replace either file.
-Keep the private key mode 0600. A stolen copy works at once. For a job you start yourself,
-you can protect the key with a passphrase. With an agent running, replace the last line
-above with these two:
-
-<!-- docs-check: skip (asks for a passphrase and needs an agent) -->
-```sh
-ssh-keygen -t ed25519 -C fleetrune-collector -f "$key"
-ssh-add "$key"
-```
-
-Cron and systemd normally have no agent. Never put a passphrase in a job or forward the agent.
+Keep the private key mode 0600. A stolen copy works at once. Both `verify` and copies
+with `--identity` unset `SSH_AUTH_SOCK` before starting SSH. This also keeps the
+agent out of the jump login. Neither login can ask for a passphrase. Never put
+one in a job or forward the agent.
 
 ## Restrict the login on the server
 
@@ -298,9 +298,11 @@ Check which settings apply to each login:
 - `IdentityFile` **adds** entries. Leave it out for the site, also under `Host *`.
   The scripts check the destination with `ssh -G` before connecting and refuse
   extra identities or certificates.
-- The jump uses its own SSH process. Destination options do not secure that process.
-  Keep the gateway settings above. Avoid `ForwardAgent yes`, shared sockets and other
-  keys there too. Check which server and host key file each alias selects.
+- The jump runs its own SSH process with its own settings. Give each `ProxyJump`
+  alias a `Host` line of its own, spelled exactly the same way. In that section
+  and every section with `IdentityFile`, set both `IdentitiesOnly yes` and
+  `BatchMode yes`. Settings in another section do not count. Leave `ForwardAgent`
+  out or set it to `no`. Check which server and host key file each alias selects.
 
 ## Check the restriction
 
@@ -329,9 +331,11 @@ proves nothing. Each check has 30 seconds. Exit 0 means all six passed. An
 unexpected success, an unfamiliar reply, a broken connection or a timeout gives 1.
 Wrong arguments give 2. [If a check fails](../troubleshooting.md#the-collection-key).
 
-Check the installed line too. One refused destination cannot rule out forwarding
-to other ports. The checks do not test agent forwarding or prove which directory
-is served. Another site can also have a `version.php`.
+**Use the printed `restrict` line unchanged.** A pass shows it works for these
+requests. It cannot prove every restriction on a hand-edited line. The forwarding
+probe uses only `-W 127.0.0.1:22`. A `permitopen` rule could allow other destinations.
+The checks do not test remote forwarding, agent forwarding or user rc files.
+They cannot prove which directory is served. Another site can also have a `version.php`.
 
 ## Older servers and SFTP-only hosts
 
@@ -441,7 +445,7 @@ Check that it finds your installed programs. Change the path in both places if n
 
 <!-- docs-check: skip (runs the job against your servers) -->
 ```sh
-env -i HOME="$HOME" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin "$scripts/nightly.sh" "$base" < /dev/null
+env -i HOME="$HOME" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin FLEETRUNE_RSYNC="${FLEETRUNE_RSYNC:-rsync}" "$scripts/nightly.sh" "$base" < /dev/null
 fleetrune scan-all --missing --sites-file="$base/hosting.txt" --out="$base/inventories/$(date +%F)"
 ```
 

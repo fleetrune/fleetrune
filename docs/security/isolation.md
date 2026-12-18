@@ -343,6 +343,10 @@ The [collection timer](../guides/collect.md#with-systemd) starts two services. O
 on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
 transfer gets `--copy-failed`. Failure to make the list stops the scan.
 
+For rsync with `--identity`, the collector unsets `SSH_AUTH_SOCK` before SSH
+runs. This also keeps the agent out of the [jump login](../guides/collect.md#a-jump-host-or-an-alias).
+The collector account can still read both private key files.
+
 Both services protect kernel settings, modules and control groups. Each uses
 the `@system-service` system call filter and limits memory to 512 MiB and tasks
 to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.

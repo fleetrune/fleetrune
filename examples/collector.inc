@@ -43,33 +43,78 @@ collector_option() {
 # ProxyJump puts the alias and destination in a shell command.
 collector_config() {
   LC_ALL=C awk '
+    function refuse(number, message) {
+      print "SSH configuration line " number ": " message
+      failed = 1
+      exit 1
+    }
     {
-      line = tolower($0)
+      line = $0
       sub(/^[ \t]*/, "", line)
       if (line ~ /^(#|$)/) next
-      if (!match(line, /^([a-z]+|"[a-z]+")([ \t]*=[ \t]*|[ \t]+)/)) exit 1
-      key = substr(line, 1, RLENGTH)
+      if (!match(line, /^([A-Za-z]+|"[A-Za-z]+")([ \t]*=[ \t]*|[ \t]+)/)) exit 1
+      key = tolower(substr(line, 1, RLENGTH))
       gsub(/[" \t=]/, "", key)
       value = substr(line, RLENGTH + 1)
       sub(/[ \t]+#.*/, "", value)
       sub(/[ \t\r]+$/, "", value)
-      if (key ~ /^(host|port|userknownhostsfile|hostkeyalias|identityfile|connecttimeout|serveraliveinterval|serveralivecountmax)$/) next
-      if (key ~ /^(proxyjump|user)$/ && value ~ /^[a-z0-9_][a-z0-9._-]*$/) next
+      # Host aliases are case-sensitive. A jump can be named before or
+      # after its Host section. Keep repeated sections separate.
+      if (key == "host") {
+        section = NR
+        host[section] = value
+        defined[value] = 1
+        next
+      }
+      if (key == "proxyjump" && value ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/) {
+        jump[value] = NR
+        next
+      }
+      if (key == "identityfile") {
+        if (!section) refuse(NR, "put IdentityFile in a Host section for the jump")
+        identity[section] = 1
+        next
+      }
+      value = tolower(value)
+      if (key ~ /^(port|userknownhostsfile|hostkeyalias|connecttimeout|serveraliveinterval|serveralivecountmax)$/) next
+      if (key == "user" && value ~ /^[a-z0-9_][a-z0-9._-]*$/) next
       if (key == "hostname" && value ~ /^[a-z0-9_:][a-z0-9._:-]*$/) next
-      # The jump runs its own ssh. Allow its login settings only in this form.
-      if (key ~ /^(identitiesonly|batchmode|stricthostkeychecking)$/ && value == "yes") next
+      if (key == "identitiesonly") {
+        if (value != "yes") refuse(NR, "use IdentitiesOnly yes")
+        only[section] = 1
+        next
+      }
+      if (key == "batchmode") {
+        if (value != "yes") refuse(NR, "use BatchMode yes")
+        batch[section] = 1
+        next
+      }
+      if (key == "forwardagent") {
+        if (value != "no") refuse(NR, "use ForwardAgent no")
+        next
+      }
+      if (key == "stricthostkeychecking" && value == "yes") next
       if (key == "preferredauthentications" && value == "publickey") next
-      if (key == "forwardagent" && value == "no") next
       exit 1
     }
-  ' < "$1"
+    END {
+      if (failed) exit 1
+      for (alias in jump)
+        if (!(alias in defined)) refuse(jump[alias], "give the ProxyJump alias its own Host section")
+      for (n in host)
+        if ((identity[n] || host[n] in jump) && (!only[n] || !batch[n]))
+          refuse(n, "this Host section needs IdentitiesOnly yes and BatchMode yes")
+    }
+  ' < "$1" >&2
 }
 
 # KEY USER@HOST. Command-line values come first. ControlMaster=no alone
 # still uses an existing socket. A missing -i can enable the default keys.
 collector_rsh() (
   [ -f "$1" ] && [ -r "$1" ] || { echo "cannot read the collection key" >&2; exit 1; }
-  ssh_options="-F ${ssh_config:-/dev/null} -oIdentityFile=$1 -oCertificateFile=none -oIdentitiesOnly=yes"
+  # ssh_config(5): IgnoreUnknown applies only to options that follow it.
+  ssh_options="-oIgnoreUnknown=knownhostscommand,securitykeyprovider"
+  ssh_options="$ssh_options -F ${ssh_config:-/dev/null} -oIdentityFile=$1 -oCertificateFile=none -oIdentitiesOnly=yes"
   ssh_options="$ssh_options -oPreferredAuthentications=publickey -oBatchMode=yes -oConnectTimeout=20"
   ssh_options="$ssh_options -oStrictHostKeyChecking=yes -oVerifyHostKeyDNS=no -oUpdateHostKeys=no"
   ssh_options="$ssh_options -oPKCS11Provider=none -oKnownHostsCommand=none -oSecurityKeyProvider=internal"
@@ -86,7 +131,7 @@ collector_rsh() (
     # IdentityFile and CertificateFile add to the list even with
     # IdentitiesOnly. Ask SSH which entries apply to the destination.
     # shellcheck disable=SC2086
-    settings=$(ssh -G $ssh_options "$2" < /dev/null) || exit 1
+    settings=$(ssh $ssh_options -G "$2" < /dev/null) || exit 1
     if ! printf '%s\n' "$settings" | awk -v key="$1" '
       $1 == "identityfile" { count++; if (NF != 2 || $2 != key) bad = 1 }
       $1 == "certificatefile" && (NF != 2 || $2 != "none") { bad = 1 }

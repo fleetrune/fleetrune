@@ -108,6 +108,9 @@ are honoured by every Go program, these included; they change performance
 and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 `tests/security`).
 
+The [copying scripts](../../guides/collect.md#prepare-the-machine) take
+`FLEETRUNE_RSYNC` for the path to the local rsync program. The scanner ignores it.
+
 ## Help topics
 
 `fleetrune help TOPIC` prints background that belongs to no single command.
@@ -425,8 +428,13 @@ trusting that: scan a copy, read-only, without network.
    verify and the copy take --port=N and --ssh-config=FILE for a dedicated
    SSH configuration. Use the settings in docs/guides/collect.md. No Match or
    Include. In hosting.txt give these with --identity=KEY after rsync.
+   Give each ProxyJump alias its own Host section. There and in sections with
+   IdentityFile, set IdentitiesOnly yes and BatchMode yes. Leave forwarding of
+   the agent off. Both scripts run these logins without an SSH agent.
+   Set FLEETRUNE_RSYNC to the local rsync path if needed.
    verify checks the read and refusals of an upload, a parent listing, a shell
-   command, port forwarding and a terminal. The forced rrsync -ro command is
+   command, forwarding to 127.0.0.1:22 and a terminal. Install the printed
+   restrict line unchanged. The forced rrsync -ro command is
    no jail. A stolen key can read secrets, even through links out of the site
    if the server allows it. The scanner never uses the key.
 

@@ -90,8 +90,8 @@ In the repository, not in a release yet:
 
 - [Collect with a restricted key](../guides/collect.md). A separate SSH login copies
   one site under a server restriction. The setup script checks the read and five
-  refusals, including port forwarding and a terminal, also through a jump host.
-  Cron and systemd run the same `hosting.txt` list
+  refusals, including forwarding to `127.0.0.1:22` and a terminal. Both the site
+  and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
 
 ## Planned

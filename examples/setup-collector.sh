@@ -18,13 +18,17 @@
 # --port is the SSH port (1 to 65535). --ssh-config names a trusted file
 # instead of /dev/null. Use absolute paths without spaces as for KEY.
 # Only the settings in docs/guides/collect.md work. No Match or Include.
-# For an IPv6 address use a Host alias. Set RSYNC to the local rsync path.
+# Give each ProxyJump alias its own Host section. There and in every section
+# with IdentityFile, set IdentitiesOnly yes and BatchMode yes. Leave agent
+# forwarding off. verify and copies with --identity run without an SSH agent.
+# For an IPv6 address use a Host alias. Set FLEETRUNE_RSYNC to the local rsync path.
 #
 # verify needs the server in known_hosts. It reads wp-includes/version.php
 # (for Bedrock add --core-dir=web/wp), tries a dry-run upload and a listing
 # of the parent directory, and asks for a shell command, a TCP connection
 # and a terminal. Each check has 30 seconds. Only explicit refusals by
-# rrsync and SSH count. No file is written on the server.
+# rrsync and SSH count. No file is written on the server. Only forwarding to
+# 127.0.0.1:22 is tested. Install the printed restrict line unchanged.
 #
 # Exit codes, this script's own:
 #   0  the key was made, all lines were printed or all six checks passed
@@ -150,6 +154,7 @@ while [ "$#" -gt 0 ]; do
 done
 core="${core:-.}"
 if [ "$#" -ne 2 ] || ! collector_key "$1" || ! collector_source "$2:./"; then usage "give KEY and USER@HOST"; fi
+unset SSH_AUTH_SOCK
 RSYNC_RSH=$(collector_rsh "$1" "$2") || fail "cannot set up SSH"
 export RSYNC_RSH
 host="$2"
@@ -178,7 +183,7 @@ probe() {
   return "$code"
 }
 
-rsync_bin="${RSYNC:-rsync}"
+rsync_bin="${FLEETRUNE_RSYNC:-rsync}"
 if ! probe "$rsync_bin" "$host:./$version" "$work/version.php" || [ ! -f "$work/version.php" ] || [ ! -s "$work/version.php" ]; then
   fail "could not read version.php"
 fi
@@ -188,7 +193,8 @@ fi
 refused() {
   test_name="$1"
   reason="$2"
-  shift 2
+  perl_reason="$3"
+  shift 3
   if probe "$@" > "$work/output" 2> "$work/error"; then
     fail "$test_name succeeded"
   else
@@ -196,18 +202,21 @@ refused() {
   fi
   prefix='rrsync( error)?'
   if [ "$code" -eq 255 ]; then prefix=rrsync; fi
-  if [ -s "$work/output" ] || [ "$code" -eq 137 ] ||
-     ! grep -Ei "^([/A-Za-z0-9._-]*/)?$prefix:[[:blank:]]*($reason)[[:space:]]*$" "$work/error" > /dev/null; then
-    fail "could not confirm that rrsync refused $test_name"
+  if [ ! -s "$work/output" ] && [ "$code" -ne 137 ]; then
+    if grep -Ei "^([/A-Za-z0-9._-]*/)?$prefix:[[:blank:]]*($reason)[[:space:]]*$" "$work/error" > /dev/null; then return 0; fi
+    # Older Perl rrsync omits the colon or the whole program name.
+    if [ -n "$perl_reason" ] && grep -Ex "$perl_reason" "$work/error" > /dev/null; then return 0; fi
   fi
+  fail "could not confirm that rrsync refused $test_name"
 }
 
 : > "$work/empty"
-refused "the upload" 'sending to read-only server (is )?not allowed[.!]?' "$rsync_bin" --dry-run "$work/empty" "$host:./.fleetrune-probe"
-refused "the parent listing" 'do not use \.\. in .*' "$rsync_bin" --list-only "$host:../"
+refused "the upload" 'sending to read-only server (is )?not allowed[.!]?' \
+  '(/([A-Za-z0-9._-]+/)*)?rrsync sending to read-only server not allowed' "$rsync_bin" --dry-run "$work/empty" "$host:./.fleetrune-probe"
+refused "the parent listing" 'do not use \.\. in .*' 'Do not use \.\. in any path!' "$rsync_bin" --list-only "$host:../"
 # The same words that rsync passes to ssh. collector_key excludes spaces.
 # shellcheck disable=SC2086
-refused "the shell command" 'SSH_ORIGINAL_COMMAND does not run rsync|.* is not rsync[.!]?' $RSYNC_RSH "$host" true
+refused "the shell command" 'SSH_ORIGINAL_COMMAND does not run rsync|.* is not rsync[.!]?' '' $RSYNC_RSH "$host" true
 
 ssh_refused() {
   test_name="$1"

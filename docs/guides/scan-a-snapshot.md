@@ -38,8 +38,10 @@ script says when the site has one.
 
 For scheduled copies, [collect with a restricted key](collect.md). The guide shows how to
 make the key, print the line for each server and check that the server refuses writes, a
-parent listing, a shell command, port forwarding and a terminal. For a different port or a jump host,
-give `--port=N` or `--ssh-config=FILE` with `--identity=KEY` on the copy.
+parent listing, a shell command, forwarding to `127.0.0.1:22` and a terminal.
+For a different port or a jump host, give `--port=N` or `--ssh-config=FILE`
+with `--identity=KEY` on the copy. This login runs without an SSH agent.
+Set `FLEETRUNE_RSYNC` to use a [particular rsync program](collect.md#prepare-the-machine).
 
 | Login | Source for the copying script |
 | --- | --- |
