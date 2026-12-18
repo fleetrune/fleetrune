@@ -269,6 +269,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `--sites-file could not be read` | 2 | the user running the scan may not read the file or enter its directory | fix the permissions; for `/var/lib/fleetrune` see [Schedule nightly scans](guides/schedule.md#install-the-units) |
 | `--out: the output path exists and is not a directory` | 2 | `--out` names a file | give a directory |
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
+| `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
@@ -278,6 +279,92 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 A site that fails does not stop the run; the exit code is the most serious
 outcome over all sites (5 > 4 > 1 > 0). An invalid dataset or accepted file stops
 the run before the first site (exit 2), since it would fail every site.
+
+## check-sites.sh, nightly.sh and the copying scripts
+
+The [example scripts](start/install.md#get-the-example-scripts) start their own messages with
+their name. `ssh`, `sftp` and `rsync` add lines of their own, which say most about a failed copy.
+
+### A copy failed
+
+`check-sites.sh` copies every site in `hosting.txt` first and scans afterwards. When a copy fails, it
+prints `LABEL: COPY FAILED` below what the copying script said, and does not scan the older copy.
+It gives `scan-all` a folder that is not there instead, `snapshots/FAILED/LABEL`, so that the site
+counts as not scanned. Later in the output, after all copies:
+
+```text
+check-sites.sh: copying florist
+ssh: Could not resolve hostname server12.example.net: nodename nor servname provided, or not known
+Connection closed
+snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
+florist: COPY FAILED
+[...]
+fleetrune: error: florist: the scan directory does not exist
+  Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com
+florist: not scanned (see the error above)
+```
+
+So **"the scan directory does not exist" after `COPY FAILED` means that the copy failed**, not that the
+path in `hosting.txt` is wrong: read the lines above `COPY FAILED`. The exit code is 4, and the earlier
+copy in `snapshots/LABEL` stays as it was. `nightly.sh` puts the same lines under `NOT CHECKED`, says it
+on every run until the copy works, and ends with 4:
+
+```text
+NOT CHECKED:
+  florist: COPY FAILED
+    ssh: Could not resolve hostname server12.example.net: nodename nor servname provided, or not known
+    Connection closed
+    snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
+```
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `snapshot-sftp.sh: cannot connect; DEST was not changed` / `snapshot-rsync.sh: cannot list HOST:PATH/` | SSH could not log in; the line of `ssh` above it says why | [SSH without you](#ssh-works-by-hand-but-not-from-cron) |
+| `snapshot-rsync.sh: no wp-includes/version.php in HOST:PATH/; give the directory of the WordPress site, or --core-dir` | the path in `hosting.txt` is not the folder of WordPress, or with `rrsync` it does not start at the folder of the restriction | [the table of paths](guides/scan-a-snapshot.md#a-key-that-can-only-read) |
+| `snapshot-sftp.sh: cannot open the folder 'PATH': it is not there, or your account may not open it` | the same, over SFTP | check the path with `sftp HOST` and `ls` |
+| `snapshot-rsync.sh: not everything in HOST:PATH/ can be listed; rsync names it above. [...]` / `snapshot-sftp.sh: the server shows nothing at all in these folders [...]` | the account may read a folder but not enter it, or not read it at all | give the account read and enter rights (`chmod u+rx`) on the server, or copy as the owner of the site |
+| `snapshot-rsync.sh: DEST holds files that no snapshot has, so it is not replaced: DEST` / `snapshot-sftp.sh: DEST exists and is not a snapshot, so it is not replaced: DEST` | files of your own in the folder of the copy | move them out; the copy is replaced on every run |
+| `check-sites.sh: LABEL: write LABEL, then rsync or sftp, then HOST:PATH` | a line of `hosting.txt` | fix that line; nothing was copied (exit code 2) |
+| `check-sites.sh: DIR/data/wordfence.json is missing; fetch it with fleetrune-advisories` | no data | [fetch the data](guides/vulnerability-data.md#fetch-the-data) into `DIR/data` |
+| `check-sites.sh: DIR has no sites.txt and no hosting.txt; make a list of your sites` | no list in that folder | [make one](guides/scan-many-sites.md) |
+
+### SSH works by hand but not from cron
+
+Cron starts the scripts without your terminal, without your `ssh-agent` and with a small `PATH`.
+What works in your terminal can then fail with one of these lines from `ssh`:
+
+| Line from `ssh` | Cause | Fix |
+| --- | --- | --- |
+| `Permission denied (publickey)` or `(publickey,password)` | the key has a passphrase, or is in `ssh-agent` only, and nobody can type it | a key [without a passphrase that can only read](guides/scan-a-snapshot.md#a-key-that-can-only-read), named in `~/.ssh/config` with `IdentityFile` and `IdentitiesOnly yes` |
+| `Host key verification failed.` | the server is not in `~/.ssh/known_hosts` of the user that runs the job, or its key changed | connect once by hand as that user and compare the fingerprint with the one your host publishes. A changed key can mean another server: ask the host before you accept it |
+| `WARNING: UNPROTECTED PRIVATE KEY FILE!` and `Permissions 0644 for '...' are too open.` | others may read the private key, so `ssh` does not use it | `chmod 600` the key and `chmod 700 ~/.ssh` |
+| `Bad owner or permissions on .../.ssh/config` | others may change the file | `chmod 600 ~/.ssh/config` |
+| `Could not resolve hostname` | no network, or a name that only your terminal knows | check the name in `~/.ssh/config`; under systemd see below |
+
+To see what cron sees, run the job as cron would, without your agent and terminal. It is a real run,
+so it changes `reported/` as one by hand does:
+
+<!-- docs-check: skip (copies from real servers) -->
+```sh
+env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/fleetrune/scripts/nightly.sh" < /dev/null
+```
+
+**Under systemd** the scan unit has no network (`PrivateNetwork=yes`), on purpose, and it runs as the
+`fleetrune` user. It is for sites on the same server: sites in `hosting.txt` cannot be copied from
+there. Copy those with cron on your own computer ([schedule](guides/schedule.md#with-cron-on-your-own-computer)).
+
+### Other messages of nightly.sh
+
+| Message | Exit | Cause | Fix |
+| --- | --- | --- | --- |
+| `FleetRune: DATE, no site could be checked.` and `NOT CHECKED:` | 4 | every copy or scan failed | the lines below each site; [a copy failed](#a-copy-failed) |
+| `FleetRune: DATE, the check could not run (exit code N).` | 2 | `check-sites.sh` or `scan-all` stopped before the first scan: a list, the data or the accepted file is missing or invalid | the lines below it, and `last-run.log` |
+| `FleetRune: another nightly.sh is still running for DIR (process N), so this run checked nothing (exit code 2).` | 2 | a run waited for another one longer than `WAIT_MINUTES` (180) | `ps -ww -p N` shows what it does; a copy that hangs on a server is the usual reason |
+| `FleetRune: cannot write to DIR, so nothing was checked (exit code 2).` | 2 | a full disk, or a folder of another user | free space, or fix the owner |
+| `FleetRune: cannot read DIR/reported/LEVEL/when, so nothing was compared. Delete DIR/reported to start again.` | 2 | the memory of the last run is damaged | delete `reported/`: the next run is a first run and prints every finding |
+| `THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:` | 3 | the fetch has not worked for 7 days | run the fetch by hand and read its message ([fleetrune-advisories](#fleetrune-advisories)) |
+
+The whole output of the last run is in `last-run.log`, next to `last-report.txt`.
 
 ## fleetrune fleet
 
