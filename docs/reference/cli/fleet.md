@@ -184,6 +184,10 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
   most 100 characters). Duplicate names get ` (2)`, ` (3)`. Keep one inventory
   per site in a directory (date the directories), or `summary` will count the
   same site twice.
+- Two different sites with the same label, for example `www` on two servers, also become `www` and
+  `www (2)`, and nothing says which is which. Give every site a label that is unique in the whole
+  fleet, such as `web1-www` and `web2-www`; `fleet diff` pairs sites by label, so a label that two
+  sites share compares the wrong scans.
 - A directory without inventories is named on stderr, with the files in it that were
   not read and why (a symbolic link, a name such as `a.JSON`, a hidden file), and the
   exit code is 1: the sites you expected from it are missing. A link or a `.JSON` file
@@ -501,3 +505,24 @@ licence requires; keep it in copies you pass on. Where it is in each format:
 
 With CSV it is also printed on stderr, as `fleetrune: note: attribution
 required by the advisory data source ...`.
+
+## JSON for scripts
+
+`--format=json` of `summary`, `find`, `components`, `findings` and `diff` writes one JSON object to
+stdout and nothing else; notes and warnings go to stderr. What a script can rely on:
+
+- A field keeps its name and its meaning. New fields can be added in any release: read fields by
+  name and ignore those you do not know.
+- A change to an existing field is a breaking change. It is named in the
+  [changelog](../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
+  0.3 to `fleet diff` were.
+- Every field is always there. As in the inventory, `null` means not known or not checked (a
+  count of `null` is not 0), and `[]` checked and none found. Each finding has the fields of a
+  finding of its inventory, so `update_advice` is `null` for one of schema 1.0 or 1.1.
+- The order is the byte order of [sorting](#order-csv-and-attribution), so two runs on the same
+  inputs give the same bytes.
+
+These views have no `format` or `version` field and no JSON Schema, unlike the inventory and the
+[brief and answer](../brief-and-answer.md). They are made from inventories for one run of a script
+and are not read back by FleetRune; a version number without a schema to check it against would
+promise more than is tested. If you keep the output, keep `fleetrune --version` with it.
