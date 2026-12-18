@@ -20,7 +20,7 @@ This is the index for readers on GitHub. Start with
 | [Install](start/install.md) | The programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
-| [Upgrade](start/upgrade.md) | Replace an older version, what changed from 0.1 to 0.2, or remove FleetRune |
+| [Upgrade](start/upgrade.md) | Replace an older version, what changed in 0.2 and in 0.3, or remove FleetRune |
 
 ## Guides
 
@@ -30,7 +30,7 @@ This is the index for readers on GitHub. Start with
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
 | [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
-| [Schedule](guides/schedule.md) | Every night, with a mail only when something is new |
+| [Schedule](guides/schedule.md) | Every night, with a mail or a webhook only when something is new |
 | [Composer packages](guides/check-composer-packages.md) | Check `composer.lock`, with a second dataset that needs no key |
 | [Known exploited](guides/known-exploited.md) | Which findings attackers are known to use |
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
@@ -47,6 +47,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What is in it |
 | --- | --- |
+| [Cheat sheet](reference/cheat-sheet.md) | The commands you need most, on one page; for `jq`, the [jq cheat sheet](../examples/jq-cheatsheet.md) |
 | [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md), [fleetrune-upload](reference/cli/fleetrune-upload.md) |
 | [Glossary](reference/glossary.md) | Slug, inventory, dataset, advisory and the other words |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |

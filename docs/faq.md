@@ -29,6 +29,29 @@ Use it to answer "what is installed where, and which of it has known
 advisories", alongside whatever protects the sites themselves. It uses
 Wordfence Intelligence's data but is not affiliated with Wordfence.
 
+### How does it compare with Patchstack or an agency dashboard?
+
+They are another kind of tool. Each of them works through a plugin on every site, which connects the
+site to a dashboard:
+
+- **Patchstack** is an online security service with a vulnerability database of its own. Its plugin
+  on the site reports what is installed, and it can add protection rules against some known
+  vulnerabilities.
+- **ManageWP** and **WP Umbrella** are online services for looking after many sites: the dashboard is
+  on the provider's servers, a plugin on each site connects to it, and they are used for updates,
+  backups and monitoring.
+- **MainWP** is a dashboard that you host yourself: a plugin on a WordPress site of your own, and a
+  child plugin on each site that it manages.
+
+Several of them can also warn about plugins with known vulnerabilities; what each checks, and with
+which data, is in its own documentation.
+
+FleetRune installs nothing on a site and connects to nothing. It reads the files of a site, or of a
+copy, without a network, and writes its results to files that stay with you. It cannot update, back
+up or protect a site. So it is not a replacement for any of them. It can be a check that does not
+depend on a plugin running inside the site, or the check for sites where you cannot or do not want to
+install one.
+
 ### Does it phone home?
 
 No. The scanner `fleetrune` contains no network code at all: no
@@ -196,10 +219,17 @@ code=0
 fleetrune scan . --advisories=/tmp/data/wordfence.json --fail-on=high,exploited || code=$?
 # 5: findings that count for --fail-on
 case "$code" in 0|1) ;; *) exit "$code" ;; esac
+# Data older than 7 days: newer vulnerabilities were not checked
+if fleetrune-advisories inspect /tmp/data/wordfence.json --max-age=7d | grep '^Status: *STALE' > /dev/null; then
+  echo "The vulnerability data is older than 7 days" >&2
+  exit 1
+fi
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the
-advisory data. The complete templates in [Run it in CI](guides/ci.md) do this already.
+advisory data. Old data, on the other hand, does not change the exit code of a scan: it only
+warns. The last lines fail the job for it. The complete templates in [Run it in CI](guides/ci.md)
+do all of this already.
 
 ### Can I scan a zip file or a backup?
 

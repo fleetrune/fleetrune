@@ -54,7 +54,7 @@ lines with `go build` and `export`.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -286,9 +286,10 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 
 ## Exit codes, platforms and limits
 
-- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset,
-  exploited list or accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
-  Findings alone do not change the code. [All commands](docs/reference/exit-codes.md).
+- **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage, or a dataset, exploited list
+  or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+  Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
+  invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).
 - **Findings without a fix** can be
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
   in every report but do not trigger `--fail-on`, unless they are known to be exploited.
@@ -331,11 +332,11 @@ The full index is [docs/README.md](docs/README.md).
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
 | [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, snapshots, servers |
-| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
+| [Reference](docs/README.md#reference) | [Cheat sheet](docs/reference/cheat-sheet.md), [commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | [Contributing](CONTRIBUTING.md) | [Architecture](docs/contributing/architecture.md), [building and testing](docs/contributing/build.md), [roadmap](docs/contributing/roadmap.md), [test layout](tests/README.md) |
-| Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
+| Project | [Examples](examples/), [jq cheat sheet](examples/jq-cheatsheet.md), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
 <scan|scan-all|report|fleet|validate|schema|advisories|accepted|exploited|brief|exit-codes|security|snapshots|ci>`,

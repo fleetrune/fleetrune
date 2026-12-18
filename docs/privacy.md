@@ -32,7 +32,9 @@ nothing without `--send`
 
 Neither program contains AI or connects to an AI service. If you give a
 [brief](guides/ai-assistant.md) to an AI assistant, its company receives what is in the file, under the
-terms you have with it. The brief has no names of sites, and the page lists what it does have.
+terms you have with it. The brief has no names of sites, and the page lists what it does have. What
+you type into the chat, such as the name of a client, and the output of the commands the assistant
+runs go to that company too.
 
 - [What FleetRune reads and reports](security/data-collection.md)
 - [What can still be sensitive in a report](security/data-collection.md#what-can-still-be-sensitive)

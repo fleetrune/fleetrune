@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "The words that FleetRune and these pages use: slug, inventory, dataset, advisory, finding, partial, known exploited and more."
+description: "The words that FleetRune and these pages use: slug, inventory, dataset, advisory, finding, partial, known exploited, brief and more."
 weight: 15
 ---
 
@@ -19,6 +19,27 @@ date. It stays in every report but does not count for `--fail-on`.
 A published note that certain versions of a plugin, theme, package or WordPress itself have a
 vulnerability. It often has a [CVE number](#cve). A [dataset](#dataset) is a list of advisories.
 
+## Answer
+
+What an AI assistant writes about a [brief](#brief): the findings sorted into batches of work, with
+sites and findings named only by their IDs. `fleetrune fleet check-answer` checks it against the
+brief. [Brief and answer](brief-and-answer.md#the-fields-of-an-answer).
+
+## "At least"
+
+Said in "Update to": less than this version is not enough, but FleetRune cannot confirm that this
+one is enough. It can have a known vulnerability itself, such as one that nobody has a fix for, or
+FleetRune cannot tell: the result is from 0.2.0 or earlier, or the sites in a `fleet` view need
+different versions.
+Read the advisory and take the newest version without a known vulnerability.
+[What to update](matching.md#what-to-update-the-action-table).
+
+## Brief
+
+One JSON file with the findings of saved [inventories](#inventory), without the names of sites,
+paths or reasons: the sites are `site-01`, `site-02` and so on. `fleetrune fleet brief` writes it for
+an AI assistant or another tool. [Work with an AI assistant](../guides/ai-assistant.md).
+
 ## Component
 
 Anything FleetRune lists with a version: WordPress core, a plugin, a must-use plugin, a theme or
@@ -29,6 +50,12 @@ a Composer package.
 A PHP library that a site installs with the tool Composer. The file `composer.lock` names each
 package and its version. Sites built with Bedrock have one; most others do not.
 [Check Composer packages](../guides/check-composer-packages.md).
+
+## Coverage
+
+The part of a [brief](#brief) that says what it cannot answer for, and on how many sites: checks that
+did not finish, old data, results too old to trust. An [answer](#answer) must repeat each of its
+warnings. [What was not checked](brief-and-answer.md#what-was-not-checked).
 
 ## CVE
 
@@ -45,6 +72,12 @@ critical. It says nothing about whether attackers use the vulnerability; for tha
 
 A file of vulnerability data that a scan reads without a network. FleetRune contains none:
 `fleetrune-advisories` fetches it. [Get vulnerability data](../guides/vulnerability-data.md).
+
+## Drop-in
+
+A file directly in `wp-content`, such as `object-cache.php`, `advanced-cache.php` or `db.php`, that
+takes the place of a part of WordPress. FleetRune neither reads nor lists drop-ins: check them by hand.
+[FAQ](../faq.md#are-drop-ins-such-as-object-cachephp-scanned).
 
 ## Exit code
 
@@ -63,6 +96,13 @@ by version: no proof that the site can be attacked.
 
 All the sites you look after. The commands `fleetrune fleet ...` answer questions about many
 saved [inventories](#inventory) at once.
+
+## Informational notice
+
+A finding whose advisory has no severity rating. Reports show it last and leave it out of the count of
+vulnerabilities, and it never counts for `--fail-on`, except for `exploited`.
+`fleet findings --min-severity=informational` lists them.
+[Severity](matching.md#severity-confidence-and-undetermined).
 
 ## Inventory
 
@@ -85,10 +125,30 @@ agency. A vulnerability that is not on it may still be used by attackers.
 The name you give a site, with `--label` or in a list of sites. It names the site in every report
 and is how two results of the same site are matched.
 
+## Layout
+
+Where a site keeps WordPress itself and its plugins and themes. FleetRune recognises the standard
+layout and Bedrock (`web/wp` and `web/app`). For any other, name the folders with `--core-dir` and
+`--content-dir`. [Layouts](layouts.md).
+
+## Low confidence
+
+A finding about a plugin whose `Update URI` header names another source of updates than
+WordPress.org. It is probably a premium or custom plugin that only shares its [slug](#slug) with the
+plugin in the advisory. Reports mark its version with `*`.
+[Confidence](matching.md#severity-confidence-and-undetermined).
+
 ## Must-use plugin
 
 A plugin in the folder `mu-plugins`. WordPress loads it always, and the admin pages cannot switch
 it off. Hosts and agencies put their own code there, often without a version number.
+
+## No fix
+
+A finding whose advisory names no version with the fix. An update does not clear it, and "NO FIX" in
+the reports counts such findings. With Wordfence data WordPress itself always has one. You can
+[accept](#accepted-finding) it with a reason and an end date.
+[Findings without a fix](matching.md#findings-without-a-fix).
 
 ## Partial
 
@@ -117,3 +177,15 @@ used, but newer vulnerabilities are missing, and every report says so.
 
 A component that has advisories, but whose version is unknown or cannot be compared. Reports say
 "could not be checked". It was not found safe: check it by hand.
+
+## Update URI
+
+A plugin header that names where the plugin gets its updates. One that points away from WordPress.org
+makes a finding [low confidence](#low-confidence).
+
+## Work list
+
+An [answer](#answer) as a plain list of work: the action, the components with their versions, and
+the sites. FleetRune puts it together from the answer and the brief, so the versions and links are
+FleetRune's. `fleet check-answer --work-list` prints it with site numbers.
+[What the work list says](brief-and-answer.md#what-the-work-list-says).

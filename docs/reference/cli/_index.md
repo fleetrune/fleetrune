@@ -8,7 +8,8 @@ weight: 10
 
 The programs of FleetRune, command by command. The help text on these
 pages is the output of the programs themselves. The examples run from the root
-of a clone, against the made-up sites in `testdata/`.
+of a clone, against the made-up sites in `testdata/`. The commands that you need most are on one
+page in the [cheat sheet](../cheat-sheet.md).
 
 ## Commands
 

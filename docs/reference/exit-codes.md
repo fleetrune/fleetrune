@@ -10,6 +10,29 @@ Three rules cover most scripts. 0 and 1 mean you have a result; 1 says it may
 be incomplete. 5 means `--fail-on` was hit. Anything else means there is no
 result to trust. Messages never print the exit code; `echo $?` shows it.
 
+## All programs at a glance
+
+One row for each program and each [example script](../start/install.md#get-the-example-scripts).
+An empty cell is a code that it does not use. The sections below have the exact conditions.
+
+| Program | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fleetrune scan` | complete | partial | usage, or a dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | `--fail-on` hit | |
+| `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | `--fail-on` hit on a site | |
+| `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | `--fail-on` hit | |
+| `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
+| `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
+| `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
+| `fleetrune-advisories` | success, also when `inspect` says `STALE` | | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
+| `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
+| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked than last time, or a site not checked | something new | |
+| `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
+
+Every `fleetrune` command also ends with 4 when writing its output fails. `check-sites.sh` runs
+`scan-all` without `--fail-on`, so it never ends with 5. The copying scripts stop at the first
+command that fails, and then can also end with that command's code: anything but 0 means that
+the copy was not made.
+
 <!-- BEGIN GENERATED: help exit-codes -->
 
 ```text {class=flow}
@@ -177,6 +200,16 @@ stdout fails.
 
 The highest code wins, so after 3 or 4 read the output for reports that also need
 attention.
+
+## The example scripts
+
+`check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a list
+that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose
+copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
+[own codes](../guides/schedule.md); when several are true the highest wins. The copying scripts end
+with 0 when the copy is complete, 2 for usage errors, and 1 or another code when it is not; then the
+copy in `DEST` is the one from before. [Troubleshooting](../troubleshooting.md#check-sitessh-nightlysh-and-the-copying-scripts)
+has their messages.
 
 ## In a pipeline
 

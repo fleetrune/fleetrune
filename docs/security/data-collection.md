@@ -673,7 +673,9 @@ bytes, use `--print-body`
 
 Not a report and not an inventory, but a [brief](../guides/ai-assistant.md):
 `fleetrune fleet brief` leaves out labels, paths, reasons and every component without a finding.
-[How each value is treated](../reference/brief-and-answer.md#how-a-brief-is-made).
+[How each value is treated](../reference/brief-and-answer.md#how-a-brief-is-made). The assistant's
+company also gets what you type into the chat, and the assistant can read every file that your account
+can, unless its sandbox prevents it ([what the company gets](../guides/ai-assistant.md#what-the-assistants-company-gets-and-what-not)).
 
 ## The same from the program
 

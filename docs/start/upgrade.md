@@ -1,6 +1,6 @@
 ---
 title: "Upgrade and uninstall"
-description: "Replace an older version, what to change when you come from 0.1, what happens to saved files, and how to remove FleetRune."
+description: "Replace an older version, what to change when you come from 0.1 or 0.2, what happens to saved files, and how to remove FleetRune."
 weight: 40
 ---
 
@@ -55,6 +55,39 @@ with step 2 in that folder.
 
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
+
+## From 0.2 to 0.3
+
+Your commands from 0.2 still work. A scan finds the same as with 0.2.1 and writes the same JSON
+(inventory schema 1.0 or 1.1). One flag changed, the rest is new:
+
+1. **Scan again if your results are from 0.2.0 or earlier.** They miss most vulnerabilities of
+   WordPress itself on a site whose version has two numbers, such as `6.9`
+   ([why](../reference/matching.md#two-spellings-of-one-release)). The data can stay. Results of 0.2.1
+   are complete. `report`, `fleet summary` and `fleet brief` name the sites whose result is too old.
+2. **`scan-all --sites-file` reads every list that you give.** 0.2 used only the last one when the flag
+   was there more than once. Now the sites of all lists are scanned, in the order of the lists. The same
+   list given twice, also under another name or through a link, stops the run before the first scan
+   (exit code 2). A command with one list works as before.
+3. **Get the [example scripts](install.md#get-the-example-scripts) of 0.3.0.** `snapshot-rsync.sh`
+   and `snapshot-sftp.sh` now name the files and folders that they leave out because of capital
+   letters in the name, such as `Style.css` or `MU-Plugins`, and also leave out `wp-config.php`
+   written with capitals ([what is copied](../guides/scan-a-snapshot.md#what-is-copied)). `check-sites.sh`,
+   `nightly.sh` and the systemd units are the same as in 0.2. In the [CI templates](../guides/ci.md)
+   only `FLEETRUNE_REF` changed: set it to `v0.3.0`.
+4. **Leave `reported/` of `nightly.sh` as it is.** The first run after the upgrade compares with the
+   last result that 0.2 reported. When that is from 0.2.0 or earlier, it can show findings of
+   WordPress as new although nothing changed on the site, says "The old scan is from FleetRune 0.2.0
+   or earlier", and ends with 5. That happens once: the next run compares with the new results. After
+   0.2.1 nothing changes. If you delete `reported/`, the next run is a first run again and prints every
+   finding.
+5. **The new parts are optional.** `fleet brief`, `fleet check-answer` with the draft of a report for a
+   client, and the skill for Claude Code and Codex are for [working with an AI
+   assistant](../guides/ai-assistant.md). Nothing that you already run uses them, and FleetRune
+   itself still sends nothing. `scan-all --missing` names the sites on your list that have no result
+   in a folder.
+
+The [changelog](../../CHANGELOG.md) has the complete list of changes.
 
 ## From 0.1 to 0.2
 
@@ -153,9 +186,12 @@ fleetrune validate "$HOME/accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 reads both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 and 0.3 read both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | New in 0.3, format 1.0. 0.2 has no command that reads them. A brief is made from inventories and an answer belongs to one brief: make both again rather than keep them. |
+| `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
 
@@ -177,23 +213,29 @@ fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
+The hint names the file of 0.1, `advisories.json`. With the folder of the guides, fetch with
+`--source=all --out-dir="$HOME/fleetrune/data"` as in [fetch the data](../guides/vulnerability-data.md#fetch-the-data),
+and give `--advisories="$HOME/fleetrune/data/wordfence.json"`.
+
 To see which saved inventories the new version still reads:
 
 ```sh
 for f in testdata/inventories/*.json; do fleetrune validate "$f" || echo "scan again: $f"; done
 ```
 
-Results of 0.2.0 and earlier miss vulnerabilities of a WordPress version with two numbers, such as `6.9`
-([why](../reference/matching.md#two-spellings-of-one-release)). `report` and `fleet summary` name such a site: scan it again.
-The first `fleet diff` after the upgrade can then show new findings on a site that did not change, and says why.
-
 `fleetrune fleet diff` also compares results of 0.1 (schema 1.0) with those of 0.2 (1.1). What only the
 newer scan checked, such as Composer packages, is not compared, and the output says so.
+
+### Scan again after 0.2.0
+
+Results of 0.2.0 and earlier miss vulnerabilities of a WordPress version with two numbers, such as `6.9`
+([why](../reference/matching.md#two-spellings-of-one-release)). `report`, `fleet summary` and `fleet brief` name such a site: scan it again.
+The first `fleet diff` after the upgrade can then show new findings on a site that did not change, and says why.
 
 ## Uninstalling
 
 Remove what you installed. Nothing else is left behind: FleetRune writes
-only where you told it to.
+only where you told it to. The guides set up the parts below; skip what you never did.
 
 1. **Scheduled jobs**, if you set them up from
    [Schedule nightly scans](../guides/schedule.md):
@@ -205,11 +247,17 @@ only where you told it to.
    sudo rm -rf /etc/systemd/system/fleetrune-scan.service.d /etc/systemd/system/fleetrune-fetch.service.d
    sudo rm -f /etc/systemd/system/fleetrune-alert@.service
    sudo systemctl daemon-reload
-   sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
    sudo rm -rf /usr/local/lib/fleetrune
    ```
 
-   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`.
+   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. Two
+   files are only from the guides of older versions: the cron file of 0.1, `/etc/cron.d/fleetrune`,
+   and the script `/usr/local/bin/fleetrune-nightly` of 0.1.2. If you have them:
+
+   <!-- docs-check: skip (removes system files; needs root) -->
+   ```sh
+   sudo rm -f /etc/cron.d/fleetrune /usr/local/bin/fleetrune-nightly
+   ```
 
 2. **The API key.** Delete the environment file `wordfence.env`, and remove
    `WORDFENCE_API_KEY` from your CI system's secrets and your password
@@ -222,7 +270,26 @@ only where you told it to.
    sudo rm -r /etc/fleetrune
    ```
 
-3. **Data.** Inventories and reports say which client runs what and what is
+3. **Access to client servers.** A key that is still allowed in can still read the sites.
+   - On each server, delete the line of the [read-only key](../guides/scan-a-snapshot.md#a-key-that-can-only-read)
+     from `~/.ssh/authorized_keys` of the account that you copied with. It is the line with
+     `rrsync` or `internal-sftp -R` in front of the content of `fleetrune_readonly.pub`.
+   - On shared hosting, delete the key under "SSH keys" in the control panel, if you made it
+     [for this](../guides/shared-hosting.md#set-up-the-login-once) only.
+   - If you [brought results back](../guides/schedule.md#bring-results-back-from-client-servers) with
+     `rsync` as the `fleetrune` user, remove the rule in `/etc/sudoers.d` that lets `deploy` do that.
+     Edit it with `sudo visudo -f FILE`, or delete the file if it held only that rule.
+   - On your own computer, delete the key and the `Host` entries for it in `~/.ssh/config`, such as
+     `web1-readonly` or `bakery`:
+
+     <!-- docs-check: skip (deletes your SSH key) -->
+     ```sh
+     rm -f ~/.ssh/fleetrune_readonly ~/.ssh/fleetrune_readonly.pub
+     ```
+
+     `~/.ssh/hosting` from the shared hosting guide too, if you use it for nothing else.
+
+4. **Data.** Inventories and reports say which client runs what and what is
    vulnerable; snapshots hold whole plugin files. Delete them everywhere you
    copied them, or archive what your contracts require first. `~/fleetrune` has the data, the key
    file, your lists, inventories, copies and scripts, and `/var/lib/fleetrune` belongs to the systemd
@@ -234,10 +301,34 @@ only where you told it to.
    sudo rm -r /var/lib/fleetrune
    ```
 
-   The tutorial and examples use `~/fleetrune-tutorial` and
-   `~/fleetrune-demo`. An interrupted run can leave a hidden temporary file
-   next to its output, `.fleetrune-*.tmp` or `.fleetrune-advisories-*.tmp`.
-4. **The binaries**, the data on a server, the service user and the images:
+   An interrupted run can leave a hidden temporary file next to its output, `.fleetrune-*.tmp` or
+   `.fleetrune-advisories-*.tmp`.
+
+5. **What the guides made for trying things out**, in your home folder: the tutorial and demo
+   folders, `~/fleetrune-tutorial`, `~/fleetrune-demo`, `~/fleetrune-ai-demo`,
+   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and example files of the reference pages, such
+   as `~/fleetrune-findings.csv`. This lists them; read the list before you delete anything in it:
+
+   ```sh
+   ls -d "$HOME"/fleetrune-* 2>/dev/null || true
+   ```
+
+   The clone of the repository is the folder `fleetrune` where you ran `git clone`, `fleetrune-source`
+   from the AI guide, or `fleetrune-` with the version from [verify a release](../security/verify-a-release.md).
+
+6. **The AI assistant**, if you followed [work with an AI assistant](../guides/ai-assistant.md):
+   the folder `~/fleetrune-ai` with the skill and the briefs, and the skill where you copied it for
+   all your work:
+
+   <!-- docs-check: skip (deletes your files) -->
+   ```sh
+   rm -rf ~/fleetrune-ai ~/.claude/skills/fleetrune ~/.agents/skills/fleetrune
+   ```
+
+   If you added `web_search = "disabled"` to `~/.codex/config.toml` for this, remove that line, or keep
+   it: it turns web search off in Codex for all your work.
+
+7. **The binaries**, the data on a server, the service user and the images:
 
    <!-- docs-check: skip (removes system files; needs root and Docker) -->
    ```sh
@@ -247,9 +338,13 @@ only where you told it to.
    docker image rm fleetrune:dev fleetrune-advisories:dev
    ```
 
-   Installed with Homebrew: `brew uninstall fleetrune`. Published images:
+   `/usr/local/share/fleetrune` holds the data on a server where you
+   [scan in place](../guides/run-on-a-server.md); delete it there, with the program, and the folder
+   `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
+   fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
    `docker image ls ghcr.io/fleetrune/*` lists them.
 
-   Also delete copies on client servers, the clone, and `fleetrune-upload` if you built it.
-5. **CI jobs** made from `examples/github-actions.yml` or
-   `examples/gitlab-ci.yml`, and their cached dataset.
+   Also delete `fleetrune-upload` if you built it.
+
+8. **CI jobs** made from `examples/github-actions.yml` or
+   `examples/gitlab-ci.yml`, their cached dataset, and the variable `FLEETRUNE_ACCEPTED`.
