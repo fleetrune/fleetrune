@@ -24,8 +24,9 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
-| `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
-| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked than last time, or a site not checked | something new | |
+| `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
+| `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
+| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked, a site not checked, or copy warnings alone with `ALERT_COPY_WARNINGS=1` | something new | |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
@@ -251,12 +252,14 @@ ends with 0 when it has written the list, including any `--copy-failed` lines. A
 making the list gives 2 and stops the scan. The second service runs `nightly.sh`.
 A nonzero code makes the service fail, also for new findings.
 
-`check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a list
-that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose
+`check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a missing
+program, a list that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose
 copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
 [own codes](../guides/schedule.md); when several are true the highest wins. The copying scripts end
 with 0 when the copy is complete, 2 for usage errors, and 1 or another code when it is not; then the
-copy in `DEST` is the one from before. [Troubleshooting](../troubleshooting.md#check-sitessh-nightlysh-and-the-copying-scripts)
+copy in `DEST` is the one from before. With no `--content-dir`, a missing
+[default content path](../guides/scan-a-snapshot.md#a-moved-content-directory)
+gives 1 from `snapshot-rsync.sh`. [Troubleshooting](../troubleshooting.md#check-sitessh-nightlysh-and-the-copying-scripts)
 has their messages.
 
 ## In a pipeline

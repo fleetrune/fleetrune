@@ -9,7 +9,7 @@ weight: 50
 Every night: fetch new data, check every site on your list, compare the result with the
 last one, and send a mail only when something needs you. Two jobs do it:
 
-1. **The fetch** gets the [vulnerability data](vulnerability-data.md). It needs the network
+1. **[fetch-data.sh](../../examples/fetch-data.sh)** gets the [vulnerability data](vulnerability-data.md). It needs the network
    and the API key, and never reads a site.
 2. **[nightly.sh](../../examples/nightly.sh)** runs
    [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
@@ -25,11 +25,11 @@ checked. Otherwise it prints what to look at, and the exit code says what kind o
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | nothing new at your level, and nothing is checked less than the last time; nothing is printed |
+| 0 | nothing new at your level, nothing is checked less than the last time and no warning needs a mail |
 | 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
-| 4 | less was checked than the last time ([below](#when-less-is-checked)), or a site on your list could not be copied or scanned |
+| 4 | less was checked than the last time ([below](#when-less-is-checked)), a site on your list could not be copied or scanned, or only copy warnings with `ALERT_COPY_WARNINGS=1` |
 | 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
-| 2 | the check could not run or could not be compared: a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
+| 2 | the check could not run or could not be compared: a program is missing, or a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
 
 When several are true, all of it is printed and the highest number wins. The first run has
 nothing to compare with and prints every finding of your level. To choose another level, set
@@ -52,8 +52,21 @@ scans all sites again. A run that was killed stops nobody. Do not start `check-s
 same folder while `nightly.sh` runs: it does not wait.
 
 The last report that `nightly.sh` printed is in `last-report.txt`, and the complete output of the
-last run in `last-run.log`. Only the log has what the copying scripts say about a site, such as
-another WordPress site in one of its folders. Read it after the first run.
+last run in `last-run.log`. Read it after the first run.
+
+### Copy warnings
+
+A copy can succeed and leave something out, such as another WordPress site in a
+subfolder. Every report includes any `COPY WARNINGS`, one line per site for up
+to 20 sites, then a count of the rest. Look in `last-run.log` for the names.
+With [separate services](collect.md#with-systemd) the details are in the collector's journal.
+
+By default a warning alone sends no mail. Set `ALERT_COPY_WARNINGS=1` to get
+a mail every night it happens (exit 4 on an otherwise quiet night). A failed
+copy always gives `NOT CHECKED`. No setting hides it.
+
+When a report includes findings, keep the advisory links and the full
+[attribution](vulnerability-data.md#licence-and-attribution) with them, also in a webhook.
 
 ### When a mail comes
 
@@ -126,8 +139,16 @@ timer below is for local sites.
 ## With cron on your own computer
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
-list, the [scripts](../start/install.md#get-the-example-scripts) and the key in a file that
-only you can read:
+list and the [scripts](../start/install.md#get-the-example-scripts). From the
+development checkout, copy the scripts for these jobs together.
+
+```sh
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
+cp examples/fetch-data.sh examples/nightly.sh examples/check-sites.sh \
+  examples/snapshot-rsync.sh examples/snapshot-sftp.sh examples/collector.inc "$HOME/fleetrune/scripts/"
+```
+
+Keep the key in a file that only you can read.
 
 <!-- docs-check: skip (opens an editor) -->
 ```sh
@@ -136,12 +157,12 @@ install -m 0600 /dev/null "$HOME/fleetrune/wordfence.env"
 "${EDITOR:-vi}" "$HOME/fleetrune/wordfence.env"
 ```
 
-Run `~/fleetrune/scripts/nightly.sh` once by hand. Then add three lines with `crontab -e`:
+Run `~/fleetrune/scripts/fetch-data.sh` and then `~/fleetrune/scripts/nightly.sh` once by hand. Then add three lines with `crontab -e`:
 
 <!-- docs-check: skip (crontab entries) -->
 ```text
 MAILTO=you@example.com
-0 6 * * *   . "$HOME/fleetrune/wordfence.env" && export WORDFENCE_API_KEY && out=$(/usr/local/bin/fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m 2>&1) || echo "fetch failed: $out"
+0 6 * * *   "$HOME/fleetrune/scripts/fetch-data.sh"
 30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh"
 ```
 
@@ -150,13 +171,46 @@ MAILTO=you@example.com
   small server. Its first line has the day it is
   from; a later run that had nothing to say leaves it as it is. Both jobs print only when
   something needs you.
-- The path of `fleetrune-advisories` must be complete. `command -v fleetrune-advisories` prints
-  yours; with Homebrew on an Apple silicon Mac it is in `/opt/homebrew/bin`.
 - The computer must be on at that time. Cron does not make up for a run it missed.
 - For sites on other servers the SSH login must work without you, and cron does not see your
   `ssh-agent`. Use a separate key without a passphrase that
   [the server restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). If your host does not
   allow that, run `nightly.sh` by hand, for example once a week.
+
+### Programs on PATH
+
+Cron often searches only `/usr/bin` and `/bin`. Both jobs also look in
+`/usr/local/bin` and `/opt/homebrew/bin`. The fetch checks for
+`fleetrune-advisories` before reading the key. The scan checks for `fleetrune`
+and the programs your list needs before the first copy. That includes
+`rsync` or `sftp` and, for a remote login, `ssh`.
+
+Use `command -v fleetrune` and `command -v fleetrune-advisories` in your
+usual shell to find the paths. If needed, put lines like these above the
+jobs in your crontab. Give paths without arguments. Include the directory
+of `ssh` and `sftp` in `PATH`.
+
+```text
+FLEETRUNE=/opt/tools/bin/fleetrune
+FLEETRUNE_ADVISORIES=/opt/tools/bin/fleetrune-advisories
+FLEETRUNE_RSYNC=/opt/tools/bin/rsync
+PATH=/opt/tools/bin:/usr/bin:/bin
+```
+
+### Push data or results to a client server with cron
+
+You do not need `NOPASSWD` sudo. Do not grant it to the job. Ask the administrator
+for a dedicated user with write access only to a private inbox outside the site.
+Use a separate key with [the collector's restrictions](collect.md#restrict-the-login-on-the-server)
+and a forced command for uploads, for example `restrict,command="/usr/bin/rrsync -wo /srv/inbox"`.
+The collector's own `-ro` key cannot upload.
+
+Run the push after a successful refresh, for example with
+`"$HOME/fleetrune/scripts/fetch-data.sh" && "$HOME/fleetrune/scripts/push.sh"`,
+where `push.sh` is your own job. Send just the dataset files to `user@example.com:./`.
+Keep the API key on your machine. Give the scan user read access and start the
+scan after the transfer finishes. For results, send only that client's files
+after the scan.
 
 ### Without mail
 
@@ -181,8 +235,8 @@ so this line posts only then. In place of the `nightly.sh` line above, as one li
 
 The line was run with a stand-in for the webhook on the same computer, which received the report.
 
-The scripts and the fetch line were run in a shell with test data, the fetch with a
-stand-in program, but not by a cron daemon.
+The tests run the scripts in a shell with test data and a stand-in for the
+fetcher. They do not run a cron daemon.
 
 ## With launchd on a Mac
 
@@ -348,15 +402,9 @@ Send yourself a test: `sudo systemctl start fleetrune-alert@fleetrune-scan.servi
 The API key is [yours alone](vulnerability-data.md#licence-and-attribution) and must not be
 put there. Install only the program `fleetrune`, the two scripts, the scan unit and its timer. The
 scan unit asks for the fetch unit with `Wants=`, which systemd ignores when it is not
-installed. Send the data from your own machine, every night before the scan.
-`/var/lib/fleetrune` belongs to the `fleetrune` user, so copy to your own account first and let
-root install it:
-
-<!-- docs-check: skip (real server) -->
-```sh
-rsync -rt "$HOME/fleetrune/data/" deploy@web1.example.com:fleetrune-data/
-ssh deploy@web1.example.com 'sudo install -o fleetrune -g fleetrune -m 0600 fleetrune-data/*.json /var/lib/fleetrune/data/'
-```
+installed. [Push the data](#push-data-or-results-to-a-client-server-with-cron)
+before the scan. Have the administrator point `/var/lib/fleetrune/data` at the
+inbox and check that `fleetrune` can read the files.
 
 When the data stops arriving, `nightly.sh` says so after 7 days.
 
@@ -396,23 +444,20 @@ Old inventory directories are not deleted; keep as many months as your contracts
 ### Bring results back from client servers
 
 Collect the day's inventories on your own machine, in one directory per server.
-Two servers can then use the same label:
+Two servers can then use the same label. On each server have the administrator
+give a dedicated login read access to the inventories and [restrict its key](collect.md#restrict-the-login-on-the-server)
+to that directory with `rrsync -ro`. Use the login and key set in your SSH config.
 
 <!-- docs-check: skip (real servers) -->
 ```sh
 day=$(date +%F)
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/collected" "$HOME/fleetrune/collected/$day"
 for server in web1.example.com web2.example.com; do
-  rsync -rt --rsync-path='sudo -n -u fleetrune rsync' \
-    "deploy@$server:/var/lib/fleetrune/inventories/$day/" "$HOME/fleetrune/collected/$day/$server" ||
+  rsync -rt "reader@$server:./$day/" "$HOME/fleetrune/collected/$day/$server" ||
     echo "$server: NO RESULTS FOR $day" >&2
 done
 fleetrune fleet summary "$HOME/fleetrune/collected/$day"/*
 ```
-
-`rsync` must be installed on the servers, and `deploy` must be allowed to run it
-as `fleetrune` without a password. The loop was tested with local directories in
-place of the servers.
 
 ## Next
 

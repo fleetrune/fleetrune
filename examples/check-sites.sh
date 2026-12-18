@@ -7,7 +7,10 @@
 #   check-sites.sh --copy-only DIR
 #   check-sites.sh --help
 #
-# The lists, one or both:
+# Set FLEETRUNE to the scanner path and FLEETRUNE_RSYNC to the rsync path
+# if they are not on PATH. The programs are checked before the first copy.
+#
+# The lists, one or both, with Unix or Windows line endings:
 #   DIR/hosting.txt   sites on other servers: a label, how to copy, where from
 #     bakery.example   rsync   bakery:public_html
 #     florist.example  sftp    florist:public_html
@@ -140,6 +143,18 @@ fi
 if [ -n "$exploited" ]; then options+=(--exploited="$exploited"); fi
 if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
 
+# Check the programs of this job only. In particular, the collector can
+# run on a machine without the scanner.
+need() {
+  local path
+  path="$(type -P -- "$1")" && [ -f "$path" ] && [ -x "$path" ] && return 0
+  die "cannot find $2 on PATH; $3"
+}
+scanner="${FLEETRUNE:-fleetrune}"
+if [ "$copy_only" -eq 0 ]; then
+  need "$scanner" fleetrune "set FLEETRUNE=/path/to/fleetrune"
+fi
+
 # Whatever stops this script, such as a full disk, must not look like the exit
 # code 1 of a scan: then the results of an earlier run would count as new.
 scanning=0
@@ -164,7 +179,8 @@ if [ "$copy_only" -eq 0 ]; then mkdir -p "$base/inventories"; fi
 : > "$scan_list.new"
 if [ -f "$base/hosting.txt" ]; then
   seen=$'\n'
-  while read -r label how src || [ -n "$label" ]; do
+  while IFS= read -r line || [ -n "$line" ]; do
+    read -r label how src <<< "${line%$'\r'}"
     case "$label" in '' | '#'*) continue ;; esac
     if bad_label "$label"; then die "use only the letters a to z, digits, '.', '_' and '-' in the label: $label"; fi
     case "$how" in rsync | sftp) ;; *) die "$label: write LABEL, then rsync or sftp, then HOST:PATH" ;; esac
@@ -210,6 +226,11 @@ if [ -f "$base/hosting.txt" ]; then
     if [ -n "$identity" ] && ! collector_source "${src%/}/"; then die "$label: use --identity with USER@HOST:./"; fi
     case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
     seen="$seen$(lower "$label")"$'\n'
+    case "$how" in
+      rsync) need "${FLEETRUNE_RSYNC:-rsync}" rsync "set FLEETRUNE_RSYNC=/path/to/rsync" ;;
+      sftp) need sftp sftp "add its directory to PATH" ;;
+    esac
+    case "$src" in *:*) need ssh ssh "add its directory to PATH" ;; esac
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
     printf '%s\t%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "${src%/}" || cannot_write
@@ -220,9 +241,39 @@ fi
 if [ "$copy_only" -eq 0 ] && [ -f "$base/sites.txt" ]; then
   # With a line end after the last line, also when the file has none.
   while IFS= read -r line || [ -n "$line" ]; do
-    printf '%s\n' "$line" || cannot_write
+    line="${line%$'\r'}"
+    case "$line" in
+      '# copy-warning '*) printf '%s\n' "$line" >&2 ;;
+      *) printf '%s\n' "$line" || cannot_write ;;
+    esac
   done < "$base/sites.txt" >> "$scan_list" || cannot_write
 fi
+
+# Keep the details in the log. Give nightly.sh only the label and the
+# kinds of warning, never a name from the server. With two services, pass
+# them as a comment in the same list as the copy, so neither can go stale
+# on its own. Strip those comments above before scan-all counts the lines.
+copy_notes() {
+  LC_ALL=C LIST="$scan_list" awk -v label="$1" -v separate="$copy_only" '
+    /^# copy-warning / { print "  " $0; next }
+    { print }
+    /^snapshot-(rsync|sftp)\.sh: (note|warning): / {
+      if (/folders hold WordPress/) kind = "nested"
+      else if (/symbolic links/) kind = "links"
+      else if (/other capital letters/) kind = "case"
+      else if (/hold passwords/) kind = "config"
+      else if (/composer\.lock/) kind = "lock"
+      else if (/folders of a theme/) next
+      else kind = "other"
+      if (!seen[kind]++) kinds = kinds " " kind
+    }
+    END {
+      if (kinds == "") exit
+      line = "# copy-warning " label kinds
+      if (separate) print line >> ENVIRON["LIST"]
+      else print line
+    }'
+}
 while IFS=$'\t' read -r label how login given src; do
   login="${login#+}"
   given="${given#+}"
@@ -230,10 +281,11 @@ while IFS=$'\t' read -r label how login given src; do
   if [ -n "$given$login" ]; then IFS=' ' read -r -a extra <<< "$given $login"; fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
-  if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null; then
+  if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null 2>&1 | copy_notes "$label" >&2; then
     if [ -n "$given" ]; then copy="$copy"$'\t'"$given"; fi
     printf '%s\t%s\n' "$label" "$copy" >> "$scan_list" || cannot_write
   else
+    [ "${PIPESTATUS[1]}" -eq 0 ] || cannot_write
     echo "$label: COPY FAILED" >&2 # nightly.sh looks for this line too
     # scan-all says that the copy failed, and never opens a directory for it.
     printf '%s\t%s\t--copy-failed\n' "$label" "$base/snapshots/FAILED/$label" >> "$scan_list" || cannot_write
@@ -246,4 +298,4 @@ if [ "$copy_only" -eq 1 ]; then
 fi
 rm -f "$out"/*.json
 scanning=1
-fleetrune scan-all --out="$out" "${options[@]}" --sites-file="$scan_list"
+"$scanner" scan-all --out="$out" "${options[@]}" --sites-file="$scan_list"

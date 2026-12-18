@@ -635,7 +635,11 @@ func TestSnapshotNamesInCapitals(t *testing.T) {
 					dst = filepath.Join(src, "copy")
 				}
 				out, ok := copySite(src, dst, "--composer")
-				if !ok && !strings.Contains(tc.stops, tool) {
+				if tool == "rsync" && tc.name == "content folder" {
+					if ok || !strings.Contains(out, "--content-dir") {
+						t.Errorf("missing content folder: %s", out)
+					}
+				} else if !ok && !strings.Contains(tc.stops, tool) {
 					t.Fatalf("no copy:\n%s", out)
 				}
 				if tc.noted == "" && strings.Contains(out, note) || tc.noted != "" && (!strings.Contains(out, note) || strings.Count(out, "    "+tc.noted+"\n") != 1) {
@@ -917,5 +921,47 @@ func TestSnapshotHelpCommand(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(copies[0], n)); err == nil {
 			t.Errorf("copied: %s", n)
 		}
+	}
+}
+
+func TestSnapshotMovedContent(t *testing.T) {
+	copySite := snapshotScript(t, "rsync")
+	for _, core := range []string{".", "wp", "web/wp"} {
+		t.Run(core, func(t *testing.T) {
+			src, dst := t.TempDir(), filepath.Join(t.TempDir(), "copy")
+			emptySite(t, dst)
+			before := snapshot(t, dst)
+			writeFile(t, filepath.Join(src, core, "wp-includes/version.php"), "<?php\n$wp_version = '6.8';\n")
+			writeFile(t, filepath.Join(src, core, "wp-config.php"), "<?php define('WP_CONTENT_DIR', 'app'); // "+canary)
+			writeFile(t, filepath.Join(src, "app/plugins/one.php"), pluginHeader("1.0"))
+			// A directory for the other layout cannot stand in for this one.
+			other := "web/app"
+			if core == "web/wp" {
+				other = "wp-content"
+			}
+			writeFile(t, filepath.Join(src, other, "plugins/other.php"), pluginHeader("1.0"))
+			var flags []string
+			if core == "wp" {
+				flags = []string{"--core-dir=wp"}
+			}
+			if out, ok := copySite(src, dst, flags...); ok || !strings.Contains(out, "--content-dir") || strings.Contains(out, canary) {
+				t.Errorf("without --content-dir: ok=%v\n%s", ok, out)
+			}
+			if diff := diffSnapshots(before, snapshot(t, dst)); len(diff) > 0 {
+				t.Errorf("the earlier copy changed: %v", diff)
+			}
+			flags = append(flags, "--content-dir=app")
+			if out, ok := copySite(src, dst, flags...); !ok || scanResult(t, dst, flags...) != scanResult(t, src, flags...) {
+				t.Errorf("with --content-dir: ok=%v\n%s", ok, out)
+			}
+		})
+	}
+}
+
+func TestSnapshotExplicitStandardCore(t *testing.T) {
+	copySite := snapshotScript(t, "rsync")
+	dst := filepath.Join(t.TempDir(), "copy")
+	if out, ok := copySite(site("standard"), dst, "--core-dir=."); !ok || scanResult(t, dst) != scanResult(t, site("standard")) {
+		t.Errorf("standard content under an explicit core: %s", out)
 	}
 }

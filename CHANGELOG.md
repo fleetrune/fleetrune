@@ -9,6 +9,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
+  or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for
+  the new `examples/fetch-data.sh` job in cron and launchd.
+- `make docs-check` compares the [jq examples](examples/jq-cheatsheet.md)
+  with the sample inventories, including both ways to compare two scans.
+
 - [Compare core files](docs/guides/core-checksums.md) with `--core-checksums=FILE`
   or a directory of `checksums-*.json` files, also per site in `scan-all`.
   A missing package locale means `en_US`. A requested comparison without a
@@ -84,6 +90,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   6.7.1"). The brief for an AI assistant does not carry the advice.
 
 ### Fixed
+
+- `nightly.sh` includes copy warnings in alerts. Set `ALERT_COPY_WARNINGS=1`
+  for a mail about those alone. Alerts describe the alert level without
+  naming the internal severity flag. Both site lists accept Windows line endings.
+- `snapshot-rsync.sh` stops before replacing a copy with core alone when
+  the usual content directory is missing. It suggests `--content-dir=PATH`.
+  With `--core-dir=.` it copies `wp-content` as for the standard layout.
+- The jq example for plugin CSV uses the file name when the site has no label.
 
 - An inventory of a later schema version than this FleetRune reads was refused with the first
   field it did not know (`unknown field "missing_software"`), which looked like a broken file. It

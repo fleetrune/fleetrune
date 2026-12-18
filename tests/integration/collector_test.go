@@ -578,6 +578,9 @@ func TestCollectorLoginArguments(t *testing.T) {
 }
 
 func TestCollectorHelp(t *testing.T) {
+	if !strings.Contains(fleetrune(t, "help", "snapshots").stdout, "--content-dir=") {
+		t.Error("no content directory option in help snapshots")
+	}
 	for _, opt := range []string{"--port=", "--ssh-config=", "--rrsync=", "--from=", "FLEETRUNE_RSYNC", "IdentitiesOnly yes", "BatchMode yes"} {
 		if !strings.Contains(collector(t, nil, "--help").stdout, opt) || !strings.Contains(fleetrune(t, "help", "snapshots").stdout, opt) {
 			t.Errorf("missing %s in collector help", opt)

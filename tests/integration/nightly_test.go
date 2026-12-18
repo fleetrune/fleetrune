@@ -158,7 +158,7 @@ func TestNightlyMailText(t *testing.T) {
 	n.check("no site", env, 4, append([]string{"no site could be checked"}, failed...), not)
 	writeFile(t, hosting, "bakery rsync "+site("standard")+"\nshop rsync web1:shop\nold rsync "+empty+"\n")
 	n.list("gone " + empty + "/gone")
-	n.check("some sites", env, 5, append(failed, "gone: the scan directory does not exist", "not shown because of --min-severity=high,exploited.", "Only partly checked"), []string{"shop: the scan", "snapshot in", "fleetrune: ", "\x1b"})
+	n.check("some sites", env, 5, append(failed, "gone: the scan directory does not exist", "not shown because of the alert level.", "Only partly checked"), []string{"--min-severity", "--fail-on", "shop: the scan", "snapshot in", "fleetrune: ", "\x1b"})
 	n.next()
 	// Each reason stands under its own site, and only there.
 	out, _ := n.run(env, n.base)
@@ -176,7 +176,8 @@ func TestNightlyMailText(t *testing.T) {
 	if err := os.Remove(filepath.Join(n.base, "data", "cisa-kev.json")); err != nil {
 		t.Fatal(err)
 	}
-	n.check("a level that asks for a list", []string{"ALERT_ON=critical,exploited"}, 5, []string{"No site was compared with the list of known exploited vulnerabilities"}, []string{"--fail-on"})
+	n.check("a level that asks for a list", []string{"ALERT_ON=critical,exploited"}, 5, []string{"No site was compared with the list of known exploited vulnerabilities", "data/cisa-kev.json"}, []string{"--fail-on", "--exploited"})
+	n.check("narrow terminal", []string{"ALERT_ON=medium,exploited", "COLUMNS=40"}, 5, []string{"ALERT_ON=medium,exploited", "data/cisa-kev.json"}, []string{"--min-severity", "--fail-on", "--exploited"})
 }
 
 // examples/nightly.sh is silent only when nothing got worse, and that includes
@@ -211,19 +212,19 @@ func TestNightlyLostChecks(t *testing.T) {
 		file, want, back string
 		code             int
 	}{
-		{"cisa-kev.json", "Scanned now without --exploited, so nothing is known about exploited findings: bakery, shop.", "NOW KNOWN TO BE EXPLOITED", 5},
+		{"cisa-kev.json", "Scanned now without the list, so nothing is known about exploited findings: bakery, shop.", "NOW KNOWN TO BE EXPLOITED", 5},
 		{"osv-packagist.json", "Composer packages no longer checked: bakery, shop.", "2 open findings could not be compared and may be new.", 4},
 	} {
 		file, path := c.file, filepath.Join(data, c.file)
 		if err := os.Rename(path, path+".away"); err != nil {
 			t.Fatal(err)
 		}
-		n.check("without "+file, nil, 4, []string{c.want}, nil)
+		n.check("without "+file, nil, 4, []string{c.want}, []string{"--exploited"})
 		quiet("without " + file)
 		if err := os.Rename(path+".away", path); err != nil {
 			t.Fatal(err)
 		}
-		n.check("with "+file, nil, c.code, []string{c.back}, nil)
+		n.check("with "+file, nil, c.code, []string{c.back}, []string{"--exploited"})
 		quiet("with " + file)
 	}
 
@@ -421,4 +422,102 @@ func TestNightlyChecksumCoverage(t *testing.T) {
 	n.check("no release", nil, 4, []string{"shop", "no_checksums_for_version"}, nil)
 	n.next()
 	n.check("still no release", nil, 0, nil, nil)
+}
+
+func TestNightlyPrograms(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), "shop rsync "+site("standard")+"\n")
+	for _, tc := range []struct{ program, variable string }{
+		{"fleetrune", "FLEETRUNE"}, {"rsync", "FLEETRUNE_RSYNC"},
+	} {
+		n.check(tc.program, []string{tc.variable + "=" + filepath.Join(n.base, "missing")}, 2,
+			[]string{tc.program, tc.variable + "=", "PATH"}, nil)
+		if raw, err := os.ReadFile(filepath.Join(n.base, "last-run.log")); err != nil || strings.Contains(string(raw), "copying") {
+			t.Errorf("started a copy without %s: %v\n%s", tc.program, err, raw)
+		}
+	}
+	// The same program for scan-all, findings and diff, even with spaces.
+	path := filepath.Join(n.base, "my scanner")
+	writeFile(t, path, "#!/bin/sh\necho \"$1 $2\" >> \"$0.calls\"\nexec '"+scanBin+"' \"$@\"\n")
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"FLEETRUNE=" + path, "FLEETRUNE_ADVISORIES=/missing", "ALERT_ON=critical"}
+	n.check("custom path", env, 5, []string{"ALERT_ON=critical"}, []string{"--min-severity", "--fail-on"})
+	n.check("again", env, 0, nil, nil)
+	raw, err := os.ReadFile(path + ".calls")
+	if err != nil || strings.Count(string(raw), "scan-all ") != 2 || !strings.Contains(string(raw), "fleet findings\n") || !strings.Contains(string(raw), "fleet diff\n") {
+		t.Errorf("calls: %v\n%s", err, raw)
+	}
+}
+
+func TestNightlyAttribution(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.list("shop " + site("standard"))
+	out, code := n.run(nil, n.base)
+	if code != 5 || strings.Contains(out, "--min-severity") || strings.Contains(out, "ALERT_ON=") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	raw, err := os.ReadFile(sampleDS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := decodeOne(t, string(raw))
+	flat := strings.Join(strings.Fields(out), " ")
+	if !strings.Contains(flat, data["attribution"].(string)) {
+		t.Errorf("incomplete attribution:\n%s", out)
+	}
+}
+
+func TestScheduledFetch(t *testing.T) {
+	needTool(t, "sh")
+	home := t.TempDir()
+	path := filepath.Join(home, "my fetcher")
+	writeFile(t, path, `#!/bin/sh
+[ "$WORDFENCE_API_KEY" = synthetic ] || exit 1
+echo "$*" > "$HOME/calls"
+`)
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(bin string) result {
+		t.Helper()
+		return runBin(t, "sh", runOpts{env: append(cleanEnv(), "HOME="+home, "FLEETRUNE_ADVISORIES="+bin)}, "examples/fetch-data.sh")
+	}
+	if r := run(path + ".missing"); r.code != 2 || !strings.Contains(r.out(), "fleetrune-advisories") || !strings.Contains(r.out(), "FLEETRUNE_ADVISORIES=") {
+		t.Errorf("before reading the key: %d %s", r.code, r.out())
+	}
+	writeFile(t, filepath.Join(home, "fleetrune/wordfence.env"), "WORDFENCE_API_KEY=synthetic\n")
+	if r := run(path); r.code != 0 || r.stdout+r.stderr != "" {
+		t.Fatalf("fetch: %d %s", r.code, r.out())
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, "calls")); err != nil || string(raw) != "fetch --source=all --out-dir="+home+"/fleetrune/data --timeout=15m\n" {
+		t.Errorf("fetch: %v %q", err, raw)
+	}
+}
+
+// A flag name in an advisory is part of the title. Filtering the report
+// must not change the text or the link.
+func TestNightlyAdvisoryText(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.list("shop " + site("standard"))
+	path := filepath.Join(n.base, "data/wordfence.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const title = "A problem with --min-severity=high"
+	body := string(raw)
+	for _, v := range decodeOne(t, body)["records"].([]any) {
+		r := v.(map[string]any)
+		if r["severity"] == "critical" {
+			body = strings.ReplaceAll(body, r["title"].(string), title)
+			body = strings.ReplaceAll(body, r["reference"].(string), "https://example.com/--min-severity")
+		}
+	}
+	writeFile(t, path, body)
+	n.check("advisory text", nil, 5, []string{title, "https://example.com/--min-severity"}, []string{"because of --min-severity"})
 }

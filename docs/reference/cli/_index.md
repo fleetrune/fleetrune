@@ -110,7 +110,11 @@ and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 `tests/security`).
 
 The [copying scripts](../../guides/collect.md#prepare-the-machine) take
-`FLEETRUNE_RSYNC` for the path to the local rsync program. The scanner ignores it.
+`FLEETRUNE_RSYNC` for the path to the local rsync program. The
+[scheduled scripts](../../guides/schedule.md#programs-on-path) take
+`FLEETRUNE` and `FLEETRUNE_ADVISORIES` for the program paths and
+`ALERT_COPY_WARNINGS=1` for [warning-only mail](../../guides/schedule.md#copy-warnings).
+The scanner ignores these variables.
 
 ## Help topics
 
@@ -438,7 +442,10 @@ trusting that: scan a copy, read-only, without network.
    come first, so that a plugin called uploads or vendor is not left out. Use a
    new directory for each copy. Symbolic links stay links: the scan does not
    follow them and says so. examples/snapshot-rsync.sh copies only the files
-   that a scan needs, and checks that none is missing.
+   that a scan needs, and checks that none is missing. If the usual content
+   directory is missing, the script stops. Give --content-dir=app to both
+   the copy and the scan if app holds plugins and themes. In hosting.txt
+   put it between rsync and the source. Neither reads wp-config.php.
 
    For scheduled copies, restrict a separate key on the server. See
    examples/setup-collector.sh --help to make the key and check the restriction.

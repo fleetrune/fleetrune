@@ -957,7 +957,10 @@ trusting that: scan a copy, read-only, without network.
    come first, so that a plugin called uploads or vendor is not left out. Use a
    new directory for each copy. Symbolic links stay links: the scan does not
    follow them and says so. examples/snapshot-rsync.sh copies only the files
-   that a scan needs, and checks that none is missing.
+   that a scan needs, and checks that none is missing. If the usual content
+   directory is missing, the script stops. Give --content-dir=app to both
+   the copy and the scan if app holds plugins and themes. In hosting.txt
+   put it between rsync and the source. Neither reads wp-config.php.
 
    For scheduled copies, restrict a separate key on the server. See
    examples/setup-collector.sh --help to make the key and check the restriction.

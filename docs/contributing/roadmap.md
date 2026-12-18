@@ -108,6 +108,11 @@ In the repository, not in a release yet:
   and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
 
+- [Nightly scans](../guides/schedule.md) check program paths before copying,
+  accept Windows line endings and report copy warnings. The rsync script
+  stops when the usual content directory is missing. The [jq examples](../../examples/jq-cheatsheet.md)
+  run with their expected output in `make docs-check`.
+
 ## Planned
 
 Nothing beyond the items in development. A new item here is a plan with no

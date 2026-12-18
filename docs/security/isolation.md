@@ -385,7 +385,9 @@ mount with `noatime` if they matter.
 The [collection timer](../guides/collect.md#with-systemd) starts two services. Only
 `fleetrune-collect` has the SSH key and network access. It can write only in `snapshots`
 on persistent storage. It passes a fresh list of copies to `fleetrune-scan`. A failed
-transfer gets `--copy-failed`. Failure to make the list stops the scan.
+transfer gets `--copy-failed`. The list also carries the kinds of copy warning
+for each label. The scan service needs no access to the collector's journal.
+Failure to make the list stops the scan.
 
 For rsync with `--identity`, the collector unsets `SSH_AUTH_SOCK` before SSH
 runs. This also keeps the agent out of the [jump login](../guides/collect.md#a-jump-host-or-an-alias).

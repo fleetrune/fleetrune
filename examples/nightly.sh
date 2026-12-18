@@ -23,10 +23,11 @@
 #      theme that was not found; or the Composer packages, or with
 #      "exploited" the list of exploited vulnerabilities, were left out. Also a
 #      site on the list that could not be copied or scanned, and open findings
-#      that the last run could not have found, because it did not check for them
+#      that the last run could not have found, because it did not check for them.
+#      Also copy warnings alone with ALERT_COPY_WARNINGS=1
 #   3  the vulnerability data is too old, or has a date in the future
 #   2  the check could not run or could not be compared, or DIR cannot be written;
-#      also an unknown option or a wrong ALERT_ON or WAIT_MINUTES
+#      also an unknown option or a wrong ALERT_ON, ALERT_COPY_WARNINGS or WAIT_MINUTES
 # When several are true, all of it is printed and the highest number wins.
 # 1 is not used.
 #
@@ -58,6 +59,10 @@
 #              a severity and "exploited". Add checksums for differing or missing
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
+#   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
+#              quiet night. Default: 0 (include them in other reports only).
+#   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
+#   FLEETRUNE_RSYNC  path to rsync for copies (default: rsync on PATH)
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180
 set -uo pipefail
@@ -72,6 +77,7 @@ esac
 if [ $# -gt 1 ]; then echo "nightly.sh: give one directory; see nightly.sh --help" >&2; exit 2; fi
 base="${1:-$HOME/fleetrune}"
 alert_on="${ALERT_ON:-high,exploited}"
+scanner="${FLEETRUNE:-fleetrune}"
 here="$(cd "$(dirname "$0")" && pwd)"
 # Cron searches only /usr/bin and /bin.
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
@@ -81,6 +87,10 @@ case "$alert_on" in
   *[!a-z,]*) echo "nightly.sh: ALERT_ON must be a level such as high,exploited" >&2; exit 2 ;;
 esac
 
+case "${ALERT_COPY_WARNINGS:-0}" in
+  0 | 1) ;;
+  *) echo "nightly.sh: ALERT_COPY_WARNINGS must be 0 or 1" >&2; exit 2 ;;
+esac
 wait_minutes="${WAIT_MINUTES:-180}"
 case "$wait_minutes" in
   '' | *[!0-9]* | ??????*) echo "nightly.sh: WAIT_MINUTES must be a number of minutes" >&2; exit 2 ;;
@@ -199,6 +209,7 @@ not_checked() {
 }
 reasons() {
   clean < "$log" | awk '
+    /^# copy-warning / { next }
     /^check-sites\.sh: copying / { label = $3; n = 0; next }
     label != "" && $0 == label ": COPY FAILED" {
       print "  " $0
@@ -229,10 +240,38 @@ tell() {
   printf '%s\n' "$1" || return 1
   if [ "$kept" -eq 0 ]; then echo "FleetRune: cannot write to $last, so it does not have this report."; fi
 }
+# Only fixed phrases and a hosting.txt label go into a warning. A server
+# can put anything in the log, including a line that looks like a message.
+copy_warnings() {
+  LC_ALL=C awk '
+    BEGIN {
+      note["nested"] = "nested WordPress sites left out"
+      note["links"] = "symbolic links near the top"
+      note["case"] = "names with other capitals left out"
+      note["config"] = "wp-config.php left out"
+      note["lock"] = "composer.lock left out"
+      note["other"] = "check the copy"
+    }
+    /^# copy-warning / && $3 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/ && !seen[$3]++ {
+      if (++count > 20) next
+      text = ""
+      for (i = 4; i <= NF; i++) if ($i in note) text = text (text ? ", " : "") note[$i]
+      print "  " substr($3, 1, 100) ": " substr(text, 1, 150)
+    }
+    END { if (count > 20) print "  and " count - 20 " more" }' "$log"
+}
+show_warnings() {
+  if [ -n "$warnings" ]; then
+    echo
+    echo "COPY WARNINGS:"
+    printf '%s\n' "$warnings"
+  fi
+}
 no_site() {
   echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
   echo
   not_checked
+  show_warnings
   echo
   logged
 }
@@ -241,6 +280,7 @@ could_not_run() {
   echo "FleetRune: $(date '+%F %H:%M'), the check could not run (exit code $scan)."
   why="$(errors)"
   if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
+  show_warnings
   echo
   logged
 }
@@ -250,6 +290,7 @@ scan=$?
 # When the log cannot be written, check-sites.sh did not run, or the disk is full and
 # the results are not complete either.
 if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; } 2> /dev/null; then cannot_write "$log"; fi
+warnings="$(copy_warnings)" || cannot_write "$log"
 case "$scan" in
   0 | 1) ;;
   4) if ! ls "$new"/*.json > /dev/null 2>&1; then
@@ -262,6 +303,7 @@ esac
 
 # Use the options passed to scan-all. Ignore comments and site names.
 if [ -z "${ALERT_ON:-}" ] && [ -f "$base/scan-list.txt" ] && awk -F '\t' '
+  { sub(/\r$/, "") }
   /^[[:space:]]*#/ { next }
   { for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--core-checksums=/) found = 1 }
   END { exit !found }' "$base/scan-list.txt"; then
@@ -298,14 +340,28 @@ severity=",$alert_on,"
 severity="${severity/,checksums,/,}"
 severity="${severity#,}"
 severity="${severity%,}"
+# Keep the lines of the mail the same when started from a narrow terminal.
+export COLUMNS=100
 if [ -n "$since" ]; then
-  news="$(fleetrune fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
+  news="$("$scanner" fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 else
-  news="$(fleetrune fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
+  news="$("$scanner" fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
 fi
 compare=$?
-# These lines repeat what the report says, for who gave that flag.
-news="$(printf '%s\n' "$news" | sed '/^fleetrune: --fail-on=/d; /^fleetrune: note: --fail-on=/d; /^fleetrune: warning: --fail-on=/d')"
+# The reader chose an alert level, not the flags used to get this view.
+# Leave the attribution and the links to the advisories intact.
+level="the alert level"
+if [ -n "${ALERT_ON:-}" ]; then level="ALERT_ON=$alert_on"; fi
+news="$(printf '%s\n' "$news" | sed -E "
+  /^fleetrune: ((note|warning): )?--fail-on=/d
+  /^Attribution required by the advisory data source:/,\$b
+  /^(  )?[^ ]/ {
+    s/--min-severity(=[a-z,]+)?/$level/
+    s/never a reason for --fail-on/never a reason for an alert/
+    s|Scan with --exploited=FILE\.|Check data/cisa-kev.json.|
+    s/Scanned (now|before) without --exploited/Scanned \1 without the list/
+  }
+")"
 case "$compare" in
   0) ;;
   1) status=4 ;;
@@ -359,6 +415,8 @@ future="$(dates future)"
 if [ -n "$old$future" ] && [ "$status" -lt 3 ]; then status=3; fi
 if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
 
+if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 1 ]; then status=4; fi
+
 report() {
   if [ -n "$since" ]; then
     echo "FleetRune: $(date '+%F %H:%M'), compared with the run of $since"
@@ -380,6 +438,7 @@ report() {
     echo
     not_checked
   fi
+  show_warnings
   echo
   printf '%s\n' "$news"
   case "$compare" in
@@ -387,7 +446,7 @@ report() {
     *) echo
        echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
   esac
-  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ]; then
+  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ] || [ -n "$warnings" ]; then
     echo
     logged
   fi
