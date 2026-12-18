@@ -143,9 +143,9 @@ another machine, carry it over, and convert it. Do not unpack it. Here with a sm
 archive made from the test data:
 
 ```console
-$ python3 -m zipfile -c "$HOME/all.zip" testdata/advisories/osv-sample/*.json
-$ fleetrune-advisories convert --source=osv-packagist --in="$HOME/all.zip" --out="$HOME/osv-packagist.json"
-Wrote osv-packagist.json: 8 records from 9 advisories; 1 withdrawn left out
+$ python3 -m zipfile -c "$HOME/fleetrune-all.zip" testdata/advisories/osv-sample/*.json
+$ fleetrune-advisories convert --source=osv-packagist --in="$HOME/fleetrune-all.zip" --out="$HOME/fleetrune-osv-packagist.json"
+Wrote fleetrune-osv-packagist.json: 8 records from 9 advisories; 1 withdrawn left out
 [...]
 ```
 

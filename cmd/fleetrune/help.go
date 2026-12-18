@@ -871,8 +871,11 @@ How to verify
   - Binary: go tool nm fleetrune | grep -c -E 'net/http\.|os/exec\.' prints 0.
   - Behaviour (Linux): strace -f -e trace=network,process,openat,openat2 fleetrune scan DIR
     shows no socket or exec calls and only opens below DIR.
-  - Snapshot unchanged: record 'find DIR -exec stat -c "%n %s %Y %a" {} +' and
-    sha256sum of every file before and after a scan, and compare.
+  - Snapshot unchanged: before and after a scan, record the size, time and
+    mode of every file and a checksum, and compare. Linux:
+      find DIR -exec stat -c "%n %s %Y %a" {} + ; find DIR -type f -exec sha256sum {} +
+    macOS and BSD:
+      find DIR -exec stat -f "%N %z %m %Lp" {} + ; find DIR -type f -exec shasum -a 256 {} +
   - Run it with --network=none and a read-only mount (see snapshots): it
     still works, because it needs neither.
 `,

@@ -160,12 +160,12 @@ the report. Its file names the component as well. `jq` takes that from a saved i
 site. Here a list in the old format for the sample site:
 
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/inventory.json"
-echo '[{"advisory_id": "00000000-0000-4000-8000-000000000010", "reason": "Patched in our fork", "until": "2099-12-31"}]' > "$HOME/old-list.json"
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-inventory.json"
+echo '[{"advisory_id": "00000000-0000-4000-8000-000000000010", "reason": "Patched in our fork", "until": "2099-12-31"}]' > "$HOME/fleetrune-old-list.json"
 ```
 
 ```sh
-jq -n --slurpfile old "$HOME/old-list.json" --slurpfile inventory "$HOME/inventory.json" '
+jq -n --slurpfile old "$HOME/fleetrune-old-list.json" --slurpfile inventory "$HOME/fleetrune-inventory.json" '
   (now + 364 * 86400 | strftime("%Y-%m-%d")) as $latest
   | {format: "fleetrune-accepted", version: "1.0", accepted: ([
       $old[0][] as $entry
@@ -173,8 +173,8 @@ jq -n --slurpfile old "$HOME/old-list.json" --slurpfile inventory "$HOME/invento
       | select(.advisory_id == $entry.advisory_id)
       | {advisory_id, component_type, slug, reason: $entry.reason,
          expires: ([$entry.until, $latest] | min)}
-    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/accepted.json"
-fleetrune validate "$HOME/accepted.json"
+    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/fleetrune-accepted.json"
+fleetrune validate "$HOME/fleetrune-accepted.json"
 ```
 
 - A date more than a year ahead is shortened to 364 days from today, because 0.2
@@ -211,12 +211,12 @@ A scan with a dataset from an earlier pre-release build stops with exit code
 changed to the old format to show the message:
 
 ```sh
-jq '(.records[]) |= (.fixed_version = .fixed_versions[0] | del(.fixed_versions))' testdata/advisories/sample-advisories.json > "$HOME/old-format.json"
+jq '(.records[]) |= (.fixed_version = .fixed_versions[0] | del(.fixed_versions))' testdata/advisories/sample-advisories.json > "$HOME/fleetrune-old-format.json"
 ```
 
 <!-- docs-check: exit 2 -->
 ```console
-$ fleetrune scan testdata/sites/standard --advisories="$HOME/old-format.json"
+$ fleetrune scan testdata/sites/standard --advisories="$HOME/fleetrune-old-format.json"
 fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 1)
   Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).
   FleetRune does not fall back to a scan without the vulnerability check.
@@ -317,8 +317,9 @@ only where you told it to. The guides set up the parts below; skip what you neve
 
 5. **What the guides made for trying things out**, in your home folder: the tutorial and demo
    folders, `~/fleetrune-tutorial`, `~/fleetrune-demo`, `~/fleetrune-ai-demo`,
-   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and example files of the reference pages, such
-   as `~/fleetrune-findings.csv`. This lists them; read the list before you delete anything in it:
+   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and the example files of the guides and
+   reference pages, such as `~/fleetrune-findings.csv` and `~/fleetrune-accepted.json`: their names
+   all start with `fleetrune-`. This lists them; read the list before you delete anything in it:
 
    ```sh
    find "$HOME" -maxdepth 1 -name 'fleetrune-*'
@@ -353,7 +354,7 @@ only where you told it to. The guides set up the parts below; skip what you neve
    [scan in place](../guides/run-on-a-server.md); delete it there, with the program, and the folder
    `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
    fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
-   `docker image ls ghcr.io/fleetrune/*` lists them.
+   `docker image ls 'ghcr.io/fleetrune/*'` lists them.
 
    Also delete `fleetrune-upload` if you built it.
 
