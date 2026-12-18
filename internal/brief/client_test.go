@@ -37,7 +37,8 @@ func TestClientReport(t *testing.T) {
 	plain := strings.ReplaceAll(string(named), `\`, "")
 	for _, want := range []string{"# Security report for Harbour & Sons\n", "2026-12-15", a.Summary, "## 1. Updates\n\nUpdate these.", "| forms (plugin) | 2.0.0 | 2.0.1 | possible vulnerability [CVE-2026-91001](<", "severity high, known to be used in attacks on other websites |", "CVE-2026-91001", "severity not rated",
 		"## What was checked\n\n", "WordPress itself and the plugins",
-		"## What was not checked", "The themes of the website could not be read, so none of them was checked.", "Credit."} {
+		"## What was not checked", "The themes of the website could not be read, so none of them was checked.", "Credit.",
+		"- 1 more known vulnerability was assessed separately and is not listed here.\n"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("no %q in\n%s", want, plain)
 		}
@@ -424,6 +425,45 @@ func TestClientOrdinaryTexts(t *testing.T) {
 		a.Summary = text
 		if _, _, err := ClientReport(b, a, nil); err == nil {
 			t.Errorf("%q passed", text)
+		}
+	}
+}
+
+// TestClientAcceptedLine: the draft says how many accepted findings it leaves out, and
+// nothing else about them. Ended acceptances are in the tables, and not counted again.
+func TestClientAcceptedLine(t *testing.T) {
+	accept := func(f *model.Finding) { f.Accepted = &model.Acceptance{Reason: "canary", Expires: "2027-06-01"} }
+	ended := func(f *model.Finding) {
+		f.ExpiredAcceptance = &model.Acceptance{Reason: "canary", Expires: "2026-12-01"}
+	}
+	suspended := func(f *model.Finding) {
+		f.SuspendedAcceptance = &model.Acceptance{Reason: "canary", Expires: "2027-06-01"}
+	}
+	for _, c := range []struct {
+		name     string
+		findings []model.Finding
+		want     string
+	}{
+		{"none", nil, ""},
+		{"open only", []model.Finding{finding("forms", "1.0", "a-1", "high", "1.1")}, ""},
+		{"ended and suspended", []model.Finding{finding("forms", "1.0", "a-1", "high", "1.1", ended), finding("menu", "1.0", "a-2", "high", "1.1", suspended)}, ""},
+		{"one, nothing open", []model.Finding{finding("hidden", "1.0", "a-1", "critical", "1.1", cveIs("CVE-2026-95001"), accept)},
+			"1 known vulnerability was assessed separately and is not listed here."},
+		{"two and one open", []model.Finding{finding("forms", "1.0", "a-1", "high", "1.1"), finding("hidden", "1.0", "a-2", "critical", "1.1", cveIs("CVE-2026-95001"), accept),
+			finding("hidden", "1.0", "a-3", "low", "", accept)}, "2 more known vulnerabilities were assessed separately and are not listed here."},
+	} {
+		b := build(site("one", c.findings...))
+		out, _, err := ClientReport(b, answerTo(b), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		text := strings.ReplaceAll(string(out), `\`, "")
+		_, checked, _ := strings.Cut(text, "## What was checked\n")
+		if got := strings.Count(text, "assessed separately"); c.want == "" && got > 0 || c.want != "" && (got != 1 || !strings.Contains(checked, "- "+c.want+"\n")) {
+			t.Errorf("%s:\n%s", c.name, text)
+		}
+		if bad := regexp.MustCompile(`(?i)hidden|CVE-2026-95001|critical|canary|2027-06-01|accept`).FindString(text); bad != "" {
+			t.Errorf("%s: %q in\n%s", c.name, bad, text)
 		}
 	}
 }

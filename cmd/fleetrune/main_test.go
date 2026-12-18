@@ -336,7 +336,7 @@ func TestHelpPages(t *testing.T) {
 func TestVersion(t *testing.T) {
 	for _, a := range []string{"version", "--version"} {
 		r := runCmd(a)
-		if r.code != 0 || !strings.HasPrefix(r.stdout, "fleetrune "+buildinfo.Version+" (") || buildinfo.Version != "0.2.1-dev" {
+		if r.code != 0 || !strings.HasPrefix(r.stdout, "fleetrune "+buildinfo.Version+" (") || buildinfo.Version != "0.3.0-dev" {
 			t.Errorf("%s: %d %q", a, r.code, r.stdout)
 		}
 	}

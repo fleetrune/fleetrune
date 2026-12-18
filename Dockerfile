@@ -23,7 +23,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=0.2.1-dev
+ARG VERSION=0.3.0-dev
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # Shared final-stage settings. scratch has no /etc/passwd; the numeric
 # nobody:nogroup identity needs none.
 FROM scratch AS base
-ARG VERSION=0.2.1-dev
+ARG VERSION=0.3.0-dev
 ARG REVISION=unknown
 ARG CREATED
 LABEL org.opencontainers.image.title="fleetrune" \

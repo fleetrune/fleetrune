@@ -395,7 +395,8 @@ standard input.
   --for-client             prints the answer as the draft of a report for a client,
                            in Markdown. The brief has to be about one site, without
                            --min-severity, and something must have been checked.
-                           Accepted findings are not in the tables. Texts with a
+                           Accepted findings are not in the tables: one line says
+                           only how many were assessed separately. Texts with a
                            number of the brief, the name or ID of a component or
                            finding that is only accepted, or words such as "work
                            list" are refused; what the texts say in other words is

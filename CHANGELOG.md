@@ -7,6 +7,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - `fleetrune fleet brief` writes the findings of saved inventories into one small file without names
@@ -16,7 +18,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `fleetrune fleet check-answer` compares an assistant's answer with the brief and refuses it when
   a finding, a site or a warning is missing, a count is wrong, or an ID, a CVE number or a version is
   not in the brief. `--work-list` and `--names-from` print a correct answer as a list of work, and
-  `--for-client` as the draft of a report for the owner of one website. It
+  `--for-client` as the draft of a report for the owner of one website, which gives of accepted findings only
+  their number. It
   warns about a few plainly bad plans and does not judge the advice otherwise.
 - `fleetrune schema brief` and `fleetrune schema answer`, and the help topic `brief`.
 - `fleetrune scan-all --missing` names the sites on your list that have no result in a folder, and scans nothing.
@@ -31,6 +34,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The release notes no longer have a comment behind the checksum command, which zsh would read as
+  more arguments when pasted.
 - `snapshot-rsync.sh` and `snapshot-sftp.sh` name the files and folders that they leave out because of
   capital letters in the name, such as `Style.css` of a theme or a folder `MU-Plugins`. WordPress uses
   them on some servers, and before, nothing said that the copy was without them
@@ -532,7 +537,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...main
+[0.3.0]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2

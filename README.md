@@ -15,7 +15,7 @@ site is secure. It cannot tell whether a plugin is active (that is in the
 database, which it never reads), and it only knows about vulnerabilities that
 are in the dataset you give it.
 
-**Status:** early software (0.2). It has had no
+**Status:** early software (0.3). It has had no
 external security audit. An internal adversarial test pass found one medium
 and seven low-severity issues; all are fixed, and its test suite is in
 [tests/security](tests/security/README.md).
@@ -130,7 +130,7 @@ and [every night](docs/guides/schedule.md), with a mail only when something is n
 
 ```text
 FleetRune report
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.2.1
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.3.0
 
 ! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
   complete.

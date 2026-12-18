@@ -34,7 +34,7 @@ from a clone of the repository, with the folder that holds the archive,
 
 <!-- docs-check: skip (needs a downloaded release, cosign and gh) -->
 ```sh
-scripts/verify-release.sh v0.2.1 ~/Downloads/fleetrune
+scripts/verify-release.sh v0.3.0 ~/Downloads/fleetrune
 ```
 
 The last line starts with `VERIFIED`, and the exit code is 0. Do not use the
@@ -50,7 +50,7 @@ The same checks without the script, in the folder with the downloads:
 
 <!-- docs-check: skip (needs a downloaded release, cosign and gh) -->
 ```sh
-VERSION=0.2.1
+VERSION=0.3.0
 PLATFORM=linux_amd64
 cosign verify-blob \
   --certificate-identity "https://github.com/fleetrune/fleetrune/.github/workflows/release.yml@refs/tags/v$VERSION" \
@@ -71,7 +71,7 @@ Take the digest from `digests.txt` of the release
 
 <!-- docs-check: skip (needs a published image, cosign and gh) -->
 ```sh
-scripts/verify-release.sh v0.2.1 --image ghcr.io/fleetrune/cli@sha256:DIGEST
+scripts/verify-release.sh v0.3.0 --image ghcr.io/fleetrune/cli@sha256:DIGEST
 docker pull ghcr.io/fleetrune/cli@sha256:DIGEST
 ```
 
@@ -86,10 +86,10 @@ Linux on amd64:
 
 <!-- docs-check: skip (needs a downloaded release) -->
 ```sh
-git clone --branch v0.2.1 https://github.com/fleetrune/fleetrune.git fleetrune-0.2.1
-cd fleetrune-0.2.1
+git clone --branch v0.3.0 https://github.com/fleetrune/fleetrune.git fleetrune-0.3.0
+cd fleetrune-0.3.0
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=go1.27.5 go build -trimpath \
-  -ldflags "-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.2.1" \
+  -ldflags "-s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.3.0" \
   -o fleetrune-own ./cmd/fleetrune
 # macOS: shasum -a 256 instead of sha256sum
 sha256sum fleetrune-own ~/Downloads/fleetrune/fleetrune

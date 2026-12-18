@@ -104,6 +104,19 @@ func ClientReport(b *Brief, a *Answer, names Names) (out []byte, internal []stri
 	if b.Totals.Open == 0 && b.Totals.Accepted == 0 {
 		para("No known vulnerabilities were found in what was checked.")
 	}
+	// Accepted findings only by their number: an acceptance that ended or is suspended
+	// leaves its finding open, and in the tables.
+	if n := b.Totals.Accepted; n > 0 {
+		more := ""
+		if b.Totals.Open > 0 {
+			more = "more "
+		}
+		verb := "are"
+		if n == 1 {
+			verb = "is"
+		}
+		para(plural(n, more+"known vulnerability was", more+"known vulnerabilities were") + " assessed separately and " + verb + " not listed here.")
+	}
 	if !b.warned(WarnOnlyComposer) {
 		for _, x := range []struct {
 			n    *int

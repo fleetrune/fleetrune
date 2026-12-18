@@ -367,7 +367,8 @@ func clientReport(e env, b *brief.Brief, a *brief.Answer, names brief.Names, ver
 		warn(e, "", "not in the draft, because it is about your own work: "+strings.Join(internal, ", "))
 	}
 	if n := b.Totals.Accepted; n > 0 {
-		warn(e, "", "not in the draft: "+plural(n, "accepted finding", "accepted findings")+". Decide whether the client should know. "+
+		warn(e, "", "not in the tables of the draft: "+plural(n, "accepted finding", "accepted findings")+"; the draft gives only their number, "+
+			"in a line that says they were assessed separately. Delete it if the client should not know. "+
 			"The texts were searched for their IDs, for their names (one-word names only next to a version or a word such as plugin), and for \"accepted\" next to a risk or a finding, not for other words about them")
 	}
 	ended := 0

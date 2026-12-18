@@ -38,8 +38,9 @@ folder of its own: the plan for all sites and its `answer.json` stay as they are
 
 5. Say what they have to do before sending it: read it, and put in the greeting. Name what is
    **not** in the tables and needs their decision: accepted findings
-   (`totals.accepted`), and acceptances that expired or are suspended. They
-   decide what the client should know about these.
+   (`totals.accepted`), and acceptances that expired or are suspended. The draft
+   gives only the number of accepted findings, in one line under "What was checked"
+   ("assessed separately"). They decide whether that line stays.
 
 ## The texts
 
@@ -53,8 +54,8 @@ contact form. We send a test message afterwards." Not: "Batch 1: forms, exploite
 Leave out:
 
 - every number of the brief: `site-01`, `f-...`, `b-...`.
-- everything about a finding that is only accepted: its component, its CVE number, and
-  that there is one.
+- everything about a finding that is only accepted: its component and its CVE number.
+  The draft adds their number itself; do not mention them in the texts.
 - words from our own work: brief, batch, finding, triage, scan, inventory, partial, coverage,
   severity codes, names of warnings.
 - that something was accepted, that an acceptance expired or is suspended, and why.
