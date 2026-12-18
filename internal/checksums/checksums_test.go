@@ -180,6 +180,11 @@ func TestDirectoryLimits(t *testing.T) {
 			}
 			if _, err := new(Budget).Load(d, nil); err == nil {
 				t.Fatal("over limit")
+			} else if tc.name == "files" {
+				want := fmt.Sprintf("%q: too many checksum files (limit %d per run)", filepath.Base(d), tc.n)
+				if err.Error() != want {
+					t.Errorf("got %v, want %s", err, want)
+				}
 			}
 		})
 	}

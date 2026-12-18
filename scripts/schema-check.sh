@@ -117,6 +117,20 @@ cp testdata/sites/standard/wp-includes/version.php "$work/large/wp-includes/"
 "$PYTHON" -c 'import sys; open(sys.argv[1], "wb").truncate(17 << 20)' "$work/large/index.php"
 printf '%s\n' '{"checksums":{"index.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
 scan too-large 1 "$work/large" --core-checksums="$work/checksums-6.7.1.json"
+# Leave one byte of the site budget. The next file needs two. Even the
+# last file, which would fit, must be left unread.
+"$PYTHON" -c '
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1]) / "wp-admin"
+root.mkdir()
+paths = {}
+for i, size in enumerate([16 << 20] * 7 + [(16 << 20) - 1, 2, 1]):
+    name = str(i) + ".php"
+    with (root / name).open("wb") as f:
+        f.truncate(size)
+    paths["wp-admin/" + name] = "d41d8cd98f00b204e9800998ecf8427e"
+print(json.dumps({"checksums": paths}))' "$work/large" >"$work/checksums-6.7.1.json"
+scan byte-limit 1 "$work/large" --core-checksums="$work/checksums-6.7.1.json"
 scan core-differences 5 testdata/sites/standard --core-checksums=testdata/checksums/release --fail-on=checksums
 scan no-checksums 1 testdata/sites/bedrock --core-checksums=testdata/checksums/release
 scan wrong-release 1 testdata/sites/bedrock --core-checksums="$sums"
@@ -248,6 +262,11 @@ large = load(pathlib.Path(sys.argv[2]) / "too-large.json")
 mismatch = load(pathlib.Path(sys.argv[2]) / "release-mismatch.json")
 if large["core_checksums"]["too_large_paths"] != ["index.php"] or mismatch["core_checksums"]["reason"] != "release_mismatch":
     sys.exit("schema-check: expected an oversized file and a release mismatch")
+limited = load(pathlib.Path(sys.argv[2]) / "byte-limit.json")
+core = limited["core_checksums"]
+if core["compared"] != 8 or core["too_large"] or core["not_read_paths"] != ["wp-admin/8.php", "wp-admin/9.php"]:
+    sys.exit("schema-check: expected two unread files at the site byte limit")
+control(inv, "unread but fully examined", limited, lambda d: d["core_checksums"].update(all_examined=True))
 control(inv, "excluded core path", sums, lambda d: d["core_checksums"].update(not_compared_paths=["index.php"]))
 control(inv, "compared vendor file", sums, lambda d: d["core_checksums"].update(different_paths=["wp-admin/vendor/file.php"]))
 control(inv, "checksum reason on core", doc, lambda d: d["checks"][0].update(status="failed", reason="locale_mismatch"))

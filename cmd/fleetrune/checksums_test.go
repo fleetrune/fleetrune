@@ -106,6 +106,49 @@ func TestCoreChecksumReports(t *testing.T) {
 	}
 }
 
+func TestChecksumReportPathLimit(t *testing.T) {
+	dir := siteOf(t, "6.9")
+	paths := map[string]string{}
+	for prefix, n := range map[string]int{"changed": 20, "missing": 21, "excluded": 23} {
+		for i := 1; i <= n; i++ {
+			path := fmt.Sprintf("wp-admin/%s%d.php", prefix, i)
+			switch prefix {
+			case "changed":
+				if err := os.WriteFile(filepath.Join(dir, path), []byte("changed"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "excluded":
+				path += ".xyz"
+			}
+			paths[path] = emptyMD5
+		}
+	}
+	b, _ := json.Marshal(paths)
+	flag := "--core-checksums=" + tempFile(t, "6.9.json", `{"checksums":`+string(b)+"}")
+	r := runCmd("scan", dir, flag, "--format=json")
+	if r.code != 0 || !strings.Contains(r.stdout, "missing21.php") || !strings.Contains(r.stdout, "excluded23.php.xyz") {
+		t.Fatalf("incomplete JSON: %d %s", r.code, r.stderr)
+	}
+	saved := tempFile(t, "one.json", r.stdout)
+	for _, format := range []string{"text", "markdown"} {
+		scan := runCmd("scan", dir, flag, "--format="+format)
+		report := runCmd("report", saved, "--format="+format)
+		if scan.code != 0 || report.code != 0 || report.stdout != scan.stdout {
+			t.Errorf("%s: scan and report differ: %s %s", format, scan.stderr, report.stderr)
+		}
+		out := flatten(strings.ReplaceAll(scan.stdout, "\\", ""))
+		for _, prefix := range []string{"changed", "missing", "excluded"} {
+			if strings.Count(out, "wp-admin/"+prefix) != 20 || !strings.Contains(out, prefix+"20.php") ||
+				strings.Contains(out, prefix+"21.php") || strings.Index(out, prefix+"2.php") > strings.Index(out, prefix+"10.php") {
+				t.Errorf("%s: expected the first 20 %s paths in natural order", format, prefix)
+			}
+		}
+		if strings.Count(out, " more not shown") != 2 || !strings.Contains(out, "1 more not shown") || !strings.Contains(out, "3 more not shown") {
+			t.Errorf("%s: missing omitted path counts", format)
+		}
+	}
+}
+
 func TestChecksumRefusals(t *testing.T) {
 	dir := siteOf(t, "6.7.1")
 	path := filepath.Join(dir, "checksums-6.7.1.json")

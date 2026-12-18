@@ -13,7 +13,7 @@ const (
 	MaxChecksumInputBytes = 32 << 20 // all responses in one run
 	MaxChecksumFileBytes  = MaxComposerLockBytes
 	MaxChecksumTotalBytes = 128 << 20 // per site
-	MaxChecksumPaths      = 20        // paths per change in a fleet view
+	MaxChecksumPaths      = 20        // per category in reports and per change in fleet views
 	ExcludedPathPattern   = `^wp-(admin|includes)/[A-Za-z0-9_][A-Za-z0-9_.,+-]*(/[A-Za-z0-9_][A-Za-z0-9_.,+-]*)*$`
 	CoreReleasePattern    = `^[0-9]+(\.[0-9]+)+$`
 	CorePathPattern       = `^(wp-includes/sodium_compat/LICENSE|index\.php|license\.txt|readme\.html|xmlrpc\.php|wp-(activate|blog-header|comments-post|config-sample|cron|links-opml|load|login|mail|settings|signup|trackback)\.php|wp-(admin|includes)/([A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\.(php|css|scss|js|mjs|json|map|html|htm|txt|xml|xsl|svg|gif|png|jpg|jpeg|webp|ico|woff|woff2|ttf|eot|otf|mp3|ogg|wav|mp4|webm|swf|crt))$`

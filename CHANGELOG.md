@@ -15,10 +15,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   matching file makes the scan partial. So does a changed `version.php`.
   Other listed core files are still compared. Inventory 1.2 keeps counts,
   paths of exceptions and whether all eligible paths were examined.
+  Text and Markdown show up to 20 paths per kind and the number left out.
+  A file within its size limit that would exceed the site budget and all
+  remaining files count as unread.
   `--fail-on=checksums` gives exit 5 for different or missing files.
   `fleet summary` and `fleet findings` name sites with incomplete comparisons.
   `fleet diff` and, by default when configured, `nightly.sh` alert on new
-  differences and lost coverage.
+  differences and lost coverage. Only different or missing files can be
+  marked resolved.
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component
   to as the text report of the scan names it, also where `update_to` is `null`. It says "6.7.2, not
   6.7.1" when the highest fix is vulnerable itself, and why no version is clean ("at least",

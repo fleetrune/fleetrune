@@ -282,13 +282,13 @@ Fields of `core_checksums`. No other fields are allowed.
 | `core_checksums.different` | integer | yes | 0 to 10000 | Compared files that differ. |
 | `core_checksums.missing` | integer | yes | 0 to 10000 | Listed core files not found. |
 | `core_checksums.not_compared` | integer | yes | 0 to 10000 | Listed paths outside the read rules. |
-| `core_checksums.too_large` | integer | yes | 0 to 10000 | Files larger than the allowed read. |
+| `core_checksums.too_large` | integer | yes | 0 to 10000 | Files over the per-file size limit. |
 | `core_checksums.reason` | string | yes, nullable | one of `release_mismatch` | release\_mismatch when wp-includes/version.php differs. Otherwise null. |
 | `core_checksums.different_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
 | `core_checksums.missing_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
 | `core_checksums.not_compared_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | Unexpected exclusions under wp-admin and wp-includes, in natural order. |
 | `core_checksums.too_large_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
-| `core_checksums.not_read` | integer | yes | 0 to 10000 | Listed core files left unread at the byte or time limit. |
+| `core_checksums.not_read` | integer | yes | 0 to 10000 | Files left unread at the byte or time limit, including the first file that would exceed the site budget. |
 | `core_checksums.not_read_paths` | array of string | yes | at most 10000 items; unique items; each item: at most 200 characters, exclusions in the schema file, a long pattern, see the schema file | All such paths in natural order. |
 | `core_checksums.all_examined` | boolean | yes |  | True if every listed path within the read rules was compared or found missing. |
 | `core_checksums.path_set` | string | yes | pattern `^[0-9a-f]{64}$` | One SHA-256 digest of all eligible paths together, for fleet diff. |
@@ -411,8 +411,9 @@ can be null. Empty arrays are `[]`.
 - `files` counts all 1 to 10,000 entries. `not_compared` counts those outside
   the read rules. At least one path must be eligible. `compared` counts files
   read in full, including `different`. `missing` counts eligible files not found.
-  `too_large` counts files larger than the per-file or remaining byte limit.
-  `not_read` counts the rest left unread when the bytes or time ran out.
+  `too_large` counts files over the per-file limit. If a file within that
+  limit would exceed the remaining site budget, the comparison stops.
+  `not_read` counts that file and the rest, or files left at the deadline.
   These counts, except `different`, plus the sixth check's `skipped` counts
   for refused or unreadable files, add up to `files`.
 - A finished comparison is `ok` even with differences or missing files.
@@ -433,10 +434,12 @@ can be null. Empty arrays are `[]`.
 - `path_set` is one SHA-256 digest of all eligible relative names in natural
   order, each followed by a zero byte, in 64 lowercase hexadecimal digits.
   It identifies the list as a whole. It cannot tell you which paths matched.
-  `fleet diff` calls an earlier exception resolved only if the set is the same,
-  the new comparison examined it all, the release check did not fail and
-  the path is no longer an exception. A file that differs and changes again
-  still counts as different. No file contents or file checksums are saved.
+  `fleet diff` marks a previously different or missing file as resolved only
+  if it now matches, the set is the same, the new comparison examined it all
+  and the release check did not fail. A match after `too_large` or `not_read`
+  only means the file was examined this time. If an already different file
+  changes again and still differs, `fleet diff` does not report that change.
+  The inventory keeps no file contents or hashes of file contents.
 
 Format 1.2 also adds `update_advice` in each finding ([below](#which-version-to-update-to)).
 Without the flag a scan writes 1.2 when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's

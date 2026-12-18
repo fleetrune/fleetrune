@@ -20,7 +20,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | `composer.lock` | 16 MiB (larger files are refused, not truncated) |
 | [Core checksums](../guides/core-checksums.md) | 2 MiB and 10,000 entries per file including excluded paths, 256 files and 32 MiB per run, 1,024 directory entries per listing |
 | Listed core files | 16 MiB each (64 KiB for `version.php`), 128 MiB per site, paths up to 200 bytes |
-| Core paths in a report | up to 10,000 exception paths in natural order, first 20 per change in fleet views |
+| Core paths in a report | up to 10,000 exception paths in natural order in the JSON inventory, first 20 per kind in text and Markdown, first 20 per change in fleet views |
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
 | Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |

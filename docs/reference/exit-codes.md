@@ -133,6 +133,7 @@ The sections below add the exact conditions.
 when any listed core file differs or is missing, including `release_mismatch`.
 Combine with one severity or `exploited`, as in `high,exploited,checksums`.
 The checksum gate needs `--core-checksums` on at least one site (otherwise 2).
+The 20 paths shown per kind in text and Markdown do not limit what counts.
 Without a hit, an ordinary difference or missing file alone gives 0.
 A requested comparison without a matching file, a changed `version.php`,
 a read error or a limit gives 1. An unusable input, including a list without

@@ -149,6 +149,8 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   copy such as `checksums-6.7.1 (1).json` to `checksums-6.7.1.json` after
   checking its version. A link must resolve outside every site.
   Check the [input format](reference/cli/scan.md#core-checksums) and limits.
+- For `too many checksum files`, keep only the releases and locales you need
+  in the named directory. The limit is 256 files across the whole run.
 - If MD5 is disabled, the supplied checksums cannot be compared in that
   environment. The scan stops before it opens the site.
 - With `version_mismatch` or `no_checksums_for_version` get the file for the
@@ -159,9 +161,12 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 - `release_mismatch` means `version.php` differs. Check it against a clean
   copy and verify the release and locale. Other files are still checked. The scan is partial.
   The difference gives 5 with `--fail-on=checksums`.
-- `too_large` counts files over the size or remaining byte limit. After the byte
-  or time limit, remaining paths count as `not_read`. Check the rest on a
-  complete local copy. Limits make the scan partial.
+- `too_large` counts files over the per-file size limit. If a smaller file
+  would exceed the 128 MiB total, it and the rest count as `not_read`.
+  The same count includes files left at the deadline. Check these files by
+  hand. Limits make the scan partial.
+- Text and Markdown show up to 20 paths of each kind. For all the paths,
+  read the `core_checksums` lists in the JSON inventory.
 - If most files are missing, check whether you scanned a reduced snapshot.
   If a file differs from the checksum in the supplied file, check the locale and compare
   with a clean copy. [What the counts mean](guides/core-checksums.md#read-the-result).

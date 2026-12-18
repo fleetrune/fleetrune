@@ -69,7 +69,8 @@ Core files:
                                 absent). No match makes the scan partial (1).
                                 If version.php differs, compare the rest and
                                 mark the scan partial. Check the release and locale.
-                                No download.
+                                Text and Markdown show up to 20 paths per kind.
+                                JSON keeps the full lists. No download.
   --fail-on=checksums           exit 5 for a different or missing listed core file,
                                 including version.php. Needs --core-checksums.
                                 Combine with a severity or exploited, for example
@@ -322,7 +323,8 @@ Commands:
 Common flags: --format=text|markdown|csv|json  --no-color
 
 summary counts sites with different or missing core files. diff shows new
-differences and files that match again. --new-only omits resolved ones.
+differences. Only a different or missing file can be marked resolved.
+--new-only omits resolved files.
 Add checksums to --fail-on for these differences, alone or with a level,
 as in high,checksums. Only new differences count in diff. --min-severity
 filters vulnerability findings only. A new gap in a requested core check
@@ -462,7 +464,8 @@ const helpReport = `Usage: fleetrune report FILE [flags]
 Shows one saved inventory (fleetrune scan --format=json, or a file that
 scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
-gives. Core checksums, when present, are shown as at scan time.
+gives. As in scan, each list of core paths shows up to 20 names and the
+number left out. The JSON inventory keeps the full lists.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:

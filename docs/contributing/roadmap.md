@@ -88,7 +88,8 @@ In the repository, not in a release yet:
   directory of files by version and locale. Use `--fail-on=checksums` to
   stop a job on differences or missing files. A requested comparison without
   a matching file makes the scan partial. A changed `version.php` does too.
-  The scanner never fetches checksums.
+  Text and Markdown show up to 20 paths per kind. The JSON inventory keeps
+  the full lists. The scanner never fetches checksums.
 
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean

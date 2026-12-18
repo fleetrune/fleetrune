@@ -655,7 +655,7 @@ core_checksums.not_compared  (integer)
     Paths outside the read rules.
 
 core_checksums.too_large  (integer)
-    Files larger than the allowed read.
+    Files over the per-file size limit.
 
 core_checksums.reason  (string|null)
     release_mismatch when wp-includes/version.php differs. Otherwise null.
@@ -673,7 +673,8 @@ core_checksums.too_large_paths  (array)
     Oversized paths in natural order.
 
 core_checksums.not_read  (integer)
-    Core files left unread when the byte or time limit was reached.
+    Files left unread at the byte or time limit, including the first file that would exceed the site
+    budget.
 
 core_checksums.not_read_paths  (array)
     Those unread paths in natural order.

@@ -2,6 +2,10 @@ package wordpress
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,11 +91,44 @@ func TestChecksumRefusedFiles(t *testing.T) {
 	}
 }
 
+func TestChecksumRemainingBudget(t *testing.T) {
+	contents := map[string]string{"index.php": "ok", "wp-login.php": "too long", "wp-mail.php": "ok"}
+	file := &checksums.File{Version: "6.9", Entries: []checksums.Entry{
+		{Path: "index.php"}, {Path: "wp-login.php"}, {Path: "wp-mail.php"},
+	}}
+	check := func(reader fsread.FS) {
+		t.Helper()
+		fs := &checksumFS{FS: reader}
+		x, c := verifyChecksums(fs, ".", file, 4)
+		if !slices.Equal(fs.calls, []string{"index.php", "wp-login.php"}) || x.Compared != 1 ||
+			x.TooLarge != 0 || x.NotRead != 2 || !slices.Equal(x.NotReadPaths, []string{"wp-login.php", "wp-mail.php"}) ||
+			x.AllExamined || c.Status != model.CheckPartial || *c.Reason != model.ReasonLimitReached {
+			t.Errorf("%T: %v %+v %+v", reader, fs.calls, x, c)
+		}
+	}
+	check(&fsread.MemFS{Files: contents})
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return
+	}
+	dir := t.TempDir()
+	for name, data := range contents {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := fsread.Open(dir, fsread.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	check(root)
+}
+
 func TestOversizedCostsNothing(t *testing.T) {
-	fs := &fsread.MemFS{Files: map[string]string{"wp-admin/a.php": "too long", "wp-admin/b.php": "ok"}}
-	files := &checksums.File{Version: "6.9", Entries: []checksums.Entry{{Path: "wp-admin/a.php"}, {Path: "wp-admin/b.php"}}}
+	fs := &fsread.MemFS{Files: map[string]string{policy.CoreVersionFile: strings.Repeat("x", policy.MaxCoreVersionBytes+1), "wp-admin/b.php": "ok"}}
+	files := &checksums.File{Version: "6.9", Entries: []checksums.Entry{{Path: policy.CoreVersionFile}, {Path: "wp-admin/b.php"}}}
 	x, c := verifyChecksums(fs, ".", files, 2)
-	if x.Compared != 1 || x.Different != 1 || x.TooLarge != 1 || len(x.TooLargePaths) != 1 || x.TooLargePaths[0] != "wp-admin/a.php" || c.Status != model.CheckPartial {
+	if x.Compared != 1 || x.Different != 1 || x.TooLarge != 1 || len(x.TooLargePaths) != 1 || x.TooLargePaths[0] != policy.CoreVersionFile || c.Status != model.CheckPartial {
 		t.Fatalf("%+v %+v", x, c)
 	}
 }

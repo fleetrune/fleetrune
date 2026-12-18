@@ -183,7 +183,9 @@ are protected in every case. On a case-insensitive disk a listed name can
 open the same file under another spelling. Each site
 has a 128 MiB budget and the usual deadline. Reads use `fsread.ReadAll`,
 up to 16 MiB each (64 KiB for the version file). Only bytes actually read count.
-An oversized file refused from its size alone costs no bytes. Refusals and limits leave a partial
+An oversized file refused from its size alone costs no bytes. If a file
+within its own limit would exceed the site budget, the comparison stops
+there. That file and the rest count as unread. Refusals and limits leave a partial
 comparison. See `TestChecksumHostileSite` and `TestChecksumRefusals` in
 `cmd/fleetrune`, `TestChecksumBudget` in `internal/wordpress` and `FuzzParse`
 in `internal/checksums`.
@@ -197,6 +199,7 @@ The rest is still compared. A list without that path has no such protection.
 A requested comparison that cannot run makes the scan partial too.
 
 Inventories name exception paths from the supplied list, up to 10,000.
+Text and Markdown show up to 20 per kind.
 One digest of the eligible path list lets `fleet diff` recognise the same
 list. Anyone can test a guess at that list. No file contents or file checksums
 are saved. A file that still differs can change again without a new alert.

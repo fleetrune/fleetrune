@@ -32,6 +32,11 @@ func TestChecksumSchema(t *testing.T) {
 		{"wrong path set", func(i *model.Inventory) { i.CoreChecksums.PathSet = "bad" }, true},
 		{"wrong coverage", func(i *model.Inventory) { i.CoreChecksums.AllExamined = false }, true},
 		{"unread", func(i *model.Inventory) { i.CoreChecksums.NotRead = 1 }, true},
+		{"unread but fully examined", func(i *model.Inventory) {
+			i.CoreChecksums.Files++
+			i.CoreChecksums.NotRead = 1
+			i.CoreChecksums.NotReadPaths = []string{"wp-mail.php"}
+		}, true},
 		{"missing release", func(i *model.Inventory) { i.CoreChecksums.Reason = model.Str(model.ReasonReleaseMismatch) }, true},
 		{"hidden release mismatch", func(i *model.Inventory) {
 			i.CoreChecksums.Different = 1

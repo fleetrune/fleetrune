@@ -1296,7 +1296,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10000,
-          "description": "Files larger than the allowed read."
+          "description": "Files over the per-file size limit."
         },
         "reason": {
           "type": [
@@ -1349,7 +1349,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10000,
-          "description": "Listed core files left unread at the byte or time limit."
+          "description": "Files left unread at the byte or time limit, including the first file that would exceed the site budget."
         },
         "not_read_paths": {
           "type": "array",

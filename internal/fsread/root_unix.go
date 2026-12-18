@@ -293,12 +293,12 @@ func (r *Root) ReadAll(rel string, max int64) ([]byte, error) {
 	}
 	defer unix.Close(fd)
 	if size > max {
-		return nil, ErrTooLarge
+		return nil, &SizeError{Size: size}
 	}
 	// The file may grow after fstat, so the read itself is bounded too.
 	data, err := r.readBounded(fd, plusOne(max))
 	if int64(len(data)) > max {
-		err = ErrTooLarge
+		err = &SizeError{Size: int64(len(data))}
 	}
 	if err != nil {
 		if len(data) > 0 {

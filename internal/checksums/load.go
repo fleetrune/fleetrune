@@ -70,7 +70,7 @@ func (b *Budget) Load(path string, roots []string) (*Source, error) {
 	}
 	for _, p := range paths {
 		if b.files >= policy.MaxChecksumFiles {
-			return nil, fileError(p, fmt.Errorf("too many checksum files (limit %d per run)", policy.MaxChecksumFiles))
+			return nil, fileError(path, fmt.Errorf("too many checksum files (limit %d per run)", policy.MaxChecksumFiles))
 		}
 		left := policy.MaxChecksumInputBytes - b.bytes
 		data, target, err := optionfile.Read(p, roots, int64(min(left, policy.MaxChecksumBytes)))

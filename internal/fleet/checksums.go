@@ -51,8 +51,8 @@ func coreChanges(site string, before, after *model.CoreChecksums) []CoreChange {
 	// A shorter or different list, an unread file or a doubtful release
 	// cannot establish that an old exception matches now.
 	if before != nil && after.AllExamined && after.Reason == nil && before.PathSet == after.PathSet {
-		for p := range old {
-			if now[p] == "" {
+		for p, kind := range old {
+			if (kind == "different" || kind == "missing") && now[p] == "" {
 				changes["resolved"] = append(changes["resolved"], p)
 			}
 		}

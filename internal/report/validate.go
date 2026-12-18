@@ -1048,8 +1048,9 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 		reasons = append(reasons, model.ReasonLimitReached)
 	}
 	if x.NotRead > 0 {
-		// Exhaustion of the byte budget and the deadline both leave unread
-		// paths. A deadline after an oversized file gives two reasons.
+		// A file that would exceed the site budget and the remaining
+		// paths count as unread. That shares limit_reached with a file
+		// over its own limit. A deadline after such a file gives two reasons.
 		if r == model.ReasonDeadline || r == model.ReasonMultipleReasons && x.TooLarge > 0 {
 			reasons = append(reasons, model.ReasonDeadline)
 		} else if x.TooLarge == 0 {

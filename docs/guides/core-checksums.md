@@ -116,7 +116,9 @@ fleetrune fleet summary "$HOME/check-demo/mixed" --format=json |
 ## Read the result
 
 - **Core files** shows how many listed files were compared, differ, are missing,
-  were too large or fall outside the read rules. `ok` means the comparison finished.
+  were too large or were left unread. Text and Markdown show the first 20 paths
+  of each kind in natural order and say how many more there are. Use
+  `--format=json` for the full lists. `ok` means the comparison finished.
   A difference or missing file alone leaves the scan complete. Add
   `--fail-on=checksums` for exit 5, also with a severity as in `--fail-on=high,checksums`.
 - **No comparison** makes the scan partial (exit 1). Fetch the file for the
@@ -125,11 +127,13 @@ fleetrune fleet summary "$HOME/check-demo/mixed" --format=json |
   Only a check you did not ask for is `skipped`.
 - **Release mismatch** means `wp-includes/version.php` differs. Either the file
   is for another release or locale, or `version.php` was changed. The scanner
-  compares the rest and lists all differences. Verify the release and locale
+  compares the rest. Verify the release and locale
   before trusting them. The scan is partial and `--fail-on=checksums` gives 5.
 - A link, read error or [limit](../reference/limits-and-platforms.md#limits)
-  also makes a scan partial. `too_large` counts files too big to read.
-  `not_read` counts files left when the bytes or time ran out.
+  also makes a scan partial. `too_large` counts files over 16 MiB (64 KiB for
+  `version.php`). If a file within that limit would take the comparison past
+  128 MiB, the scanner stops. That file and the rest count as `not_read`.
+  Files left at the deadline also count as `not_read`.
 - Themes, plugins and other expected exclusions count together. Check any
   paths listed as not compared under `wp-admin/` or `wp-includes/`.
 
@@ -138,6 +142,11 @@ and files left out at deployment. If needed, reinstall core and scan again.
 These results are separate from vulnerability findings. MD5 is the algorithm in
 the supplied list. A match proves neither the source of the files nor that the
 site is secure. Extra files outside the list are never compared.
+
+`fleet diff` reports a file as resolved only if it was different or missing
+and now matches. If a file already differed and someone edits it again,
+`fleet diff` cannot report the second change while the file still differs.
+The inventory keeps no hashes of file contents.
 
 See the [input format](../reference/cli/scan.md#core-checksums) and
 [what the JSON keeps](../reference/inventory-schema.md#what-12-adds).

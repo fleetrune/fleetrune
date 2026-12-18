@@ -44,7 +44,9 @@ read-only at `/checksums` and give `--core-checksums=/checksums`. Only
 responses and their parsed entries. The copy needs the listed core classes,
 including the SimplePie Cache classes, and `wp-includes/sodium_compat/LICENSE`.
 Keep secrets and actual cache data out of it. A link
-must resolve inside the container and outside all sites. Keep the network off. A reduced copy gives missing paths.
+must resolve inside the container and outside all sites. Keep the network off.
+A reduced copy gives missing paths. Save the JSON inventory for the full
+list. Text and Markdown show up to 20 missing paths.
 
 ## Step 1: a sanitized snapshot
 

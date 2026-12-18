@@ -61,19 +61,21 @@ func verifyChecksums(fs fsread.FS, core string, file *checksums.File, left int64
 				x.NotReadPaths = append(x.NotReadPaths, e.Path)
 				continue
 			}
-			limit := min(left, policy.MaxChecksumFileBytes)
+			fileLimit := int64(policy.MaxChecksumFileBytes)
 			if strings.EqualFold(e.Path, policy.CoreVersionFile) {
-				limit = min(limit, policy.MaxCoreVersionBytes)
+				fileLimit = policy.MaxCoreVersionBytes
 			}
-			data, err := fs.ReadAll(fsread.Join(core, e.Path), limit)
+			data, err := fs.ReadAll(fsread.Join(core, e.Path), min(left, fileLimit))
 			left -= fsread.BytesRead(data, err)
+			var size *fsread.SizeError
 			switch {
 			case errors.Is(err, fsread.ErrNotExist):
 				x.MissingPaths = append(x.MissingPaths, e.Path)
 			case errors.Is(err, fsread.ErrDeadline):
 				stopped = model.ReasonDeadline
-				t.add(stopped)
-				x.NotReadPaths = append(x.NotReadPaths, e.Path)
+			case errors.As(err, &size) && size.Size <= fileLimit:
+				// Only the remaining budget was too small.
+				stopped = model.ReasonLimitReached
 			case err != nil:
 				t.skipErr(err)
 				if errors.Is(err, fsread.ErrTooLarge) {
@@ -88,6 +90,10 @@ func verifyChecksums(fs fsread.FS, core string, file *checksums.File, left int64
 						t.add(model.ReasonReleaseMismatch)
 					}
 				}
+			}
+			if stopped != "" {
+				t.add(stopped)
+				x.NotReadPaths = append(x.NotReadPaths, e.Path)
 			}
 		}
 	}

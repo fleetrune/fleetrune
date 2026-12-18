@@ -44,7 +44,8 @@ Core files:
                                 absent). No match makes the scan partial (1).
                                 If version.php differs, compare the rest and
                                 mark the scan partial. Check the release and locale.
-                                No download.
+                                Text and Markdown show up to 20 paths per kind.
+                                JSON keeps the full lists. No download.
   --fail-on=checksums           exit 5 for a different or missing listed core file,
                                 including version.php. Needs --core-checksums.
                                 Combine with a severity or exploited, for example

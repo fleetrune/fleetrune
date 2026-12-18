@@ -107,6 +107,8 @@ This section appears only when the person running the scan supplied a
 checksum in the supplied file or is missing for many possible reasons, including local edits
 and an incomplete copy. Ask for a comparison with a clean copy of the same version
 and locale before reinstalling core. These counts are separate from vulnerabilities.
+Text and Markdown show up to 20 paths of each kind. Ask for the JSON
+inventory if you need the full lists.
 A completed comparison is `ok` even when files differ. When `version.php`
 differs, check the release and locale and whether that file was changed.
 The report still lists other differences. Treat the scan as partial until

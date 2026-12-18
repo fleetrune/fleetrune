@@ -82,7 +82,8 @@ Commands:
 Common flags: --format=text|markdown|csv|json  --no-color
 
 summary counts sites with different or missing core files. diff shows new
-differences and files that match again. --new-only omits resolved ones.
+differences. Only a different or missing file can be marked resolved.
+--new-only omits resolved files.
 Add checksums to --fail-on for these differences, alone or with a level,
 as in high,checksums. Only new differences count in diff. --min-severity
 filters vulnerability findings only. A new gap in a requested core check
@@ -389,7 +390,8 @@ even without advisory data. A new gap gives 1 with `diff --fail-on=checksums`.
 `site`, `change` (`different`, `missing` or `resolved`), `count` and `paths`.
 The count includes changes beyond the first 20 paths shown per kind. CSV uses `core_different`,
 `core_missing` or `core_resolved` in `change` and the available paths in `entry_id`.
-`--new-only` leaves out resolved paths. Only a new match proves a resolution.
+`--new-only` leaves out resolved paths. A path can be resolved only if it was
+different or missing and now matches.
 The eligible path list must be the same and fully examined, without a release
 mismatch. A file already different can change again without showing up in
 `diff`. No file checksums are saved. With
