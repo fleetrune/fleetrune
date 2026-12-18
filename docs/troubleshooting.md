@@ -328,7 +328,7 @@ NOT CHECKED:
     snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
 ```
 
-| Message | Cause | Fix |
+| The script says | Cause | Fix |
 | --- | --- | --- |
 | `snapshot-sftp.sh: cannot connect; DEST was not changed` / `snapshot-rsync.sh: cannot list HOST:PATH/` | SSH could not log in; the line of `ssh` above it says why | [SSH without you](#ssh-works-by-hand-but-not-from-cron) |
 | `snapshot-rsync.sh: no wp-includes/version.php in HOST:PATH/; give the directory of the WordPress site, or --core-dir` | the path in `hosting.txt` is not the folder of WordPress, or with `rrsync` it does not start at the folder of the restriction | [the table of paths](guides/scan-a-snapshot.md#a-key-that-can-only-read) |
@@ -366,7 +366,7 @@ there. Copy those with cron on your own computer ([schedule](guides/schedule.md#
 
 ### Other messages of nightly.sh
 
-| Message | Exit | Cause | Fix |
+| `nightly.sh` says | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `FleetRune: DATE, no site could be checked.` and `NOT CHECKED:` | 4 | every copy or scan failed | the lines below each site; [a copy failed](#a-copy-failed) |
 | `FleetRune: DATE, the check could not run (exit code N).` | 2 | `check-sites.sh` or `scan-all` stopped before the first scan: a list, the data or the accepted file is missing or invalid | the lines below it, and `last-run.log` |
