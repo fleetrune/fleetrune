@@ -126,8 +126,9 @@ The sections below add the exact conditions.
 | 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
 On [Windows](limits-and-platforms.md#windows) a refused root, including
-a junction, gives 4. A refused file option or invalid directory override
-gives 2.
+a junction or a profile reached by another drive letter, gives 4.
+A refused file option or invalid directory override gives 2. A skipped
+plugin with a deduplication tag makes the scan partial (1).
 
 ## fleetrune scan-all
 

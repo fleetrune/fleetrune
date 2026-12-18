@@ -22,8 +22,9 @@ searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
 On Windows build from source and scan one site at a time on local NTFS.
-Give long names without .. or reparse points (including junctions), also
-in the paths to DIR and the input files. Windows has no scan-all.
+Give DIR and input files without .. or reparse points (including junctions).
+Windows expands 8.3 names in those paths. Use long names below DIR, also
+in --core-dir and --content-dir. Windows has no scan-all.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI

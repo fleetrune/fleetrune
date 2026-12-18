@@ -3,6 +3,7 @@
 package fsread
 
 import (
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -66,7 +67,9 @@ var (
 
 const (
 	caseInsensitive  = 0x40       // OBJ_CASE_INSENSITIVE
+	dontReparse      = 0x1000     // OBJ_DONT_REPARSE
 	readAttributes   = 0x80       // FILE_READ_ATTRIBUTES
+	traverse         = 0x20       // FILE_TRAVERSE
 	readData         = 0x01       // FILE_READ_DATA or FILE_LIST_DIRECTORY
 	openExisting     = 0x01       // FILE_OPEN
 	openReparsePoint = 0x00200000 // FILE_OPEN_REPARSE_POINT
@@ -78,6 +81,35 @@ const (
 	recallOnOpen       = 0x40000  // FILE_ATTRIBUTE_RECALL_ON_OPEN
 	recallOnDataAccess = 0x400000 // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
 )
+
+// Probe on the first volume open. Windows 10 build 10240 rejects
+// OBJ_DONT_REPARSE. A later invalid request must not turn it off.
+// FILE_OPEN_REPARSE_POINT and the handle checks apply in both cases.
+type reparseSupport struct {
+	once  sync.Once
+	flags uint32
+}
+
+var reparse reparseSupport
+
+func (s *reparseSupport) open(call func(uint32) uint32) uint32 {
+	const invalidParameter = 0xc000000d // STATUS_INVALID_PARAMETER
+	var status uint32
+	first := false
+	s.once.Do(func() {
+		first = true
+		s.flags = caseInsensitive | dontReparse
+		status = call(s.flags)
+		if status == invalidParameter {
+			s.flags = caseInsensitive
+			status = call(s.flags)
+		}
+	})
+	if first {
+		return status
+	}
+	return call(s.flags)
+}
 
 // ntOpenReadOnly opens one existing name. The only absolute name is the volume
 // root. An empty relative name reopens the parent for a fresh listing.
@@ -95,21 +127,31 @@ func ntOpenReadOnly(parent fileHandle, name string, want Kind) (fileHandle, erro
 		length:        uint32(unsafe.Sizeof(objectAttributes{})),
 		rootDirectory: parent,
 		objectName:    &obj,
-		attributes:    caseInsensitive,
 	}
 	access := uintptr(syscall.SYNCHRONIZE | readAttributes)
-	if want == KindDir || want == KindFile {
+	switch want {
+	case traverseDir:
+		access |= traverse
+	case KindDir, KindFile:
 		access |= readData
 	}
 	const share = syscall.FILE_SHARE_READ | syscall.FILE_SHARE_WRITE | syscall.FILE_SHARE_DELETE
 	const options = openReparsePoint | synchronousIO | noRecall
 	var h fileHandle
 	var iosb ioStatusBlock
-	status, _, _ := ntCreateFile.Call(
-		uintptr(unsafe.Pointer(&h)), access, uintptr(unsafe.Pointer(&oa)),
-		uintptr(unsafe.Pointer(&iosb)), 0, 0, share, openExisting, options, 0, 0)
-	// NtCreateFile returns a 32-bit NTSTATUS (ntstatus.h), not GetLastError.
-	switch uint32(status) {
+	status := reparse.open(func(flags uint32) uint32 {
+		oa.attributes = flags
+		status, _, _ := ntCreateFile.Call(
+			uintptr(unsafe.Pointer(&h)), access, uintptr(unsafe.Pointer(&oa)),
+			uintptr(unsafe.Pointer(&iosb)), 0, 0, share, openExisting, options, 0, 0)
+		return uint32(status)
+	})
+	return ntOpenResult(h, status)
+}
+
+// NtCreateFile returns a 32-bit NTSTATUS (ntstatus.h), not GetLastError.
+func ntOpenResult(h fileHandle, status uint32) (fileHandle, error) {
+	switch status {
 	case 0: // STATUS_SUCCESS
 		return h, nil
 	case 0xc0000034, // STATUS_OBJECT_NAME_NOT_FOUND
@@ -125,6 +167,11 @@ func ntOpenReadOnly(parent fileHandle, name string, want Kind) (fileHandle, erro
 	case 0xc0000106: // STATUS_NAME_TOO_LONG
 		return 0, ErrNameTooLong
 	default:
+		// NT_SUCCESS includes informational statuses. We own the
+		// handle even though we accept only STATUS_SUCCESS.
+		if int32(status) >= 0 && h != 0 && h != syscall.InvalidHandle {
+			syscall.CloseHandle(h)
+		}
 		return 0, ErrIO
 	}
 }
@@ -152,7 +199,7 @@ func isNTFS(h fileHandle) bool {
 // GetFinalPathNameByHandleW returns the required buffer size on overflow.
 // Request the normalized name without the drive or volume prefix.
 func finalName(h fileHandle, buf []uint16) uint32 {
-	const volumeNameNone = 8 // VOLUME_NAME_NONE
+	const volumeNameNone = 0x4 // FILE_NAME_NORMALIZED (0) | VOLUME_NAME_NONE (4)
 	n, _, _ := finalPathName.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), volumeNameNone)
 	return uint32(n)
 }

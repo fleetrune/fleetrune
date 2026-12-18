@@ -340,8 +340,17 @@ on macOS. A native run has yet to be verified.
 | Boundary | What the Windows scanner does |
 | --- | --- |
 | Site and file options | Starts at the volume root. Opens one name relative to a directory handle and checks that handle for a reparse point before using it. Refuses all tags, including junctions and volume mounts |
-| Names | Refuses streams, devices, `..` and short aliases. Uses the long name on the handle only for comparison |
-| Writes | Opens for reading only. Allows other processes to read, write, rename or delete. `scan-all` refuses to run because the checks on `--out` have no Windows equivalent here |
+| Names | Refuses streams, devices and `..`. Expands 8.3 names in the site path and file options. Below the site it compares each name with the long name on the handle and refuses aliases |
+| Writes | Opens for reading only. Shares read, write and delete access. Other processes can change or delete files the scan has finished reading. `scan-all` cannot check the permissions of `--out` on Windows |
+
+NTFS refuses to rename a directory with open files below it. The scanner
+holds the site directory open for the scan. Until it closes that handle,
+a deployment cannot rename a directory above the site.
+
+Avoid mapped folders in a container or sandbox. A filter driver such as
+`bindflt` can redirect an open without showing a reparse point. Use a copy
+without data deduplication. Files with a deduplication reparse tag are
+skipped as `symlink_skipped`, even when they are ordinary plugin files.
 
 Use a separate VM with networking disabled, a read-only local NTFS copy
 and an unprivileged account. Leave out hard links. Save stdout outside

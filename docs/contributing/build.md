@@ -225,6 +225,14 @@ The reader uses the Go standard library. `internal/fsread/nt_windows.go`
 binds four calls from `ntdll.dll` and `kernel32.dll` and checks the sizes
 and field offsets of the NT structures at compile time. `make guard`
 checks that both Windows builds include the reader and exclude network code.
+The standard library already binds `GetLongPathNameW`. The scanner uses it
+only for short names in operator paths. The tests use `x/sys/windows` to
+set up drive letters and access rules.
+
+On the first volume open the reader tries `OBJ_DONT_REPARSE`. Windows 10
+build 10240 returns `STATUS_INVALID_PARAMETER`. The reader retries once
+without the flag and remembers the result. It always opens one name at
+a time with `FILE_OPEN_REPARSE_POINT` and checks the handle.
 
 To cross-compile from Linux or macOS, use `amd64` or `arm64`.
 
@@ -238,8 +246,10 @@ GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/fsread
 On Windows run `go test -v ./internal/fsread ./internal/safeopen ./tests/security`.
 The Windows CI job also runs the scanner on a fixture, checks the CLI and
 output refusals and runs the import and link checks. Symlink tests need
-Developer Mode or the symlink privilege. The junction test uses the mount-point
-tag without mounting a volume. The tests were cross-compiled on macOS.
+Developer Mode or the symlink privilege. The junction tests need neither.
+The name check runs even on volumes without 8.3 names. Tests that need
+a short alias, a spare drive letter, another file system or permission to
+set an attribute or ACL say why they skip. The tests were cross-compiled on macOS.
 The first native run is still to be checked.
 
 ## Reproducible builds

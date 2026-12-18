@@ -119,7 +119,8 @@ Read these before approving; details in
   ([verify a release](verify-a-release.md)). That shows which source a program
   was built from, not that the source is free of mistakes.
 - **Hard links** inside a site are read like ordinary files. Unix also enters
-  nested mounts. Windows refuses volume mount points. Only plugin and theme headers reach the output.
+  nested mounts. Windows refuses volume mount points. A filter driver can
+  still redirect [mapped folders](isolation.md#windows) without a reparse point.
 - **Changes during a scan** can give inconsistent results.
 - **Access times** may change on a live site.
 - **A hung network file system** can block a scan past its 30-second

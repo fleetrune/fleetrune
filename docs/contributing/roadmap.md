@@ -84,7 +84,8 @@ yet. The scanner gains no network access.
 In the repository, not in a release yet:
 
 - [Confined scanning on Windows](build.md#windows) for one site on local NTFS.
-  A plain Go build includes the reader. It refuses all reparse points.
+  A plain Go build includes the reader. It refuses all reparse points
+  and short aliases below the site. It checks the profile by file identity.
   `scan-all` still needs owner and permission checks on `--out` and its parents.
   Windows stays source-only until native CI passes and release verification
   covers archives containing `.exe` files.

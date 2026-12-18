@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/fleetrune/fleetrune/internal/wintest"
 )
 
 func TestWindowsOpen(t *testing.T) {
@@ -55,5 +57,24 @@ func TestWindowsLinkSwap(t *testing.T) {
 	}
 	if _, err := Resolve(p); err != ErrNotRegular {
 		t.Errorf("Resolve(link) = %v", err)
+	}
+}
+
+// The fetcher and uploader have no confined opener. Check the final
+// component even for metadata, where a directory would otherwise pass.
+func TestWindowsJunction(t *testing.T) {
+	if confined != nil {
+		t.Fatal("unexpected scanner opener")
+	}
+	dir := t.TempDir()
+	if _, err := Resolve(dir); err != nil {
+		t.Fatal(err)
+	}
+	wintest.Junction(t, dir, t.TempDir())
+	if _, err := Resolve(dir); err != ErrNotRegular {
+		t.Errorf("Resolve(junction) = %v", err)
+	}
+	if f, _, err := Open(dir, 32); f != nil || err != ErrNotRegular {
+		t.Errorf("Open(junction) = %v, %v", f, err)
 	}
 }

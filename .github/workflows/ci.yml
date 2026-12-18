@@ -52,9 +52,6 @@ jobs:
       - name: Windows builds and confined reads on local NTFS
         if: runner.os == 'Windows'
         shell: bash
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
         run: |
           go vet ./...
           go build ./cmd/fleetrune

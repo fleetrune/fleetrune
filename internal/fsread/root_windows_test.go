@@ -5,16 +5,20 @@ package fsread
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
-	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/fleetrune/fleetrune/internal/safeopen"
+	"github.com/fleetrune/fleetrune/internal/wintest"
 )
 
 func windowsRoot(t *testing.T, dir string, opts Options) *Root {
@@ -146,20 +150,26 @@ func TestWindowsShortName(t *testing.T) {
 	if err := os.WriteFile(path, []byte("outside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	short := filepath.Base(shortPath(t, path))
+	r := windowsRoot(t, dir, Options{})
+	if b, err := r.ReadAll(short, 32); err != ErrUnsafePath || b != nil {
+		t.Fatalf("ReadAll(%q) = %q, %v", short, b, err)
+	}
+}
+
+func shortPath(t *testing.T, path string) string {
+	t.Helper()
 	p, _ := syscall.UTF16PtrFromString(path)
 	var buf [1024]uint16
 	n, err := syscall.GetShortPathName(p, &buf[0], uint32(len(buf)))
 	if err != nil || n >= uint32(len(buf)) {
 		t.Fatalf("GetShortPathName: %d, %v", n, err)
 	}
-	short := filepath.Base(syscall.UTF16ToString(buf[:n]))
-	if strings.EqualFold(short, filepath.Base(path)) {
+	short := syscall.UTF16ToString(buf[:n])
+	if strings.EqualFold(filepath.Base(short), filepath.Base(path)) {
 		t.Skip("8.3 names disabled on this volume")
 	}
-	r := windowsRoot(t, dir, Options{})
-	if b, err := r.ReadAll(short, 32); err != ErrUnsafePath || b != nil {
-		t.Fatalf("ReadAll(%q) = %q, %v", short, b, err)
-	}
+	return short
 }
 
 func checkReparse(t *testing.T, dir, name string) {
@@ -206,40 +216,12 @@ func TestWindowsSymlinks(t *testing.T) {
 	}
 }
 
-// junction writes a mount-point reparse buffer directly. No shell or
-// symlink privilege is needed on NTFS.
 func junction(t *testing.T, path, target string) {
 	t.Helper()
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	p, _ := syscall.UTF16PtrFromString(path)
-	h, err := syscall.CreateFile(p, syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OPEN_REPARSE_POINT|syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.CloseHandle(h)
-	sub, _ := syscall.UTF16FromString("\\??\\" + target)
-	printName, _ := syscall.UTF16FromString(target)
-	buf := make([]byte, 16+2*(len(sub)+len(printName)))
-	const mountPoint = 0xa0000003          // IO_REPARSE_TAG_MOUNT_POINT
-	const setReparsePoint = 0x900a4        // FSCTL_SET_REPARSE_POINT
-	const notSupported = syscall.Errno(50) // ERROR_NOT_SUPPORTED
-	binary.LittleEndian.PutUint32(buf, mountPoint)
-	binary.LittleEndian.PutUint16(buf[4:], uint16(len(buf)-8))
-	binary.LittleEndian.PutUint16(buf[10:], uint16(2*len(sub)-2))
-	binary.LittleEndian.PutUint16(buf[12:], uint16(2*len(sub)))
-	binary.LittleEndian.PutUint16(buf[14:], uint16(2*len(printName)-2))
-	for i, u := range append(sub, printName...) {
-		binary.LittleEndian.PutUint16(buf[16+2*i:], u)
-	}
-	var n uint32
-	if err := syscall.DeviceIoControl(h, setReparsePoint, &buf[0], uint32(len(buf)), nil, 0, &n, nil); err != nil {
-		if errors.Is(err, syscall.ERROR_PRIVILEGE_NOT_HELD) || errors.Is(err, notSupported) {
-			t.Skipf("cannot create a junction: %v", err)
-		}
-		t.Fatal(err)
-	}
+	wintest.Junction(t, path, target)
 }
 
 func TestWindowsJunction(t *testing.T) {
@@ -337,12 +319,6 @@ func TestWindowsRaceReplacement(t *testing.T) {
 	}
 }
 
-func TestWindowsObjectAttributesSize(t *testing.T) {
-	if unsafe.Sizeof(objectAttributes{}) != 6*unsafe.Sizeof(uintptr(0)) {
-		t.Fatal("wrong OBJECT_ATTRIBUTES size")
-	}
-}
-
 func TestWindowsUnicodeName(t *testing.T) {
 	dir := t.TempDir()
 	// 255 UTF-16 code units. The last character needs a surrogate pair.
@@ -366,6 +342,409 @@ func TestWindowsAttributes(t *testing.T) {
 		}
 		if k := kindOf(a | syscall.FILE_ATTRIBUTE_REPARSE_POINT); k != KindSymlink {
 			t.Errorf("reparse point %#x: %v", a, k)
+		}
+	}
+}
+
+func TestWindowsFinalName(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Z.php"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := windowsRoot(t, dir, Options{})
+	h, _, err := r.openRegular("z.php")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(h)
+	var buf [32768]uint16
+	n := finalName(h, buf[:])
+	if n == 0 || n >= uint32(len(buf)) {
+		t.Fatalf("finalName length = %d", n)
+	}
+	path := syscall.UTF16ToString(buf[:n])
+	if filepath.VolumeName(path) != "" {
+		t.Error("finalName included a volume prefix")
+	}
+	if got := filepath.Base(path); got != "Z.php" {
+		t.Errorf("finalName returned %q, want Z.php", got)
+	}
+}
+
+func TestWindowsShortArguments(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "directory with a long name")
+	site := filepath.Join(dir, "site")
+	if err := os.MkdirAll(site, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	short := shortPath(t, dir)
+	windowsRoot(t, filepath.Join(short, "site"), Options{})
+	path := filepath.Join(dir, "advisory dataset.json")
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(short, filepath.Base(path)), shortPath(t, path)} {
+		resolved, err := safeopen.Resolve(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, _, err := safeopen.Open(resolved, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	t.Setenv("USERPROFILE", site)
+	if r, err := Open(short, Options{}); r != nil || err != ErrUnsafePath {
+		t.Errorf("short home parent = %v, %v", r, err)
+	}
+}
+
+func TestWindowsHeldJunction(t *testing.T) {
+	dir, out := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(out, "secret.php"), []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := windowsRoot(t, dir, Options{})
+	wintest.Junction(t, dir, out)
+	if k, err := r.Kind("."); k != KindSymlink || err != nil {
+		t.Errorf("Kind(.) = %v, %v", k, err)
+	}
+	if list, err := r.ReadDir("."); list != nil || err != ErrSymlink {
+		t.Errorf("ReadDir(.) = %v, %v", list, err)
+	}
+	if b, err := r.ReadAll("secret.php", 32); b != nil || err != ErrSymlink {
+		t.Errorf("read through held junction = %q, %v", b, err)
+	}
+}
+
+// Use a free letter and remove only the mapping made by this test.
+func mapDrive(t *testing.T, target string) string {
+	t.Helper()
+	mask, err := windows.GetLogicalDrives()
+	if err != nil {
+		t.Skipf("cannot find a free drive letter: %v", err)
+	}
+	path, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for letter := 'Z'; letter >= 'D'; letter-- {
+		drive := string(letter) + ":"
+		if mask&(1<<(letter-'A')) != 0 || driveDevice(drive) != "" {
+			continue
+		}
+		name, _ := windows.UTF16PtrFromString(drive)
+		const flags = windows.DDD_RAW_TARGET_PATH | windows.DDD_NO_BROADCAST_SYSTEM
+		if err := windows.DefineDosDevice(flags, name, path); err != nil {
+			t.Skipf("cannot define a drive: %v", err)
+		}
+		t.Cleanup(func() {
+			if err := windows.DefineDosDevice(flags|windows.DDD_REMOVE_DEFINITION|windows.DDD_EXACT_MATCH_ON_REMOVE, name, path); err != nil {
+				t.Errorf("removing drive: %v", err)
+			}
+		})
+		if driveDevice(drive) != target {
+			t.Skip("drive mapping not visible")
+		}
+		return drive
+	}
+	t.Skip("no free drive letter")
+	return ""
+}
+
+func TestWindowsSubst(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "site"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	drive := mapDrive(t, "\\??\\"+dir)
+	if r, err := Open(drive+"\\site", Options{}); r != nil || err != ErrUnsafePath {
+		t.Fatalf("substituted drive = %v, %v", r, err)
+	}
+}
+
+func TestWindowsProfileIdentity(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "profile")
+	if err := os.Mkdir(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A second letter for the same volume, not a substituted directory.
+	drive := mapDrive(t, driveDevice(dir[:2]))
+	windowsRoot(t, drive+home[2:], Options{})
+	t.Setenv("USERPROFILE", home)
+	for _, p := range []string{dir, home} {
+		if r, err := Open(drive+p[2:], Options{}); r != nil || err != ErrUnsafePath {
+			t.Errorf("profile or parent on second letter = %v, %v", r, err)
+		}
+	}
+}
+
+func TestWindowsNonNTFS(t *testing.T) {
+	// Check only volume metadata. Do not mount or format a disk.
+	for letter := 'C'; letter <= 'Z'; letter++ {
+		drive := string(letter) + ":"
+		if !strings.HasPrefix(driveDevice(drive), "\\Device\\HarddiskVolume") {
+			continue
+		}
+		root := drive + "\\"
+		p, _ := windows.UTF16PtrFromString(root)
+		var fs [32]uint16
+		if windows.GetDriveType(p) != windows.DRIVE_FIXED || windows.GetVolumeInformation(p, nil, 0, nil, nil, nil, &fs[0], uint32(len(fs))) != nil || windows.UTF16ToString(fs[:]) == "NTFS" {
+			continue
+		}
+		// Open would reject the drive root even on NTFS.
+		if h, _, err := new(Root).openPath(root, KindOther); h != 0 || err != ErrUnsafePath {
+			t.Errorf("openPath on %s = %v, %v", windows.UTF16ToString(fs[:]), h, err)
+		}
+		return
+	}
+	t.Skip("no local non-NTFS fixed volume")
+}
+
+func TestWindowsOffline(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	if err := os.WriteFile(path, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := syscall.UTF16PtrFromString(path)
+	if err := syscall.SetFileAttributes(p, offlineFile); err != nil {
+		t.Skipf("cannot set offline attribute: %v", err)
+	}
+	defer syscall.SetFileAttributes(p, syscall.FILE_ATTRIBUTE_NORMAL)
+	if a, err := syscall.GetFileAttributes(p); err != nil || a&offlineFile == 0 {
+		t.Skipf("offline attribute not retained: %#x, %v", a, err)
+	}
+	r := windowsRoot(t, dir, Options{})
+	if list, err := r.ReadDir("."); err != nil || !slices.Equal(list, []Entry{{"file", KindOther}}) {
+		t.Errorf("listing = %v, %v", list, err)
+	}
+	if b, err := r.ReadAll("file", 32); b != nil || err != ErrSpecial {
+		t.Errorf("offline file = %q, %v", b, err)
+	}
+}
+
+func TestWindowsNonSurrogate(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// REPARSE_GUID_DATA_BUFFER with a private tag, a nonzero GUID
+	// and no data. The name surrogate bit (0x20000000) is clear.
+	var buf [24]byte
+	binary.LittleEndian.PutUint32(buf[:], 0x1234)
+	buf[8] = 1
+	if err := wintest.SetReparsePoint(path, buf[:]); err != nil {
+		t.Skipf("cannot set a private reparse tag: %v", err)
+	}
+	checkReparse(t, dir, "file")
+}
+
+func TestWindowsShare(t *testing.T) {
+	if os.Getenv("FLEETRUNE_TEST_WRITER") == "1" {
+		if b, err := os.ReadFile("file"); err != nil || string(b) != "inside" {
+			t.Fatalf("missing fixture: %v", err)
+		}
+		if err := os.WriteFile("file", []byte("changed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove("file"); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	if err := os.WriteFile(path, []byte("inside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := windowsRoot(t, dir, Options{})
+	if b, err := r.ReadAll("file", 32); err != nil || string(b) != "inside" {
+		t.Fatalf("read = %q, %v", b, err)
+	}
+	// Also check the share flags while the read handle is still open.
+	h, _, err := r.openRegular("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := windows.UTF16PtrFromString(path)
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	writer, err := windows.CreateFile(p, windows.GENERIC_WRITE|windows.DELETE, share, nil, windows.OPEN_EXISTING, 0, 0)
+	syscall.CloseHandle(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windows.CloseHandle(writer)
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestWindowsShare$")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "FLEETRUNE_TEST_WRITER=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("write and delete: %v: %s", err, out)
+	}
+	if _, err := r.Kind("file"); err != ErrNotExist {
+		t.Errorf("after delete: %v", err)
+	}
+}
+
+// Deny FILE_LIST_DIRECTORY on a directory or FILE_READ_DATA on a file.
+// The deny entry does not apply to children.
+func denyReadData(t *testing.T, path string) {
+	t.Helper()
+	// Keep a handle for restoring the ACL even when listing is denied.
+	p, _ := windows.UTF16PtrFromString(path)
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	h, err := windows.CreateFile(p, windows.READ_CONTROL|windows.WRITE_DAC, share, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Skipf("cannot change ACL: %v", err)
+	}
+	t.Cleanup(func() { windows.CloseHandle(h) })
+	const info = windows.DACL_SECURITY_INFORMATION
+	old, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, info)
+	if err != nil {
+		t.Skipf("cannot read ACL: %v", err)
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:(D;;0x1;;;WD)(A;;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetKernelObjectSecurity(h, info, sd); err != nil {
+		t.Skipf("cannot set deny ACL: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := windows.SetKernelObjectSecurity(h, info, old); err != nil {
+			t.Errorf("restoring ACL: %v", err)
+		}
+	})
+}
+
+func TestWindowsPermission(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	denyReadData(t, path)
+	r := windowsRoot(t, dir, Options{})
+	if b, err := r.ReadAll("file", 32); b != nil || err != ErrPermission {
+		t.Errorf("denied read = %q, %v", b, err)
+	}
+}
+
+func TestWindowsTraverse(t *testing.T) {
+	dir := t.TempDir()
+	parent := filepath.Join(dir, "parent")
+	site := filepath.Join(parent, "site")
+	if err := os.MkdirAll(site, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site, "file"), []byte("inside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	denyReadData(t, parent)
+	r := windowsRoot(t, dir, Options{})
+	if _, err := r.ReadDir("parent"); err != ErrPermission {
+		t.Errorf("denied listing = %v", err)
+	}
+	if b, err := r.ReadAll("parent/site/file", 32); err != nil || string(b) != "inside" {
+		t.Errorf("traverse = %q, %v", b, err)
+	}
+	windowsRoot(t, site, Options{})
+}
+
+func TestWindowsTrailingNames(t *testing.T) {
+	for _, name := range []string{"plugin.php.", "plugin.php "} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := `\\?\` + filepath.Join(dir, name)
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Skipf("cannot create trailing character: %v", err)
+			}
+			defer os.Remove(path)
+			r := windowsRoot(t, dir, Options{})
+			if list, err := r.ReadDir("."); err != nil || !slices.Equal(list, []Entry{{name, KindFile}}) {
+				t.Fatalf("listing = %v, %v", list, err)
+			}
+			if b, err := r.ReadAll(name, 32); b != nil || err != ErrUnsafePath {
+				t.Errorf("read = %q, %v", b, err)
+			}
+		})
+	}
+}
+
+func TestWindowsLargeListing(t *testing.T) {
+	dir := t.TempDir()
+	// More than 64 KiB of names alone, and more than two batches.
+	want := make([]Entry, 2*dirBatch+1)
+	for i := range want {
+		name := fmt.Sprintf("%03d-%s.php", i, strings.Repeat("a", 64))
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want[i] = Entry{name, KindFile}
+	}
+	r := windowsRoot(t, dir, Options{MaxDirEntries: len(want) + dirBatch + 1})
+	if list, err := r.ReadDir("."); err != nil || !slices.Equal(list, want) {
+		t.Fatalf("listing = %d entries, %v, want all %d in order", len(list), err, len(want))
+	}
+	if list, err := r.ReadDir("."); err != ErrLimit || len(list) != dirBatch+1 {
+		t.Errorf("limited listing = %d entries, %v", len(list), err)
+	}
+}
+
+func TestWindowsUnexpectedSuccess(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := syscall.UTF16PtrFromString(path)
+	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// STATUS_OBJECT_NAME_EXISTS is informational (NT_SUCCESS).
+	if got, err := ntOpenResult(h, 0x40000000); got != 0 || err != ErrIO {
+		t.Errorf("unexpected success = %v, %v", got, err)
+	}
+	if err := os.Remove(path); err != nil {
+		syscall.CloseHandle(h)
+		t.Fatal("exclusive handle still open:", err)
+	}
+}
+
+func TestWindowsDontReparse(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		var support reparseSupport
+		var calls []uint32
+		for range 3 {
+			status := support.open(func(flags uint32) uint32 {
+				calls = append(calls, flags)
+				if old && flags&0x1000 != 0 {
+					return 0xc000000d // STATUS_INVALID_PARAMETER
+				}
+				return 0
+			})
+			if status != 0 {
+				t.Fatalf("old=%v: status %#x", old, status)
+			}
+		}
+		want := []uint32{0x1040, 0x1040, 0x1040}
+		if old {
+			want = []uint32{0x1040, 0x40, 0x40, 0x40}
+		}
+		if !slices.Equal(calls, want) {
+			t.Errorf("old=%v: attributes %#x, want %#x", old, calls, want)
 		}
 	}
 }

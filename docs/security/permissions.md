@@ -30,10 +30,13 @@ credentials, no PHP, no shell, no root. It never reads standard input and
 `fleetrune scan` writes only to stdout and stderr.
 
 The [Windows scanner](../reference/limits-and-platforms.md#windows)
-needs read attributes and list access to directories all the way from the
-volume root, and read access to the files. It shares read, write and delete
-access. `scan-all` stops before opening `--out`. The Unix checks below
-do not establish who can change a directory under Windows access rules.
+needs traverse and read attributes on directories from the volume root
+down, list access where it lists a directory, and read access to the files.
+If an access control list (ACL) prevents Windows from expanding a short
+name, give the long name. The scanner shares read, write and delete access.
+NTFS still [blocks renaming directories above the site](isolation.md#windows)
+during the scan. `scan-all` stops before opening `--out`. The Unix checks
+below do not establish who can change a directory under Windows access rules.
 
 On Linux and macOS `fleetrune scan-all` additionally needs read access to its `--sites-file`
 and write access to one directory: `--out` (or its parent, if `--out` does
@@ -200,8 +203,9 @@ intent;
 ## Things FleetRune refuses, regardless of permissions
 
 - On Windows, drive roots, `Users` and its direct children, the account
-  profile, `USERPROFILE` and their parents. These checks compare long paths
-  ignoring case. They are a guard against mistakes.
+  profile, `USERPROFILE` and their parents. The scanner compares the opened
+  site with the profiles and their parents by volume serial number and file
+  index. This guards against mistakes even with two letters for one volume.
 - On Unix, scanning `/`, your home directory or any directory above it (exit 4).
   This guards against accidentally pointing it at everything you own.
   Compared by device and inode: `$HOME` and everything above it, `/root`,

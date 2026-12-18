@@ -47,8 +47,9 @@ searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities and the accepted file.
 
 On Windows build from source and scan one site at a time on local NTFS.
-Give long names without .. or reparse points (including junctions), also
-in the paths to DIR and the input files. Windows has no scan-all.
+Give DIR and input files without .. or reparse points (including junctions).
+Windows expands 8.3 names in those paths. Use long names below DIR, also
+in --core-dir and --content-dir. Windows has no scan-all.
 
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
@@ -837,8 +838,9 @@ The boundary
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
   - On Windows scan opens one name at a time on local NTFS.
     It refuses every reparse point, including junctions and volume mounts,
-    also on the way to DIR and the files you give with flags. It refuses
-    short aliases, device names and alternate data streams. No scan-all.
+    also on the way to DIR and the files you give with flags. Only those
+    paths allow 8.3 aliases. Device names and alternate data streams are
+    refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.
@@ -856,6 +858,9 @@ Residual risks (not prevented by FleetRune)
     limits which paths it opens, not what that account could read.
   - Hard links inside DIR to files elsewhere are ordinary files and are read.
   - On Unix a filesystem mounted below DIR is entered like any directory.
+  - On Windows a filter driver can redirect a folder without a reparse
+    point. Use a local copy outside mapped folders. NTFS can block renames
+    of directories above DIR while the scanner holds it open.
   - A tree that changes during the scan can give inconsistent results.
   - Access times may change, and reads affect caches and disk load.
   - The deadline is checked between reads; a read that hangs in the kernel
@@ -932,8 +937,9 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-On Windows build from source and use a local NTFS copy without links
-or junctions. Use the Linux container above for isolation or to run scan-all.
+On Windows build from source and use a local NTFS copy without links,
+junctions, mapped folders or data deduplication. Use the Linux container
+above for isolation or to run scan-all.
 `,
 	"ci": `FleetRune in CI
 

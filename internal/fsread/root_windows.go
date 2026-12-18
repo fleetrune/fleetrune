@@ -14,6 +14,13 @@ import (
 
 type fileHandle = syscall.Handle
 
+// Private requests. Only the metadata walk for expansion and profile
+// checks accepts short names. KindDir asks for a listing.
+const (
+	traverseDir     Kind = -1
+	inspectArgument Kind = -2
+)
+
 // Root is a confined, bounded, read-only view of one directory tree.
 // It is safe for concurrent use.
 type Root struct {
@@ -38,14 +45,18 @@ func Open(root string, opts Options) (*Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	if unsafeRoot(abs) {
+	if broadRoot(filepath.ToSlash(abs[3:])) {
 		return nil, ErrUnsafePath
 	}
-	h, _, err := r.openPath(abs, KindDir)
+	h, _, err := r.openPath(abs, traverseDir)
 	if err == ErrWrongType {
 		return nil, ErrSpecial
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := r.checkProfile(h); err != nil {
+		syscall.CloseHandle(h)
 		return nil, err
 	}
 	r.fd = h
@@ -101,31 +112,55 @@ func localPath(path string) (string, error) {
 	return abs, nil
 }
 
-// Refuse the drive root, Users and each profile there even when
-// USERPROFILE is unset. Also check the profile of the process token.
-// The walk below rejects short names and links in the root itself.
-func unsafeRoot(abs string) bool {
-	parts := strings.Split(abs[3:], "\\")
-	if abs[3:] == "" || len(parts) <= 2 && strings.EqualFold(parts[0], "Users") {
-		return true
+// Refuse drive roots, Users and its immediate children even without
+// USERPROFILE. Check the original and expanded argument.
+func broadRoot(rel string) bool {
+	first, rest, _ := strings.Cut(rel, "/")
+	return rel == "" || strings.EqualFold(first, "Users") && !strings.Contains(rest, "/")
+}
+
+// Compare the opened directory with each profile and its parents by
+// identity. Two drive letters can name the same volume.
+func (r *Root) checkProfile(h fileHandle) error {
+	var root syscall.ByHandleFileInformation
+	if syscall.GetFileInformationByHandle(h, &root) != nil {
+		return ErrIO
 	}
 	home, _ := os.UserHomeDir()
 	const token = syscall.Token(^uintptr(3)) // GetCurrentProcessToken pseudo-handle
 	profile, _ := token.GetUserProfileDirectory()
-	for _, p := range []string{home, profile} {
-		if !filepath.IsAbs(p) {
+	if profile == home {
+		profile = ""
+	}
+	for _, path := range []string{home, profile} {
+		if !filepath.IsAbs(path) {
 			continue
 		}
-		for p = filepath.Clean(p); ; p = filepath.Dir(p) {
-			if strings.EqualFold(abs, p) {
-				return true
+		p, err := localPath(filepath.Clean(path))
+		if err != nil {
+			continue
+		}
+		for ; len(p) > 3; p = filepath.Dir(p) {
+			if err := r.checkDeadline(); err != nil {
+				return err
 			}
-			if filepath.Dir(p) == p {
-				break
+			dir, _, err := r.openPath(p, inspectArgument)
+			if err != nil {
+				continue
+			}
+			var info syscall.ByHandleFileInformation
+			err = syscall.GetFileInformationByHandle(dir, &info)
+			syscall.CloseHandle(dir)
+			if err != nil {
+				return ErrIO
+			}
+			if root.VolumeSerialNumber == info.VolumeSerialNumber &&
+				root.FileIndexHigh == info.FileIndexHigh && root.FileIndexLow == info.FileIndexLow {
+				return ErrUnsafePath
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 // Use the actual disk device, never a UNC provider, mapped drive, SUBST
@@ -136,7 +171,7 @@ func (r *Root) openPath(abs string, want Kind) (fileHandle, int64, error) {
 	if !ok || number == "" || strings.Trim(number, "0123456789") != "" {
 		return 0, 0, ErrUnsafePath
 	}
-	h, _, err := openNT(0, device+"\\", KindDir)
+	h, _, err := openNT(0, device+"\\", traverseDir, false)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -144,7 +179,63 @@ func (r *Root) openPath(abs string, want Kind) (fileHandle, int64, error) {
 	if !isNTFS(h) {
 		return 0, 0, ErrUnsafePath
 	}
-	return r.walk(h, filepath.ToSlash(abs[3:]), want)
+	rel := filepath.ToSlash(abs[3:])
+	// Profile comparisons need only the identity on the checked handle.
+	if want == inspectArgument {
+		return r.walk(h, rel, inspectArgument)
+	}
+	if rel != "" {
+		rel, err = r.expandArgument(h, abs, rel)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	if want == traverseDir && broadRoot(rel) {
+		return 0, 0, ErrUnsafePath
+	}
+	return r.walk(h, rel, want)
+}
+
+// GetLongPathNameW can look through junctions. Check every component
+// for reparse points first, with metadata access only. Keep the final
+// handle open during expansion so NTFS pins the directories above it.
+// The result still goes through the full walk from the same volume.
+func (r *Root) expandArgument(volume fileHandle, abs, rel string) (string, error) {
+	h, _, err := r.walk(volume, rel, inspectArgument)
+	if err != nil {
+		return "", err
+	}
+	defer syscall.CloseHandle(h)
+	const prefix = "\\\\?\\"
+	p, err := syscall.UTF16PtrFromString(prefix + abs)
+	if err != nil {
+		return "", ErrUnsafePath
+	}
+	buf := make([]uint16, 512)
+	n, err := syscall.GetLongPathName(p, &buf[0], uint32(len(buf)))
+	if err == nil && n >= uint32(len(buf)) && n <= 32768 {
+		buf = make([]uint16, n)
+		n, err = syscall.GetLongPathName(p, &buf[0], n)
+	}
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		// Expanding a name may require list permission. The original
+		// path still works if every component is already a long name.
+		return rel, nil
+	}
+	long, ok := strings.CutPrefix(syscall.UTF16ToString(buf[:n]), prefix)
+	if !ok || len(long) <= 3 || !strings.EqualFold(long[:3], abs[:3]) {
+		return "", ErrUnsafePath
+	}
+	expanded := filepath.ToSlash(long[3:])
+	if strings.Count(expanded, "/") != strings.Count(rel, "/") {
+		return "", ErrUnsafePath
+	}
+	for part := range strings.SplitSeq(expanded, "/") {
+		if !validComponent(part) {
+			return "", ErrUnsafePath
+		}
+	}
+	return expanded, nil
 }
 
 // walk borrows parent and returns a fresh handle, including for ".".
@@ -165,9 +256,12 @@ func (r *Root) walk(parent fileHandle, rel string, want Kind) (fileHandle, int64
 		}
 		part, rest, more := strings.Cut(rel, "/")
 		if !more {
-			return openNT(parent, part, want)
+			if want == inspectArgument {
+				return openNT(parent, part, KindOther, true)
+			}
+			return openNT(parent, part, want, false)
 		}
-		next, _, err := openNT(parent, part, KindDir)
+		next, _, err := openNT(parent, part, traverseDir, want == inspectArgument)
 		if err == ErrWrongType {
 			return 0, 0, ErrNotExist
 		}
@@ -183,36 +277,52 @@ func (r *Root) walk(parent fileHandle, rel string, want Kind) (fileHandle, int64
 
 // openNT accepts no access flags from callers. KindOther asks only for
 // metadata. A reparse point is never returned, whatever its tag.
-func openNT(parent fileHandle, name string, want Kind) (fileHandle, int64, error) {
+func openNT(parent fileHandle, name string, want Kind, allowShort bool) (fileHandle, int64, error) {
 	if parent != 0 && name != "" && !validComponent(name) {
 		return 0, 0, ErrUnsafePath
+	}
+	// A directory can be turned into a junction while held open.
+	if parent != 0 {
+		if _, err := checkedInfo(parent); err != nil {
+			return 0, 0, err
+		}
 	}
 	h, err := ntOpenReadOnly(parent, name, want)
 	if err != nil {
 		return 0, 0, err
 	}
-	fail := func(err error) (fileHandle, int64, error) { syscall.CloseHandle(h); return 0, 0, err }
-	var info syscall.ByHandleFileInformation
-	if typ, err := syscall.GetFileType(h); err != nil || typ != syscall.FILE_TYPE_DISK {
-		return fail(ErrSpecial)
+	info, err := checkedInfo(h)
+	if err == nil && !allowShort && parent != 0 && name != "" && !longNameMatches(h, name) {
+		err = ErrUnsafePath
 	}
-	if err := syscall.GetFileInformationByHandle(h, &info); err != nil {
-		return fail(ErrIO)
+	if want == traverseDir {
+		want = KindDir
 	}
-	k := kindOf(info.FileAttributes)
-	switch k {
-	case KindSymlink:
-		return fail(ErrSymlink)
-	case KindOther:
-		return fail(ErrSpecial)
+	if err == nil && want != KindOther && want != kindOf(info.FileAttributes) {
+		err = ErrWrongType
 	}
-	if parent != 0 && name != "" && !longNameMatches(h, name) {
-		return fail(ErrUnsafePath)
-	}
-	if want != KindOther && want != k {
-		return fail(ErrWrongType)
+	if err != nil {
+		syscall.CloseHandle(h)
+		return 0, 0, err
 	}
 	return h, int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow), nil
+}
+
+func checkedInfo(h fileHandle) (syscall.ByHandleFileInformation, error) {
+	var info syscall.ByHandleFileInformation
+	if typ, err := syscall.GetFileType(h); err != nil || typ != syscall.FILE_TYPE_DISK {
+		return info, ErrSpecial
+	}
+	if err := syscall.GetFileInformationByHandle(h, &info); err != nil {
+		return info, ErrIO
+	}
+	switch kindOf(info.FileAttributes) {
+	case KindSymlink:
+		return info, ErrSymlink
+	case KindOther:
+		return info, ErrSpecial
+	}
+	return info, nil
 }
 
 // Check the normalized long name of the opened object. A short name
@@ -242,18 +352,25 @@ func kindOf(attrs uint32) Kind {
 
 func (r *Root) kind(rel string) (Kind, error) {
 	if rel == "." {
-		return KindDir, nil
+		info, err := checkedInfo(r.fd)
+		if err == ErrSymlink {
+			return KindSymlink, nil
+		}
+		if err != nil {
+			return KindOther, err
+		}
+		return kindOf(info.FileAttributes), nil
 	}
 	parent := r.fd
 	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
-		d, _, err := r.walk(parent, rel[:i], KindDir)
+		d, _, err := r.walk(parent, rel[:i], traverseDir)
 		if err != nil {
 			return KindOther, err
 		}
 		defer syscall.CloseHandle(d)
 		parent, rel = d, rel[i+1:]
 	}
-	h, _, err := openNT(parent, rel, KindOther)
+	h, _, err := openNT(parent, rel, KindOther, false)
 	if err == ErrSymlink {
 		return KindSymlink, nil
 	}
@@ -268,7 +385,9 @@ func (r *Root) kind(rel string) (Kind, error) {
 	return kindOf(info.FileAttributes), nil
 }
 
-func (r *Root) openRegular(rel string) (fileHandle, int64, error) { return r.walk(r.fd, rel, KindFile) }
+func (r *Root) openRegular(rel string) (fileHandle, int64, error) {
+	return r.walk(r.fd, rel, KindFile)
+}
 func (r *Root) openDir(rel string) (*os.File, error) {
 	h, _, err := r.walk(r.fd, rel, KindDir)
 	if err != nil {

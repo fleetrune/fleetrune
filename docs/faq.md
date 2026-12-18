@@ -305,7 +305,7 @@ not a security boundary.
 
 Yes. [Build from the development source](start/install.md#windows) with
 `go build ./cmd/fleetrune`. Run `scan` once per site on local NTFS. Give
-the long path without links or junctions. There is no Windows download
+the path without links or junctions. There is no Windows download
 or `scan-all`. Use WSL or a Linux container for the released
 programs. See [Windows limits](reference/limits-and-platforms.md#windows).
 

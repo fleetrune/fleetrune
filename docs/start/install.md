@@ -199,7 +199,8 @@ go build ./cmd/fleetrune
 .\fleetrune.exe scan .\testdata\sites\standard --format=json
 ```
 
-Use a local NTFS directory. Give long names without links or junctions.
+Use a local NTFS directory without links or junctions. Windows expands
+8.3 names in the path to the site. Use long names inside it.
 Run `scan` once per site. Windows has no `scan-all`.
 [Windows limits](../reference/limits-and-platforms.md#windows) and
 [build checks](../contributing/build.md#windows).

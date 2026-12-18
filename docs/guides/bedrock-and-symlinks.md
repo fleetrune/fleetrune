@@ -48,6 +48,8 @@ and point a `current` symlink at the active one. Shared files (uploads,
 
 On Windows give the real release directory. The [Windows scanner](../reference/limits-and-platforms.md#windows)
 refuses a `current` link or junction, even on the way to the site.
+If your deployment renames a directory above the site, wait for the scan
+to finish. NTFS blocks that rename while the site directory is open.
 
 On Linux and macOS scan the `current` link itself. The scan directory may be a symlink: it is
 resolved once, at the start, so the whole scan reads one release even if a

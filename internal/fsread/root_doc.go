@@ -43,33 +43,38 @@
 // cannot redirect the next open to a replacement directory. An empty name
 // reopens the directory itself for a fresh enumeration.
 //
-// FILE_OPEN never creates. Request read attributes, synchronization and,
-// for a read or a listing, read data or list directory. Share read, write
-// and delete so that a scan does not lock out a deployment. Ask for no
-// recall. FILE_OPEN_REPARSE_POINT opens the point itself. Check the disk
-// type and attributes on that same handle before use. Reject every reparse
-// tag, including junctions and volume mounts. Readdir also checks the raw
-// attribute, since a reparse point need not have ModeSymlink. The byte,
-// entry and time limits are shared with Unix.
+// FILE_OPEN never creates. Request read attributes and synchronization,
+// FILE_TRAVERSE on the way to a file, FILE_LIST_DIRECTORY only for a
+// listing and FILE_READ_DATA only for a read. Share read, write and delete.
+// NTFS still blocks renaming ancestors of the held root. Ask for no recall.
+// Use OBJ_DONT_REPARSE where supported. Always use FILE_OPEN_REPARSE_POINT
+// and check the disk type and attributes on the handle before use. Reject
+// every reparse tag, including junctions and volume mounts. Readdir checks
+// the raw attribute since a reparse point need not have ModeSymlink. The
+// byte, entry and time limits are shared with Unix.
 //
 // No .., stream names (colon), DOS devices, trailing spaces or dots. The
 // NT walk handles long paths one name at a time (255 UTF-16 code units,
 // 4096 bytes for a relative path). Ask for case-insensitive lookup. Compare
-// each opened name with its normalized long name ignoring case, so even
-// a short alias without a tilde is refused. Keep directory entries as
-// spelled on disk. The plugin check still looks for the exact suffix .php.
-// The guard against scanning too much checks drive roots, Users and its
-// immediate children, the account profile and USERPROFILE and their parents.
+// each opened name with its normalized long name ignoring case. Expand
+// short names only on the way to the site and operator inputs. Below the
+// root even a short alias without a tilde is refused. Keep directory entries
+// as spelled on disk. The plugin check still looks for the exact suffix .php.
+// Refuse drive roots, Users and its immediate children. Compare the opened
+// root with the account profile, USERPROFILE and their parents by volume
+// serial number and file index.
 //
 // # Residual risks
 //
 // These are not prevented by this package. For high-assurance use, scan a
 // sanitized, immutable snapshot in an isolated environment (docs/security/isolation.md).
 //
-//   - Hard links: a hard link inside the root to a file elsewhere on the same
-//     filesystem is an ordinary regular file and is read. Creating one needs
-//     write access to the tree and, on Linux with protected_hardlinks, read
-//     access to the target or ownership of it.
+//   - Hard links on Unix and NTFS are ordinary files. A file with another
+//     name outside the tree on the same volume is read. Neither reader
+//     checks the link count. A hard link is not a Windows reparse point.
+//   - Windows filter drivers such as bindflt can redirect a mapped folder
+//     without a reparse point. Data deduplication can do the reverse:
+//     an ordinary file with a reparse tag is skipped.
 //   - Unix mounts: a filesystem mounted below the root (including bind
 //     mounts) is entered like any directory. Mount points are not detected.
 //   - Concurrent mutation: a tree that changes during a scan can give
