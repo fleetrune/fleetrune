@@ -69,7 +69,6 @@ const (
 	caseInsensitive  = 0x40       // OBJ_CASE_INSENSITIVE
 	dontReparse      = 0x1000     // OBJ_DONT_REPARSE
 	readAttributes   = 0x80       // FILE_READ_ATTRIBUTES
-	traverse         = 0x20       // FILE_TRAVERSE
 	readData         = 0x01       // FILE_READ_DATA or FILE_LIST_DIRECTORY
 	openExisting     = 0x01       // FILE_OPEN
 	openReparsePoint = 0x00200000 // FILE_OPEN_REPARSE_POINT
@@ -83,7 +82,7 @@ const (
 )
 
 // Probe on the first volume open. Windows 10 build 10240 rejects
-// OBJ_DONT_REPARSE. A later invalid request must not turn it off.
+// OBJ_DONT_REPARSE. Only a successful retry without it turns it off.
 // FILE_OPEN_REPARSE_POINT and the handle checks apply in both cases.
 type reparseSupport struct {
 	once  sync.Once
@@ -101,8 +100,10 @@ func (s *reparseSupport) open(call func(uint32) uint32) uint32 {
 		s.flags = caseInsensitive | dontReparse
 		status = call(s.flags)
 		if status == invalidParameter {
-			s.flags = caseInsensitive
-			status = call(s.flags)
+			status = call(caseInsensitive)
+			if status == 0 {
+				s.flags = caseInsensitive
+			}
 		}
 	})
 	if first {
@@ -129,10 +130,7 @@ func ntOpenReadOnly(parent fileHandle, name string, want Kind) (fileHandle, erro
 		objectName:    &obj,
 	}
 	access := uintptr(syscall.SYNCHRONIZE | readAttributes)
-	switch want {
-	case traverseDir:
-		access |= traverse
-	case KindDir, KindFile:
+	if want == KindDir || want == KindFile {
 		access |= readData
 	}
 	const share = syscall.FILE_SHARE_READ | syscall.FILE_SHARE_WRITE | syscall.FILE_SHARE_DELETE

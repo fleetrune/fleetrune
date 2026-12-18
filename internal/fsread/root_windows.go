@@ -185,7 +185,7 @@ func (r *Root) openPath(abs string, want Kind) (fileHandle, int64, error) {
 		return r.walk(h, rel, inspectArgument)
 	}
 	if rel != "" {
-		rel, err = r.expandArgument(h, abs, rel)
+		rel, err = r.expandArgument(h, rel)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -196,37 +196,20 @@ func (r *Root) openPath(abs string, want Kind) (fileHandle, int64, error) {
 	return r.walk(h, rel, want)
 }
 
-// GetLongPathNameW can look through junctions. Check every component
-// for reparse points first, with metadata access only. Keep the final
-// handle open during expansion so NTFS pins the directories above it.
-// The result still goes through the full walk from the same volume.
-func (r *Root) expandArgument(volume fileHandle, abs, rel string) (string, error) {
+// Read the long path from the checked handle without looking up the
+// argument again or listing its parents. Both walks start at volume.
+func (r *Root) expandArgument(volume fileHandle, rel string) (string, error) {
 	h, _, err := r.walk(volume, rel, inspectArgument)
 	if err != nil {
 		return "", err
 	}
 	defer syscall.CloseHandle(h)
-	const prefix = "\\\\?\\"
-	p, err := syscall.UTF16PtrFromString(prefix + abs)
-	if err != nil {
+	// VOLUME_NAME_NONE gives one leading backslash and no drive.
+	long, ok := strings.CutPrefix(normalizedName(h), "\\")
+	if !ok || strings.Contains(long, "/") {
 		return "", ErrUnsafePath
 	}
-	buf := make([]uint16, 512)
-	n, err := syscall.GetLongPathName(p, &buf[0], uint32(len(buf)))
-	if err == nil && n >= uint32(len(buf)) && n <= 32768 {
-		buf = make([]uint16, n)
-		n, err = syscall.GetLongPathName(p, &buf[0], n)
-	}
-	if err != nil || n == 0 || n >= uint32(len(buf)) {
-		// Expanding a name may require list permission. The original
-		// path still works if every component is already a long name.
-		return rel, nil
-	}
-	long, ok := strings.CutPrefix(syscall.UTF16ToString(buf[:n]), prefix)
-	if !ok || len(long) <= 3 || !strings.EqualFold(long[:3], abs[:3]) {
-		return "", ErrUnsafePath
-	}
-	expanded := filepath.ToSlash(long[3:])
+	expanded := filepath.ToSlash(long)
 	if strings.Count(expanded, "/") != strings.Count(rel, "/") {
 		return "", ErrUnsafePath
 	}
@@ -325,16 +308,23 @@ func checkedInfo(h fileHandle) (syscall.ByHandleFileInformation, error) {
 	return info, nil
 }
 
-// Check the normalized long name of the opened object. A short name
-// need not contain a tilde. Never use the returned path for another open.
+// A short name need not contain a tilde.
 func longNameMatches(h fileHandle, name string) bool {
+	path := normalizedName(h)
+	return path != "" && strings.EqualFold(filepath.Base(path), name)
+}
+
+func normalizedName(h fileHandle) string {
 	buf := make([]uint16, 512)
 	n := finalName(h, buf)
 	if n >= uint32(len(buf)) && n <= 32768 {
 		buf = make([]uint16, n+1)
 		n = finalName(h, buf)
 	}
-	return n > 0 && n < uint32(len(buf)) && strings.EqualFold(filepath.Base(syscall.UTF16ToString(buf[:n])), name)
+	if n == 0 || n >= uint32(len(buf)) {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
 }
 
 func kindOf(attrs uint32) Kind {

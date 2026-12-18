@@ -50,12 +50,16 @@ When a limit is hit the affected check becomes `partial` with reason
 
 The minimum on amd64 is Windows 10 build 10240. On that build the kernel
 refuses `OBJ_DONT_REPARSE`. The [reader](../contributing/build.md#windows)
-checks for support once. It checks every handle for reparse points on all builds.
+tries the flag on the first volume open. If the kernel reports an invalid
+parameter, the reader retries once without the flag. It drops the flag
+only if the retry succeeds. It checks every handle for reparse points on
+all builds.
 
 - Use a drive letter such as `D:\sites\example.com` or a relative path
   such as `.\site`. Use `/` in `--core-dir` and `--content-dir`.
-  Windows expands short names in the site path and file options, for
-  example when `%TEMP%` contains an 8.3 name. Use long names below the
+  The scanner accepts short names in the site path and file options, for
+  example when `%TEMP%` contains an 8.3 name. It gets the long path from
+  the handle without listing the parents. Use long names below the
   site, including in the two directory overrides.
   The scanner refuses `..`, drive-relative paths such as `D:site`, UNC,
   network and substituted drives and device paths.

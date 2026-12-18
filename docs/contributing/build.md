@@ -225,14 +225,21 @@ The reader uses the Go standard library. `internal/fsread/nt_windows.go`
 binds four calls from `ntdll.dll` and `kernel32.dll` and checks the sizes
 and field offsets of the NT structures at compile time. `make guard`
 checks that both Windows builds include the reader and exclude network code.
-The standard library already binds `GetLongPathNameW`. The scanner uses it
-only for short names in operator paths. The tests use `x/sys/windows` to
-set up drive letters and access rules.
+The tests use `x/sys/windows` to set up drive letters and access rules.
+
+For the site and file arguments the reader checks each handle on the
+way down. It gets the long path from the last handle with
+`GetFinalPathNameByHandleW`, without listing the parents. The path starts
+at the volume root and must have the same number of names. The reader
+checks each name and walks the path again from the same volume handle.
+This second walk refuses short aliases, as does every open below the site.
 
 On the first volume open the reader tries `OBJ_DONT_REPARSE`. Windows 10
 build 10240 returns `STATUS_INVALID_PARAMETER`. The reader retries once
-without the flag and remembers the result. It always opens one name at
-a time with `FILE_OPEN_REPARSE_POINT` and checks the handle.
+without the flag. Only a successful retry turns it off for later opens.
+On build 20348 and later a test checks that `OBJ_DONT_REPARSE` stays
+on after opening a site directory. The reader always uses
+`FILE_OPEN_REPARSE_POINT` and checks the handle.
 
 To cross-compile from Linux or macOS, use `amd64` or `arm64`.
 
@@ -248,8 +255,13 @@ The Windows CI job also runs the scanner on a fixture, checks the CLI and
 output refusals and runs the import and link checks. Symlink tests need
 Developer Mode or the symlink privilege. The junction tests need neither.
 The name check runs even on volumes without 8.3 names. Tests that need
-a short alias, a spare drive letter, another file system or permission to
-set an attribute or ACL say why they skip. The tests were cross-compiled on macOS.
+a short alias, a spare drive letter or permission to set an attribute or
+ACL say why they skip.
+
+CI uses DiskPart to mount a temporary FAT32 virtual disk. It passes the
+drive root in `FLEETRUNE_TEST_FAT32` to `TestWindowsNonNTFS`, then detaches
+the disk. Without that variable the test looks for a local fixed volume
+other than NTFS and skips if it finds none. The tests were cross-compiled on macOS.
 The first native run is still to be checked.
 
 ## Reproducible builds

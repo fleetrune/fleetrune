@@ -23,7 +23,7 @@ the list of exploited vulnerabilities and the accepted file.
 
 On Windows build from source and scan one site at a time on local NTFS.
 Give DIR and input files without .. or reparse points (including junctions).
-Windows expands 8.3 names in those paths. Use long names below DIR, also
+The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
 Output:

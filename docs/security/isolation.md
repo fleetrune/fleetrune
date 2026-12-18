@@ -340,7 +340,8 @@ on macOS. A native run has yet to be verified.
 | Boundary | What the Windows scanner does |
 | --- | --- |
 | Site and file options | Starts at the volume root. Opens one name relative to a directory handle and checks that handle for a reparse point before using it. Refuses all tags, including junctions and volume mounts |
-| Names | Refuses streams, devices and `..`. Expands 8.3 names in the site path and file options. Below the site it compares each name with the long name on the handle and refuses aliases |
+| Names | Refuses streams, devices and `..`. For the site and file options it gets the long path from the last handle and checks it again from the same volume root. Below the site it refuses 8.3 aliases |
+| Directories | Requests only `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` on the way to a file. Adds list access only for a listing |
 | Writes | Opens for reading only. Shares read, write and delete access. Other processes can change or delete files the scan has finished reading. `scan-all` cannot check the permissions of `--out` on Windows |
 
 NTFS refuses to rename a directory with open files below it. The scanner

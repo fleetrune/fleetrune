@@ -12,9 +12,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - [Windows](docs/start/install.md#windows) builds from source with
   `go build ./cmd/fleetrune`. `scan` opens one name at a time on local NTFS
   relative to a directory handle. It refuses all reparse points, including
-  junctions. It expands 8.3 names in the site path and file options and
-  refuses them below the site. It checks the profile and its parents by
-  file identity and requests list access only where it lists a directory.
+  junctions. It expands 8.3 names in the site path and file options from
+  the open handle and refuses them below the site. It checks the profile
+  and its parents by file identity. It requests only read attributes and
+  synchronization on directories it passes through.
   No `scan-all` or Windows download. Native tests are pending.
 
 - Inventory schema 1.2 adds `update_advice` to each finding: the version to update the component

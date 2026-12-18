@@ -125,8 +125,9 @@ The sections below add the exact conditions.
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
-On [Windows](limits-and-platforms.md#windows) a refused root, including
-a junction or a profile reached by another drive letter, gives 4.
+On [Windows](limits-and-platforms.md#windows) a refused root gives 4.
+This includes a site on FAT32, a junction, a profile reached by another
+drive letter or a site whose long path the scanner cannot check.
 A refused file option or invalid directory override gives 2. A skipped
 plugin with a deduplication tag makes the scan partial (1).
 

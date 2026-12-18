@@ -61,6 +61,38 @@ jobs:
             -run '^(TestWindows.*|TestValidName|TestInsideOtherCase|TestFixturesThroughAllPackages|TestNoNetworkImports|TestNoRawSocketOrExecReachable)$' \
             ./cmd/fleetrune ./internal/scanner ./internal/outdir ./internal/pathid
 
+      - name: Windows refuses a FAT32 volume
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "$([guid]::NewGuid()).vhd"
+          $script = "$vhd.txt"
+          $letter = 'Z','Y','X','W' | Where-Object { -not (Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) } | Select-Object -First 1
+          if (!$letter) { throw 'No free drive letter for FAT32' }
+          @(
+            "create vdisk file=`"$vhd`" maximum=128 type=expandable"
+            "select vdisk file=`"$vhd`""
+            "attach vdisk"
+            "create partition primary"
+            "format fs=fat32 quick"
+            "assign letter=$letter"
+          ) | Set-Content -LiteralPath $script -Encoding ascii
+          try {
+            diskpart.exe /s $script
+            if ($LASTEXITCODE -ne 0) { throw "diskpart failed ($LASTEXITCODE)" }
+            $env:FLEETRUNE_TEST_FAT32 = $letter + ':\'
+            go test -v -count=1 -run '^TestWindowsNonNTFS$' ./internal/fsread
+            if ($LASTEXITCODE -ne 0) { throw 'FAT32 test failed' }
+          } finally {
+            Remove-Item -LiteralPath $script
+            if (Test-Path -LiteralPath $vhd) {
+              if ((Get-DiskImage -ImagePath $vhd).Attached) {
+                Dismount-DiskImage -ImagePath $vhd
+              }
+              Remove-Item -LiteralPath $vhd
+            }
+          }
+
       - name: gofmt
         if: runner.os != 'Windows'
         run: make fmt-check

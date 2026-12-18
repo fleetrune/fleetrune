@@ -48,7 +48,7 @@ the list of exploited vulnerabilities and the accepted file.
 
 On Windows build from source and scan one site at a time on local NTFS.
 Give DIR and input files without .. or reparse points (including junctions).
-Windows expands 8.3 names in those paths. Use long names below DIR, also
+The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
 Output:
@@ -839,8 +839,9 @@ The boundary
   - On Windows scan opens one name at a time on local NTFS.
     It refuses every reparse point, including junctions and volume mounts,
     also on the way to DIR and the files you give with flags. Only those
-    paths allow 8.3 aliases. Device names and alternate data streams are
-    refused everywhere. No scan-all.
+    paths allow 8.3 aliases. It gets the long path from the open handle.
+    It requests list access only where it lists a directory. Device names
+    and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.

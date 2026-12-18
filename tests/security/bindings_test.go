@@ -59,6 +59,8 @@ func checkWindowsBindings(t *testing.T) {
 				}
 			}
 			switch sel.Sel.Name {
+			case "GetLongPathName":
+				t.Errorf("%s: expand short names on the checked handle", path)
 			case "NewLazyDLL", "NewProc":
 				call, ok := stack[len(stack)-1].(*ast.CallExpr)
 				if !binding || !ok || call.Fun != sel || len(call.Args) != 1 {

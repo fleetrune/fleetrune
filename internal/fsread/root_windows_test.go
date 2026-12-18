@@ -379,6 +379,10 @@ func TestWindowsShortArguments(t *testing.T) {
 	}
 	short := shortPath(t, dir)
 	windowsRoot(t, filepath.Join(short, "site"), Options{})
+	t.Run("no parent listing", func(t *testing.T) {
+		denyAccess(t, filepath.Dir(dir), windows.FILE_LIST_DIRECTORY)
+		windowsRoot(t, filepath.Join(short, "site"), Options{})
+	})
 	path := filepath.Join(dir, "advisory dataset.json")
 	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
@@ -482,23 +486,33 @@ func TestWindowsProfileIdentity(t *testing.T) {
 }
 
 func TestWindowsNonNTFS(t *testing.T) {
-	// Check only volume metadata. Do not mount or format a disk.
+	// CI supplies a FAT32 volume. Otherwise look for a local non-NTFS disk.
+	required := os.Getenv("FLEETRUNE_TEST_FAT32")
 	for letter := 'C'; letter <= 'Z'; letter++ {
 		drive := string(letter) + ":"
+		root := drive + "\\"
+		if required != "" && !strings.EqualFold(root, required) {
+			continue
+		}
 		if !strings.HasPrefix(driveDevice(drive), "\\Device\\HarddiskVolume") {
 			continue
 		}
-		root := drive + "\\"
 		p, _ := windows.UTF16PtrFromString(root)
 		var fs [32]uint16
 		if windows.GetDriveType(p) != windows.DRIVE_FIXED || windows.GetVolumeInformation(p, nil, 0, nil, nil, nil, &fs[0], uint32(len(fs))) != nil || windows.UTF16ToString(fs[:]) == "NTFS" {
 			continue
+		}
+		if required != "" && windows.UTF16ToString(fs[:]) != "FAT32" {
+			t.Fatalf("got %s, want FAT32", windows.UTF16ToString(fs[:]))
 		}
 		// Open would reject the drive root even on NTFS.
 		if h, _, err := new(Root).openPath(root, KindOther); h != 0 || err != ErrUnsafePath {
 			t.Errorf("openPath on %s = %v, %v", windows.UTF16ToString(fs[:]), h, err)
 		}
 		return
+	}
+	if required != "" {
+		t.Fatal("FLEETRUNE_TEST_FAT32 must name a local FAT32 drive root")
 	}
 	t.Skip("no local non-NTFS fixed volume")
 }
@@ -594,9 +608,8 @@ func TestWindowsShare(t *testing.T) {
 	}
 }
 
-// Deny FILE_LIST_DIRECTORY on a directory or FILE_READ_DATA on a file.
 // The deny entry does not apply to children.
-func denyReadData(t *testing.T, path string) {
+func denyAccess(t *testing.T, path string, mask uint32) {
 	t.Helper()
 	// Keep a handle for restoring the ACL even when listing is denied.
 	p, _ := windows.UTF16PtrFromString(path)
@@ -615,7 +628,7 @@ func denyReadData(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sd, err := windows.SecurityDescriptorFromString("D:(D;;0x1;;;WD)(A;;FA;;;" + user.User.Sid.String() + ")")
+	sd, err := windows.SecurityDescriptorFromString(fmt.Sprintf("D:(D;;%#x;;;WD)(A;;FA;;;%s)", mask, user.User.Sid.String()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +648,7 @@ func TestWindowsPermission(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	denyReadData(t, path)
+	denyAccess(t, path, windows.FILE_READ_DATA)
 	r := windowsRoot(t, dir, Options{})
 	if b, err := r.ReadAll("file", 32); b != nil || err != ErrPermission {
 		t.Errorf("denied read = %q, %v", b, err)
@@ -652,7 +665,7 @@ func TestWindowsTraverse(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(site, "file"), []byte("inside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	denyReadData(t, parent)
+	denyAccess(t, parent, windows.FILE_LIST_DIRECTORY|windows.FILE_TRAVERSE)
 	r := windowsRoot(t, dir, Options{})
 	if _, err := r.ReadDir("parent"); err != ErrPermission {
 		t.Errorf("denied listing = %v", err)
@@ -720,6 +733,39 @@ func TestWindowsUnexpectedSuccess(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		syscall.CloseHandle(h)
 		t.Fatal("exclusive handle still open:", err)
+	}
+}
+
+func TestWindowsDontReparseOpen(t *testing.T) {
+	build := windows.RtlGetVersion().BuildNumber
+	if build < 20348 { // Windows Server 2022
+		t.Skipf("Windows build %d predates Server 2022", build)
+	}
+	windowsRoot(t, t.TempDir(), Options{})
+	if reparse.flags&dontReparse == 0 {
+		t.Fatalf("OBJ_DONT_REPARSE disabled on build %d", build)
+	}
+}
+
+func TestWindowsDontReparseFailedRetry(t *testing.T) {
+	var support reparseSupport
+	var calls []uint32
+	status := support.open(func(flags uint32) uint32 {
+		calls = append(calls, flags)
+		if flags&0x1000 != 0 {
+			return 0xc000000d // STATUS_INVALID_PARAMETER
+		}
+		return 0xc0000022 // STATUS_ACCESS_DENIED
+	})
+	if status != 0xc0000022 {
+		t.Fatalf("retry status = %#x", status)
+	}
+	support.open(func(flags uint32) uint32 {
+		calls = append(calls, flags)
+		return 0
+	})
+	if want := []uint32{0x1040, 0x40, 0x1040}; !slices.Equal(calls, want) {
+		t.Errorf("attributes %#x, want %#x", calls, want)
 	}
 }
 

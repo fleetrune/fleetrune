@@ -336,8 +336,9 @@ The boundary
   - On Windows scan opens one name at a time on local NTFS.
     It refuses every reparse point, including junctions and volume mounts,
     also on the way to DIR and the files you give with flags. Only those
-    paths allow 8.3 aliases. Device names and alternate data streams are
-    refused everywhere. No scan-all.
+    paths allow 8.3 aliases. It gets the long path from the open handle.
+    It requests list access only where it lists a directory. Device names
+    and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.

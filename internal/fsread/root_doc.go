@@ -43,9 +43,9 @@
 // cannot redirect the next open to a replacement directory. An empty name
 // reopens the directory itself for a fresh enumeration.
 //
-// FILE_OPEN never creates. Request read attributes and synchronization,
-// FILE_TRAVERSE on the way to a file, FILE_LIST_DIRECTORY only for a
-// listing and FILE_READ_DATA only for a read. Share read, write and delete.
+// FILE_OPEN never creates. Request only read attributes and synchronization
+// on the way to a file. Add FILE_LIST_DIRECTORY only for a listing and
+// FILE_READ_DATA only for a read. Share read, write and delete.
 // NTFS still blocks renaming ancestors of the held root. Ask for no recall.
 // Use OBJ_DONT_REPARSE where supported. Always use FILE_OPEN_REPARSE_POINT
 // and check the disk type and attributes on the handle before use. Reject
@@ -56,8 +56,9 @@
 // No .., stream names (colon), DOS devices, trailing spaces or dots. The
 // NT walk handles long paths one name at a time (255 UTF-16 code units,
 // 4096 bytes for a relative path). Ask for case-insensitive lookup. Compare
-// each opened name with its normalized long name ignoring case. Expand
-// short names only on the way to the site and operator inputs. Below the
+// each opened name with its normalized long name ignoring case. For the
+// site and operator inputs, first get the long path from the final handle
+// of a metadata walk. Walk it again from the same volume handle. Below the
 // root even a short alias without a tilde is refused. Keep directory entries
 // as spelled on disk. The plugin check still looks for the exact suffix .php.
 // Refuse drive roots, Users and its immediate children. Compare the opened

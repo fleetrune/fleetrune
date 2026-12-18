@@ -30,10 +30,12 @@ credentials, no PHP, no shell, no root. It never reads standard input and
 `fleetrune scan` writes only to stdout and stderr.
 
 The [Windows scanner](../reference/limits-and-platforms.md#windows)
-needs traverse and read attributes on directories from the volume root
-down, list access where it lists a directory, and read access to the files.
-If an access control list (ACL) prevents Windows from expanding a short
-name, give the long name. The scanner shares read, write and delete access.
+requests only `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` on directories it
+passes through, starting at the volume root. With the usual Windows
+privilege to bypass traverse checking (`SeChangeNotifyPrivilege`), the
+account can reach a file even if a parent denies traverse and list access.
+The scanner needs list access where it lists a directory and read access
+to the files. It shares read, write and delete access.
 NTFS still [blocks renaming directories above the site](isolation.md#windows)
 during the scan. `scan-all` stops before opening `--out`. The Unix checks
 below do not establish who can change a directory under Windows access rules.
