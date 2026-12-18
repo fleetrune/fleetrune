@@ -98,7 +98,7 @@ func cmdFleet(args []string, e env) int {
 		}
 		if versions > 1 {
 			// Keeping only the last one would silently answer another question.
-			return usageErr(e, "--version can be given only once; run one command per comparison and keep the sites in both results", "fleet")
+			return usageErr(e, "--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'", "fleet")
 		}
 		if constraint == "" && versions == 1 {
 			return usageErr(e, "--version needs a value (--version=VALUE)", "fleet")

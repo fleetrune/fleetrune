@@ -29,8 +29,8 @@ finding: `advisory_id`, `component_type` and `slug`. Take them from a saved
 inventory:
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/acme.json"
-$ jq -r '.findings[] | [.severity, .component_type, .slug, .advisory_id] | @tsv' "$HOME/acme.json" | sort -u
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-acme.json"
+$ jq -r '.findings[] | [.severity, .component_type, .slug, .advisory_id] | @tsv' "$HOME/fleetrune-acme.json" | sort -u
 critical	plugin	acme-premium	00000000-0000-4000-8000-000000000011
 high	plugin	agency-tools	00000000-0000-4000-8000-000000000010
 low	theme	agency-base	00000000-0000-4000-8000-000000000012
@@ -84,7 +84,9 @@ above:
 A finding about a [Composer package](check-composer-packages.md) has
 `"component_type": "composer"` and the package name as `slug`, such as
 `vlucas/phpdotenv`. When one finding comes from both datasets, an entry for the plugin or
-for the package covers it.
+for the package covers it. Such an entry matches only in a scan with `--include-composer` and the
+Composer dataset; in any other scan the "matched nothing" warning below says that the packages were
+not checked.
 
 Every rule is in the [file reference](../reference/accepted-file.md).
 
@@ -95,15 +97,15 @@ The reason is empty, and FleetRune refuses the file until you have written one:
 jq '{format: "fleetrune-accepted", version: "1.0", accepted: ([.findings[]
   | select(.slug == "agency-tools")
   | {advisory_id, component_type, slug, reason: "",
-     expires: (now + 90 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' "$HOME/acme.json" > "$HOME/accepted.json"
+     expires: (now + 90 * 86400 | strftime("%Y-%m-%d"))}] | unique)}' "$HOME/fleetrune-acme.json" > "$HOME/fleetrune-accepted.json"
 ```
 
 Check the file before you use it:
 
 <!-- docs-check: exit 4 (the reason is still empty) -->
 ```console
-$ fleetrune validate "$HOME/accepted.json"
-fleetrune: error: accepted.json: invalid: entry 1 (plugin agency-tools): reason: must be [...]
+$ fleetrune validate "$HOME/fleetrune-accepted.json"
+fleetrune: error: fleetrune-accepted.json: invalid: entry 1 (plugin agency-tools): reason: must be [...]
 ```
 
 When it is right, the line says how many entries are current, expire within 30 days or
@@ -220,6 +222,13 @@ Look at it again. If you knew about the attacks and accept the finding all the s
 
   ```text
   fleetrune: warning: accepted file: matched nothing: entry 2 (plugin old-slider, 1234)
+  ```
+
+  An entry about a Composer package that no scan of the run could check is not a reason to
+  delete it. The warning says why instead:
+
+  ```text
+  fleetrune: warning: accepted file: matched nothing: entry 1 (composer vlucas/phpdotenv, GHSA-0000-0000-0001; Composer packages were not checked: scan with --include-composer and a Composer dataset)
   ```
 
 - **Update the component later.** An entry does not name a version. It counts for

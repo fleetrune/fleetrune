@@ -10,7 +10,8 @@
 # `fleetrune-advisories convert` writes for every source, and a brief of these
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
-# Format 1.2 with update advice, with core checksums, and with both.
+# Format 1.2 with update advice, with core checksums, with both, with
+# --no-composer-dev, and with --no-composer-dev and core checksums together.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -142,6 +143,20 @@ grep -q '"schema_version": "1.2"' "$work/docs/advised.json" || {
 	echo "schema-check: the scan of format 1.2 wrote another format" >&2
 	exit 1
 }
+
+# Format 1.2 without the other options: --no-composer-dev leaves the
+# development packages of composer.lock out, and says so.
+scan nodev 0,1 testdata/sites/bedrock --include-composer --no-composer-dev
+grep -q '"composer_development_left_out": true' "$work/docs/nodev.json" || {
+	echo "schema-check: the scan with --no-composer-dev does not say so" >&2
+	exit 1
+}
+# Both 1.2 options at once, on the core of bedrock (web/wp).
+"$PYTHON" -c '
+import hashlib, json, sys
+md5 = hashlib.md5(open(sys.argv[1], "rb").read()).hexdigest()
+print(json.dumps({"checksums": {"wp-includes/version.php": md5}}))' testdata/sites/bedrock/web/wp/wp-includes/version.php >"$work/checksums-6.6.2.json"
+scan nodev-checksums 0,1 testdata/sites/bedrock --include-composer --no-composer-dev --core-checksums="$work/checksums-6.6.2.json"
 
 code=0
 "$work/fleetrune" scan-all --out="$work/all" --accepted="$work/accepted/scan.json" --advisories="$ds" --max-advisory-age=3650d \
@@ -307,6 +322,19 @@ control(inv, "update_advice with an empty version", advised, lambda d: d["findin
 if advised["findings"][0]["update_advice"]["instead_of"] is None:
     sys.exit("schema-check: the control document of format 1.2 has no instead_of")
 control(inv, "update_advice none_known with instead_of", advised, lambda d: d["findings"][0]["update_advice"].update(state="none_known"))
+nodev = load(pathlib.Path(sys.argv[2]) / "nodev.json")
+if nodev["core_checksums"] is not None or nodev["checks"][-1] != {"id": "core_checksums", "status": "skipped", "reason": "not_enabled", "skipped": []}:
+    sys.exit("schema-check: expected a skipped comparison in the scan with --no-composer-dev")
+if advised["composer_development_left_out"] or sums["composer_development_left_out"]:
+    sys.exit("schema-check: expected composer_development_left_out false without --no-composer-dev")
+together = load(pathlib.Path(sys.argv[2]) / "nodev-checksums.json")
+if not together["composer_development_left_out"] or (together["core_checksums"] or {}).get("compared") != 1 or together["checks"][-1]["status"] != "ok":
+    sys.exit("schema-check: expected --no-composer-dev and a core comparison of one file together")
+control(inv, "1.2 inventory without composer_development_left_out", nodev, lambda d: d.pop("composer_development_left_out"))
+control(inv, "composer_development_left_out as a string", nodev, lambda d: d.update(composer_development_left_out="yes"))
+control(inv, "1.1 inventory with composer_development_left_out", marked, lambda d: d.update(composer_development_left_out=False))
+control(inv, "--no-composer-dev without the sixth check", nodev, lambda d: d["checks"].pop())
+control(inv, "both options without core_checksums", together, lambda d: d.pop("core_checksums"))
 entries = load(pathlib.Path(sys.argv[6]) / "scan.json")
 control(acc, "accepted entry without a reason", entries, lambda d: d["accepted"][0].pop("reason"))
 control(acc, "accepted entry without an expiry date", entries, lambda d: d["accepted"][0].pop("expires"))

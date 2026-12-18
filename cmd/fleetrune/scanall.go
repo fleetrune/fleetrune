@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -63,6 +64,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var sitesFiles listFlag
 	fs.Var(&sitesFiles, "sites-file", "")
 	composer := fs.Bool("include-composer", false, "")
+	noDev := fs.Bool("no-composer-dev", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
 	missing := fs.Bool("missing", false, "")
 	fs.Bool("offline", false, "")
@@ -73,6 +75,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 			return req, true, nil
 		}
 		return req, false, errors.New(flagError(err))
+	}
+	// Stop before looking up any site, list or output path.
+	if runtime.GOOS == "windows" {
+		return req, false, errors.ErrUnsupported
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -116,6 +122,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if *exploitedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(exploitedNeedsDataset)
+	}
+	if *noDev && !*composer {
+		return req, false, errors.New(noDevNeedsComposer)
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -163,7 +172,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, errors.New(failOnNeedsChecksums)
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
-	req.opts = scanner.Options{IncludeComposer: *composer, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -303,6 +312,20 @@ func (s *siteArg) siteOptions(text string) error {
 	return nil
 }
 
+// optionAfterSpace reports whether a directory of --sites-file ends in what
+// looks like a site option after a space, as in "/srv/a --core-dir=wp". Such a
+// directory may exist, so this is only a hint when it does not.
+func optionAfterSpace(dir string) bool {
+	words := strings.Split(dir, " ")
+	for _, w := range words[1:] {
+		name, _, _ := strings.Cut(w, "=")
+		if name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--copy-failed" {
+			return true
+		}
+	}
+	return false
+}
+
 // fileStem turns a label into the output file name stem: letters, digits,
 // '.', '_' and '-' kept, every other run replaced by one '-', no leading
 // '.' or '-', at most 100 characters; "site" when nothing is left.
@@ -393,6 +416,10 @@ func cmdScanAll(args []string, e env) int {
 	req, help, err := parseScanAll(args)
 	if help {
 		return e.text(helpScanAll)
+	}
+	if errors.Is(err, errors.ErrUnsupported) {
+		return fail(e, exitFatal, "scan-all cannot check the owner and permissions of --out on Windows",
+			"Use fleetrune scan DIR --format=json for one site at a time. Save the output outside every site.")
 	}
 	if err != nil {
 		return usageErr(e, err.Error(), "scan-all")

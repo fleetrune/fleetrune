@@ -496,3 +496,50 @@ func TestHelpHasNoCommentsToPaste(t *testing.T) {
 		t.Errorf("put this above the commands: %s", bad)
 	}
 }
+
+// TestInspectFailIfStale: with --fail-if-stale, a valid but stale dataset or
+// list ends with 1, so that a script need not read the text. A current one
+// ends with 0, and errors keep their own codes.
+func TestInspectFailIfStale(t *testing.T) {
+	for _, file := range []string{sampleData, "../../testdata/advisories/sample-exploited.json"} {
+		if r := runCLI(t, nil, "", "inspect", file, "--max-age=3650d", "--fail-if-stale"); r.code != exitOK {
+			t.Errorf("%s current: %+v", file, r)
+		}
+		r := runCLI(t, nil, "", "inspect", "--fail-if-stale", file, "--max-age=30m")
+		if r.code != exitStale || !strings.Contains(r.stdout, "STALE") || r.stderr != "" {
+			t.Errorf("%s stale: %+v", file, r)
+		}
+		// Without the flag, stale is still a success.
+		if r := runCLI(t, nil, "", "inspect", file, "--max-age=30m"); r.code != exitOK {
+			t.Errorf("%s stale without the flag: %+v", file, r)
+		}
+	}
+	if r := runCLI(t, nil, "", "inspect", "missing.json", "--fail-if-stale"); r.code != exitUsage {
+		t.Errorf("missing: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "inspect", sampleData, "--fail-if-stale=maybe"); r.code != exitUsage {
+		t.Errorf("bad value: %+v", r)
+	}
+}
+
+// TestBadFlagIsNamed: a flag error names the flag, never its value.
+func TestBadFlagIsNamed(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"fetch", "--sourc=wordfence"}, "invalid arguments for fetch: unknown flag --sourc"},
+		{[]string{"fetch", "--key=SECRET-VALUE"}, "invalid arguments for fetch: unknown flag --key"},
+		{[]string{"fetch", "--source"}, "invalid arguments for fetch: --source needs a value (--source=VALUE)"},
+		{[]string{"inspect", sampleData, "--fail-if-stale=SECRET-VALUE"}, "invalid arguments for inspect: --fail-if-stale takes no value"},
+		{[]string{"convert", "--timeout=SECRET-VALUE"}, "invalid arguments for convert: unknown flag --timeout"},
+	} {
+		r := runCLI(t, nil, "", tc.args...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, tc.want) || strings.Contains(r.stderr, "SECRET") {
+			t.Errorf("%v: exit %d, %q", tc.args, r.code, r.stderr)
+		}
+	}
+	if r := runCLI(t, nil, "", "fetch", "--key=SECRET-VALUE"); !strings.Contains(r.stderr, keyEnv) {
+		t.Errorf("--key: no word about %s: %q", keyEnv, r.stderr)
+	}
+}

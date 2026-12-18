@@ -4,7 +4,8 @@
     "slug": "contact-form-7",
     "constraint": {
       "op": "<",
-      "version": "5.3.2"
+      "version": "5.3.2",
+      "and": null
     }
   },
   "hits": [

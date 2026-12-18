@@ -73,7 +73,7 @@ things can differ:
   in [`update_to`](../inventory-schema.md#which-version-to-update-to), but not the later version that `scan`
   names when the highest one is vulnerable: where `scan` said "6.7.2, not 6.7.1", the report says "at least
   6.7.1". Schema 1.2 has that too, in `update_advice`, and the report then says what `scan` said. A scan
-  writes 1.2 with `--core-checksums` or when it would write 1.1 and `update_to` cannot hold the answer. In a file made by 0.2.0 the
+  writes 1.2 with `--core-checksums` or `--no-composer-dev`, or when it would write 1.1 and `update_to` cannot hold the answer. In a file made by 0.2.0 the
   answer can be wrong, so it is not used.
 
 A file that FleetRune 0.2.0 or earlier made about a WordPress version with two numbers, such as 6.9, [misses

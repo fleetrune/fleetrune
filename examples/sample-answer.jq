@@ -5,7 +5,7 @@ def ids(c): [.findings[] | select(.slug == c) | .id];
 {
   format: "fleetrune-answer", version: "1.0", brief_id,
   totals: (.totals | {sites, findings, open, accepted, known_exploited}),
-  summary: "Two of the problems are known to be used by attackers: update agency-tools and WordPress first, on all three sites. Ask whose plugin acme-premium is before you update it.",
+  summary: "Two of the problems are known to be used by attackers: update agency-tools (on two sites) and WordPress (on all three) first. Ask whose plugin acme-premium is before you update it.",
   batches: [
     {title: "agency-tools", action: "update", findings: ids("agency-tools"), site_count: 2,
      text: "Known to be exploited, also for ransomware. Afterwards open one page that uses the plugin."},

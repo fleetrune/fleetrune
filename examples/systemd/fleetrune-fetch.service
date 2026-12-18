@@ -1,5 +1,5 @@
-# Downloads the vulnerability data. The only FleetRune unit with network
-# access and the only one that sees the API key.
+# Downloads the vulnerability data. The only unit that sees the API key.
+# The separate snapshot collector has its own SSH key.
 #
 # Install it only on a machine you control: the key belongs to your Wordfence
 # account and must not be put on a client's server. There, install only the

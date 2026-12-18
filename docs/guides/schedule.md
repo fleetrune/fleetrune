@@ -14,7 +14,11 @@ last one, and send a mail only when something needs you. Two jobs do it:
 2. **[nightly.sh](../../examples/nightly.sh)** runs
    [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
    [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
-   reported. It needs no key.
+   reported. It needs no API key. For sites on other servers it needs an SSH login.
+
+For unattended copies [collect with a restricted key](collect.md). That guide has
+[a cron file](../../examples/collector.cron) and [separate systemd jobs](collect.md#with-systemd)
+for copying and scanning on your own Linux machine.
 
 `nightly.sh` prints nothing only when nothing got worse, and that includes how much could be
 checked. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
@@ -114,9 +118,10 @@ What is not new is not repeated. Look at the whole list once a week:
 
 To start again with a first run, delete `reported/`.
 
-Use cron on your own computer, or when the sites are on other servers. Use systemd when
-the sites are on the same Linux server: it makes sure that the scan has no network and writes
-only to its own directory. Cron does not.
+Use cron on your own computer. On Linux, systemd can keep the scan offline and limit
+where it writes. For sites on other servers use [the collection timer](collect.md#with-systemd).
+It runs the same list and comparison as cron, with a separate user for SSH. The scan
+timer below is for local sites.
 
 ## With cron on your own computer
 
@@ -179,6 +184,49 @@ The line was run with a stand-in for the webhook on the same computer, which rec
 The scripts and the fetch line were run in a shell with test data, the fetch with a
 stand-in program, but not by a cron daemon.
 
+## With launchd on a Mac
+
+On a Mac, launchd is the better choice than cron: a job whose time came while the Mac was asleep
+runs when it wakes. Two files in [examples/launchd/](../../examples/launchd/) do what the two cron
+lines above do, at 06:00 and 06:30. Set up the folder, the key file and the scripts as
+[for cron](#with-cron-on-your-own-computer) first, and run `nightly.sh` once by hand. Then, from a
+clone of the repository:
+
+<!-- docs-check: skip (changes your launchd jobs) -->
+```sh
+mkdir -p ~/Library/LaunchAgents
+cp examples/launchd/com.fleetrune.fetch.plist examples/launchd/com.fleetrune.nightly.plist "$HOME/Library/LaunchAgents/"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.fetch.plist"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.nightly.plist"
+```
+
+Run each once now, and see how it ended (`last exit code`):
+
+<!-- docs-check: skip (runs your launchd jobs) -->
+```sh
+launchctl kickstart "gui/$(id -u)/com.fleetrune.fetch"
+launchctl print "gui/$(id -u)/com.fleetrune.fetch" | grep 'last exit code'
+```
+
+- They run as you, and only while you are logged in. A Mac that is switched off misses the run;
+  one that sleeps makes it up when it wakes.
+- launchd sends no mail. What the fetch printed is in `~/fleetrune/fetch-out.txt`, what
+  `nightly.sh` printed in `~/fleetrune/nightly-out.txt`, and when `nightly.sh` has something to say,
+  a notification tells you to read it. For a chat, change the `nightly.sh` line in the file as in
+  [without mail](#without-mail).
+- launchd gives a job only `/usr/bin:/bin:/usr/sbin:/sbin` as `PATH`. The fetch file adds
+  `/opt/homebrew/bin` and `/usr/local/bin`; `nightly.sh` adds them itself. Elsewhere, change the
+  `PATH` in the file.
+- launchd expands neither `~` nor `$HOME` in the file, so each job runs its command with `sh`, which
+  does.
+- For sites on other servers, use a key of its own without a passphrase, as
+  [for cron](#with-cron-on-your-own-computer).
+- To change a time, edit `StartCalendarInterval`, then `launchctl bootout "gui/$(id -u)/com.fleetrune.nightly"`
+  and `bootstrap` again. To stop: `bootout` both and delete the two files.
+
+The files pass `plutil -lint`, and their commands were run with `sh` and a stand-in for `nightly.sh`
+and the fetch. They were not run by launchd.
+
 ## With systemd on a server
 
 Three systemd units in [examples/systemd/](../../examples/systemd/) run the
@@ -186,7 +234,7 @@ same two jobs, each with only the access it needs:
 
 | Unit | Does | Enforced by systemd |
 | --- | --- | --- |
-| `fleetrune-fetch.service` | Fetches the data to `/var/lib/fleetrune/data` | Only unit with network and the API key (`EnvironmentFile`, root-only); writes only that directory |
+| `fleetrune-fetch.service` | Fetches the data to `/var/lib/fleetrune/data` | Only one of these units with network access and the API key (`EnvironmentFile`, root-only); writes only that directory |
 | `fleetrune-scan.service` | Runs `nightly.sh` for the sites in `/var/lib/fleetrune/sites.txt` | `PrivateNetwork=yes`, `ProtectSystem=strict`, writable only `/var/lib/fleetrune`, no capabilities, memory and task limits |
 | `fleetrune-scan.timer` | Starts the scan nightly at 03:30 (+ up to 30 min random delay); the scan pulls in the fetch first | |
 

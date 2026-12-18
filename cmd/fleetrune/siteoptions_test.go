@@ -63,7 +63,8 @@ func TestSitesFileOptionsHosting(t *testing.T) {
 	path := tempFile(t, "hosting.txt", "# LABEL HOW [OPTIONS] FROM\nplain rsync u@h:/a\n"+
 		"custom rsync --core-dir=wp --content-dir=content u@h:/b\n"+
 		"tabbed\trsync\t--core-dir=wp u@h:/c\n"+
-		"mixed rsync --core-dir=wp\tu@h:/d\n")
+		"mixed rsync --core-dir=wp\tu@h:/d\n"+
+		"restricted\trsync\t--identity=/keys/read --port=2222 --ssh-config=/keys/config reader@example.com:./\n")
 	got, err := readSitesFile(path, "--sites-file", true)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +73,7 @@ func TestSitesFileOptionsHosting(t *testing.T) {
 	for _, s := range got {
 		labels = append(labels, s.label)
 	}
-	if strings.Join(labels, " ") != "plain custom tabbed mixed" {
+	if strings.Join(labels, " ") != "plain custom tabbed mixed restricted" {
 		t.Errorf("labels %q", labels)
 	}
 	// The same file is not a list of sites to scan.
@@ -142,5 +143,25 @@ func TestScanAllSiteOptions(t *testing.T) {
 	if r.code != 4 || !strings.Contains(r.stderr, "typo: the scan directory does not exist") || !strings.Contains(r.stderr, "--sites-file line 2") ||
 		strings.Contains(r.stderr, "fleetrune scan ./example.com") {
 		t.Errorf("missing directory, code %d:\n%s", r.code, r.stderr)
+	}
+}
+
+// TestSitesFileOptionAfterSpace: options after the directory need a tab. A
+// directory that is not there and ends in what looks like one after a space
+// gets a hint that says so, and nothing of the line.
+func TestSitesFileOptionAfterSpace(t *testing.T) {
+	dir, _ := filepath.Abs(sites + "/standard")
+	for _, line := range []string{"acme\t" + dir + " --core-dir=wp", "acme " + dir + " --content-dir=content --copy-failed", "acme\t" + dir + "  --copy-failed", "acme\t" + dir + " --core-checksums=/x/checksums-6.7.1.json"} {
+		list := tempFile(t, "sites.txt", line+"\n")
+		r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--sites-file="+list)
+		if r.code != exitFatal || !strings.Contains(r.stderr, "the scan directory does not exist") ||
+			!strings.Contains(r.stderr, "Options after the directory must follow a tab, not a space") {
+			t.Errorf("%q: exit %d\n%s", line, r.code, r.stderr)
+		}
+	}
+	// A directory that is not there for another reason gets the usual hint.
+	list := tempFile(t, "sites.txt", "acme\t"+dir+"-gone\n")
+	if r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--sites-file="+list); strings.Contains(r.stderr, "tab") {
+		t.Errorf("hint without need:\n%s", r.stderr)
 	}
 }

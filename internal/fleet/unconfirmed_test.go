@@ -140,6 +140,26 @@ func TestDiffResolvedNeedsProof(t *testing.T) {
 				if u := fd.Unanswered(); !tc.resolved && len(u) == 0 {
 					t.Error("folder view: every site is said to be fully checked")
 				}
+				// The findings themselves are listed, as for two files.
+				var got struct {
+					Sites []struct {
+						Unconfirmed []model.Finding `json:"findings_unconfirmed"`
+					} `json:"sites"`
+				}
+				if err := json.Unmarshal([]byte(rendered(t, fd, FormatJSON)), &got); err != nil {
+					t.Fatal(err)
+				}
+				if len(got.Sites) != 1 || got.Sites[0].Unconfirmed == nil || len(got.Sites[0].Unconfirmed) != len(d.Unconfirmed) {
+					t.Errorf("folder view json: %+v", got.Sites)
+				}
+				if csv := rendered(t, fd, FormatCSV); strings.Count(csv, "finding_unconfirmed") != len(d.Unconfirmed) {
+					t.Errorf("folder view csv, want %d finding_unconfirmed rows:\n%s", len(d.Unconfirmed), csv)
+				}
+				if !tc.resolved {
+					if out := flat(rendered(t, fd, FormatText)); !strings.Contains(strings.ToLower(out), "not checked now") || !strings.Contains(strings.ToLower(out), tc.slug) {
+						t.Errorf("folder view text does not name %s:\n%s", tc.slug, out)
+					}
+				}
 			}
 			head, row := "1 resolved, 0 new.", "finding_resolved"
 			if !tc.resolved {

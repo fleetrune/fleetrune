@@ -44,7 +44,7 @@ var decisions = map[string]string{
 	"plugins": used, "plugins[].slug": out, "plugins[].entry_id": out, "plugins[].kind": out, "plugins[].version": out, "plugins[].requires_php": out,
 	"plugins[].requires_wordpress": out, "plugins[].origin_hint": out, "plugins[].active": out,
 	"themes": used, "themes[].slug": out, "themes[].version": out, "themes[].parent": out, "themes[].requires_php": out, "themes[].requires_wordpress": out, "themes[].active": out,
-	"composer": used, "composer[].name": out, "composer[].version": out, "composer[].group": out, "missing_software": used,
+	"composer": used, "composer[].name": out, "composer[].version": out, "composer[].group": out, "composer_development_left_out": out, "missing_software": used,
 
 	"advisories": used, "advisories.source": used, "advisories.feed_updated_at": out, "advisories.fetched_at": used, "advisories.stale": used,
 	"advisories.records": out, "advisories.attribution": verbatim,

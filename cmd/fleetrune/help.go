@@ -46,6 +46,11 @@ dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities, the accepted file and core checksums.
 
+On Windows build from source and scan one site at a time on local NTFS.
+Give DIR and input files without .. or reparse points (including junctions).
+The scanner expands 8.3 names in those paths. Use long names below DIR, also
+in --core-dir and --content-dir. Windows has no scan-all.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -78,7 +83,7 @@ Core files:
 
 Vulnerability check:
   --advisories=FILE             dataset written by fleetrune-advisories; must be
-                                outside DIR. May be a symbolic link, such as
+                                outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
@@ -114,6 +119,10 @@ What to read:
                                 package names can reveal private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
+  --no-composer-dev             with --include-composer: leave out the development
+                                packages (packages-dev), for a site deployed with
+                                composer install --no-dev. The inventory says so
+                                (composer_development_left_out, format 1.2)
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
@@ -138,7 +147,8 @@ Examples:
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
-redirect into the site tree would. To save many inventories, use scan-all.
+redirect into the site tree would. On Linux and macOS, use scan-all to
+save many inventories.
 
 Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
 3 no or ambiguous WordPress layout, 4
@@ -149,6 +159,9 @@ const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
+
+On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
+check the owner and permissions of --out. Use scan for one site at a time.
 
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
@@ -192,6 +205,7 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
+  --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
@@ -270,8 +284,8 @@ Commands:
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
                                       a bare version such as 8.2 means =8.2,
                                       and 8.2.0 is the same version.
-                                      Give it once; for a range, run one command
-                                      per comparison
+                                      Give it once; for a range, join comparisons
+                                      with commas: --version='>=4.0,<5.3.2'
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
@@ -798,7 +812,7 @@ fleetrune scan
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
-     opened; the platform cannot confine reads (Windows); or no usable result.
+     opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
   5  With --fail-on=checksums, a listed core file differs or is missing.
      This includes version.php. A hit wins over a partial scan.
@@ -814,6 +828,7 @@ fleetrune scan-all
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
      --exploited list, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
+     On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
 fleetrune fleet ...
@@ -864,6 +879,12 @@ The boundary
     handle on DIR, and a symbolic link anywhere below DIR is refused, not
     followed (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS on Linux,
     O_NOFOLLOW_ANY on macOS). FIFOs, sockets and devices are never opened.
+  - On Windows scan opens one name at a time on local NTFS.
+    It refuses every reparse point, including junctions and volume mounts,
+    also on the way to DIR and the files you give with flags. Only those
+    paths allow 8.3 aliases. It gets the long path from the open handle.
+    It requests list access only where it lists a directory. Device names
+    and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site.
@@ -880,7 +901,10 @@ Residual risks (not prevented by FleetRune)
   - It runs with the permissions of the account that starts it. Confinement
     limits which paths it opens, not what that account could read.
   - Hard links inside DIR to files elsewhere are ordinary files and are read.
-  - A filesystem mounted below DIR is entered like any directory.
+  - On Unix a filesystem mounted below DIR is entered like any directory.
+  - On Windows a filter driver can redirect a folder without a reparse
+    point. Use a local copy outside mapped folders. NTFS can block renames
+    of directories above DIR while the scanner holds it open.
   - A tree that changes during the scan can give inconsistent results.
   - Access times may change, and reads affect caches and disk load.
   - The deadline is checked between reads; a read that hangs in the kernel
@@ -906,8 +930,11 @@ How to verify
   - Binary: go tool nm fleetrune | grep -c -E 'net/http\.|os/exec\.' prints 0.
   - Behaviour (Linux): strace -f -e trace=network,process,openat,openat2 fleetrune scan DIR
     shows no socket or exec calls and only opens below DIR.
-  - Snapshot unchanged: record 'find DIR -exec stat -c "%n %s %Y %a" {} +' and
-    sha256sum of every file before and after a scan, and compare.
+  - Snapshot unchanged: before and after a scan, record the size, time and
+    mode of every file and a checksum, and compare. Linux:
+      find DIR -exec stat -c "%n %s %Y %a" {} + ; find DIR -type f -exec sha256sum {} +
+    macOS and BSD:
+      find DIR -exec stat -f "%N %z %m %Lp" {} + ; find DIR -type f -exec shasum -a 256 {} +
   - Run it with --network=none and a read-only mount (see snapshots): it
     still works, because it needs neither.
 `,
@@ -931,6 +958,25 @@ trusting that: scan a copy, read-only, without network.
    new directory for each copy. Symbolic links stay links: the scan does not
    follow them and says so. examples/snapshot-rsync.sh copies only the files
    that a scan needs, and checks that none is missing.
+
+   For scheduled copies, restrict a separate key on the server. See
+   examples/setup-collector.sh --help to make the key and check the restriction.
+     examples/snapshot-rsync.sh --identity=/keys/read reader@example.com:./ \
+       "$HOME/fleetrune/snapshots/example.com"
+   authorize takes --rrsync=PATH and --from=LIST (IP addresses or CIDR networks).
+   verify and the copy take --port=N and --ssh-config=FILE for a dedicated
+   SSH configuration. Use the settings in docs/guides/collect.md. No Match or
+   Include. In hosting.txt give these with --identity=KEY after rsync.
+   Give each ProxyJump alias its own Host section with the jump key's
+   IdentityFile. There and in sections with IdentityFile, set
+   IdentitiesOnly yes and BatchMode yes. Leave forwarding of
+   the agent off. Both scripts run these logins without an SSH agent.
+   Set FLEETRUNE_RSYNC to the local rsync path if needed.
+   verify checks the read and refusals of an upload, a parent listing, a shell
+   command, forwarding to 127.0.0.1:22 and a terminal. Install the printed
+   restrict line unchanged. The forced rrsync -ro command is
+   no jail. A stolen key can read secrets, even through links out of the site
+   if the server allows it. The scanner never uses the key.
 
 2. On the server, as the site user
    Copy the fleetrune binary (one static file) to the server and run it as
@@ -959,8 +1005,9 @@ trusting that: scan a copy, read-only, without network.
    mode 644. Docker option support varies by version (bind-recursive needs a
    recent engine).
 
-Windows: scanning is not supported natively (no equivalent confinement yet).
-Use WSL or the container above; the fleet commands work everywhere.
+On Windows build from source and use a local NTFS copy without links,
+junctions, mapped folders or data deduplication. Use the Linux container
+above for isolation or to run scan-all.
 `,
 	"ci": `FleetRune in CI
 

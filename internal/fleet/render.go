@@ -1145,12 +1145,58 @@ func changeLabel(c Change) string {
 	return s
 }
 
-// oddEntry is the entry of a plugin whose slug does not say it.
-func oddEntry(c Change) string {
+// sharedSlugs are the plugin slugs that have more than one main file in the
+// scans. scan names the file of such a plugin in every row, and so do the
+// views that compare scans: else two rows would look the same.
+func sharedSlugs(invs ...*model.Inventory) map[string]bool {
+	entries := map[string]map[string]bool{}
+	for _, inv := range invs {
+		if inv == nil {
+			continue
+		}
+		for _, p := range inv.Plugins {
+			if entries[p.Slug] == nil {
+				entries[p.Slug] = map[string]bool{}
+			}
+			entries[p.Slug][p.EntryID] = true
+		}
+	}
+	out := map[string]bool{}
+	for slug, e := range entries {
+		if len(e) > 1 {
+			out[slug] = true
+		}
+	}
+	return out
+}
+
+// sharedEntry is the main file of a plugin whose slug other main files share.
+func sharedEntry(typ, slug string, entry *string, shared map[string]bool) string {
+	if entry != nil && typ == model.ComponentPlugin && shared[slug] {
+		return *entry
+	}
+	return ""
+}
+
+// oddEntry is the entry of a plugin whose slug does not say it, or that
+// shares its slug with another main file.
+func oddEntry(c Change, shared map[string]bool) string {
+	if e := sharedEntry(c.ComponentType, c.Slug, c.EntryID, shared); e != "" {
+		return e
+	}
 	if c.EntryID != nil && c.ComponentType == model.ComponentPlugin && !strings.HasPrefix(*c.EntryID, c.Slug+"/") && *c.EntryID != c.Slug+".php" {
 		return *c.EntryID
 	}
 	return ""
+}
+
+// findingLabelIn is report.FindingLabel with the main file of a plugin whose
+// slug other main files share.
+func findingLabelIn(f model.Finding, shared map[string]bool) string {
+	if e := sharedEntry(f.ComponentType, f.Slug, f.EntryID, shared); e != "" {
+		return report.FindingLabel(f) + " (" + e + ")"
+	}
+	return report.FindingLabel(f)
 }
 
 func (o *textOut) diff(d DiffResult) {
@@ -1161,11 +1207,11 @@ func (o *textOut) diff(d DiffResult) {
 	}
 	o.b.WriteString("\n")
 	o.coreFiles(d.CoreFiles)
-	table, parts := componentTable(""), d.components()
+	table, parts, shared := componentTable(""), d.components(), sharedSlugs(d.before, d.after)
 	for _, k := range componentKinds {
 		for _, c := range parts.rows(k) {
 			from, to := k.versions(c)
-			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c)), tf2(from), tf2(to),
+			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c, shared)), tf2(from), tf2(to),
 				tf.S(c.Direction, map[string]tf.Style{"downgrade": tf.Yellow}[c.Direction])})
 		}
 	}
@@ -1197,7 +1243,7 @@ func (o *textOut) diff(d DiffResult) {
 		if title := report.ShortTitle(tf.Sanitize(f.Title)); title != "" {
 			under = append(under, tf2(title))
 		}
-		ft.add([]tf.Cell{tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(report.FindingLabel(f)), tf2(report.AdvisoryLabel(f))}, under...)
+		ft.add([]tf.Cell{tf.S(c.what, styles[c.kind]), sevStyled(f.Severity), tf2(findingLabelIn(f, shared)), tf2(report.AdvisoryLabel(f))}, under...)
 	}
 	ft.render(o)
 	first := true
@@ -1212,7 +1258,11 @@ func (o *textOut) diff(d DiffResult) {
 		}
 		until := map[string]string{"accepted": "accepted until ", "expired": "acceptance expired on ",
 			"suspended": "known to be exploited, so this does not cover it: accepted until "}[state]
-		o.para(fmt.Sprintf("%s, %s: %s%s: %s", report.ComponentLabel(c.f.ComponentType, c.f.Slug), c.f.AdvisoryID, until, expires, reason), "  - ", "    ", plain)
+		label := report.ComponentLabel(c.f.ComponentType, c.f.Slug)
+		if e := sharedEntry(c.f.ComponentType, c.f.Slug, c.f.EntryID, shared); e != "" {
+			label += " (" + e + ")"
+		}
+		o.para(fmt.Sprintf("%s, %s: %s%s: %s", label, c.f.AdvisoryID, until, expires, reason), "  - ", "    ", plain)
 	}
 	o.attribution(d.Attribution)
 }
@@ -1427,6 +1477,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		mdAttribution(&b, x.Attribution)
 	case DiffResult:
+		shared := sharedSlugs(x.before, x.after)
 		p("## Maintenance changes: %s\n\n", md(x.Site))
 		p("Compared scans from %s and %s.\n\n", report.FormatTime(x.BeforeAt), report.FormatTime(x.AfterAt))
 		for _, n := range x.Notes {
@@ -1450,7 +1501,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			}
 			t := tf.MarkdownTable{Headers: h}
 			for _, c := range cs {
-				row := []string{md(changeLabel(c))}
+				label := changeLabel(c)
+				if e := oddEntry(c, shared); e != "" {
+					label += " (" + e + ")"
+				}
+				row := []string{md(label)}
 				if from {
 					row = append(row, md(verText(c.Old)))
 				}
@@ -1485,7 +1540,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 					if !c.before {
 						state = acceptanceText(c.f)
 					}
-					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(report.FindingLabel(f)),
+					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(findingLabelIn(f, shared)),
 						tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(exploitedShort(f)), md(state), md(f.Title))
 				}
 				t.Render(&b)
@@ -1504,7 +1559,21 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 // Related and Title.
 func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
 	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, true, false, false, false, false, true, false, true, true, true}}
+	// A plugin folder with two main files has every finding twice: each row
+	// names its file, as scan does.
+	files := map[string]map[string]bool{}
 	for _, f := range fs {
+		k := f.Site + "\x00" + f.ComponentType + "\x00" + f.Slug
+		if files[k] == nil {
+			files[k] = map[string]bool{}
+		}
+		files[k][deref(f.EntryID)] = true
+	}
+	for _, f := range fs {
+		label := report.FindingLabel(f.Finding)
+		if f.EntryID != nil && len(files[f.Site+"\x00"+f.ComponentType+"\x00"+f.Slug]) > 1 {
+			label = findingLabelIn(f.Finding, map[string]bool{f.Slug: true})
+		}
 		fixed := "no fix listed"
 		if f.Malicious {
 			fixed = report.MaliciousAdvice
@@ -1519,7 +1588,7 @@ func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state f
 		if id := report.AdvisoryIDNote(f.Finding); id != "" {
 			advisory += " (ID " + md(id) + ")"
 		}
-		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(exploitedShort(f.Finding)), md(f.Site), md(report.FindingLabel(f.Finding)),
+		cells := []string{tf.Capitalize(report.SeverityLabel(f.Severity)), md(exploitedShort(f.Finding)), md(f.Site), md(label),
 			md(f.InstalledVersion), fixed, md(f.target.text()), advisory, conf, md(strings.Join(report.RelatedText(f.Finding), " "))}
 		t.Add(append(append(cells, state(f)...), md(f.Title))...)
 	}

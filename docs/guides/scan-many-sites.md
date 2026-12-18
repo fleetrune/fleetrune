@@ -10,6 +10,10 @@ weight: 20
 [inventory](../reference/glossary.md#inventory) per site and prints a summary of them
 all. The saved inventories answer later questions without another scan.
 
+On [Windows](../start/install.md#windows), build from source. Run `scan` once
+per site and save each JSON file outside the sites. `scan-all` exits 4
+before opening the list or output folder.
+
 | Your sites are | Do this |
 | --- | --- |
 | on this machine | [make a list](#make-a-list) and [scan](#scan) |
@@ -128,18 +132,26 @@ see [export data](export-data.md).
 
 ## Sites with an unusual layout
 
-After the label, a tab and the directory, add a tab and the site's options,
-for example `--core-dir=wp --content-dir=content`. To [compare core files](core-checksums.md)
-add `--core-checksums=FILE` there too, or give `scan-all` a directory with
-`--core-checksums=DIR`. A site with no matching release or locale has a partial scan (exit 1).
-A site without that option uses the file given to `scan-all`, if any.
-
-You can also scan one site into the same directory on its own.
+A site whose layout needs `--core-dir` or `--content-dir` gets them in the list, after the
+directory and a **tab**: `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. The label
+needs a tab after it too, and the options are separated by spaces. Many editors turn a tab into
+spaces; `printf` writes a real one with `\t`:
 
 ```sh
-fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir \
-  --advisories=testdata/advisories/sample-advisories.json --format=json > "$demo/inventories/2026-12-15/subdir.json"
+printf 'subdir\ttestdata/sites/subdir\t--core-dir=wp --content-dir=content\n' > "$demo/sites-layout.txt"
+fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json \
+  --sites-file="$demo/sites-layout.txt"
 ```
+
+`cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
+become part of the directory and the site ends with "the scan directory does not exist", with a
+hint that they must follow a tab. Only `--core-dir`, `--content-dir`, `--core-checksums` and
+`--copy-failed` can be given per site; the other flags apply to the whole run.
+
+To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options
+too, or give `scan-all` a directory with `--core-checksums=DIR`. A site with no matching release
+or locale has a partial scan (exit 1). A site without that option uses the file given to
+`scan-all`, if any.
 
 ## Sites on many servers
 
@@ -165,10 +177,14 @@ The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`,
 once. `Shop` and `shop` count as the same label.
 A site whose WordPress is in neither the standard nor the Bedrock [layout](../reference/layouts.md)
 gets its directories between `rsync` and `FROM`, as for `fleetrune scan`. They are used for the copy and its
-scan. Only `--core-dir` and `--content-dir` can be there, and only with `rsync`:
+scan. For [a restricted key](collect.md) give `--identity=KEY` and `USER@HOST:./`.
+You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
+These login options go to the copy only. All five options work only with `rsync`.
 
 ```text
 agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
+shop               rsync   --identity=/keys/read --port=2222 reader@example.com:./
+news               rsync   --identity=/keys/read --ssh-config=/keys/collector.conf reader@news:./
 ```
  `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
 ([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in
@@ -225,12 +241,27 @@ No result in this folder for 1 of 3 sites on the list:
   so use `rsync` for Bedrock.
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
   replaces them.
-- **Keys.** Use an SSH key that the server
-  [restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). With `rsync` the paths in
-  the list then start at the allowed directory. A run without you needs a key of its own without a
-  passphrase, and only a restricted one is fit for that. A server that does not answer
-  should not hold up the others: write `ConnectTimeout 20` for the host into
-  `~/.ssh/config`.
+- **Keys.** [Set up a restricted key](collect.md) for unattended runs. With
+  `--identity` the script reads only [the SSH file you name](collect.md#set-up-ssh) and sets a connection timeout of
+  20 seconds. Without it, set `ConnectTimeout 20` in `~/.ssh/config` yourself.
+- **Many sites on one server.** The copy of one site opens several SSH connections (a listing,
+  the copy, a check for other WordPress sites), and each logs in again. SSH can keep one
+  connection open and reuse it for all of them. In `~/.ssh/config`, for that host:
+
+  ```text
+  Host web1.example.com
+      ControlMaster auto
+      ControlPath ~/.ssh/cm-%C
+      ControlPersist 2m
+  ```
+
+  This is for copies with your own login. With `--identity` the scripts read only the SSH file
+  you name and do not share connections.
+
+  The connection stays open for two minutes after the last copy. Some hosts limit the sessions of
+  one connection (`MaxSessions`) or forbid this; then leave it out. A key that the server restricts
+  to reading stays restricted: the server applies the restriction to every session of the
+  connection.
 
 ## See what is new
 

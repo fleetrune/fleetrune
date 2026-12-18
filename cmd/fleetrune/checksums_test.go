@@ -36,8 +36,56 @@ func TestCoreChecksums(t *testing.T) {
 		}
 	}
 	r := runCmd("scan", sites+"/standard", "--core-checksums="+sums, "--advisories="+sample, "--format=json", "--fail-on=high")
-	if r.code != 5 || !strings.Contains(r.stdout, `"schema_version": "1.2"`) || !strings.Contains(r.stdout, `"update_advice": {`) {
+	if r.code != 5 || !strings.Contains(r.stdout, `"schema_version": "1.2"`) || !strings.Contains(r.stdout, `"update_advice": {`) ||
+		!strings.Contains(r.stdout, `"composer_development_left_out": false`) {
 		t.Fatalf("with advisories: %d %s", r.code, r.stderr)
+	}
+}
+
+// TestCoreChecksumsWithoutDevelopment: --core-checksums and --no-composer-dev
+// both call for 1.2 and fill their own fields of the one file.
+func TestCoreChecksumsWithoutDevelopment(t *testing.T) {
+	scanSupported(t)
+	core := sites + "/bedrock/web/wp/wp-includes/version.php"
+	data, err := os.ReadFile(core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "checksums-6.6.2.json")
+	if err := os.WriteFile(file, fmt.Appendf(nil, `{"checksums":{"wp-includes/version.php":"%x"}}`, md5.Sum(data)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCmd("scan", sites+"/bedrock", "--include-composer", "--no-composer-dev", "--core-checksums="+file, "--format=json")
+	var inv struct {
+		SchemaVersion string `json:"schema_version"`
+		LeftOut       bool   `json:"composer_development_left_out"`
+		Core          *struct {
+			Compared int `json:"compared"`
+		} `json:"core_checksums"`
+		Composer []struct {
+			Group string `json:"group"`
+		} `json:"composer"`
+		Checks []struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &inv); err != nil || r.code != 0 {
+		t.Fatalf("exit %d, %v\n%s", r.code, err, r.stderr)
+	}
+	if inv.SchemaVersion != "1.2" || !inv.LeftOut || inv.Core == nil || inv.Core.Compared != 1 || len(inv.Checks) != 6 || inv.Checks[5].Status != "ok" {
+		t.Errorf("both options: %s", r.stdout)
+	}
+	for _, p := range inv.Composer {
+		if p.Group == "development" {
+			t.Errorf("development package listed: %s", r.stdout)
+		}
+	}
+	for _, f := range []string{"text", "markdown"} {
+		out := runCmd("scan", sites+"/bedrock", "--include-composer", "--no-composer-dev", "--core-checksums="+file, "--format="+f, "--no-color").stdout
+		if !strings.Contains(out, "--no-composer-dev") || !strings.Contains(out, "Compared 1 of 1 listed files") {
+			t.Errorf("%s:\n%s", f, out)
+		}
 	}
 }
 

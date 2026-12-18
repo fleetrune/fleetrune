@@ -216,3 +216,96 @@ func TestCheckSitesFailedCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckSitesCollectorOptions(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base := t.TempDir()
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	env, key, log := collectorServer(t, site("subdir"))
+	env = append(env, "OPENSSH="+needTool(t, "ssh"))
+	config := key + ".config"
+	writeFile(t, config, "Host shop\n    HostName example.org\n    Port 2222\n")
+	list := filepath.Join(base, "hosting.txt")
+	first := "plain rsync --core-dir=wp --content-dir=content --identity=" + key + " reader@example.com:./\n"
+	for _, bad := range []string{
+		"sftp --port=22", "sftp --ssh-config=/a", "rsync --port=22", "rsync --ssh-config=/a",
+		"rsync --identity=/a --port=0", "rsync --port=65536 --identity=/a", "rsync --port=2 --port=1 --identity=/a",
+		"rsync --identity=/a --ssh-config=", "rsync --ssh-config=../x --identity=/a",
+		"rsync --ssh-config=/a --identity=/b --ssh-config=/b", "rsync --ssh-config=/a;id --identity=/b",
+	} {
+		writeFile(t, list, first+"bad "+bad+" reader@example.com:./\n")
+		if out, code := run(env, base); code != 2 || strings.Contains(out, "copying") {
+			t.Errorf("%s: exit %d\n%s", bad, code, out)
+		}
+	}
+	writeFile(t, list, "shop rsync --ssh-config="+config+" --core-dir=wp --port=65535 --identity="+key+" --content-dir=content reader@shop:./\n"+first)
+	if out, code := run(env, base); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(raw), "-F "+config) != 3 || strings.Count(string(raw), "-oPort=65535 ") != 3 ||
+		!strings.Contains(string(raw), "-F /dev/null") {
+		t.Fatalf("per-site settings: %v\n%s", err, raw)
+	}
+	raw, err = os.ReadFile(filepath.Join(base, "scan-list.txt"))
+	if err != nil || strings.Contains(string(raw), key) || strings.Contains(string(raw), "--port") ||
+		!strings.Contains(string(raw), "shop\t"+base+"/snapshots/shop\t--core-dir=wp --content-dir=content") {
+		t.Fatalf("scan list: %v\n%s", err, raw)
+	}
+}
+
+// The two services run these scripts under separate accounts. Even after a
+// successful run a failed copy cannot put yesterday's site in the scan.
+func TestCheckSitesCopyOnly(t *testing.T) {
+	copySites := exampleScript(t, "check-sites.sh")
+	nightly := exampleScript(t, "nightly.sh")
+	base, scan := t.TempDir(), t.TempDir()
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	for name, target := range map[string]string{"data": "data", "sites.txt": "snapshots/.sites.txt"} {
+		if err := os.Symlink(filepath.Join(base, target), filepath.Join(scan, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, key, _ := collectorServer(t, site("subdir"))
+	list := filepath.Join(base, "hosting.txt")
+	writeFile(t, list, "shop rsync --identity="+key+" --port=1 --core-dir=wp --content-dir=content reader@example.com:./\n"+
+		"other rsync "+site("bedrock")+"\n")
+	for _, fault := range []string{"", "read"} {
+		if out, code := copySites(append(env, "FAULT="+fault), "--copy-only", base); code != 0 {
+			t.Fatalf("copy: %d %s", code, out)
+		}
+		if _, err := os.Stat(filepath.Join(base, "inventories")); !os.IsNotExist(err) {
+			t.Error("collector started a scan")
+		}
+		raw, err := os.ReadFile(filepath.Join(scan, "sites.txt"))
+		if err != nil || strings.Contains(string(raw), key) || strings.Contains(string(raw), "--port") ||
+			strings.Contains(string(raw), "--copy-failed") != (fault != "") {
+			t.Fatalf("list: %v\n%s", err, raw)
+		}
+		want := 5 // the first report has new findings
+		if fault != "" {
+			want = 4
+		}
+		if out, code := nightly(nil, scan); code != want {
+			t.Fatalf("nightly: %d, want %d\n%s", code, want, out)
+		}
+		day := filepath.Join(scan, "inventories", time.Now().Format("2006-01-02"))
+		for _, label := range []string{"shop", "other"} {
+			raw, err := os.ReadFile(filepath.Join(day, label+".json"))
+			if label == "shop" && fault != "" {
+				if !os.IsNotExist(err) {
+					t.Error("scanned a stale copy")
+				}
+			} else if err != nil || decodeOne(t, string(raw))["composer_advisories"] == nil {
+				t.Fatalf("%s: %v\n%s", label, err, raw)
+			}
+		}
+	}
+	writeFile(t, list, "bad rsync --port=0 reader@example.com:./\n")
+	if out, code := copySites(env, "--copy-only", base); code != 2 {
+		t.Fatalf("invalid list: %d %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(scan, "sites.txt")); !os.IsNotExist(err) {
+		t.Error("left an old list for the scanner")
+	}
+}

@@ -30,7 +30,18 @@ That is all. No write permission anywhere, no network, no database
 credentials, no PHP, no shell, no root. It never reads standard input and
 `fleetrune scan` writes only to stdout and stderr.
 
-`fleetrune scan-all` additionally needs read access to its `--sites-file`
+The [Windows scanner](../reference/limits-and-platforms.md#windows)
+requests only `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` on directories it
+passes through, starting at the volume root. With the usual Windows
+privilege to bypass traverse checking (`SeChangeNotifyPrivilege`), the
+account can reach a file even if a parent denies traverse and list access.
+The scanner needs list access where it lists a directory and read access
+to the files. It shares read, write and delete access.
+NTFS still [blocks renaming directories above the site](isolation.md#windows)
+during the scan. `scan-all` stops before opening `--out`. The Unix checks
+below do not establish who can change a directory under Windows access rules.
+
+On Linux and macOS `fleetrune scan-all` additionally needs read access to its `--sites-file`
 and write access to one directory: `--out` (or its parent, if `--out` does
 not exist yet; only the last component is created). That is the only place
 the scanner ever writes. `--out` must be outside every site; this is checked
@@ -67,6 +78,10 @@ access to any site.
 read access to the inventories, the sites file and the token file, and outbound
 HTTPS to the address you give. It writes no files and needs no access to any
 site.
+
+The [snapshot collector](../guides/collect.md) needs SSH access to the server and write
+access to the snapshot directory. Keep the key private to the collector. The server
+account needs read and directory search access to the exported site only.
 
 ## What the scanner inherits
 
@@ -145,7 +160,8 @@ Make the files read-only for the process regardless of permissions:
   `examples/systemd/fleetrune-scan.service`.
 - **A snapshot**: copy only the files the scanner reads to another machine
   with [examples/snapshot-rsync.sh](../../examples/snapshot-rsync.sh). The live
-  site is not touched at all, and secrets are never copied.
+  site is read over SSH. The copy leaves out the site's `wp-config.php` but includes
+  whole plugin files, which can contain secrets.
 
 ### 4. A container or VM
 
@@ -194,7 +210,11 @@ intent;
 
 ## Things FleetRune refuses, regardless of permissions
 
-- Scanning `/`, your home directory or any directory above it (exit 4).
+- On Windows, drive roots, `Users` and its direct children, the account
+  profile, `USERPROFILE` and their parents. The scanner compares the opened
+  site with the profiles and their parents by volume serial number and file
+  index. This guards against mistakes even with two letters for one volume.
+- On Unix, scanning `/`, your home directory or any directory above it (exit 4).
   This guards against accidentally pointing it at everything you own.
   Compared by device and inode: `$HOME` and everything above it, `/root`,
   the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and
@@ -210,7 +230,7 @@ intent;
 - A `--core-dir` or `--content-dir` that is absolute, contains `..`, or
   starts with `-` (a forgotten value, as in `--content-dir --format=json`).
 - A dataset inside the scan directory (a site must not be able to supply
-  its own advisory data). Compared by device and inode along the resolved
+  its own advisory data). Compared by file identity along the resolved
   path, so another letter case on a case-insensitive disk, `..` tricks or a
   symlink do not get round it.
 - A list of known exploited vulnerabilities inside the scan directory, checked the same way.

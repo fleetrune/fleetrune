@@ -19,8 +19,10 @@ import (
 // working. A scan with an accepted vulnerabilities file or a Composer dataset
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 // Such a scan writes SchemaVersionAdvice instead when update_to cannot
-// say which version to update to. A scan with a core checksums file also
-// writes SchemaVersionAdvice. Both include the fields tagged since:"1.2".
+// say which version to update to: the highest fix is vulnerable itself, or no
+// version is known to be clean. A scan with a core checksums file, or one that
+// leaves out the development packages of composer.lock, writes it too. All of
+// them include the fields tagged since:"1.2".
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -156,6 +158,11 @@ type Inventory struct {
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
 	Composer       []ComposerPackage `json:"composer"`
+	// ComposerDevelopmentLeftOut: the scan was told to leave the development
+	// packages of composer.lock out (--no-composer-dev), so Composer and the
+	// findings have none of them. Only in schema 1.2, which the option makes
+	// the scan write.
+	ComposerDevelopmentLeftOut bool `json:"composer_development_left_out" since:"1.2"`
 	// MissingSoftware is the number of plugins and themes that composer.lock
 	// names and that are not in Plugins and Themes (see the function
 	// MissingSoftware): they were not compared with the dataset for plugins and
@@ -487,8 +494,9 @@ func (inv *Inventory) Extend() {
 	}
 }
 
-// Extend12 adds the check that only format 1.2 has. It is skipped
-// when update advice alone calls for this format.
+// Extend12 makes inv one of format 1.2 and adds the check that only 1.2 has,
+// skipped until --core-checksums fills it in. ComposerDevelopmentLeftOut keeps
+// what the scan set: false unless --no-composer-dev was given.
 func (inv *Inventory) Extend12() {
 	if inv.Advised() {
 		return

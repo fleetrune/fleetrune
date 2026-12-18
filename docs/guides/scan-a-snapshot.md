@@ -39,87 +39,22 @@ script says when the site has one.
 
 ## A key that can only read
 
-An ordinary SSH key can also change the site. The scripts only read, but whoever has the key can do
-more. Let the server restrict it.
+For scheduled copies, [collect with a restricted key](collect.md). The guide shows how to
+make the key, print the line for each server and check that the server refuses writes, a
+parent listing, a shell command, forwarding to `127.0.0.1:22` and a terminal.
+For a different port or a jump host, give `--port=N` or `--ssh-config=FILE`
+with `--identity=KEY` on the copy. This login runs without an SSH agent.
+Set `FLEETRUNE_RSYNC` to use a [particular rsync program](collect.md#prepare-the-machine).
 
-A check that runs [every night without you](schedule.md) needs a key of its own without a
-passphrase: nobody is there to type one, and cron does not see your `ssh-agent`. Never leave an
-unrestricted key without a passphrase.
+| Login | Source for the copying script |
+| --- | --- |
+| Your usual SSH login | `deploy@example.com:/srv/shop/` |
+| `rrsync -ro '/srv/shop'` with `--identity=/keys/read` | `reader@example.com:./` |
+| SFTP in a jail with the site mounted at `/site` | `shop-copy:/site` |
 
-1. Make the key. Use it for nothing else:
-
-   <!-- docs-check: skip (writes to ~/.ssh) -->
-   ```sh
-   ssh-keygen -t ed25519 -N '' -f ~/.ssh/fleetrune_readonly
-   ```
-
-2. Add one line to `~/.ssh/authorized_keys` on the server, in the account that can read the site. It
-   is the content of `fleetrune_readonly.pub` with the restriction in front of it. For
-   `snapshot-rsync.sh`:
-
-   ```text
-   restrict,command="/usr/bin/rrsync -ro /var/www/example.com" ssh-ed25519 AAAA...
-   ```
-
-   For `snapshot-sftp.sh`:
-
-   ```text
-   restrict,command="internal-sftp -R" ssh-ed25519 AAAA...
-   ```
-
-   `rrsync` comes with `rsync`; `command -v rrsync` prints its path. Where it is missing, use the SFTP
-   line. Such a key works with only one of the two scripts.
-3. Give the key a name of its own in `~/.ssh/config`. Without `IdentitiesOnly`, SSH can offer another
-   key from your `ssh-agent` first, and then nothing is restricted:
-
-   ```text
-   Host web1-readonly
-     HostName web1.example.com
-     User deploy
-     IdentityFile ~/.ssh/fleetrune_readonly
-     IdentitiesOnly yes
-     ConnectTimeout 20
-   ```
-
-4. Use that name as the host. With `rrsync` the path starts at the directory in the restriction; with
-   SFTP it stays as it was:
-
-   | Restriction | In `hosting.txt` | As the first argument of the script |
-   | --- | --- | --- |
-   | `rrsync -ro /var/www/example.com` | `web1-readonly:/` | `web1-readonly:/` |
-   | `rrsync -ro /var/www`, for several sites | `web1-readonly:/example.com` | `web1-readonly:/example.com/` |
-   | `internal-sftp -R` | `web1-readonly:/var/www/example.com` | `web1-readonly:/var/www/example.com/` |
-
-5. Check that it cannot write. Both commands must fail, the first with
-   `sending to read-only server is not allowed`, the second with `Permission denied`:
-
-   <!-- docs-check: skip (real server) -->
-   ```sh
-   # With rrsync
-   rsync ~/.ssh/fleetrune_readonly.pub web1-readonly:/fleetrune-test
-   # With internal-sftp
-   echo 'mkdir fleetrune-test' | sftp -b - web1-readonly
-   ```
-
-**What a stolen key can do.** It cannot change files or run commands, but it can read more than the
-scripts copy: everything in the allowed directory, and with SFTP everything that the account can read.
-That includes `wp-config.php` with the database password, uploads and backups. So:
-
-- allow the smallest directory that holds the sites;
-- keep the key only on the computer that runs the check, on an encrypted disk, not in a shared folder or
-  a repository;
-- if that computer has a fixed address, add it: `from="203.0.113.7",restrict,command=...`;
-- if the key may have been copied, delete its line from `authorized_keys` and change the passwords and
-  keys in `wp-config.php`.
-
-**If your host allows neither**, because you cannot edit `authorized_keys` or the test in step 5 writes a
-file, do not make a key without a passphrase. Use your ordinary key with its passphrase and run
-[nightly.sh](schedule.md) by hand, for example once a week: `ssh-add` asks for the passphrase once, and
-the output is what the mail would say.
-
-How this was tested: `snapshot-sftp.sh` against an OpenSSH 10.3 server with the SFTP line, and
-`snapshot-rsync.sh`, with rsync 3.5 and with the rsync of macOS, against the `rrsync` of rsync 3.5 without
-SSH in between. Your host can differ, so do step 5.
+A stolen key can read every file the login can read in the allowed directory. That can
+include passwords and uploads. Links can give access outside it too. On shared hosting without a server restriction, the key
+has all the rights of the account. Keep a passphrase and run the copy by hand.
 
 ## What is copied
 

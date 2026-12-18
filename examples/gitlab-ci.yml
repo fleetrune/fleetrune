@@ -37,6 +37,8 @@ variables:
   # The folder of the site in the repository.
   SITE_DIR: .
   # More options for `fleetrune scan`, for example: --core-dir=wp --content-dir=content
+  # Add --no-composer-dev when your deploy runs composer install --no-dev, so
+  # that the development packages in composer.lock do not count.
   SCAN_OPTIONS: ""
   # Data older than this fails the job: nothing newer was checked.
   MAX_DATA_AGE: 7d
@@ -142,8 +144,8 @@ fleetrune-scan:
 
       old=
       for source in wordfence osv-packagist; do
-        if fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" |
-          grep '^Status: *STALE' > /dev/null; then old="$old $source"; fi
+        if ! fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" \
+          --fail-if-stale > /dev/null; then old="$old $source"; fi
       done
       case "$code,$FAIL_ON," in
         0,*checksums,*) result="PASSED: no result meets FAIL_ON ($FAIL_ON)." ;;

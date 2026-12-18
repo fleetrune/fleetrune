@@ -16,7 +16,7 @@ The JSON output is one document per scan, stable in shape
 [examples/jq-cheatsheet.md](../../examples/jq-cheatsheet.md). Three to start:
 
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -r '.findings[] | "\(.severity)\t\(.slug)\t\(.installed_version) -> \(.fixed_version // "no fix")"'
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -r '.findings[]? | "\(.severity)\t\(.slug)\t\(.installed_version) -> \(.fixed_version // "no fix")"'
 medium	wordpress	6.7.1 -> 6.7.2
 medium	wordpress	6.7.1 -> 6.7.2
 critical	acme-premium	3.1.0 -> 3.2.0
@@ -71,7 +71,7 @@ acceptance ran out has `expired` there, and one that is accepted but known to be
 `suspended`. To get only the open ones from JSON:
 
 ```sh
-jq '[.findings[]? | select(.accepted == null)]' testdata/inventories/acme-shop.json > "$HOME/open.json"
+jq '[.findings[]? | select(.accepted == null)]' testdata/inventories/acme-shop.json > "$HOME/fleetrune-open.json"
 ```
 
 In the CSV of `findings` and `diff`, the columns that start with `exploited_` say when a

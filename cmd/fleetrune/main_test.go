@@ -63,7 +63,7 @@ func runCmd(args ...string) result { return runWith(nil, false, args...) }
 func scanSupported(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("scanning is supported on Linux and macOS only")
+		t.Skip("this test needs the Unix scanner or scan-all")
 	}
 }
 
@@ -150,8 +150,8 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"fleet", "summary", fleetDir, "--format=xml"}, "--format must be text, markdown, csv or json", "help fleet"},
 		{[]string{"fleet", "findings", fleetDir, "--min-severity=" + secret}, "--min-severity must be", "help fleet"},
 		{[]string{"fleet", "find", "woo*", fleetDir, "--type=" + secret}, "fleet find:", "help fleet"},
-		{[]string{"fleet", "find", "woo*", fleetDir, "--version=>=1.0", "--version=" + secret}, "run one command per comparison", "help fleet"},
-		{[]string{"fleet", "find", "woo*", "--version", "8.2", fleetDir, "--version=8.2"}, "run one command per comparison", "help fleet"},
+		{[]string{"fleet", "find", "woo*", fleetDir, "--version=>=1.0", "--version=" + secret}, "join the comparisons with a comma", "help fleet"},
+		{[]string{"fleet", "find", "woo*", "--version", "8.2", fleetDir, "--version=8.2"}, "join the comparisons with a comma", "help fleet"},
 		{[]string{"validate"}, "at least one inventory file or directory", "help validate"},
 		{[]string{"schema", secret}, "unknown schema", "help schema"},
 		{[]string{"help", secret}, "no help for", "fleetrune help'"},
@@ -401,10 +401,12 @@ func TestScanExitCodes(t *testing.T) {
 		{[]string{"scan", sites + "/standard", "--advisories=" + sample, "--fail-on=critical", "--format=json"}, exitThreshold, "1 possible known vulnerability"},
 		{[]string{"scan", sites + "/ambiguous"}, exitLayout, "--core-dir=web/wp --content-dir=web/app"},
 		{[]string{"scan", sites + "/not-wordpress"}, exitLayout, "Looked for wp-includes/version.php"},
+		{[]string{"scan", sites + "/not-wordpress"}, exitLayout, "has no WordPress until composer install has run"},
 		{[]string{"scan", sites + "/subdir"}, exitLayout, "--core-dir=wp"},
 		{[]string{"scan", sites + "/standard", "--core-dir=nope"}, exitLayout, "--core-dir=nope has no wp-includes/version.php"},
 		{[]string{"scan", sites + "/does-not-exist"}, exitUsage, "does not exist"},
 		{[]string{"scan", sites + "/standard", "--advisories=missing.json"}, exitUsage, "does not fall back"},
+		{[]string{"scan", sites + "/standard", "--advisories=missing.json"}, exitUsage, "fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)"},
 		{[]string{"scan", sites + "/standard", "--advisories=" + sites + "/standard/wp-includes/version.php"}, exitUsage, "outside the scan directory"},
 		{[]string{"scan", "/"}, exitFatal, "fleetrune: error: refusing to scan the filesystem root"},
 		{[]string{"scan", sites + "/standard", "--content-dir", "--format=json"}, exitUsage, "looks like a flag"},
@@ -789,5 +791,25 @@ func TestFleetFailOnNeedsAnAnswer(t *testing.T) {
 	}
 	if r := runCmd(append([]string{"fleet", "findings", "--fail-on=high"}, many...)...); r.code != exitPartial || !strings.Contains(r.stderr, "site09, 3 more. ") || strings.Contains(r.stderr, "site10") {
 		t.Errorf("long list: %+v", r.stderr)
+	}
+}
+
+// TestMovedContent: a standard site whose wp-content is elsewhere gets a
+// warning that names --content-dir, also with JSON.
+func TestMovedContent(t *testing.T) {
+	scanSupported(t)
+	dir := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "wp-content"), filepath.Join(dir, "app")); err != nil {
+		t.Fatal(err)
+	}
+	r := runCmd("scan", dir, "--format=json")
+	if r.code != exitPartial || !strings.Contains(r.stderr, "If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH") {
+		t.Errorf("exit %d\n%s", r.code, r.stderr)
+	}
+	if r := runCmd("scan", dir, "--content-dir=app"); r.code != exitOK || strings.Contains(r.stderr, "WP_CONTENT_DIR") {
+		t.Errorf("with --content-dir: exit %d\n%s", r.code, r.stderr)
 	}
 }

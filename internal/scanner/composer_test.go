@@ -117,3 +117,57 @@ func TestDatasetsThatDoNotFit(t *testing.T) {
 		t.Errorf("a dataset inside the site: %v", err)
 	}
 }
+
+// TestNoComposerDev: --no-composer-dev leaves the development packages of
+// composer.lock out of the list and out of matching, and says so in a field
+// of format 1.2. Without it nothing changes.
+func TestNoComposerDev(t *testing.T) {
+	packages := packageDataset(t, t.TempDir())
+	root := filepath.Join(sites, "bedrock")
+	for _, tc := range []struct {
+		name  string
+		paths []string
+	}{{"both datasets", []string{dataset, packages}}, {"no dataset", nil}, {"WordPress only", []string{dataset}}} {
+		inv, err := Run(Options{Root: root, IncludeComposer: true, NoComposerDev: true, AdvisoryPaths: tc.paths, Version: "0.1.0", Now: sampleNow})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if err := report.Validate(inv); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if inv.SchemaVersion != model.SchemaVersionAdvice || !inv.ComposerDevelopmentLeftOut {
+			t.Errorf("%s: schema %s, left out %v", tc.name, inv.SchemaVersion, inv.ComposerDevelopmentLeftOut)
+		}
+		// The other field of 1.2 says that no core comparison ran.
+		if last := inv.Checks[len(inv.Checks)-1]; inv.CoreChecksums != nil || inv.MismatchedChecksumVersion != nil ||
+			last.ID != model.CheckCoreChecksums || last.Status != model.CheckSkipped || deref(last.Reason) != model.ReasonNotEnabled {
+			t.Errorf("%s: core comparison %+v, check %+v", tc.name, inv.CoreChecksums, last)
+		}
+		if len(inv.Composer) == 0 {
+			t.Errorf("%s: no packages", tc.name)
+		}
+		for _, p := range inv.Composer {
+			if p.Group == model.ComposerDevelopment {
+				t.Errorf("%s: development package listed: %s", tc.name, p.Name)
+			}
+		}
+		for _, f := range inv.Findings {
+			if deref(f.ComposerGroup) == model.ComposerDevelopment {
+				t.Errorf("%s: finding about a development package: %s", tc.name, f.Slug)
+			}
+		}
+		out, err := report.MarshalJSON(inv)
+		if err != nil || !bytes.Contains(out, []byte(`"composer_development_left_out": true`)) {
+			t.Errorf("%s: JSON %v\n%s", tc.name, err, out)
+		}
+	}
+	// Without the option, a scan that writes 1.2 says false; the others do not
+	// have the field.
+	inv, err := Run(Options{Root: root, IncludeComposer: true, AdvisoryPaths: []string{dataset, packages}, Version: "0.1.0", Now: sampleNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := report.MarshalJSON(inv); inv.ComposerDevelopmentLeftOut || bytes.Contains(out, []byte("composer_development_left_out")) != inv.Advised() {
+		t.Errorf("without the option: schema %s\n%s", inv.SchemaVersion, out)
+	}
+}

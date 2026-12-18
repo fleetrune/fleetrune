@@ -2,9 +2,9 @@
 # Trust-boundary guard (S-01, S-02 and S-11 in docs/security/threat-model.md, A-18 in tests/README.md).
 #
 # Fails when the scanner (./cmd/fleetrune) can reach networking, subprocess,
-# plugin, feed-client or uploader code, checked two independent ways:
+# plugin, feed-client or uploader code, checked in three ways:
 #   1. the package graph: `go list -deps ./cmd/fleetrune` for each release
-#      platform;
+#      platform and both Windows architectures;
 #   2. the linked binary: `go tool nm` on an unstripped build. Release builds
 #      use -s -w, which removes the symbol table that nm reads, so the guard
 #      builds its own copy with the same flags minus -s -w. This also catches
@@ -27,10 +27,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 GO=${GO:-go}
-PLATFORMS=${GUARD_PLATFORMS:-"linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"}
+PLATFORMS=${GUARD_PLATFORMS:-"linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"}
 
 fail=0
-forbidden_pkg='^(net|net/.*|os/exec|plugin|crypto/tls|github\.com/fleetrune/fleetrune/internal/(feed|upload)(/.*)?)$'
+forbidden_pkg='^(golang\.org/x/sys/windows(/.*)?|net|net/.*|os/exec|plugin|crypto/tls|github\.com/fleetrune/fleetrune/internal/(feed|upload)(/.*)?)$'
 site_pkg='^(os/exec|plugin|github\.com/fleetrune/fleetrune/internal/(fsread|scanner|wordpress|composer)(/.*)?)$'
 
 for p in $PLATFORMS; do
@@ -47,6 +47,16 @@ for p in $PLATFORMS; do
 		fail=1
 	else
 		echo "guard: deps ok for $p ($(wc -l <<<"$deps" | tr -d ' ') packages, none forbidden)"
+	fi
+	if [[ $goos == windows ]]; then
+		# A stub reader would pass the import check too.
+		files=$(GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 "$GO" list -f '{{join .GoFiles " "}}' ./internal/fsread)
+		for file in root_windows.go nt_windows.go external_windows.go; do
+			if [[ " $files " != *" $file "* ]]; then
+				echo "guard: FAIL: $p lacks internal/fsread/$file" >&2
+				fail=1
+			fi
+		done
 	fi
 	for c in fleetrune-advisories fleetrune-upload; do
 		deps=$(GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 "$GO" list -deps "./cmd/$c")
@@ -98,11 +108,11 @@ for c in $networked; do
 	echo "guard: positive control ok: $c links net/http and syscall.Socket as expected"
 done
 
-# 3. Call-graph reachability, including the internal/outdir write rule.
-if "$GO" test -count=1 -run '^TestScannerLinkGraph$' ./tests/security >"$tmp/linkgraph.out" 2>&1; then
+# 3. Calls by DLL name need a source check as well as the link graph.
+if "$GO" test -count=1 -run '^Test(ScannerLinkGraph|NoCgoOrUnsafeInScannerSources|WindowsBindings)$' ./tests/security >"$tmp/linkgraph.out" 2>&1; then
 	echo "guard: call graph ok: no network or exec symbol reachable; filesystem writes reachable only through internal/outdir (linux, darwin)"
 else
-	echo "guard: FAIL: call-graph check (TestScannerLinkGraph):" >&2
+	echo "guard: FAIL: call graph or source check:" >&2
 	sed 's/^/  /' "$tmp/linkgraph.out" | head -40 >&2
 	fail=1
 fi

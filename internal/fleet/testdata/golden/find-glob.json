@@ -4,7 +4,8 @@
     "slug": "legacy-*",
     "constraint": {
       "op": ">=",
-      "version": "1.0"
+      "version": "1.0",
+      "and": null
     }
   },
   "hits": [

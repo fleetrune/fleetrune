@@ -18,6 +18,9 @@ Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --dry-run SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
+On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
+check the owner and permissions of --out. Use scan for one site at a time.
+
 Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
 named on the command line or in --sites-file. One status line per site and a
@@ -60,6 +63,7 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
+  --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
@@ -144,8 +148,15 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 - With `--missing`, a list of which every line is a label, `rsync` or `sftp`, and where
   from is read as [check-sites.sh](../../guides/scan-many-sites.md#sites-on-many-servers)
   reads its `hosting.txt`: the label is the first word, whatever spaces and tabs follow.
-- After `LABEL<TAB>DIR<TAB>` give `--core-dir=PATH`, `--content-dir=PATH`
-  or `--core-checksums=FILE`, each at most once. Separate them with spaces or tabs.
+  The [copy options](../../guides/collect.md) `--identity=KEY`, `--port=N` and
+  `--ssh-config=FILE` are ignored here. They cannot be given to the scanner as flags
+  or options after a directory.
+- Per-site options go after the directory and a tab:
+  `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
+  the options become part of the directory, and the error then says that they must follow a tab
+  ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
+  A site takes `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE` and
+  `--copy-failed`, each at most once. Separate them with spaces or tabs.
   A checksum file or directory on the line replaces the default given to `scan-all`.
   No spaces in option values. Relative file names start at the current directory.
   The scanner checks each distinct file before writing anything, up to 256 files

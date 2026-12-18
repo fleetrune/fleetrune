@@ -514,3 +514,23 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// TestWarningComposerNotChecked: an entry about a Composer package that
+// matched nothing because no scan of the run checked Composer packages says
+// so, instead of suggesting that it can go.
+func TestWarningComposerNotChecked(t *testing.T) {
+	pkg := with("component_type", `"composer"`, "slug", `"acme/forms"`, "advisory_id", `"GHSA-aaaa-bbbb-cccc"`)
+	f := mustParse(t, doc(pkg, good))
+	f.Apply(inventory("", finding("plugin", "forms", "adv-1")))
+	w := f.Warnings(true)
+	if len(w) != 1 || !strings.Contains(w[0], "entry 1 (composer acme/forms, GHSA-aaaa-bbbb-cccc; Composer packages were not checked: scan with --include-composer and a Composer dataset)") {
+		t.Errorf("not checked: %q", w)
+	}
+	checked := inventory("")
+	checked.ComposerAdvisories = &model.AdvisoryMeta{}
+	f = mustParse(t, doc(pkg))
+	f.Apply(checked)
+	if w := f.Warnings(true); len(w) != 1 || strings.Contains(w[0], "not checked") {
+		t.Errorf("checked: %q", w)
+	}
+}

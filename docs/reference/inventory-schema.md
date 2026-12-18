@@ -14,15 +14,34 @@ the repository as [schemas/inventory-v1.json](../../schemas/inventory-v1.json):
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
-There are three versions. With `--core-checksums` a scan writes **1.2**.
-Otherwise it writes **1.0**, and **1.1** when it is given
+There are three versions. A scan writes **1.0**, and **1.1** when it is given
 `--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
-with the same meaning, and adds three at the top and nine in each finding
+with the same meaning, and adds four at the top and eleven in each finding
 ([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
-1.1 writes **1.2** instead when `update_to` cannot say what the scan found: 1.2 has all fields
-of 1.1, a core comparison, a sixth check and one more field in each finding ([below](#what-12-adds)). `schemas/inventory-v1.json`
-covers all three; [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the
-1.0 schema as FleetRune 0.1 published it.
+1.1 writes **1.2** instead when `update_to` cannot say what the scan found, and every scan with
+`--core-checksums` or `--no-composer-dev` writes 1.2: 1.2 has all fields of 1.1, a core
+comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
+finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
+[schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
+0.1 published it.
+
+Two consequences for anything that reads the JSON:
+
+- **`scan --advisories=FILE` alone writes 1.0, without `update_to`.** The findings have
+  `fixed_version`, but not the version to update to. Add `--exploited` (or `--accepted`, or a
+  Composer dataset) to get 1.1 or 1.2 with `update_to` and `update_advice`.
+- **The version can change from night to night with the same options.** Whether a scan writes 1.1
+  or 1.2 depends on what it finds in that night's data. Read `schema_version` and handle both; do
+  not compare it with a fixed string.
+
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
+["1.0",false]
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
+["1.1","6.7.2"]
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '.schema_version'
+"1.2"
+```
 
 The inventories on this page were checked against the schema with Python's
 `jsonschema` (Draft 2020-12 validator) as well as with `fleetrune validate`.
@@ -62,7 +81,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -71,6 +90,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `plugins` | array of object | yes, nullable | at most 5000 items |  |
 | `themes` | array of object | yes, nullable | at most 5000 items |  |
 | `composer` | array of object | yes, nullable | at most 5000 items |  |
+| `composer_development_left_out` | boolean | no |  | Format 1.2 only. true when `--no-composer-dev` left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. Then no package in composer, no finding and nothing in composer\_advisories.undetermined has the group development. |
 | `missing_software` | integer | no, nullable | 0 to 5000 | Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy. |
 | `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
 | `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
@@ -83,7 +103,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
-In format 1.2 each finding has update\_advice and the inventory has mismatched\_checksum\_version, core\_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.
+In format 1.2 each finding has update\_advice and the inventory has composer\_development\_left\_out, mismatched\_checksum\_version, core\_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -103,7 +123,7 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
-| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1: activation is not determined. |
+| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2: activation is not determined. |
 
 Fields of `themes[]`. One theme directory with a style.css header. No other fields are allowed.
 
@@ -114,7 +134,7 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
 | `themes[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
-| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0 and 1.1. |
+| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2. |
 
 Fields of `composer[]`. One package from composer.lock. No other fields are allowed.
 
@@ -359,7 +379,7 @@ The distinction is the point of the format. Never collapse them.
 | `"known_exploited": null` at the top (1.1) | nothing is known about exploitation | no `--exploited` |
 | `"known_exploited": null` in a finding (1.1) | not on the list, or no list, or no CVE number. Never "not exploited" | |
 | `"findings": []` | checked; nothing matched | |
-| `"active": null` | not known (always, in 1.0 and 1.1) | |
+| `"active": null` | not known (always, in 1.0, 1.1 and 1.2) | |
 | `"label": null` | no `--label` given | |
 
 How to tell "no `Version` header" from "an invalid one": the first is
@@ -378,7 +398,7 @@ that are there are still correct observations.
 | Field | With which option | Where it is described |
 | --- | --- | --- |
 | `composer_advisories`; in findings `composer_group`, `malicious`, `installed_as`, `also_reported`, `other_cves`, `severity_source` | a dataset about Composer packages | [below](#findings-about-composer-packages) |
-| `update_to`, in findings | any | [below](#which-version-to-update-to) |
+| `update_to`, in findings | any of the others in this table (not `--advisories` alone) | [below](#which-version-to-update-to) |
 | `missing_software` | `--include-composer`, with any of the others | [below](#plugins-and-themes-without-a-folder) |
 | `known_exploited`, at the top and in findings | `--exploited` | [below](#known-exploited-vulnerabilities) |
 | `accepted_file`; in findings `accepted`, `expired_acceptance`, `suspended_acceptance` | `--accepted` | [below](#accepted-findings) |
@@ -442,10 +462,17 @@ can be null. Empty arrays are `[]`.
   The inventory keeps no file contents or hashes of file contents.
 
 Format 1.2 also adds `update_advice` in each finding ([below](#which-version-to-update-to)).
-Without the flag a scan writes 1.2 when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
-answer is a later version than the highest fix, "at least" or "later than" that fix, or a highest
-fix that the format orders differently. Otherwise it writes 1.1 as before. Every field of 1.1 keeps
-its meaning: `update_to` is still `null` where it was.
+Without `--core-checksums` and `--no-composer-dev` a scan writes 1.2 when it would write 1.1, and
+`update_to` is `null` on a finding that an update clears: the scan's answer is a later version than
+the highest fix, "at least" or "later than" that fix, or a highest fix that the format orders
+differently. Otherwise it writes 1.1 as before.
+
+`composer_development_left_out`, at the top: `true` when `--no-composer-dev` left the development
+packages of `composer.lock` out of `composer` and out of the check. A scan with that option always
+writes 1.2, also when it would otherwise write 1.0; every other file of 1.2 has `false`. Such a
+scan without `--core-checksums` has `core_checksums: null` and a sixth check `skipped not_enabled`,
+like every 1.2 file without a comparison. Every field of 1.1 keeps its meaning: `update_to` is
+still `null` where it was.
 
 ## Findings about Composer packages
 
@@ -645,8 +672,11 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   the options above. Nothing changes for your readers until you use one.
 - **Readers in FleetRune** (`validate`, `report`, `fleet`) are strict: 0.1 accepts
   exactly `"1.0"`, 0.2 and 0.3 also `"1.1"`, and the next release also `"1.2"`. All of them reject
-  unknown fields. A newer inventory will be refused by an older FleetRune with "unsupported schema
-  version" or "unknown field", never misread. Upgrade FleetRune to read newer files.
+  unknown fields. A newer inventory will be refused by an older FleetRune, never misread. 0.1 to
+  0.3 name the first field they do not know (`unknown field "missing_software"`, `unknown field
+  "composer_development_left_out"`); from the next release on the message names the version:
+  `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`. Upgrade
+  FleetRune to read newer files.
   `fleetrune-upload` and FleetRune Cloud do not take 1.2 yet.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".

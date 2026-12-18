@@ -107,6 +107,7 @@
     }
   ],
   "composer": null,
+  "composer_development_left_out": false,
   "missing_software": null,
   "advisories": {
     "source": "wordfence",

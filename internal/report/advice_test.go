@@ -228,3 +228,25 @@ func TestAdviceVersions(t *testing.T) {
 		}
 	}
 }
+
+// TestNewerVersion: a file of a later version is refused with a message that
+// names its version and says to update FleetRune, not with the first field
+// this program does not know.
+func TestNewerVersion(t *testing.T) {
+	v12 := string(render(t, advisedSite(), FormatJSON, Options{}))
+	for _, v := range []string{"1.3", "1.10", "2.0"} {
+		doc := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "`+v+`", "new_field": 1`, 1)
+		_, err := Decode(strings.NewReader(doc))
+		var ve *ValidationError
+		want := "schema_version: " + v + " is newer than this FleetRune reads (up to 1.2); update FleetRune"
+		if !errors.As(err, &ve) || ve.Error() != want {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	for _, v := range []string{"0.9", "1.1.1", "x", "1.02"} {
+		doc := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "`+v+`"`, 1)
+		if _, err := Decode(strings.NewReader(doc)); err == nil || strings.Contains(err.Error(), "newer") {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+}

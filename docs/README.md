@@ -39,6 +39,7 @@ This is the index for readers on GitHub. Start with
 | [AI assistant](guides/ai-assistant.md) | Let Claude Code or Codex sort the findings, without the names of your clients, and check its answer |
 | [Export data](guides/export-data.md) | CSV and `jq` |
 | [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
+| [Collect with a restricted key](guides/collect.md) | Give a machine read access to one site per login and check the restriction |
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |

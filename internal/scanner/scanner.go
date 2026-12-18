@@ -46,6 +46,10 @@ import (
 type Options struct {
 	Root, CoreDir, ContentDir string
 	IncludeComposer           bool
+	// NoComposerDev leaves the development packages of composer.lock out,
+	// for a site deployed with composer install --no-dev. Needs
+	// IncludeComposer.
+	NoComposerDev bool
 	// AdvisoryPaths are the datasets to match against, at most one for
 	// WordPress and one for Composer packages; none = no vulnerability check.
 	AdvisoryPaths  []string
@@ -99,7 +103,9 @@ const (
 	FieldMaxAge     = "max-advisory-age"
 	FieldAccepted   = "accepted"
 	FieldExploited  = "exploited"
-	FieldRoot       = "root"
+	// FieldNoComposerDev is --no-composer-dev.
+	FieldNoComposerDev = "no-composer-dev"
+	FieldRoot          = "root"
 )
 
 // Error is the only error type Run returns.
@@ -145,6 +151,9 @@ func ValidateOptions(opts Options) error {
 	}
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
+	}
+	if opts.NoComposerDev && !opts.IncludeComposer {
+		return usage(FieldNoComposerDev, "needs --include-composer: without it composer.lock is not read")
 	}
 	if (opts.AcceptedPath != "" || opts.Accepted != nil) && len(opts.AdvisoryPaths) == 0 {
 		return usage(FieldAccepted, "needs --advisories=FILE: without a dataset there are no findings to accept")
@@ -277,6 +286,12 @@ func Run(opts Options) (*model.Inventory, error) {
 	composerCheck := model.Check{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNotEnabled), Skipped: []model.SkippedCount{}}
 	if opts.IncludeComposer {
 		inv.Composer, composerCheck = composer.Scan(root)
+		if opts.NoComposerDev {
+			inv.ComposerDevelopmentLeftOut = true
+			if inv.Composer != nil {
+				inv.Composer = slices.DeleteFunc(inv.Composer, func(p model.ComposerPackage) bool { return p.Group == model.ComposerDevelopment })
+			}
+		}
 		inv.Composer, composerCheck = capComponents(inv, inv.Composer, composerCheck)
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
@@ -315,6 +330,11 @@ func Run(opts Options) (*model.Inventory, error) {
 		// Last, so that nothing above can depend on what is accepted, and an
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
+	}
+	if inv.ComposerDevelopmentLeftOut {
+		// Only 1.2 has the field that says so. Without --core-checksums
+		// its sixth check is skipped.
+		inv.Extend12()
 	}
 	if inv.Extended() {
 		advisory.SetUpdates(inv, updates)

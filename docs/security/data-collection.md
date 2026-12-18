@@ -36,6 +36,10 @@ its `--sites-file` (outside the sites, at most 1 MiB) and is the only
 command that writes files: one inventory per site, into `--out`, which must
 be outside every site ([scan-all](../reference/cli/scan-all.md)).
 
+The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
+They list remote directories and copy whole files. The [collection key](../guides/collect.md)
+can read more than they copy. Neither the key nor the SSH login goes into an inventory.
+
 ## What is opened
 
 `CORE` and `CONTENT` are the core and content directories chosen by layout
@@ -123,7 +127,12 @@ Entry rules, mirroring what WordPress itself does (`get_plugins()`,
   name) do not match it. Reports say so under "Not covered".
 - Nothing deeper than the patterns above is opened. A file two levels inside
   a plugin folder is never read, even if it has plugin headers.
-- Every file is opened read-only (`O_RDONLY|O_CLOEXEC|O_NONBLOCK`, plus
+- The [Windows build](../reference/limits-and-platforms.md#windows) refuses
+  all reparse points, even above the scan directory. It opens files read-only
+  with `FILE_OPEN_REPARSE_POINT`. An alternate stream is never selected.
+  It checks the identity of the profile directories and their parents
+  from open handles. These checks read only metadata.
+- On Unix every file is opened read-only (`O_RDONLY|O_CLOEXEC|O_NONBLOCK`, plus
   `O_NOATIME` on Linux where the kernel allows it). The code panics if asked
   for any write or create flag.
 
@@ -234,9 +243,9 @@ null means unknown or not checked, never "none" or "safe"; [] means checked, non
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given, and "1.2" instead when update_advice says more than update_to or
-    --core-checksums was given. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2)
-    only in 1.2.
+    Composer packages was given, and "1.2" instead when update_advice says more than update_to, or
+    with --core-checksums or --no-composer-dev. Fields marked (1.1) are there in 1.1 and 1.2, fields
+    marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -325,6 +334,11 @@ composer[].version  (string)
 
 composer[].group  (string)
     "runtime" (packages) or "development" (packages-dev).
+
+composer_development_left_out  (boolean)
+    (1.2) true when --no-composer-dev left the development packages of composer.lock out of composer
+    and out of the check for vulnerabilities, whether or not there were any. A scan with the option
+    writes 1.2.
 
 missing_software  (integer|null)
     (1.1) How many plugins and themes composer.lock names for the live site (packages

@@ -2,6 +2,9 @@
 // It serves 'fleetrune scan-all', which saves one inventory per site into a
 // directory the user names with --out. 'fleetrune scan' never calls it.
 //
+// On Windows Check and Open refuse with errors.ErrUnsupported. Checking
+// the mode bits would say nothing about who can replace the directory.
+//
 // The rules:
 //   - The directory must lie outside every scan root, judged by file
 //     identity (internal/pathid), so a scan can never write into a site.
@@ -90,6 +93,9 @@ func insideAny(path string, roots []string) bool {
 // and writes nothing. exists reports whether the directory is there; a
 // missing one would be created by Open.
 func Check(path string, roots []string) (exists bool, err error) {
+	if runtime.GOOS == "windows" {
+		return false, errors.ErrUnsupported
+	}
 	if path == "" {
 		return false, ErrEmpty
 	}
@@ -117,7 +123,7 @@ func Check(path string, roots []string) (exists bool, err error) {
 	root.Close()
 	// Permission bits say what the owner (checked above) may do; root may
 	// write regardless.
-	if runtime.GOOS != "windows" && os.Geteuid() != 0 && held.Mode().Perm()&0o300 != 0o300 {
+	if os.Geteuid() != 0 && held.Mode().Perm()&0o300 != 0o300 {
 		return true, ErrNotWritable
 	}
 	return true, nil

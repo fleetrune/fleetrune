@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document (schema 1.0, or [1.1](inventory-schema.md), indented), nothing else | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. Plain `--advisories` writes 1.0, without `update_to` | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
@@ -101,11 +101,11 @@ The names of refused entries are never output.
 | `not_enabled` | Optional check not requested, such as `composer` or `core_checksums` | Nothing, or add the flag |
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
-| `not_found` | Wrong `--content-dir`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
+| `not_found` | Wrong `--content-dir`, or `wp-config.php` moves wp-content (`WP_CONTENT_DIR`): when a standard layout has neither plugins nor themes, the report and a warning suggest `--content-dir=PATH`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
 | `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)). The names are not in the output: [find them](#find-what-could-not-be-read) |
-| `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools). It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |
+| `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools) or another Windows reparse point, including a data deduplication tag. It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |
 | `unsafe_entry` | A name outside `[A-Za-z0-9._-]` (spaces, non-ASCII, shell characters), or a folder where a file should be, or the reverse | `ls -b` the directory; rename or remove the entry, or accept that it is not listed |
-| `special_file` | A FIFO, socket or device among the plugins or themes, left by a program running in that directory; not part of WordPress and never opened | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
+| `special_file` | A FIFO, socket or device among the plugins or themes, or a Windows file marked offline | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
 | `limit_reached` | Over 10,000 directory entries, 5,000 components, 20,000 findings, `composer.lock` over 16 MiB, `version.php` over 64 KiB | Usually a directory full of something else (backups, cache) in `plugins/`. Scan a snapshot; limits cannot be raised |
 | `malformed` | Metadata is there but cannot be parsed: `version.php` without `$wp_version`, a broken `composer.lock` or `style.css` | Look at that file; often an unfinished upload |
 | `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand, then [see what to do](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |

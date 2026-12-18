@@ -125,7 +125,9 @@ JSON. Do these in this order:
    `fleet` commands has changed too; scripts should read CSV or JSON. With these two formats, stderr
    now says which sites were not, or only partly, checked. In the JSON of `fleet diff`,
    `findings_resolved` and `removed` have only what is proven to be gone; the rest is in
-   `findings_unconfirmed` and `not_seen_now`.
+   `findings_unconfirmed` and `not_seen_now`. For two directories, 0.3 gives only the count
+   `sites[].findings_not_checked_now`; the list `sites[].findings_unconfirmed` and its CSV rows
+   come with the next release.
 6. **Replace the systemd units and cron lines** with those of
    [the guide](../guides/schedule.md). They use the new folder, and report only what is new. The site
    list moves from `/etc/fleetrune/sites.txt` to `/var/lib/fleetrune/sites.txt`:
@@ -158,12 +160,12 @@ the report. Its file names the component as well. `jq` takes that from a saved i
 site. Here a list in the old format for the sample site:
 
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/inventory.json"
-echo '[{"advisory_id": "00000000-0000-4000-8000-000000000010", "reason": "Patched in our fork", "until": "2099-12-31"}]' > "$HOME/old-list.json"
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-inventory.json"
+echo '[{"advisory_id": "00000000-0000-4000-8000-000000000010", "reason": "Patched in our fork", "until": "2099-12-31"}]' > "$HOME/fleetrune-old-list.json"
 ```
 
 ```sh
-jq -n --slurpfile old "$HOME/old-list.json" --slurpfile inventory "$HOME/inventory.json" '
+jq -n --slurpfile old "$HOME/fleetrune-old-list.json" --slurpfile inventory "$HOME/fleetrune-inventory.json" '
   (now + 364 * 86400 | strftime("%Y-%m-%d")) as $latest
   | {format: "fleetrune-accepted", version: "1.0", accepted: ([
       $old[0][] as $entry
@@ -171,8 +173,8 @@ jq -n --slurpfile old "$HOME/old-list.json" --slurpfile inventory "$HOME/invento
       | select(.advisory_id == $entry.advisory_id)
       | {advisory_id, component_type, slug, reason: $entry.reason,
          expires: ([$entry.until, $latest] | min)}
-    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/accepted.json"
-fleetrune validate "$HOME/accepted.json"
+    ] | unique_by([.advisory_id, .component_type, .slug]))}' > "$HOME/fleetrune-accepted.json"
+fleetrune validate "$HOME/fleetrune-accepted.json"
 ```
 
 - A date more than a year ahead is shortened to 364 days from today, because 0.2
@@ -186,7 +188,7 @@ fleetrune validate "$HOME/accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset. FleetRune 0.2 and 0.3 read both, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`. A version that FleetRune does not know is never misread. From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Each carries `schema_version`: `1.0`, or `1.1` from a scan with `--accepted`, `--exploited` or a Composer dataset; from the next release also `1.2` ([when](../reference/inventory-schema.md)). FleetRune 0.2 and 0.3 read 1.0 and 1.1, 0.1 only `1.0`; 0.1 refuses a 1.1 file with `unknown field "missing_software"`, 0.3 a 1.2 file with `unknown field "composer_development_left_out"`. A version that FleetRune does not know is never misread ([mixed versions](#mixed-fleetrune-versions)). From 0.1.0 on, the version changes only when the format does ([policy](../reference/inventory-schema.md#compatibility-policy)). |
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
@@ -195,21 +197,30 @@ fleetrune validate "$HOME/accepted.json"
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
 
+### Mixed FleetRune versions
+
+Upgrade every machine that reads results (`fleet`, `report`, `validate`, your laptop) no later than
+the machines that scan. An older reader skips newer inventories: for a site that the server scanned
+with options that give 1.1 or 1.2, the reader says `unknown field "missing_software"` or names
+another field, and the site is missing from the view. The version can change between 1.1 and 1.2
+from one night to the next with the same options, so the problem can start without any change on
+your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has the messages.
+
 A scan with a dataset from an earlier pre-release build stops with exit code
 2 rather than run without the vulnerability check. Here the sample dataset is
 changed to the old format to show the message:
 
 ```sh
-jq '(.records[]) |= (.fixed_version = .fixed_versions[0] | del(.fixed_versions))' testdata/advisories/sample-advisories.json > "$HOME/old-format.json"
+jq '(.records[]) |= (.fixed_version = .fixed_versions[0] | del(.fixed_versions))' testdata/advisories/sample-advisories.json > "$HOME/fleetrune-old-format.json"
 ```
 
 <!-- docs-check: exit 2 -->
 ```console
-$ fleetrune scan testdata/sites/standard --advisories="$HOME/old-format.json"
+$ fleetrune scan testdata/sites/standard --advisories="$HOME/fleetrune-old-format.json"
 fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 1)
   Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).
   FleetRune does not fall back to a scan without the vulnerability check.
-  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out=advisories.json
+  Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)
   Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.
 ```
 
@@ -250,7 +261,10 @@ only where you told it to. The guides set up the parts below; skip what you neve
    sudo rm -rf /usr/local/lib/fleetrune
    ```
 
-   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. Two
+   The last line removes the scripts. Remove the lines of your own crontab with `crontab -e`. On a
+   Mac with the [launchd jobs](../guides/schedule.md#with-launchd-on-a-mac):
+   `launchctl bootout "gui/$(id -u)/com.fleetrune.fetch"`, the same for `com.fleetrune.nightly`, and
+   delete both files from `~/Library/LaunchAgents`. Two
    files are only from the guides of older versions: the cron file of 0.1, `/etc/cron.d/fleetrune`,
    and the script `/usr/local/bin/fleetrune-nightly` of 0.1.2. If you have them:
 
@@ -272,8 +286,11 @@ only where you told it to. The guides set up the parts below; skip what you neve
 
 3. **Access to client servers.** A key that is still allowed in can still read the sites.
    - On each server, delete the line of the [read-only key](../guides/scan-a-snapshot.md#a-key-that-can-only-read)
-     from `~/.ssh/authorized_keys` of the account that you copied with. It is the line with
-     `rrsync` or `internal-sftp -R` in front of the content of `fleetrune_readonly.pub`.
+     from the account's `authorized_keys`. Match the key itself, as the comment can be missing.
+     For a [separate collector](../guides/collect.md), disable `fleetrune-snapshot.timer` or
+     remove its cron entry. Remove the two services and timer, the collection key and the
+     copies and inventories under `/var/lib/fleetrune-collect` and `/var/lib/fleetrune-scan`
+     when you no longer need them.
    - On shared hosting, delete the key under "SSH keys" in the control panel, if you made it
      [for this](../guides/shared-hosting.md#set-up-the-login-once) only.
    - If you [brought results back](../guides/schedule.md#bring-results-back-from-client-servers) with
@@ -306,8 +323,9 @@ only where you told it to. The guides set up the parts below; skip what you neve
 
 5. **What the guides made for trying things out**, in your home folder: the tutorial and demo
    folders, `~/fleetrune-tutorial`, `~/fleetrune-demo`, `~/fleetrune-ai-demo`,
-   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and example files of the reference pages, such
-   as `~/fleetrune-findings.csv`. This lists them; read the list before you delete anything in it:
+   `~/fleetrune-hosting-demo` and `~/fleetrune-trial`, and the example files of the guides and
+   reference pages, such as `~/fleetrune-findings.csv` and `~/fleetrune-accepted.json`: their names
+   all start with `fleetrune-`. This lists them; read the list before you delete anything in it:
 
    ```sh
    find "$HOME" -maxdepth 1 -name 'fleetrune-*'
@@ -342,7 +360,7 @@ only where you told it to. The guides set up the parts below; skip what you neve
    [scan in place](../guides/run-on-a-server.md); delete it there, with the program, and the folder
    `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
    fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
-   `docker image ls ghcr.io/fleetrune/*` lists them.
+   `docker image ls 'ghcr.io/fleetrune/*'` lists them.
 
    Also delete `fleetrune-upload` if you built it.
 

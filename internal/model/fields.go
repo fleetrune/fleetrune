@@ -12,7 +12,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to or --core-checksums was given. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
+	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to, or with --core-checksums or --no-composer-dev. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
 	{"scanner_version", "string", "FleetRune version that produced the file."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"label", "string|null", "Your --label text (for example a site name); null when not given. For a site without a label, scan-all uses the name of its directory, with names above it when needed. Never read from the site's files."},
@@ -40,6 +40,7 @@ var Fields = []Field{
 	{"composer[].name", "string", "Package name, vendor/package. May reveal private package names."},
 	{"composer[].version", "string", "Locked version, e.g. 1.2.3, v2.0.0 or dev-main."},
 	{"composer[].group", "string", `"runtime" (packages) or "development" (packages-dev).`},
+	{"composer_development_left_out", "boolean", "(1.2) true when --no-composer-dev left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. A scan with the option writes 1.2."},
 	{"missing_software", "integer|null", "(1.1) How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number."},
 	{"advisories", "object|null", "The dataset that core, plugins and themes were matched against; null when --advisories gave none."},
 	{"advisories.source", "string", `Feed the dataset came from, e.g. "wordfence".`},

@@ -109,7 +109,7 @@ fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/check
 <!-- docs-check: skip (needs a real Wordfence API key and a real site directory) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-# Paste your key and press Enter. It is not shown and not in the history
+# In bash or zsh: paste your key and press Enter. It is not shown and not in the history
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
 fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
@@ -131,6 +131,7 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 More than one site? [Scan many sites](docs/guides/scan-many-sites.md), also on other servers,
 and [every night](docs/guides/schedule.md), with a mail only when something is new.
+For scheduled copies, [collect with a restricted key](docs/guides/collect.md) (in development).
 
 ## What a report looks like
 
@@ -304,8 +305,9 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 - **Findings without a fix** can be
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
   in every report but do not trigger `--fail-on`, unless they are known to be exploited.
-- **Platforms:** Linux and macOS, amd64 and arm64. On Windows `scan` refuses to
-  run; use WSL or a container.
+- **Platforms:** Linux and macOS, amd64 and arm64. On [Windows](docs/start/install.md#windows)
+  build from the development source with `go build ./cmd/fleetrune`. Use
+  `scan` on local NTFS. There is no Windows download or `scan-all`.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
 - **Limits** are fixed when the program is built. When one is hit the result
   says so; nothing is silently cut. [The list](docs/reference/limits-and-platforms.md#limits).
