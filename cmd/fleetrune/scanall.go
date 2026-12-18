@@ -32,6 +32,9 @@ type siteArg struct {
 	label string // as given, or "" for the default
 	dir   string
 	where string // "argument 2" or "line 7", for messages
+	// Options of this site only, from --sites-file: see siteOptions.
+	coreDir, contentDir string
+	copyFailed          bool
 }
 
 // scanAllRequest is a validated scan-all command line.
@@ -183,6 +186,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 		return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
 	}
 	var out, copied []siteArg
+	var optionErr error
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 4096), policy.MaxSitesFileBytes+1)
 	n := 0
@@ -200,9 +204,16 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 		if t == "" || strings.HasPrefix(t, "#") {
 			continue
 		}
-		var label, dir string
+		var label, dir, options string
 		if l, d, ok := strings.Cut(t, "\t"); ok {
 			label, dir = strings.TrimSpace(l), strings.TrimSpace(d)
+			// Options start at the first further tab that "--" follows.
+			for i := 0; i < len(d); i++ {
+				if d[i] == '\t' && strings.HasPrefix(strings.TrimLeft(d[i:], " \t"), "--") {
+					dir, options = strings.TrimSpace(d[:i]), d[i:]
+					break
+				}
+			}
 		} else if l, d, ok := strings.Cut(t, " "); ok {
 			label, dir = l, strings.TrimSpace(d)
 		} else {
@@ -217,9 +228,19 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 		if label != "" && !scanner.ValidLabel(label) {
 			return nil, fmt.Errorf("%s: invalid label (at most %d characters, no control or invisible characters)", where, policy.MaxLabelLen)
 		}
-		out = append(out, siteArg{label: label, dir: dir, where: where})
+		s := siteArg{label: label, dir: dir, where: where}
+		// hosting.txt of check-sites.sh gives options to the copy, and is read
+		// below: a mistake here counts only for a list of directories.
+		if err := s.siteOptions(options); err != nil && optionErr == nil {
+			optionErr = err
+		}
+		out = append(out, s)
 		if w := strings.Fields(t); hosting && len(w) >= 3 && (w[1] == "rsync" || w[1] == "sftp") && scanner.ValidLabel(w[0]) {
-			copied = append(copied, siteArg{label: w[0], dir: strings.Join(w[2:], " "), where: where})
+			from := w[2:]
+			for len(from) > 1 && strings.HasPrefix(from[0], "--") {
+				from = from[1:]
+			}
+			copied = append(copied, siteArg{label: w[0], dir: strings.Join(from, " "), where: where})
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -228,7 +249,40 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 	if len(copied) > 0 && len(copied) == len(out) {
 		return copied, nil
 	}
+	if optionErr != nil {
+		return nil, optionErr
+	}
 	return out, nil
+}
+
+// siteOptions sets the options of one site of --sites-file, the words after
+// LABEL<TAB>DIR<TAB>: --core-dir=PATH and --content-dir=PATH as for scan, and
+// --copy-failed. Nothing else, and each once. Errors name the line, never content.
+func (s *siteArg) siteOptions(text string) error {
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(text) {
+		name, value, hasValue := strings.Cut(w, "=")
+		if seen[name] {
+			return fmt.Errorf("%s: %s is there twice", s.where, name)
+		}
+		seen[name] = true
+		switch {
+		case name == "--copy-failed" && !hasValue:
+			s.copyFailed = true
+		case name == "--core-dir" || name == "--content-dir":
+			if !hasValue || !scanner.ValidOverride(value) || strings.HasPrefix(value, "-") {
+				return fmt.Errorf("%s: %s must be a relative path inside the site directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')", s.where, name)
+			}
+			if name == "--core-dir" {
+				s.coreDir = value
+			} else {
+				s.contentDir = value
+			}
+		default:
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH and --copy-failed", s.where)
+		}
+	}
+	return nil
 }
 
 // fileStem turns a label into the output file name stem: letters, digits,
@@ -411,8 +465,8 @@ func cmdScanAll(args []string, e env) int {
 		plans := make([]planJob, len(jobs))
 		for i, j := range jobs {
 			opts := req.opts
-			opts.Root, opts.Label = j.dir, j.label
-			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts)}
+			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
+			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts), given: j.coreDir != "" || j.contentDir != "", copyFailed: j.copyFailed}
 		}
 		return e.write([]byte(planAllText(termWidth(e.getenv), req.out, outExists, plans)))
 	}
@@ -455,8 +509,18 @@ func cmdScanAll(args []string, e env) int {
 	}
 	for _, j := range jobs {
 		subject := siteSubject(j.label, j.dir)
+		if j.copyFailed {
+			fail(e, exitFatal, subject+": not scanned, because the copy of this site failed",
+				"Why it failed is in the error of the copy, above the scan. An older copy is never scanned in its place.",
+				"See https://docs.fleetrune.com/troubleshooting/")
+			worse(exitFatal)
+			if !say("%s: not scanned (see the error above)\n", subject) {
+				return exitFatal
+			}
+			continue
+		}
 		opts := req.opts
-		opts.Root, opts.Label = j.dir, j.label
+		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 		opts.Now = e.now()
 		inv, err := scanner.Run(opts)
 		if err != nil {
@@ -470,7 +534,7 @@ func cmdScanAll(args []string, e env) int {
 				}
 				return exitUsage
 			}
-			scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, subject)
+			scanFailureFor(e, scanRequest{dir: j.dir, opts: opts, where: j.where}, err, subject)
 			worse(exitFatal)
 			if !say("%s: not scanned (see the error above)\n", subject) {
 				return exitFatal

@@ -158,6 +158,13 @@ site.
                                 directory with spaces needs a label before it. At
                                 most 1 MiB and 5,000 lines. May be repeated, but
                                 not with the same file.
+                                After "LABEL<TAB>DIR", another tab can give options
+                                for that site only, separated by spaces:
+                                --core-dir=PATH and --content-dir=PATH, as for scan,
+                                and --copy-failed, from a script that copies the
+                                sites first: the copy failed, so the site is
+                                reported as not scanned without opening DIR.
+                                Nothing else is accepted there.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -181,8 +188,9 @@ site.
                                 is named, 0 when every site has a result. The list
                                 hosting.txt of check-sites.sh works too, read as
                                 that script reads it (a list where every line is
-                                LABEL, rsync or sftp, and FROM): give sites.txt
-                                first when you have both
+                                LABEL, rsync or sftp, and FROM, with options of the
+                                copy before FROM): give sites.txt first when you
+                                have both
 
 Labels and file names: the label is the one given in --sites-file, else the
 directory's name. When that name is a common one (public_html, httpdocs,
@@ -1218,6 +1226,8 @@ func planText(width int, p scanner.PlanInfo) string {
 type planJob struct {
 	label, file string
 	plan        scanner.PlanInfo
+	given       bool // --core-dir or --content-dir in --sites-file
+	copyFailed  bool
 }
 
 // planAllText is the output of scan-all --dry-run: the plan of every site,
@@ -1235,9 +1245,18 @@ func planAllText(width int, out string, outExists bool, jobs []planJob) string {
 		b.WriteString("\n")
 		planPara(&b, width, fmt.Sprintf("Site %d of %d: %s -> %s", i+1, len(jobs), siteSubject(j.label, ""), j.file), "", "  ")
 		planPara(&b, width, "Directory: "+displayPath(j.plan.Root), "", "  ")
-		// scan-all has no --core-dir: an undetected layout is one failed site.
-		j.plan.Detection = "Layout detection: exactly one of the two candidates below must contain " + policy.CoreVersionFile +
-			" (its type is checked; it is read only once chosen). If both or neither do, this site is not scanned, the others are, and the exit code is 4; scan it alone with fleetrune scan and --core-dir."
+		if j.copyFailed {
+			planPara(&b, width, "Not scanned: --copy-failed says that the copy of this site failed. The directory is not opened, and the exit code is 4.", "", "  ")
+			continue
+		}
+		// A layout that is not found is one failed site, not the end of the run.
+		switch {
+		case !j.given:
+			j.plan.Detection = "Layout detection: exactly one of the two candidates below must contain " + policy.CoreVersionFile +
+				" (its type is checked; it is read only once chosen). If both or neither do, this site is not scanned, the others are, and the exit code is 4; give the site --core-dir in --sites-file."
+		case j.plan.Detection != "" && strings.HasPrefix(j.plan.Detection, "Layout: given with --core-dir."):
+			j.plan.Detection = "Layout: given with --core-dir in --sites-file. It must contain " + policy.CoreVersionFile + ", or this site is not scanned and the exit code is 4."
+		}
 		planSite(&b, width, j.plan)
 	}
 	if len(jobs) > 0 {

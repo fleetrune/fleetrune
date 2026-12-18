@@ -126,3 +126,91 @@ func TestCheckSitesMissingReadsTheSameLabels(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+// A line of hosting.txt can give the copy of a site --core-dir and --content-dir.
+// They go to snapshot-rsync.sh and to the scan of the copy, which nightly.sh
+// compares; scan-all --missing still reads the label. Anything else is refused
+// before the first copy, and nothing in the file is run.
+func TestCheckSitesOptionsPerSite(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base := filepath.Join(t.TempDir(), "fleetrune")
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	hosting := filepath.Join(base, "hosting.txt")
+	writeFile(t, hosting, "plain rsync "+site("standard")+"\n"+
+		"custom rsync --core-dir=wp --content-dir=content "+site("subdir")+"\n"+
+		"tabbed\trsync\t--core-dir=wp\t--content-dir=content\t"+site("subdir")+"/\n")
+	out, code := run(nil, base)
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	day := filepath.Join(base, "inventories", time.Now().Format("2006-01-02"))
+	for _, label := range []string{"custom", "tabbed"} {
+		raw, err := os.ReadFile(filepath.Join(day, label+".json"))
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", label, err, out)
+		}
+		wp, _ := decodeOne(t, string(raw))["wordpress"].(map[string]any)
+		if wp["layout"] != "custom" || wp["version"] == nil {
+			t.Errorf("%s: %v", label, wp)
+		}
+		if _, err := os.Stat(filepath.Join(base, "snapshots", label, "content", "plugins", "hello.php")); err != nil {
+			t.Errorf("%s: the copy has no content/: %v", label, err)
+		}
+	}
+	missing := exec.Command(scanBin, "scan-all", "--missing", "--out="+day, "--sites-file="+hosting)
+	missing.Env = cleanEnv()
+	if b, err := missing.CombinedOutput(); err != nil || string(b) != "Every site on the list has a result in this folder: 3 sites.\n" {
+		t.Errorf("--missing: %v\n%s", err, b)
+	}
+
+	marker := filepath.Join(t.TempDir(), "ran")
+	for line, want := range map[string]string{
+		"x rsync --label=y " + site("standard"):                           "x: only --core-dir=PATH and --content-dir=PATH can come before FROM",
+		"x rsync -n " + site("standard"):                                  "x: only --core-dir=PATH and --content-dir=PATH can come before FROM",
+		"x sftp --core-dir=wp " + site("standard"):                        "x: --core-dir and --content-dir work only with rsync",
+		"x rsync --core-dir=../y " + site("standard"):                     "x: --core-dir must be a relative path",
+		"x rsync --content-dir=/etc " + site("standard"):                  "x: --content-dir must be a relative path",
+		"x rsync --core-dir=wp/ " + site("standard"):                      "x: --core-dir must be a relative path",
+		"x rsync --core-dir= " + site("standard"):                         "x: --core-dir must be a relative path",
+		"x rsync --core-dir=a --core-dir=b " + site("standard"):           "x: --core-dir is there twice",
+		"x rsync --core-dir=wp":                                           "x: write LABEL, then rsync or sftp, then HOST:PATH",
+		"x rsync --core-dir=$(touch\t" + marker + ") " + site("standard"): "x: --core-dir must be a relative path",
+		"x rsync --core-dir=`touch\t" + marker + "` " + site("standard"):  "x: --core-dir must be a relative path",
+	} {
+		writeFile(t, hosting, "plain rsync "+site("standard")+"\n"+line+"\n")
+		if err := os.RemoveAll(filepath.Join(base, "snapshots")); err != nil {
+			t.Fatal(err)
+		}
+		out, code := run(nil, base)
+		if code != 2 || !strings.Contains(out, want) || strings.Contains(out, "copying") {
+			t.Errorf("%q: exit %d, want 2 and %q before any copy\n%s", line, code, want, out)
+		}
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a command in hosting.txt was run")
+	}
+}
+
+// A site that could not be copied is reported as such, with a pointer to the error
+// of the copy, not as a directory that is not there.
+func TestCheckSitesFailedCopy(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base := filepath.Join(t.TempDir(), "fleetrune")
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	writeFile(t, filepath.Join(base, "hosting.txt"), "plain rsync "+site("standard")+"\ngone rsync "+filepath.Join(base, "nowhere")+"\n")
+	out, code := run(nil, base)
+	if code != 4 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	for _, want := range []string{"snapshot-rsync.sh: ", "\ngone: COPY FAILED\n", "fleetrune: error: gone: not scanned, because the copy of this site failed",
+		"Why it failed is in the error of the copy, above the scan", "https://docs.fleetrune.com/troubleshooting/", "gone: not scanned (see the error above)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	for _, not := range []string{"does not exist", "fleetrune scan ./example.com"} {
+		if strings.Contains(out, not) {
+			t.Errorf("%q in\n%s", not, out)
+		}
+	}
+}
