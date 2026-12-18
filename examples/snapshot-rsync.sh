@@ -52,6 +52,14 @@
 #   RSYNC_RSH     remote shell for rsync, e.g. RSYNC_RSH='ssh -i ~/.ssh/fleetrune_ro'
 #                 (read by rsync itself)
 #   RSYNC_LINKS   set to "drop" to leave out symbolic links (see above)
+#
+# Exit codes, this script's own:
+#   0  the snapshot is in DEST
+#   1  no snapshot was made; an earlier one in DEST stays as it was. The lines
+#      above say why. Another number than 0 and 2, from a command that failed,
+#      means the same
+#   2  wrong usage: an unknown option, a wrong --core-dir or --content-dir, or
+#      not SOURCE and DEST; nothing was copied
 set -euo pipefail
 umask 077
 

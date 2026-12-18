@@ -51,6 +51,13 @@
 #
 # If anything cannot be listed or copied, the script fails and an earlier
 # snapshot in DEST stays as it was.
+#
+# Exit codes, this script's own:
+#   0  the snapshot is in DEST
+#   1  no snapshot was made; an earlier one in DEST stays as it was. The lines
+#      above say why. Another number than 0 and 2, from a command that failed,
+#      means the same
+#   2  wrong usage: an unknown option, or not SOURCE and DEST; nothing was copied
 set -euo pipefail
 umask 077
 
