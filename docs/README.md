@@ -46,6 +46,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What is in it |
 | --- | --- |
+| [Cheat sheet](reference/cheat-sheet.md) | The commands you need most, on one page; for `jq`, the [jq cheat sheet](../examples/jq-cheatsheet.md) |
 | [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md) |
 | [Glossary](reference/glossary.md) | Slug, inventory, dataset, advisory and the other words |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |

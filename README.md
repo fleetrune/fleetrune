@@ -332,11 +332,11 @@ The full index is [docs/README.md](docs/README.md).
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
 | [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, snapshots, servers |
-| [Reference](docs/README.md#reference) | [Commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
+| [Reference](docs/README.md#reference) | [Cheat sheet](docs/reference/cheat-sheet.md), [commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | [Contributing](CONTRIBUTING.md) | [Architecture](docs/contributing/architecture.md), [building and testing](docs/contributing/build.md), [roadmap](docs/contributing/roadmap.md), [test layout](tests/README.md) |
-| Project | [Examples](examples/), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
+| Project | [Examples](examples/), [jq cheat sheet](examples/jq-cheatsheet.md), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
 <scan|scan-all|report|fleet|validate|schema|advisories|accepted|exploited|brief|exit-codes|security|snapshots|ci>`,
