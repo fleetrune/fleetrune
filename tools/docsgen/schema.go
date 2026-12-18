@@ -589,6 +589,9 @@ func list(v any) []any { l, _ := v.([]any); return l }
 
 // literal writes a constant as in JSON.
 func literal(v any) string {
+	if v == nil {
+		return "null"
+	}
 	if s, ok := v.(string); ok {
 		if s == "" {
 			return `""`

@@ -233,8 +233,8 @@ inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has
 fixed version, and one of schema 1.2 also when it is not. The view then names the version as the scan did, and
 explains it below the table:
 
-- "6.7.2, not 6.7.1": the highest fix, 6.7.1, has a known vulnerability itself, and 6.7.2 does not. `update_to` in
-  JSON is `6.7.2`.
+- "6.7.2, not 6.7.1": the highest fix, 6.7.1, has a known vulnerability itself, and 6.7.2 does not.
+  `top_components[].update_to` in the JSON of `summary` is then `6.7.2`, a later version than `fixed_in`.
 - "later than 6.7.1": 6.7.1 and every later fix in the data have a known vulnerability. Look for a newer release.
 - "at least 6.7.2, not 6.7.1": 6.7.2 clears every finding that has a fix, but one without a fix may cover it too.
 
@@ -245,7 +245,9 @@ with the highest fixed version in `fixed_in`:
   schema 1.1;
 - the sites need different versions, or say different things about them;
 - one of the sites has an inventory of schema 1.0, which does not say it, or one made by 0.2.0, which could name a
-  version with a known vulnerability.
+  version with a known vulnerability;
+- an accepted finding has the highest fix. What the scan checked is about all findings, the accepted one too, so
+  the view names the highest fix of the open ones, as `scan` and `report` do.
 
 Findings that nobody has a fix for remain after the update: "6.7.1 (some unfixed)". With Wordfence data WordPress core
 always has [one](../matching.md#findings-without-a-fix).
@@ -256,7 +258,9 @@ so does its JSON when it is of schema 1.2.
 
 In JSON, each finding of `findings` and `diff` has the field
 [`update_advice`](../inventory-schema.md#which-version-to-update-to) of its site, `null` for inventories of schema
-1.0 and 1.1. The CSV has no column for it.
+1.0 and 1.1. It is copied from the file, so it is about all findings of the component, accepted ones too. The JSON
+of `summary` has no findings, so it has no `update_advice`; only `top_components[].update_to` shows it. The CSV has
+no column for it.
 
 In `findings` and in the new findings of `diff`, "fixed in" is about that one vulnerability. When other findings of
 the component need another version, a line below says which one, also with "at least", and how many findings without a

@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update_advice says more than update_to: a later version than the highest fix, or why no version is clean.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
       "type": "string",
       "enum": [
         "1.0",
@@ -1092,6 +1092,20 @@
             "uncertain",
             "none_known"
           ]
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "none_known"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "instead_of": {
+            "const": null
+          }
         }
       }
     },

@@ -74,3 +74,43 @@ func TestUpdateAdvice(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdateAdviceOfAcceptedFix: the advice is about all findings, accepted ones
+// too. When an accepted finding has the highest fix, the open ones need only
+// their own highest fix, so the views say "at least" that one, as the scan does.
+func TestUpdateAdviceOfAcceptedFix(t *testing.T) {
+	instead := "1.5"
+	for name, i := range map[string]*model.Inventory{
+		"update_advice": advisedSite("a", model.UpdateAdvice{Version: "1.7", InsteadOf: &instead, State: model.AdviceClean}, "1.2", "1.5"),
+		"update_to":     updateSite("a", true, "1.5", "1.2", "1.5"),
+	} {
+		i.Findings[1].Accepted = &model.Acceptance{Reason: "Reviewed", Expires: "2027-01-01"}
+		i.AcceptedFile = true
+		valid(t, i)
+		sum := Summary(sites(i), testNow)
+		if got := updateText(sum.TopComponents[0]); got != "at least 1.2" || sum.TopComponents[0].UpdateTo != nil {
+			t.Errorf("%s: summary has %q, update_to %v", name, got, optStr(sum.TopComponents[0].UpdateTo))
+		}
+		got := flat(rendered(t, Findings(sites(i), ""), FormatText))
+		open, accepted, _ := strings.Cut(got, "ACCEPTED")
+		if !strings.Contains(open, "update to at least 1.2;") || strings.Contains(open, "1.5") || strings.Contains(open, "1.7") ||
+			name == "update_advice" && !strings.Contains(accepted, "update to 1.7, which also clears") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// TestUpdateAdviceOwnFix: a finding whose own fix is the version to update to
+// has no line that says so; the others of the component have.
+func TestUpdateAdviceOwnFix(t *testing.T) {
+	// The format counts 1.9 as the highest, FleetRune v2.0, so update_to is null.
+	i := advisedSite("a", model.UpdateAdvice{Version: "v2.0", State: model.AdviceClean}, "1.9", "v2.0")
+	valid(t, i)
+	got := flat(rendered(t, Findings(sites(i), ""), FormatText))
+	if strings.Count(got, "update to v2.0, which also clears") != 1 {
+		t.Errorf("%s", got)
+	}
+	if got := updateText(Summary(sites(i), testNow).TopComponents[0]); got != "v2.0" {
+		t.Errorf("summary has %q", got)
+	}
+}

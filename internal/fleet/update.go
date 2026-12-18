@@ -49,9 +49,14 @@ func (u target) text() string {
 }
 
 // updatesOf returns the update for each finding of inv.
+//
+// What the scan checked, in update_to or update_advice, is about all findings of
+// the component, accepted ones too. For an open finding it counts only when it
+// is about the highest fix of the open ones, as in the report of the scan;
+// otherwise the view says "at least" and that fix.
 func updatesOf(inv *model.Inventory) func(model.Finding) target {
-	high := advisory.HighestFixes(inv.Findings)
-	fixes, unfixed := map[string][]*model.Finding{}, map[string]int{}
+	var open []model.Finding
+	fixes, openFixes, unfixed := map[string][]*model.Finding{}, map[string][]*model.Finding{}, map[string]int{}
 	key := func(f *model.Finding) string {
 		return strings.Join([]string{f.ComponentType, f.Slug, deref(f.EntryID), f.InstalledVersion}, "\x00")
 	}
@@ -59,32 +64,44 @@ func updatesOf(inv *model.Inventory) func(model.Finding) target {
 		switch f := &inv.Findings[i]; {
 		case advisory.Updatable(f):
 			fixes[key(f)] = append(fixes[key(f)], f)
+			if f.Accepted == nil {
+				openFixes[key(f)] = append(openFixes[key(f)], f)
+				open = append(open, *f)
+			}
 		case f.FixedVersion == nil && f.Severity != model.SeverityUnknown && !f.Malicious && f.Accepted == nil:
 			unfixed[key(f)]++
 		}
 	}
+	high, highOpen := advisory.HighestFixes(inv.Findings), advisory.HighestFixes(open)
 	return func(f model.Finding) target {
-		switch {
-		case !advisory.Updatable(&f):
+		if !advisory.Updatable(&f) {
 			return target{}
-		case f.UpdateTo != nil:
+		}
+		h, others := high(&f), fixes[key(&f)]
+		if f.Accepted == nil {
+			h, others = highOpen(&f), openFixes[key(&f)]
+		}
+		// Format 1.0 does not know. When every finding has the same fix, outside
+		// its own range, there is nothing to add to it. A branch fix has its note.
+		tell := inv.Extended() && !f.FixedVersionBranchDependent
+		for _, g := range others {
+			tell = tell || *g.FixedVersion != *f.FixedVersion || g.FixedVersionBranchDependent != f.FixedVersionBranchDependent
+		}
+		switch a := f.UpdateAdvice; {
+		case f.UpdateTo != nil && advisory.SameVersion(f.ComponentType, *f.UpdateTo, h):
 			return target{version: *f.UpdateTo, sure: true, tell: *f.UpdateTo != *f.FixedVersion, unfixed: unfixed[key(&f)]}
-		case f.UpdateAdvice != nil:
-			a := f.UpdateAdvice
-			u := target{version: a.Version, sure: a.State == model.AdviceClean, tell: true, later: a.State == model.AdviceNoneKnown,
+		case f.UpdateTo == nil && a != nil && advisory.SameVersion(f.ComponentType, cmp.Or(deref(a.InsteadOf), a.Version), h):
+			u := target{version: a.Version, sure: a.State == model.AdviceClean, later: a.State == model.AdviceNoneKnown,
 				covered: a.State == model.AdviceUnfixed, instead: deref(a.InsteadOf)}
+			// As with update_to, a version that is this finding's own fix needs
+			// no line of its own.
+			u.tell = u.instead != "" || a.Version != *f.FixedVersion || u.later || !u.sure && tell
 			if u.sure {
 				u.unfixed = unfixed[key(&f)]
 			}
 			return u
 		}
-		// Format 1.0 does not know. When every finding has the same fix, outside
-		// its own range, there is nothing to add to it. A branch fix has its note.
-		tell := inv.Extended() && !f.FixedVersionBranchDependent
-		for _, g := range fixes[key(&f)] {
-			tell = tell || *g.FixedVersion != *f.FixedVersion || g.FixedVersionBranchDependent != f.FixedVersionBranchDependent
-		}
-		return target{version: high(&f), tell: tell}
+		return target{version: h, tell: tell}
 	}
 }
 

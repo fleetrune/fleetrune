@@ -171,7 +171,7 @@ func adviceCases() []acceptanceCase {
 		{"another version without instead_of", "findings[2].update_advice.version", true, advice(2, func(a *model.UpdateAdvice) { a.InsteadOf = nil })},
 		{"instead of itself", "findings[2].update_advice.version", true, advice(2, func(a *model.UpdateAdvice) { a.Version = "2.7.4" })},
 		{"earlier than the highest fix", "findings[2].update_advice.version", true, advice(2, func(a *model.UpdateAdvice) { a.Version = "2.7.3" })},
-		{"none known, and a version instead", "findings[2].update_advice.state", true, advice(2, func(a *model.UpdateAdvice) { a.State = model.AdviceNoneKnown })},
+		{"none known, and a version instead", "findings[2].update_advice.state", false, advice(2, func(a *model.UpdateAdvice) { a.State = model.AdviceNoneKnown })},
 		{"none known with another version", "findings[0].update_advice.version", true, advice(0, func(a *model.UpdateAdvice) { a.Version = "5.3.2" })},
 	}
 }

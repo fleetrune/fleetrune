@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 )
@@ -261,6 +262,57 @@ func checkSaved(t *testing.T, p string) {
 	for i, name := range rows[0] {
 		if name == "update_to" && rows[1][i] != "" {
 			t.Errorf("csv: update_to %s", rows[1][i])
+		}
+	}
+}
+
+// TestUpdateTargetWithAcceptedHighest: when an accepted finding has the highest
+// fix, the version that the scan checked is about all findings, also the
+// accepted one. The table is about the open ones, so scan says "at least" and
+// their highest fix, and every view of the saved file says the same.
+func TestUpdateTargetWithAcceptedHighest(t *testing.T) {
+	expires := time.Now().AddDate(0, 6, 0).Format(time.DateOnly)
+	accepted := writeFile(t, "accepted.json", `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"old-b","component_type":"core","slug":"wordpress","reason":"Reviewed.","expires":"`+expires+`"}]}`)
+	for name, c := range map[string]struct {
+		recs   []string
+		format string // of the saved file
+	}{
+		// update_advice says 6.7.2, not 6.7.1, about both findings.
+		"a later version is clean": {[]string{
+			coreRecord("old-a", "CVE-2026-70001", "high", "", "6.4.3", `"6.4.3"`),
+			coreRecord("old-b", "CVE-2026-70002", "medium", "", "6.7.1", `"6.7.1"`),
+			coreRecord("new-c", "CVE-2026-70003", "critical", "6.5", "6.7.2", `"6.7.2"`),
+		}, "1.2"},
+		// update_to says 6.7.1, about both findings.
+		"the highest fix is clean": {[]string{
+			coreRecord("old-a", "CVE-2026-70001", "high", "", "6.4.3", `"6.4.3"`),
+			coreRecord("old-b", "CVE-2026-70002", "medium", "", "6.7.1", `"6.7.1"`),
+		}, "1.1"},
+	} {
+		dir, data := siteOf(t, "6.4.2"), dataset(t, c.recs...)
+		args := []string{"scan", dir, "--advisories=" + data, "--accepted=" + accepted}
+		cell := strings.TrimPrefix(tableRow(t, runCmd(args...).stdout), "WordPress core 6.4.2 0 1 0 0 0 ")
+		if cell != "at least 6.4.3" {
+			t.Fatalf("%s: scan says %q", name, cell)
+		}
+		js := runCmd(append(args, "--format=json")...).stdout
+		if !strings.Contains(js, `"schema_version": "`+c.format+`"`) {
+			t.Fatalf("%s: not format %s:\n%s", name, c.format, js)
+		}
+		p := writeFile(t, "saved.json", js)
+		checkAdvised(t, p, cell, "may still have a known vulnerability")
+		for _, args := range [][]string{{"fleet", "findings", p}, {"fleet", "findings", p, "--format=markdown"}} {
+			// The accepted finding comes last. Its own update is about all findings.
+			out := runCmd(args...).stdout
+			if i := strings.Index(strings.ToLower(out), "accepted "); i >= 0 {
+				out = out[:i]
+			}
+			if out = flatten(out); strings.Contains(out, "update to 6.7") || strings.Contains(out, "| 6.7.") || !strings.Contains(out, "6.4.3") {
+				t.Errorf("%s, %v: %s", name, args, out)
+			}
+		}
+		if out := runCmd("fleet", "summary", p, "--format=json").stdout; strings.Contains(out, `"update_to": "`) {
+			t.Errorf("%s: fleet summary, json: %s", name, out)
 		}
 	}
 }

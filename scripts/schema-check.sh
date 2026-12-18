@@ -232,6 +232,9 @@ control(inv, "update_advice with an unknown state", advised, lambda d: d["findin
 control(inv, "update_advice with another field", advised, lambda d: d["findings"][0]["update_advice"].update(note="x"))
 control(inv, "update_advice without instead_of", advised, lambda d: d["findings"][0]["update_advice"].pop("instead_of"))
 control(inv, "update_advice with an empty version", advised, lambda d: d["findings"][0]["update_advice"].update(version=""))
+if advised["findings"][0]["update_advice"]["instead_of"] is None:
+    sys.exit("schema-check: the control document of format 1.2 has no instead_of")
+control(inv, "update_advice none_known with instead_of", advised, lambda d: d["findings"][0]["update_advice"].update(state="none_known"))
 entries = load(pathlib.Path(sys.argv[6]) / "scan.json")
 control(acc, "accepted entry without a reason", entries, lambda d: d["accepted"][0].pop("reason"))
 control(acc, "accepted entry without an expiry date", entries, lambda d: d["accepted"][0].pop("expires"))

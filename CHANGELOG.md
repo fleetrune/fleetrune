@@ -21,11 +21,22 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
-  it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before.
-- `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse it
-  with "unsupported schema version". `fleetrune-upload` refuses it too, until FleetRune Cloud
-  takes it. Fleet JSON (`summary`, `findings`, `diff`) has `update_advice` in each finding, `null`
-  for files of format 1.0 and 1.1. The brief for an AI assistant does not carry it.
+  it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
+  except for the fix below.
+- `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse a
+  file of 1.2 as `not a valid FleetRune inventory (unknown field "missing_software")`, naming the
+  first field that their format 1.0 does not have: `validate` and `report` stop, and `fleet` skips
+  the file with a warning. `fleetrune-upload` refuses 1.2 too, until FleetRune Cloud takes it.
+- The JSON of `fleet findings` and `fleet diff` has `update_advice` in each finding, `null` for
+  files of format 1.0 and 1.1. In `fleet summary`, `top_components[].update_to` can now be a later
+  version than `fixed_in`, when every site's file of 1.2 names that version as clean ("6.7.2, not
+  6.7.1"). The brief for an AI assistant does not carry the advice.
+
+### Fixed
+
+- `fleet summary` and `fleet findings` named the version to update to of all findings of a
+  component, also when an accepted finding had the highest fix. Like `scan` and `report`, they now
+  say "at least" and the highest fix of the open findings then.
 
 ## [0.3.1] - 2026-12-18
 

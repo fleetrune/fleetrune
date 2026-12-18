@@ -61,7 +61,7 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: a later version than the highest fix, or why no version is clean. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -212,6 +212,8 @@ Fields of `findings[].update_advice`. The version to update a component to, as t
 | `findings[].update_advice.instead_of` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | The highest fixed\_version of the component's findings when version is a later one, because an advisory covers it too; otherwise null. |
 | `findings[].update_advice.state` | string | yes | one of `clean`, `unfixed`, `uncertain`, `none_known` | clean: no advisory covers version, apart from findings without a fix that the site has already. unfixed: version clears every finding that has a fix, but an advisory without a fix covers it too, and the data names no later version without it. uncertain: as unfixed, but the data does not say of every advisory whether it covers version. none\_known: an advisory covers version and every later fix in the data. |
 
+When `findings[].update_advice.state` is `none_known`, `findings[].update_advice.instead_of` is `null`.
+
 Fields of `findings[].installed_as`. A component in the inventory. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
@@ -357,10 +359,10 @@ or `[]`. `component_type` can also be `composer` in 1.1.
 ## What 1.2 adds
 
 `update_advice`, in each finding ([below](#which-version-to-update-to)). A scan writes 1.2 only
-when it would write 1.1, and the version to update a component to is one that `update_to` cannot
-hold: a later version than the highest fix, or none, because every fix is vulnerable too. Otherwise
-it writes 1.1 as before. Every field of 1.1 keeps its meaning: `update_to` is still `null` where it
-was.
+when it would write 1.1, and `update_to` is `null` on a finding that an update clears: the scan's
+answer is a later version than the highest fix, "at least" or "later than" that fix, or a highest
+fix that the format orders differently. Otherwise it writes 1.1 as before. Every field of 1.1 keeps
+its meaning: `update_to` is still `null` where it was.
 
 ## Findings about Composer packages
 
@@ -404,7 +406,7 @@ also where `update_to` has a value, so a reader of 1.2 can use it alone:
 
 | `state` | `instead_of` | The report says | Meaning |
 | --- | --- | --- | --- |
-| `clean` | `null` | `6.7.1` | The same as `update_to`. |
+| `clean` | `null` | `6.7.1` | Update to `version`, the highest fix. `update_to` has the same value, unless the format counts another `fixed_version` as the highest: of `1.9` and `v2.0`, FleetRune takes `v2.0` and the order of the format `1.9`. `update_to` is then `null`. |
 | `clean` | `6.7.1` | `6.7.2, not 6.7.1` | Update to `version`. The highest fix has a known vulnerability itself; this later fix does not. |
 | `unfixed` | `null` or a version | `at least 6.7.2` | `version` clears every finding that has a fix, but an advisory without a fix covers it as well. |
 | `uncertain` | `null` or a version | `at least 6.7.2` | As `unfixed`, but the data does not say of every advisory whether it covers `version`. |
@@ -413,6 +415,13 @@ also where `update_to` has a value, so a reader of 1.2 can use it alone:
 With `unfixed` and `uncertain`, `instead_of` is the highest fix when `version` is a later one
 ("at least 6.7.2, not 6.7.1"). `update_advice` is `null` where `update_to` is `null` for the other
 reasons below, and in every finding of 1.0 and 1.1 it is not there at all.
+
+**Accepted findings.** Like `update_to`, `update_advice` is about all findings of the component, the
+accepted ones too, and it is on the accepted ones as well. The report of the scan lists the versions
+for the open findings only. When an accepted finding has the highest fix, so that `update_to`, or
+`instead_of` or else `version`, is above the highest `fixed_version` of the open findings, the report
+says "at least" and that highest open fix instead. A reader that shows only open findings should do the
+same; `fleet` does.
 
 `update_to` is also `null` on a finding without a fix, on an informational one (`severity` `unknown`) and
 on one that says that the package is malicious. Another finding about the same package can have a value. Do not offer

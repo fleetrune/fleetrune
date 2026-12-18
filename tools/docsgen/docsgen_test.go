@@ -341,6 +341,8 @@ func TestSchemaFields(t *testing.T) {
 		{"either", doc(`"f":{"anyOf":[{"const":""},{"type":"string","maxLength":3}]}`, ""), []string{"| `f` | string | yes | `\"\"`, or at most 3 characters |"}, ""},
 		{"if then", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"b":{"const":"y"}}}}`,
 			[]string{"When `a` is `x`, `b` is `y`."}, ""},
+		{"if then null", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":["string","null"]}},"if":{"properties":{"a":{"const":"x"}}},"then":{"properties":{"b":{"const":null}}}}`,
+			[]string{"When `a` is `x`, `b` is `null`."}, ""},
 		{"if then else", `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is short","properties":{"b":{"maxLength":1}}},"else":{"properties":{"b":{"const":"y"}}}}`,
 			[]string{"When `a` is `x`, b is short; otherwise `b` is `y`."}, ""},
 		{"then with required fields", `{"type":"object","properties":{"a":{"type":"string"}},"if":{"properties":{"a":{"const":"x"}}},"then":{"description":"b is there","required":["b"],"properties":{"b":true}}}`,

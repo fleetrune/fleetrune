@@ -257,8 +257,9 @@ dataset for Composer packages writes format 1.1, also when nothing in it is acce
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
-Such a scan writes format 1.2 instead when the version to update a component to is not its
-highest fix ([why](../reference/inventory-schema.md#what-12-adds)). `fleetrune-upload` does not
+Such a scan writes format 1.2 instead when `update_to` cannot say which version to update a
+component to: a later one than the highest fix, or "at least" or "later than" that fix
+([why](../reference/inventory-schema.md#what-12-adds)). `fleetrune-upload` does not
 send 1.2 yet: it says that the report has a newer format than it can describe.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
