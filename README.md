@@ -286,9 +286,10 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 
 ## Exit codes, platforms and limits
 
-- **Exit codes:** 0 complete, 1 partial, 2 invalid usage, dataset,
-  exploited list or accepted file, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
-  Findings alone do not change the code. [All commands](docs/reference/exit-codes.md).
+- **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage, or a dataset, exploited list
+  or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+  Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
+  invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).
 - **Findings without a fix** can be
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
   in every report but do not trigger `--fail-on`, unless they are known to be exploited.
