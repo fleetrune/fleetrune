@@ -48,11 +48,15 @@ Most used:
   fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
   fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
 
-Quick start: the first line waits for the key. Paste it and press Enter.
-  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
+Quick start: the second line waits for the key. Paste it and press Enter.
   mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-  fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
-  fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
+  read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
+  fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
+  unset WORDFENCE_API_KEY
+  fleetrune scan /var/www/example.com --include-composer \
+    --advisories="$HOME/fleetrune/data/wordfence.json" \
+    --advisories="$HOME/fleetrune/data/osv-packagist.json" \
+    --exploited="$HOME/fleetrune/data/cisa-kev.json"
   fleetrune help advisories        (how to get the free key, what findings mean, and
                                     how to check Composer packages)
 
