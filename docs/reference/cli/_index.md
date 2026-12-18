@@ -49,13 +49,13 @@ Most used:
   fleetrune fleet summary INVENTORY-DIR           every saved site at a glance
   fleetrune fleet find SLUG INVENTORY-DIR         which sites run a plugin, and which version
 
-Quick start: the first line waits for the key. Paste it and press Enter.
+Quick start: the second line waits for the key. Paste it and press Enter.
+  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data" && cd "$HOME/fleetrune/data"
   read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
-  mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-  fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
-  fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
-  fleetrune help advisories        (how to get the free key, what findings mean, and
-                                    how to check Composer packages)
+  fleetrune-advisories fetch --source=all --out-dir=.; unset WORDFENCE_API_KEY
+  fleetrune scan /var/www/example.com --include-composer --advisories=wordfence.json \
+    --advisories=osv-packagist.json --exploited=cisa-kev.json
+  fleetrune help advisories       how to get the free key, and what findings mean
 
 Commands: scan, scan-all, report, fleet, validate, schema, version, help
 Help:     fleetrune help scan | scan-all | report | fleet | validate | schema

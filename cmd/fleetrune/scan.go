@@ -63,6 +63,7 @@ type scanRequest struct {
 	dryRun   bool
 	noColor  bool
 	composer bool
+	where    string // scan-all: "argument 2" or "--sites-file line 7"
 
 	allFindings bool // --all-findings: detail every finding in text
 }
@@ -516,6 +517,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		}
 		return u("--" + se.Field + " " + se.Reason)
 	case scanner.KindRootNotFound:
+		if req.where != "" {
+			return f(exitUsage, se.Reason, "Check the directory given for this site ("+req.where+").")
+		}
 		return f(exitUsage, se.Reason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
 	case scanner.KindDatasets:
 		return f(exitUsage, se.Reason, se.Hints...)
@@ -541,14 +545,20 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			return f(exitLayout, "no supported WordPress layout found",
 				"This is the wp-content directory. Give the directory above it, which also holds wp-includes.")
 		}
-		return f(exitLayout, "no supported WordPress layout found",
+		hints := []string{
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
 			"It must be a regular file: a symbolic link there is not followed and does not count.",
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",
-			"  fleetrune scan "+dir+" --core-dir=wp --content-dir=wp-content",
-			"  fleetrune scan "+dir+" --core-dir=public/wp --content-dir=public/content",
+			"  fleetrune scan " + dir + " --core-dir=wp --content-dir=wp-content",
+			"  fleetrune scan " + dir + " --core-dir=public/wp --content-dir=public/content",
+		}
+		if subject != "" {
+			hints = append(hints, "In --sites-file, give them after the directory and a tab: LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=wp-content")
+		}
+		hints = append(hints,
 			"If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/",
 			"FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
+		return f(exitLayout, "no supported WordPress layout found", hints...)
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",
 			"  .       standard layout: wp-includes/version.php, content in wp-content",

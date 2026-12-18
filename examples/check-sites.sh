@@ -10,8 +10,17 @@
 #   DIR/hosting.txt   sites on other servers: a label, how to copy, where from
 #     bakery.example   rsync   bakery:public_html
 #     florist.example  sftp    florist:public_html
+#     agency.example   rsync   --core-dir=wp --content-dir=content agency:site
 #   DIR/sites.txt     sites on this machine: a label and a directory
 #     shop.example     /var/www/shop.example
+#
+# A site whose WordPress is in neither the standard nor the Bedrock layout gets
+# its directories as in the third line: between rsync and FROM, relative to
+# FROM, as for `fleetrune scan`. They are used for the copy and for its scan.
+# Only --core-dir=PATH and --content-dir=PATH can be there, only with rsync, and
+# PATH only with the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
+# the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
+# it: there the options come after the directory and a tab.
 #
 # The vulnerability data, as `fleetrune-advisories fetch --source=all
 # --out-dir=DIR/data` writes it:
@@ -28,9 +37,18 @@
 # the same day replaces the results of the first. DATE is today, or RUN_DATE from
 # the environment: nightly.sh sets it, so that both use one date at midnight.
 #
-# The exit code is that of fleetrune scan-all, or 2 when this script stops before
-# the scan. A site that could not be copied is reported as not scanned (exit code
-# 4), never scanned from an old copy.
+# A site that could not be copied is reported as not scanned, never scanned from
+# an old copy. Why the copy failed is in the lines of snapshot-rsync.sh or
+# snapshot-sftp.sh above "LABEL: COPY FAILED"; see also
+# https://docs.fleetrune.com/troubleshooting/
+#
+# Exit codes, those of fleetrune scan-all and this script's own 2:
+#   0  every site was copied and scanned completely
+#   1  a scan was partial
+#   2  nothing was scanned: a mistake in a list, the data is missing or cannot be
+#      used, the accepted file cannot be used, or DIR cannot be written
+#   4  a site could not be copied or scanned, or its result not written
+# 3 and 5 are not used: a site without WordPress is one that could not be scanned.
 set -euo pipefail
 umask 077
 
@@ -59,6 +77,18 @@ out="$base/inventories/$today"
 # copies, and a disk can take two spellings for the same name: Acme and acme.
 bad_label() { local LC_ALL=C; case "$1" in *[!A-Za-z0-9._-]* | .* | -*) return 0 ;; esac; return 1; }
 lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
+
+# valid_dir PATH: a value for --core-dir or --content-dir, as fleetrune accepts it,
+# in letters that need no quotes.
+valid_dir() {
+  local LC_ALL=C
+  case "$1" in
+    .) return 0 ;;
+    '' | *[!A-Za-z0-9._/-]* | /* | */ | -*) return 1 ;;
+  esac
+  case "/$1/" in *//* | */./* | */../*) return 1 ;; esac
+  return 0
+}
 
 # there: also a link that leads nowhere, so that fleetrune reports it instead
 # of this script going on without the file.
@@ -115,13 +145,33 @@ if [ -f "$base/hosting.txt" ]; then
   while read -r label how src || [ -n "$label" ]; do
     case "$label" in '' | '#'*) continue ;; esac
     if bad_label "$label"; then die "use only the letters a to z, digits, '.', '_' and '-' in the label: $label"; fi
-    case "$how:$src" in
-      rsync:?* | sftp:?*) ;;
-      *) die "$label: write LABEL, then rsync or sftp, then HOST:PATH" ;;
-    esac
+    case "$how" in rsync | sftp) ;; *) die "$label: write LABEL, then rsync or sftp, then HOST:PATH" ;; esac
+    # The options of the copy: words before FROM. No line of earlier versions
+    # had one there, as no copy can start with '-'.
+    given=""
+    while :; do
+      case "$src" in -*) ;; *) break ;; esac
+      word="${src%%[[:space:]]*}"
+      src="${src#"$word"}"
+      src="${src#"${src%%[![:space:]]*}"}"
+      name="${word%%=*}"
+      case "$word" in
+        --core-dir=* | --content-dir=*) ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM; see check-sites.sh --help" ;;
+      esac
+      if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
+      if ! valid_dir "${word#*=}"; then
+        die "$label: $name must be a relative path inside the site, such as wp or public/wp: the letters a to z, digits, '.', '_', '-' and '/', no '..', and no '/' first or last"
+      fi
+      case " $given " in *" $name="*) die "$label: $name is there twice" ;; esac
+      given="${given:+$given }$word"
+    done
+    if [ -z "$src" ]; then die "$label: write LABEL, then rsync or sftp, then HOST:PATH"; fi
     case "$seen" in *$'\n'"$(lower "$label")"$'\n'*) die "the label is there twice (capital letters make no difference): $label" ;; esac
     seen="$seen$(lower "$label")"$'\n'
-    printf '%s\t%s\t%s\n' "$label" "$how" "${src%/}" || cannot_write
+    # FROM last, as it may have a tab in it. The options get a '+' first, so
+    # that the field is never empty: read takes two tabs for one.
+    printf '%s\t%s\t+%s\t%s\n' "$label" "$how" "$given" "${src%/}" || cannot_write
   done < "$base/hosting.txt" > "$base/scan-list.txt.new" || cannot_write
 fi
 
@@ -132,14 +182,20 @@ if [ -f "$base/sites.txt" ]; then
     printf '%s\n' "$line" || cannot_write
   done < "$base/sites.txt" >> "$base/scan-list.txt" || cannot_write
 fi
-while IFS=$'\t' read -r label how src; do
+while IFS=$'\t' read -r label how given src; do
+  given="${given#+}"
+  extra=()
+  if [ -n "$given" ]; then IFS=' ' read -r -a extra <<< "$given"; fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
-  if ! "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} "$src/" "$copy" < /dev/null; then
-    echo "$label: COPY FAILED" >&2
-    copy="$base/snapshots/FAILED/$label"
+  if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null; then
+    if [ -n "$given" ]; then copy="$copy"$'\t'"$given"; fi
+    printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt" || cannot_write
+  else
+    echo "$label: COPY FAILED" >&2 # nightly.sh looks for this line too
+    # scan-all says that the copy failed, and never opens a directory for it.
+    printf '%s\t%s\t--copy-failed\n' "$label" "$base/snapshots/FAILED/$label" >> "$base/scan-list.txt" || cannot_write
   fi
-  printf '%s\t%s\n' "$label" "$copy" >> "$base/scan-list.txt" || cannot_write
 done < "$base/scan-list.txt.new" || cannot_write
 
 rm -f "$out"/*.json

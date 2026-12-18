@@ -11,7 +11,10 @@
 # does not need the API key.
 #
 # It prints nothing and ends with 0 only when nothing got worse, so cron sends no
-# mail. Otherwise it prints what to look at, and ends with
+# mail. Otherwise it prints what to look at.
+#
+# Exit codes, this script's own (3 means something else for fleetrune scan):
+#   0  nothing got worse; nothing is printed
 #   5  something is new: a finding, an old finding that attackers are now known
 #      to use or that is rated higher now, or an acceptance that ended
 #   4  less was checked than the last time: a site is missing, also when it was
@@ -22,8 +25,10 @@
 #      site on the list that could not be copied or scanned, and open findings
 #      that the last run could not have found, because it did not check for them
 #   3  the vulnerability data is too old, or has a date in the future
-#   2  the check could not run or could not be compared, or DIR cannot be written
+#   2  the check could not run or could not be compared, or DIR cannot be written;
+#      also an unknown option or a wrong ALERT_ON or WAIT_MINUTES
 # When several are true, all of it is printed and the highest number wins.
+# 1 is not used.
 #
 # Each thing is said once. These are said on every run until they are solved: a
 # listed site that cannot be scanned, data that is too old or has a date in the

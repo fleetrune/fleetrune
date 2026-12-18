@@ -44,6 +44,13 @@ site.
                                 directory with spaces needs a label before it. At
                                 most 1 MiB and 5,000 lines. May be repeated, but
                                 not with the same file.
+                                After "LABEL<TAB>DIR", another tab can give options
+                                for that site only, separated by spaces:
+                                --core-dir=PATH and --content-dir=PATH, as for scan,
+                                and --copy-failed, from a script that copies the
+                                sites first: the copy failed, so the site is
+                                reported as not scanned without opening DIR.
+                                Nothing else is accepted there.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -67,8 +74,9 @@ site.
                                 is named, 0 when every site has a result. The list
                                 hosting.txt of check-sites.sh works too, read as
                                 that script reads it (a list where every line is
-                                LABEL, rsync or sftp, and FROM): give sites.txt
-                                first when you have both
+                                LABEL, rsync or sftp, and FROM, with options of the
+                                copy before FROM): give sites.txt first when you
+                                have both
 
 Labels and file names: the label is the one given in --sites-file, else the
 directory's name. When that name is a common one (public_html, httpdocs,
