@@ -24,7 +24,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - The quick start of `fleetrune help` fetches with `--source=all`, unsets the key and scans with all
   three files, as the README does.
 
-## [0.3.1] - 2026-12-18
+## [0.3.0] - 2026-12-18
 
 ### Added
 
@@ -550,8 +550,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
 - No external security audit has been done.
 
 [Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...main
-[0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.3.1
-[0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.1
+[0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.2.0
 [0.1.2]: https://github.com/fleetrune/fleetrune/compare/v0.1.1...v0.1.2
