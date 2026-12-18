@@ -484,7 +484,7 @@ func TestChecksumExclusions(t *testing.T) {
 	file := tempFile(t, "6.9.json", `{"checksums":`+string(b)+"}")
 	r := runCmd("scan", dir, "--core-checksums="+file)
 	out := flatten(r.stdout)
-	if r.code != 0 || !strings.Contains(out, "wp-includes/other.xyz was not compared") || strings.Contains(out, "vendor/a.js") || strings.Contains(out, "themes/0.php") || !strings.Contains(out, "843 listed files were not compared") || strings.Index(out, "wp-login.php is missing") < 0 || strings.Index(out, "wp-login.php is missing") > strings.Index(out, "843 listed") {
+	if r.code != 0 || !strings.Contains(out, "wp-includes/other.xyz was not compared") || strings.Contains(out, "vendor/a.js") || strings.Contains(out, "themes/0.php") || !strings.Contains(out, "843 listed files were not compared") || !strings.Contains(out, "wp-login.php is missing") || strings.Index(out, "wp-login.php is missing") > strings.Index(out, "843 listed") {
 		t.Errorf("%s", out)
 	}
 	for _, path := range []string{"bad", "wp-content/themes/a.php", "wp-includes/js/vendor/a.js"} {
