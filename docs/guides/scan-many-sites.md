@@ -157,7 +157,15 @@ florist.example    sftp    florist:public_html
 ```
 
 The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`, and use each label
-once. `Shop` and `shop` count as the same label. `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
+once. `Shop` and `shop` count as the same label.
+A site whose WordPress is in neither the standard nor the Bedrock [layout](../reference/layouts.md)
+gets its directories between `rsync` and `FROM`, as for `fleetrune scan`. They are used for the copy and its
+scan. Only `--core-dir` and `--content-dir` can be there, and only with `rsync`:
+
+```text
+agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
+```
+ `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
 ([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in
 `sites.txt` at the same time. Then one command copies and scans them all:
 
@@ -184,7 +192,7 @@ $ examples/check-sites.sh "$demo"
 old.example.com: COPY FAILED
 [...]
 shop.example.com: partial, WordPress 6.6.2, 6 plugins, 1 theme, 3 possible known vulnerabilities, 2 known to be exploited -> shop.example.com.json
-fleetrune: error: old.example.com: the scan directory does not exist
+fleetrune: error: old.example.com: not scanned, because the copy of this site failed
 [...]
 old.example.com: not scanned (see the error above)
 
@@ -193,7 +201,9 @@ Wrote 2 inventories to the output directory; 1 site was not scanned or not writt
 ```
 
 A site that could not be copied, or only in part, is reported as not scanned and the exit
-code is 4. The old copy is still on disk, but it is never scanned as if it were new.
+code is 4. Why the copy failed is in the lines above `COPY FAILED`; see also
+[Troubleshooting](../troubleshooting.md). The old copy is still on disk, but it is never
+scanned as if it were new.
 
 Later you can still see which sites of the list have no result in a folder. This scans nothing, and works with
 `sites.txt` too:
