@@ -31,6 +31,7 @@ jq -r '.checks[] | select(.status != "ok" and .status != "skipped") | "\(.id): \
 ```
 
 ```text
+plugins: partial (symlink_skipped)
 themes: failed (not_found)
 ```
 
@@ -106,7 +107,7 @@ jq -r '[(.label // input_filename), .status, (if .findings == null then "not che
 
 ```text
 acme-shop	complete	3
-Bäckerei Müller	complete	1
+Bäckerei Müller	complete	2
 clinic	partial	1
 testdata/inventories/dental.json	complete	not checked
 events	complete	4
@@ -152,11 +153,16 @@ jq -s -r '[.[] | .plugins[]? | .slug] | group_by(.) | map([length, .[0]]) | sort
 For two scans of an unchanged site with the same FleetRune build and the
 same dataset, `collected_at` is the only field that differs (unless the
 dataset crossed the staleness limit in between, which changes the
-advisories check). Drop it and sort keys:
+advisories check). Drop it and sort keys (any POSIX shell):
 
 <!-- docs-check: skip (before.json and after.json are your own files) -->
 ```sh
-diff <(jq -S 'del(.collected_at)' before.json) <(jq -S 'del(.collected_at)' after.json)
+jq -S 'del(.collected_at)' before.json > before.cmp.json
+jq -S 'del(.collected_at)' after.json > after.cmp.json
+diff before.cmp.json after.cmp.json
 ```
+
+In bash or zsh the same fits on one line:
+`diff <(jq -S 'del(.collected_at)' before.json) <(jq -S 'del(.collected_at)' after.json)`.
 
 For a readable component-level diff use `fleetrune fleet diff BEFORE AFTER`.
