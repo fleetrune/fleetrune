@@ -202,7 +202,8 @@ a file or folder was not read, so that sites are missing; that includes symbolic
 make that brief, and 2 that there is no terminal. `fleet check-answer` ends with 0 only when the answer matches the brief,
 and with 4 when it does not or when a file cannot be used; nothing is on stdout then. 2 is invalid usage,
 or `--names-from` without a terminal. The codes are the same for briefs
-of [format 1.0 and 1.1](brief-and-answer.md). An unsupported version gives 4.
+of [format 1.0 and 1.1](brief-and-answer.md). An unsupported version or a 1.0 brief
+with `spellings` gives 4.
 
 ## fleetrune report
 

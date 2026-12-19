@@ -264,7 +264,11 @@ func TestReleasedBriefSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := load(t, data)
-	if old["$id"] == load(t, schemas.Brief)["$id"] {
+	id := load(t, schemas.Brief)["$id"]
+	if id != "https://fleetrune.com/schemas/brief-v1.1.json" {
+		t.Errorf("brief 1.1 schema ID = %v", id)
+	}
+	if old["$id"] == id {
 		t.Error("new brief schema reuses the 1.0 ID")
 	}
 	b := build(site("one", finding("forms", "1.2", "a-1", "high", "1.3")))

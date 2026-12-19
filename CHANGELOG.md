@@ -80,8 +80,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   one release. `v3.4.1` and `3.4.1` no longer cause drift or an update. WordPress
   `6.9` and `6.9.0` count once. Plugin and theme tags `2.0` and `2.0.0` count
   separately and neither is newer. Different words such as `hotfix` and
-  `lts` also count separately when they tie. Inventories keep the versions
-  as written.
+  `lts` also count separately when they tie. This includes `p` and `patch`.
+  `PATCH` and `patch` count once. Inventories keep the versions as written.
 - `fleet components` CSV always ends with `also_written`. The column is
   empty when there is no other spelling. `fleet diff` CSV adds
   `change=spelling` and `direction=not comparable`. In JSON, the lists of

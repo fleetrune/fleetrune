@@ -85,7 +85,7 @@ In the repository, not in a release yet:
 
 - [One version comparison](architecture.md#version-comparison-contract) for the fleet
   views and advisory checks. Two spellings of one release count once.
-  Different words can tie in order and still count separately.
+  Different words such as `p` and `patch` can tie and still count separately.
   [Briefs](../reference/brief-and-answer.md) list each spelling with its sites.
 
 - [Bounded checksum verification](../guides/core-checksums.md). With

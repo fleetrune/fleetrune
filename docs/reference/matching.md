@@ -68,7 +68,8 @@ The [fleet views](cli/fleet.md#components) count releases. For WordPress
 twice because they can be different tags. They tie in release order.
 Neither is an upgrade from the other. The same goes for `9.4.2-hotfix`
 and `9.4.2-lts`. PHP gives both words the same rank. The views keep the
-words apart. A zero after a suffix counts, even for WordPress.
+words apart, even for `p` and `patch`. They ignore case for the whole words
+`dev`, `alpha`, `beta`, `rc`, `pl` and `patch`. A zero after a suffix counts, even for WordPress.
 `6.9-RC1` comes before `6.9-RC1.0`.
 
 For WordPress, plugins and themes, the views mark `1.0+abc` and `1.0+def`

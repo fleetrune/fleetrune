@@ -210,7 +210,8 @@ The key is local to the comparison. Never put it in a report.
   `same_release` are false. Ignore `order` (stored as 0).
 - Remove one leading `v` or `V` and an optional dot if a digit follows
   immediately. Fold the whole words `dev`, `alpha`, `beta`, `rc`,
-  `pl` and `patch` to lower case. Keep other words as written.
+  `pl` and `patch` to lower case for both `order` and `same_release`.
+  Keep other words as written.
 - For `order`, drop one final `-src`. Split as in PHP `version_compare`.
   Compare the leading numeric parts by value, padding with zeroes. Compare
   the remaining parts as suffixes of `0.` with the same PHP rules.
@@ -218,8 +219,10 @@ The key is local to the comparison. Never put it in a report.
   treatment. See `canonicalize` and `specialForms` in `internal/advisory/version.go`.
 - For `same_release`, compare the normalised parts as text. Use the same
   separators and numeric values as for order. Keep the words, including
-  unknown ones. The patch alias `p` stands for `patch`. The words in
-  `2.0-beta` and `2.0-bugfix` have the same rank but name different releases.
+  unknown ones. Never expand aliases. `1.0-PATCH1` and `1.0-patch1` name
+  one release. `1.0-p1` and `1.0-pl1` tie with it and each other, but
+  all three count separately. The same rule keeps `a` apart from `alpha`
+  and `b` apart from `beta`.
   For core, drop `-src` and trailing zero parts of the leading number.
   Keep a zero after a suffix, as in `6.9-RC1.0`. For plugins and themes
   keep the tag too, including `-src` and all numeric parts.

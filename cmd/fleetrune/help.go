@@ -410,7 +410,8 @@ and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
 Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
 cover that tag. Different words such as hotfix and lts can also tie. They
 count as two releases. Check versions marked "not comparable" by hand.
-For example, the build names in 1.0+abc and 1.0+def give no order.
+A plugin build such as 1.0+abc has no order. find --version lists it as
+unknown. Advisory checks still read + as a separator, as PHP does.
 
 In components CSV, also_written lists the other spellings or is empty.
 In diff CSV, change=spelling means that only the spelling changed.

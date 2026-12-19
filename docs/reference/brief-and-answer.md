@@ -60,7 +60,8 @@ in the main row. The first entry gives the main spelling and its fix and
 update together. The spelling on most sites comes first, with ties decided
 [as in the fleet views](cli/fleet.md#json-for-scripts). Each spelling passes
 the same check for private text. `V.3.1.0` stays as written.
-Distinct tags such as `2.0` and `2.0.0` keep their own rows.
+Distinct tags such as `2.0` and `2.0.0` keep their own rows. So do
+`1.0-p1` and `1.0-patch1`, even though they tie in release order.
 
 Open rows come first, then those on most sites. Ties are now in release
 order, oldest first. This can change `brief_id` even for a 1.0 brief.
@@ -123,7 +124,7 @@ The findings of many sites for an AI assistant or another tool, without names of
 | `data` | array of object | yes |  | The vulnerability data behind the scans. |
 | `attribution` | array of string | yes |  | Copyright and licence text that the sources require in every copy. The only free text in a brief. |
 
-When `version` is `1.0`, an installed row cannot have spellings.
+If any installed row has spellings, the brief must have version 1.1.
 
 Fields of `totals`. A finding that three sites have counts three times in open, accepted, known\_exploited and open\_by\_severity, and once in findings. No other fields are allowed.
 

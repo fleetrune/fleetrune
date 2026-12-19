@@ -394,6 +394,13 @@ if errors(br, split):
     sys.exit("schema-check: 1.1 brief with spellings rejected")
 control(br, "1.0 brief with spellings", split, lambda d: d.update(version="1.0"))
 control(old, "spellings under the released schema", split, lambda d: d.update(version="1.0"))
+control(old, "1.1 brief without spellings", made, lambda d: d.update(version="1.1"))
+later = copy.deepcopy(made)
+later["findings"][-1]["installed"].append(row)
+later["version"] = "1.1"
+if errors(br, later):
+    sys.exit("schema-check: 1.1 brief with spellings in a later row rejected")
+control(br, "1.0 brief with spellings in a later row", later, lambda d: d.update(version="1.0"))
 control(br, "brief with an empty spelling list", split, lambda d: d["findings"][0]["installed"][0].update(spellings=[]))
 control(br, "brief with a site name in a spelling", split, lambda d: d["findings"][0]["installed"][0].update(
     spellings=[dict(version="1.0", sites=["site-01"]), dict(version="v1.0", sites=["example"])]))

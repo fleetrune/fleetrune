@@ -55,7 +55,9 @@ Check before acting:
   Rescan the matches (or everything) to confirm.
 - **Unknown versions** are always listed, marked "version unknown: check by
   hand", because they cannot be ruled out. Check "not comparable" too.
-  For example, the build name in `1.0+abc` gives no release order.
+  For example, a plugin build name in `1.0+abc` gives no release order.
+  `find --version` lists it as unknown. The scan still compares it as PHP
+  does when [checking advisories](../reference/matching.md#version-comparison).
 - **Premium forks and renamed folders.** The slug is the plugin's folder
   name ([why that matters](../reference/glossary.md#slug)). A plugin installed under another folder name is not found by slug;
   `fleetrune fleet find 'contact*' DIR` widens the net.

@@ -155,7 +155,8 @@ and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
 Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
 cover that tag. Different words such as hotfix and lts can also tie. They
 count as two releases. Check versions marked "not comparable" by hand.
-For example, the build names in 1.0+abc and 1.0+def give no order.
+A plugin build such as 1.0+abc has no order. find --version lists it as
+unknown. Advisory checks still read + as a separator, as PHP does.
 
 In components CSV, also_written lists the other spellings or is empty.
 In diff CSV, change=spelling means that only the spelling changed.
@@ -308,8 +309,11 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 - The filter uses [release order](../matching.md#version-comparison).
   `--version=6.9.0` finds `6.9` too. A plugin or theme search for `<2.0.0` also
   includes `2.0` because [an advisory can cover that tag](../matching.md#two-spellings-of-one-release).
-  `>2.0` does not make `2.0.0` newer. A version that cannot be compared,
-  such as a Composer branch or a plugin build `1.0+abc`, stays in the list for a manual check.
+  `>2.0` does not make `2.0.0` newer. A Composer branch or a plugin version
+  with a build name such as `1.0+abc` has no order in fleet views.
+  `find --version` lists it for a manual check (`version_unknown` is true).
+  For WordPress, plugins and themes, [advisory matching](../matching.md#version-comparison)
+  still reads `+` as a separator, as PHP does.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
   bakery, clinic." So is a site whose list is there but misses something, because the

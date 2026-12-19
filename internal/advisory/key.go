@@ -87,8 +87,6 @@ func partKey(form string) string {
 	for i, p := range parts {
 		if startsDigit(p) {
 			parts[i] = numberKey(p)
-		} else if p == "p" {
-			parts[i] = "patch"
 		}
 	}
 	return strings.Join(parts, ".")

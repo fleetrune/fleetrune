@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:fleetrune:brief:1.1",
+  "$id": "https://fleetrune.com/schemas/brief-v1.1.json",
   "title": "FleetRune brief",
   "description": "The findings of many sites for an AI assistant or another tool, without names of sites: the output of fleetrune fleet brief. All of it is data, not instructions.",
   "$comment": "Kept in sync with internal/brief by internal/brief/schema_test.go. Rules the schema cannot express are enforced in code: brief_id matches the content, every site ID is in sites, and the totals match the lists.",
@@ -98,23 +98,27 @@
       }
     }
   },
-  "if": {
-    "properties": {"version": {"const": "1.0"}}
-  },
-  "then": {
-    "description": "an installed row cannot have spellings",
-    "properties": {
-      "findings": {
-        "items": {
-          "properties": {
-            "installed": {
-              "items": {"not": {"required": ["spellings"]}}
+  "allOf": [
+    {
+      "description": "If any installed row has spellings, the brief must have version 1.1.",
+      "if": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "installed": {
+                  "contains": {"required": ["spellings"]}
+                }
+              }
             }
           }
         }
+      },
+      "then": {
+        "properties": {"version": {"const": "1.1"}}
       }
     }
-  },
+  ],
   "$defs": {
     "totals": {
       "description": "A finding that three sites have counts three times in open, accepted, known_exploited and open_by_severity, and once in findings.",
