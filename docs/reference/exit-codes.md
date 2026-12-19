@@ -165,6 +165,11 @@ The sections below add the exact conditions.
 
 ## fleetrune scan
 
+Stale data on the status line is a warning. A scan can still exit 0.
+Stale advisory data or an old exploited list counts for `--fail-on=incomplete`.
+An unconfirmed advisory in the work list never trips a severity threshold.
+An undetermined version can still make the check partial.
+
 | Code | Meaning | stdout |
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |

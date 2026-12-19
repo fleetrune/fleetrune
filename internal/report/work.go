@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -18,11 +19,14 @@ type workItem struct {
 	advisories, unfixed                  int
 	entries                              int
 	low, exploited, malicious, different bool
+	manual                               *ManualCheck
 	advice                               componentUpdate // of the last entry, for comparing spellings
 }
 
 func (w workItem) action() string {
 	switch {
+	case w.manual != nil:
+		return "Check by hand"
 	case w.malicious:
 		return "Remove"
 	case w.different || w.target == "" || w.severity == w.unfixedSeverity:
@@ -35,6 +39,12 @@ func (w workItem) line() string {
 	name := w.action() + " " + w.name + " " + w.installed
 	if w.site != "" {
 		name = w.site + ": " + name
+	}
+	if m := w.manual; m != nil {
+		if m.ID == "" {
+			return name + "(unconfirmed, severity unknown)"
+		}
+		return name + "(unconfirmed, " + m.Severity + "): " + m.ID
 	}
 	unfixed := w.unfixed
 	detail := fmt.Sprintf("%s, highest %s", plural(w.advisories, "advisory", "advisories"), w.severity)
@@ -78,6 +88,57 @@ func (w workItem) line() string {
 // WorkList groups open findings by site and component, most urgent first.
 type WorkList struct {
 	items []*workItem
+}
+
+// ManualSummary counts checks separately even when no finding matched.
+type ManualSummary struct {
+	advisories, unknown int
+	worst               string
+}
+
+func (s *ManualSummary) Add(checks []ManualCheck) {
+	for _, c := range checks {
+		if c.ID == "" {
+			s.unknown++
+			continue
+		}
+		s.advisories++
+		if s.worst == "" || model.SeverityRank(c.Severity) > model.SeverityRank(s.worst) {
+			s.worst = c.Severity
+		}
+	}
+}
+
+func (s ManualSummary) Text() string {
+	var parts []string
+	if s.advisories > 0 {
+		parts = append(parts, plural(s.advisories, "unconfirmed advisory", "unconfirmed advisories")+", highest "+s.worst)
+	}
+	if s.unknown > 0 {
+		parts = append(parts, plural(s.unknown, "component", "components")+" without advisory details")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "To check by hand: " + strings.Join(parts, ". Also ") + "."
+}
+
+func (l *WorkList) AddManual(site string, checks []ManualCheck) {
+	for _, c := range checks {
+		l.items = append(l.items, &workItem{site: site, name: c.Name, severity: c.Severity, manual: &c})
+	}
+}
+
+func siteWork(inv *model.Inventory, names ComponentNames, fs []model.Finding, targets []advisory.UpdateTarget) (WorkList, ManualSummary) {
+	var work WorkList
+	var summary ManualSummary
+	work.add("", inv, fs, componentUpdates(fs, inv.Extended(), targets))
+	for _, d := range Datasets(inv) {
+		checks := names.ManualChecks(d.Undetermined, "", "")
+		summary.Add(checks)
+		work.AddManual("", checks)
+	}
+	return work, summary
 }
 
 // AddSite ranks and counts only the findings shown. A filter must not

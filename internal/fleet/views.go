@@ -911,6 +911,10 @@ type FindingList struct {
 
 	noticesLeftOut int
 
+	// Filled only by displayOrder. Machine-readable views list findings.
+	manual        map[string][]report.ManualCheck
+	manualSummary report.ManualSummary
+
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
 

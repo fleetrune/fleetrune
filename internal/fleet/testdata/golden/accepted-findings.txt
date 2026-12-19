@@ -1,6 +1,7 @@
 FINDINGS
   7 possible known vulnerabilities on 3 sites: 1 critical, 2 high, 3 medium, 1 low.
   ! 2 findings count again, as their acceptance has expired.
+  To check by hand: 1 component without advisory details.
 
   Work list
   - clinic: Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
@@ -12,6 +13,7 @@ FINDINGS
   - events: Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check
     the plugin's origin first (its Update URI points elsewhere, so the name may match another
     plugin)
+  - clinic: Check by hand legacy-booking (plugin) (unconfirmed, severity unknown)
 
   critical      contact-form-7 (plugin) · fixed in 5.3.2
                 Unrestricted File Upload

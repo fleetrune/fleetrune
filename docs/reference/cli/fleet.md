@@ -118,6 +118,9 @@ several main files. The work list starts with exploited findings, then goes
 by worst severity, action and name. Filters leave out jobs but keep the
 update needed for all open findings. With --by=site, text and Markdown
 refer to shared advisory details and list sites without matches.
+Text and Markdown rank unconfirmed advisories in the work list too.
+Check them by hand. They never count as findings or trigger --fail-on.
+With updates --since, the headline counts updates from stale data apart.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -400,6 +403,13 @@ site. The details and data formats keep each matching entry file.
 By default the details group findings by advisory, with exploited
 findings and malicious packages first.
 
+The work list also gives one line per unconfirmed advisory, component
+and site. Check these by hand. The headline counts them separately.
+`--min-severity` uses the advisory's severity. `--advisory` can match
+the saved ID. Older inventories without details give only the component
+and no severity. These jobs have no exploited mark. They leave finding
+counts, exit codes, JSON and CSV unchanged.
+
 - `--by=site` lists work for each site. A site with an open exploited
   finding comes first. Within each group the highest severity comes
   first, then site name. In text and Markdown, each site refers to the
@@ -472,7 +482,8 @@ type, slug, entry file and latest version. Give each site a unique label.
 Use text or Markdown. Exit 5 means at least one `update_available`
 is new and the release data was fresh at scan time. A star after a site
 marks it in the list. An empty directory starts a first comparison.
-All fresh updates count then and none gets a star.
+All fresh updates count then and none gets a star. When data is stale,
+the headline counts confirmed updates separately from excluded updates.
 
 The scan sets `release_data.stale` using its `--max-release-age`.
 The comparison lists stale sites and their updates separately. It gives

@@ -1,6 +1,7 @@
 [1mFINDINGS[0m
   [1;31m9 possible known vulnerabilities on 4 sites: 2 critical, 3 high, 3 medium, 1 low, plus 1[0m
   [1;31minformational notice (no severity rating).[0m
+  [33mTo check by hand: 1 component without advisory details.[0m
 
   Work list
   - acme-shop: Update contact-form-7 (plugin) 5.3.1 → at least 5.3.2: 1 advisory, highest critical
@@ -14,6 +15,7 @@
   - events: Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check
     the plugin's origin first (its Update URI points elsewhere, so the name may match another
     plugin)
+  - clinic: Check by hand legacy-booking (plugin) (unconfirmed, severity unknown)
 
   [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
                 Unrestricted File Upload

@@ -20,6 +20,8 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.3.2. The scan reads files only; it
 
 6 possible known vulnerabilities in 5 components: 1 critical, 2 high, 2 medium, 1 low (1 without a fix), plus 1 informational notice (no severity rating).
 
+To check by hand: 1 component without advisory details.
+
 **Work list**
 
 - Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
@@ -27,6 +29,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.3.2. The scan reads files only; it
 - Update woocommerce (plugin) 8.2.0 → at least 8.2.1 (some findings have no fix): 2 advisories, highest high
 - Update gravityforms (plugin) 2.7.3 → 2.7.5, not 2.7.4: 1 advisory, highest medium — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
 - Update wordpress-seo (plugin) 21.5 → at least 21.7, not 21.6: 1 advisory, highest medium
+- Check by hand legacy-gallery (plugin) (unconfirmed, severity unknown)
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -486,14 +486,62 @@ func DatasetAhead(inv *model.Inventory, a Dataset) bool {
 	return false
 }
 
+// StaleStatus qualifies a scan status without changing the saved status.
+// Either the download or the feed itself can be too old.
+func StaleStatus(inv *model.Inventory) string {
+	var parts []string
+	add := func(name, when, first, second string, ahead bool) {
+		age := "date in the future"
+		if !ahead {
+			end, _ := ParseTime(when)
+			start, _ := ParseTime(first)
+			if t, ok := ParseTime(second); ok && t.Before(start) {
+				start = t
+			}
+			age = Age(start, end)
+		}
+		parts = append(parts, name+" stale: "+age)
+	}
+	for _, d := range StaleDatasets(inv) {
+		add(d.Name(), inv.ComparisonTime(), d.FetchedAt, deref(d.FeedUpdatedAt), DatasetAhead(inv, d))
+	}
+	if k := inv.KnownExploited; k != nil && k.Stale {
+		add("exploited list", inv.ComparisonTime(), k.FetchedAt, k.ReleasedAt, ExploitedAhead(inv))
+	}
+	if m := inv.ReleaseData; m != nil && m.Stale {
+		add("release data", inv.CollectedAt, m.GeneratedAt, "", false)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+// RefreshDirs holds safe relative directories supplied on the command line.
+// Saved inventories have no such paths. Never put dataset text in a command.
+type RefreshDirs map[string]string
+
+func (dirs RefreshDirs) Fetch(source string) string {
+	switch source {
+	case "wordfence", "osv-packagist", "cisa-kev", "releases":
+	default:
+		return "ask the provider for a fresh file"
+	}
+	dir := dirs[source]
+	if dir == "" {
+		dir = `"$HOME/fleetrune/data"`
+	}
+	return "fleetrune-advisories fetch --source=" + source + " --out-dir=" + dir
+}
+
 // StaleText is the warning for stale advisory data: too old, or (see
 // DatasetAhead) stamped more than 24 hours in the future.
-func StaleText(inv *model.Inventory, d Dataset) string {
+func (dirs RefreshDirs) StaleText(inv *model.Inventory, d Dataset) string {
 	s := textStale
 	if DatasetAhead(inv, d) {
 		s = textStaleFuture
 	}
-	return strings.Replace(comparisonWording(inv, s), "advisory data", d.Name(), 1)
+	return strings.Replace(comparisonWording(inv, s), "advisory data", d.Name(), 1) + dirs.Fetch(d.Source)
 }
 
 // IsStale reports whether any advisory data was stale at scan time, whether

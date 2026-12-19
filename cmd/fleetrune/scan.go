@@ -232,23 +232,23 @@ func cmdScan(args []string, e env) int {
 	req.opts.Now = e.now()
 	if path := req.opts.ReleasesPath; path != "" {
 		if req.opts.Releases, err = releases.Load(path, []string{req.dir}, req.opts.Now); err != nil {
-			return releaseFailure(e, err)
+			return releaseFailure(e, err, path)
 		}
 	}
 	if req.opts.AcceptedPath != "" {
 		if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, []string{req.dir}, req.opts.Now); err != nil {
-			return acceptedFailure(e, err, "the accepted file must be outside the scan directory")
+			return acceptedFailure(e, err, req.opts.AcceptedPath, "the accepted file must be outside the scan directory")
 		}
 	}
 	if req.opts.ExploitedPath != "" {
 		if req.opts.Exploited, err = exploited.Load(req.opts.ExploitedPath, []string{req.dir}); err != nil {
-			return exploitedFailure(e, err, "the list of known exploited vulnerabilities must be outside the scan directory")
+			return exploitedFailure(e, err, req.opts.ExploitedPath, "the list of known exploited vulnerabilities must be outside the scan directory")
 		}
 	}
 	if path := req.opts.CoreChecksumsPath; path != "" {
 		var budget checksums.Budget
 		if req.opts.CoreChecksums, err = budget.Load(path, []string{req.dir}); err != nil {
-			return checksumFailure(e, err, "")
+			return checksumFailure(e, err, "", path)
 		}
 	}
 	start := time.Now()
@@ -260,7 +260,8 @@ func cmdScan(args []string, e env) int {
 	}
 	elapsed := time.Since(start)
 
-	ropts := report.Options{AllFindings: req.allFindings, Updates: updates}
+	dirs := refreshDirs(req.opts)
+	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates}
 	if req.format == report.FormatText {
 		ropts.Color = useColor(e.stdoutTTY, req.noColor, e.getenv)
 	}
@@ -273,9 +274,9 @@ func cmdScan(args []string, e env) int {
 	}
 	code = scanExit(inv)
 	if req.format != report.FormatText {
-		scanNotes(e, inv, elapsed, "")
+		scanNotes(e, inv, elapsed, "", dirs)
 	} else {
-		releaseWarning(e, inv, siteSubject(deref(inv.Label), ""))
+		staleWarnings(e, inv, siteSubject(deref(inv.Label), ""), dirs)
 	}
 	if req.opts.Accepted != nil {
 		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
@@ -291,11 +292,11 @@ const (
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
 
-func checksumFailure(e env, err error, where string) int {
+func checksumFailure(e env, err error, where, path string) int {
 	if where != "" {
 		where += ": "
 	}
-	return fail(e, exitUsage, where+"--core-checksums: "+err.Error(),
+	return fail(e, exitUsage, where+"--core-checksums: "+err.Error(), "--core-checksums="+displayPath(path),
 		"Give a file or directory outside every site. Each file can have up to "+mibText(policy.MaxChecksumBytes)+" and "+report.FormatInt(policy.MaxChecksumEntries)+" entries. See 'fleetrune help scan'.")
 }
 
@@ -310,7 +311,7 @@ func warnSeveral(e env, subject string, f *accepted.File) {
 // acceptedFailure reports why the accepted file was refused; inside is the
 // message for a file in a site directory. There is no scan without the file:
 // its findings would count, or worse, seem new.
-func acceptedFailure(e env, err error, inside string) int {
+func acceptedFailure(e env, err error, path, inside string) int {
 	var ie *accepted.InsideError
 	if errors.As(err, &ie) {
 		return fail(e, exitUsage, inside,
@@ -322,12 +323,12 @@ func acceptedFailure(e env, err error, inside string) int {
 		reason, hints = ae.Reason, ae.Hints
 	}
 	return fail(e, exitUsage, reason, append(hints[:len(hints):len(hints)],
-		"FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted")...)
+		"FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted", "--accepted="+displayPath(path))...)
 }
 
 // exploitedFailure is acceptedFailure for the list of known exploited
 // vulnerabilities. A scan without it would look as if nothing were exploited.
-func exploitedFailure(e env, err error, inside string) int {
+func exploitedFailure(e env, err error, path, inside string) int {
 	var ie *optionfile.InsideError
 	if errors.As(err, &ie) {
 		return fail(e, exitUsage, inside,
@@ -339,7 +340,7 @@ func exploitedFailure(e env, err error, inside string) int {
 		reason, hints = xe.Reason, xe.Hints
 	}
 	return fail(e, exitUsage, reason, append(hints[:len(hints):len(hints)],
-		"FleetRune does not fall back to a scan without it. See 'fleetrune help exploited'.")...)
+		"FleetRune does not fall back to a scan without it. See 'fleetrune help exploited'.", "--exploited="+displayPath(path))...)
 }
 
 // renderScan renders an inventory for stdout or a file.
@@ -410,7 +411,7 @@ func siteSubject(label, dir string) string {
 // would otherwise miss: a one-line summary (terminals only) and warnings
 // about partial results and stale data (always: they matter in CI logs too).
 // Every warning names the site (subject, else the inventory's label).
-func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject string) {
+func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject string, dirs report.RefreshDirs) {
 	if subject == "" {
 		subject = siteSubject(deref(inv.Label), "")
 	}
@@ -471,6 +472,28 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		names := findingNames(ex, func(f model.Finding) string { return f.ExpiredAcceptance.Expires })
 		warn(e, subject, report.CountAgain(len(ex))+": "+strings.Join(names, "; "))
 	}
+	staleWarnings(e, inv, subject, dirs)
+}
+
+// The two advisory files can come in either order. If their directories
+// differ, the inventory alone cannot tell which file supplied which data.
+func refreshDirs(opts scanner.Options) report.RefreshDirs {
+	dirs := report.RefreshDirs{}
+	set := func(source, path string) {
+		if dir := filepath.Dir(path); path != "" && shellArg(dir) == dir {
+			dirs[source] = dir
+		}
+	}
+	set("releases", opts.ReleasesPath)
+	set("cisa-kev", opts.ExploitedPath)
+	if paths := opts.AdvisoryPaths; len(paths) == 1 || len(paths) == 2 && filepath.Dir(paths[0]) == filepath.Dir(paths[1]) {
+		set("wordfence", paths[0])
+		set("osv-packagist", paths[0])
+	}
+	return dirs
+}
+
+func staleWarnings(e env, inv *model.Inventory, subject string, dirs report.RefreshDirs) {
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".
 	when := "this scan's time"
@@ -481,7 +504,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		name := "the " + strings.TrimSuffix(d.Name(), "data") + "dataset"
 		if report.DatasetAhead(inv, d) {
 			warn(e, subject, name+" is dated more than 24 hours after "+when+" (fetched "+
-				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
+				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock. To refresh: "+dirs.Fetch(d.Source))
 			continue
 		}
 		// Either date can be the old one, so name both.
@@ -489,17 +512,19 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		if f := d.FeedUpdatedAt; f != nil {
 			msg += ", feed updated " + report.FormatTime(*f)
 		}
-		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
+		warn(e, subject, msg+"). To refresh: "+dirs.Fetch(d.Source))
 	}
-	releaseWarning(e, inv, subject)
+	if m := inv.ReleaseData; m != nil && m.Stale {
+		warn(e, subject, "the release data is older than the allowed age (generated "+report.FormatTime(m.GeneratedAt)+"). To refresh: "+dirs.Fetch("releases"))
+	}
 	if l := inv.KnownExploited; l != nil && l.Stale {
 		const name = "the list of known exploited vulnerabilities"
 		if report.ExploitedAhead(inv) {
 			warn(e, subject, name+" is dated more than 24 hours after "+when+" (fetched "+
-				report.FormatTime(l.FetchedAt)+"), so it counts as stale; check the clock, or recreate the list with fleetrune-advisories")
+				report.FormatTime(l.FetchedAt)+"), so it counts as stale; check the clock. To refresh: "+dirs.Fetch("cisa-kev"))
 		} else {
 			warn(e, subject, name+" is older than the allowed age (fetched "+report.FormatTime(l.FetchedAt)+", released "+
-				report.FormatTime(l.ReleasedAt)+"); fetch a new one with fleetrune-advisories")
+				report.FormatTime(l.ReleasedAt)+"). To refresh: "+dirs.Fetch("cisa-kev"))
 		}
 	}
 }
@@ -580,6 +605,10 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		return f(exitFatal, "the scan failed")
 	}
 	dir := shellArg(req.dir)
+	rootReason := se.Reason
+	if (se.Kind == scanner.KindRootNotFound || se.Kind == scanner.KindRootUnreadable) && !optionAfterSpace(req.dir) {
+		rootReason += ": " + displayPath(req.dir)
+	}
 	switch se.Kind {
 	case scanner.KindUsage:
 		switch se.Field {
@@ -587,9 +616,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			return f(exitUsage, se.Reason,
 				"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
 		case scanner.FieldAccepted:
-			return acceptedFailure(e, se.Cause, se.Reason)
+			return acceptedFailure(e, se.Cause, req.opts.AcceptedPath, se.Reason)
 		case scanner.FieldExploited:
-			return exploitedFailure(e, se.Cause, se.Reason)
+			return exploitedFailure(e, se.Cause, req.opts.ExploitedPath, se.Reason)
 		case scanner.FieldRoot:
 			return u(se.Reason)
 		}
@@ -599,9 +628,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			return f(exitUsage, se.Reason, "Options after the directory must follow a tab, not a space: LABEL<TAB>DIR<TAB>--core-dir=PATH ("+req.where+").")
 		}
 		if req.where != "" {
-			return f(exitUsage, se.Reason, "Check the directory given for this site ("+req.where+").")
+			return f(exitUsage, rootReason, "Check the directory given for this site ("+req.where+").")
 		}
-		return f(exitUsage, se.Reason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
+		return f(exitUsage, rootReason, "Pass the directory that holds the WordPress site, e.g. fleetrune scan ./example.com")
 	case scanner.KindDatasets:
 		return f(exitUsage, se.Reason, se.Hints...)
 	case scanner.KindDataset:
@@ -609,6 +638,8 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		if n := se.Dataset; n > 0 && n <= len(req.opts.AdvisoryPaths) {
 			reason = "--advisories=" + displayPath(req.opts.AdvisoryPaths[n-1]) + ": " + reason
 			fetch = "Fetch fresh datasets: fleetrune-advisories fetch --source=all --out-dir=DIR"
+		} else if len(req.opts.AdvisoryPaths) == 1 {
+			reason += ": " + displayPath(req.opts.AdvisoryPaths[0])
 		}
 		hints := append([]string{}, se.Hints...)
 		hints = append(hints,
@@ -672,13 +703,13 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"e.g. fleetrune scan ~/sites/example.com, or a snapshot of it (see 'fleetrune help snapshots').")
 	case scanner.KindRootUnreadable:
 		if runtime.GOOS == "windows" {
-			return f(exitFatal, se.Reason, "Check read access and use a local NTFS directory without links or junctions.")
+			return f(exitFatal, rootReason, "Check read access and use a local NTFS directory without links or junctions.")
 		}
 		if errors.Is(err, fsread.ErrNameTooLong) {
-			return f(exitFatal, se.Reason,
+			return f(exitFatal, rootReason,
 				"A single directory name can be at most 255 bytes; check the path for a mistake (a pasted value, a missing quote).")
 		}
-		return f(exitFatal, se.Reason,
+		return f(exitFatal, rootReason,
 			"Run as a user that can read the site (e.g. sudo -u www-data fleetrune scan ...), or scan a snapshot (see 'fleetrune help snapshots').")
 	case scanner.KindPlatform:
 		return f(exitFatal, "scanning is not supported on this operating system",
@@ -705,12 +736,6 @@ func releaseOptions(path, age string) (time.Duration, error) {
 	return d, nil
 }
 
-func releaseFailure(e env, err error) int {
-	return fail(e, exitUsage, "--releases: "+err.Error(), "Keep the file outside every site. Check it with fleetrune-advisories inspect FILE.")
-}
-
-func releaseWarning(e env, inv *model.Inventory, subject string) {
-	if m := inv.ReleaseData; m != nil && m.Stale {
-		warn(e, subject, "the release data is older than the allowed age (generated "+report.FormatTime(m.GeneratedAt)+"). Fetch a new file with fleetrune-advisories fetch --source=releases --out-dir=DIR.")
-	}
+func releaseFailure(e env, err error, path string) int {
+	return fail(e, exitUsage, "--releases: "+err.Error()+": "+displayPath(path), "Keep the file outside every site. Check it with fleetrune-advisories inspect FILE.")
 }

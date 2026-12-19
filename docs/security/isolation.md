@@ -34,6 +34,10 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
 3. Run the fetcher elsewhere. It needs the network and, for Wordfence
    only, the API key. It never needs site files.
 
+A warning about stale data can include a fetch command. Run it on
+machine A. Check the directory on that machine and copy the fresh
+data back to the scanner. Keep the scanner offline.
+
 For [release comparisons](../guides/find-updates.md), fetch the public
 directories on machine A without a key. Check the counts there with
 `fleetrune-advisories inspect releases.json`. Check the generation time
@@ -115,10 +119,11 @@ docker run --rm --pull=never \
   --mount type=bind,src="$T/snapshot",dst=/site,readonly,bind-recursive=disabled \
   --mount type=bind,src="$T/advisories.json",dst=/advisories.json,readonly \
   fleetrune:dev \
-  scan /site --label=standard --advisories=/advisories.json --format=json > "$T/inventory.json"
+  scan /site --label=standard --advisories=/advisories.json --max-advisory-age=3650d --format=json > "$T/inventory.json"
 ```
 
-Result of that exact command:
+The long age limit is for the fixed sample dates only. The recorded
+run below used the default limit while the sample was current.
 
 <!-- docs-check: skip (recorded Docker run and snapshot comparison) -->
 ```text

@@ -84,11 +84,13 @@ path](../reference/cli/scan-all.md#labels-and-file-names): `/home/bakery/public_
 becomes `bakery-public_html`, with the name of the client or the account in it, and it
 can change when you add a site.
 
+The samples have fixed dates. Use the long age limits for these examples only.
+
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 printf '%s\t%s\n' bakery testdata/sites/standard florist testdata/sites/bedrock > "$HOME/fleetrune-demo/sites.txt"
 fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --sites-file="$HOME/fleetrune-demo/sites.txt" \
-  --include-composer=if-present --advisories=testdata/advisories/sample-advisories.json
+  --include-composer=if-present --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/upload-list.txt"
 ```
 
@@ -227,7 +229,7 @@ names the second kind:
 ```sh
 preview=$(mktemp -d)
 fleetrune scan testdata/sites/bedrock --include-composer --format=json \
-  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --advisories=testdata/advisories/sample-composer-advisories.json \
   --exploited=testdata/advisories/sample-exploited.json > "$preview/shop.json"
 ```
@@ -278,10 +280,17 @@ This also holds for an acceptance that has expired, or that is
 [suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the
 report keeps its reason. The full preview shows each reason once.
 
+Give the sample entries 90 days from today in a temporary copy.
+
+```sh
+accepted=$(mktemp -d)/accepted.json
+jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/accepted.json > "$accepted"
+```
+
 ```sh
 fleetrune scan testdata/sites/standard --label=bakery --format=json \
-  --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json \
-  --releases=testdata/advisories/sample-releases.json > "$preview/bakery.json"
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" \
+  --releases=testdata/advisories/sample-releases.json --max-release-age=3650d > "$preview/bakery.json"
 ```
 
 <!-- docs-check: exit 1 (no decision on reasons) -->
@@ -297,7 +306,7 @@ bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
 [...]
   these reasons from your accepted file are in the report:
 [...]
-    The settings page is blocked at the web server. Reviewed by the web team. (1 finding, accepted until 2027-06-30)
+    The settings page is blocked at the web server. Reviewed by the web team. (1 finding, accepted until [...])
 ```
 
 `--include-reasons` in a nightly job also covers the reasons you write later.
@@ -323,7 +332,7 @@ there is also an update on the installed branch.
 ```console
 $ fleetrune-upload --details "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
 [...]
-  updates: 2 available (core 1, plugins 1, themes 0); release data from 2026-12-15 (9 hours old)
+  updates: 2 available (core 1, plugins 1, themes 0); release data from 2026-12-15 ([...] old)
 ```
 
 The age is at scan time. The preview adds `(stale)` if the data was too

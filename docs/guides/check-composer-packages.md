@@ -27,16 +27,20 @@ fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/dat
 ## Scan
 
 `--include-composer` reads `composer.lock`, and `--advisories` is given once per
-dataset, in any order. Here with the fixtures of the repository:
+dataset, in any order. The sample dates are fixed. Leave out the long
+age limit when scanning your own site.
 
 <!-- docs-check: exit 1 (a package is locked to a branch) -->
 ```console
-$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --advisories=testdata/advisories/sample-composer-advisories.json
+$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --advisories=testdata/advisories/sample-composer-advisories.json
 [...]
 VULNERABILITIES
   3 possible known vulnerabilities in 3 components: 1 high, 2 medium.
+  To check by hand: 1 unconfirmed advisory, highest critical.
 
   Work list
+  - Check by hand composer acme/private-toolkit dev-main (unconfirmed, critical):
+    GHSA-0000-0000-0003
   - Update [...] (composer) v5.6.1 → 5.6.2: 1 advisory, highest high
   - Update WordPress core 6.6.2 → 6.7.2: 1 advisory, highest medium
   - Update [...] (composer, development) 3.11.2 → 3.11.3: 1 advisory, highest medium

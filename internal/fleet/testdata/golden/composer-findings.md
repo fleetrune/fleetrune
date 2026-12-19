@@ -2,6 +2,8 @@
 
 8 possible known vulnerabilities.
 
+To check by hand: 1 component without advisory details.
+
 ### Work list
 
 - bedrock: Remove evil/pack (composer, development) 5.0.2 (malicious package): 1 advisory, highest critical
@@ -11,6 +13,7 @@
 - acme-shop: Update woocommerce (plugin) 8.2.0 → at least 8.2.1 (some findings have no fix): 2 advisories, highest high
 - bedrock: Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
 - packages: Update woocommerce/woocommerce (composer) 8.2.0 → 8.2.1: 1 advisory, highest high
+- bedrock: Check by hand composer acme/branch dev-main (unconfirmed, severity unknown)
 
 | Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Related | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

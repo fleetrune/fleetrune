@@ -24,6 +24,8 @@ Coverage shows gaps at scan time and notes must-use plugins without a
 version header. The headline and work list count each advisory once per component,
 even for a plugin with several main files. Exploited findings come first,
 then the worst severity. Review a component with no fix for its worst finding.
+Check unconfirmed advisories by hand. They are counted separately.
+Text warns on stderr too when data was stale at scan time.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:

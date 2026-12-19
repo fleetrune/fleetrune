@@ -76,3 +76,23 @@ func TestCountsHaveSeparators(t *testing.T) {
 		t.Error("JSON: the record count is not a plain number")
 	}
 }
+
+func TestManualChecksOnly(t *testing.T) {
+	inv := baseInventory()
+	inv.Advisories = advisoryMeta()
+	inv.Findings = []model.Finding{}
+	for _, id := range []string{"demo/a.php", "demo/b.php"} {
+		p := plugin("demo", "1")
+		p.EntryID, p.Version = id, nil
+		inv.Plugins = append(inv.Plugins, p)
+		inv.Advisories.Undetermined = append(inv.Advisories.Undetermined, model.ComponentRef{
+			ComponentType: model.ComponentPlugin, Slug: "demo", EntryID: ptr(id),
+			Details: []model.UncheckedAdvisory{{AdvisoryID: "test", Severity: model.SeverityCritical}},
+		})
+	}
+	for _, s := range []string{renderText(inv, Options{}), renderMarkdown(inv, Options{})} {
+		if strings.Count(s, "Check by hand") != 1 || !strings.Contains(s, "1 unconfirmed advisory") || !strings.Contains(s, "unconfirmed, critical") {
+			t.Errorf("work list with no findings: %.400s", s)
+		}
+	}
+}

@@ -27,6 +27,7 @@ named on the command line or in --sites-file. One status line per site and a
 fleet summary go to stdout; warnings and errors go to stderr, each naming the
 site. Each advisory counts once per component and site, even when several
 entry files match. The inventory keeps every matching file.
+The status line names stale data even on a complete scan.
 
   --out=DIR                     where the inventories are written. Must be outside
                                 every site directory (checked by file identity, so
@@ -138,9 +139,11 @@ result, 4 if DIR cannot be read.
 
 <!-- END GENERATED -->
 
+The sample has fixed dates. Use the long age limit only for this example.
+
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
-fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/advisories/sample-advisories.json testdata/sites/standard testdata/sites/bedrock
+fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d testdata/sites/standard testdata/sites/bedrock
 ```
 
 [Release data](scan.md#release-data) is global. Put `--releases=FILE` and

@@ -25,6 +25,8 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 5 possible known vulnerabilities in 5 components: 2 critical, 1 high, 1 medium, 1 low.
 
+To check by hand: 1 component without advisory details.
+
 **Work list**
 
 - Remove evil/intercom (composer) 5.0.2 (malicious package): 1 advisory, highest critical
@@ -32,6 +34,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - Update guzzlehttp/guzzle (composer) 7.4.4 → at least 7.4.5: 1 advisory, highest high
 - Update woocommerce (plugin) 8.8.4 → at least 8.8.5: 1 advisory, highest medium
 - Update woocommerce/woocommerce (composer) 8.8.4 → at least 8.9.0: 1 advisory, highest low
+- Check by hand composer acme/mailer dev-main (unconfirmed, severity unknown)
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

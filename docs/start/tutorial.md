@@ -45,9 +45,9 @@ directory that others can change. On real machines use something like
 `~/fleetrune`, with [these names](install.md#one-folder-for-everything). The one rule is: **never put datasets or reports inside a site
 directory.**
 
-The output below is copied from real runs. Your timestamps will
-differ, and from 21 December 2026 reports made with the sample dataset also
-carry a stale-data warning, because its dates are fixed.
+The output below is copied from real runs. Your timestamps and the
+age of the data will differ. The sample feed has a fixed date, so we
+use a longer age limit for it.
 
 ## 1. Look before you scan
 
@@ -166,9 +166,8 @@ Reports produced from this dataset carry the attribution stored in it.
 The three skipped entries are deliberate bad records in the sample. Here
 `convert` uses the file date, the time you cloned the repository.
 When you know the download time, set it with `--fetched-at=RFC3339`. The sample feed itself
-is dated 14 December 2026. Scans run more than seven days after that also warn that the
-dataset is old; that is expected here, and `--max-advisory-age=3650d`
-turns it off for this tutorial.
+is dated 14 December 2026. The tutorial uses a ten-year limit for this
+sample only. Leave out `--max-age` and `--max-advisory-age` for real data.
 
 ### With real data
 
@@ -180,14 +179,14 @@ asks of you. The rest of this tutorial works with the sample.
 ### Inspect the dataset
 
 ```console
-$ fleetrune-advisories inspect "$HOME/fleetrune-tutorial/advisories.json"
+$ fleetrune-advisories inspect "$HOME/fleetrune-tutorial/advisories.json" --max-age=3650d
 File:          advisories.json
 Format:        fleetrune-advisories 1.0
 Source:        wordfence
 Feed updated:  2026-12-14T06:00:00Z
-Fetched:       2026-12-15T00:50:42Z (age 0h 40m)
+Fetched:       2026-12-15T00:50:42Z (age [...])
                convert without --fetched-at uses the modification time (file date).
-Status:        current (fetched and feed updated within 7 days)
+Status:        current (fetched and feed updated within 3650 days)
 Records:       15 (10 with CVE, 14 with a fixed version)
 By type:
   core           3
@@ -211,14 +210,14 @@ have no severity rating in the source; reports list them as informational
 notices, apart from the vulnerabilities, and they never count towards
 `--fail-on`.
 
-A dataset is a snapshot: advisories published after the fetch are missing. When
-it is older than 7 days, FleetRune still uses it but calls it stale and says so
+A dataset is a snapshot. Advisories published after the fetch are missing.
+By default, FleetRune still uses data older than 7 days and marks it stale
 in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 
 ## 4. Site one: inventory and vulnerability report
 
 ```console
-$ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
+$ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d
 FleetRune report
 WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.4.0
 Status: complete
@@ -245,8 +244,7 @@ VULNERABILITIES
                 CVE-2026-90009
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000009?source=api-prod
 
-  Advisory data: wordfence, 15 records, fetched 2026-12-15 00:50 UTC (less than an hour before this
-  scan), feed updated 2026-12-14 06:00 UTC.
+  Advisory data: wordfence, 15 records, fetched 2026-12-15 00:50 UTC ([...] before this scan), feed updated 2026-12-14 06:00 UTC.
   For data converted without --fetched-at, the fetch time is the modification time (file date).
 
 PLUGINS (6)
@@ -267,7 +265,7 @@ Save it. `--label` is the name fleet views show; it is stored in the
 inventory as given and never derived from the site:
 
 ```sh
-fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/bedrock-site.json"
+fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d --format=json > "$HOME/fleetrune-tutorial/inventories/bedrock-site.json"
 ```
 
 ```console
@@ -278,7 +276,7 @@ bedrock-site.json: valid FleetRune inventory (schema 1.0, complete, scanned 2026
 And a Markdown version for a ticket or the client:
 
 ```sh
-fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=markdown > "$HOME/fleetrune-tutorial/bedrock-site.md"
+fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d --format=markdown > "$HOME/fleetrune-tutorial/bedrock-site.md"
 ```
 
 It starts like this:
@@ -316,7 +314,7 @@ Run it [on the server](../guides/run-on-a-server.md) as the site's user, or on
 
 <!-- docs-check: exit 1 -->
 ```console
-$ fleetrune scan testdata/sites/standard --label=standard-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/standard-site.json"
+$ fleetrune scan testdata/sites/standard --label=standard-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d --format=json > "$HOME/fleetrune-tutorial/inventories/standard-site.json"
 fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 ```
 
@@ -359,7 +357,7 @@ fleetrune fleet findings "$HOME/fleetrune-tutorial/inventories" --fail-on=high,i
 A third site, with WordPress in a subdirectory, needs the layout spelled out:
 
 ```sh
-fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/subdir-site.json"
+fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --label=subdir-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d --format=json > "$HOME/fleetrune-tutorial/inventories/subdir-site.json"
 ```
 
 ## 6. Fleet summary
@@ -386,9 +384,9 @@ TOP VULNERABLE COMPONENTS
 
 SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
-  standard-site  6.7.1        9       3     1     1    2    1  partial   2026-12-15 (0h)  0h
-  bedrock-site   6.6.2        6       1     0     0    1    0  complete  2026-12-15 (0h)  0h
-  subdir-site    6.5.5        2       1     0     0    1    0  complete  2026-12-15 (0h)  0h
+  standard-site  6.7.1        9       3     1     1    2    1  partial   2026-12-15 (0h)  [...]
+  bedrock-site   6.6.2        6       1     0     0    1    0  complete  2026-12-15 (0h)  [...]
+  subdir-site    6.5.5        2       1     0     0    1    0  complete  2026-12-15 (0h)  [...]
   --------------------------------------------------------------------------------------------
   TOTAL                      17       5     1     1    4    1
 [...]
@@ -426,7 +424,7 @@ It prints one line per site, then the summary.
 <!-- docs-check: exit 1 -->
 ```console
 $ fleetrune scan-all --out="$HOME/fleetrune-tutorial/nightly" \
-  --advisories="$HOME/fleetrune-tutorial/advisories.json" \
+  --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d \
   testdata/sites/standard testdata/sites/bedrock
 [...]
 standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 5 possible known vulnerabilities -> standard.json

@@ -9,10 +9,12 @@ weight: 110
 A CI job can scan the site in your repository and stop a deploy when it has a possible
 vulnerability that is high, critical or [known to be exploited](known-exploited.md).
 
+We tested the scripts locally. We have not run these templates on GitHub
+or GitLab in this version. [What was tested](#what-was-tested).
+
 ## Set it up
 
-Two complete templates: copy one, add your key, done. Everything you may want to change is in the
-settings at the top of the file.
+Choose a template. Check the settings at the top of the file.
 
 ### GitHub Actions
 
@@ -36,6 +38,31 @@ It runs on the default branch.
 
 Use the templates in repositories your own organisation administers. The key is
 [yours alone](vulnerability-data.md#licence-and-attribution) and must not be in a client's CI.
+
+### Add to an existing GitLab pipeline
+
+Save the template as `.gitlab/fleetrune.yml`. Include it from
+`.gitlab-ci.yml`. Keep one list of stages in the main file. It replaces
+the template's `stages:`, so add `prepare` and `scan` to your own stages.
+For example, with `build`, `test` and `deploy` already in use:
+
+```yaml
+include:
+  - local: .gitlab/fleetrune.yml
+
+stages: [prepare, build, test, scan, deploy]
+```
+
+If deploy uses `needs`, add `fleetrune-scan` to its dependencies on the
+default branch. Otherwise deploy can start before the scan finishes.
+
+The template skips merge requests. To enable merge request pipelines,
+allow `if: '$CI_PIPELINE_SOURCE == "merge_request_event"'` in the main
+file's `workflow: rules` before any rule that stops the pipeline. Add the
+same rule to `.fleetrune-rules` in the template. For the separate
+`fleetrune-composer` rules, also require `$COMPOSER_INSTALL == "true"`.
+Keep the default branch rules. Keep the key protected. Without the key,
+the job needs a trusted cache it can read or the check fails.
 
 ## The settings
 
@@ -78,12 +105,13 @@ lockfile counts either way. So does a plugin or theme found only in the lockfile
 For a job of your own, fail on any nonzero code and save stdout even on
 failure. In the sample site, Composer has locked `acme/private-toolkit`
 to `dev-main`. The scanner cannot compare that branch with a release.
-No finding reaches critical, so the gap gives 6.
+No finding reaches critical, so the gap gives 6. The long age limit is
+only for the fixed dates in the sample files.
 
 <!-- docs-check: exit 6 -->
 ```sh
 fleetrune scan testdata/sites/bedrock --include-composer \
-  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --advisories=testdata/advisories/sample-composer-advisories.json \
   --format=json --fail-on=critical,incomplete > /tmp/fleetrune-coverage.json
 ```
@@ -215,9 +243,9 @@ cache has data of an earlier run. Otherwise it fails. It never passes without a 
 
 - **GitHub.** Do not switch to `pull_request_target`: it gives the key to a job that works on
   code from outside.
-- **GitLab.** A merge request gets no FleetRune result; the scan runs after the merge and stops a
-  deploy job in a later stage. To scan every branch, remove the `rules` and the Protected flag.
-  Anyone who can push a branch can then read the key by changing the CI file.
+- **GitLab.** By default the scan runs after the merge. See [merge request
+  pipelines](#add-to-an-existing-gitlab-pipeline). Anyone who can change the
+  CI file on an unprotected branch could read an unprotected key.
 
 ## What was tested
 

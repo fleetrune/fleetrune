@@ -308,7 +308,7 @@ show_unchecked() {
   fi
 }
 no_site() {
-  echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
+  echo "FleetRune: $(date '+%F %H:%M') local, no site could be checked."
   show_unchecked
   echo
   not_checked
@@ -319,7 +319,7 @@ no_site() {
 }
 could_not_run() {
   local why
-  echo "FleetRune: $(date '+%F %H:%M'), the check could not run (exit code $scan)."
+  echo "FleetRune: $(date '+%F %H:%M') local, the check could not run (exit code $scan)."
   why="$(errors)"
   if [ -n "$why" ]; then printf '%s\n' "$why"; else clean < "$log" | tail -n 20; fi
   show_warnings
@@ -657,9 +657,9 @@ fi
 
 report() {
   if [ -n "$since" ]; then
-    echo "FleetRune: $(date '+%F %H:%M'), compared with the run of $since"
+    echo "FleetRune: $(date '+%F %H:%M') local, compared with the run of $since local"
   else
-    echo "FleetRune: $(date '+%F %H:%M'), the first run for $alert_on"
+    echo "FleetRune: $(date '+%F %H:%M') local, the first run for $alert_on"
   fi
   if [ -n "$added" ]; then
     echo

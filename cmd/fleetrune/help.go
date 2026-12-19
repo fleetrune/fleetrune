@@ -53,7 +53,9 @@ in --core-dir and --content-dir. Windows has no scan-all.
 
 Text and Markdown show gaps in coverage and a work list before the details.
 Count each advisory once per component. JSON keeps a finding per entry file.
-Advisories to check by hand include affected versions and fixes in format 1.2.
+The work list ranks unconfirmed advisories by severity. Check these by hand.
+They count separately. Format 1.2 includes affected versions and fixes.
+Stale data appears in the status line and on stderr, also in text mode.
 Check the plugin's origin first when its own Update URI makes a match doubtful.
 
 Output:
@@ -209,6 +211,7 @@ named on the command line or in --sites-file. One status line per site and a
 fleet summary go to stdout; warnings and errors go to stderr, each naming the
 site. Each advisory counts once per component and site, even when several
 entry files match. The inventory keeps every matching file.
+The status line names stale data even on a complete scan.
 
   --out=DIR                     where the inventories are written. Must be outside
                                 every site directory (checked by file identity, so
@@ -424,6 +427,9 @@ several main files. The work list starts with exploited findings, then goes
 by worst severity, action and name. Filters leave out jobs but keep the
 update needed for all open findings. With --by=site, text and Markdown
 refer to shared advisory details and list sites without matches.
+Text and Markdown rank unconfirmed advisories in the work list too.
+Check them by hand. They never count as findings or trigger --fail-on.
+With updates --since, the headline counts updates from stale data apart.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -651,6 +657,8 @@ Coverage shows gaps at scan time and notes must-use plugins without a
 version header. The headline and work list count each advisory once per component,
 even for a plugin with several main files. Exploited findings come first,
 then the worst severity. Review a component with no fix for its worst finding.
+Check unconfirmed advisories by hand. They are counted separately.
+Text warns on stderr too when data was stale at scan time.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:
@@ -805,7 +813,7 @@ Composer packages (Bedrock and other sites with a composer.lock)
 Staleness: the dataset is stale when it was fetched, or the feed itself was
 last updated, more than 7 days before the scan (either one is enough: a
 fresh download of a feed that stopped updating is still old data). A stale
-dataset is still used, but the report warns and the JSON says
+dataset is still used. The status line and stderr warn. The JSON says
 "advisories.stale": true. Change the threshold with --max-advisory-age=36h
 or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale

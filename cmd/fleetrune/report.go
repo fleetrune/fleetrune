@@ -78,6 +78,9 @@ func cmdReport(args []string, e env) int {
 	if code != exitOK {
 		return code
 	}
+	if f == report.FormatText {
+		staleWarnings(e, sites[0].Inv, siteSubject(deref(sites[0].Inv.Label), ""), nil)
+	}
 	return e.write(out)
 }
 

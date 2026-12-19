@@ -80,6 +80,11 @@ This builds the programs from source into `$(go env GOPATH)/bin`. Go checks
 the source against its public checksum database, so a version always gives the
 same code.
 
+Neither `go install` nor the binary release archive includes `testdata/`
+or `examples/`. For the README and [tutorial](tutorial.md), [clone the
+repository](#build-from-source) and run the commands from its top folder.
+You can use the programs you already installed.
+
 ## Container image
 
 Use an image by digest, not by tag: a tag can be moved. The digests of a
@@ -193,13 +198,14 @@ The scripts expect [these names under the folder you give them](first-night.md#w
 
 There is no Windows download. Use Git and Go on local NTFS.
 In PowerShell, clone the release tag and build the programs.
+The sample has fixed dates. Leave out the long age limit for real sites.
 
 ```powershell
 git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
 Set-Location fleetrune
 $env:CGO_ENABLED = "0"
 go build -trimpath -o bin/ ./cmd/...
-.\bin\fleetrune.exe scan .\testdata\sites\standard --advisories=.\testdata\advisories\sample-advisories.json --format=json
+.\bin\fleetrune.exe scan .\testdata\sites\standard --advisories=.\testdata\advisories\sample-advisories.json --max-advisory-age=3650d --format=json
 ```
 
 Use `scan` once per site. The scanner expands 8.3 names on the way to
@@ -241,7 +247,7 @@ $out = Join-Path $HOME ("fleetrune-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $data = '.\testdata\advisories\sample-advisories.json'
 foreach ($name in 'standard', 'bedrock') {
-    .\bin\fleetrune.exe scan ".\testdata\sites\$name" --label=$name --advisories=$data --format=json > "$out\$name.json"
+    .\bin\fleetrune.exe scan ".\testdata\sites\$name" --label=$name --advisories=$data --max-advisory-age=3650d --format=json > "$out\$name.json"
     if ($LASTEXITCODE -notin 0, 1) { throw "Scan failed for $name (exit $LASTEXITCODE)" }
 }
 .\bin\fleetrune.exe fleet summary $out

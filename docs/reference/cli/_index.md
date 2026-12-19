@@ -227,7 +227,7 @@ Composer packages (Bedrock and other sites with a composer.lock)
 Staleness: the dataset is stale when it was fetched, or the feed itself was
 last updated, more than 7 days before the scan (either one is enough: a
 fresh download of a feed that stopped updating is still old data). A stale
-dataset is still used, but the report warns and the JSON says
+dataset is still used. The status line and stderr warn. The JSON says
 "advisories.stale": true. Change the threshold with --max-advisory-age=36h
 or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale

@@ -116,7 +116,8 @@ Keep the site names out of the chat. After a new advisory,
 [rematch the saved inventories](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
 and make a new brief from the output directory.
 
-To try it first without any client data, make three sites from the examples in the same clone:
+To try it first without any client data, make three sites from the examples in the same clone.
+The long age limit is for these fixed sample dates only.
 
 ```sh
 demo="$HOME/fleetrune-ai-demo"
@@ -129,7 +130,7 @@ cp -R testdata/sites/bedrock "$demo/sites/old-mill"
 <!-- docs-check: exit 1 (one of the example sites has a version that cannot be compared) -->
 ```sh
 fleetrune scan-all "$demo"/sites/* --out="$demo/inventories" \
-  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 

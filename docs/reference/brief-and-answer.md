@@ -474,12 +474,13 @@ cp -R testdata/sites/standard "$demo/sites/lindqvist-dental"
 cp -R testdata/sites/bedrock "$demo/sites/old-mill"
 ```
 
-Two of the sites have a plugin without a usable version, so exit code 1 is normal here:
+Two of the sites have a plugin without a usable version, so exit code 1 is normal here.
+The sample dates are fixed. Leave out the long age limit for real data.
 
 <!-- docs-check: exit 1 (partial scans on purpose) -->
 ```sh
 fleetrune scan-all "$demo"/sites/* --out="$demo/inventories" \
-  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 

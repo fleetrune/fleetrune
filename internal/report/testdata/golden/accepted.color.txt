@@ -15,11 +15,13 @@ Status: complete
   [33m! 1 finding counts again, as its acceptance has expired. Fix it, or review it again and set a new[0m
     [33mdate:[0m
     - gravityforms (plugin), advisory 6c1f0a2e-0001: expired on 2026-12-14
+  [33mTo check by hand: 1 component without advisory details.[0m
 
   Work list
   - Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
   - Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the
     plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
+  - Check by hand legacy-gallery (plugin) (unconfirmed, severity unknown)
 
   [1mCOMPONENT[0m              [1mINSTALLED[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mNO FIX[0m  [1mUPDATE TO[0m
   woocommerce (plugin)   8.2.0         [2m0[0m     [31m1[0m    [2m0[0m    [2m0[0m       [2m0[0m  8.2.1

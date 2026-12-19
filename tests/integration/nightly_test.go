@@ -89,13 +89,13 @@ func TestNightlyExample(t *testing.T) {
 	}
 	// Before attackers were known to use the WordPress core finding.
 	writeFile(t, exploited, strings.ReplaceAll(string(list1), "CVE-2026-90009", "CVE-2026-80009"))
-	check("first run", nil, 5, []string{"the first run", "acme-premium", "vlucas/phpdotenv"}, nil)
+	check("first run", nil, 5, []string{"local, the first run", "acme-premium", "vlucas/phpdotenv"}, nil)
 	next()
 	check("nothing new", nil, 0, nil, nil)
 	next()
 
 	writeFile(t, exploited, string(list1))
-	check("now exploited", nil, 5, []string{"compared with the run of " + time.Now().Format("2006-01-02"), "CVE-2026-90009"}, []string{"acme-premium"})
+	check("now exploited", nil, 5, []string{"FLEET CHANGES:", " (UTC)", "compared with the run of " + time.Now().Format("2006-01-02"), "CVE-2026-90009"}, []string{"acme-premium"})
 	next()
 	check("the day after", nil, 0, nil, nil)
 	next()
@@ -719,7 +719,7 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.next()
 	stale := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().AddDate(0, 0, -9).Format(time.RFC3339), 1)
 	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(stale, `:"6.9"`, `:"6.9.1"`))
-	n.check("stale release data", alert, 3, []string{"release data is older"}, nil)
+	n.check("stale release data", alert, 3, []string{"release data is older", "0 confirmed updates", "1 update from stale data not counted"}, nil)
 	n.next()
 	n.check("stale release data without opt-in", nil, 0, nil, nil)
 	n.next()

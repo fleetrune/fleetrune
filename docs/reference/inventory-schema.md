@@ -43,12 +43,14 @@ Two consequences for anything that reads the JSON:
 - **The version can change from night to night with the same options.** Whether a scan writes 1.1
   or 1.2 can depend on that night's data. Read `schema_version` on every file.
 
+The examples use a long age limit for the fixed sample dates only.
+
 ```console
-$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
+$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
 ["1.0",false]
-$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
+$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
 ["1.1","6.7.2"]
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '.schema_version'
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --max-advisory-age=3650d --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '.schema_version'
 "1.2"
 ```
 
@@ -843,7 +845,7 @@ such as `6.9`, and of some plugins and themes ([why](matching.md#two-spellings-o
 `installed_version` is always what the site has: `6.9` stays `6.9`.
 
 ```sh
-fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json \
+fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --exploited=testdata/advisories/sample-exploited.json --format=json |
   jq -r '[.findings[]? | select(.update_to != null) | "\(.slug) \(.installed_version) -> \(.update_to)"] | unique[]'
 ```
@@ -852,7 +854,7 @@ To read both formats, use `update_advice` when it is there and fall back to `upd
 sample dataset the highest fix of woocommerce, 9.4.3, is vulnerable itself:
 
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json \
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --max-advisory-age=3650d \
   --exploited=testdata/advisories/sample-exploited.json --format=json |
   jq -r '[.findings[]? | (.update_advice // (.update_to | values | {version: ., instead_of: null, state: "clean"}))
     as $a | select($a != null) | "\(.slug) \(.installed_version) -> \($a.version) \($a.state)"
@@ -985,7 +987,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 ## Complete example
 
 `fleetrune scan testdata/sites/bedrock --include-composer --label="Acme Ltd"
---advisories=testdata/advisories/sample-advisories.json --format=json`,
+--advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json`,
 exit code 0. Only the attribution string is shortened:
 
 ```json

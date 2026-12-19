@@ -211,7 +211,15 @@ func quoteArg(s string) string {
 
 // displayPath shows a user-supplied path without revealing an absolute
 // location: relative paths as given, absolute ones by base name.
-func displayPath(p string) string { return report.DisplayPath(p) }
+// Keep both ends of an overlong argument without copying it into the log.
+func displayPath(p string) string {
+	s := report.DisplayPath(p)
+	const keep = 256
+	if r := []rune(s); len(r) > 2*keep {
+		return string(r[:keep]) + "…" + string(r[len(r)-keep:])
+	}
+	return s
+}
 
 // shellArg returns p if it can be pasted into a shell command as is, else
 // the placeholder DIR. Used in suggested commands.

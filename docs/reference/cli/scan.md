@@ -28,7 +28,9 @@ in --core-dir and --content-dir. Windows has no scan-all.
 
 Text and Markdown show gaps in coverage and a work list before the details.
 Count each advisory once per component. JSON keeps a finding per entry file.
-Advisories to check by hand include affected versions and fixes in format 1.2.
+The work list ranks unconfirmed advisories by severity. Check these by hand.
+They count separately. Format 1.2 includes affected versions and fixes.
+Stale data appears in the status line and on stderr, also in text mode.
 Check the plugin's origin first when its own Update URI makes a match doubtful.
 
 Output:
@@ -281,12 +283,14 @@ Here is a flat response for one file in the standard fixture.
 
 ## Examples, one per flag
 
+The samples have fixed dates. Use the ten-year limit only for these files.
+
 ```sh
 fleetrune scan testdata/sites/standard
 fleetrune scan testdata/sites/standard --format=json
 fleetrune scan testdata/sites/standard --format=markdown --label="Standard demo"
 fleetrune scan testdata/sites/standard --no-color
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 fleetrune scan testdata/sites/bedrock --include-composer
 fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content
 fleetrune scan testdata/sites/bedrock --offline
@@ -308,7 +312,7 @@ high or above):
 
 <!-- docs-check: exit 5 -->
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high > /dev/null
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --fail-on=high > /dev/null
 fleetrune: --fail-on=high: 2 possible known vulnerabilities at or above high
 ```
 
@@ -316,23 +320,29 @@ Two datasets, and the list of known exploited vulnerabilities:
 
 <!-- docs-check: exit 5 -->
 ```console
-$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --advisories=testdata/advisories/sample-composer-advisories.json --exploited=testdata/advisories/sample-exploited.json --fail-on=high,exploited > /dev/null
+$ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --advisories=testdata/advisories/sample-composer-advisories.json --exploited=testdata/advisories/sample-exploited.json --fail-on=high,exploited > /dev/null
 fleetrune: --fail-on=high,exploited: 2 findings at or above high or known to be exploited
 ```
 
-`--accepted` with the same limit. The two findings are accepted until a date in
-2027 (after it, the exit code is 5 again):
+With `--accepted` and the same limit, the exit code is 1 until the
+entries expire. After that it is 5 again.
+
+Give the sample entries 90 days from today in a temporary copy.
+
+```sh
+accepted=$(mktemp -d)/accepted.json
+jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/accepted.json > "$accepted"
+```
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high > /dev/null
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --fail-on=high > /dev/null
 fleetrune: --fail-on=high: none open at or above high; 2 accepted and not counted
 ```
 
 Error and warning messages never print the exit code; the shell's `$?`
 has it.
 
-`--max-advisory-age` (accepts the sample dataset for 10 years, so it is
-never reported stale):
+With the same sample limit, the Bedrock scan exits 0.
 
 ```sh
 fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d

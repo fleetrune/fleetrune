@@ -68,7 +68,7 @@ rematch has no --fail-on. Use --fail-on with fleet findings on the saved results
 
 ```sh
 fleetrune rematch testdata/inventories/florist.json \
-  --advisories=testdata/advisories/sample-update-advice.json \
+  --advisories=testdata/advisories/sample-update-advice.json --max-advisory-age=3650d \
   --max-collection-age=3650d --format=markdown
 ```
 

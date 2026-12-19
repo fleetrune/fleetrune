@@ -26,11 +26,12 @@ This is the report of a made-up site in this repository, checked against a
 small made-up vulnerability list. The plugin names and the CVE numbers are
 invented; the layout is what you get for a real site. Parts are cut
 (`[...]`). Reports also come as Markdown for tickets and email, with the
-same parts as tables. Words you do not know are in the [glossary](../reference/glossary.md).
+same parts as tables. The sample dates are fixed. Use the long age limit
+only with the sample. Words you do not know are in the [glossary](../reference/glossary.md).
 
 <!-- docs-check: exit 1 (the scan is partial, which is part of the example) -->
 ```console
-$ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json
+$ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 FleetRune report: Example client
 WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.4.0
 
@@ -46,11 +47,14 @@ COVERAGE
 
 VULNERABILITIES
   5 possible known vulnerabilities in 4 components: 1 critical, 1 high, 2 medium, 1 low.
+  To check by hand: 1 unconfirmed advisory, highest medium.
 
   Work list
   - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
     origin first (its Update URI points elsewhere, so the name may match another plugin)
   - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 entry files
+  - Check by hand cache-control (must-use plugin) (unconfirmed, medium):
+    00000000-0000-4000-8000-000000000013
   - Update WordPress core 6.7.1 → 6.7.2: 2 advisories, highest medium
   - Update agency-base (theme) 4.2.0 → 4.2.1: 1 advisory, highest low
 
@@ -82,7 +86,7 @@ VULNERABILITIES
   - cache-control (must-use plugin): 00000000-0000-4000-8000-000000000013 (medium), affected: ≤
     2.4.0, fixed in 2.4.1
 
-  Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC (10 hours before this scan),
+  Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC ([...] before this scan),
   feed updated 2026-12-14 06:00 UTC.
   For data converted without --fetched-at, the fetch time is the modification time (file date).
 
@@ -107,6 +111,8 @@ PLUGINS (9)
 ## Complete or partial
 
 The second block says either `Status: complete` or `PARTIAL SCAN`.
+Look for a stale data warning on the same line. A complete scan can
+still miss recent advisories or updates.
 
 - **Complete**: no check was partial or failed. A check can still have been skipped. The lists are whole, as far as the
   files can tell.
@@ -170,6 +176,11 @@ the scan partial.
 
 Each line is one job for one site. Deal with exploited findings first.
 The list then goes by highest severity, action and name.
+
+“Check by hand” means the match is unconfirmed. Compare the installed
+version with the ranges under “Could not be checked”. The severity comes
+from the advisory. These jobs count separately from findings. An older
+inventory may have only the component name.
 
 Remove malicious packages. Review a component when its worst finding
 has no fix. An update named for the others leaves that finding open.
@@ -329,20 +340,24 @@ component name. Scan again or use `rematch` to get the ranges.
 
 The "Advisory data" line says when the list of vulnerabilities was
 downloaded. A vulnerability published after that moment is not in the
-report. The default limit is 7 days. Use a one-hour limit to see the
-warning with the sample data.
+report. The default limit is 7 days. Repeat the first scan with a one-hour
+limit in place of the ten-year sample limit. The sample is older than
+one hour, so this time the status line and stderr warn too.
 
 <!-- docs-check: exit 1 -->
 ```console
 $ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=1h
 [...]
   ! The advisory data was older than the allowed age when this scan ran. Advisories published since
-    it was fetched are missing. Refresh it with: fleetrune-advisories fetch
+    it was fetched are missing. Refresh it with: fleetrune-advisories fetch --source=wordfence
+    --out-dir=testdata/advisories
+[...]
+fleetrune: warning: the advisory dataset is older than the allowed age [...]
 ```
 
-Ask for a new scan with fresh data before you rely on it. (The example uses
-a fixed made-up list dated December 2026, so running it later shows this
-warning.)
+The refresh command is for real data on the machine that fetches it.
+Skip it for this example. Ask for a new scan with fresh data before you
+rely on a real report.
 
 A report that says "Vulnerability check not run" is only a list of what is
 installed. It says nothing about vulnerabilities.

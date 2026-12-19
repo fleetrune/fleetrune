@@ -143,7 +143,7 @@ func (c ReleaseCoverage) DirectoryText() string {
 	return fmt.Sprintf(" %s: %s of the plugin directory, %s of the theme directory.", label, c.plugins.Percent(), c.themes.Percent())
 }
 
-const textReleaseStale = "The release data was older than the allowed age when this scan ran. Fetch a new file with fleetrune-advisories fetch --source=releases --out-dir=DIR."
+const textReleaseStale = "The release data was older than the allowed age when this scan ran. Fetch a new file with "
 
 func releaseDate(inv *model.Inventory) string {
 	m := inv.ReleaseData

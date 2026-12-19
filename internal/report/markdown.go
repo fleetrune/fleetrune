@@ -17,11 +17,12 @@ func md(s string) string { return tf.EscapeMarkdown(s) }
 type mdReport struct {
 	inv     *model.Inventory
 	updates []advisory.UpdateTarget
+	dirs    RefreshDirs
 	b       strings.Builder
 }
 
 func renderMarkdown(inv *model.Inventory, opts Options) string {
-	r := &mdReport{inv: inv, updates: opts.updates(inv)}
+	r := &mdReport{inv: inv, updates: opts.updates(inv), dirs: opts.RefreshDirs}
 	r.header(opts.AsOf)
 	if lines := coverageLines(inv); len(lines) > 0 {
 		r.p("### Coverage\n\n")
@@ -42,7 +43,7 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 	if inv.ReleaseData != nil {
 		r.p("### Updates\n\n")
 		if inv.ReleaseData.Stale {
-			r.p("> **Warning:** %s\n\n", md(textReleaseStale))
+			r.p("> **Warning:** %s\n\n", md(textReleaseStale+r.dirs.Fetch("releases")))
 		}
 		for _, line := range releaseLines(inv) {
 			r.p("- %s\n", md(line))
@@ -123,7 +124,7 @@ func (r *mdReport) header(asOf time.Time) {
 	}
 	inc := IncompleteChecks(inv)
 	what := pick(inv.Rematched, "comparison", "scan")
-	r.p("- **%s status:** %s\n\n", tf.Capitalize(what), pick(len(inc) == 0, "complete", "partial"))
+	r.p("- **%s status:** %s\n\n", tf.Capitalize(what), pick(len(inc) == 0, "complete", "partial")+StaleStatus(inv))
 	if len(inc) == 0 {
 		return
 	}
@@ -197,20 +198,22 @@ func (r *mdReport) vulnerabilities() {
 	if n := len(names.Distinct(WithExpired(fs))); n > 0 {
 		r.p("%s.\n\n", md(expiredText(n)))
 	}
-	if len(fs) > 0 {
-		if len(rated) > 0 {
-			updates := componentUpdates(fs, inv.Extended(), r.updates)
-			var work WorkList
-			work.add("", inv, fs, updates)
-			fs = names.rows(fs)
-			updates = componentUpdates(fs, inv.Extended(), r.updates)
-			r.p("**Work list**\n\n")
-			for _, line := range work.Lines() {
-				r.p("- %s\n", md(line))
-			}
-			r.p("\n")
-			r.updateTable(updates, names)
+	work, manual := siteWork(inv, names, fs, r.updates)
+	if s := manual.Text(); s != "" {
+		r.p("%s\n\n", md(s))
+	}
+	if lines := work.Lines(); len(lines) > 0 {
+		r.p("**Work list**\n\n")
+		for _, line := range lines {
+			r.p("- %s\n", md(line))
 		}
+		r.p("\n")
+	}
+	if len(rated) > 0 {
+		fs = names.rows(fs)
+		r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), names)
+	}
+	if len(fs) > 0 {
 		t := tf.MarkdownTable{
 			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
 			OmitEmpty: []bool{false, true, false, false, false, false, true, true, true, false},
@@ -265,9 +268,9 @@ func (r *mdReport) vulnerabilities() {
 	}
 	r.p("%s\n\n", md(fileDateNote))
 	for _, d := range StaleDatasets(inv) {
-		r.p("> **Warning:** %s\n\n", md(StaleText(inv, d)))
+		r.p("> **Warning:** %s\n\n", md(r.dirs.StaleText(inv, d)))
 	}
-	if s := ExploitedStaleText(inv); s != "" {
+	if s := r.dirs.ExploitedStaleText(inv); s != "" {
 		r.p("> **Warning:** %s\n\n", md(s))
 	}
 }

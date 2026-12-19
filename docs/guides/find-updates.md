@@ -60,18 +60,20 @@ the previous file in place. See the [limits](../reference/cli/fleetrune-advisori
 
 ## Compare
 
-Try the made-up release file in the repository.
+Try the made-up release file in the repository. The sample files have
+fixed dates. Only these examples use a ten-year limit. The age you see
+depends on the day you run the scan.
 
 ```sh
 file=testdata/advisories/sample-releases.json
-fleetrune-advisories inspect "$file"
+fleetrune-advisories inspect "$file" --max-age=3650d
 ```
 
 ```console
-$ fleetrune scan testdata/sites/standard --releases="$file"
+$ fleetrune scan testdata/sites/standard --releases="$file" --max-release-age=3650d
 [...]
 UPDATES
-  Release data generated 2026-12-19 00:00 UTC (16 hours before this scan).
+  Release data generated 2026-12-15 00:00 UTC ([...] before this scan).
   Components with a newer release: 2.
   WordPress core 6.7.1 → 6.9
   agency-tools (plugin, agency-tools/agency-tools.php) 2.0.0 → 2.1, requires WordPress 6.8
@@ -81,6 +83,8 @@ UPDATES
   Compared with WordPress.org: 4 · Not in the directory: 5 · Not checked (own update source,
     must-use, uncertain): 4. Release data: 100% of the plugin directory, 100% of the theme
     directory. A missing slug may be private, closed or missed by the fetch.
+  Requirements are for the listed release. PHP and compatibility were not checked. See
+    vulnerabilities separately for fixes.
 [...]
 ```
 
@@ -94,16 +98,17 @@ out="$HOME/fleetrune-demo/updates"
 
 <!-- docs-check: exit 1 (one advisory check is partial) -->
 ```sh
-fleetrune scan-all --out="$out" --releases="$file" \
-  --advisories=testdata/advisories/sample-advisories.json \
+fleetrune scan-all --out="$out" --releases="$file" --max-release-age=3650d \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   testdata/sites/standard testdata/sites/bedrock
 ```
 
 ```console
 $ fleetrune fleet updates "$out"
 UPDATES
-  3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all. Release data: 100% of
-  the plugin directory, 100% of the theme directory. Partial sites: 1. Some components may be missing.
+  3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all. Release data: 100%
+  of the plugin directory, 100% of the theme directory. Partial sites: 1. Some components may be
+  missing.
   Other entries: 2 current or ahead, 9 not listed, 7 unchecked, 0 unknown, 0 no data.
   COMPONENT            LATEST  INSTALLED (SITES)     SITES BEHIND
   WordPress core       6.9     6.7.1 (1), 6.6.2 (1)  bedrock, standard
