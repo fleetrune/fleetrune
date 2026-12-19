@@ -7,7 +7,7 @@ import (
 )
 
 // VersionKey is for comparison only. Keep the original string for output.
-// Two comparable keys are equal if every reading used by the matcher agrees.
+// Equal keys must also agree on the words, even when PHP gives them one rank.
 // Compare orders by release alone, so two different tags can tie.
 type VersionKey struct {
 	typ     string
@@ -20,7 +20,19 @@ type VersionKey struct {
 // A version outside the grammar has no release. Keep its spelling apart
 // from other unknowns (for example two different Composer branches).
 func Key(typ, v string) VersionKey {
-	v = strings.TrimSpace(v)
+	if typ != model.ComponentComposer {
+		v = TrimVersion(v)
+		// In a fleet, a build name says nothing about which came first.
+		// Keep numeric parts such as 1.0+2 in the usual PHP order.
+		if _, build, ok := strings.Cut(v, "+"); ok && strings.Trim(build, "0123456789.") != "" {
+			return VersionKey{typ: typ, tag: v}
+		}
+	}
+	return matchKey(typ, v)
+}
+
+// matchKey keeps PHP's reading of + for advisory ranges.
+func matchKey(typ, v string) VersionKey {
 	k := VersionKey{typ: typ}
 	if typ == model.ComponentComposer {
 		if form, ok := normalizeComposer(v); ok {
@@ -68,23 +80,15 @@ func numberKey(n string) string {
 	return "0"
 }
 
-// partKey writes each part as the value used by compareNumeric or
-// compareSpecial. A word's rank, including that of an unknown word, is
-// all that PHP compares. Use one spelling of each rank.
+// partKey keeps the words themselves. PHP compares only their ranks,
+// so using the rank here would merge, for example, hotfix and lts.
 func partKey(form string) string {
 	parts := strings.Split(form, ".")
 	for i, p := range parts {
 		if startsDigit(p) {
 			parts[i] = numberKey(p)
-			continue
-		}
-		rank := specialOrder(p)
-		parts[i] = "x" // unknown word
-		for _, f := range specialForms {
-			if rank == f.order {
-				parts[i] = f.name
-				break
-			}
+		} else if p == "p" {
+			parts[i] = "patch"
 		}
 	}
 	return strings.Join(parts, ".")
@@ -107,4 +111,23 @@ func (k VersionKey) Compare(other VersionKey) (int, bool) {
 		return 0, true
 	}
 	return phpVersionCompare(k.suffix, other.suffix), true
+}
+
+// Canonical returns the comparison form for choosing among spellings
+// that actually occur. Never substitute it for a site's version.
+func (k VersionKey) Canonical() string {
+	if !k.Comparable() {
+		return k.tag
+	}
+	if k.typ == model.ComponentComposer {
+		return k.suffix
+	}
+	if k.typ != model.ComponentCore {
+		return k.tag
+	}
+	n := k.numbers
+	if n == "" {
+		n = "0"
+	}
+	return n + strings.TrimPrefix(k.suffix, "0")
 }

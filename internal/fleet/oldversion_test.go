@@ -101,7 +101,8 @@ func TestCoreReleaseInViews(t *testing.T) {
 	extend(one)
 	extend(two)
 	e := Summary(sites(one, two), testNow).TopComponents[0]
-	if e.UpdateTo == nil || *e.UpdateTo != "6.9.0" || *e.FixedIn != "6.9.0" {
+	if e.UpdateTo == nil || *e.UpdateTo != "6.9" || *e.FixedIn != "6.9" ||
+		strings.Join(e.FixedInSpellings, " ") != "6.9 6.9.0" || strings.Join(e.UpdateToSpellings, " ") != "6.9 6.9.0" {
 		t.Errorf("update to %s, fixed in %s", deref(e.UpdateTo), deref(e.FixedIn))
 	}
 	// A list of versions has the newest first, whatever the number of parts.

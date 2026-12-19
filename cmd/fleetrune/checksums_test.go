@@ -567,3 +567,13 @@ func TestChecksumCleanCoverage(t *testing.T) {
 		}
 	}
 }
+
+// A plus in a source build still separates parts in a scan.
+func TestChecksumSourceBuild(t *testing.T) {
+	dir := siteOf(t, "6.9+0-src")
+	file := tempFile(t, "6.9.json", `{"checksums":{"wp-login.php":"`+emptyMD5+`"}}`)
+	r := runCmd("scan", dir, "--core-checksums="+file, "--format=json")
+	if r.code != 0 || !strings.Contains(r.stdout, `"missing": 1`) {
+		t.Errorf("source build: %d %s", r.code, r.stderr)
+	}
+}

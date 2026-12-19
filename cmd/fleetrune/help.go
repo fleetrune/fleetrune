@@ -408,7 +408,12 @@ A leading v or V, also with a dot, does not count. A release shown as both
 3.4.1 and v3.4.1 counts once. The views show both spellings. WordPress 6.9
 and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
 Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
-cover that tag. Check unknown versions by hand.
+cover that tag. Different words such as hotfix and lts can also tie. They
+count as two releases. Check versions marked "not comparable" by hand.
+For example, the build names in 1.0+abc and 1.0+def give no order.
+
+In components CSV, also_written lists the other spellings or is empty.
+In diff CSV, change=spelling means that only the spelling changed.
 
 --version and --drift only compare version numbers. Whether a version has a
 known vulnerability is decided during the scan; ask for that with findings.
@@ -430,6 +435,8 @@ fleet brief prints the findings of saved inventories in a small document:
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst. Versions that differ only in spelling share
     a row. The same rules for leaving out private text apply to each spelling.
+    A brief with a spellings list has version 1.1. Otherwise it has 1.0.
+    check-answer reads both. The answer has version 1.0 in either case.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as
@@ -550,7 +557,7 @@ Prints the JSON Schema (draft 2020-12) built into this binary:
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
-  brief        the output of fleetrune fleet brief
+  brief        the output of fleetrune fleet brief, versions 1.0 and 1.1
   answer       what an AI assistant writes for fleetrune fleet check-answer
 `
 

@@ -20,7 +20,7 @@
 #   titles    every page has one title and one description, each different
 #             from those of all other pages. Redirect pages are exempt
 #   schemas   schemas/inventory-v1.json, advisories-v1.json, exploited-v1.json,
-#             accepted-v1.json, brief-v1.json and answer-v1.json are identical,
+#             accepted-v1.json, brief-v1.1.json and answer-v1.json are identical,
 #             byte for byte, to `fleetrune schema ...`; a fixed copy such as inventory-v1.0.json
 #             to the file of that name in the repository's schemas/ or, when
 #             there is none, to the current schema
@@ -367,6 +367,8 @@ def check(site, base, schemas, repo):
     for s in schemas:
         if "schemas/%s-v1.json" % s not in files:
             bad("schemas/%s-v1.json" % s, 0, "schema is not published")
+    if "schemas/brief-v1.1.json" not in files:
+        bad("schemas/brief-v1.1.json", 0, "schema is not published")
     for name in files:
         if not name.startswith("schemas/") or name.endswith("/index.html"):
             continue
@@ -375,8 +377,10 @@ def check(site, base, schemas, repo):
             bad(name, 0, "unexpected file in schemas/; scripts/site-check.sh cannot tell what it should contain")
             continue
         want, source = schemas[m.group(2)], "`fleetrune schema %s`" % m.group(2)
-        if m.group(3) and repo and exact(repo, "schemas/" + m.group(1)):
-            source = "schemas/" + m.group(1)
+        # Both published names for brief 1.0 keep the released file.
+        fixed = "schemas/brief-v1.json" if name in ("schemas/brief-v1.json", "schemas/brief-v1.0.json") else name
+        if name != "schemas/brief-v1.1.json" and repo and (m.group(3) or m.group(2) == "brief") and exact(repo, fixed):
+            source = fixed
             with open(os.path.join(repo, source), "rb") as f:
                 want = f.read()
         with open(files[name], "rb") as f:
@@ -440,7 +444,7 @@ GOOD = {
     "schemas/advisories-v1.json": SCHEMAS["advisories"].decode(),
     "schemas/accepted-v1.json": SCHEMAS["accepted"].decode(),
     "schemas/exploited-v1.json": SCHEMAS["exploited"].decode(),
-    "schemas/brief-v1.json": SCHEMAS["brief"].decode(),
+    "schemas/brief-v1.1.json": SCHEMAS["brief"].decode(),
     "schemas/answer-v1.json": SCHEMAS["answer"].decode(),
 }
 # (name, file, content or what to add to the body or None to delete it, expected message)
@@ -494,6 +498,8 @@ BREAK = [
     ("empty description", "x/index.html", page("X", "").replace("About X.", " "), "x/index.html: no description"),
     ("same title", "x/index.html", page("CI", "").replace("About CI.", "Other."), "same title as guides/ci/index.html"),
     ("same description", "x/index.html", page("X", "").replace("About X.", "About CI."), "same description as guides/ci/index.html"),
+    ("changed brief schema", "schemas/brief-v1.1.json", " ", "schema differs from `fleetrune schema brief`"),
+    ("changed released brief", "schemas/brief-v1.json", " ", "schema differs from schemas/brief-v1.json"),
     ("changed schema", "schemas/inventory-v1.json", " ", "schema differs from `fleetrune schema inventory`"),
     ("changed fixed copy", "schemas/inventory-v1.1.json", " ", "inventory-v1.1.json: schema differs"),
     ("changed fixed copy of an older format", "schemas/inventory-v1.0.json", "{}", "schema differs from schemas/inventory-v1.0.json"),
@@ -509,6 +515,9 @@ BREAK = [
 
 
 def self_test(tmp, base, repo):
+    with open(os.path.join(repo, "schemas/brief-v1.json"), encoding="utf-8") as f:
+        GOOD["schemas/brief-v1.json"] = GOOD["schemas/brief-v1.0.json"] = f.read()
+
     def build(changes):
         site = os.path.join(tmp, "site")
         shutil.rmtree(site, ignore_errors=True)

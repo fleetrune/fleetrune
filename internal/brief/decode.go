@@ -31,6 +31,10 @@ func head(data []byte, format, version string, other error) error {
 	switch {
 	case h.Format != format:
 		return other
+	case format == Format:
+		if h.Version != Version && h.Version != VersionSpellings {
+			return fmt.Errorf("made for another version of FleetRune: version must be %q or %q", Version, VersionSpellings)
+		}
 	case h.Version != version:
 		return fmt.Errorf("made for another version of FleetRune: version must be %q", version)
 	}
@@ -69,6 +73,9 @@ func Decode(data []byte) (*Brief, error) {
 		}
 		findings[f.ID] = true
 		for _, in := range f.Installed {
+			if b.Version == Version && in.Spellings != nil {
+				return nil, errors.New("spellings require brief version 1.1")
+			}
 			if len(in.Sites) == 0 || !in.validSpellings(f.ComponentType) {
 				return nil, errors.New("the list of findings is not valid")
 			}

@@ -250,8 +250,9 @@ mounts and concurrent changes have the same risks as above.
 ### A6: AI assistants
 
 Each spelling of a version in a brief passes the same check as the first.
-The reader checks that it names the same release and refers only to sites
-listed for it (`TestBriefSpellingsChecked`).
+The reader allows `spellings` only in brief 1.1. It checks that each
+spelling names the same release and refers only to sites listed for it,
+even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked`).
 
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |

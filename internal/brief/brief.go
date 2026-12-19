@@ -28,10 +28,11 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
-// Format and Version identify the document.
+// Write the oldest version that can hold the brief.
 const (
-	Format  = "fleetrune-brief"
-	Version = "1.0"
+	Format           = "fleetrune-brief"
+	Version          = "1.0"
+	VersionSpellings = "1.1"
 )
 
 // about tells a reader without any other instructions what this is.

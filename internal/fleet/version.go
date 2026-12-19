@@ -44,7 +44,7 @@ func (c Constraint) IsZero() bool { return c.Op == "" }
 // "!=1.0" or a bare version (meaning "="), or up to four of them joined by
 // commas, which must all hold: ">=4.0,<5.3.2". "" means no constraint.
 func ParseConstraint(s string) (Constraint, error) {
-	s = strings.TrimSpace(s)
+	s = advisory.TrimVersion(s)
 	if s == "" {
 		return Constraint{}, nil
 	}
@@ -54,7 +54,7 @@ func ParseConstraint(s string) (Constraint, error) {
 		}
 		var out *Constraint
 		for i := len(parts) - 1; i >= 0; i-- {
-			if strings.TrimSpace(parts[i]) == "" {
+			if advisory.TrimVersion(parts[i]) == "" {
 				return Constraint{}, errInvalidConstraint
 			}
 			c, err := ParseConstraint(parts[i])
@@ -72,7 +72,7 @@ func ParseConstraint(s string) (Constraint, error) {
 			break
 		}
 	}
-	v := strings.TrimSpace(s[len(op):])
+	v := advisory.TrimVersion(s[len(op):])
 	if hint, ok := branchHint(v); ok {
 		return Constraint{}, fmt.Errorf("a version cannot hold x or *; %s", hint)
 	}

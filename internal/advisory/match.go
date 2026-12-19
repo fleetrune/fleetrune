@@ -338,7 +338,7 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 		}
 		if version != nil && ValidVersion(*version) {
 			in.version = *version
-			in.key = Key(typ, *version)
+			in.key = matchKey(typ, *version)
 		}
 		k := compKey{typ, key}
 		idx[k] = append(idx[k], in)

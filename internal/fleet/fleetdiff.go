@@ -77,7 +77,7 @@ type RaisedFinding struct {
 // SiteDiff is what changed on one site. The lists mean the same as in
 // DiffResult.
 type SiteDiff struct {
-	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	CoreFiles []CoreChange `json:"core_files"`
 	Site      string       `json:"site"`
 	State     string       `json:"state"`
 	Problems  []string     `json:"problems"`
@@ -97,7 +97,7 @@ type SiteDiff struct {
 	Added        []Change `json:"added"`
 	Removed      []Change `json:"removed"`
 	Updated      []Change `json:"updated"`
-	Spellings    []Change `json:"spellings,omitempty"`
+	Spellings    []Change `json:"spellings"`
 	NotSeen      []Change `json:"not_seen_now"`
 	NotKnown     []Change `json:"not_known_before"`
 
@@ -233,7 +233,7 @@ func DiffFleets(before, after []Site, exploited bool, notLoaded []string) FleetD
 
 func emptySite(name, state string, problems ...string) SiteDiff {
 	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, Spellings: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
 		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}, Unconfirmed: []model.Finding{}}
 }
@@ -1051,7 +1051,7 @@ func (c groupedChange) whatText() string {
 // componentChange is the same change of a component on one or more sites.
 type componentChange struct {
 	kind     componentKind
-	old, new []string
+	old, new Spellings
 	c        Change
 	sites    []string
 	entry    string // as oddEntry, on one of the sites
@@ -1073,15 +1073,15 @@ func (d FleetDiff) componentChanges() []componentChange {
 				k := key{c.ComponentType, c.Slug, deref(c.EntryID), advisory.Key(c.ComponentType, deref(c.Old)), advisory.Key(c.ComponentType, deref(c.New))}
 				g := groups[k]
 				if g == nil {
-					g = &componentChange{kind: kind, c: c}
+					g = &componentChange{kind: kind, c: c, old: Spellings{}, new: Spellings{}}
 					groups[k] = g
 					cs = append(cs, g)
 				}
 				if e := oddEntry(c, shared); e != "" {
 					g.entry = e
 				}
-				g.old = append(g.old, verText(c.Old))
-				g.new = append(g.new, verText(c.New))
+				g.old.Add(verText(c.Old), site.Site)
+				g.new.Add(verText(c.New), site.Site)
 				// Two plugins of one name can have the same change.
 				if n := len(g.sites); n == 0 || g.sites[n-1] != site.Site {
 					g.sites = append(g.sites, site.Site)
@@ -1115,10 +1115,10 @@ func unseenNote(cs []componentChange) string {
 
 func (c componentChange) versions() (from, to string) {
 	if c.kind.from {
-		from = Written(c.old)
+		from = c.old.Text(c.c.ComponentType)
 	}
 	if c.kind.to {
-		to = Written(c.new)
+		to = c.new.Text(c.c.ComponentType)
 	}
 	if c.c.Direction == "downgrade" || c.c.NotComparable {
 		to += " (" + c.c.direction() + ")"

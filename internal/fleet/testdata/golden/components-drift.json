@@ -9,6 +9,7 @@
       "versions": [
         {
           "version": "5.3",
+          "spellings": [],
           "count": 5,
           "sites": [
             "Bäckerei Müller",
@@ -20,6 +21,7 @@
         },
         {
           "version": "5.2",
+          "spellings": [],
           "count": 1,
           "sites": [
             "clinic"
@@ -34,6 +36,7 @@
       "versions": [
         {
           "version": "8.2.1",
+          "spellings": [],
           "count": 2,
           "sites": [
             "Bäckerei Müller",
@@ -42,6 +45,7 @@
         },
         {
           "version": "8.2.0",
+          "spellings": [],
           "count": 1,
           "sites": [
             "acme-shop"
@@ -49,6 +53,7 @@
         },
         {
           "version": "7.9.0",
+          "spellings": [],
           "count": 1,
           "sites": [
             "dental"
@@ -63,6 +68,7 @@
       "versions": [
         {
           "version": "5.3.2",
+          "spellings": [],
           "count": 1,
           "sites": [
             "Bäckerei Müller"
@@ -70,6 +76,7 @@
         },
         {
           "version": "5.3.1",
+          "spellings": [],
           "count": 2,
           "sites": [
             "acme-shop",
@@ -85,6 +92,7 @@
       "versions": [
         {
           "version": "4.1.1",
+          "spellings": [],
           "count": 1,
           "sites": [
             "florist"
@@ -92,6 +100,7 @@
         },
         {
           "version": "4.1.0",
+          "spellings": [],
           "count": 1,
           "sites": [
             "acme-shop"
@@ -99,6 +108,7 @@
         },
         {
           "version": "4.0.0",
+          "spellings": [],
           "count": 1,
           "sites": [
             "dental"

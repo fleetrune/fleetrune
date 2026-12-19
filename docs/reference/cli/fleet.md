@@ -153,7 +153,12 @@ A leading v or V, also with a dot, does not count. A release shown as both
 3.4.1 and v3.4.1 counts once. The views show both spellings. WordPress 6.9
 and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
 Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
-cover that tag. Check unknown versions by hand.
+cover that tag. Different words such as hotfix and lts can also tie. They
+count as two releases. Check versions marked "not comparable" by hand.
+For example, the build names in 1.0+abc and 1.0+def give no order.
+
+In components CSV, also_written lists the other spellings or is empty.
+In diff CSV, change=spelling means that only the spelling changed.
 
 --version and --drift only compare version numbers. Whether a version has a
 known vulnerability is decided during the scan; ask for that with findings.
@@ -293,7 +298,7 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   ASCII case-insensitive. Allowed characters: letters, digits, `. _ - / *`.
 - `--type=core` matches WordPress core (slug `wordpress`).
 - `--version` takes `<`, `<=`, `>`, `>=`, `=`, `==` or `!=` followed by a
-  version; no operator means `=` (`--version=8.2` is exactly 8.2). The
+  version; no operator means `=` (a tie in release order). The
   version must start with a digit after any `v`, `V`, `v.` or `V.` and have no empty
   parts; anything else (`~8.2`, `8..2`, `-1`) is a usage error, exit 2.
   Quote it in the shell (`--version='<6.0.2'`). For a range, join up to four
@@ -304,7 +309,7 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   `--version=6.9.0` finds `6.9` too. A plugin or theme search for `<2.0.0` also
   includes `2.0` because [an advisory can cover that tag](../matching.md#two-spellings-of-one-release).
   `>2.0` does not make `2.0.0` newer. A version that cannot be compared,
-  such as a Composer branch, stays in the list for a manual check.
+  such as a Composer branch or a plugin build `1.0+abc`, stays in the list for a manual check.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
   bakery, clinic." So is a site whose list is there but misses something, because the
@@ -355,6 +360,7 @@ incomplete is named, as in `find`: a component that is not shown may still be th
 `--drift` counts [releases](../matching.md#version-comparison). A version
 shown as "3.4.1 (also written v3.4.1)" counts once, also when a site has
 both spellings in different main files. `2.0` and `2.0.0` count separately.
+So do `2.1-ce` and `2.1-ee`, even though neither ranks higher.
 An unknown version still has its own row. The WordPress version counts in
 `summary` group `6.9` with `6.9.0`. Each site's own row keeps its spelling.
 
@@ -405,9 +411,10 @@ scanned after NEW (arguments swapped); the diff is still printed.
 
 ### Core files
 
-When a scan requested [core checksums](../../guides/core-checksums.md), `summary`
-includes `totals.sites_with_core_differences` in JSON. Each site with a result has
-`core_differences`, the number different or missing. CSV adds both columns and
+In `summary` JSON, `totals.sites_with_core_differences` is `null` when no
+scan requested [core checksums](../../guides/core-checksums.md). Each site's
+`core_differences` is the number different or missing, or `null` without a
+result. When a comparison was requested, CSV adds both columns and
 repeats the total on each row. A blank site count means no comparison.
 `summary` and `findings` name sites where a requested comparison was incomplete,
 even without advisory data. A new gap gives 1 with `diff --fail-on=checksums`.
@@ -545,10 +552,11 @@ with `=`, `+`, `-`, `@`, a tab or a carriage return (after optional spaces)
 gets a leading `'` so spreadsheet programs do not run it as a formula
 (`TestCSVInjection` in `internal/fleet`).
 
-In `components` CSV, one row stands for one release. When any release has
-several spellings, the last column `also_written` lists the other spellings
-separated by `; `. In `diff` CSV, `spelling` is a change of spelling alone.
-The direction is `not comparable` when the versions cannot be ordered.
+In `components` CSV, one row stands for one release. The last column
+`also_written` lists other spellings separated by `; `. It is empty when
+there are none. In `diff` CSV, `change=spelling` is a change of spelling
+alone. A tie has an empty direction. A version without an order gives
+`direction=not comparable`.
 
 Every view that shows or counts findings carries the attribution that the data
 licence requires; keep it in copies you pass on. Where it is in each format:
@@ -567,7 +575,7 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
 - A change to an existing field is a breaking change. It is named in the
   [changelog](../../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
   0.3 to `fleet diff` were.
-- Optional fields are described below. As in the inventory, `null` means not known or not checked (a
+- Every field is always there. As in the inventory, `null` means not known or not checked (a
   count of `null` is not 0), and `[]` checked and none found. Each finding has the fields of a
   finding of its inventory, so `update_advice` is `null` for one of schema 1.0 or 1.1.
 - The order is the byte order of [sorting](#order-csv-and-attribution), so two runs on the same
@@ -576,24 +584,29 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
 [Version comparison](../matching.md#version-comparison) in these views works as follows.
 
 - In `components[].versions[]` and `summary`'s `core_versions[]`, `version` is
-  the first spelling in byte order. `count` and `sites` count each site once
-  for that release. Only when several spellings occur, `spellings[]` gives
-  each `version` and its `sites`, including the first. A site can be on more
-  than one of those lists. Releases are listed newest first, ties in byte
-  order and unknown last.
-- In `summary`, a row of `top_components[]` can have `fixed_in_spellings`
-  or `update_to_spellings` when sites give the same fix or update in
-  different ways. Each lists all the spellings in byte order, including
-  the one in `fixed_in` or `update_to`.
+  the spelling used on most sites. A tie favours the canonical spelling,
+  such as `6.9` for WordPress. If it is absent, prefer a spelling without
+  the prefix, then the shorter one, then byte order. `count` and `sites`
+  count each site once for that release. With several spellings,
+  `spellings[]` gives each `version` and its `sites` in byte order, including
+  the main spelling. Otherwise it is empty. A site can be on several lists.
+  Releases are listed newest first, ties in byte order and unknown last.
+- In `summary`, `top_components[]` uses the same rule for `fixed_in` and
+  `update_to`. The lists `fixed_in_spellings` and `update_to_spellings`
+  give all spellings in byte order when there are several, otherwise `[]`.
 - In `find`, `hits[].version` keeps the site's spelling. With a filter,
   `version_unknown` is true when the version cannot be compared.
-- In `diff`, a change of spelling goes in the optional `spellings[]` of
+- In `diff`, a change of spelling goes in `spellings[]` of
   the file comparison or of each entry in `sites[]`. It has the fields of
   an `updated[]` row, including `old_version` and `new_version`. It leaves
   `core`, `updated` and `totals.component_changes` alone. A tie or an unknown
   has an empty `direction`. Only the latter has `not_comparable: true`.
+  With no spelling changes, `spellings` is `[]`.
+- `brief` has its own [JSON contract](../brief-and-answer.md). It writes
+  1.0 unless an installed row has `spellings`, which needs 1.1.
+  `check-answer` reads both. Answers stay at 1.0.
 
-These views have no `format` or `version` field and no JSON Schema, unlike the inventory and the
+The five views above have no `format` or `version` field and no JSON Schema, unlike the inventory and the
 [brief and answer](../brief-and-answer.md). They are made from inventories for one run of a script
 and are not read back by FleetRune; a version number without a schema to check it against would
 promise more than is tested. If you keep the output, keep `fleetrune --version` with it.

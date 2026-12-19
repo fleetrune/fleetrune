@@ -454,6 +454,7 @@ func TestTargetInTwoSpellings(t *testing.T) {
 		{model.ComponentPlugin, "3.4.1", "v3.4.1", "3.4.1"},
 		{model.ComponentPlugin, "v3.4.1", "3.4.1", "v3.4.1"},
 		{model.ComponentPlugin, "3.4-beta1", "3.4-Beta1", "3.4-beta1"},
+		{model.ComponentPlugin, "3.4-hotfix", "3.4-lite", "at least 3.4-hotfix"},
 		{model.ComponentPlugin, "3.4.1", "v3.4.2", "at least v3.4.2"},
 	} {
 		typ := func(f *model.Finding) { f.ComponentType = c.typ }

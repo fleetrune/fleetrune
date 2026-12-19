@@ -510,48 +510,8 @@
           "description": "true: it was accepted, but is now known to be exploited and counts again.",
           "type": "boolean"
         },
-        "spellings": {
-          "description": "Versions as written on each site. Present only when the same releases have several spellings.",
-          "type": "array",
-          "minItems": 2,
-          "items": {
-            "$ref": "#/$defs/spelling"
-          }
-        },
         "sites": {
           "description": "The sites.",
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "pattern": "^site-[0-9]{2,5}$"
-          }
-        }
-      }
-    },
-    "spelling": {
-      "description": "One spelling of the installed version, its fix and the update.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "version",
-        "sites"
-      ],
-      "properties": {
-        "version": {
-          "description": "Installed version, with the same omissions as in the main row.",
-          "type": "string"
-        },
-        "fixed_version": {
-          "description": "Fix as written, when listed.",
-          "type": "string"
-        },
-        "update_to": {
-          "description": "Update as written, when given.",
-          "type": "string"
-        },
-        "sites": {
-          "description": "The sites with this spelling.",
           "type": "array",
           "minItems": 1,
           "items": {

@@ -310,7 +310,7 @@ func releaseForm(v string) string {
 
 // comparePlain is CompareVersions without what cannot mean another version.
 func comparePlain(a, b string) (cmp int, ok bool) {
-	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	a, b = TrimVersion(a), TrimVersion(b)
 	if !ValidVersion(a) || !ValidVersion(b) {
 		return 0, false
 	}
@@ -353,9 +353,13 @@ var versionWord = regexp.MustCompile("[A-Za-z]+")
 // in the order.
 type versionOrder func(a, b string) (int, bool)
 
+// TrimVersion removes only the four whitespace bytes allowed around
+// WordPress versions in comparisons.
+func TrimVersion(v string) string { return strings.Trim(v, " \t\r\n") }
+
 // Keep the file grammar strict. Whitespace is ignored only for comparison.
 func byRelease(a, b string) (int, bool) {
-	return CompareReleases(strings.TrimSpace(a), strings.TrimSpace(b))
+	return CompareReleases(TrimVersion(a), TrimVersion(b))
 }
 
 var (
@@ -400,8 +404,7 @@ func compareFor(typ string) versionOrder {
 	}
 }
 
-// SameRelease reports whether two versions are the same release in every reading,
-// however they are written.
+// SameRelease reports whether two spellings name one release in fleet views.
 func SameRelease(typ, a, b string) bool {
 	x := Key(typ, a)
 	return x.Comparable() && x == Key(typ, b)

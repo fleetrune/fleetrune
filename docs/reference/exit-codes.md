@@ -201,7 +201,8 @@ and does not change the code. Details: [two directories](cli/fleet.md#two-direct
 a file or folder was not read, so that sites are missing; that includes symbolic links and names such as `a.JSON`. With `--names-for`, 4 also means that the inventories do not
 make that brief, and 2 that there is no terminal. `fleet check-answer` ends with 0 only when the answer matches the brief,
 and with 4 when it does not or when a file cannot be used; nothing is on stdout then. 2 is invalid usage,
-or `--names-from` without a terminal.
+or `--names-from` without a terminal. The codes are the same for briefs
+of [format 1.0 and 1.1](brief-and-answer.md). An unsupported version gives 4.
 
 ## fleetrune report
 

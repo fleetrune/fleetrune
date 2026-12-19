@@ -57,7 +57,7 @@ func coreChanges(site string, before, after *model.CoreChecksums) []CoreChange {
 			}
 		}
 	}
-	var out []CoreChange
+	out := []CoreChange{}
 	for _, kind := range []string{"different", "missing", "resolved"} {
 		if paths := changes[kind]; len(paths) > 0 {
 			slices.SortFunc(paths, tf.NaturalCompare)
@@ -76,7 +76,7 @@ func incompleteCore(inv *model.Inventory) bool {
 
 // CoreFiles is the first run, when all differences count.
 func CoreFiles(sites []Site) []CoreChange {
-	var all []CoreChange
+	all := []CoreChange{}
 	for _, s := range sites {
 		all = append(all, coreChanges(s.Name, nil, s.Inv.CoreChecksums)...)
 	}

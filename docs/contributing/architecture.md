@@ -75,7 +75,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.3.1-dev`). |
-| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `brief-v1.json` stays at 1.0. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
 ## Data flow of a scan
@@ -199,8 +199,14 @@ both directions. Add an example here when changing the rules.
 Keep `a` and `b` as written. For each, derive `advisory.Key(type, version)`.
 The key is local to the comparison. Never put it in a report.
 
-- Trim surrounding whitespace. Check for 1 to 64 bytes of
-  `[A-Za-z0-9.+_~-]` with a digit. If either fails, `comparable` and
+- For `composer`, use `CompareComposer` as written, without trimming.
+  It pads numbers to four parts, recognises stability names and ignores
+  build metadata. A tie means `same_release`. Branches have no order.
+- For core, plugins and themes, trim only ASCII space, tab, CR and LF
+  at either end. Require 1 to 64 bytes of `[A-Za-z0-9.+_~-]` with an
+  ASCII digit. A build name after `+` has no order. Keep the numeric
+  separator when only digits and dots follow the first `+`, as in `1.0+2`.
+- For every type, if either version has no order, `comparable` and
   `same_release` are false. Ignore `order` (stored as 0).
 - Remove one leading `v` or `V` and an optional dot if a digit follows
   immediately. Fold the whole words `dev`, `alpha`, `beta`, `rc`,
@@ -210,14 +216,20 @@ The key is local to the comparison. Never put it in a report.
   the remaining parts as suffixes of `0.` with the same PHP rules.
   `-1` means `a` is older, `1` newer and `0` a tie. Dates get no special
   treatment. See `canonicalize` and `specialForms` in `internal/advisory/version.go`.
-- For core, a tie means `same_release`. For plugins and themes require a
-  tie **also** with the prefix and word changes alone, without padding
-  or dropping `-src`. This is the tag comparison. It breaks ties when
-  picking fixes. An [affected range](../reference/matching.md#two-spellings-of-one-release)
-  counts if either reading puts the version in it. Test both ends in
-  the same reading.
+- For `same_release`, compare the normalised parts as text. Use the same
+  separators and numeric values as for order. Keep the words, including
+  unknown ones. The patch alias `p` stands for `patch`. The words in
+  `2.0-beta` and `2.0-bugfix` have the same rank but name different releases.
+  For core, drop `-src` and trailing zero parts of the leading number.
+  Keep a zero after a suffix, as in `6.9-RC1.0`. For plugins and themes
+  keep the tag too, including `-src` and all numeric parts.
 
-Composer packages keep their own order. Inside one inventory, use the
+The scanner reads `+` as a separator in WordPress advisory ranges and
+core checksum selection. A plugin or theme [range](../reference/matching.md#two-spellings-of-one-release)
+counts if either the tag or the release order puts the version in it.
+Test both ends in the same reading. Tag order breaks ties when picking fixes.
+
+Inside one inventory, use the
 exact string to identify the entry a finding belongs to. Two plugins in
 different directories can have the same entry ID.
 

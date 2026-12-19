@@ -445,6 +445,13 @@ func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 	slices.SortFunc(shown, compareGroups)
 	b.Data = dataOf(sites, shown)
 	for _, g := range shown {
+		for i := range g.Installed {
+			in := &g.Installed[i]
+			if len(in.Spellings) > 0 {
+				b.Version = VersionSpellings
+				in.chooseSpelling(g.ComponentType)
+			}
+		}
 		g.sortInstalled()
 		b.Findings = append(b.Findings, g.Finding)
 	}
@@ -566,6 +573,35 @@ func (in *Installed) addSpelling(s Spelling, site string) {
 	}
 	s.Sites = []string{site}
 	in.Spellings = append(in.Spellings, s)
+}
+
+// chooseSpelling keeps the installed version, fix and update together
+// as one site wrote them. The reader checks the first entry against the row.
+func (in *Installed) chooseSpelling(typ string) {
+	versions := fleet.Spellings{}
+	for _, p := range in.Spellings {
+		versions[p.Version] = append(versions[p.Version], p.Sites...)
+	}
+	main := versions.Main(typ)
+	slices.SortFunc(in.Spellings, func(a, b Spelling) int {
+		if a.Version != b.Version {
+			if a.Version == main {
+				return -1
+			}
+			if b.Version == main {
+				return 1
+			}
+			return strings.Compare(a.Version, b.Version)
+		}
+		return cmp.Or(cmp.Compare(len(b.Sites), len(a.Sites)),
+			fleet.SpellingOrder(typ, a.FixedVersion, b.FixedVersion),
+			fleet.SpellingOrder(typ, a.UpdateTo, b.UpdateTo))
+	})
+	p := in.Spellings[0]
+	in.Version, in.UpdateTo = p.Version, p.UpdateTo
+	if in.FixedVersion != nil {
+		in.FixedVersion = &p.FixedVersion
+	}
 }
 
 // A row can share spellings only when its advice and status also agree.

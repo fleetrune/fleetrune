@@ -109,20 +109,6 @@ func sevCell(c *report.SeverityCounts, sev string) tf.Cell {
 	return tf.S(report.FormatInt(n), report.SeverityStyle(sev))
 }
 
-// Written lists the spellings of a release in byte order, once each.
-func Written(versions []string) string {
-	if len(versions) == 0 {
-		return ""
-	}
-	vs := slices.Clone(versions)
-	slices.Sort(vs)
-	vs = slices.Compact(vs)
-	if len(vs) == 1 {
-		return vs[0]
-	}
-	return vs[0] + " (also written " + strings.Join(vs[1:], ", ") + ")"
-}
-
 func (v VersionCount) text() string {
 	if len(v.Spellings) == 0 {
 		return verText(v.Version)
@@ -131,7 +117,7 @@ func (v VersionCount) text() string {
 	for _, s := range v.Spellings {
 		vs = append(vs, s.Version)
 	}
-	return Written(vs)
+	return Written(deref(v.Version), vs)
 }
 
 func (c Change) direction() string {
@@ -1026,7 +1012,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 	}
 	type group struct {
 		first FleetFinding
-		fixes []string
+		fixes Spellings
 		sites []*siteHits
 		index map[string]*siteHits
 		to    []target
@@ -1049,13 +1035,14 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		key := groupKey{details, advisory.Key(f.ComponentType, deref(f.FixedVersion))}
 		g := index[key]
 		if g == nil {
-			g = &group{first: f, index: map[string]*siteHits{}}
+			g = &group{first: f, fixes: Spellings{}, index: map[string]*siteHits{}}
 			index[key] = g
 			groups = append(groups, g)
 		}
+		f.target.site = f.Site
 		g.to = append(g.to, f.target)
 		if f.FixedVersion != nil {
-			g.fixes = append(g.fixes, *f.FixedVersion)
+			g.fixes.Add(*f.FixedVersion, f.Site)
 		}
 		sh := g.index[f.Site]
 		if sh == nil {
@@ -1090,7 +1077,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		if f.Malicious {
 			fix = tf.Paint(report.MaliciousAdvice, tf.BoldRed, o.color)
 		} else if f.FixedVersion != nil {
-			fix = "fixed in " + tf.Sanitize(Written(g.fixes))
+			fix = "fixed in " + tf.Sanitize(g.fixes.Text(f.ComponentType))
 			if f.FixedVersionBranchDependent {
 				note = report.BranchFixNote
 			}
@@ -1759,27 +1746,17 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown), optInt(h.AcceptedFindings), optInt(h.KnownExploited))
 		}
 	case ComponentMatrix:
-		header := []string{"component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names"}
-		split := slices.ContainsFunc(x.Components, func(c ComponentUsage) bool {
-			return slices.ContainsFunc(c.Versions, func(v VersionCount) bool { return len(v.Spellings) > 0 })
-		})
-		if split {
-			header = append(header, "also_written")
-		}
-		row(header...)
+		row("component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names", "also_written")
 		for _, c := range x.Components {
 			for _, vc := range c.Versions {
-				cells := []string{c.ComponentType, c.Slug, strconv.Itoa(c.Sites), strconv.Itoa(len(c.Versions)), optStr(vc.Version), strconv.Itoa(vc.Count), strings.Join(vc.Sites, "; ")}
-				if split {
-					var others []string
-					for _, v := range vc.Spellings {
-						if v.Version != deref(vc.Version) {
-							others = append(others, v.Version)
-						}
+				var others []string
+				for _, v := range vc.Spellings {
+					if v.Version != deref(vc.Version) {
+						others = append(others, v.Version)
 					}
-					cells = append(cells, strings.Join(others, "; "))
 				}
-				row(cells...)
+				row(c.ComponentType, c.Slug, strconv.Itoa(c.Sites), strconv.Itoa(len(c.Versions)), optStr(vc.Version),
+					strconv.Itoa(vc.Count), strings.Join(vc.Sites, "; "), strings.Join(others, "; "))
 			}
 		}
 	case FindingList:

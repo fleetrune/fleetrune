@@ -1,6 +1,7 @@
 {
   "sites": [
     {
+      "core_differences": null,
       "name": "bedrock",
       "file": "bedrock.json",
       "wordpress": "6.7.1",
@@ -39,6 +40,7 @@
       "missing_software": 0
     },
     {
+      "core_differences": null,
       "name": "acme-shop",
       "file": "acme-shop.json",
       "wordpress": "6.7.1",
@@ -75,6 +77,7 @@
       "missing_software": null
     },
     {
+      "core_differences": null,
       "name": "packages",
       "file": "packages.json",
       "wordpress": "6.7.1",
@@ -113,6 +116,7 @@
       "missing_software": 0
     },
     {
+      "core_differences": null,
       "name": "dental",
       "file": "dental.json",
       "wordpress": "6.4.3",
@@ -138,6 +142,7 @@
     }
   ],
   "totals": {
+    "sites_with_core_differences": null,
     "sites": 4,
     "partial": 2,
     "no_dataset": 1,
@@ -178,11 +183,13 @@
       "findings": 1,
       "worst_severity": "critical",
       "fixed_in": null,
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": true,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "plugin",
@@ -193,11 +200,13 @@
       "findings": 1,
       "worst_severity": "critical",
       "fixed_in": "5.3.2",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "plugin",
@@ -209,11 +218,13 @@
       "findings": 3,
       "worst_severity": "high",
       "fixed_in": "8.2.1",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "composer",
@@ -225,11 +236,13 @@
       "findings": 2,
       "worst_severity": "high",
       "fixed_in": "3.14.1",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": "3.14.1"
+      "update_to": "3.14.1",
+      "update_to_spellings": []
     },
     {
       "component_type": "composer",
@@ -240,16 +253,19 @@
       "findings": 1,
       "worst_severity": "high",
       "fixed_in": "8.2.1",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": "8.2.1"
+      "update_to": "8.2.1",
+      "update_to_spellings": []
     }
   ],
   "core_versions": [
     {
       "version": "6.7.1",
+      "spellings": [],
       "count": 3,
       "sites": [
         "acme-shop",
@@ -259,6 +275,7 @@
     },
     {
       "version": "6.4.3",
+      "spellings": [],
       "count": 1,
       "sites": [
         "dental"

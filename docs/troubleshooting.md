@@ -465,7 +465,15 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 For WordPress, `6.9` and `6.9.0` also count once. In `fleet components` a
 plugin with `2.0` and `2.0.0` still shows drift. They may be different tags.
 If a version has no direction in `diff`, check for a tie or a version that
-could not be compared. See [version comparison](reference/matching.md#version-comparison).
+could not be compared. `9.4.2-hotfix` and `9.4.2-lts` tie but count as a
+change. A build name such as `1.0+abc` gives no direction. See
+[version comparison](reference/matching.md#version-comparison).
+
+**A brief is refused.** FleetRune 0.3.1 reads only 1.0. A brief with
+`spellings` needs 1.1. Use the build that made the brief. If the
+`brief_id` differs, check that you have the original brief. A different
+order of installed rows changes the ID. Editing the version or deleting
+a field also changes it.
 
 Usage errors (exit 2):
 

@@ -16,7 +16,7 @@ import (
 
 // SiteSummary is one row of the fleet summary.
 type SiteSummary struct {
-	CoreDifferences *int                   `json:"core_differences,omitempty"`
+	CoreDifferences *int                   `json:"core_differences"`
 	Name            string                 `json:"name"`
 	File            string                 `json:"file"`
 	WordPress       *string                `json:"wordpress"`
@@ -70,7 +70,7 @@ type SiteSummary struct {
 
 // Totals sums the summary rows.
 type Totals struct {
-	SitesWithCoreDifferences *int                  `json:"sites_with_core_differences,omitempty"`
+	SitesWithCoreDifferences *int                  `json:"sites_with_core_differences"`
 	Sites                    int                   `json:"sites"`
 	Partial                  int                   `json:"partial"`
 	NoDataset                int                   `json:"no_dataset"`
@@ -119,7 +119,7 @@ type ComponentExposure struct {
 	// FixedIn is the newest fixed version listed by the matched advisories
 	// (display ordering); null when none lists a fix.
 	FixedIn          *string  `json:"fixed_in"`
-	FixedInSpellings []string `json:"fixed_in_spellings,omitempty"`
+	FixedInSpellings []string `json:"fixed_in_spellings"`
 	// FixedInBranchDependent: FixedIn only fixes its own branch (see
 	// model.Finding.FixedVersionBranchDependent).
 	FixedInBranchDependent bool `json:"fixed_in_branch_dependent"`
@@ -135,7 +135,7 @@ type ComponentExposure struct {
 	// have a fix, on every one of Sites; null when an inventory does not say so
 	// (one of format 1.0 never does) or the sites need different versions.
 	UpdateTo          *string  `json:"update_to"`
-	UpdateToSpellings []string `json:"update_to_spellings,omitempty"`
+	UpdateToSpellings []string `json:"update_to_spellings"`
 
 	updates []target
 	to      target // what updates say together
@@ -144,8 +144,8 @@ type ComponentExposure struct {
 
 // VersionCount is one version and the sites that run it.
 type VersionCount struct {
-	Spellings []Spelling `json:"spellings,omitempty"`
 	Version   *string    `json:"version"` // null = unknown
+	Spellings []Spelling `json:"spellings"`
 	Count     int        `json:"count"`
 	Sites     []string   `json:"sites"`
 }
@@ -374,6 +374,7 @@ func exposureGroup(s SiteSummary) int {
 
 func exposures(sites []Site) []ComponentExposure {
 	idx := map[string]*ComponentExposure{}
+	fixes := map[string]Spellings{}
 	var keys []string
 	for _, site := range sites {
 		seen, to := map[string]bool{}, updatesOf(site.Inv)
@@ -401,21 +402,18 @@ func exposures(sites []Site) []ComponentExposure {
 				e.KnownExploited++
 			}
 			if u := to(f); u.version != "" {
+				u.site = site.Name
 				e.updates = append(e.updates, u)
 			}
 			switch {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
 			case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
-				if *e.FixedIn != *f.FixedVersion {
-					e.FixedInSpellings = append(e.FixedInSpellings, *e.FixedIn, *f.FixedVersion)
-				}
-				v := advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion)
-				e.FixedIn = &v
+				fixes[k].Add(*f.FixedVersion, site.Name)
 				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
 			case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
 				v := *f.FixedVersion
-				e.FixedInSpellings = nil
+				fixes[k] = Spellings{v: {site.Name}}
 				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
 			}
 		}
@@ -423,8 +421,11 @@ func exposures(sites []Site) []ComponentExposure {
 	out := make([]ComponentExposure, 0, len(keys))
 	for _, k := range keys {
 		e := idx[k]
-		slices.Sort(e.FixedInSpellings)
-		e.FixedInSpellings = slices.Compact(e.FixedInSpellings)
+		if e.FixedIn != nil {
+			e.FixedIn = model.Str(fixes[k].Main(e.ComponentType))
+		}
+		e.FixedInSpellings = fixes[k].list()
+		e.UpdateToSpellings = []string{}
 		u := commonUpdate(e.ComponentType, e.updates)
 		if e.to = u; u.sure {
 			e.UpdateTo = &u.version
@@ -443,7 +444,7 @@ func exposures(sites []Site) []ComponentExposure {
 func countVersions(typ string, pairs [][2]*string) []VersionCount {
 	type group struct {
 		sites   []string
-		written map[string][]string
+		written Spellings
 	}
 	groups := map[advisory.VersionKey]*group{}
 	for _, p := range pairs {
@@ -451,27 +452,23 @@ func countVersions(typ string, pairs [][2]*string) []VersionCount {
 		k := advisory.Key(typ, v)
 		g := groups[k]
 		if g == nil {
-			g = &group{written: map[string][]string{}}
+			g = &group{written: Spellings{}}
 			groups[k] = g
 		}
 		g.sites = append(g.sites, site)
-		g.written[v] = append(g.written[v], site)
+		g.written.Add(v, site)
 	}
 	out := make([]VersionCount, 0, len(groups))
 	for _, g := range groups {
 		slices.Sort(g.sites)
-		vc := VersionCount{Sites: slices.Compact(g.sites)}
+		vc := VersionCount{Sites: slices.Compact(g.sites), Spellings: []Spelling{}}
 		vc.Count = len(vc.Sites)
-		for v, names := range g.written {
-			if v != "" && (vc.Version == nil || v < *vc.Version) {
-				vc.Version = &v
-			}
-			if len(g.written) > 1 {
-				slices.Sort(names)
-				vc.Spellings = append(vc.Spellings, Spelling{v, slices.Compact(names)})
-			}
+		if v := g.written.Main(typ); v != "" {
+			vc.Version = &v
 		}
-		slices.SortFunc(vc.Spellings, func(a, b Spelling) int { return strings.Compare(a.Version, b.Version) })
+		for _, v := range g.written.list() {
+			vc.Spellings = append(vc.Spellings, Spelling{v, g.written[v]})
+		}
 		out = append(out, vc)
 	}
 	slices.SortFunc(out, func(a, b VersionCount) int {
@@ -841,7 +838,7 @@ type MissingSoftware struct {
 // FindingList is every finding across the fleet at or above a severity, and
 // those known to be exploited whatever their severity.
 type FindingList struct {
-	CoreFiles   []CoreChange   `json:"core_files,omitempty"`
+	CoreFiles   []CoreChange   `json:"core_files"`
 	MinSeverity string         `json:"min_severity"`
 	Findings    []FleetFinding `json:"findings"`
 	// NotChecked are the sites whose core, plugins and themes were not checked,
@@ -977,12 +974,12 @@ type Change struct {
 	// Direction is "upgrade" or "downgrade" by display ordering, "" when a
 	// version is unknown or the order cannot be told.
 	Direction     string `json:"direction"`
-	NotComparable bool   `json:"not_comparable,omitempty"`
+	NotComparable bool   `json:"not_comparable"`
 }
 
 // DiffResult compares two scans of one site.
 type DiffResult struct {
-	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	CoreFiles []CoreChange `json:"core_files"`
 	Site      string       `json:"site"`
 	BeforeAt  string       `json:"before_collected_at"`
 	AfterAt   string       `json:"after_collected_at"`
@@ -990,7 +987,7 @@ type DiffResult struct {
 	Added     []Change     `json:"added"`
 	Removed   []Change     `json:"removed"`
 	Updated   []Change     `json:"updated"`
-	Spellings []Change     `json:"spellings,omitempty"`
+	Spellings []Change     `json:"spellings"`
 	// NotSeen are components of the "before" scan that are not in the "after"
 	// scan, whose list is missing or incomplete: no proof that they were
 	// removed, so they are not in Removed. NotKnown is the same for Added, when
@@ -1113,7 +1110,7 @@ func Diff(before, after Site) DiffResult {
 	d := DiffResult{
 		CoreFiles: coreChanges(name, b.CoreChecksums, a.CoreChecksums),
 		Site:      name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, Spellings: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		Resolved: []model.Finding{}, New: []model.Finding{}, Notes: []string{},
 		Warnings: []string{}, Attribution: []string{},
 		Accepted: []model.Finding{}, Expired: []model.Finding{}, Withdrawn: []model.Finding{},

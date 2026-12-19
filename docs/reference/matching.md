@@ -58,14 +58,25 @@ Rules that can surprise:
 
 ### Version comparison
 
-The scanner keeps the version as written. For comparison it trims surrounding
-whitespace and ignores one `v` or `V`, with an optional dot, before a digit.
+The scanner keeps the version as written. For WordPress, plugins and themes,
+comparison ignores ASCII space, tab, CR and LF at the ends. It ignores one
+`v` or `V`, with an optional dot, before an ASCII digit.
 `V.3.4.1` and `3.4.1` name one release. Both are newer than `1.0.2`.
 
 The [fleet views](cli/fleet.md#components) count releases. For WordPress
 `6.9` and `6.9.0` count once. For a plugin or theme `2.0` and `2.0.0` count
 twice because they can be different tags. They tie in release order.
-Neither is an upgrade from the other.
+Neither is an upgrade from the other. The same goes for `9.4.2-hotfix`
+and `9.4.2-lts`. PHP gives both words the same rank. The views keep the
+words apart. A zero after a suffix counts, even for WordPress.
+`6.9-RC1` comes before `6.9-RC1.0`.
+
+For WordPress, plugins and themes, the views mark `1.0+abc` and `1.0+def`
+as "not comparable". A build name gives no reliable order. If only digits
+and dots follow the first `+`, it still separates numbers, as in `1.0+2`.
+The scan keeps PHP's reading of `+` as a separator for advisory checks and
+core checksums. [Composer](#composer-packages) ignores build metadata and
+does not trim whitespace.
 
 `1.0-beta2` comes before `1.0`. Dates such as `2026-02-01` compare as numbers
 in parts. A word the comparison does not recognise in `1.0-foo` comes before

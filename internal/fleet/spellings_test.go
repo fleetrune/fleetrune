@@ -137,3 +137,95 @@ func TestUpdateSpellings(t *testing.T) {
 		t.Errorf("missing versions: %s", out)
 	}
 }
+
+func TestTiedWords(t *testing.T) {
+	a, b := scanOf("one", oldScan), scanOf("one", newScan)
+	a.Plugins = []model.Plugin{pl("forms", "9.4.2-hotfix")}
+	b.Plugins = []model.Plugin{pl("forms", "9.4.2-lts")}
+	a.WordPress.Version, b.WordPress.Version = ptr("6.9-beta1"), ptr("6.9-bogus1")
+	d := Diff(sites(a)[0], sites(b)[0])
+	if len(d.Spellings) != 0 || d.Core == nil || len(d.Updated) != 1 || d.Updated[0].Direction != "" || d.Updated[0].NotComparable {
+		t.Errorf("core %+v, updates %+v, spellings %+v", d.Core, d.Updated, d.Spellings)
+	}
+	if got := Components(sites(a, b), true).Components; len(got) != 1 || len(got[0].Versions) != 2 {
+		t.Errorf("drift: %+v", got)
+	}
+}
+
+func TestMainSpelling(t *testing.T) {
+	ss := spellingSites()
+	c := scanOf("three", newScan)
+	c.Plugins = []model.Plugin{pl("forms", "v3.4.1")}
+	c.WordPress.Version = ptr("6.9.0")
+	ss = append(ss, sites(c)...)
+	for range 2 {
+		for _, tc := range []struct {
+			got  VersionCount
+			want string
+		}{
+			{Components(ss, false).Components[0].Versions[0], "v3.4.1"},
+			{Summary(ss, testNow).CoreVersions[0], "6.9.0"},
+		} {
+			if deref(tc.got.Version) != tc.want || !strings.HasPrefix(tc.got.text(), tc.want+" (") {
+				t.Errorf("main spelling %s: %+v, %s", tc.want, tc.got, tc.got.text())
+			}
+		}
+		slices.Reverse(ss)
+	}
+	// Count sites, even when one has several main files.
+	a, b := "one", "two"
+	v := countVersions("core", [][2]*string{{&a, ptr("06.9")}, {&a, ptr("06.9")}, {&b, ptr("6.9")}})
+	if len(v) != 1 || deref(v[0].Version) != "6.9" {
+		t.Errorf("canonical spelling: %+v", v)
+	}
+}
+
+func TestSpellingFields(t *testing.T) {
+	ss := spellingSites()
+	for _, sites := range [][]Site{nil, ss[:1], ss} {
+		out := rendered(t, Components(sites, false), FormatCSV)
+		if !strings.HasSuffix(strings.TrimSpace(strings.SplitN(out, "\n", 2)[0]), ",also_written") {
+			t.Errorf("header: %s", out)
+		}
+	}
+	for _, tc := range []struct {
+		view   any
+		fields []string
+	}{
+		{Components(ss[:1], false), []string{`"spellings": []`}},
+		{Summary(ss[:1], testNow), []string{`"spellings": []`, `"core_differences": null`, `"sites_with_core_differences": null`}},
+		{Findings(ss, ""), []string{`"core_files":`}},
+		{Diff(ss[0], ss[0]), []string{`"spellings": []`, `"core_files":`}},
+		{Diff(ss[0], ss[1]), []string{`"not_comparable": false`}},
+	} {
+		out := rendered(t, tc.view, FormatJSON)
+		for _, field := range tc.fields {
+			if !strings.Contains(out, field) {
+				t.Errorf("missing %s in %T", field, tc.view)
+			}
+		}
+	}
+	out := strings.Split(rendered(t, Summary(ss, testNow), FormatJSON), `"core_versions":`)[1]
+	if strings.Index(out, `"version"`) > strings.Index(out, `"spellings"`) {
+		t.Error("version should come first")
+	}
+}
+
+func TestConstraintWhitespace(t *testing.T) {
+	for _, v := range []string{"\u00a06.9", ">=\f6.9", "6.9\u2000"} {
+		if _, err := ParseConstraint(v); err == nil {
+			t.Errorf("accepted %q", v)
+		}
+	}
+}
+
+func TestMainFixSpelling(t *testing.T) {
+	one := func(name, v string) *model.Inventory {
+		return advisedSite(name, model.UpdateAdvice{Version: v + "1.7", InsteadOf: ptr(v + "1.5"), State: model.AdviceClean}, v+"1.5")
+	}
+	ss := sites(one("one", ""), one("two", "v"), one("three", "v"))
+	e := Summary(ss, testNow).TopComponents[0]
+	if deref(e.FixedIn) != "v1.5" || deref(e.UpdateTo) != "v1.7" || updateText(e) != "v1.7 (also written 1.7), not v1.5 (also written 1.5)" {
+		t.Errorf("fix %s, update %s: %s", deref(e.FixedIn), deref(e.UpdateTo), updateText(e))
+	}
+}

@@ -601,7 +601,9 @@ func HigherVersion(typ, a, b string) string {
 	return a
 }
 
-// SameVersion tests whether two fixes agree in every reading.
+// SameVersion tests for a tie in every reading used by the scanner.
+// Fleet grouping also checks the words (SameRelease).
 func SameVersion(typ, a, b string) bool {
-	return SameRelease(typ, a, b)
+	c, ok := compareFor(typ)(a, b)
+	return ok && c == 0
 }

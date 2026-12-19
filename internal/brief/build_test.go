@@ -375,3 +375,64 @@ func TestBriefSpellingsChecked(t *testing.T) {
 		in.Spellings[1] = old
 	}
 }
+
+func TestBriefVersions(t *testing.T) {
+	one := func(name, v string) fleet.Site {
+		return site(name, finding("forms", v, "a-1", "high", "3.5"))
+	}
+	a, b := one("one", "3.1.0"), one("two", "V.3.1.0")
+	split := build(a, b)
+	filtered, _ := Build(Input{Sites: []fleet.Site{a, b}, Now: now, MinSeverity: "critical"})
+	for _, tc := range []struct {
+		b    *Brief
+		want string
+	}{
+		{build(a), "1.0"}, {filtered, "1.0"}, {split, "1.1"},
+	} {
+		if tc.b.Version != tc.want {
+			t.Errorf("version %s, want %s", tc.b.Version, tc.want)
+		}
+		js, _ := tc.b.JSON()
+		got, err := Decode(js)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problems := Check(got, answerTo(tc.b)); len(problems) != 0 {
+			t.Errorf("check %s: %v", tc.want, problems)
+		}
+	}
+	for _, version := range []string{"1.0", "1.1"} {
+		split.Version = version
+		split.ID = split.makeID()
+		js, _ := split.JSON()
+		if _, err := Decode(js); (err == nil) != (version == "1.1") {
+			t.Errorf("version %s with spellings: %v", version, err)
+		}
+	}
+}
+
+func TestMainSpelling(t *testing.T) {
+	one := func(name, v, fix string) fleet.Site {
+		return site(name, finding("forms", v, "a-1", "high", fix))
+	}
+	a, b, c := one("one", "1.2", "1.3"), one("two", "v1.2", "v1.3"), one("three", "v1.2", "v1.3")
+	for _, tc := range []struct {
+		b            *Brief
+		version, fix string
+	}{
+		{build(a, b, c), "v1.2", "v1.3"},
+		{build(a, b), "1.2", "1.3"},
+	} {
+		in := tc.b.Findings[0].Installed[0]
+		if in.Version != tc.version || *in.FixedVersion != tc.fix || !in.spelling().same(in.Spellings[0]) {
+			t.Errorf("main spelling: %+v", in)
+		}
+		if !bytes.Contains(tc.b.Markdown(), []byte(tc.version+" (also written")) {
+			t.Errorf("Markdown lost main spelling %s", tc.version)
+		}
+		got := listOf(t, tc.b, nil, everything(tc.b))
+		if len(got) != 1 || !strings.HasPrefix(got[0].installed, tc.version+" (") {
+			t.Errorf("work list: %+v", got)
+		}
+	}
+}

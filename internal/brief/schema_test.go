@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -108,7 +109,7 @@ func TestSchemasMatchTheCode(t *testing.T) {
 	}
 	prop := func(root node, def, name string) node { return at(root, "$defs", def, "properties", name) }
 	for name, tc := range map[string][2]any{
-		"brief format": {at(b, "properties", "format")["const"], Format}, "brief version": {at(b, "properties", "version")["const"], Version},
+		"brief format":  {at(b, "properties", "format")["const"], Format},
 		"answer format": {at(a, "properties", "format")["const"], AnswerFormat}, "answer version": {at(a, "properties", "version")["const"], AnswerVersion},
 		"summary": {at(a, "properties", "summary")["maxLength"], float64(maxSummary)}, "batches": {at(a, "properties", "batches")["maxItems"], float64(maxBatches)},
 		"title": {prop(a, "batch", "title")["maxLength"], float64(maxTitle)}, "text": {prop(a, "batch", "text")["maxLength"], float64(maxText)},
@@ -120,6 +121,9 @@ func TestSchemasMatchTheCode(t *testing.T) {
 		if tc[0] != tc[1] {
 			t.Errorf("%s: schema %v, code %v", name, tc[0], tc[1])
 		}
+	}
+	if got := at(b, "properties", "version")["enum"]; !reflect.DeepEqual(got, []any{"1.0", "1.1"}) {
+		t.Errorf("brief versions: %v", got)
 	}
 	var ids []string
 	for _, w := range warnings {
@@ -251,5 +255,27 @@ func TestOutputFitsTheSchemas(t *testing.T) {
 		if err := valid(as, as, map[string]any(load(t, bytes.Replace(js, []byte(`"summary":"`), []byte(`"x":1,"summary":"`), 1))), "answer"); err == nil {
 			t.Error("the validator of this test accepts anything")
 		}
+	}
+}
+
+func TestReleasedBriefSchema(t *testing.T) {
+	data, err := os.ReadFile("../../schemas/brief-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := load(t, data)
+	if old["$id"] == load(t, schemas.Brief)["$id"] {
+		t.Error("new brief schema reuses the 1.0 ID")
+	}
+	b := build(site("one", finding("forms", "1.2", "a-1", "high", "1.3")))
+	js, _ := b.JSON()
+	if err := valid(old, old, load(t, js), "brief"); err != nil {
+		t.Error(err)
+	}
+	in := &b.Findings[0].Installed[0]
+	in.Spellings = []Spelling{{Version: "1.2", Sites: in.Sites}, {Version: "v1.2", Sites: in.Sites}}
+	js, _ = b.JSON()
+	if err := valid(old, old, load(t, js), "brief"); err == nil {
+		t.Error("1.0 schema accepts spellings")
 	}
 }

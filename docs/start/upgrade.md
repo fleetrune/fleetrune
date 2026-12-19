@@ -60,9 +60,12 @@ version may be refused by the older one (below).
 
 Scripts counting versions should count [releases](../reference/cli/fleet.md#json-for-scripts).
 `components` and `summary` can list several spellings in one row. `diff` lists
-changes of spelling separately. Old inventories work as they are. Use the same
-build for `brief` and `check-answer`. An older reader refuses a brief that
-contains the new `spellings` field.
+changes of spelling separately. Old inventories work as they are.
+Allow for the last column `also_written` in `components` CSV, even when
+empty. In `diff` CSV, allow for `change=spelling` and `direction=not comparable`.
+
+Use the same build for `brief` and `check-answer`. The order of installed
+versions can change the `brief_id`. Keep the answer with its original brief.
 
 ## From 0.2 to 0.3
 
@@ -200,7 +203,7 @@ fleetrune validate "$HOME/fleetrune-accepted.json"
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
-| Briefs and answers (`fleet brief`, `fleet check-answer`) | New in 0.3, format 1.0. 0.2 has no command that reads them. A brief is made from inventories and an answer belongs to one brief: make both again rather than keep them. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. The development build reads 1.0 and 1.1. Only a brief with `spellings` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
 | `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |

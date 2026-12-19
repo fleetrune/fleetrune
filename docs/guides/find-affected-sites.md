@@ -40,8 +40,8 @@ Whether a version is vulnerable is the job of a scan with fresh data.
 
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
-change that. A bare version, `--version=5.3.1`, means exactly that version;
-it also finds `v5.3.1`. For WordPress, `6.9` and `6.9.0` are one release.
+change that. A bare version, `--version=5.3.1`, finds ties in release order.
+It also finds `v5.3.1`. For WordPress, `6.9` and `6.9.0` are one release.
 Plugin tags `2.0` and `2.0.0` tie in [release order](../reference/matching.md#version-comparison).
 A search for `<2.0.0` includes `2.0` because the advisory can cover it.
 The attribution line appears because the matching sites have findings from
@@ -54,7 +54,8 @@ Check before acting:
   add `--format=csv`. A site updated since its last scan shows its old version.
   Rescan the matches (or everything) to confirm.
 - **Unknown versions** are always listed, marked "version unknown: check by
-  hand", because they cannot be ruled out.
+  hand", because they cannot be ruled out. Check "not comparable" too.
+  For example, the build name in `1.0+abc` gives no release order.
 - **Premium forks and renamed folders.** The slug is the plugin's folder
   name ([why that matters](../reference/glossary.md#slug)). A plugin installed under another folder name is not found by slug;
   `fleetrune fleet find 'contact*' DIR` widens the net.

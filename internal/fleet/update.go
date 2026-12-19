@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -18,6 +17,7 @@ import (
 
 // target is what the inventory of a finding says about the component.
 type target struct {
+	site      string
 	version   string   // "" when no update clears the finding
 	spellings []string // all spellings of version when there is more than one
 	sure      bool
@@ -112,9 +112,11 @@ func updatesOf(inv *model.Inventory) func(model.Finding) target {
 // when all of them say it.
 func commonUpdate(typ string, us []target) target {
 	var out target
+	written := Spellings{}
 	for i, u := range us {
 		if i == 0 {
 			out = u
+			written.Add(u.version, u.site)
 			continue
 		}
 		same := out.version == u.version || advisory.SameRelease(typ, out.version, u.version)
@@ -128,21 +130,22 @@ func commonUpdate(typ string, us []target) target {
 			out.unfixed = -1
 		}
 		higher := advisory.HigherVersion(typ, out.version, u.version)
-		if same && out.version != u.version {
-			out.spellings = append(out.spellings, out.version, u.version)
-		} else if higher != out.version {
-			out.spellings = nil
+		if !same && higher != out.version {
+			clear(written)
+		}
+		if same || higher == u.version {
+			written.Add(u.version, u.site)
 		}
 		out.version = higher
 	}
-	slices.Sort(out.spellings)
-	out.spellings = slices.Compact(out.spellings)
+	out.version = written.Main(typ)
+	out.spellings = written.list()
 	return out
 }
 
 func (u target) written() string {
 	if len(u.spellings) > 0 {
-		return Written(u.spellings)
+		return Written(u.version, u.spellings)
 	}
 	return u.version
 }
@@ -177,7 +180,7 @@ func updateText(e ComponentExposure) string {
 	s := ""
 	instead := e.to.instead
 	if instead != "" && len(e.FixedInSpellings) > 0 {
-		instead = Written(e.FixedInSpellings)
+		instead = Written(*e.FixedIn, e.FixedInSpellings)
 	}
 	switch {
 	case e.Malicious:

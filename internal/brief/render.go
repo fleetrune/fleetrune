@@ -176,10 +176,10 @@ func (b *Brief) Markdown() []byte {
 				}
 				fixed := "none listed"
 				if in.FixedVersion != nil {
-					fixed = fleet.Written(fixes)
+					fixed = fleet.Written(*in.FixedVersion, fixes)
 				}
-				in.UpdateTo = fleet.Written(updates)
-				w.Add(append(cells, md(fleet.Written(versions)), md(fixed), md(strings.Join(in.notes(f, true), "; ")), md(strings.Join(in.Sites, ", ")))...)
+				in.UpdateTo = fleet.Written(in.UpdateTo, updates)
+				w.Add(append(cells, md(fleet.Written(in.Version, versions)), md(fixed), md(strings.Join(in.notes(f, true), "; ")), md(strings.Join(in.Sites, ", ")))...)
 			}
 		}
 		w.Render(&o)
@@ -236,7 +236,7 @@ func (b *Brief) NameList(names Names) []byte {
 // in it holds for each of its findings on each of its sites.
 type work struct {
 	label, version, update string
-	versions, updates      []string
+	versions, updates      fleet.Spellings
 	goal                   goal
 	findings               []*Finding
 	rows                   [][]*Installed // of each finding, the open ones
@@ -355,11 +355,11 @@ func (l lister) work(batch Batch) []*work {
 			k := place{component(f, in.Version), site}
 			w := one[k]
 			if w == nil {
-				w = &work{label: f.label(), sites: []string{site}}
+				w = &work{label: f.label(), sites: []string{site}, versions: fleet.Spellings{}, updates: fleet.Spellings{}}
 				one[k] = w
 				order = append(order, k)
 			}
-			in.writtenOn(site, func(p Spelling) { w.versions = append(w.versions, p.Version) })
+			in.writtenOn(site, func(p Spelling) { w.versions.Add(p.Version, site) })
 			if n := len(w.findings); n == 0 || w.findings[n-1] != f {
 				w.findings, w.rows = append(w.findings, f), append(w.rows, nil)
 			}
@@ -400,7 +400,7 @@ func (l lister) work(batch Batch) []*work {
 		target := advisory.Key(k.component.typ, w.goal.version)
 		for _, v := range fixes[k] {
 			if advisory.Key(k.component.typ, v) == target {
-				w.updates = append(w.updates, v)
+				w.updates.Add(v, k.site)
 			}
 		}
 		flags := w.goal
@@ -414,8 +414,12 @@ func (l lister) work(batch Batch) []*work {
 		}
 		g := group{k.component, target, flags, key}
 		if x := same[g]; x != nil {
-			x.versions = append(x.versions, w.versions...)
-			x.updates = append(x.updates, w.updates...)
+			for v := range w.versions {
+				x.versions.Add(v, k.site)
+			}
+			for v := range w.updates {
+				x.updates.Add(v, k.site)
+			}
 			x.sites = append(x.sites, w.sites...)
 			continue
 		}
@@ -423,9 +427,10 @@ func (l lister) work(batch Batch) []*work {
 		out = append(out, w)
 	}
 	for _, w := range out {
-		w.version = fleet.Written(w.versions)
+		typ := w.findings[0].ComponentType
+		w.version = w.versions.Text(typ)
 		if len(w.updates) > 0 {
-			w.goal.version = fleet.Written(w.updates)
+			w.goal.version = w.updates.Text(typ)
 		}
 		w.update = w.goal.String()
 		slices.Sort(w.sites)
@@ -500,7 +505,7 @@ func (w *work) target(also []string) goal {
 	}
 	each(func(in *Installed) {
 		if in.UpdateTo != "" {
-			sure = sure && (to == "" || advisory.SameVersion(typ, to, in.UpdateTo))
+			sure = sure && (to == "" || advisory.SameRelease(typ, to, in.UpdateTo))
 			to = in.UpdateTo
 			higher(to)
 		}
@@ -513,7 +518,7 @@ func (w *work) target(also []string) goal {
 		case in.UpdateTo == "":
 			// A notice, which update_to does not speak for.
 			fixed := *in.FixedVersion
-			sure = sure && !in.BranchFix && to != "" && (advisory.SameVersion(typ, fixed, to) || advisory.HigherVersion(typ, fixed, to) == to)
+			sure = sure && !in.BranchFix && to != "" && (advisory.SameRelease(typ, fixed, to) || advisory.HigherVersion(typ, fixed, to) == to)
 		}
 		higher(*in.FixedVersion)
 	})
