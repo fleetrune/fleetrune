@@ -17,14 +17,11 @@ unpack the new programs in a folder of their own and continue with step 2.
 The 0.3.1 archive has only the scanner and fetcher. For uploads, build
 all three programs from the same `next` checkout.
 
-1. From source, note what you have, then build the new version. Omit
-   the uploader line if you do not use it.
+1. From source, note what you have, then build the new version.
 
    ```sh
    fleetrune --version
-   go build -trimpath -o bin/fleetrune ./cmd/fleetrune
-   go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
-   go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload
+   CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
    bin/fleetrune --version
    ```
 

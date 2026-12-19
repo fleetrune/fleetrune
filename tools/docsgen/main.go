@@ -12,6 +12,7 @@
 //	advisories-help                                      fleetrune-advisories --help
 //	upload-help                                          fleetrune-upload --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
+//	skill-checksums                                      SHA-256 of the skill and its references
 //	fleet-fields                                         tables from the fleet views
 //	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
@@ -85,7 +86,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	g := &generator{
-		run: func(bin string, args ...string) (string, error) { return runBinary(tmp, bin, args...) },
+		skill: os.DirFS(filepath.Join(*root, "skills", "fleetrune")),
+		run:   func(bin string, args ...string) (string, error) { return runBinary(tmp, bin, args...) },
 		schema: func(name string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(*root, "schemas", schemaFile(name)))
 		},

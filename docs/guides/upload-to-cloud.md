@@ -25,13 +25,16 @@ site again. Its `matched_at` and `matched_by` describe that comparison.
 No report marked `rematched: true` is sent. Other reports in the directory
 are handled as usual.
 
-Build it from the same commit on `next` as the scanner in a
+Build all three programs from the same commit on `next` in a
 [clone of the repository](../start/install.md#build-from-source).
 The 0.3.1 tag has no uploader.
 
-<!-- docs-check: skip (builds into the repository) -->
 ```sh
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+```
+
+<!-- docs-check: skip (installs into a system directory) -->
+```sh
 sudo install -m 0755 bin/fleetrune-upload /usr/local/bin/
 ```
 
@@ -88,6 +91,7 @@ guesses which site a report belongs to. Replace each `SITE-ID` with the site's i
 or with `skip` for a report that must stay with you. The columns are separated by
 tabs:
 
+<!-- docs-check: skip (filled-in upload list) -->
 ```text
 bakery.json	01jfz3k8r2x9q4m7v6c5b1n0ta	bakery
 florist.json	01jfz3k8r2x9q4m7v6c5b1n0tb	florist
@@ -139,13 +143,13 @@ service sends a report to the wrong client.
 
 ## 3. Look at what would be sent
 
-<!-- docs-check: skip (the upload list must be filled in first) -->
-```sh
-fleetrune-upload "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
-  --sites="$HOME/fleetrune-demo/upload-list.txt"
-```
+Use the filled-in list from the example above. The excerpts leave out
+some lines, including byte counts that vary by build.
 
-```text
+<!-- docs-check: exit 1 (no decision on Composer packages) -->
+```console
+$ fleetrune-upload "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
+  --sites="$HOME/fleetrune-demo/upload-list.txt"
 Preview. Nothing has been sent.
 
 Address: https://cloud.example.com
@@ -162,7 +166,6 @@ florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
   1 finding from the advisory source wordfence
-  5,787 bytes
 [...]
 Labels are sent. If you gave a site none, scan-all made it from directory names
 (bakery-public_html), so it can be the name of a client or an account.
@@ -194,10 +197,20 @@ With `--remove-composer` the service does not learn that there were findings abo
 packages, or that some packages could not be checked. The preview says how many, and
 names the second kind:
 
-```text
+```sh
+preview=$(mktemp -d)
+fleetrune scan testdata/sites/bedrock --include-composer --format=json \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --exploited=testdata/advisories/sample-exploited.json > "$preview/shop.json"
+```
+
+```console
+$ fleetrune-upload "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
+[...]
   Composer packages: removed; the report does not claim to have checked them
   2 findings about Composer packages: removed; the service will not know of them
-  1 Composer package that could not be checked: removed; the service will not know of them: example/private-lib dev-main
+  1 Composer package that could not be checked: removed; the service will not know of them: acme/private-toolkit dev-main
   your report is partial; without what is removed it is sent as complete
   the report still shows that a list was left out, but not what was in it
   1 finding from the advisory source wordfence
@@ -238,13 +251,24 @@ This also holds for an acceptance that has expired, or that is
 [suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the
 report keeps its reason. The preview shows every reason once:
 
-```text
+```sh
+fleetrune scan testdata/sites/standard --label=bakery --format=json \
+  --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json \
+  --releases=testdata/advisories/sample-releases.json > "$preview/bakery.json"
+```
+
+<!-- docs-check: exit 1 (no decision on reasons) -->
+```console
+$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com
+[...]
 bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
   WOULD NOT BE SENT: has reasons of accepted findings, and nobody has decided whether to send them
     Add --include-reasons or --remove-reasons.
 [...]
   6 findings from the advisory source wordfence, 3 of them accepted
+[...]
   these reasons from your accepted file are in the report:
+[...]
     The settings page is blocked at the web server. Reviewed by the web team. (2 findings, accepted until 2027-06-30)
 ```
 
@@ -256,7 +280,9 @@ After a scan with [`--exploited`](known-exploited.md) the report says which find
 the public list, and when the list was released. Those are public facts, so there is
 nothing to decide. The preview names the CVE numbers:
 
-```text
+```console
+$ fleetrune-upload "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
+[...]
   1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
 ```
 
@@ -266,8 +292,10 @@ After a [scan with `--releases`](find-updates.md), the preview counts each
 entry with `state` set to `update_available`. Core counts once even when
 there is also an update on the installed branch.
 
-```text
-  updates: 3 available (core 1, plugins 1, themes 1); release data from 2026-12-15 (9 hours old)
+```console
+$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
+[...]
+  updates: 2 available (core 1, plugins 1, themes 0); release data from 2026-12-15 (9 hours old)
 ```
 
 The age is at scan time. The preview adds `(stale)` if the data was too
@@ -311,6 +339,7 @@ No option leaves the comparison out: a site with changed core files would look l
 was not checked. To keep it here, scan without `--core-checksums`, or mark the report `skip`.
 The preview sums it up in one line:
 
+<!-- docs-check: skip (illustrative counts for a full core tree with unreadable files) -->
 ```text
   core files: compared 228, 1 different, 0 missing, 1 not compared (outside the read rules), 2 too large, 3 not read
 ```
@@ -339,14 +368,23 @@ the version that the scan named, the highest fix when that is a later one, and a
 the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.
 The preview counts the components that have it, and says why the report has format 1.2:
 
-```text
-  versions to update to, as listed in the report, for 1 component: version numbers and whether each is known to be free of vulnerabilities, nothing else
-  report format 1.2, because it was scanned with --exploited, and update_to cannot say which version to update 1 component to
+```console
+$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
+[...]
+  versions to update to, as listed in the report, for 5 components: version numbers and whether each is known to be free of vulnerabilities, nothing else
+[...]
+  report format 1.2, because it was scanned with --accepted and --releases
 ```
 
 After `--no-composer-dev` the preview says so below the Composer packages:
 
-```text
+```sh
+fleetrune scan testdata/sites/bedrock --include-composer --no-composer-dev --format=json > "$preview/runtime.json"
+```
+
+```console
+$ fleetrune-upload "$preview/runtime.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --include-composer
+[...]
   development packages of composer.lock: left out by the scan (--no-composer-dev)
 ```
 

@@ -104,13 +104,12 @@ compiler is needed.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.3.1 https://github.com/fleetrune/fleetrune.git
+git clone --branch next https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -119,12 +118,14 @@ $ fleetrune --version
 fleetrune 0.3.1-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
 fleetrune-advisories 0.3.1-dev
+$ fleetrune-upload --version
+fleetrune-upload 0.3.1-dev
 ```
 
-The command above gets the release. For the features in
-[From 0.3 to the next release](upgrade.md#from-03-to-the-next-release),
-use `--branch next` in place of `--branch v0.3.1`. Build the programs
-and take the scripts from the same commit. A plain source build says
+The build puts all three programs in `bin/`. Keep the trailing slash.
+Use the scripts from the same commit. For the release use `--branch v0.3.1`
+in place of `--branch next`. That tag builds only the scanner and fetcher.
+See [what changed since 0.3](upgrade.md#from-03-to-the-next-release). A plain source build says
 `0.3.1-dev`. `make build` adds the version from Git.
 See [building and testing](../contributing/build.md#build).
 To see which commit a binary was built from, run
@@ -196,8 +197,8 @@ in it:
 | `scripts/` | the scripts above, if you downloaded them |
 
 Only you should be able to read it: `mkdir -p -m 700 ~/fleetrune`. It must be outside
-every site. The names are a habit, not a rule: `fleetrune` takes every path as an
-option and has no default folder.
+every site. The scanner takes paths as options.
+The scripts expect [these names under the folder you give them](first-night.md#what-goes-in-dir).
 
 ## Put it where you need it
 
@@ -212,13 +213,14 @@ option and has no default folder.
 
 There is no Windows download. Use Git and Go on local NTFS.
 The release tag above predates Windows scanning. In PowerShell, clone
-`next` and build the scanner.
+`next` and build the programs.
 
 ```powershell
 git clone --branch next https://github.com/fleetrune/fleetrune.git
 Set-Location fleetrune
-go build ./cmd/fleetrune
-.\fleetrune.exe scan .\testdata\sites\standard --advisories=.\testdata\advisories\sample-advisories.json --format=json
+$env:CGO_ENABLED = "0"
+go build -trimpath -o bin/ ./cmd/...
+.\bin\fleetrune.exe scan .\testdata\sites\standard --advisories=.\testdata\advisories\sample-advisories.json --format=json
 ```
 
 Use `scan` once per site. The scanner expands 8.3 names on the way to
@@ -238,10 +240,10 @@ $out = Join-Path $HOME ("fleetrune-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $data = '.\testdata\advisories\sample-advisories.json'
 foreach ($name in 'standard', 'bedrock') {
-    .\fleetrune.exe scan ".\testdata\sites\$name" --label=$name --advisories=$data --format=json > "$out\$name.json"
+    .\bin\fleetrune.exe scan ".\testdata\sites\$name" --label=$name --advisories=$data --format=json > "$out\$name.json"
     if ($LASTEXITCODE -notin 0, 1) { throw "Scan failed for $name (exit $LASTEXITCODE)" }
 }
-.\fleetrune.exe fleet summary $out
+.\bin\fleetrune.exe fleet summary $out
 ```
 
 A partial scan (1) still gives an inventory. For a scheduled run, save
@@ -264,5 +266,6 @@ publicly available yet. Nothing else needs it. How to get it:
 
 - [Tutorial](tutorial.md): first inventory, vulnerability report and fleet summary,
   in 15 minutes.
+- [First night](first-night.md) with local site folders.
 - [Upgrade and uninstall](upgrade.md): replacing an older build, and removing
   FleetRune.

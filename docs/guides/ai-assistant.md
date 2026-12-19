@@ -19,6 +19,7 @@ from them exactly which version to update to. All of this is optional. There is 
 
 The assistant sees this: numbers for sites, and only components that have a finding. One finding:
 
+<!-- docs-check: skip (shortened JSON with a brief-specific ID) -->
 ```text
 {"id":"f-d487c376","component_type":"plugin","slug":"agency-tools","cve":"CVE-2026-90010","severity":"high","exploited":"yes",
  "installed":[{"version":"2.0.0","fixed_version":"2.0.1","update_to":"2.0.1","sites":["site-01","site-02"]}], ...}
@@ -26,6 +27,7 @@ The assistant sees this: numbers for sites, and only components that have a find
 
 You get this, with the real names (the sites here are made up):
 
+<!-- docs-check: skip (needs an assistant answer and a terminal for the names) -->
 ```text
 WORK LIST for brief b-4f129496c8c8 of 2026-12-17
   ...
@@ -71,14 +73,18 @@ cd fleetrune-source
 Read `skills/fleetrune/SKILL.md`, as with all instructions that you give an assistant, and check that
 the files are those of this page:
 
+<!-- BEGIN GENERATED: skill-checksums -->
+
 ```console
-$ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
+$ (cd skills/fleetrune && export LC_ALL=C && shasum -a 256 SKILL.md references/*.md)
 896d5845c0a8aace817ac2b27afc27a629bbfe6ba38407014ace2115eb8bf3fb  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
 93bea1288120fa3f35af985dbe6440fa03c427cd312bd216f288ca5915a56c79  references/client-report.md
 9e237563ba963da24f4bbb6d2b08a13e3dd20eea2e2beb986be23f9e2c6ab89f  references/partial-scans.md
 ```
+
+<!-- END GENERATED -->
 
 Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own
 place. For Claude Code:
@@ -187,6 +193,7 @@ Codex searched the web in our tests although the skill forbids it. For good, the
 
 Ask in your own words:
 
+<!-- docs-check: skip (prompt for an assistant) -->
 ```text
 Sort the findings in brief.json into work for this week.
 Why are some of the scans partial, and what can I do about it?
@@ -264,6 +271,7 @@ fleetrune fleet brief "$HOME/fleetrune-ai-demo/inventories/harbour-bakery.json" 
 
 Ask the assistant:
 
+<!-- docs-check: skip (prompt for an assistant) -->
 ```text
 Draft the report for this client from report-1/brief.json.
 ```
@@ -276,6 +284,7 @@ fleetrune fleet check-answer report-1/brief.json report-1/answer.json --for-clie
   --names-from="$HOME/fleetrune-ai-demo/inventories/harbour-bakery.json" > report-1/draft.md
 ```
 
+<!-- docs-check: skip (needs a client draft and a terminal for the names) -->
 ```text
 # Security report for harbour-bakery
 

@@ -13,8 +13,14 @@ On such a copy most paths will be missing.
 Try it with a made-up response for the standard fixture. It lists one core file
 and one file in `wp-content/`, which counts as not compared.
 
-```sh
-fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
+```console
+$ fleetrune scan testdata/sites/standard --core-checksums=testdata/checksums/checksums-6.7.1-en_US.json
+[...]
+CORE FILES
+  WordPress 6.7.1. Compared 1 of 2 listed files. Different: 0. Missing: 0. Too large: 0. Not read:
+    0.
+  1 listed file was not compared: themes, plugins and other files FleetRune does not read.
+[...]
 ```
 
 ## Get the file

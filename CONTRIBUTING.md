@@ -30,7 +30,7 @@ make build
 bin/fleetrune scan testdata/sites/standard
 ```
 
-`make build` makes `bin/fleetrune` and `bin/fleetrune-advisories`.
+`make build` makes `bin/fleetrune`, `bin/fleetrune-advisories` and `bin/fleetrune-upload`.
 
 Architecture, package responsibilities and how to add a check:
 [architecture](docs/contributing/architecture.md).

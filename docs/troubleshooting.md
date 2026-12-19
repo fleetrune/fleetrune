@@ -250,7 +250,14 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
 alone: `fleetrune validate accepted.json` (exit 4 when it is invalid).
 
-```text
+```sh
+bad=$(mktemp)
+jq '.accepted[1].expires = "2099-12-31"' examples/accepted.json > "$bad"
+```
+
+<!-- docs-check: exit 2 -->
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --accepted="$bad"
 fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
   FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted
 ```
@@ -307,8 +314,16 @@ partial scan is one of the gaps that give 6. Exit 5 still wins.
 With `--format=json` or `--format=markdown`, and in `scan-all`, each such check
 gets one line on stderr, which says how many entries were not inspected and why:
 
-```text
-fleetrune: warning: Acme Ltd: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
+```sh
+demo=$(mktemp -d)
+cp -R testdata/sites/bedrock "$demo/shop"
+ln -s "$demo/shared" "$demo/shop/web/app/plugins/cache"
+```
+
+<!-- docs-check: exit 1 -->
+```console
+$ fleetrune scan "$demo/shop" --label=shop --format=json > /dev/null
+fleetrune: warning: shop: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
 ```
 
 The same counts are in the JSON as `checks[].skipped`
@@ -329,7 +344,14 @@ When a standard site has neither `wp-content/plugins` nor `wp-content/themes`, w
 probably somewhere else: `wp-config.php` can move it with `WP_CONTENT_DIR`. FleetRune never
 reads `wp-config.php`, so it cannot follow; the report and a warning say so:
 
-```text
+```sh
+cp -R testdata/sites/standard/wp-includes "$demo/"
+```
+
+<!-- docs-check: exit 1 -->
+```console
+$ fleetrune scan "$demo" --format=json > /dev/null
+[...]
 fleetrune: warning: wp-content was not found next to wp-includes. If wp-config.php moves it (WP_CONTENT_DIR), scan again with --content-dir=PATH, the directory that holds plugins/ and themes/, relative to the scan directory. FleetRune does not read wp-config.php.
 ```
 
@@ -442,6 +464,7 @@ prints `LABEL: COPY FAILED` below what the copying script said, and does not sca
 it marks the site `--copy-failed` in the list it gives `scan-all`, so that the site counts as not
 scanned. Later in the output, after all copies:
 
+<!-- docs-check: skip (SSH failure on a remote host) -->
 ```text
 check-sites.sh: copying florist
 ssh: Could not resolve hostname server12.example.net: nodename nor servname provided, or not known
@@ -458,6 +481,7 @@ The reason is in the lines above `COPY FAILED`. The exit code is 4, and the earl
 copy in `snapshots/LABEL` stays as it was. `nightly.sh` puts the same lines under `NOT CHECKED`, says it
 on every run until the copy works, and ends with 4:
 
+<!-- docs-check: skip (nightly report of the remote SSH failure) -->
 ```text
 NOT CHECKED:
   florist: COPY FAILED
@@ -475,7 +499,8 @@ NOT CHECKED:
 | `snapshot-rsync.sh: not everything in HOST:PATH/ can be listed; rsync names it above. [...]` / `snapshot-sftp.sh: the server shows nothing at all in these folders [...]` | the account may read a folder but not enter it, or not read it at all | give the account read and enter rights (`chmod u+rx`) on the server, or copy as the owner of the site |
 | `snapshot-rsync.sh: DEST holds files that no snapshot has, so it is not replaced: DEST` / `snapshot-sftp.sh: DEST exists and is not a snapshot, so it is not replaced: DEST` | files of your own in the folder of the copy | move them out; the copy is replaced on every run |
 | `check-sites.sh: LABEL: write LABEL, then rsync or sftp, then HOST:PATH` | a line of `hosting.txt` | fix that line; nothing was copied (exit code 2) |
-| `check-sites.sh: DIR/data/wordfence.json is missing; fetch it with fleetrune-advisories` | no data | [fetch the data](guides/vulnerability-data.md#fetch-the-data) into `DIR/data` |
+| `check-sites.sh: DIR/data/wordfence.json is missing. Fetch it with fleetrune-advisories or set FLEETRUNE_WORDFENCE=/path/to/file.json` | no data | [fetch the data](guides/vulnerability-data.md#fetch-the-data) into `DIR/data` or [give the file path](start/first-night.md#if-the-data-has-another-name) |
+| `check-sites.sh: FILE is missing. Check FLEETRUNE_WORDFENCE` | wrong override | give an absolute path or unset the variable to use the default |
 | `check-sites.sh: DIR has no sites.txt and no hosting.txt; make a list of your sites` | no list in that folder | [make one](guides/scan-many-sites.md) |
 
 ### The collection key
@@ -583,7 +608,17 @@ Usage errors (exit 2):
 Files that cannot be loaded are skipped with a line each, and the view is
 built from the rest:
 
-```text
+```sh
+files=$(mktemp -d)
+cp testdata/advisories/sample-advisories.json "$files/wrong.json"
+printf 'oops\n' > "$files/notjson.json"
+cp testdata/inventories/acme-shop.json "$files/valid.json"
+mkdir "$files/empty"
+```
+
+<!-- docs-check: exit 1 -->
+```console
+$ (cd "$files" && fleetrune fleet summary wrong.json notjson.json nope.json valid.json)
 fleetrune: warning: skipped wrong.json: not a valid FleetRune inventory (unknown field "format")
 fleetrune: warning: skipped notjson.json: not valid JSON
 fleetrune: warning: skipped nope.json: file not found
@@ -602,6 +637,7 @@ fleetrune: warning: skipped nope.json: file not found
 A server scans with a newer FleetRune than the laptop where you read the results. The laptop
 then skips the newer files:
 
+<!-- docs-check: skip (output of an older reader) -->
 ```text
 fleetrune: warning: skipped acme.json: not a valid FleetRune inventory (unknown field "missing_software")
 ```
@@ -634,10 +670,17 @@ A directory argument contributes its own `*.json` regular files (not
 hidden, not recursive). The same file given twice is loaded twice. If
 nothing loads:
 
-```text
+<!-- docs-check: exit 4 -->
+```console
+$ fleetrune fleet summary "$files/nope.json"
+[...]
 fleetrune: error: no inventory could be loaded; nothing to show
+$ fleetrune fleet summary "$files/empty"
+[...]
 fleetrune: error: no inventory files found (a directory contributes its *.json files)
   Create inventories with: fleetrune scan DIR --label=NAME --format=json > NAME.json
+$ fleetrune fleet diff "$files/valid.json" "$files/nope.json"
+[...]
 fleetrune: error: fleet diff needs both inventories to load
 ```
 

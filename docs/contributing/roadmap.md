@@ -143,6 +143,10 @@ yet. The scanner gains no network access.
   and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
 
+- [First night](../start/first-night.md) with local folders. One build
+  command makes the three programs. `check-sites.sh` accepts a dataset
+  path in `FLEETRUNE_WORDFENCE`. The documentation checks run the report
+  examples and check the skill file checksums.
 - [Nightly scans](../guides/schedule.md) check program paths before copying,
   accept Windows line endings and report copy warnings. The rsync script
   stops when the usual content directory is missing. The [jq examples](../../examples/jq-cheatsheet.md)

@@ -24,6 +24,7 @@ nothing were known against it.
 An annotated record from `testdata/advisories/sample-advisories.json` (JSON
 has no comments; the `//` lines are explanation):
 
+<!-- docs-check: skip (annotated input record) -->
 ```text
 {
   "format": "fleetrune-advisories",      // constant

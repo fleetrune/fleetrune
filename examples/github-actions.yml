@@ -6,6 +6,10 @@
 #    your organisation administers, not in a client's.
 # 3. Look at the settings below. Nothing else needs a change.
 #
+# To try all three programs locally from a FleetRune checkout of next, run
+# CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+# The pinned release below has only the scanner and fetcher.
+#
 # What the job does, every setting and every case in which it fails:
 # https://docs.fleetrune.com/guides/ci/
 #

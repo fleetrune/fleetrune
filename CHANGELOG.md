@@ -9,6 +9,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [First night](docs/start/first-night.md) shows how to run the nightly
+  job on local folders, change one site and read the next report.
+  Set `FLEETRUNE_WORDFENCE` to use another path for the WordPress dataset.
+  If the file is missing, `check-sites.sh` gives the path and exits 2.
+- One build command for all three programs. The documentation checks
+  compare report excerpts with fixture runs. `docsgen` also checks the
+  SHA-256 checksums in the [AI guide](docs/guides/ai-assistant.md).
 - Reports show [coverage gaps](docs/start/read-a-report.md#coverage).
   Fleet summaries and briefs give counts across sites. Reports and
   `fleet findings` group open vulnerabilities into one job per component
@@ -93,7 +100,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   files: `sites[].findings_unconfirmed` in JSON, `finding_unconfirmed` rows in CSV and "not checked
   now" rows in text and Markdown. Before, only the count `findings_not_checked_now` said so.
 - [Windows](docs/start/install.md#windows) builds from source with
-  `go build ./cmd/fleetrune`. `scan` opens one name at a time on local NTFS
+  `go build -trimpath -o bin/ ./cmd/...`. `scan` opens one name at a time on local NTFS
   relative to a directory handle. It refuses all reparse points, including
   junctions. It expands 8.3 names in the site path and file options from
   the open handle and refuses them below the site. It checks the profile

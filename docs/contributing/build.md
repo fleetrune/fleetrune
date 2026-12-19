@@ -40,11 +40,8 @@ make build
 builds the three binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
 with the version from `git describe`, or `0.3.1-dev` outside a Git clone. Without make:
 
-<!-- docs-check: skip (builds into the repository) -->
 ```sh
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune ./cmd/fleetrune
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-advisories ./cmd/fleetrune-advisories
-CGO_ENABLED=0 go build -trimpath -o bin/fleetrune-upload ./cmd/fleetrune-upload
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 ```
 
 The programs take their version from one variable,
@@ -55,6 +52,7 @@ and `fleetrune-advisories --version` prints `fleetrune-advisories 0.3.1-dev`.
 
 `make help` lists every target:
 
+<!-- docs-check: skip (make help from an earlier checkout) -->
 ```text
 FleetRune make targets (VERSION=0.3.1-dev):
   help              Show this list of targets
@@ -126,6 +124,7 @@ for the fleet views). All synthetic; never add real customer data.
 `make fuzz` runs every `Fuzz*` target for `FUZZTIME` each (default 5s; a
 smoke run, not a campaign). A run with `FUZZTIME=3s`:
 
+<!-- docs-check: skip (excerpt from a timed fuzz run) -->
 ```text
 fuzz: ./internal/accepted FuzzParse (3s)
 fuzz: ./internal/advisory FuzzCompareComposer (3s)
@@ -173,6 +172,7 @@ The scan JSON of each snapshot was compared with the scan JSON of the original,
 without `collected_at` (`jq -S 'del(.collected_at)'`, then `cmp`). Results for
 0.1.0:
 
+<!-- docs-check: skip (snapshot measurements from an earlier run) -->
 ```text
 standard: IDENTICAL (exit live=0 snapshot=0; files live=31 snapshot=18; snapshot files with secret canary: 0)
 bedrock: IDENTICAL (exit live=0 snapshot=0; files live=25 snapshot=11; snapshot files with secret canary: 0)
@@ -216,7 +216,7 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$HOME/fleetrune-lin
 
 ## Windows
 
-A plain `go build ./cmd/fleetrune` on Windows includes the confined reader.
+The [Windows build](../start/install.md#windows) includes the confined reader.
 [Try it on one site](../start/install.md#windows) on local NTFS.
 `scan-all` is disabled. Windows stays source-only until native CI passes
 and release verification covers archives containing `.exe` files.
@@ -245,7 +245,7 @@ To cross-compile from Linux or macOS, use `amd64` or `arm64`.
 
 <!-- docs-check: skip (cross-compilation) -->
 ```sh
-GOOS=windows GOARCH=amd64 go build ./cmd/fleetrune
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 GOOS=windows GOARCH=amd64 go vet ./...
 GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/fsread
 ```
@@ -275,6 +275,7 @@ embeds no timestamps.
 the normal cache, once from a copy in another directory with an empty
 `GOCACHE`. Output for 0.1.0, which had two programs (macOS host, version string `repro`):
 
+<!-- docs-check: skip (historical build hashes) -->
 ```text
 repro: identical  35f1f1ba7431d6f19e930f67af482ea3e7fcd8815c3639dfc19adac289920b82  darwin_arm64/fleetrune
 repro: identical  bb1587e026b3e69d1cef9fa30f1cd8223833ee2981ca6c12ff0bace95fb4b8fc  darwin_arm64/fleetrune-advisories
@@ -366,6 +367,7 @@ make release-check
 
 ## Checking the documentation
 
+<!-- docs-check: skip (running docs-check here would start it again) -->
 ```text
 $ make docs-check
 docs-check: building the programs
@@ -383,7 +385,10 @@ fixtures under `testdata/`. Give it file names to check only those:
 `scripts/docs-check.sh docs/faq.md`.
 
 - Blocks marked `sh`, `bash` or `console` run; `text`, `json` and other
-  blocks do not. In a `console` block only the lines after `$ ` run.
+  blocks do not. Start a `console` block with a command after `$ `.
+  In the README and under `docs/`, use `console` for program output.
+  Give other plain, `text` and `markdown` blocks a skip marker with the
+  reason, including inputs, diagrams and historical output.
 - The other lines of a `console` block must be in what the command prints, in that
   order. `[...]` stands for anything. Line breaks, dates, ages and the version of a source build
   are not compared. So quote output in `console` blocks whenever the command can run.
@@ -402,7 +407,9 @@ fixtures under `testdata/`. Give it file names to check only those:
 - Front matter at the top of a page is skipped. Generated blocks
   (`<!-- BEGIN GENERATED: NAME -->` to `<!-- END GENERATED -->`) may be empty or
   filled, but every marker must have its pair. `make docs-gen` fills them with
-  the output of the programs; never edit the text between the markers.
+  the output of the programs, field tables and the SHA-256 checksums of
+  the [skill files](../guides/ai-assistant.md#1-install-the-skill).
+  Never edit the text between the markers.
 
 The header of the script has the complete rules. It needs `git`, Go,
 Python 3 and `jq`, writes only below a temporary directory that it removes,

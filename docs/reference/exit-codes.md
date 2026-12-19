@@ -11,6 +11,20 @@ For a scan, 0 and 1 mean you have a result. With 1 it may be partial.
 [complete coverage](#incomplete-coverage) and the scan has gaps.
 Keep the report in both cases. Read the exit code with `echo $?`.
 
+## Which code wins
+
+When several results apply, read each row from left to right.
+The first code that applies wins.
+
+| Command | Precedence |
+| --- | --- |
+| `scan` | `5 > 6 > 1` |
+| `scan-all` | `5 > 4 > 6 > 1` |
+| `fleet findings` | `5 > 6 > 1` |
+| `nightly.sh` | `5 > 4 > 6 > 3 > 2` |
+
+Remember the nightly order as **new alert (5), less checked (4), gaps changed (6), old data (3), job error (2)**.
+
 ## All programs at a glance
 
 One row for each program and each [example script](../start/install.md#get-the-example-scripts).
@@ -359,7 +373,7 @@ making the list gives 2 and stops the scan. The second service runs `nightly.sh`
 A nonzero code makes the service fail, also for new findings.
 
 `check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a missing
-program, a list that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose
+program, a list that cannot be read or has a wrong line, no [WordPress dataset](../start/first-night.md#if-the-data-has-another-name), a label used twice. A site whose
 copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
 [own codes](../guides/schedule.md). When several apply the order is 5, 4, 6, 3, 2.
 A failed coverage step gives 2 unless another code wins. Its warning

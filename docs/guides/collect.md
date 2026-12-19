@@ -199,6 +199,7 @@ in the network qualifies. A prefix of zero allows the whole address family.
 
 The last line looks like this, with the whole public key in place of `AAAA...`:
 
+<!-- docs-check: skip (requires a public key and server paths) -->
 ```text
 from="192.0.2.7,2001:db8:1::/64",restrict,command="/usr/local/bin/rrsync -ro '/srv/news'" ssh-ed25519 AAAA...
 ```
@@ -346,6 +347,7 @@ They cannot prove which directory is served. Another site can also have a `versi
 For a site without `rrsync`, ask for a separate account and a read-only SFTP jail.
 Only the standard layout works. For example, in the server's `sshd_config`:
 
+<!-- docs-check: skip (server SSH configuration) -->
 ```text
 Match User sitecopy
     ChrootDirectory /srv/jails/sitecopy
@@ -371,6 +373,7 @@ printf 'restrict %s\n' "$(cat "$key.pub")"
 SFTP uses the collector's ordinary `~/.ssh/config`. Add this section before any defaults.
 Use the real host, port and key path. Install the verified host key as above.
 
+<!-- docs-check: skip (client SSH configuration) -->
 ```text
 Host shop-copy
     HostName example.org

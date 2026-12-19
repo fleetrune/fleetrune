@@ -65,17 +65,55 @@ Try the made-up release file in the repository.
 ```sh
 file=testdata/advisories/sample-releases.json
 fleetrune-advisories inspect "$file"
-fleetrune scan testdata/sites/standard --releases="$file"
+```
+
+```console
+$ fleetrune scan testdata/sites/standard --releases="$file"
+[...]
+UPDATES
+  Release data generated 2026-12-15 00:00 UTC (4 days before this scan).
+  Components with a newer release: 2.
+  WordPress core 6.7.1 → 6.9
+  agency-tools (plugin, agency-tools/agency-tools.php) 2.0.0 → 2.1, requires WordPress 6.8
+    (installed core is older), requires PHP 8.1
+  agency-tools/agency-tools-cli.php (plugin): identity uncertain: extra plugin entry. Check its
+    origin.
+[...]
+```
+
+This scan checks only releases and exits 0. Now include advisory data
+and compare two sites.
+
+```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 out="$HOME/fleetrune-demo/updates"
+```
+
+<!-- docs-check: exit 1 (one advisory check is partial) -->
+```sh
 fleetrune scan-all --out="$out" --releases="$file" \
   --advisories=testdata/advisories/sample-advisories.json \
   testdata/sites/standard testdata/sites/bedrock
-fleetrune fleet updates "$out"
+```
+
+```console
+$ fleetrune fleet updates "$out"
+UPDATES
+  Updates: 3 installed components with a newer release.
+[...]
+  COMPONENT                        LATEST                    INSTALLED (SITES)     SITES BEHIND
+  WordPress core                   6.9                       6.7.1 (1), 6.6.2 (1)  bedrock, standard
+  plugin agency-tools              2.1                       2.0.0 (1)             standard
+[...]
+```
+
+For a spreadsheet use CSV.
+
+```sh
 fleetrune fleet updates "$out" --format=csv
 ```
 
-The sample scan ends with 1. One plugin has an advisory but no usable
+The sample `scan-all` ends with 1. One plugin has an advisory but no usable
 version. Both sites still have inventories. For your sites use your
 directories and the files you fetched. Leave out `--advisories` to check
 only releases.
@@ -127,8 +165,10 @@ fleetrune fleet findings "$out"
 **2. List the sites behind.** Use the same directory. To keep only
 components with a newer release, pipe the JSON to `jq`.
 
-```sh
-fleetrune fleet updates "$out" --format=json | jq '.components[] | select((.sites_behind | length) > 0) | {component_type, slug, latest, sites_behind}'
+```console
+$ fleetrune fleet updates "$out" --format=json | jq -c '.components[] | select((.sites_behind | length) > 0) | {component_type, slug, latest, sites_behind}'
+{"component_type":"core","slug":"wordpress","latest":"6.9","sites_behind":["bedrock","standard"]}
+{"component_type":"plugin","slug":"agency-tools","latest":"2.1","sites_behind":["standard"]}
 ```
 
 The sample gives two rows. WordPress is behind on both sites and
@@ -138,6 +178,15 @@ The sample gives two rows. WordPress is behind on both sites and
 report too. With valid inventories all made without `--releases`, it
 says "no data" and exits 0. Scan with a release file before drawing
 conclusions from an empty list.
+
+<!-- docs-check: exit 0 -->
+```console
+$ fleetrune fleet updates testdata/inventories/acme-shop.json
+[...]
+  COMPONENT              LATEST   INSTALLED (SITES)  SITES BEHIND
+  WordPress core         no data  6.7.1 (1)
+[...]
+```
 
 | Latest in `fleet updates` | `components[].coverage` | What it means |
 | --- | --- | --- |

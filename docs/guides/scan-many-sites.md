@@ -30,6 +30,7 @@ One site per line: a label, a tab or space, and the directory. The guides and sc
 keep the list in `~/fleetrune/sites.txt`, in
 [one folder with everything else](../start/install.md#one-folder-for-everything).
 
+<!-- docs-check: skip (local sites.txt example) -->
 ```text
 # LABEL           DIRECTORY
 bakery.example    /var/www/bakery.example
@@ -110,7 +111,8 @@ FLEET SUMMARY
 Exit code 4: one site could not be scanned. The others were scanned and
 saved anyway; a site that fails never stops the run (an invalid advisory
 dataset does, because it would fail every site). The precedence is 5 (a
-`--fail-on` hit), then 4, then 1 (a partial scan), then 0.
+`--fail-on` hit), then 4, then 6 (a [coverage gap](../reference/exit-codes.md#incomplete-coverage)),
+then 1 (a partial scan), then 0.
 
 Use a new directory for each day, as above. In a directory that you use again, the file of
 a site that was renamed or taken off the list stays there, and the summary counts it. The old file
@@ -129,6 +131,27 @@ fleetrune fleet find akismet "$demo/inventories/2026-12-15"
 
 [Find affected sites](find-affected-sites.md) has more. For a spreadsheet or a script,
 see [export data](export-data.md).
+
+### Try the fleet commands together
+
+This example adds a [release file](find-updates.md). It writes
+`standard.json`, `bedrock.json` and `hostile.json` in the output folder.
+The last command compares two saved scans of another sample site.
+
+```sh
+mkdir -p -m 700 "$HOME/fleetrune-demo"
+fleetrune scan-all --out="$HOME/fleetrune-demo/fleet" \
+  --releases=testdata/advisories/sample-releases.json \
+  --advisories=testdata/advisories/sample-advisories.json \
+  testdata/sites/standard testdata/sites/bedrock testdata/sites/hostile
+fleetrune fleet findings "$HOME/fleetrune-demo/fleet" --min-severity=high
+fleetrune fleet updates "$HOME/fleetrune-demo/fleet"
+fleetrune fleet find akismet "$HOME/fleetrune-demo/fleet" --version='<5.4'
+fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json
+```
+
+When new data arrives, [check the saved versions again](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit).
+A rematch keeps the collection dates. Scan the sites again to confirm a fix.
 
 ## Sites with an unusual layout
 
@@ -166,6 +189,7 @@ own and for ordinary [web hosting](shared-hosting.md), and you need:
 - the list `~/fleetrune/hosting.txt`, one site per line: a label, `rsync` or `sftp`, and
   where the site is.
 
+<!-- docs-check: skip (hosting.txt entries for remote sites) -->
 ```text
 # LABEL            HOW     FROM
 www.example.com    rsync   deploy@web1.example.com:/var/www/www.example.com
@@ -185,6 +209,7 @@ give just `--content-dir=app` for a folder called `app`. For [a restricted key](
 You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
 These login options go to the copy only. All five options work only with `rsync`.
 
+<!-- docs-check: skip (hosting.txt entries with layout and login options) -->
 ```text
 agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
 shop               rsync   --identity=/keys/read --port=2222 reader@example.com:./
@@ -257,6 +282,7 @@ No result in this folder for 1 of 3 sites on the list:
   the copy, a check for other WordPress sites), and each logs in again. SSH can keep one
   connection open and reuse it for all of them. In `~/.ssh/config`, for that host:
 
+  <!-- docs-check: skip (SSH configuration) -->
   ```text
   Host web1.example.com
       ControlMaster auto
@@ -352,6 +378,7 @@ whenever you like, or [schedule it](schedule.md) and get a mail:
 
 ## Next
 
+- [Try two nights by hand](../start/first-night.md) with local folders.
 - [Schedule nightly scans](schedule.md) with cron or systemd.
 - [Find updates](find-updates.md) with a release file for the whole fleet.
 - [Find affected sites](find-affected-sites.md) by plugin and version.

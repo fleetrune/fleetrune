@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 // generator makes the content of a block from its name.
 type generator struct {
+	skill  fs.FS
 	run    func(bin string, args ...string) (string, error)
 	schema func(name string) ([]byte, error)
 }
@@ -21,6 +24,8 @@ var schemaNames = []string{"inventory", "advisories", "exploited", "accepted", "
 func (g *generator) generate(name string) (string, error) {
 	kind, arg, _ := strings.Cut(name, " ")
 	switch {
+	case name == "skill-checksums":
+		return skillChecksums(g.skill)
 	case name == "fleet-fields":
 		return g.run("fleetfields")
 	case name == "advisories-help":
@@ -47,7 +52,7 @@ func (g *generator) generate(name string) (string, error) {
 		}
 		return out, nil
 	}
-	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, upload-help, scan --explain, scan --list-checks, scan --list-data-fields, fleet-fields, schema-fields %s)", name, strings.Join(schemaNames, "|"))
+	return "", fmt.Errorf("unknown block name %q (known: help [COMMAND|TOPIC], advisories-help, upload-help, scan --explain, scan --list-checks, scan --list-data-fields, fleet-fields, skill-checksums, schema-fields %s)", name, strings.Join(schemaNames, "|"))
 }
 
 // command returns the output of a program as a fenced text block.
@@ -110,5 +115,27 @@ func (g *generator) required() ([]string, error) {
 	for _, s := range schemaNames {
 		names = append(names, "schema-fields "+s)
 	}
-	return append(names, "fleet-fields"), nil
+	return append(names, "fleet-fields", "skill-checksums"), nil
+}
+
+// skillChecksums follows the order of the command in the installation guide.
+func skillChecksums(skill fs.FS) (string, error) {
+	refs, err := fs.Glob(skill, "references/*.md")
+	if err != nil {
+		return "", err
+	}
+	if len(refs) == 0 {
+		return "", errors.New("no skill references found")
+	}
+	var b strings.Builder
+	b.WriteString("\n```console\n$ (cd skills/fleetrune && export LC_ALL=C && shasum -a 256 SKILL.md references/*.md)\n")
+	for _, name := range append([]string{"SKILL.md"}, refs...) {
+		data, err := fs.ReadFile(skill, name)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "%x  %s\n", sha256.Sum256(data), name)
+	}
+	b.WriteString("```\n\n")
+	return b.String(), nil
 }
