@@ -1705,7 +1705,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			header = append(header, "core_differences", "sites_with_core_differences")
 		}
 		if x.ReleaseCoverage != nil {
-			header = append(header, "updates")
+			header = append(header, "updates", "core_behind", "core_newer_major")
 		}
 		row(header...)
 		for _, r := range x.Sites {
@@ -1731,13 +1731,13 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if x.Totals.SitesWithCoreDifferences != nil {
 				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
 			}
-			if x.ReleaseCoverage != nil {
-				cells = append(cells, optInt(r.Updates))
+			if c := x.ReleaseCoverage; c != nil {
+				cells = append(cells, optInt(r.Updates), strconv.Itoa(c.CoreBehind), strconv.Itoa(c.CoreNewerMajor))
 			}
 			row(cells...)
 		}
 	case ReleaseList:
-		row("component_type", "slug", "latest", "coverage", "installed_version", "version_sites", "site_names", "sites_behind", "known", "total", "stale_sites")
+		row("component_type", "slug", "latest", "coverage", "installed_version", "version_sites", "site_names", "sites_behind", "known", "total", "stale_sites", "branch_latest", "branch_status", "note")
 		for _, c := range x.Components {
 			for _, v := range c.Versions {
 				sites := strings.Join(v.Sites, "; ")
@@ -1746,7 +1746,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 					behind = sites
 				}
 				row(c.ComponentType, c.Slug, optStr(c.Latest), c.Coverage, optStr(v.Version), strconv.Itoa(v.Count),
-					sites, behind, strconv.Itoa(x.Coverage.Known), strconv.Itoa(x.Coverage.Total), strconv.Itoa(x.Coverage.StaleSites))
+					sites, behind, strconv.Itoa(x.Coverage.Known), strconv.Itoa(x.Coverage.Total), strconv.Itoa(x.Coverage.StaleSites),
+					optStr(c.BranchLatest), c.BranchStatus, optStr(c.Note))
 			}
 		}
 	case FindResult:

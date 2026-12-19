@@ -101,6 +101,7 @@ type Release struct {
 	Latest      *string `json:"latest"`
 	State       string  `json:"state"`
 	Reason      *string `json:"reason,omitempty" since:"1.2" optional:"true"`
+	Note        *string `json:"note,omitempty" since:"1.2" optional:"true"`
 	RequiresWP  *string `json:"requires_wp"`
 	RequiresPHP *string `json:"requires_php"`
 }
@@ -117,6 +118,7 @@ const (
 
 const (
 	ReleaseSingleFile  = "identity uncertain: single-file plugin"
+	ReleaseMainUnknown = "main file unknown: several plugin entries in this folder"
 	ReleaseExtraEntry  = "identity uncertain: extra plugin entry"
 	ReleaseNestedTheme = "identity uncertain: nested theme"
 	ReleaseChildTheme  = "identity uncertain: child theme"
@@ -125,27 +127,48 @@ const (
 	ReleaseComposer    = "Composer package"
 )
 
-// PluginFolders counts entry files, keeping single files and must-use
-// plugins of the same slug out of the count.
-func (inv *Inventory) PluginFolders() map[string]int {
-	counts := map[string]int{}
+type PluginFolder struct {
+	entries, matches int
+	main             string
+}
+
+// PluginFolders keeps single files and must-use plugins out of the count.
+func (inv *Inventory) PluginFolders() map[string]PluginFolder {
+	folders := map[string]PluginFolder{}
 	for _, p := range inv.Plugins {
-		if p.Kind == PluginStandard && strings.Contains(p.EntryID, "/") {
-			counts[p.Slug]++
+		_, file, ok := strings.Cut(p.EntryID, "/")
+		if p.Kind != PluginStandard || !ok {
+			continue
 		}
+		f := folders[p.Slug]
+		f.entries++
+		if strings.EqualFold(file, p.Slug+".php") {
+			f.matches++
+			f.main = p.EntryID
+		}
+		folders[p.Slug] = f
 	}
-	return counts
+	return folders
+}
+
+// ReleaseNote keeps every candidate visible when there is no unique main file.
+func (p Plugin) ReleaseNote(folders map[string]PluginFolder) string {
+	f := folders[p.Slug]
+	if p.Kind == PluginStandard && strings.Contains(p.EntryID, "/") && f.entries > 1 && f.matches != 1 && p.OriginHint != OriginCustomUpdateSource {
+		return ReleaseMainUnknown
+	}
+	return ""
 }
 
 // ReleaseReason says why a folder or file cannot identify a public plugin.
-// With several entries, only <folder>/<folder>.php identifies the main one.
-func (p Plugin) ReleaseReason(folders map[string]int) string {
+func (p Plugin) ReleaseReason(folders map[string]PluginFolder) string {
+	f := folders[p.Slug]
 	switch {
 	case p.Kind != PluginStandard:
 		return ReleaseMustUse
 	case !strings.Contains(p.EntryID, "/") && p.EntryID != "hello.php":
 		return ReleaseSingleFile
-	case strings.Contains(p.EntryID, "/") && folders[p.Slug] > 1 && p.EntryID != p.Slug+"/"+p.Slug+".php":
+	case strings.Contains(p.EntryID, "/") && f.matches == 1 && p.EntryID != f.main:
 		return ReleaseExtraEntry
 	case p.OriginHint == OriginCustomUpdateSource:
 		return ReleaseCustom

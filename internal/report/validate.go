@@ -1138,12 +1138,15 @@ func validateReleases(inv *model.Inventory) error {
 			return err
 		}
 	}
-	check := func(r *model.Release, v *string, path, reason string) error {
+	check := func(r *model.Release, v *string, path, reason, note string) error {
 		if (m == nil) != (r == nil) {
 			return bad(path, "release and release_data must be present together")
 		}
 		if r == nil {
 			return nil
+		}
+		if deref(r.Note) != note || r.Note != nil && note == "" {
+			return bad(path, "inconsistent release note")
 		}
 		if !optVersion(r.Latest) || !optVersion(r.RequiresWP) || !optVersion(r.RequiresPHP) {
 			return bad(path, "invalid release version or requirement")
@@ -1163,12 +1166,12 @@ func validateReleases(inv *model.Inventory) error {
 		}
 		return checkState(r.State, v, r.Latest, path)
 	}
-	var folders map[string]int
+	var folders map[string]model.PluginFolder
 	if m != nil {
 		folders = inv.PluginFolders()
 	}
 	for i, p := range inv.Plugins {
-		if err := check(p.Release, p.Version, fmt.Sprintf("plugins[%d].release", i), p.ReleaseReason(folders)); err != nil {
+		if err := check(p.Release, p.Version, fmt.Sprintf("plugins[%d].release", i), p.ReleaseReason(folders), p.ReleaseNote(folders)); err != nil {
 			return err
 		}
 	}
@@ -1177,12 +1180,12 @@ func validateReleases(inv *model.Inventory) error {
 		// carry the theme's Update URI or the directory itself.
 		listed := t.Release != nil && t.Release.State != model.ReleaseNotListed && deref(t.Release.Reason) != model.ReleaseCustom
 		custom := t.Release != nil && deref(t.Release.Reason) == model.ReleaseCustom
-		if err := check(t.Release, t.Version, fmt.Sprintf("themes[%d].release", i), t.ReleaseReason(listed, custom)); err != nil {
+		if err := check(t.Release, t.Version, fmt.Sprintf("themes[%d].release", i), t.ReleaseReason(listed, custom), ""); err != nil {
 			return err
 		}
 	}
 	for i, p := range inv.Composer {
-		if err := check(p.Release, &p.Version, fmt.Sprintf("composer[%d].release", i), model.ReleaseComposer); err != nil {
+		if err := check(p.Release, &p.Version, fmt.Sprintf("composer[%d].release", i), model.ReleaseComposer, ""); err != nil {
 			return err
 		}
 	}

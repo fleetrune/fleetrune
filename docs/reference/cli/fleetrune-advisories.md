@@ -46,7 +46,7 @@ Sources:
                  Schedule at most once a day. Allow several minutes. Progress
                  goes to stderr every 25 pages. Each directory needs at least
                  99% of its reported entries. After both downloads the fetcher
-                 checks up to ten pages of each directory again for changes.
+                 checks up to ten plugin pages and the first theme page again.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -184,7 +184,8 @@ to use the same order on every page. New updates can still move entries
 to the front. After reading both directories the fetcher starts at page
 one again in each. It stops at the first page without a usable update time
 later than the start of the fetch, at the last page or after ten pages.
-It merges all valid rows from those pages, keeping the higher release.
+Theme rows lack `last_updated`, so the second pass reads only page one
+for themes. It merges all valid rows from those pages, keeping the higher release.
 Duplicate and invalid counts describe the first pass. The same row checks,
 byte limits and timeout apply to both passes.
 

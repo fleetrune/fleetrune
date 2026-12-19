@@ -213,6 +213,7 @@
             "else": {
               "if": { "properties": { "entry_id": { "not": { "pattern": "/" }, "type": "string" } } },
               "then": {
+                "properties": { "release": { "properties": { "note": false } } },
                 "if": { "properties": { "entry_id": { "const": "hello.php" } } },
                 "then": { "$ref": "#/$defs/pluginSource" },
                 "else": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "identity uncertain: single-file plugin" } } } } }
@@ -226,6 +227,7 @@
           } },
           "themes": { "items": {
             "required": ["release"],
+            "properties": { "release": { "properties": { "note": false } } },
             "if": { "properties": { "slug": { "pattern": "/" } } },
             "then": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "identity uncertain: nested theme" } } } } },
             "else": {
@@ -447,6 +449,11 @@
           "type": "string",
           "enum": ["update_available", "up_to_date", "newer_than_listed", "not_listed", "not_checked_source", "version_unknown", "not_comparable"]
         },
+        "note": {
+          "type": "string",
+          "const": "main file unknown: several plugin entries in this folder",
+          "description": "Only for plugin folders with several entries and no unique main file."
+        },
         "reason": {
           "type": "string",
           "enum": ["identity uncertain: single-file plugin", "identity uncertain: extra plugin entry", "identity uncertain: nested theme", "identity uncertain: child theme", "custom update source", "must-use plugin", "Composer package"],
@@ -458,7 +465,7 @@
       "allOf": [{
       "description": "A reason is required exactly when the state is not_checked_source.",
       "if": { "properties": { "state": { "const": "not_checked_source" } } },
-      "then": { "required": ["reason"] },
+      "then": { "required": ["reason"], "properties": { "note": false } },
       "else": { "properties": { "reason": false } }
       }, {
       "description": "Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.",

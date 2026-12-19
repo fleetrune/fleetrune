@@ -157,6 +157,11 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 - **Identity uncertain.** Check the path and the publisher before updating.
   Single files, extra plugin entries, grouped themes and child themes can
   share a public slug. See [check the source](guides/find-updates.md#check-the-source).
+- **Main file unknown.** Check which entry belongs to the public plugin.
+  A header in a comment in `uninstall.php` can give an extra line.
+- **Core listed even after a branch update.** Check `branch_latest` in
+  `fleet updates`. If it matches the installed version, only a newer major
+  remains. If the branch is missing, check the release file.
 - **Coverage below 100%.** A fresh file can have gaps. Run
   `fleetrune-advisories inspect FILE` for counts and examples of why rows
   were skipped. Older files may lack examples. A missing slug gives

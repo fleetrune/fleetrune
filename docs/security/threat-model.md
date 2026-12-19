@@ -219,8 +219,8 @@ the public plugin and theme directories. No slug query, installed list, site
 name or key leaves the machine. The service sees the fetcher's address and
 version. See `TestReleaseFetch` and the [network limits](../reference/cli/fleetrune-advisories.md#release-data).
 A failed download leaves the previous file in place. Directories can
-change during paging. A second pass checks up to ten pages of each
-directory under the same byte and time limits. It can miss changes
+change during paging. A second pass checks up to ten plugin pages and
+the first theme page under the same byte and time limits. It can miss changes
 without a usable time or beyond those pages. Duplicate slugs keep the
 higher version. See `TestReleaseRefresh`. More than
 10% invalid rows on a page or less than 99% of either directory stops
@@ -243,7 +243,8 @@ or more than 24 hours ahead is refused. An older file within these limits
 can still hide an update. The scan warns when it exceeds the allowed age.
 A hostile file or a misleading header can invent or hide updates.
 The [identity checks](../guides/find-updates.md#check-the-source) exclude
-some ambiguous entries. A main plugin file can still use a public folder
+some ambiguous entries. With no unique main file, several entries can
+give updates for one plugin. The report marks them. A main plugin file can still use a public folder
 name for different software. The directory snapshot has no plugin names.
 The result never determines an advisory fix or changes a threshold. Check
 the publisher before installing anything. The release file name appears

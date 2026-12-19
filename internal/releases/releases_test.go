@@ -157,3 +157,26 @@ func TestInstalledCoreBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseMainFileTie(t *testing.T) {
+	f := File{Plugins: map[string]Entry{"demo": {Latest: model.Str("2")}}}
+	inv := &model.Inventory{}
+	for _, file := range []string{"demo.php", "Demo.php", "other.php", "private.php"} {
+		p := model.Plugin{Kind: model.PluginStandard, Slug: "demo", EntryID: "demo/" + file, Version: model.Str("1")}
+		if file == "private.php" {
+			p.OriginHint = model.OriginCustomUpdateSource
+		}
+		inv.Plugins = append(inv.Plugins, p)
+	}
+	f.Apply(inv, model.ReleaseHints{}, 0)
+	for _, p := range inv.Plugins {
+		r := p.Release
+		if p.OriginHint == model.OriginCustomUpdateSource {
+			if r.State != model.ReleaseOwnSource || r.Note != nil {
+				t.Error(p.EntryID, r)
+			}
+		} else if r.State != model.ReleaseAvailable || r.Note == nil || *r.Note != model.ReleaseMainUnknown || r.Reason != nil {
+			t.Error(p.EntryID, r)
+		}
+	}
+}

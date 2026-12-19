@@ -20,6 +20,9 @@ type ComponentRelease struct {
 	ComponentType string         `json:"component_type"`
 	Slug          string         `json:"slug"`
 	Latest        *string        `json:"latest"`
+	BranchLatest  *string        `json:"branch_latest,omitempty"`
+	BranchStatus  string         `json:"branch_status,omitempty"`
+	Note          *string        `json:"note,omitempty"`
 	Coverage      string         `json:"coverage"`
 	Versions      []VersionCount `json:"versions"`
 	SitesBehind   []string       `json:"sites_behind"`
@@ -33,7 +36,7 @@ func Updates(sites []Site) ReleaseList {
 		pairs  [][2]*string
 		behind map[string]bool
 	}
-	groups := map[[4]string]*group{}
+	groups := map[[7]string]*group{}
 	list := ReleaseList{Components: []ComponentRelease{}}
 	for i := range sites {
 		site := &sites[i]
@@ -43,22 +46,28 @@ func Updates(sites []Site) ReleaseList {
 		}
 		for item := range site.Inv.Installations() {
 			r := item.Release
-			var latest *string
+			var latest, branch, note *string
+			var status string
+			if item.Type == model.ComponentCore && r != nil {
+				branch = site.Inv.WordPress.Release.BranchLatest
+				status = report.BranchStatus(site.Inv.WordPress)
+			}
 			coverage := "no_data"
 			if r != nil {
-				latest = r.Latest
+				latest, note = r.Latest, r.Note
 				coverage = r.State
 				switch r.State {
 				case model.ReleaseCurrent, model.ReleaseAhead, model.ReleaseAvailable:
 					coverage = "compared"
 				}
 			}
-			key := [4]string{item.Type, item.Slug, optStr(latest), coverage}
+			key := [7]string{item.Type, item.Slug, optStr(latest), coverage, optStr(branch), status, optStr(note)}
 			g := groups[key]
 			if g == nil {
 				g = &group{
 					ComponentRelease: ComponentRelease{
 						ComponentType: item.Type, Slug: item.Slug, Latest: latest,
+						BranchLatest: branch, BranchStatus: status, Note: note,
 						Coverage: coverage, SitesBehind: []string{},
 					},
 					behind: map[string]bool{},
@@ -89,12 +98,19 @@ func sortReleases(rows []ComponentRelease, name nameCmp) {
 			strings.Compare(a.Slug, b.Slug),
 			strings.Compare(optStr(a.Latest), optStr(b.Latest)),
 			strings.Compare(a.Coverage, b.Coverage),
+			strings.Compare(optStr(a.BranchLatest), optStr(b.BranchLatest)),
+			strings.Compare(a.BranchStatus, b.BranchStatus),
+			strings.Compare(optStr(a.Note), optStr(b.Note)),
 		)
 	})
 }
 
 func updateCount(c report.ReleaseCoverage) string {
-	return fmt.Sprintf("Updates: %d installed components with a newer release. ", c.Updates) + c.Text()
+	s := fmt.Sprintf("Updates: %d installed components with a newer release. ", c.Updates)
+	if c.CoreBehind+c.CoreNewerMajor > 0 {
+		s += fmt.Sprintf("Core sites: %d behind on their own branch, %d current on their branch with a newer major available. ", c.CoreBehind, c.CoreNewerMajor)
+	}
+	return s + c.Text()
 }
 
 func (l ReleaseList) overview() string {
@@ -106,6 +122,23 @@ func (l ReleaseList) overview() string {
 }
 
 func (c ComponentRelease) latestText() string {
+	s := c.listedText()
+	if c.Note != nil {
+		return s + " (" + *c.Note + ")"
+	}
+	if c.BranchLatest != nil {
+		s += " (branch " + *c.BranchLatest + ")"
+		switch c.BranchStatus {
+		case report.BranchBehind:
+			s += " behind on own branch"
+		case report.BranchNewerMajor:
+			s += " current on branch, newer major available"
+		}
+	}
+	return s
+}
+
+func (c ComponentRelease) listedText() string {
 	switch c.Coverage {
 	case "no_data":
 		return "no data"

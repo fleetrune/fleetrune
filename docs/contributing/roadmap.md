@@ -91,7 +91,10 @@ In the repository, not in a release yet:
   The fetcher checks the first pages again for updates. Reports show
   the age of the data and the newest core release on the installed branch.
   A missing slug counts as `not_listed`. Uncertain matches get a reason
-  instead of a public version.
+  instead of a public version. When no unique file matches the folder
+  name, the scan keeps each public comparison and flags the entries.
+  Fleet reports count sites behind on their core branch separately from
+  those current on it with a newer major available.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

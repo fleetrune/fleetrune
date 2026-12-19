@@ -26,7 +26,8 @@ or file changes them. Eight flags decide what they are applied to:
   directories. No site parameter, installed list or key goes with them.
   The inventory keeps the saved and reported counts for each directory.
   The newest release on the installed core branch comes from the same
-  snapshot. Reasons for uncertain identities use fixed text. No plugin
+  snapshot. Reasons for uncertain identities and the note for an unknown
+  main file use fixed text. No plugin
   name or additional site file is needed.
   Public update times, duplicate and invalid row counts and reasons for
   skipped rows stay in the release file.
@@ -352,6 +353,9 @@ plugins[].release.state  (string)
 plugins[].release.reason  (string)
     Why the source was not checked. Present only for not_checked_source.
 
+plugins[].release.note  (string)
+    Several entries with no unique main file.
+
 plugins[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.
 
@@ -399,6 +403,9 @@ themes[].release.state  (string)
 themes[].release.reason  (string)
     Why the source was not checked. Present only for not_checked_source.
 
+themes[].release.note  (string)
+    Never present. Only plugin entries can have a note.
+
 themes[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.
 
@@ -438,6 +445,9 @@ composer[].release.state  (string)
 
 composer[].release.reason  (string)
     Why the source was not checked. Present only for not_checked_source.
+
+composer[].release.note  (string)
+    Never present. Only plugin entries can have a note.
 
 composer[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.

@@ -33,7 +33,11 @@ Commands:
                                       with commas: --version='>=4.0,<5.3.2'
   updates    FILES...                 latest public releases, installed versions,
                                       sites behind and coverage. Uses only results
-                                      saved by scan with --releases.
+                                      saved by scan with --releases. Core rows
+                                      show the newest release on the installed
+                                      branch when listed. Counts separate sites
+                                      behind on that branch from those current
+                                      there with a newer major available.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
@@ -351,14 +355,24 @@ Text, Markdown, JSON and CSV show the latest listed version, installed versions
 with site counts and the sites behind. A site counts once per installed version
 even if two plugin entries share it. Entries with different latest versions
 or coverage have separate rows. This keeps private updates separate from
-public releases for the same slug. The core row uses the newest release
-overall. See the site report for the installed branch and for reasons
-why a source could not be checked. A scan without the file says `no_data`.
+public releases for the same slug. A plugin with no clear main file keeps
+its `note` on a separate row. See the site report for entry paths and
+reasons why a source could not be checked. A scan without the file says `no_data`.
 The summary counts components without a file, including core on each site.
 A missing slug counts as `not_listed`, even when the fetch missed some
 entries. Text and Markdown show coverage once. If files differ in coverage,
 the report gives the lowest percentage for each directory.
 Scan again with the same file for a common comparison date.
+
+Core rows also separate different `branch_latest` versions and
+`branch_status` values. Both are columns in CSV and fields in JSON.
+`latest` and `sites_behind` still refer to the newest release overall.
+For sites with an update, `behind` means a newer release exists on the
+installed branch. `newer_major` means the site has the newest release on
+its branch and a newer major exists. The counts in `coverage` and in
+`summary` are `core_behind` and `core_newer_major`. The summary CSV repeats both fleet counts on each site row.
+Other sites count towards neither. Missing values are blank in CSV and absent in JSON.
+Without a listed branch, neither branch field is available.
 
 JSON holds `components`, `partial_sites` and `coverage`. CSV has one row per
 installed version. Its `sites_behind` lists only sites behind on that version.

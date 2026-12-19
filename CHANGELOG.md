@@ -25,8 +25,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   before 2003-01-01 or more than 24 hours ahead stop the scan.
   Updates shows the age of the data and warns when it is old. It gives
   the newest core release overall and on the installed branch, when listed.
-  Uncertain matches get `not_checked_source` with a reason. Scan again for
-  the new fields in 1.2.
+  `fleet updates` separates sites behind on their branch from those current
+  on it with a newer major available. Plugin file names match the folder
+  regardless of case. Without a unique match among several entries,
+  the scan keeps the public comparisons with a note. Excluded entries get
+  `not_checked_source` with a reason. Scan again for the new fields in 1.2.
 
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for

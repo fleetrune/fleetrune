@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -40,5 +41,46 @@ func TestReleaseCSVBehindByVersion(t *testing.T) {
 	data, err := renderCSV(Updates(sites), report.Options{})
 	if err != nil || !strings.Contains(string(data), ",1,1,site1,site1,") || !strings.Contains(string(data), ",2,1,site2,,") {
 		t.Fatalf("%v: %s", err, data)
+	}
+}
+
+func TestReleaseCoreGroups(t *testing.T) {
+	var sites []Site
+	for _, v := range []string{"6.7.1", "6.7.2", "6.8"} {
+		branch := "6.7.2"
+		if v == "6.8" {
+			branch = "6.8.1"
+		}
+		sites = append(sites, Site{Name: "site" + v, Inv: &model.Inventory{
+			ReleaseData: &model.ReleaseMeta{}, WordPress: model.WordPress{Version: &v, Release: &model.CoreRelease{Latest: "7.0", BranchLatest: &branch, State: model.ReleaseAvailable}},
+		}})
+	}
+	summary := Summary(sites, time.Time{})
+	data, err := renderCSV(summary, report.Options{})
+	if err != nil || !strings.Contains(string(data), "updates,core_behind,core_newer_major") || strings.Count(string(data), ",1,2,1\r\n") != 3 {
+		t.Errorf("%v: %s", err, data)
+	}
+	list := Updates(sites)
+	if len(list.Components) != 3 || !strings.Contains(list.overview(), "2 behind on their own branch") || !strings.Contains(list.overview(), "1 current on their branch") {
+		t.Error(list.overview(), list.Components)
+	}
+	for _, format := range []Format{FormatText, FormatMarkdown, FormatJSON} {
+		var out strings.Builder
+		if err := Render(&out, list, format, report.Options{Width: 180}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"6.7.2", "6.8.1", "behind on own branch", "current on branch, newer major available"}
+		if format == FormatJSON {
+			want = []string{`"branch_latest": "6.8.1"`, `"branch_status": "behind"`, `"branch_status": "newer_major"`, `"core_behind": 2`, `"core_newer_major": 1`}
+		}
+		for _, s := range want {
+			if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), s) {
+				t.Errorf("%s: missing %q in %s", format, s, out.String())
+			}
+		}
+	}
+	data, err = renderCSV(list, report.Options{})
+	if err != nil || !strings.Contains(string(data), "branch_latest,branch_status") || !strings.Contains(string(data), "6.7.2,behind") || !strings.Contains(string(data), "6.7.2,newer_major") {
+		t.Errorf("%v: %s", err, data)
 	}
 }

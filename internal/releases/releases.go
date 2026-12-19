@@ -418,6 +418,9 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 		p := &inv.Plugins[i]
 		slug := model.SoftwareSlug(model.ComponentPlugin, p.Slug, &p.EntryID)
 		p.Release = lookup(f.Plugins, slug, p.Version, p.ReleaseReason(folders), hints.InvalidPlugins[p.EntryID])
+		if note := p.ReleaseNote(folders); note != "" {
+			p.Release.Note = &note
+		}
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]

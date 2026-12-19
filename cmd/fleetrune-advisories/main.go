@@ -75,7 +75,7 @@ Sources:
                  Schedule at most once a day. Allow several minutes. Progress
                  goes to stderr every 25 pages. Each directory needs at least
                  99% of its reported entries. After both downloads the fetcher
-                 checks up to ten pages of each directory again for changes.
+                 checks up to ten plugin pages and the first theme page again.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With

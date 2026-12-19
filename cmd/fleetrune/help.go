@@ -73,7 +73,11 @@ Available releases:
                                 not_listed. The fetch may have missed it.
                                 See the newest core release overall and on the
                                 installed branch. Verify the origin of entries
-                                marked "identity uncertain".
+                                marked "identity uncertain". With several
+                                entries, one file named after the folder
+                                (ignoring case) takes precedence. Without
+                                a unique match, check each "main file unknown"
+                                row before updating.
                                 Updates do not count for --fail-on.
   --max-release-age=AGE         warn on old data (default 7d). The report shows
                                 its age and still uses it. Dates before 2003-01-01
@@ -306,7 +310,11 @@ Commands:
                                       with commas: --version='>=4.0,<5.3.2'
   updates    FILES...                 latest public releases, installed versions,
                                       sites behind and coverage. Uses only results
-                                      saved by scan with --releases.
+                                      saved by scan with --releases. Core rows
+                                      show the newest release on the installed
+                                      branch when listed. Counts separate sites
+                                      behind on that branch from those current
+                                      there with a newer major available.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those

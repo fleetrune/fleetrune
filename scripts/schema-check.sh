@@ -109,6 +109,9 @@ done
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
 sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
 scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
+cp -R testdata/sites/standard "$work/multiple"
+mv "$work/multiple/wp-content/plugins/agency-tools/agency-tools.php" "$work/multiple/wp-content/plugins/agency-tools/start.php"
+scan multiple 0,1 "$work/multiple" --releases=testdata/advisories/sample-releases.json
 scan releases-packages 0,1 testdata/sites/bedrock --releases=testdata/advisories/sample-releases.json --include-composer
 
 # Format 1.2: the highest fix of woocommerce in this dataset is vulnerable itself,
@@ -302,6 +305,13 @@ if branches["wordpress"]["release"].get("branch_latest") != "6.7.13":
 extra = next(i for i, p in enumerate(releases["plugins"]) if p["entry_id"].endswith("-cli.php"))
 if releases["plugins"][extra]["release"].get("reason") != "identity uncertain: extra plugin entry":
     sys.exit("schema-check: expected an extra plugin entry")
+multiple = load(pathlib.Path(sys.argv[2]) / "multiple.json")
+note = "main file unknown: several plugin entries in this folder"
+if sum(p["release"].get("note") == note for p in multiple["plugins"]) != 2:
+    sys.exit("schema-check: expected two entries without a main file")
+control(inv, "unknown release note", multiple, lambda d: d["plugins"][extra]["release"].update(note="unknown"))
+control(inv, "note on extra entry", releases, lambda d: d["plugins"][extra]["release"].update(note=note))
+control(inv, "note on theme", releases, lambda d: d["themes"][0]["release"].update(note=note))
 control(inv, "bad branch release", branches, lambda d: d["wordpress"]["release"].update(branch_latest="6.7-RC"))
 control(inv, "branch on plugin", releases, lambda d: d["plugins"][extra]["release"].update(branch_latest="6.7.13"))
 control(inv, "missing source reason", releases, lambda d: d["plugins"][extra]["release"].pop("reason"))

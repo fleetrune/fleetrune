@@ -362,3 +362,60 @@ func TestReleaseInput(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseMainFile(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	for name, header := range map[string]string{
+		"agency-loader/start.php":     "Plugin Name: Start\nVersion: 1",
+		"agency-loader/shim.php":      "Plugin Name: Shim\nVersion: 1",
+		"Hello-Dolly/hello-dolly.php": "Plugin Name: Tools\nVersion: 1",
+		"Hello-Dolly/uninstall.php":   "<?php\n/**\n * Plugin Name: Tools\n */",
+		"Hello-Dolly/late.php":        strings.Repeat(" ", 8192) + "\n * Plugin Name: Late",
+	} {
+		path := filepath.Join(dir, "wp-content/plugins", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(header), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const note = "main file unknown: several plugin entries in this folder"
+	for _, format := range []string{"text", "markdown", "json"} {
+		r := runCmd("scan", dir, "--releases="+releaseSample, "--format="+format)
+		flat := strings.Join(strings.Fields(r.stdout), " ")
+		if r.code != 0 || strings.Count(flat, note) != 2 || strings.Contains(flat, "late.php") {
+			t.Errorf("%s: exit %d, notes %d, %s", format, r.code, strings.Count(flat, note), r.stderr)
+		}
+		if format != "json" {
+			continue
+		}
+		inv, err := report.Decode(strings.NewReader(r.stdout))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{
+			"agency-loader/start.php":     "update_available",
+			"agency-loader/shim.php":      "update_available",
+			"Hello-Dolly/hello-dolly.php": "update_available",
+			"Hello-Dolly/uninstall.php":   "not_checked_source",
+		}
+		for _, p := range inv.Plugins {
+			if state, ok := want[p.EntryID]; ok && p.Release.State == state {
+				delete(want, p.EntryID)
+			}
+		}
+		if len(want) > 0 {
+			t.Error(want)
+		}
+		for _, bad := range []string{strings.Replace(r.stdout, note, "unknown", 1), strings.Replace(r.stdout, `"note": "`+note+`",`, "", 1)} {
+			if _, err := report.Decode(strings.NewReader(bad)); err == nil {
+				t.Error("accepted wrong or missing note")
+			}
+		}
+	}
+}

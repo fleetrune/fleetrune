@@ -136,6 +136,8 @@ The sections below add the exact conditions.
 [Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
 Old release data gives a warning on stderr in every format. An uncertain
 identity skips that comparison without changing the exit code.
+A "main file unknown" note keeps the comparison. Neither that note nor
+the core branch counts change the exit code.
 A file dated before 2003-01-01 UTC or more than 24 hours ahead gives 2.
 Directory coverage of 99% or more
 appears in the report without a warning. Lower coverage in either

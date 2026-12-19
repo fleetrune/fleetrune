@@ -171,6 +171,7 @@ Fields of `plugins[].release`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `plugins[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `plugins[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `plugins[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
 | `plugins[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
 | `plugins[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `plugins[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
@@ -197,6 +198,7 @@ Fields of `themes[].release`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `themes[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `themes[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `themes[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
 | `themes[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
 | `themes[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `themes[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
@@ -220,6 +222,7 @@ Fields of `composer[].release`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `composer[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `composer[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `composer[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
 | `composer[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
 | `composer[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 | `composer[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
@@ -521,6 +524,12 @@ additional check ID. Without the option they are absent even in 1.2.
   source or says why the [identity is uncertain](../guides/find-updates.md#check-the-source).
   The listed version and requirements are null. Scan again if an older
   development inventory lacks these reasons.
+- `plugins[].release.note` says "main file unknown: several plugin entries in this folder"
+  when several standard entries share a folder and no single file matches
+  the folder name ignoring case. Each gets the usual comparison unless
+  it has a custom update source. With one matching file, the others get
+  `not_checked_source` and the extra entry reason. Scan again if an older
+  development inventory used the previous rule.
 - `release.state` is independent of `fixed_version`, `update_to` and
   `update_advice`. The comparison uses [release spelling](matching.md#two-spellings-of-one-release).
   A trailing zero alone does not count as an update.

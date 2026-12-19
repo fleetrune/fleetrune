@@ -13,21 +13,52 @@ import (
 // ReleaseCoverage counts installed entries, including ones whose release
 // could not be checked. The latest can be known without an installed version.
 type ReleaseCoverage struct {
-	Total         int `json:"total"`
-	Known         int `json:"known"`
-	OwnSource     int `json:"not_checked_source"`
-	NotListed     int `json:"not_listed"`
-	NoData        int `json:"no_data"`
-	Unknown       int `json:"version_unknown"`
-	NotComparable int `json:"not_comparable"`
-	Updates       int `json:"updates"`
-	StaleSites    int `json:"stale_sites"`
+	Total          int `json:"total"`
+	Known          int `json:"known"`
+	OwnSource      int `json:"not_checked_source"`
+	NotListed      int `json:"not_listed"`
+	NoData         int `json:"no_data"`
+	Unknown        int `json:"version_unknown"`
+	NotComparable  int `json:"not_comparable"`
+	Updates        int `json:"updates"`
+	CoreBehind     int `json:"core_behind"`
+	CoreNewerMajor int `json:"core_newer_major"`
+	StaleSites     int `json:"stale_sites"`
 
 	plugins, themes model.DirectoryCoverage
 	mixed           bool
 }
 
+const (
+	BranchBehind     = "behind"
+	BranchNewerMajor = "newer_major"
+)
+
+// BranchStatus distinguishes core updates only when the file lists the
+// installed branch. A development build can be ahead of that listing.
+func BranchStatus(wp model.WordPress) string {
+	r := wp.Release
+	if r == nil || r.BranchLatest == nil || r.State != model.ReleaseAvailable {
+		return ""
+	}
+	switch advisory.ReleaseState(wp.Version, r.BranchLatest) {
+	case model.ReleaseAvailable:
+		return BranchBehind
+	case model.ReleaseCurrent:
+		if model.CoreBranch(r.Latest) != model.CoreBranch(*r.BranchLatest) {
+			return BranchNewerMajor
+		}
+	}
+	return ""
+}
+
 func (c *ReleaseCoverage) Add(inv *model.Inventory) {
+	switch BranchStatus(inv.WordPress) {
+	case BranchBehind:
+		c.CoreBehind++
+	case BranchNewerMajor:
+		c.CoreNewerMajor++
+	}
 	if m := inv.ReleaseData; m != nil {
 		if m.Stale {
 			c.StaleSites++
@@ -155,10 +186,18 @@ func releaseLines(inv *model.Inventory) []string {
 		if v := r.RequiresPHP; v != nil {
 			line += ", requires PHP " + *v
 		}
+		if r.Note != nil {
+			line += ", " + *r.Note
+		}
 		lines = append(lines, line)
 	}
 	if len(updates) > limit {
 		lines = append(lines, fmt.Sprintf("%d more.", len(updates)-limit))
+	}
+	for _, p := range inv.Plugins {
+		if r := p.Release; r.Note != nil && r.State != model.ReleaseAvailable {
+			lines = append(lines, p.EntryID+" (plugin): "+*r.Note+".")
+		}
 	}
 	if coverage.OwnSource > 0 {
 		for item := range inv.Installations() {

@@ -48,7 +48,11 @@ Available releases:
                                 not_listed. The fetch may have missed it.
                                 See the newest core release overall and on the
                                 installed branch. Verify the origin of entries
-                                marked "identity uncertain".
+                                marked "identity uncertain". With several
+                                entries, one file named after the folder
+                                (ignoring case) takes precedence. Without
+                                a unique match, check each "main file unknown"
+                                row before updating.
                                 Updates do not count for --fail-on.
   --max-release-age=AGE         warn on old data (default 7d). The report shows
                                 its age and still uses it. Dates before 2003-01-01
