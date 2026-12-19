@@ -69,7 +69,6 @@ entry files match. The inventory keeps every matching file.
   --include-composer=if-present check Composer where there is a composer.lock.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
-                                Update FleetRune and fleetrune-upload together.
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -188,7 +187,7 @@ The summary shows coverage for both directories.
   or malformed file still counts.
   With the Composer dataset, `check-sites.sh` passes this option automatically.
   Sites without `composer.lock` then get inventory 1.2. Reading those files
-  needs FleetRune 0.4.0 or later. Update FleetRune and `fleetrune-upload` together.
+  needs FleetRune 0.4.0 or later.
 
 ## Labels and file names
 

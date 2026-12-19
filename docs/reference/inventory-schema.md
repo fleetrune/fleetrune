@@ -616,7 +616,6 @@ A saved report can tell this from `skipped not_found` with an explicit
 When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
 check Composer automatically. They write inventory 1.2 for every site
 without `composer.lock`. FleetRune through 0.3.1 cannot read those files.
-Update FleetRune and `fleetrune-upload` together.
 
 [`rematch`](cli/rematch.md) always writes 1.2, including for a 1.0 or 1.1
 input. Only a rematch has the following fields. A scan leaves them out.
@@ -786,9 +785,9 @@ From scans with [a dataset for them](../guides/check-composer-packages.md):
   ([the rule](matching.md#composer-packages)).
 - `severity_source` says whose rating that is, when it is not the one of `source`: the other
   dataset rates the vulnerability higher, and `severity` and `cvss` are from there. `null` means
-  that both are from `source`. The name stays when `also_reported` is emptied, as
-  `fleetrune-upload --remove-composer` does, so a copy can say "high, rated by osv-packagist"
-  without naming a package.
+  that both are from `source`. The name stays in a copy of the report from which
+  `also_reported` was left out, so the copy can say "high, rated by osv-packagist" without naming
+  a package.
 - `cve` and `other_cves` together are all CVE numbers of the vulnerability.
 - WordPress core as a package (`roots/wordpress`, `roots/wordpress-full`,
   `roots/wordpress-no-content`, `johnpbloch/wordpress`, `johnpbloch/wordpress-core`) is never
@@ -874,7 +873,7 @@ the scan does not read. So a number above 0 belongs beside the findings.
 
 It is `null` when `plugins`, `themes` or `composer.lock` was not read. `validate` counts again and
 refuses another number. When `composer` is `null` and the number is there, the list was left out
-of this copy with `fleetrune-upload --remove-composer`.
+of this copy of the report.
 
 ## Known exploited vulnerabilities
 
@@ -910,7 +909,7 @@ that was current when the site was scanned can have run out since, so compare
 `reason` is text from your accepted file: one line of at most 500 characters,
 not blank, without control or invisible characters. Escape it like any other text before you
 put it into HTML or Markdown. It is `null` when the reason was left out of this copy of the
-report, as `fleetrune-upload --remove-reasons` does. The finding is accepted all the same.
+report. The finding is accepted all the same.
 
 `accept_exploited` is `true` when your entry says that it also covers a vulnerability that is
 known to be exploited. It is always `false` in `suspended_acceptance`, and always `true` in
@@ -976,7 +975,6 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   in 1.1 and `matched_at`, `release_data` or `composer_development_left_out`
   in 1.2. FleetRune 0.4 reads through 1.2 and names a newer version in the
   message `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
-  `fleetrune-upload` accepts original scans in all three formats.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
 - A change to the Go types in `internal/model` is a schema change by

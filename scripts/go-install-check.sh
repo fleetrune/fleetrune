@@ -20,7 +20,7 @@ export GIT_CONFIG_KEY_1="protocol.file.allow" GIT_CONFIG_VALUE_1="always"
 export GOPRIVATE="github.com/fleetrune/*" GOMODCACHE="$work/mod" GOBIN="$work/bin" GOFLAGS=""
 
 cd "$work"
-for program in fleetrune fleetrune-advisories fleetrune-upload; do
+for program in fleetrune fleetrune-advisories; do
   "${GO:-go}" install -trimpath "github.com/fleetrune/fleetrune/cmd/$program@$commit"
   version="$("$work/bin/$program" --version)"
   echo "$version"

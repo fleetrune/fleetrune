@@ -61,8 +61,7 @@ telemetry, no update check, no DNS lookups. This is checked by tests and
 ([how](security/isolation.md#checking-it-yourself)). The second program,
 `fleetrune-advisories fetch`, connects to
 Wordfence, sending the API key, and to the public files of OSV and CISA if you ask for
-those sources. It sends nothing about your sites. A third one, for
-[FleetRune Cloud](#is-there-a-hosted-version-or-dashboard), sends only what you have approved.
+those sources. It sends nothing about your sites.
 
 ### Does it work without the advisory dataset?
 
@@ -388,10 +387,3 @@ model and the checks you can run yourself are in
 summary for a security reviewer is in
 [Security overview](security/_index.md).
 Reports of security problems: [SECURITY.md](../SECURITY.md).
-
-### Is there a hosted version or dashboard?
-
-Not one you can sign up for: FleetRune Cloud is not publicly available yet. The
-program that sends reports to it, `fleetrune-upload`, is separate and sends
-nothing until you tell it to ([guide](guides/upload-to-cloud.md)). Everything else
-works without it, and the scanner stays offline.

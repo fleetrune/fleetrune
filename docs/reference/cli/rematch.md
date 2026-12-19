@@ -40,7 +40,7 @@ checks and entry details are from collected_at. So are release_data and
 every release object: a rematch does not compare releases again. Scan with
 --releases for newer release data. matched_at dates the new comparison. scanner_version names the
 build that collected the components. matched_by names the build that compared them. A rematch always
-writes rematched: true. For Cloud, upload the original scan.
+writes rematched: true.
 
 Full text and Markdown reports name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
@@ -85,8 +85,7 @@ the same collection even when the reports include release data. A
 missing optional lockfile in both reports is no loss of coverage.
 
 The result keeps `scanner_version` and `collected_at`. Each comparison
-replaces `matched_by` and `matched_at`. For [Cloud](../../guides/upload-to-cloud.md)
-upload the original scan. The uploader refuses rematched reports (exit 1).
+replaces `matched_by` and `matched_at`.
 
 The comparison replaces the findings, update advice, dataset details and
 marks. An acceptance is judged on the UTC day of the comparison. A check

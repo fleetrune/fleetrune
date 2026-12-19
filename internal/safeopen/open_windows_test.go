@@ -60,7 +60,7 @@ func TestWindowsLinkSwap(t *testing.T) {
 	}
 }
 
-// The fetcher and uploader have no confined opener. Check the final
+// The fetcher has no confined opener. Check the final
 // component even for metadata, where a directory would otherwise pass.
 func TestWindowsJunction(t *testing.T) {
 	if confined != nil {

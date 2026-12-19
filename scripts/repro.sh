@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reproducible-build check (A-13 in tests/README.md).
 #
-# Builds the binaries twice and fails if any SHA-256 differs:
+# Builds both binaries twice and fails if any SHA-256 differs:
 #   build A: from the working tree, with the normal build cache;
 #   build B: from a copy of the source in a different directory, with an empty
 #            build cache, so neither the source path (-trimpath) nor cached
@@ -38,7 +38,7 @@ build() { # build <src dir> <out dir> <gocache>
 	local src=$1 dst=$2 cache=$3 p goos goarch
 	for p in $PLATFORMS; do
 		goos=${p%/*} goarch=${p#*/}
-		for cmd in fleetrune fleetrune-advisories fleetrune-upload; do
+		for cmd in fleetrune fleetrune-advisories; do
 			(cd "$src" && GOCACHE=$cache GOFLAGS='' CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch \
 				"$GO" build -trimpath -ldflags "$LDFLAGS" -o "$dst/${goos}_${goarch}/$cmd" "./cmd/$cmd")
 		done

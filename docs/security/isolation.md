@@ -157,8 +157,7 @@ For individual JSON files, give the container one writable directory as
 above and use `--out-dir=/out/after`. Choose a new or empty directory
 outside every site. Without the option, stdout and stderr are enough.
 On Windows use stdout only. Keep the results separate from the directory
-of original scans for upload. The uploader refuses rematched reports.
-Mount the originals read-only when comparing or uploading. The checks
+of original scans. Mount the originals read-only when comparing. The checks
 on build versions and dates cannot detect every edit to an unsigned file.
 
 A layout hint checks file types inside the same read-only site mount.
@@ -215,8 +214,7 @@ matches. Release
 builds are stripped (`-s -w`), so `go tool nm` on them shows only about 100
 undefined libc symbols and proves nothing; build your own copy for this
 check. `make guard` checks the package graph on six platforms and the
-linked symbols on the host. The two programs with network access serve
-as positive controls.
+linked symbols on the host. The fetcher serves as a positive control.
 
 <!-- docs-check: skip (symbol counts depend on the build and toolchain) -->
 ```text
@@ -226,11 +224,10 @@ guard: deps ok for darwin/amd64 (142 packages, none forbidden)
 guard: deps ok for darwin/arm64 (142 packages, none forbidden)
 guard: deps ok for windows/amd64 (145 packages, none forbidden)
 guard: deps ok for windows/arm64 (145 packages, none forbidden)
-guard: deps ok: fleetrune-advisories and fleetrune-upload have no code that reads a website or runs programs
+guard: deps ok: fleetrune-advisories has no code that reads a website or runs programs
 guard: symbols ok: fleetrune links no net, net/http, os/exec, plugin or crypto/tls (6452 symbols checked)
 guard: symbols ok: fleetrune links no raw socket or process-creation function
 guard: positive control ok: fleetrune-advisories links net/http and syscall.Socket as expected
-guard: positive control ok: fleetrune-upload links net/http and syscall.Socket as expected
 guard: call graph ok: no network or exec symbol reachable; filesystem writes reachable only through internal/outdir (linux, darwin)
 guard: NOTICE ok: it names the linked modules and their versions
 ```
@@ -454,10 +451,7 @@ In decreasing strength:
 ## What isolation does not cover
 
 Reports can include the advisory IDs and affected versions to check
-by hand. Treat the output as private. Preview an upload outside the
-scanner with no token or destination. The preview needs no network
-access. Use `--details` in private to review package names and acceptance
-reasons. Only `--send` contacts the service.
+by hand. Treat the output as private.
 
 - **The content of the output.** Isolation stops the scanner from writing or
   sending anything, but the inventory it prints goes wherever you redirect

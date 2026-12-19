@@ -41,11 +41,9 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
-| [`fleetrune-upload`](#fleetrune-upload) | ready, sent or skipped as requested | a report needs attention | usage, path or sites file | token problem | service, interruption or output failure | | |
 | `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
 | `nightly.sh` | nothing to report | | could not run or compare | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update from fresh data with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
-| `upload-nightly.sh` | ready or sent, nothing new | no site checked or upload failed | check, options or list unusable | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
@@ -207,8 +205,7 @@ plugin with a deduplication tag makes the scan partial (1).
 
 The complete count in `fleet summary` follows STATUS. A complete scan can
 still have gaps. Filtering or asking for `--work-list` leaves the exit code
-unchanged. Using `--work-list` with JSON or CSV gives 2. So does using
-`fleetrune-upload --details` outside a preview.
+unchanged. Using `--work-list` with JSON or CSV gives 2.
 
 `scan`, `scan-all` and `fleet findings` take `--fail-on=incomplete`. Use it
 alone or add it once to the other values, as in
@@ -359,28 +356,9 @@ releases and 5 minutes for each other source. `inspect --fail-if-stale`
 gives 1 for an old release file. A generation time outside the allowed
 dates above gives 5 with or without that flag.
 
-## fleetrune-upload
-
-| Code | Meaning |
-| --- | --- |
-| 0 | Every report was stored, was already there or is marked `skip`. A preview can still lack `--url` or have `SITE-ID` placeholders |
-| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, rematched locally, invalid, or refused by the service. The other reports were handled |
-| 2 | Invalid usage, or the argument or the sites file cannot be used. Includes `--send` without `--url` or with a `SITE-ID` placeholder. Nothing was sent |
-| 3 | The token is missing, malformed or not accepted, or others can read the token file |
-| 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |
-
-Stale release data and a missing optional `composer.lock` do not change
-the upload exit code.
-
-The highest code wins, so after 3 or 4 read the output for reports that also need
-attention.
-
 ## The example scripts
 
 `fetch-data.sh` tries both downloads and returns the first failure.
-`upload-nightly.sh` passes on 0, 3, 4, 5 or 6 from `nightly.sh` after a
-successful preview or upload. If the check could not finish it gives 2.
-If no site could be checked or the uploader fails, it gives 1.
 
 [`setup-collector.sh verify`](../guides/collect.md#check-the-restriction) returns 1 both
 when the key has too much access and when it could not check. Only 0 means the read

@@ -1,8 +1,8 @@
 // Package feed downloads and normalizes vulnerability feeds into the FleetRune
 // advisory dataset (schemas/advisories-v1.json).
 //
-// This is network code, as are cmd/fleetrune-advisories and the two upload
-// packages. It takes no website path and never reads scan targets; the
+// This package and cmd/fleetrune-advisories are the only network code in the
+// repository. It takes no website path and never reads scan targets; the
 // scanner never imports it (internal/advisory's import test enforces that).
 //
 // # Wordfence Intelligence feed: verified vs assumed

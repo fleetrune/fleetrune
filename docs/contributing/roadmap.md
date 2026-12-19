@@ -77,9 +77,6 @@ version 1.1.
 
 ## 0.4.0 (released)
 
-- The release archives include [`fleetrune-upload`](../guides/upload-to-cloud.md).
-  It sends approved reports to FleetRune Cloud. The hosted service is
-  not publicly available yet. The scanner gains no network access.
 - Reports count each advisory once per component and site. They give
   ranges to check by hand and show which fixes are below the latest
   release. [Fleet findings](../reference/cli/fleet.md#findings) can list
@@ -90,8 +87,7 @@ version 1.1.
   Alerts and [briefs](../reference/brief-and-answer.md#how-a-brief-is-made)
   count informational notices separately. The answer check catches more
   claims about a fix below `update_to`.
-- Give the download time to `convert`. Preview an upload before filling
-  in the site IDs or address. Use `--details` for a full preview.
+- Give the download time to `convert`.
 - [Coverage and a work list](../start/read-a-report.md#coverage) in reports.
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
   for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
@@ -104,7 +100,7 @@ version 1.1.
   Record when and with which build the list was compared. `fleet diff`
   separates findings missing from the new data from fixes on a site,
   also after a fresh scan. Export the comparison time in `fleet summary`.
-  Readers check the writing build and fetch dates. Upload only original scans.
+  Readers check the writing build and fetch dates.
 - [One version comparison](architecture.md#version-comparison-contract) for the fleet
   views and advisory checks. Two spellings of one release count once.
   Different words such as `p` and `patch` can tie and still count separately.
@@ -125,10 +121,6 @@ version 1.1.
   lists every CSV column and JSON field. The summary header stays the same
   with or without core checks and release data. Markdown comparisons name
   components as the site report does.
-- [Full upload preview](../guides/upload-to-cloud.md#available-updates) with
-  update counts for core, plugins and themes. It shows the age of the
-  release data, marks stale data and names a missing optional lockfile.
-  It counts core files outside the read rules, too large or not read.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to
@@ -147,14 +139,14 @@ version 1.1.
 - A better `update_to` in the JSON: inventory schema 1.2 holds the version that `scan` names in text when
   the highest fix is vulnerable itself ("6.7.2, not 6.7.1"), and the reason when none is clean
   ([`update_advice`](../reference/inventory-schema.md#what-12-adds)). `report` and the `fleet` views say it
-  too, and `fleetrune-upload` sends it to FleetRune Cloud.
+  too.
 - [Collect with a restricted key](../guides/collect.md). A separate SSH login copies
   one site under a server restriction. The setup script checks the read and five
   refusals, including forwarding to `127.0.0.1:22` and a terminal. Both the site
   and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
 - [First night](../start/first-night.md) with local folders. One build
-  command makes the three programs. `check-sites.sh` accepts a dataset
+  command makes both programs. `check-sites.sh` accepts a dataset
   path in `FLEETRUNE_WORDFENCE`. The documentation checks run the report
   examples and check the skill file checksums.
 - [Nightly scans](../guides/schedule.md) check program paths before copying,
@@ -166,7 +158,7 @@ version 1.1.
 
 ## Planned
 
-No items planned.
+A separate upload program for FleetRune Cloud will come when the service opens to users.
 
 ## Non-goals
 

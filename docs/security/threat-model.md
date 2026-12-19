@@ -30,7 +30,6 @@ where the name alone is ambiguous.
 | The inventory and report | stdout, then wherever you store it | a map of what is vulnerable where |
 | The Wordfence API key | fetcher environment | quota, account abuse |
 | The SSH collection key | the machine that makes copies | access to every site that lets that key in |
-| The upload token | environment or a private file on the uploading machine | storing false reports for the sites of its collector |
 | Correctness of findings | report | false "no known vulnerabilities" leads to inaction |
 | Whoever reads the output | terminal, spreadsheet, Markdown renderer, your scripts | escape sequences, formula and link injection |
 
@@ -54,13 +53,6 @@ where the name alone is ambiguous.
   │ never sees a site        │
   └──────────────────────────┘
 
-  ┌──────────────────────────┐          ┌──────────────────────────┐
-  │ fleetrune-upload         │──TLS──>  │ hosted service (HTTPS)   │
-  │ network, token; reads    │<─answer─ │ its answers: untrusted   │
-  │ saved inventories only;  │          └──────────────────────────┘
-  │ sends only with --send   │
-  └──────────────────────────┘
-
   site server <──SSH── snapshot-rsync.sh ──> local copy ──> scanner
   forced command       collection key         untrusted
 ```
@@ -80,11 +72,7 @@ where the name alone is ambiguous.
 4. **Scanner ↔ output consumer.** Terminal, Markdown renderer, spreadsheet,
    `jq`. The scanner escapes what it emits; consumers must still handle it
    as data.
-5. **Your machine ↔ hosted service.** `fleetrune-upload` is a third binary with
-   its own credential, the token. Only reports you approved cross, and only with
-   `--send`. What comes back is untrusted: it is bounded, cleaned and shown, and
-   never decides what is sent or where. The service is not publicly available yet.
-6. **Site server ↔ collection machine.** SSH and rsync run outside the scanner.
+5. **Site server ↔ collection machine.** SSH and rsync run outside the scanner.
    The server enforces the key's rights. The scanner treats the copy as hostile like
    a live site. The [systemd example](../guides/collect.md#with-systemd) gives the
    scanner a separate account with no network or access to the collection key.
@@ -117,11 +105,6 @@ commands, rewrite the screen, plant links or formulas.
 an instruction, an assistant that reads or passes on more than it was given, and an answer that
 is wrong. Only for those who use [a brief](../guides/ai-assistant.md).
 
-**A7. Hostile or wrong upload target.** Someone who answers in place of the
-hosted service: a proxy, a network attacker, a mistyped address, or the service
-itself after a break-in. Goals: get the token or more reports than you approved,
-inject into your terminal, or make you believe that something was stored.
-
 ## Security requirements
 
 What the code must hold to. Comments in the code and tests use these IDs.
@@ -145,8 +128,6 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-15 | The list for `--exploited` is untrusted input held to the rules of S-14: bounded, read strictly and as a whole, outside every scanned directory. It can mark a finding, never remove one or change a check. A list that cannot be used stops the scan | `TestExploitedRefused` (cmd/fleetrune), `TestParseRejects`, `TestLoadLocation`, `FuzzParse` (internal/exploited) |
 | S-16 | A brief has no label, file name, path, reason or other free text of an inventory, and names only components with a finding. The coverage line gives counts only, even for components with unknown versions. The one free text is the attribution, which the data licence requires. A new inventory field stays out until somebody has decided about it | `TestBriefCoverageLine`, `TestNoTextReachesTheBrief`, `TestOnlyDecidedFieldsReachTheBrief`, `TestEveryInventoryFieldIsDecided`, `FuzzBrief` (internal/brief), `TestFleetBriefNamesNothing` (cmd/fleetrune) |
 | S-17 | The answer of an assistant is untrusted input: bounded, strictly decoded, compared with the brief, never printed unescaped. One that does not match is not shown as a work list | `TestCheckFindsWhatIsWrong`, `TestDecodeAnswerRefuses`, `TestWorkList`, `TestWorkListIsTheOpenPairs`, `FuzzAnswer` (internal/brief), `TestCheckAnswerCommand` (cmd/fleetrune) |
-| S-18 | The uploader is a separate program: it reads no site, sends nothing without `--send`, and then only reports mapped to a site id by you, exactly as the preview describes them | `TestUploaderSeparation`, `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestPrintBodyIsWhatIsSent` |
-| S-19 | The upload token never appears in output and goes only to the address you gave; the service's answers are untrusted input | `TestToken`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestHostileDetails`, `TestSlowReplies` |
 
 ## Threats, mitigations, tests, residual risk
 
@@ -294,7 +275,7 @@ give updates for one plugin. The report marks them. A main plugin file can still
 name for different software. The directory snapshot has no plugin names.
 The result never determines an advisory fix or changes a threshold. Check
 the publisher before installing anything. The release file name appears
-in the inventory and in the full upload preview. A brief leaves it out.
+in the inventory. A brief leaves it out.
 
 ### A2 and A3: malicious dataset or compromised feed
 
@@ -373,42 +354,11 @@ even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked
 | A copy leaves out plugins or another site | Before replacing the old copy, the rsync script checks for the default content path when none was given. Nightly reports summarise copy warnings with labels and fixed phrases | tests/integration `TestSnapshotMovedContent`, `TestNightlyCopyWarnings`, `TestNightlyCollectorWarning`, `TestNightlyWarningLimit` | An old content directory can still exist. Neither program reads configuration. A server can cause false warnings. The full log and failed transfer messages can contain server text |
 | A failed transfer leaves an old copy | Both schedules mark failed copies `--copy-failed`. The isolated scan requires a fresh list. Only the collector can write snapshots under systemd | tests/integration `TestCollectorHosting`, `TestCheckSitesCopyOnly`, `TestCollectorSchedules` | The server can lie or omit files. The transfer tests use a stand-in for SSH. Cron runs both steps under one account. Check both jobs and inventory dates after an interruption |
 
-### Uploading reports
-
-The short preview shows labels, decisions about private fields and
-refusals. Use `--details` in private to review the report, including
-reasons that would be sent. Both previews stay offline.
-
-A preview accepts the exact `SITE-ID` placeholder from a template and
-opens no connection. Before sending, the uploader requires a destination
-and refuses the whole list if any placeholder remains. Removing Composer
-also removes its advisory records for manual checks.
-
-A7, and your own mistakes. `fleetrune-upload` only.
-
-The uploader refuses reports marked `rematched: true` before sending
-(`TestRefuseRematch`). Cloud does not yet store them. The mark and the two
-dates are part of an unsigned file. Keep original scans separate and control
-who can write to the upload directory.
-
-| Threat | Mitigation | Tests | Residual risk |
-| --- | --- | --- | --- |
-| Sending without wanting to | A preview is the default. `--send` on the command line is the only switch; no variable or file sets it. New sites, changed labels, Composer packages and reasons of accepted findings nobody decided on, and newer report formats are held back | `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestComposerNeedsADecision`, `TestReasonsNeedADecision`, `TestRedactRefuses` | a scheduled run sends whatever the next report of an approved site holds, such as a new custom plugin; with `--site` no label is checked, so a label added later is sent; titles and links come from the dataset, also from one you wrote yourself |
-| One client's report under another client's site | Ids come only from you. The sites file pins the label of each report; one doubtful line refuses the whole file; reports that share a label, or whose labels `scan-all` of 0.1 may have numbered, are not sent | `TestParseSitesRefuses`, `TestLabelsAreComparedExactly`, `TestSameLabelTwice`, `TestNumberedLabelsAreHeldBack`, `TestNumberedLabelsOfNewScans`, `TestScanThenUpload` (tests/integration) | an id that you typed wrong but that exists; a site that later gets the name and label of another one; a report without a label is sent with a warning only |
-| Reports for a wrong address | The run ends at the first answer that is not in the form the service uses, also for a 404 | `TestWrongAddressStopsTheRun`, `TestSendAnswers` | that address has got the token and one report, or up to three when it answers with server errors or not at all; a server that imitates the service gets all |
-| Redaction that makes a site look safer | Only the label, the Composer packages with the findings about them, and the reasons of accepted findings can be left out. The Composer check then says it was skipped, and if nothing else was checked, the list of findings is "not checked", never empty. The full preview counts what is missing, names the packages that could not be checked and says when a partial report is sent as complete. An accepted finding stays, with its end date and `null` as the reason. The number of plugins and themes that only `composer.lock` has stays too. Every other byte stays, which is checked after each redaction. Leaving out plugins, themes or findings is refused | `TestRedact`, `TestRedactComposerFindings`, `TestRedactComposerCheck`, `TestRedactOnlyComposerChecked`, `TestUploadWithoutComposerIsAScanWithout` (tests/integration), `TestPreviewOfPackageFindings`, `TestPreviewOfUncheckedPackages`, `TestRedactReasons`, `TestReasonsIncludedOrRemoved`, `TestRedactKeepsProblems`, `TestPluginsCannotBeRemoved`, `FuzzRedact` | the service cannot tell that findings about packages, or packages that could not be checked, were left out. That a list was left out shows only in `missing_software` of format 1.1; you can edit a JSON file by hand before sending |
-| Token leaking | Never a flag; from the environment or a file with no access for others (owner and mode are checked on the open file); one address per run; no redirect followed; HTTP/2 is off because Go's debug output for it prints headers; connections are not reused and Go's standard logger is off, because Go logs what a server adds to an answer; every test run of the program searches its output for the token | `TestToken`, `TestReadTokenFile`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestNoHTTP2`, `TestExtraBytesAfterTheAnswer`, `TestUploadPrintsNothingAServerAdds` (tests/integration) | the same user and root can read it; an ACL on the file is not seen on macOS; a mistyped https address with a valid certificate gets the token |
-| Network attacker | HTTPS only (TLS 1.2+, system roots), no flag to turn the check off; plain http only to loopback | `TestParseDestination`, `TestUnreachableAndCertificate` | like the fetcher it trusts `HTTPS_PROXY` and, on Linux, `SSL_CERT_FILE` and `SSL_CERT_DIR` |
-| Hostile answers | At most 64 KiB read, one minute per attempt, 3 attempts, waits of at most 2 minutes; text is cleaned, cut short and marked as the service's words, and nothing else a server sends is printed; a success needs the expected status and an id | `TestSendAnswers`, `TestRetryWaits`, `TestSlowReplies`, `TestHostileDetails` | a service that lies about having stored a report is believed |
-| Interrupted or repeated runs | The same bytes are sent each time and the service keeps one copy; an unclear result is reported as "not confirmed"; one failing site does not hide the others | `TestInterruptedRunCanBeRepeated`, `TestRepeatAfterLostAnswer`, `TestOneFailureDoesNotHideTheOthers` | after Ctrl-C the report being sent may or may not be stored |
-
-What the service does with the reports it stores is outside this threat model.
-
 ### Robustness
 
 | Problem | What FleetRune does |
 | --- | --- |
-| A full disk or closed pipe on stdout | every command exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security; `TestStdoutFailureStopsSending` for the uploader, which also stops sending) |
+| A full disk or closed pipe on stdout | every command exits 4 with "could not write the output" on a full disk or a closed pipe (`TestDevFull` on Linux, `TestClosedPipe`, tests/security) |
 | A scan path longer than the operating system accepts | its own message, "the path is longer than the operating system accepts" (`TestNameTooLong`, internal/fsread) |
 | `composer.lock` with `"packages": null` | a null list counts as missing; both null is `failed malformed` (`TestScan` cases "null lists" and "null packages, dev present", internal/composer) |
 | A forgotten flag value (`--content-dir --format=json`), huge directories given to `fleet`, Go runtime variables | values starting with `-` are refused (`TestUsageErrors`); listings are read 256 entries at a time and stop past the limit (`TestJSONNamesStopsAtLimit`); `/System/Volumes/Data` is refused like `/` (`TestUnsafeRoots`); runtime variables are documented in [environment variables](../reference/cli/_index.md#environment-variables) and accepted |

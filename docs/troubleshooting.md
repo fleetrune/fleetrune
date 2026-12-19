@@ -582,8 +582,6 @@ For example, a requested `composer.lock` may be missing. If the file is
 optional, use `--include-composer=if-present`. Run `fleetrune report` on
 the inventory to see what the scan missed.
 
-For the full upload preview add `--details`. Leave it off when sending.
-
 **Cannot show client names.** Run `fleet brief --names-for` or
 `fleet check-answer --names-from` in your terminal. You can redirect
 stdout if stderr stays on the terminal. The check helps prevent an
@@ -675,7 +673,7 @@ names the version, for example `schema_version: 1.3 is newer than this FleetRune
 The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
 fail today. With the Composer dataset, `check-sites.sh` writes 1.2 for sites
-without `composer.lock`. Update FleetRune and `fleetrune-upload` together.
+without `composer.lock`.
 Use the same FleetRune version everywhere, or at least a reader that is not older
 than the scanner. `jq -r .schema_version FILE` shows what a file is.
 
@@ -728,7 +726,7 @@ too old to have written the inventory. On a rematch check `matched_by`.
 "More than 24 hours after collected_at" means the file claims a scan
 with later advisory data. Check both clocks and use the original file.
 Run `rematch` on that file to use newer data. An invalid inventory gives
-exit 4 with `validate` and is held back by the uploader (exit 1).
+exit 4 with `validate`.
 
 | Message | Exit | Cause |
 | --- | --- | --- |
@@ -792,28 +790,6 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 A failed `fetch` never replaces an existing dataset at `--out`. With several sources, each is
 tried, the good ones are written, the others keep their old file, and the exit code is not 0.
 
-## fleetrune-upload
-
-**SITE-ID in a preview.** The site is still a placeholder. Replace
-each one with the site's ID or mark the row `skip` before `--send`.
-A preview needs no `--url` and opens no connection.
-
-A report marked `rematched: true` is refused (exit 1). Upload the original
-scan. Cloud does not yet store rematched reports.
-
-A complete scan can list core files outside the read rules. Files that
-were too large or not read before a limit make the comparison partial.
-See [core checksums](guides/core-checksums.md).
-
-If the preview marks release data as stale, the file was already old
-at scan time. [Fetch a new file](guides/find-updates.md) and scan again
-for current comparisons. A missing optional `composer.lock` needs no
-upload flag. Both reports can be sent.
-
-Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
-After `--send`, the message starts with the name of the report. The common ones are
-in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-goes-wrong).
-
 ## Surprises that are not errors
 
 - **"check the clocks"** next to the dataset date: the dataset's
@@ -842,7 +818,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A source build reports version `0.4.0-dev`** for all three programs. `make
+- **A source build reports version `0.4.0-dev`** for both programs. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

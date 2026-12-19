@@ -59,9 +59,9 @@ func TestScannerLinkGraph(t *testing.T) {
 		return strings.HasPrefix(sym, outdirPkg) || strings.HasPrefix(sym, "github.com/fleetrune/fleetrune/internal/outdir.(")
 	}
 	type target struct{ goos, pkg string }
-	for _, tg := range []target{{"linux", "./cmd/fleetrune"}, {"darwin", "./cmd/fleetrune"}, {"linux", "./cmd/fleetrune-advisories"}, {"linux", "./cmd/fleetrune-upload"}} {
+	for _, tg := range []target{{"linux", "./cmd/fleetrune"}, {"darwin", "./cmd/fleetrune"}, {"linux", "./cmd/fleetrune-advisories"}} {
 		goos := tg.goos
-		control := tg.pkg != "./cmd/fleetrune"
+		control := strings.HasSuffix(tg.pkg, "advisories")
 		t.Run(goos+"/"+filepath.Base(tg.pkg), func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "fr")
 			cmd := exec.Command("go", "build", "-buildvcs=false", "-o", out, "-ldflags=-dumpdep", tg.pkg)
@@ -128,11 +128,11 @@ func TestScannerLinkGraph(t *testing.T) {
 				}
 			}
 			if control {
-				// Positive control: the programs with network code must trip the same filter.
+				// Positive control: the fetcher must trip the same filter.
 				if len(forbiddenSyms) < 10 {
-					t.Fatalf("filter found only %d forbidden symbols in %s; the check is broken", len(forbiddenSyms), tg.pkg)
+					t.Fatalf("filter found only %d forbidden symbols in the fetcher; the check is broken", len(forbiddenSyms))
 				}
-				t.Logf("control: %d forbidden symbols reachable in %s, as expected", len(forbiddenSyms), tg.pkg)
+				t.Logf("control: %d forbidden symbols reachable in the fetcher, as expected", len(forbiddenSyms))
 				return
 			}
 			for _, sym := range forbiddenSyms {

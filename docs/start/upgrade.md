@@ -6,13 +6,12 @@ weight: 40
 
 # Upgrade and uninstall
 
-Upgrade the scanner and fetcher together. If you send reports to
-FleetRune Cloud, include `fleetrune-upload` in the same upgrade.
+Upgrade the scanner and fetcher together.
 FleetRune has no database to migrate or background process to restart.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
-`brew upgrade fleetrune` replaces the installed programs. Check the version
-of any separately installed uploader too. For a [download](install.md#download),
+`brew upgrade fleetrune` replaces the installed programs.
+For a [download](install.md#download),
 unpack the new programs in a folder of their own and continue with step 2.
 
 1. From source, note what you have, then build the new version.
@@ -28,7 +27,7 @@ unpack the new programs in a folder of their own and continue with step 2.
    `go version -m bin/fleetrune` shows the commit.)
 
 2. Replace each program where you use it. Upgrade the machines that read
-   inventories and the uploader before the machines that scan. The fetcher
+   inventories before the machines that scan. The fetcher
    writes the dataset format that the scanner of the same version reads.
    `install` puts a new file in place of the old one, so a scan that is
    running keeps the old binary. Run this in the unpacked folder or in
@@ -37,8 +36,6 @@ unpack the new programs in a folder of their own and continue with step 2.
    <!-- docs-check: skip (installs into system directories) -->
    ```sh
    sudo install -m 0755 fleetrune fleetrune-advisories /usr/local/bin/
-   # Only on the machine that uploads reports
-   sudo install -m 0755 fleetrune-upload /usr/local/bin/
    # Servers that run the scanner only
    scp fleetrune deploy@web1.example.com:fleetrune.new
    ssh deploy@web1.example.com 'sudo install -m 0755 fleetrune.new /usr/local/bin/fleetrune'
@@ -71,8 +68,6 @@ version may be refused by the older one (below).
   `nightly.sh` use `--include-composer=if-present`. A missing `composer.lock`
   gives `skipped optional_not_found` and a 1.2 inventory even on a site
   that never used Composer.
-- **Uploads.** The archive now includes `fleetrune-upload`. Update it with
-  the scanner. Check a preview before resuming uploads.
 - **Exit codes.** `--fail-on=incomplete` gives [exit 6](../reference/exit-codes.md#incomplete-coverage)
   for gaps in `scan`, `scan-all` and `fleet findings`. Exit 5 still wins.
   `FAIL_ON_INCOMPLETE=1` tells `nightly.sh` to report all gaps once and
@@ -88,7 +83,6 @@ version may be refused by the older one (below).
 - **[Rematch](../reference/cli/rematch.md).** Keep `collected_at` and
   `scanner_version` for the scan. Use `matched_at` and `matched_by` for
   the new comparison. A stale collection adds `collection_stale: true`.
-  The uploader refuses `rematched: true`. Keep the originals for upload.
 - **[Releases](../guides/schedule.md#fetch-releases-once-a-day).**
   `--source=all` still gets only vulnerability data. Replace `fetch-data.sh`
   to fetch `--source=releases` separately. The scripts use `data/releases.json`
@@ -258,7 +252,7 @@ your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has
 
 With the Composer dataset, `check-sites.sh` and `nightly.sh` automatically
 write inventory 1.2 for sites without `composer.lock`. Reading those files
-needs FleetRune 0.4.0 or later. Update FleetRune and `fleetrune-upload` together.
+needs FleetRune 0.4.0 or later.
 
 A scan with a dataset from an earlier pre-release build stops with exit code
 2 rather than run without the vulnerability check. Here the sample dataset is
@@ -415,8 +409,6 @@ only where you told it to. The guides set up the parts below; skip what you neve
    `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
    fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
    `docker image ls 'ghcr.io/fleetrune/*'` lists them.
-
-   Also delete `fleetrune-upload` if you installed it.
 
 8. **CI jobs** made from `examples/github-actions.yml` or
    `examples/gitlab-ci.yml`, their cached dataset, and the variable `FLEETRUNE_ACCEPTED`.

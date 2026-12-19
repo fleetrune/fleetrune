@@ -95,7 +95,7 @@ func openPath(path string, read bool) (*os.File, error) {
 		return confined(abs, read)
 	}
 
-	// The separate fetcher and uploader have no scan root. As on Unix
+	// The separate fetcher has no scan root. As on Unix
 	// the operator controls the parent directory. Never follow a final
 	// reparse point, even when it replaces a previously checked file.
 	if len(abs) > 3 && !filepath.IsLocal(abs[3:]) {

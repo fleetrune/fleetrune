@@ -142,7 +142,7 @@ GOPATH=$("$GO" env GOPATH) GOENV=$("$GO" env GOENV)
 export GOMODCACHE GOCACHE GOPATH GOENV
 
 echo "docs-check: building the programs"
-for c in fleetrune fleetrune-advisories fleetrune-upload; do
+for c in fleetrune fleetrune-advisories; do
 	CGO_ENABLED=0 "$GO" build -trimpath -o "$BIN/$c" "./cmd/$c" || {
 		echo "docs-check: go build ./cmd/$c failed" >&2
 		exit 2
@@ -220,7 +220,7 @@ def comment_in(stmt):
 
 def is_fr(cmd):
     first = cmd.lstrip().split(None, 1)
-    return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories", "fleetrune-upload")
+    return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories")
 
 
 generated = False

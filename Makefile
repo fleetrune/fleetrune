@@ -23,7 +23,7 @@ REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=$(VERSION)
 BUILD_FLAGS := -trimpath -ldflags "$(LDFLAGS)"
 BIN := bin
-CMDS := fleetrune fleetrune-advisories fleetrune-upload
+CMDS := fleetrune fleetrune-advisories
 # Windows stays source-only until native CI passes and release verification covers .exe archives.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
@@ -51,7 +51,7 @@ help: ## Show this list of targets
 		awk 'BEGIN {FS = ":.*## "} {printf "  %-17s %s\n", $$1, $$2}'
 	@echo "Variables: VERSION, GO, FUZZTIME (default $(FUZZTIME)), IMAGE, ADVISORIES_IMAGE"
 
-build: ## Build the binaries into ./bin (static, -trimpath, stripped)
+build: ## Build both binaries into ./bin (static, -trimpath, stripped)
 	@mkdir -p $(BIN)
 	@for c in $(CMDS); do \
 		echo "go build $$c ($(VERSION))"; \
@@ -64,7 +64,7 @@ test: ## Run all tests (unit and integration) once, without the race detector
 test-race: ## Run all tests with the race detector
 	$(GO) test -race -count=1 ./...
 
-test-integration: ## Run the black-box tests in tests/integration (builds the binaries)
+test-integration: ## Run the black-box tests in tests/integration (builds both binaries)
 	$(GO) test -count=1 ./tests/integration/...
 
 fuzz: ## Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
@@ -92,10 +92,10 @@ lint: ## staticcheck for linux and darwin (pinned; downloads on first run)
 vuln: ## govulncheck (pinned; needs network for the vulnerability database)
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-guard: ## Fail if the scanner links net, os/exec, plugin, internal/feed, internal/upload or raw socket/exec calls, or writes outside internal/outdir
+guard: ## Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
 	GO=$(GO) scripts/guard.sh
 
-cross: ## Build the binaries for every release platform into ./bin/cross
+cross: ## Build both binaries for every release platform into ./bin/cross
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		for c in $(CMDS); do \

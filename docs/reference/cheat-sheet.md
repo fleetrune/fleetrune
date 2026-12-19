@@ -69,16 +69,6 @@ the page with the details. For `jq` over saved results, see the
 | [What is new](../guides/scan-many-sites.md#see-what-is-new) on all sites, and fail for it | `fleetrune fleet diff OLD-INV NEW-INV --new-only --min-severity=high,exploited --fail-on=high,exploited` |
 | Is a file valid? | `fleetrune validate FILE` (inventories and accepted files) |
 
-## Upload to FleetRune Cloud
-
-Use original scans and your [site list](../guides/upload-to-cloud.md).
-Set `URL` to the service address. Review the preview before sending.
-
-| Task | Command |
-| --- | --- |
-| Preview | `fleetrune-upload INV --url="$URL" --sites=upload-list.txt` |
-| Send approved reports | `fleetrune-upload INV --url="$URL" --sites=upload-list.txt --token-file="$HOME/.config/fleetrune/cloud-token" --send` |
-
 ## Work with an AI assistant
 
 | Task | Command |

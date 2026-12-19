@@ -6,7 +6,7 @@
 #    your organisation administers, not in a client's.
 # 3. Look at the settings below. Nothing else needs a change.
 #
-# To try all three programs locally from a checkout of FLEETRUNE_REF, run
+# To try both programs locally from a checkout of FLEETRUNE_REF, run
 # CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 #
 # What the job does, every setting and every case in which it fails:

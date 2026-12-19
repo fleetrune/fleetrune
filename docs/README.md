@@ -17,7 +17,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What it gets you |
 | --- | --- |
-| [Install](start/install.md) | The programs, with Homebrew, a signed download, Go, Docker or from source |
+| [Install](start/install.md) | Both programs, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [First night](start/first-night.md) | Run the nightly job twice on local folders and see what changed |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
@@ -45,14 +45,13 @@ This is the index for readers on GitHub. Start with
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
-| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Send approved reports to the hosted service (not publicly available yet) |
 
 ## Reference
 
 | Page | What is in it |
 | --- | --- |
 | [Cheat sheet](reference/cheat-sheet.md) | The commands you need most, on one page; for `jq`, the [jq cheat sheet](../examples/jq-cheatsheet.md) |
-| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [rematch](reference/cli/rematch.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md), [fleetrune-upload](reference/cli/fleetrune-upload.md) |
+| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [rematch](reference/cli/rematch.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md) |
 | [Glossary](reference/glossary.md) | Slug, inventory, dataset, advisory and the other words |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |
 | [Output](reference/output.md) | Formats, streams, partial results and reason codes |
