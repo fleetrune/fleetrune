@@ -7,8 +7,19 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+FleetRune can check saved inventories against new advisories, list available
+updates and compare core files with local checksums. Reports show gaps
+in coverage. Plain scans still write inventory 1.0. Upgrade readers before
+scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
+
 ### Added
 
+- **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
+  service that is **not publicly available yet**. It sends nothing without `--send`
+  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
+  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
 - Briefs and nightly alerts count informational notices separately.
   `fleet findings --work-list` shows counts. With `--advisory`, site
   lists omit repeated pointers to the advisory. Fleet warnings skip
@@ -229,6 +240,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- The release archives and the Homebrew cask hold three programs instead of two.
 - Text and Markdown reports say “1 check is partial”. The coverage
   threshold `--fail-on=incomplete` also counts gaps in complete scans.
 - The cron, launchd and systemd examples fetch public releases separately
@@ -305,8 +317,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   explains when finding IDs and totals change even in 1.0 briefs.
 - `scan --list-data-fields` now lists an unreadable directory named by
   a check as a reason to write inventory 1.2.
-- The CI templates check for stale advisory data with the pinned 0.3.1
-  fetcher, which does not accept `--fail-if-stale`.
+- The CI templates check for stale advisory data with
+  `inspect --fail-if-stale` on both advisory datasets.
 - The documentation site keeps the released inventory schema at its 1.1
   address and publishes 1.2 separately.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
@@ -555,10 +567,6 @@ steps in order.
     name other WordPress sites in the folders of the one they copy.
 - A guide for [sites on shared hosting](docs/guides/shared-hosting.md) and a
   [glossary](docs/reference/glossary.md).
-- **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
-  service that is **not publicly available yet**. It sends nothing without `--send`
-  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
-  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
 
 ### Changed
 
@@ -582,7 +590,6 @@ steps in order.
   of `fleet find --type=any` now also has the sites without a list of Composer packages.
   [Schema 1.1](docs/reference/inventory-schema.md#what-11-adds) is described in
   the reference.
-- The release archives and the Homebrew cask hold three programs instead of two.
 
 ### Fixed
 
@@ -900,7 +907,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...main
+[0.4.0]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/fleetrune/fleetrune/compare/v0.2.0...v0.2.1

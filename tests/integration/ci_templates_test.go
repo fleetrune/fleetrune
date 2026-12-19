@@ -29,10 +29,7 @@ func TestCITemplates(t *testing.T) {
 	// FAKE_FETCH=ok writes every source, =nokey all but Wordfence.
 	writeFile(t, fetcher, `#!/bin/sh
 here=$(dirname "$0")
-# The 0.3.1 fetcher refuses the new flag.
-if [ "$1" = inspect ] && [ "$FLEETRUNE_REF" = v0.3.1 ]; then
-  for a in "$@"; do [ "$a" != --fail-if-stale ] || exit 2; done
-elif [ "$1" = inspect ]; then
+if [ "$1" = inspect ]; then
   case " $* " in *" --fail-if-stale "*) ;; *) exit 2 ;; esac
 fi
 [ "$1" = fetch ] || exec "$here/real-advisories" "$@"

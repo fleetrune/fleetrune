@@ -17,13 +17,13 @@ You can do all of it now, without an API key or a server: the steps use made-up
 sites from the repository. Where real sites need something else, the command
 for them follows.
 
-Use Git and Go 1.26 or newer on Linux or macOS. For the reports and
-`--fail-on=incomplete` in step 5, [build from `next`](install.md#build-from-source).
+Use Git and Go 1.26 or newer on Linux or macOS. The reports and
+`--fail-on=incomplete` in step 5 need FleetRune 0.4.0 or later.
 If you already have that clone, start in its top directory.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch next https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -89,7 +89,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.4.0
 Status: complete
 
 COVERAGE
@@ -220,7 +220,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json"
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.4.0
 Status: complete
 
 COVERAGE
@@ -287,7 +287,7 @@ It starts like this:
 $ head -n 11 "$HOME/fleetrune-tutorial/bedrock-site.md"
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.3.1. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.4.0. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 

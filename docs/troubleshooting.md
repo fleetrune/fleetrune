@@ -669,7 +669,7 @@ FleetRune 0.1 reads only 1.0. FleetRune 0.2 and 0.3 read through 1.1.
 They name the first field they do not know. For 1.2 that can be
 `unknown field "matched_at"` on a rematch, `unknown field "release_data"`
 on a release comparison or `unknown field "composer_development_left_out"`
-on another scan. This build reads through 1.2. For a newer format it
+on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
 
 The same options can give 1.1 one night and 1.2 the next
@@ -842,7 +842,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A source build reports version `0.3.1-dev`** for both programs. `make
+- **A source build reports version `0.4.0-dev`** for all three programs. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

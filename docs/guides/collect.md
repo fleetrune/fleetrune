@@ -20,7 +20,7 @@ an encrypted disk, out of shared folders and repositories.
 
 ## Prepare the machine
 
-[Build FleetRune](../start/install.md#build-from-source) from `next`.
+[Build FleetRune](../start/install.md#build-from-source) from `v0.4.0`.
 Use [setup-collector.sh](../../examples/setup-collector.sh) from the same checkout.
 Use Bash, OpenSSH and a current, patched
 `rsync` on the copying machine. For `--from` with IPv6, a network or a list of addresses,

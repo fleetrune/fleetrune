@@ -1,4 +1,4 @@
-// Package buildinfo holds the one version string both binaries report.
+// Package buildinfo holds the one version string all three programs report.
 //
 // Release builds set it with
 //
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const development = "0.3.1-dev"
+const development = "0.4.0-dev"
 
 // Version is the release version, without a leading "v".
 var Version = development

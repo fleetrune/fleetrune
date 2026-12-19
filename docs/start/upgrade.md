@@ -14,8 +14,6 @@ Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
 `brew upgrade fleetrune` replaces the installed programs. Check the version
 of any separately installed uploader too. For a [download](install.md#download),
 unpack the new programs in a folder of their own and continue with step 2.
-The 0.3.1 archive has only the scanner and fetcher. For uploads, build
-all three programs from the same `next` checkout.
 
 1. From source, note what you have, then build the new version.
 
@@ -25,8 +23,8 @@ all three programs from the same `next` checkout.
    bin/fleetrune --version
    ```
 
-   (In your clone, `git pull` comes before the build. Plain builds all say
-   `0.3.1-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
+   (Start in a [clone of the release tag](install.md#build-from-source). Plain builds all say
+   `0.4.0-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
    `go version -m bin/fleetrune` shows the commit.)
 
 2. Replace each program where you use it. Upgrade the machines that read
@@ -59,20 +57,22 @@ all three programs from the same `next` checkout.
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
 
-## From 0.3 to the next release
+## From 0.3 to 0.4
 
-- **Inventory 1.2.** Plain scans still write 1.0. A scan writes the oldest
-  format that holds its result. Even with only a WordPress dataset,
+- **Inventory 1.2.** Reading it needs FleetRune 0.4.0 or later. Plain scans
+  still write 1.0. A scan writes the oldest format that holds its result.
+  Even with only a WordPress dataset,
   a scan can now write 1.2 if it saves advisory ranges to check by hand.
   [What 1.2 adds](../reference/inventory-schema.md#what-12-adds)
   explains when it needs 1.2. A 0.3 reader refuses the file and names the
   first field it does not know, such as `matched_at` or `release_data`.
-- **Scheduled scans.** With `data/osv-packagist.json`, `check-sites.sh` and
+- **Scheduled scans.** Get the [example scripts](install.md#get-the-example-scripts) of 0.4.0.
+  With `data/osv-packagist.json`, `check-sites.sh` and
   `nightly.sh` use `--include-composer=if-present`. A missing `composer.lock`
   gives `skipped optional_not_found` and a 1.2 inventory even on a site
   that never used Composer.
-- **Uploads.** Update `fleetrune-upload` with the scanner. Use a build that can
-  preview and send 1.2. Check a preview before resuming uploads.
+- **Uploads.** The archive now includes `fleetrune-upload`. Update it with
+  the scanner. Check a preview before resuming uploads.
 - **Exit codes.** `--fail-on=incomplete` gives [exit 6](../reference/exit-codes.md#incomplete-coverage)
   for gaps in `scan`, `scan-all` and `fleet findings`. Exit 5 still wins.
   `FAIL_ON_INCOMPLETE=1` tells `nightly.sh` to report all gaps once and
@@ -93,6 +93,8 @@ version may be refused by the older one (below).
   `--source=all` still gets only vulnerability data. Replace `fetch-data.sh`
   to fetch `--source=releases` separately. The scripts use `data/releases.json`
   when present, which also gives 1.2. Use `ALERT_ON=updates` for update mail.
+- **CI.** Set `FLEETRUNE_REF` to `v0.4.0`. The [templates](../guides/ci.md)
+  use `inspect --fail-if-stale` for both advisory datasets.
 
 Scripts counting versions should count [releases](../reference/cli/fleet.md#json-for-scripts).
 `components` and `summary` can list several spellings in one row. `diff` lists
@@ -116,12 +118,12 @@ Your commands from 0.2 still work. A scan finds the same as with 0.2.1 and write
    was there more than once. Now the sites of all lists are scanned, in the order of the lists. The same
    list given twice, also under another name or through a link, stops the run before the first scan
    (exit code 2). A command with one list works as before.
-3. **Get the [example scripts](install.md#get-the-example-scripts) of 0.3.1.** `snapshot-rsync.sh`
+3. **Example scripts in 0.3.** `snapshot-rsync.sh`
    and `snapshot-sftp.sh` now name the files and folders that they leave out because of capital
    letters in the name, such as `Style.css` or `MU-Plugins`, and also leave out `wp-config.php`
    written with capitals ([what is copied](../guides/scan-a-snapshot.md#what-is-copied)). `check-sites.sh`,
    `nightly.sh` and the systemd units are the same as in 0.2. In the [CI templates](../guides/ci.md)
-   only `FLEETRUNE_REF` changed: set it to `v0.3.1`.
+   only `FLEETRUNE_REF` changed.
 4. **Leave `reported/` of `nightly.sh` as it is.** The first run after the upgrade compares with the
    last result that 0.2 reported. When that is from 0.2.0 or earlier, it can show findings of
    WordPress as new although nothing changed on the site, says "The old scan is from FleetRune 0.2.0
@@ -234,11 +236,11 @@ fleetrune validate "$HOME/fleetrune-accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. This build reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. An older reader names the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. FleetRune 0.4 reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. An older reader names the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
-| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. This build reads 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. FleetRune 0.4 reads 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
 | `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
@@ -255,8 +257,8 @@ from one night to the next with the same options, so the problem can start witho
 your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has the messages.
 
 With the Composer dataset, `check-sites.sh` and `nightly.sh` automatically
-write inventory 1.2 for sites without `composer.lock`. Earlier releases
-cannot read those files. Update FleetRune and `fleetrune-upload` together.
+write inventory 1.2 for sites without `composer.lock`. Reading those files
+needs FleetRune 0.4.0 or later. Update FleetRune and `fleetrune-upload` together.
 
 A scan with a dataset from an earlier pre-release build stops with exit code
 2 rather than run without the vulnerability check. Here the sample dataset is
@@ -414,7 +416,7 @@ only where you told it to. The guides set up the parts below; skip what you neve
    fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
    `docker image ls 'ghcr.io/fleetrune/*'` lists them.
 
-   Also delete `fleetrune-upload` if you built it.
+   Also delete `fleetrune-upload` if you installed it.
 
 8. **CI jobs** made from `examples/github-actions.yml` or
    `examples/gitlab-ci.yml`, their cached dataset, and the variable `FLEETRUNE_ACCEPTED`.

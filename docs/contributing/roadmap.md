@@ -75,35 +75,23 @@ version 1.1.
   which says only what was checked.
 - `fleetrune scan-all --missing` names the sites on your list that have no result.
 
-## In development
+## 0.4.0 (released)
 
+- The release archives include [`fleetrune-upload`](../guides/upload-to-cloud.md).
+  It sends approved reports to FleetRune Cloud. The hosted service is
+  not publicly available yet. The scanner gains no network access.
+- Reports count each advisory once per component and site. They give
+  ranges to check by hand and show which fixes are below the latest
+  release. [Fleet findings](../reference/cli/fleet.md#findings) can list
+  work by site, show just the work list or select an advisory or CVE.
+  Filters keep the checked update for all open findings.
 - Nightly alerts name unreadable directories and the level used for
-  comparison. Alerts and briefs count informational notices separately.
-  The [brief reference](../reference/brief-and-answer.md#how-a-brief-is-made)
-  explains how grouping affects finding IDs and totals in 1.0 briefs.
-  Work lists show counts. Update lists keep versions with their site
-  counts. The answer check catches more claims about an older fix.
-
-- [Fleet updates](../guides/find-updates.md) lists only sites behind by
-  default. Nightly alerts count new updates only from fresh release
-  data. They list stale sites separately with the file date and age. Short status lines for saved
-  rematches, fewer warnings for optional lockfiles, hints for unreadable
-  directories and layouts, and a check for advice below `update_to`.
-  [First night](../start/first-night.md) includes update and coverage alerts.
-
-- Scans, reports, fleet summaries, briefs and first nightly alerts count
-  each advisory once per component and site. Reports give ranges to check
-  by hand and show which fixes are below the latest release.
-  [Fleet findings](../reference/cli/fleet.md#findings) can list work by
-  site with shared advisory details, show just the work list or select an
-  advisory or CVE. Filters keep the checked update for all open findings.
-  Give the download time to `convert` and preview an upload before filling
+  comparison. They count new updates only from fresh release data.
+  Alerts and [briefs](../reference/brief-and-answer.md#how-a-brief-is-made)
+  count informational notices separately. The answer check catches more
+  claims about a fix below `update_to`.
+- Give the download time to `convert`. Preview an upload before filling
   in the site IDs or address. Use `--details` for a full preview.
-
-`fleetrune-upload`, a separate program that sends approved reports to FleetRune Cloud, is in the
-repository ([guide](../guides/upload-to-cloud.md)). The hosted service is not publicly available
-yet. The scanner gains no network access.
-
 - [Coverage and a work list](../start/read-a-report.md#coverage) in reports.
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
   for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
@@ -165,7 +153,6 @@ yet. The scanner gains no network access.
   refusals, including forwarding to `127.0.0.1:22` and a terminal. Both the site
   and the jump login run without an SSH agent. Cron and systemd run the same `hosting.txt` list
   and nightly comparison. The systemd services use separate accounts.
-
 - [First night](../start/first-night.md) with local folders. One build
   command makes the three programs. `check-sites.sh` accepts a dataset
   path in `FLEETRUNE_WORDFENCE`. The documentation checks run the report
@@ -175,12 +162,11 @@ yet. The scanner gains no network access.
   stops when the usual content directory is missing. The [jq examples](../../examples/jq-cheatsheet.md)
   run with their expected output in `make docs-check`. Cron, launchd and
   systemd fetch public releases separately before scanning. The CI examples
-  still check the age of both advisory datasets with the pinned fetcher.
+  check both advisory datasets with `inspect --fail-if-stale`.
 
 ## Planned
 
-Nothing beyond the items in development. A new item here is a plan with no
-committed date.
+No items planned.
 
 ## Non-goals
 

@@ -41,11 +41,11 @@ Use the templates in repositories your own organisation administers. The key is
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `FLEETRUNE_REF` | `v0.3.1` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
-| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited` or a combination with one severity. `checksums` and `incomplete` need a newer build |
+| `FLEETRUNE_REF` | `v0.4.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
+| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums`, `incomplete` or a combination with one severity |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
-| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. With a newer build, add `--no-composer-dev` if your deploy leaves out development packages |
+| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. Add `--no-composer-dev` if your deploy leaves out development packages |
 | `MAX_DATA_AGE` | `7d` | vulnerability data older than this fails the job |
 
 With Wordfence data, `medium` fails for every site, also a fully updated one, until you
@@ -56,13 +56,10 @@ With Wordfence data, `medium` fails for every site, also a fully updated one, un
 With private Composer packages, also set `COMPOSER_AUTH` to the content of an `auth.json` file:
 as a secret on GitHub, as a masked variable on GitLab.
 
-The pinned release checks the age of both advisory datasets. Its
-`inspect` exits 0 even for stale data, so the templates require a
-`Status: current` line. With a newer build they use `inspect --fail-if-stale`.
-Keep the pin for the default settings. For the options below, set
-`FLEETRUNE_REF` to the full commit ID of a build you have reviewed that
-supports them and the new `inspect` flag. The pin also predates
-`--no-composer-dev`. The job’s own `composer install --no-dev` only puts
+The templates need FleetRune 0.4.0 or later. They check the age of both
+advisory datasets with `inspect --fail-if-stale`.
+
+The job’s own `composer install --no-dev` only puts
 the code in place. It says nothing about the server.
 
 To fail on [core differences](core-checksums.md), put trusted responses
@@ -73,7 +70,7 @@ templates allow with a warning. Add `incomplete` to fail on that gap too.
 
 ## Require complete coverage
 
-Set `FAIL_ON` to `high,exploited,incomplete` with the reviewed build.
+Set `FAIL_ON` to `high,exploited,incomplete`.
 The templates then use `--include-composer=if-present`. If the site must
 have a lockfile, add `--include-composer` to `SCAN_OPTIONS`. An unreadable
 lockfile counts either way. So does a plugin or theme found only in the lockfile.
@@ -150,8 +147,8 @@ fleetrune report /tmp/inventory.json
 [ "$code" -ne 5 ] || exit 5
 # Data older than 7 days: newer vulnerabilities were not checked
 for source in wordfence osv-packagist; do
-  if ! info=$(fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d) ||
-    ! printf '%s\n' "$info" | grep '^Status: *current ' > /dev/null; then
+  if ! fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d \
+    --fail-if-stale > /dev/null; then
     echo "The vulnerability data is old or wrongly dated: $source" >&2
     exit 1
   fi
@@ -163,7 +160,7 @@ vulnerable, but a CI system fails the job on any code except 0. That is why the 
 
 Without `incomplete`, the scan only warns about old data. The loop
 fails the job for it. Keep `--max-advisory-age` and `--max-age` the same.
-With the newer build, `inspect --fail-if-stale` gives 1 for valid but
+`inspect --fail-if-stale` gives 1 for valid but
 stale data. In the inventory, see `.advisories.stale` and
 `.composer_advisories.stale` for the data the scan used.
 

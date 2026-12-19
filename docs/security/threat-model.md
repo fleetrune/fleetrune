@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.3 is new and has had **no external
+is left over. FleetRune 0.4 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test

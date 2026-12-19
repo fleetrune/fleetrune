@@ -29,7 +29,7 @@ comparison, a sixth check, `composer_development_left_out` at the top and one mo
 finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
-is the schema shipped with 0.3.1. That release cannot read 1.2.
+is the schema shipped with 0.3.1. Reading 1.2 needs FleetRune 0.4.0 or later.
 
 A custom [WordPress dataset](advisory-dataset.md) can also give a finding
 extra CVE numbers (`other_cves`) or mark it as `malicious`. Either needs
@@ -638,8 +638,8 @@ A 1.0 or 1.1 input gets a skipped `core_checksums` check. The count in
 absent package list gives `composer_advisories: null`. A further rematch
 keeps the original collection time and replaces the comparison.
 
-The version check allows builds from the 0.3.1 line because a plain
-build of `next` can say `0.3.1-dev`. The 0.3.1 release itself writes
+The version check allows builds from the 0.3.1 line because some source
+builds after that release wrote 1.2. The 0.3.1 release itself writes
 only 1.0 and 1.1. Check
 `scanner_version` on a scan and `matched_by` on a rematch. The original
 collector can be older. A local build name such as `dev` gives no date.
@@ -974,7 +974,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   fields. FleetRune 0.1 reads only 1.0, and 0.2 and 0.3 read through 1.1.
   They name the first unknown field. Examples include `missing_software`
   in 1.1 and `matched_at`, `release_data` or `composer_development_left_out`
-  in 1.2. This build reads through 1.2 and names a newer version in the
+  in 1.2. FleetRune 0.4 reads through 1.2 and names a newer version in the
   message `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
   `fleetrune-upload` accepts original scans in all three formats.
 - **Your readers** should ignore unknown fields and unknown reason codes,
@@ -992,7 +992,7 @@ exit code 0. Only the attribution string is shortened:
 ```json
 {
   "schema_version": "1.0",
-  "scanner_version": "0.3.1",
+  "scanner_version": "0.4.0",
   "collected_at": "2026-12-15T05:28:19Z",
   "label": "Acme Ltd",
   "status": "complete",

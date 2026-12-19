@@ -281,10 +281,10 @@ No result in this folder for 1 of 3 sites on the list:
 ```
 
 - **Composer packages** are checked when `data/osv-packagist.json` exists: the scripts then
-  copy each site's `composer.lock` if present. With the development scripts,
-  use the scanner from the same checkout. They pass `--include-composer=if-present`
+  copy each site's `composer.lock` if present. Use the scanner from the same
+  release as the scripts. They pass `--include-composer=if-present`
   so a missing lockfile leaves no gap. This automatic check writes inventory 1.2
-  for sites without `composer.lock`. Earlier releases cannot read those files.
+  for sites without `composer.lock`. Reading those files needs FleetRune 0.4.0 or later.
   Update FleetRune and `fleetrune-upload` together.
   `sftp` supports the standard WordPress layout only,
   so use `rsync` for Bedrock.

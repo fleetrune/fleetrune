@@ -25,9 +25,8 @@ site again. Its `matched_at` and `matched_by` describe that comparison.
 No report marked `rematched: true` is sent. Other reports in the directory
 are handled as usual.
 
-Build all three programs from the same commit on `next` in a
-[clone of the repository](../start/install.md#build-from-source).
-The 0.3.1 tag has no uploader.
+Use the uploader from the [release archive](../start/install.md#download)
+or build all three programs in a [clone of `v0.4.0`](../start/install.md#build-from-source).
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
@@ -183,7 +182,7 @@ florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WOULD NOT BE SENT: has a list of Composer packages, and nobody has decided whether to send it
     Add --include-composer or --remove-composer.
   label: florist (sent with the report)
-  scanned 2026-12-16 21:51 UTC by fleetrune 0.3.1-dev, complete
+  scanned 2026-12-16 21:51 UTC by fleetrune 0.4.0-dev, complete
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
   1 finding from the advisory source wordfence

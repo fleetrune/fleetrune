@@ -124,7 +124,7 @@ Prints the FleetRune version, Go version and platform.
 <!-- END GENERATED -->
 
 `fleetrune --version`, `-v` and `version` are the same, and print the same
-version as `fleetrune-advisories --version` (`0.3.1-dev` for a source build).
+version as `fleetrune-advisories --version` (`0.4.0-dev` for a source build).
 
 ```sh
 fleetrune version

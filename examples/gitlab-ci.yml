@@ -11,9 +11,8 @@
 # 4. Add a schedule (Build > Pipeline schedules), daily, to catch newly
 #    published advisories.
 #
-# To try all three programs locally from a FleetRune checkout of next, run
+# To try all three programs locally from a checkout of FLEETRUNE_REF, run
 # CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
-# The pinned release below has only the scanner and fetcher.
 #
 # What the jobs do, every setting and every case in which they fail:
 # https://docs.fleetrune.com/guides/ci/
@@ -26,11 +25,10 @@ variables:
   # --- Settings ---------------------------------------------------------------
   # The release to build, or the full SHA of a commit you have reviewed. Not a
   # branch name.
-  FLEETRUNE_REF: v0.3.1
-  # What fails the job: low, medium, high, critical, exploited, or a severity
-  # and "exploited".
-  # Optional with a reviewed build that supports --core-checksums:
-  # put trusted files outside the checkout, set SCAN_OPTIONS to
+  FLEETRUNE_REF: v0.4.0
+  # What fails the job: low, medium, high, critical, exploited, checksums,
+  # incomplete or a combination with at most one severity.
+  # To check core files, put trusted files outside the checkout, set SCAN_OPTIONS to
   # --core-checksums=/tmp/core-checksums and use high,exploited,checksums
   # for --fail-on. A different or missing listed core file then gives 5.
   FAIL_ON: high,exploited
@@ -41,8 +39,7 @@ variables:
   # The folder of the site in the repository.
   SITE_DIR: .
   # More options for `fleetrune scan`, for example: --core-dir=wp --content-dir=content
-  # With a newer build, add --no-composer-dev when your deploy runs
-  # composer install --no-dev. The pinned release lacks this flag.
+  # Add --no-composer-dev when your deploy runs composer install --no-dev.
   SCAN_OPTIONS: ""
   # Data older than this fails the job: nothing newer was checked.
   MAX_DATA_AGE: 7d
@@ -139,7 +136,7 @@ fleetrune-scan:
       PATH="/tmp/fleetrune-bin:$PATH"
       data=/tmp/fleetrune-data
       code=0
-      # Only builds with the incomplete threshold know if-present.
+      # With incomplete, allow sites without a lockfile.
       composer=--include-composer
       case ",$FAIL_ON," in *,incomplete,*) composer=--include-composer=if-present ;; esac
       # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
@@ -151,11 +148,7 @@ fleetrune-scan:
 
       old=
       for source in wordfence osv-packagist; do
-        # 0.3.1 reports age in the Status line and has no --fail-if-stale.
-        if [ "$FLEETRUNE_REF" = v0.3.1 ]; then
-          if ! info=$(fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE") ||
-            ! printf '%s\n' "$info" | grep '^Status: *current ' > /dev/null; then old="$old $source"; fi
-        elif ! fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" \
+        if ! fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" \
           --fail-if-stale > /dev/null; then old="$old $source"; fi
       done
       case "$code,$FAIL_ON," in

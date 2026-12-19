@@ -131,7 +131,7 @@ use `fleetrune fleet findings "$out" --fail-on=high,incomplete`.
 distinguish the two.
 
 Try it with two saved inventories and the small dataset about one plugin.
-Run this from the repository with a development build.
+Run this from the repository with FleetRune 0.4.0 or later.
 
 ```sh
 work=$(mktemp -d)

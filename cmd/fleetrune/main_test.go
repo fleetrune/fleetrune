@@ -338,6 +338,7 @@ func TestHelpOptions(t *testing.T) {
 	for _, tc := range []struct{ topic, want string }{
 		{"scan-all", "--offline"},
 		{"scan-all", "--no-color"},
+		{"scan-all", "1.2 needs FleetRune 0.4.0 or later"},
 		{"fleet", "diff does not accept incomplete"},
 		{"fleet", "--since=DIR"},
 		{"brief", "below update_to"},
@@ -354,7 +355,7 @@ func TestHelpOptions(t *testing.T) {
 func TestVersion(t *testing.T) {
 	for _, a := range []string{"version", "--version"} {
 		r := runCmd(a)
-		if r.code != 0 || !strings.HasPrefix(r.stdout, "fleetrune "+buildinfo.Version+" (") || buildinfo.Version != "0.3.1-dev" {
+		if r.code != 0 || !strings.HasPrefix(r.stdout, "fleetrune "+buildinfo.Version+" (") || buildinfo.Version != "0.4.0-dev" {
 			t.Errorf("%s: %d %q", a, r.code, r.stdout)
 		}
 	}

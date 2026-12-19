@@ -59,7 +59,7 @@ core differences you want. The default is `FAIL_ON_INCOMPLETE=0`.
 Use the scripts and scanner from the same checkout. When the data directory
 includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-present`.
 A refused or broken lockfile still counts. An absent one leaves no gap
-and gives inventory 1.2. Earlier releases cannot read those files.
+and gives inventory 1.2. Reading those files needs FleetRune 0.4.0 or later.
 Update FleetRune and `fleetrune-upload` together.
 
 If the coverage step fails, the report includes a warning and the other
@@ -229,7 +229,7 @@ timer below is for local sites.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
 list and the [scripts](../start/install.md#get-the-example-scripts).
-Copy all the scripts from the same `next` checkout as the programs.
+Copy all the scripts from the same `v0.4.0` checkout as the programs.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
@@ -414,7 +414,7 @@ same two jobs, each with only the access it needs:
 
 Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
 files and scripts are not in the release archives: run this in a
-[clone of the repository](../start/install.md#build-from-source) on `next`. On a client's server, see
+[clone of the repository](../start/install.md#build-from-source) on `v0.4.0`. On a client's server, see
 [below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->
