@@ -274,3 +274,142 @@ func TestNightlyMovedContent(t *testing.T) {
 	writeFile(t, list, "shop rsync --content-dir=app "+shop+"\n")
 	n.check("custom", nil, 5, []string{"acme-premium"}, []string{"COPY FAILED"})
 }
+
+// A new advisory can concern a site even on the night its copy fails.
+// Compare with the scan again when the site comes back.
+func TestNightlyRematchFailed(t *testing.T) {
+	n := newNightly(t)
+	shop, data := t.TempDir(), filepath.Join(n.base, "data")
+	emptySite(t, shop)
+	writeFile(t, filepath.Join(shop, "wp-content/plugins/acme-premium.php"), pluginHeader("3.1.0"))
+	writeFile(t, filepath.Join(shop, "wp-content/plugins/cache-control.php"), pluginHeader(""))
+	hosting := filepath.Join(n.base, "hosting.txt")
+	writeFile(t, hosting, "shop rsync "+shop+"\n")
+	sampleData(t, data, time.Hour)
+	path := filepath.Join(data, "wordfence.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, strings.Replace(string(raw), `"slug":"acme-premium"`, `"slug":"other"`, 1))
+	env := []string{"FAIL_ON_INCOMPLETE=1"}
+	n.check("partial scan", env, 4, []string{"cache-control (plugin)"}, nil)
+	n.next()
+	before := filepath.Join(n.base, "inventories/2026-01-01/shop.json")
+	original, err := os.ReadFile(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := decodeOne(t, string(original))["collected_at"].(string)[:10]
+	writeFile(t, hosting, "shop rsync "+shop+".away\n")
+	writeFile(t, path, string(raw))
+	n.check("off", append(env, "REMATCH_FAILED=0"), 4, []string{"shop: COPY FAILED"}, []string{"rematch", "acme-premium"})
+	want := []string{"shop: COPY FAILED", "Not checked tonight: shop: copy failed", "rematched copy of " + date,
+		"shop: copy failed tonight; findings below are from the copy of " + date + " (0 days old), checked against tonight's advisory data",
+		"NEW FINDINGS (1)", "acme-premium"}
+	n.check("every copy failed", env, 5, want, []string{"No longer listed", "--fail-on", "--min-severity"})
+	files, err := filepath.Glob(filepath.Join(n.base, "rematch.*", "shop.json"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("rematches: %q, %v", files, err)
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv := decodeOne(t, string(b)); inv["rematched"] != true || inv["known_exploited"] == nil {
+		t.Errorf("missing rematch or exploited list: %s", b)
+	}
+	if b, err := os.ReadFile(before); err != nil || string(b) != string(original) {
+		t.Errorf("the original changed: %v", err)
+	}
+	writeFile(t, hosting, "shop rsync "+shop+"\n")
+	n.check("copied again", env, 5, []string{"NEW FINDINGS (1)", "acme-premium"}, []string{"copy failed"})
+}
+
+// The date in the inventory decides, even when it came from check-sites.sh
+// alone. A later rematch and a different label are not scans of this site.
+func TestNightlyRematchAge(t *testing.T) {
+	n := newNightly(t)
+	data, shop := filepath.Join(n.base, "data"), t.TempDir()
+	emptySite(t, shop)
+	sampleData(t, data, time.Hour)
+	n.list("shop\t" + shop + "\t--copy-failed")
+	original := scan(t, shop, "--format=json", "--label=shop")
+	if original.code != 0 {
+		t.Fatal(original.out())
+	}
+	inv := decodeOne(t, original.stdout)
+	now := time.Now().UTC()
+	put := func(day string, age time.Duration) string {
+		t.Helper()
+		at := now.Add(-age).Format(time.RFC3339)
+		inv["collected_at"] = at
+		writeFile(t, filepath.Join(n.base, "inventories", day, "shop.json"), mustJSON(inv))
+		return at[:10]
+	}
+	old := put("2026-01-01", 7*24*time.Hour+time.Minute)
+	inv["label"] = "other"
+	put("2026-01-02", time.Hour)
+	again := filepath.Join(n.base, "inventories/2026-01-03/shop.json")
+	writeFile(t, again, original.stdout)
+	r := fleetrune(t, "rematch", again, "--advisories="+filepath.Join(data, "wordfence.json"), "--format=json")
+	if r.code != 0 {
+		t.Fatal(r.out())
+	}
+	writeFile(t, again, r.stdout)
+	n.check("too old", nil, 4, []string{"shop: copy failed", old, "older than 7 days"}, []string{"findings below"})
+	if files, _ := filepath.Glob(filepath.Join(n.base, "rematch.*", "*.json")); len(files) != 0 {
+		t.Errorf("rematched: %q", files)
+	}
+	inv = decodeOne(t, original.stdout)
+	date := put("2026-01-02", 6*24*time.Hour+time.Hour)
+	n.check("within the limit", nil, 4, []string{"copy of " + date + " (6 days old)"}, []string{"older than 7 days"})
+	n.check("updates only", []string{"ALERT_ON=updates"}, 4, []string{"Not checked tonight", "shop"}, []string{"new since the previous run"})
+	if out, code := n.run([]string{"REMATCH_FAILED=maybe"}, n.base); code != 2 || !strings.Contains(out, "REMATCH_FAILED") {
+		t.Errorf("invalid REMATCH_FAILED: exit %d: %s", code, out)
+	}
+}
+
+func TestNightlyRematchCoverage(t *testing.T) {
+	n := newNightly(t)
+	data, plain := filepath.Join(n.base, "data"), t.TempDir()
+	emptySite(t, plain)
+	sampleData(t, data, time.Hour)
+	shop := "shop\t" + site("standard")
+	local := "local " + plain
+	n.list(local, shop)
+	env := []string{"FAIL_ON_INCOMPLETE=1"}
+	n.check("gaps", env, 5, []string{"INCOMPLETE COVERAGE:"}, nil)
+	n.next()
+	n.list(local, shop+"\t--copy-failed")
+	out, code := n.run(env, n.base)
+	if code != 4 || strings.Count(out, "Not checked tonight:") != 1 || !strings.Contains(out, "shop: copy failed, rematched copy of") ||
+		strings.Contains(out, "No longer listed") || strings.Contains(out, "NEW FINDINGS") {
+		t.Errorf("missing from the scan: exit %d\n%s", code, out)
+	}
+	writeFile(t, filepath.Join(data, "wordfence.json"), "{")
+	n.list(shop + "\t--copy-failed")
+	n.check("unusable data", env, 4, []string{"could not rematch", "last-run.log"}, []string{"findings below"})
+}
+
+func TestNightlyRematchUpdates(t *testing.T) {
+	n := newNightly(t)
+	data := filepath.Join(n.base, "data")
+	sampleData(t, data, time.Hour)
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "testdata/advisories/sample-releases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	writeFile(t, filepath.Join(data, "releases.json"), current)
+	shop := "shop\t" + site("bedrock")
+	alert := []string{"ALERT_ON=updates"}
+	n.list(shop)
+	n.check("updates", alert, 5, []string{"6.9"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(current, `:"6.9"`, `:"6.9.1"`))
+	n.list(shop + "\t--copy-failed")
+	n.check("no copy", alert, 4, []string{"shop: copy failed", "rematched copy of", "no fresh update data"}, []string{"6.9.1", "shop*"})
+	n.list(shop)
+	n.check("fresh scan", alert, 5, []string{"6.9.1", "shop*"}, nil)
+}

@@ -403,6 +403,11 @@ A nonzero code makes the service fail, also for new findings.
 program, a list that cannot be read or has a wrong line, no [WordPress dataset](../start/first-night.md#if-the-data-has-another-name), a label used twice. A site whose
 copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
 [own codes](../guides/schedule.md). When several apply the order is 5, 4, 6, 3, 2.
+On `next`, [a failed copy](../guides/schedule.md#when-a-copy-fails) still gives
+4 when the script rematches the last scan. A new finding at your level
+in that comparison gives 5. A rematch never counts as fresh release data
+for `ALERT_ON=updates`.
+
 A failed coverage step gives 2 unless another code wins. Its warning
 and the rest of the report are printed together. The copying scripts end
 with 0 when the copy is complete, 2 for usage errors, and 1 or another code when it is not; then the

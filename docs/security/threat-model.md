@@ -217,6 +217,14 @@ It must be new or empty. The command has no site roots to check against.
 Keep that directory outside all sites and [leave sites unmounted](isolation.md).
 Windows refuses `--out-dir`.
 
+On `next`, [nightly.sh](../guides/schedule.md#when-a-copy-fails) takes
+failed copies from the scan list. A server message in the log cannot
+select a site to rematch. Keep the job directory private and outside
+every site. Use each label for only one site. A reused label can match
+a previous site's inventory. The mail gives the collection date and
+still counts the copy as failed. See `TestNightlyRematchFailed`,
+`TestNightlyRematchAge` and `TestUploadNightlyRematch` in `tests/integration`.
+
 ### Core checksums
 
 The [optional comparison](../guides/core-checksums.md) treats the site and the

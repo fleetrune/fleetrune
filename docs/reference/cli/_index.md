@@ -123,6 +123,7 @@ The scanner ignores these variables. Set them in the job that runs the
 | `ALERT_ON` | `high,exploited` | `nightly.sh`, `upload-nightly.sh` | Which changes to report. Use `updates` alone for new releases. Each value has its own folder under `reported/`. |
 | `FAIL_ON_INCOMPLETE` | `0` | `nightly.sh` | `1` reports gaps that appear or go away. |
 | `ALERT_COPY_WARNINGS` | `0` | `nightly.sh` | `1` reports [copy warnings](../../guides/schedule.md#copy-warnings) even on an otherwise quiet night. |
+| `REMATCH_FAILED` | `1` | `nightly.sh`, `upload-nightly.sh` | Check the last scan up to seven days old [after a failed copy](../../guides/schedule.md#when-a-copy-fails). Set to `0` to skip it. |
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |

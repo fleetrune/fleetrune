@@ -89,6 +89,11 @@ run [`rematch`](../reference/cli/rematch.md) on the last inventories.
 Keep one inventory per site in the input directory. Give the results a
 new directory so you can compare them. You need no access to the sites.
 
+On `next`, [a failed copy](schedule.md#when-a-copy-fails) makes `nightly.sh`
+rematch the site's last scan if it is at most seven days old. The mail
+gives the collection date and the path to the separate report.
+A manual rematch can check older inventories too. It marks them partial.
+
 For the [nightly scan](schedule.md), pick the last dated directory.
 Check that it has the inventories you expect. Use a new or empty output
 directory outside every site. Leave off `--exploited` or `--accepted`

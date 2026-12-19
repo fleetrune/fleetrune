@@ -32,11 +32,12 @@
 #      with ALERT_ON=updates
 #   2  the check could not run or could not be compared, or DIR cannot be written;
 #      also a failed coverage check, an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
-#      ALERT_COPY_WARNINGS or WAIT_MINUTES
+#      ALERT_COPY_WARNINGS, REMATCH_FAILED or WAIT_MINUTES
 # When several are true, the order is 5, 4, 6, 3, 2.
 # 1 is not used.
 #
-# Each thing is said once. These are said on every run until they are solved: a
+# A rematch compares with the original scan, so its alerts can repeat.
+# These are said on every run until they are solved: a
 # listed site that cannot be scanned, data that is too old or has a date in the
 # future, and everything with exit code 2. The first run has nothing to compare with: it prints every finding
 # and names the sites that are only partly checked or miss a plugin or theme that
@@ -72,6 +73,11 @@
 #              separately. Skipped entries have counts only. Default: 0.
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
+#   REMATCH_FAILED  1 to check the last scan after a failed copy against
+#              tonight's advisory data (default). At most 7 days old.
+#              New findings at your level give 5. The copy still failed.
+#              Results go to DIR/rematch.XXXXXXXX, never to reported.
+#              Set to 0 to skip this. ALERT_ON=updates needs a fresh scan.
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
 #   FLEETRUNE_WORDFENCE  path to the WordPress dataset for check-sites.sh
 #              (default: DIR/data/wordfence.json)
@@ -107,6 +113,10 @@ esac
 case "${ALERT_COPY_WARNINGS:-0}" in
   0 | 1) ;;
   *) echo "nightly.sh: ALERT_COPY_WARNINGS must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${REMATCH_FAILED:-1}" in
+  0 | 1) ;;
+  *) echo "nightly.sh: REMATCH_FAILED must be 0 or 1" >&2; exit 2 ;;
 esac
 wait_minutes="${WAIT_MINUTES:-180}"
 case "$wait_minutes" in
@@ -284,11 +294,26 @@ show_warnings() {
     printf '%s\n' "$warnings"
   fi
 }
+# A failed copy can also be a site with gaps in the last report.
+# Give the reason and the date once, even when both lists have the site.
+show_unchecked() {
+  if [ -n "$copies$unchecked" ]; then
+    echo
+    printf 'COVERAGE: Not checked tonight:%s\n' "$copies"
+    if [ -n "$unchecked" ]; then
+      printf '%s\n' "$unchecked" | LC_ALL=C awk -v failed="$failed_labels" '
+        BEGIN { n = split(failed, labels, "\n"); for (i = 1; i <= n; i++) seen[labels[i]] = 1 }
+        !($0 in seen) { print "  " $0 }'
+    fi
+  fi
+}
 no_site() {
   echo "FleetRune: $(date '+%F %H:%M'), no site could be checked."
+  show_unchecked
   echo
   not_checked
   show_warnings
+  if [ -n "$rematches" ]; then printf '%s\n' "$rematches"; fi
   echo
   logged
 }
@@ -309,11 +334,7 @@ scan=$?
 if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; } 2> /dev/null; then cannot_write "$log"; fi
 warnings="$(copy_warnings)" || cannot_write "$log"
 case "$scan" in
-  0 | 1) ;;
-  4) if ! ls "$new"/*.json > /dev/null 2>&1; then
-       tell "$(no_site)"
-       exit 4
-     fi ;;
+  0 | 1 | 4) ;;
   *) tell "$(could_not_run)"
      exit 2 ;;
 esac
@@ -325,6 +346,167 @@ if [ -z "${ALERT_ON:-}" ] && [ -f "$base/scan-list.txt" ] && awk -F '\t' '
   { for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--core-checksums=/) found = 1 }
   END { exit !found }' "$base/scan-list.txt"; then
   alert_on="$alert_on,checksums"
+fi
+
+# checksums is a gate, not a severity. Pass the original list to --fail-on.
+severity=",$alert_on,"
+severity="${severity/,checksums,/,}"
+severity="${severity#,}"
+severity="${severity%,}"
+# Keep the lines of the mail the same when started from a narrow terminal.
+export COLUMNS=100
+
+# The reader chose an alert level, not the flags used to get this view.
+# Leave the attribution and the links to the advisories intact.
+level="the alert level"
+if [ -n "${ALERT_ON:-}" ]; then level="ALERT_ON=$alert_on"; fi
+mail_text() {
+  printf '%s\n' "$1" | sed -E "
+  /^fleetrune: ((note|warning): )?--fail-on=/d
+  /^Attribution required by the advisory data source:/,\$b
+  /^(  )?[^ ]/ {
+    s/--min-severity(=[a-z,]+)?/$level/
+    s/never a reason for --fail-on/never a reason for an alert/
+    s|Scan with --exploited=FILE\.|Check data/cisa-kev.json.|
+    s/Scanned (now|before) without --exploited/Scanned \1 without the list/
+  }
+"
+}
+
+seconds='
+    function seconds(t,   y, m) {
+      y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0
+      if (m < 3) { y--; m += 12 }
+      return (365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + substr(t, 9, 2)) * 86400 \
+        + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
+    }
+'
+
+# The copy log can contain any text from a server. Take failed labels
+# only from the list that scan-all just read, also with a separate collector.
+failed_copies() {
+  LC_ALL=C awk -F '\t' '
+    /^[[:space:]]*#/ { next }
+    $1 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/ {
+      for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--copy-failed([[:space:]]|$)/) print $1
+    }' "$base/scan-list.txt"
+}
+
+# A second run can already have replaced today's directory. Look in
+# reported too, including sites missing from the last run. Use the date
+# and label in a validated inventory, never the file's modification time.
+last_scan() {
+  local LC_ALL=C label="$1" file stamp
+  stem="$(printf '%s\n' "$label" | sed -E 's/[.-]+$//')"
+  original=""
+  collected=""
+  for file in "$base"/inventories/????-??-??/"$stem.json" "$base"/reported/*/{last,gone}/"$stem.json"; do
+    [ ! -L "${file%/*}" ] && [ ! -L "$file" ] && [ -f "$file" ] || continue
+    stamp="$("$scanner" fleet summary "$file" --format=json 2>> "$log" |
+      LC_ALL=C awk -F '"' -v label="$label" '
+        /^      "name": / { same = $0 == "      \"name\": \"" label "\"," }
+        /^      "collected_at": / { date = $4 }
+        /^      "rematched": false,/ && same { print date }
+      ')" || continue
+    # UTC, with optional fractions of a second. Drop Z before comparing.
+    if [[ "${stamp%Z}" > "${collected%Z}" && "${stamp%Z}" < "$now" ]]; then
+      original="$file"
+      collected="$stamp"
+    fi
+  done
+}
+
+# Use the same data as check-sites.sh, including the two older locations.
+there() { [ -e "$1" ] || [ -L "$1" ]; }
+rematch_copies() {
+  local label stem original collected wordfence exploited out age days date unit result changes now
+  local max_days=7
+  wordfence="$base/data/wordfence.json"
+  exploited="$base/data/cisa-kev.json"
+  if ! there "$wordfence"; then wordfence="$base/advisories.json"; fi
+  if ! there "$exploited"; then exploited="$base/cisa-kev.json"; fi
+  local options=(--advisories="${FLEETRUNE_WORDFENCE:-$wordfence}" --max-collection-age="${max_days}d")
+  if there "$base/data/osv-packagist.json"; then options+=(--composer-advisories="$base/data/osv-packagist.json"); fi
+  if there "$exploited"; then options+=(--exploited="$exploited"); fi
+  if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
+
+  while IFS= read -r label; do
+    copies="$copies
+  $label: copy failed"
+    now="$(date -u +%FT%TZ)" || return 1
+    last_scan "$label"
+    if [ -z "$original" ]; then
+      copies="$copies, no earlier scan to rematch"
+      continue
+    fi
+    date="${collected%%T*}"
+    age="$(awk -v now="$now" -v at="$collected" "$seconds"' BEGIN { printf "%.0f", seconds(now) - seconds(at) }')" || return 1
+    if [ "$age" -gt $((max_days * 86400)) ]; then
+      copies="$copies, no rematch: copy of $date older than $max_days days"
+      continue
+    fi
+
+    # rematch needs a new or empty directory. Keep it out of both
+    # inventories and reported, even when this is the only site.
+    out="$(mktemp -d "$base/rematch.XXXXXXXX")" || { copies="$copies, could not save the rematch"; continue; }
+    "$scanner" rematch "$original" "${options[@]}" --out-dir="$out" >> "$log" 2>&1
+    result=$?
+    if [ "$result" -gt 1 ] || [ ! -f "$out/$stem.json" ] || [ -L "$out/$stem.json" ]; then
+      copies="$copies, could not rematch the copy of $date (see last-run.log)"
+      continue
+    fi
+    # The collection can cross the limit while the command starts.
+    if grep -q '^  "collection_stale": true' "$out/$stem.json"; then
+      clear_away "$out/$stem.json"
+      copies="$copies, no rematch: copy of $date older than $max_days days"
+      continue
+    fi
+    if ! grep -q '^  "advisories": [{]' "$out/$stem.json"; then
+      copies="$copies, advisory comparison failed for the copy of $date (see last-run.log)"
+      continue
+    fi
+    copies="$copies, rematched copy of $date"
+    days=$((age / 86400))
+    unit=days
+    if [ "$days" -eq 1 ]; then unit=day; fi
+    if [ "$alert_on" = updates ]; then
+      # Release data in a rematch still belongs to the old scan.
+      copies="$copies ($days $unit old), no fresh update data"
+      rematches="$rematches
+
+$label: copy failed tonight; the copy of $date was checked against tonight's advisory data.
+Saved in $out/$stem.json"
+      continue
+    fi
+    changes="$("$scanner" fleet diff "$original" "$out/$stem.json" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
+    case $? in
+      0 | 1 | 3) ;;
+      5) copy_status=5 ;;
+      *) copies="$copies, could not compare the reports"; printf '%s\n' "$changes" >> "$log"; continue ;;
+    esac
+    rematches="$rematches
+
+$label: copy failed tonight; findings below are from the copy of $date ($days $unit old), checked against tonight's advisory data.
+$(mail_text "$changes")
+Saved in $out/$stem.json"
+  done <<< "$failed_labels"
+  return 0
+}
+
+copies=""
+failed_labels=""
+unchecked=""
+rematches=""
+copy_status=4
+if [ "$scan" -eq 4 ]; then
+  if [ "${REMATCH_FAILED:-1}" = 1 ]; then
+    failed_labels="$(failed_copies)" || cannot_write "$base/scan-list.txt"
+    if [ -n "$failed_labels" ]; then rematch_copies || cannot_write "$log"; fi
+  fi
+  if ! ls "$new"/*.json > /dev/null 2>&1; then
+    tell "$(no_site)" || exit 2
+    exit "$copy_status"
+  fi
 fi
 
 # last/ has the sites of the last reported run, gone/ those that were missing
@@ -352,13 +534,6 @@ if [ -d "$state" ]; then
 fi
 
 status=0
-# checksums is a gate, not a severity. Pass the original list to --fail-on.
-severity=",$alert_on,"
-severity="${severity/,checksums,/,}"
-severity="${severity#,}"
-severity="${severity%,}"
-# Keep the lines of the mail the same when started from a narrow terminal.
-export COLUMNS=100
 if [ "$alert_on" = updates ]; then
   news="$("$scanner" fleet updates "$new" --since="$work/old" 2>&1)"
   compare=$?
@@ -373,20 +548,7 @@ else
   news="$("$scanner" fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
   compare=$?
 fi
-# The reader chose an alert level, not the flags used to get this view.
-# Leave the attribution and the links to the advisories intact.
-level="the alert level"
-if [ -n "${ALERT_ON:-}" ]; then level="ALERT_ON=$alert_on"; fi
-news="$(printf '%s\n' "$news" | sed -E "
-  /^fleetrune: ((note|warning): )?--fail-on=/d
-  /^Attribution required by the advisory data source:/,\$b
-  /^(  )?[^ ]/ {
-    s/--min-severity(=[a-z,]+)?/$level/
-    s/never a reason for --fail-on/never a reason for an alert/
-    s|Scan with --exploited=FILE\.|Check data/cisa-kev.json.|
-    s/Scanned (now|before) without --exploited/Scanned \1 without the list/
-  }
-")"
+news="$(mail_text "$news")"
 case "$compare" in
   0) ;;
   1) status=4 ;;
@@ -403,13 +565,7 @@ if [ -z "$since" ] && { [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; } && cat "$n
 # text in them can look like one. Data counts as stale too when its date is more
 # than 24 hours after the scan.
 dates() {
-  cat "$new"/*.json | LC_ALL=C awk -v want="$1" -v level="$alert_on" '
-    function seconds(t,   y, m) {
-      y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0
-      if (m < 3) { y--; m += 12 }
-      return (365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + substr(t, 9, 2)) * 86400 \
-        + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
-    }
+  cat "$new"/*.json | LC_ALL=C awk -v want="$1" -v level="$alert_on" "$seconds"'
     function value(   v) { v = $0; sub(/^[^:]*: "?/, "", v); sub(/"?,?$/, "", v); return v }
     function shown(t) { return substr(t, 1, 10) " " substr(t, 12, 5) " UTC" }
     /^[{]/ { scanned = ""; name = "" }
@@ -440,7 +596,7 @@ dates() {
 old="$(dates old)"
 future="$(dates future)"
 if [ -n "$old$future" ] && [ "$status" -lt 3 ]; then status=3; fi
-if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
+if [ "$scan" -eq 4 ] && [ "$status" -lt "$copy_status" ]; then status="$copy_status"; fi
 
 if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 1 ]; then status=4; fi
 
@@ -449,7 +605,6 @@ if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 
 # if this check fails. The comparison of findings can still be saved.
 added=""
 gone=""
-unchecked=""
 coverage_error=""
 if [ "${FAIL_ON_INCOMPLETE:-0}" = 1 ]; then
   before="$state/gaps"
@@ -516,11 +671,7 @@ report() {
     echo "COVERAGE: No longer listed as gaps in the current inventories:"
     printf '%s\n' "$gone" | sed 's/^/  /'
   fi
-  if [ -n "$unchecked" ]; then
-    echo
-    echo "COVERAGE: Not checked tonight:"
-    printf '%s\n' "$unchecked" | sed 's/^/  /'
-  fi
+  show_unchecked
   if [ -n "$coverage_error" ]; then
     echo
     echo "FleetRune: $coverage_error. Check the log and run the check again."
@@ -544,7 +695,7 @@ report() {
   fi
   show_warnings
   echo
-  printf '%s\n' "$news"
+  printf '%s\n' "$news$rematches"
   case "$compare" in
     0 | 1 | 3 | 5) ;;
     *) echo

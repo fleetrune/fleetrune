@@ -33,7 +33,7 @@
 #      ended with an error (what it said is printed), a site on the list was not
 #      sent, or a result is not on the list
 #
-# Environment: FAIL_ON_INCOMPLETE, ALERT_ON, WAIT_MINUTES and
+# Environment: FAIL_ON_INCOMPLETE, ALERT_ON, REMATCH_FAILED, WAIT_MINUTES and
 # FLEETRUNE_WORDFENCE, as in nightly.sh.
 set -uo pipefail
 umask 077

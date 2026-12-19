@@ -42,6 +42,10 @@ every release object: a rematch does not compare releases again. Scan with
 build that collected the components. matched_by names the build that compared them. A rematch always
 writes rematched: true. For Cloud, upload the original scan.
 
+After a failed copy, examples/nightly.sh checks the last scan up to 7 days
+old and reports new findings at your alert level. The site still counts as
+not scanned. Set REMATCH_FAILED=0 to skip this comparison.
+
 Full text and Markdown reports name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
 gets a clock warning. A collection further ahead is refused. In a directory

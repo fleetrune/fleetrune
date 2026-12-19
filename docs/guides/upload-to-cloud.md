@@ -516,6 +516,7 @@ What happens on a bad night:
 
 - **A site could not be copied or scanned.** Its old result is not sent in its place. The others
   are sent, the output names the site, and the service keeps its last report with the date.
+  Any [rematch after a failed copy](schedule.md#when-a-copy-fails) stays on your machine.
 - **The data is old.** The results are sent, and they say so themselves.
 - **The check could not run, or no site could be checked.** Nothing is sent, also when there
   are results from earlier the same day.

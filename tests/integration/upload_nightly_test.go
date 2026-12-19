@@ -307,3 +307,21 @@ func TestUploadListFromExport(t *testing.T) {
 		t.Errorf("the list is\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestUploadNightlyRematch(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	bakery := "bakery " + site("standard")
+	n.list(bakery, "shop "+site("bedrock"))
+	n.check("two sites", nil, 5, nil, nil)
+	n.list(bakery, "shop\t"+site("bedrock")+"\t--copy-failed")
+	writeFile(t, filepath.Join(n.base, "upload-list.txt"), "bakery.json\t01jfz3k8r2x9q4m7v6c5b1n0ta\tbakery\nshop.json\t01jfz3k8r2x9q4m7v6c5b1n0tb\tshop\n")
+	run := exampleScript(t, "upload-nightly.sh")
+	out, code := run(nil, n.base, "--url=https://example.com", "--remove-composer")
+	if code != 1 || !strings.Contains(out, "shop: copy failed tonight") ||
+		!strings.Contains(out, "WOULD NOT BE SENT: in the sites file, but not in the directory") ||
+		!strings.Contains(out, "Preview. Nothing has been sent.") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	n.check("still missing", nil, 4, []string{"shop: copy failed tonight"}, []string{"NEW FINDINGS"})
+}

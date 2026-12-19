@@ -9,6 +9,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
+  scan up to seven days old against new advisory data when a copy fails.
+  The mail gives the copy date. A new finding at your level gives 5.
+  The failed copy alone gives 4. Rematches stay out of uploads and the
+  next comparison. Set `REMATCH_FAILED=0` to skip them.
+
 - **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.

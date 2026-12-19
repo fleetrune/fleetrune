@@ -154,6 +154,42 @@ copy always gives `NOT CHECKED`. No setting hides it.
 When a report includes findings, keep the advisory links and the full
 [attribution](vulnerability-data.md#licence-and-attribution) with them, also in a webhook.
 
+### When a copy fails
+
+On `next`, `nightly.sh` checks the last inventory of that site against
+tonight's advisory data. It never opens the old copy. The mail says
+which copy the findings concern.
+
+<!-- docs-check: skip (example of a failed copy in the nightly mail) -->
+```text
+COVERAGE: Not checked tonight:
+  shop: copy failed, rematched copy of 2026-12-13
+
+[...]
+
+shop: copy failed tonight; findings below are from the copy of 2026-12-13 (2 days old), checked against tonight's advisory data.
+```
+
+The script looks for the latest complete or partial scan with that label
+in the dated inventories and in `reported/`. Keep a distinct label for each
+site. The date comes from `collected_at` in UTC. A previous rematch never
+counts as a scan. If there is no scan or it is more than seven days old,
+the mail says why the script skipped the comparison.
+
+The script runs [rematch](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+with the same advisory files, exploited list and accepted findings as the
+scan. It compares the result with that scan at your alert level. A new
+finding gives 5. The failed copy alone gives 4, even if every copy failed.
+Fix the copy and check the site again. It may have changed since that scan.
+
+Each report goes to a new `DIR/rematch.XXXXXXXX/LABEL.json`. The mail
+gives the path. Only scans go into the daily inventories, the next
+comparison and the [upload](upload-to-cloud.md#6-run-it-every-night).
+Until a new scan, the same advisory can therefore appear again.
+Set `REMATCH_FAILED=0` to report the failed copy alone. The default is
+`1`. With `ALERT_ON=updates`, the script saves the rematch but leaves it
+out of `fleet updates --since`. Only a fresh scan can give a new update alert.
+
 ### When a mail comes
 
 **A finding.** Do one of these:
@@ -173,7 +209,7 @@ What you will not get a mail about:
 
 - **A fix.** After an update the finding is gone without a word. `fleetrune fleet findings` on
   [today's results](#read-the-results) shows what is still open.
-- **A finding that you leave.** It is in one mail, and then not again until something about it changes: it is
+- **A finding that you leave.** With successful scans it is in one mail, and then not again until something about it changes: it is
   rated higher, attackers are known to use it, or it was gone and came back. Silence does not mean that it is solved.
 - **An acceptance that ends soon.** `fleetrune fleet summary` names those that end within 30 days. The mail
   comes when one has ended.

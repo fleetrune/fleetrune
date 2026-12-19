@@ -158,6 +158,10 @@ version 1.1.
 
 ## In development
 
+- [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
+  the last scan up to seven days old against the night's advisory data.
+  Keep the copy date in the mail and the result separate from scans.
+
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.

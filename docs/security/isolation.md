@@ -430,6 +430,9 @@ to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
 
 The scan service can read the snapshots and write only in its own `run` directory
 on persistent storage. That holds the inventories, comparison state, lock and logs.
+On `next`, the same account writes [rematches after failed copies](../guides/schedule.md#when-a-copy-fails)
+to separate `rematch.XXXXXXXX` directories there. It needs no further access
+to the snapshots or the network for this step.
 With `FAIL_ON_INCOMPLETE=1` the comparison state includes site labels and
 names of components with gaps. It can include a fixed directory name
 such as `wp-content/themes` from the saved inventory. Keep it as private as the inventories.

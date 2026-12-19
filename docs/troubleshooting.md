@@ -484,7 +484,7 @@ florist: not scanned (see the error above)
 
 The reason is in the lines above `COPY FAILED`. The exit code is 4, and the earlier
 copy in `snapshots/LABEL` stays as it was. `nightly.sh` puts the same lines under `NOT CHECKED`, says it
-on every run until the copy works, and ends with 4:
+on every run until the copy works, and ends with 4 unless a new alert gives 5.
 
 <!-- docs-check: skip (nightly report of the remote SSH failure) -->
 ```text
@@ -494,6 +494,12 @@ NOT CHECKED:
     Connection closed
     snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
 ```
+
+On `next`, [the nightly mail](guides/schedule.md#when-a-copy-fails) can
+also give findings for the last scan. Check the date beside the site
+under “Not checked tonight”. If the scan is older than seven days, fix
+the copy and scan again. If the comparison failed, check `last-run.log`
+and the advisory files. Set `REMATCH_FAILED=0` to skip the comparison.
 
 | The script says | Cause | Fix |
 | --- | --- | --- |
