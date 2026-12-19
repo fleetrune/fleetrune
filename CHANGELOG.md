@@ -14,6 +14,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   The mail gives the copy date. A new finding at your level gives 5.
   The failed copy alone gives 4. Rematches stay out of uploads and the
   next comparison. Set `REMATCH_FAILED=0` to skip them.
+- [`fleetrune accept`](docs/guides/accept-findings.md) adds, lists and removes
+  decisions in an accepted file. Take the component and label from a saved
+  inventory or give them yourself. Edits need Linux or macOS.
+- [Client Markdown](docs/guides/client-report.md) for `report`, `fleet updates`
+  and `fleet diff` with `--audience=client`. Compare two scans or two
+  directories for one monthly report. The optional names appear only in
+  the report. The inventory and accepted file formats stay the same.
 
 - **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`

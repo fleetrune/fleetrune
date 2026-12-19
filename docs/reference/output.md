@@ -16,6 +16,9 @@ What a scan prints and where, and what it means when a scan is not complete.
 | `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
+- For saved inventories, `report`, `fleet updates` and `fleet diff` can
+  write [Markdown for a client](../guides/client-report.md) with
+  `--audience=client`. Review the site names and reasons before sharing.
 - A finding is one advisory on one component on one site. When two
   entry files of a plugin have identical findings, the row says
   "2 entry files". Inventory JSON keeps both records. Advisories to check by
@@ -32,6 +35,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
   files; a shell redirect does. Write output **outside** the site directory.
   `scan-all` writes into `--out`. [Rematch](cli/rematch.md) can write into `--out-dir`.
+  [Accept](cli/accept.md) edits the file named with `--file`.
 - On error (exit 2, 3, 4) nothing is written to stdout. If writing to stdout
   fails (full disk, a closed pipe such as `| head`), the command says
   `could not write the output` and exits 4; a truncated report is never a

@@ -54,11 +54,11 @@ type entry struct {
 	Slug          string   `json:"slug"`
 	Reason        string   `json:"reason"`
 	Expires       string   `json:"expires"`
-	Labels        []string `json:"labels" optional:"true"`
+	Labels        []string `json:"labels,omitempty" optional:"true"`
 	// AcceptExploited says that the entry was written knowing that the
 	// vulnerability is exploited. Without it the entry does not cover one
 	// that is, or later becomes, known to be.
-	AcceptExploited bool `json:"accept_exploited" optional:"true"`
+	AcceptExploited bool `json:"accept_exploited,omitempty" optional:"true"`
 }
 
 // Error is a problem with the file. Its texts are safe to print.

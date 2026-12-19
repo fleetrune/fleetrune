@@ -42,8 +42,8 @@ where the name alone is ambiguous.
   ┌──────────────────────────┐          ┌──────────────────────────┐
   │ site files (any content) │──read──> │ fleetrune (scanner)      │──stdout──> you / your tools
   └──────────────────────────┘          │ no network, no exec,     │
-  ┌──────────────────────────┐          │ inventory output only    │
-  │ advisory dataset file,   │──read──> │ (--out or --out-dir)     │
+  ┌──────────────────────────┐          │ inventories or decisions │
+  │ advisory dataset file,   │──read──> │ --out, --out-dir, --file │
   │ accepted file            │          │                          │
   └──────────────────────────┘          └──────────────────────────┘
               ^
@@ -131,7 +131,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-01 | The scanner has no network code: no telemetry, online update check, DNS lookup or outbound request | `TestNoNetworkImports`, `TestScannerLinkGraph`, `scripts/guard.sh`, `strace-test.sh` |
 | S-02 | The scanner never runs PHP, WP-CLI, a shell or any other program | `TestA07NoExecution`, `TestNoRawSocketOrExecReachable`, `strace-test.sh` |
 | S-03 | No database connection, privileged operation or search for credentials | `TestNeverReadsSecrets`, `TestScannerLinkGraph` |
-| S-04 | Files are opened read-only and output goes to stdout and stderr; only `scan-all --out` and `rematch --out-dir` save inventories | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` |
+| S-04 | Files are opened read-only and output goes to stdout and stderr; `scan-all --out` and `rematch --out-dir` save inventories and `accept --file` saves decisions outside sites | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` |
 | S-05 | Every read stays inside the scan directory, also under races; absolute and `..` overrides, symlinks and special files are refused | `TestA08Confinement`, `TestSymlinkMatrix`, `TestWindowsJunction`, `TestWindowsRaceReplacement`, `TestRaceSwap` (slow), `TestFIFOsNeverBlock` |
 | S-06 | Fixed limits on file size, file and entry counts, memory, output and time; hitting one fails closed or gives a partial inventory | `TestA10Limits`, `TestReadDirBudget`, `TestMatchingIsBounded` |
 | S-07 | File names and metadata are hostile: validated, escaped for the terminal, never quoted raw in errors | `TestHostileNamesEveryView`, `TestHostileStringsNeverReachOutput`, `TestValidationErrorDoesNotEchoValue` |
@@ -162,7 +162,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Swapping files during the scan on Unix (TOCTOU) | Handle-relative opens; type checked by `fstatat` before and `fstat` after opening; `O_NONBLOCK` | `TestRaceReplacement` | concurrent changes give inconsistent results (confinement holds, consistency does not); a device node swapped in during the window is opened before being rejected (creating one needs privilege) |
 | Hanging on FIFOs, sockets, devices on Unix | Never opened by type; `O_NONBLOCK` if one is swapped in. Files outside the site (the dataset, `fleet` inputs, `convert --in`, `--sites-file`) are opened with `O_NONBLOCK|O_NOFOLLOW` and checked with `fstat` on the open handle (`internal/safeopen`), so there is no check-then-open window | `TestFIFO`, `TestSocket`, tests/security `TestFIFOsNeverBlock`, `TestDeviceNodesNeverOpened`, `TestDatasetFIFOSwap` (slow), `TestOpen` (internal/safeopen), `TestLoadRefusesFIFOWithoutBlocking` (internal/fleet) | none known |
 | Resource exhaustion (huge files, directories, many plugins) | 8 KiB per header, 64 KiB `version.php`, 16 MiB `composer.lock`, 10,000 directory entries, 5,000 components, 8 MiB JSON output, 30 s deadline; limits yield `partial limit_reached`. Advisory matching uses a per-slug index, a cap of 50,000,000 version comparisons and the same deadline; when either is hit the advisories check fails closed (`failed deadline_exceeded`/`limit_reached`), never "no known vulnerabilities". Confirming update targets keeps at most 100,000 affected ranges; past that the report says "at least" | `TestHugeHeaderFile`, `TestReadDirBudget`, `TestDeadline`, `TestOutputLimit`, `TestPerformance`, `TestMatchDeadline`, `TestMatchComparisonBudget`, `TestUpdateRangesBounded` (internal/advisory), tests/security `TestMatchingIsBounded`, `TestLimitSizedDataset` (slow) | the deadline is checked between system calls: one call blocked in the kernel (hung NFS) is not interrupted |
-| Writing to the site | Windows uses `FILE_OPEN` with read access only. On Unix write flags panic. The one writer, `internal/outdir`, serves `scan-all --out` (checked against site roots by device and inode) and `rematch --out-dir` (see below). The linker's call graph shows no other route to a file-writing call | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestTreeUnchanged`, tests/security `TestScannerLinkGraph`, `TestScanAllRefusals` (cmd/fleetrune), `TestScanAllBinary` (tests/integration), `strace-test.sh` | access times may change (no `O_NOATIME` on macOS or for files you do not own) |
+| Writing to the site | Windows uses `FILE_OPEN` with read access only. On Unix write flags panic. The one writer, `internal/outdir`, serves `scan-all --out` (checked against site roots by device and inode) and the separate commands `rematch --out-dir` and `accept --file` (see below). The linker's call graph shows no other route to a file-writing call | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestTreeUnchanged`, tests/security `TestScannerLinkGraph`, `TestScanAllRefusals` (cmd/fleetrune), `TestScanAllBinary` (tests/integration), `strace-test.sh` | access times may change (no `O_NOATIME` on macOS or for files you do not own) |
 | Abusing `scan-all --out` | `--out` is created 0700 (only its last component), checked, then held open. An existing directory that another user owns, or that group or others can write to, is refused, and so is any location where another user could rename it: every directory above it, up to `/`, must belong to you or root and not be writable by others unless it has the sticky bit. These checks use the opened handles, not the path. While it runs, every file is created (0600, exclusive) and renamed relative to that handle, so replacing the path with a symlink into a site during the run does not redirect writes; the inside-a-site check is repeated on the held directory, walking its parents by handle; names reduced to `[A-Za-z0-9._-]`, never from the site; symlinks at the target name are replaced, not followed | `TestOpenRefusals`, `TestWriteReplacesSymlinkWithoutFollowing`, `TestWriteUsesTheCheckedDirectory`, `TestOpenChecksOpenedDirectory`, `TestOpenRefusesSharedDirectory`, `TestOpenRefusesOtherOwner` (root only), `TestCheckWritesNothing` (internal/outdir), `TestScanAllOutPermissions`, `TestFileStem` (cmd/fleetrune) | `--out` is your choice: an existing file of the same name there is replaced. The permission checks read the owner and mode bits only: access given by an ACL is not seen, and root, or the owner of a directory above `--out` after a later `chmod`, can still change it. On Windows `scan-all` stops before reading the list or touching `--out` (`TestWindowsScanAllRefused`, `TestWindowsOutputRefused`). A site subdirectory bind-mounted elsewhere is not recognised as part of the site. An interrupt (Ctrl-C) during a write can leave one hidden `.fleetrune-*.tmp` file in `--out` |
 | Hiding a plugin | Symlinked, unreadable, oddly named entries make the check `partial` with a reason and a count (`checks[].skipped`) instead of disappearing silently; must-use plugins one level down (Bedrock's loader) are read | `TestA04HostileFixture`, `TestSymlinks` | a plugin installed under a different folder name, or deeper than the plugin patterns, is reported under that name or not at all; metadata can lie (a vulnerable plugin can claim a fixed version) |
 | Hiding a plugin from the copy of a site | The copying scripts in `examples/` list the folders first, compare the copy with that list, and fail when something is missing, cannot be read or has the same name as something else on your disk. What a scan skips is an empty stand-in in the copy, so the scan of the copy says the same as one of the site | tests/integration `TestSnapshotLosesNothing`, `TestSnapshotUnreadable`, `TestSnapshotNamesThatDifferInCase`, `TestSnapshotNamesInCapitals`, `TestSnapshotRandomSites` | the server decides what it lists, and a server that was broken into can lie. `RSYNC_LINKS=drop` leaves links out. Files called `wp-config.php` are left out and named, and so are names with other capital letters, such as `Style.css`. An rsync command of your own has none of these checks |
@@ -193,6 +193,28 @@ the lockfile or a plugin. Use `--include-composer` where a lockfile is
 required. Strict mode counts a plugin or theme found only in that file.
 See `TestCoverageOptionalLink` and `TestCoverageMissingSoftware`.
 
+### Editing a decision
+
+[`accept`](../reference/cli/accept.md) writes only the file you name.
+Neither a label nor any other field in an inventory can choose the path.
+An inventory is unsigned. Check the component and label before relying
+on them. Review the list again after the edit. A reason or reviewer
+name can appear in shell history, process arguments and client reports.
+
+On Linux and macOS the command checks directory ownership and modes as
+for `scan-all`. It refuses symbolic links in the destination and checks
+for [standard and Bedrock directories](data-collection.md#what-is-opened).
+This catches mistakes. It cannot identify every custom layout or mount.
+Keep the directory outside all sites. The same limits on ACLs, trusted
+owners and interrupted writes as for `scan-all` apply.
+
+The command locks the directory against another edit, reads at most
+1 MiB plus one byte to detect overflow, validates both lists and checks
+the original file again before the atomic replacement. Other editors
+can ignore the lock. A simultaneous change can still be lost. See
+`TestEditJSONRefusals`, `TestEditJSONConcurrent`, `TestAcceptCommand`
+and `TestAcceptRefusals`.
+
 ### Saved inventories
 
 [`rematch`](../reference/cli/rematch.md) accepts up to 5,000 inventories,
@@ -203,6 +225,11 @@ It skips a collection more than 24 hours ahead and reports the file.
 The output limit applies before each write. See `TestRematchRefusals`,
 `TestRematchOutput`, `TestRematchClockSkew` and `TestRematchOutputLimit`
 in `cmd/fleetrune`.
+
+Client Markdown uses escaped names and reasons. A client name is a
+heading. Every site in the supplied directories can appear in the report.
+Keep clients in separate directories. See `TestClientMonthly`,
+`TestClientUpdatesAndReport` and `TestClientChangesNeedProof`.
 
 Inventories are unsigned. Someone able to edit one can change a version,
 a label or the collection date. Protect the originals and the input data.

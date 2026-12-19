@@ -6,8 +6,48 @@ weight: 90
 
 # Client maintenance report
 
-You get two Markdown files per client and month: a report of the site as it is
-now, and a list of what was updated and which findings went away.
+## One monthly report
+
+On `next`, compare two saved scans with `--audience=client`. You get one
+Markdown report with a section for each site. Try the sample files.
+
+```sh
+fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json \
+  --audience=client --client-name="Gallery" --agency-name="Web team" > "$HOME/gallery.md"
+```
+
+The report shows which versions changed, one fixed finding and all three
+open findings. It gives the dates of both scans and their vulnerability
+lists. The lists changed too. A finding that disappears from a list on
+unchanged software is no proof of a fix. Neither is a finding the later
+scan could not check. Both stay apart from fixes.
+
+For a client with several sites, keep just that client's inventories in
+two directories. Give each site the same unique label both times.
+
+<!-- docs-check: skip (two monthly directories for one client) -->
+```sh
+fleetrune fleet diff november december --audience=client --client-name="Gallery" > monthly.md
+```
+
+The names are optional plain text. They appear in the heading and never
+select sites. Check the directories before sharing the file. The report
+names sites with only one scan. It cannot say what changed there.
+
+Use [release data](find-updates.md) in the later scan to include available
+updates. Use [an accepted file](accept-findings.md) to include decisions,
+reasons and last days. The monthly report shows what was accepted at the
+time of the later check. For a report of one site with acceptances as of
+today, use the saved inventory alone.
+
+```sh
+fleetrune report testdata/inventories/gallery-after.json --audience=client
+```
+
+## Separate reports
+
+Without the client option, make a report of the site and a list of changes
+as two Markdown files.
 
 You need a saved [inventory](../reference/glossary.md#inventory) from before the updates and one from
 after them. If you [scan your sites](scan-many-sites.md) regularly, you have both already: pick two
@@ -88,7 +128,9 @@ _Attribution required by the advisory data source: Contains vulnerability data f
 For all sites at once, give `diff` two directories:
 [see what is new](scan-many-sites.md#see-what-is-new).
 
-Before sending either file to a client:
+## Before sending a report
+
+Check these points for each client.
 
 - The Markdown scan report ends with the advisory source's attribution
   paragraph, and so do the text and Markdown `fleet` views that show
@@ -108,7 +150,7 @@ Before sending either file to a client:
   names, Composer packages); see [what to check first](../security/data-collection.md#reviewing-a-report-before-sharing-it).
 
 FleetRune makes no PDF. Markdown is plain text: any Markdown editor or converter
-can turn the two files into a PDF or a web page. Check that the attribution
+can turn the report into a PDF or a web page. Check that the attribution
 paragraph and the links are still there.
 
 ## Still to update
@@ -118,12 +160,12 @@ still available. Give only this client's inventory to the command.
 
 <!-- docs-check: skip (uses the saved report and directory above) -->
 ```sh
-fleetrune fleet updates "$after" --format=markdown > reports/example.com-updates.md
+fleetrune fleet updates "$after" --format=markdown --audience=client > reports/example.com-updates.md
 ```
 
-Look at "Sites behind". Check rows marked "not listed" or "release could
-not be checked" with the publisher. "No data" means you need a scan with
-`--releases`. The list uses the releases known at scan time.
+Add `--all` for every entry. Check with the publisher when a version is
+missing from the public directory or the scan could not compare it.
+The list uses the releases known at scan time.
 
 ## Next
 

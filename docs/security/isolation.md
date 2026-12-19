@@ -156,6 +156,14 @@ directory for `--out` and keep everything else read-only:
 write `$T/out`). The sites stay `readonly`, so even a scanner that ignored
 its own rules could not write to them.
 
+For [accept](../reference/cli/accept.md), leave sites unmounted.
+On Linux or macOS give the editor one private, writable directory for
+the accepted file. The temporary file and the final one share that
+directory. Mount the inventory for `--from-report` read-only. Mount the
+accepted file read-only for a scan. A monthly client report needs only
+read-only copies of that client's inventories and stdout. Keep the
+network off for all three steps.
+
 For [rematch](../reference/cli/rematch.md), leave all sites unmounted.
 Mount just the inventories and data files read-only. Keep networking off.
 For individual JSON files, give the container one writable directory as

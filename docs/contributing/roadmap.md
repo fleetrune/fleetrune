@@ -167,6 +167,10 @@ version 1.1.
   [Nightly alerts](../guides/schedule.md) separate updates from stale
   data and label local and UTC dates. The sample commands use explicit
   age limits or dated copies.
+- [Manage accepted findings](../guides/accept-findings.md) from the command
+  line, with a reason and a last day.
+- [Client Markdown](../guides/client-report.md) for updates and findings.
+  Compare two months for one site or one client with several sites.
 
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted

@@ -15,6 +15,8 @@ import (
 // cmdReport shows a saved inventory as the report scan prints.
 func cmdReport(args []string, e env) int {
 	fs := newFlags("report")
+	var client clientFlags
+	client.register(fs)
 	format := fs.String("format", "text", "")
 	width := fs.Int("width", 0, "")
 	color := fs.Bool("color", false, "")
@@ -26,6 +28,9 @@ func cmdReport(args []string, e env) int {
 			return e.text(helpReport)
 		}
 		return usageErr(e, flagError(err), "report")
+	}
+	if msg := client.check(fs, format); msg != "" {
+		return usageErr(e, msg, "report")
 	}
 	f, err := report.ParseFormat(*format)
 	switch {
@@ -60,6 +65,9 @@ func cmdReport(args []string, e env) int {
 			}
 		}
 		return fail(e, exitFatal, displayPath(path)+": "+reason, hints...)
+	}
+	if client.enabled() {
+		return e.write(client.header.Report(fleet.AsOf(sites, e.now())[0]))
 	}
 	opts := report.Options{AllFindings: *all, AsOf: e.now()}
 	vars := e

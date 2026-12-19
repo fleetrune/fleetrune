@@ -18,7 +18,7 @@ const maxDepth = 4096
 // (openat "..") rather than by path, up to the filesystem root. visit
 // returning false ends the walk. walkUp returns false when the walk could
 // not be completed.
-func walkUp(path string, visit func(level int, st *unix.Stat_t) bool) bool {
+func walkUp(path string, visit func(fd, level int, st *unix.Stat_t) bool) bool {
 	fd, err := unix.Open(path, dirSearch|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false
@@ -29,7 +29,7 @@ func walkUp(path string, visit func(level int, st *unix.Stat_t) bool) bool {
 		if unix.Fstat(fd, &cur) != nil {
 			return false
 		}
-		if !visit(level, &cur) {
+		if !visit(fd, level, &cur) {
 			return true
 		}
 		parent, err := unix.Openat(fd, "..", dirSearch|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
@@ -63,7 +63,7 @@ func sameDir(st *unix.Stat_t, held os.FileInfo) bool {
 // the held directory; a walk that cannot be completed is refused.
 func checkSecure(path string, held os.FileInfo) error {
 	var bad error
-	ok := walkUp(path, func(level int, st *unix.Stat_t) bool {
+	ok := walkUp(path, func(_, level int, st *unix.Stat_t) bool {
 		switch {
 		case level == 0 && !sameDir(st, held):
 			bad = ErrNotWritable // the path no longer names the held directory
@@ -90,7 +90,7 @@ func checkSecure(path string, held os.FileInfo) error {
 // everything above it.
 func checkSecureParent(dir string) error {
 	bad := false
-	if !walkUp(dir, func(_ int, st *unix.Stat_t) bool { bad = !secureAbove(st); return !bad }) || bad {
+	if !walkUp(dir, func(_, _ int, st *unix.Stat_t) bool { bad = !secureAbove(st); return !bad }) || bad {
 		return ErrAncestorUnsafe
 	}
 	return nil
@@ -122,7 +122,7 @@ func heldInside(path string, held os.FileInfo, roots []string) bool {
 		}
 	}
 	inside := false
-	ok := walkUp(path, func(level int, st *unix.Stat_t) bool {
+	ok := walkUp(path, func(_, level int, st *unix.Stat_t) bool {
 		if level == 0 && !sameDir(st, held) {
 			inside = true // the path no longer names the held directory
 			return false

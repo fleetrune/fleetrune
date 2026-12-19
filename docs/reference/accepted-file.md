@@ -6,7 +6,7 @@ weight: 85
 
 # Accepted vulnerabilities file
 
-The file you write for `fleetrune scan --accepted` and `scan-all --accepted`. How
+The file you edit with [`fleetrune accept`](cli/accept.md) or by hand for `fleetrune scan --accepted` and `scan-all --accepted`. How
 to use it is in [accept findings you cannot fix](../guides/accept-findings.md); this
 page has the rules. The JSON Schema (Draft 2020-12) is
 [schemas/accepted-v1.json](../../schemas/accepted-v1.json), also built into the
@@ -23,7 +23,7 @@ Many editors check a JSON file against such a schema while you type. Do not add 
 
 <!-- BEGIN GENERATED: schema-fields accepted -->
 
-Findings somebody has reviewed and accepted, for fleetrune scan and scan-all `--accepted`. You write this file; FleetRune only reads it. No other fields are allowed.
+Findings somebody has reviewed and accepted, for fleetrune scan and scan-all `--accepted`. Edit the file with fleetrune accept or by hand. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -150,6 +150,8 @@ feature is not used. Record that decision in an accepted vulnerabilities file:
 An accepted finding is never hidden. Every report lists it, with your reason
 and the expiry date, in a section of its own, and the JSON marks it. It is not
 counted as open and does not count for --fail-on.
+
+To add, list or remove an entry, see 'fleetrune help accept'.
 
 The file (schema: fleetrune schema accepted):
 

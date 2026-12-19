@@ -243,6 +243,18 @@ and the scan takes `--advisories="$HOME/fleetrune/data/wordfence.json"`.
 
 For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
+## fleetrune accept
+
+- **No matching finding.** Copy the advisory ID from the saved inventory.
+  If several components match, give both `--type` and `--slug`. For an
+  inventory without a label, choose `--site` or `--all-sites`.
+- **The entries overlap.** List them with `fleetrune accept --list`.
+  Even an expired entry still owns its place. Remove it before renewing.
+- **Cannot save the file.** Use an existing directory you own outside
+  the sites. Check the [permissions](reference/cli/scan-all.md#the-output-directory)
+  and use the actual path without links. Wait for another edit to finish.
+  On Windows use the [jq recipe](guides/accept-findings.md#start-with-jq).
+
 ## Accepted file errors
 
 All exit 2, and nothing is scanned. Entries are numbered from 1. To check the file
@@ -578,6 +590,12 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+**No monthly report.** Give `fleet diff` the older scan first. Check that
+the site labels match and occur once per directory. Fix unreadable
+inventories before trying again. For [client Markdown](guides/client-report.md)
+leave out filters, `--since` and `--fail-on`. Check that both names fit on
+one line of at most 100 characters.
+
 **Different numbers of findings.** A plugin can have several entry files. Inventory JSON keeps a record for
 each match. The report, `scan-all` and the fleet totals count an advisory
 once per component and site. Accepted findings and informational notices
@@ -745,7 +763,7 @@ exit 4 with `validate` and is held back by the uploader (exit 1).
 | `schema takes one name: inventory, advisories, accepted, exploited, brief or answer` | 2 | |
 | `unknown schema "x" (use inventory, advisories, accepted, exploited, brief or answer)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, rematch, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, rematch, accept, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 

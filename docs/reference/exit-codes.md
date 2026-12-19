@@ -38,6 +38,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | stale release data with `updates --since` | no inventory read or unreadable `--since` | finding or checksum threshold hit, or new update from fresh data with `updates --since` | `findings --fail-on=incomplete` hit |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
+| [`fleetrune accept`](cli/accept.md) | listed or saved | | usage or invalid decision or list during an edit | | cannot load the inventory, list, lock or write | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
@@ -127,6 +128,7 @@ fleetrune fleet ...
   2  Invalid usage, or no subcommand.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded or --since could not be read.
+     For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
@@ -147,6 +149,11 @@ fleetrune fleet check-answer
 
 Every command exits 4 when writing its output fails (a full disk, a closed
 pipe), so a truncated file is never taken for a success.
+
+fleetrune accept
+  0  Listed or saved the decisions.
+  2  Invalid flags, decision or accepted file during an edit.
+  4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE
   0  The report was printed, whatever it says.
@@ -268,6 +275,10 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 `--fail-on` it changes no exit code, except to 2 when the file cannot be used.
 
 ## fleetrune fleet
+
+With `--audience=client`, a file that fails to load stops the report with
+exit 4. So does a pair of different labels, a duplicate label that prevents
+comparison or a later scan given first.
 
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.

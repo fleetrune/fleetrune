@@ -62,6 +62,7 @@ This is the index for readers on GitHub. Start with
 | [Inventory schema](reference/inventory-schema.md) | The JSON format |
 | [Advisory dataset](reference/advisory-dataset.md) | The dataset format and how the sources are converted |
 | [Exploited list](reference/exploited-list.md) | The format of the file for `--exploited` |
+| [fleetrune accept](reference/cli/accept.md) | Add, list and remove decisions |
 | [Accepted file](reference/accepted-file.md) | The format of the file for `--accepted` |
 | [Brief and answer](reference/brief-and-answer.md) | What an AI assistant gets, and every rule of the checker |
 | [Matching](reference/matching.md) | How versions are compared, and where the answer can be wrong |

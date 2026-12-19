@@ -36,7 +36,7 @@ The status line names stale data even on a complete scan.
                                 must exist). Files are written with mode 0600, each
                                 to a temporary file first and then renamed, so a
                                 half-written inventory never appears. This is the
-                                only place FleetRune's scanner writes.
+                                only place scan-all writes.
                                 DIR must be yours and not writable by group or
                                 others, and no other user may be able to rename it
                                 or a directory above it (sticky directories such as
@@ -238,7 +238,7 @@ apply to the wrong site.
 
 ## The output directory
 
-This is the only place the scanner ever writes, so it is checked before
+This is the only place `scan-all` writes, so it is checked before
 anything is scanned (exit code 2 if it is refused):
 
 - **Yours alone.** An existing directory that belongs to another user, or that

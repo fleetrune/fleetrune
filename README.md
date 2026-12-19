@@ -112,6 +112,6 @@ The [upload tool](docs/guides/upload-to-cloud.md) is in the repository on
 
 See [LICENSE](LICENSE) and [NOTICE](NOTICE) for the Apache License 2.0. The only
 third-party dependency is `golang.org/x/sys` (BSD-3-Clause), used by the
-confined file reader and the output writer for `scan-all` and `rematch`. This
+confined file reader and the output writer for `scan-all`, `rematch` and `accept`. This
 licence covers the code only. The data provider sets the terms for
 vulnerability data. See [licence and attribution](docs/guides/vulnerability-data.md#licence-and-attribution).

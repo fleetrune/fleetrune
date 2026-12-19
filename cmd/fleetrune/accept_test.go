@@ -1,0 +1,120 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAcceptCommand(t *testing.T) {
+	scanSupported(t)
+	path := filepath.Join(t.TempDir(), "accepted.json")
+	run := func(args ...string) result {
+		return runCmd(append([]string{"accept", "--file=" + path}, args...)...)
+	}
+	from := []string{"--from-report=" + fleetDir + "/gallery-after.json", "--advisory=wf-redir-0001"}
+	add := append(from, "--expires=2026-12-15", "--reason=Form disabled.", "--by=Web team")
+	if r := run(add...); r.code != 0 {
+		t.Fatal(r)
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatal(st, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.HasSuffix(string(data), "}\n") || !strings.Contains(string(data), `    "slug": "redirection"`) || strings.Contains(string(data), `"by"`) {
+		t.Fatalf("%s: %v", data, err)
+	}
+	if r := runCmd("validate", path); r.code != 0 || !strings.Contains(r.stdout, "1 current") {
+		t.Fatal(r)
+	}
+	if r := run(add...); r.code != 2 || !strings.Contains(r.stderr, "same advisory") {
+		t.Fatal(r)
+	}
+	r := run("--list")
+	for _, want := range []string{"gallery", "plugin", "redirection", "wf-redir-0001", "Form disabled.", "Web team", "2026-12-15"} {
+		if r.code != 0 || !strings.Contains(r.stdout, want) {
+			t.Errorf("missing %q: %+v", want, r)
+		}
+	}
+	if r := run(append(from, "--remove")...); r.code != 0 {
+		t.Fatal(r)
+	}
+	end, err := os.Stat(path)
+	if err != nil || os.SameFile(st, end) {
+		t.Fatal("file was not replaced")
+	}
+	if r := runCmd("validate", path); r.code != 0 || !strings.Contains(r.stdout, "no entries") {
+		t.Fatal(r)
+	}
+	if r := run("--advisory=A", "--type=core", "--slug=wordpress", "--all-sites", "--expires=2027-12-15", "--reason=Reviewed."); r.code != 0 {
+		t.Fatal(r)
+	}
+	if r := run("--list"); r.code != 0 || !strings.Contains(r.stdout, "all sites") {
+		t.Fatal(r)
+	}
+}
+
+func TestAcceptRefusals(t *testing.T) {
+	scanSupported(t)
+	path := acceptedFile(t, entry("A", "plugin", "forms", "2026-10-10", `,"labels":["one","two"],"accept_exploited":true`))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) result {
+		return runCmd(append([]string{"accept", "--file=" + path, "--advisory=A", "--slug=forms", "--type=plugin"}, args...)...)
+	}
+	for _, bad := range [][]string{
+		{"--site=three", "--reason=x", "--expires=2026-12-14"},
+		{"--site=three", "--reason=x", "--expires=2027-12-16"},
+		{"--site=three", "--reason=x", "--expires=2027-02-29"},
+		{"--site=three", "--expires=2026-12-16", "--by=team"},
+		{"--site=three", "--reason= ", "--by=team", "--expires=2026-12-16"},
+		{"--site=three", "--reason=x"},
+		{"--site=three", "--reason=x\ny", "--expires=2026-12-16"},
+		{"--site=three", "--reason=" + strings.Repeat("x", 500), "--by=team", "--expires=2026-12-16"},
+		{"--site=one", "--reason=x", "--expires=2026-12-16"},
+		{"--all-sites", "--reason=x", "--expires=2026-12-16"},
+		{"--remove", "--all-sites"}, {"--remove", "--site=three"}, {"--remove", "--list"},
+		{"--remove", "--site=one", "--all-sites"}, {"--remove", "--site=one", "--reason=x"},
+		{"--from-report=" + fleetDir + "/gallery-before.json", "--reason=x", "--expires=2026-12-16"},
+	} {
+		if r := run(bad...); r.code != 2 || r.stdout != "" {
+			t.Errorf("%v: %+v", bad, r)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
+			t.Fatalf("%v changed the file", bad)
+		}
+	}
+	if r := run("--remove", "--site=one"); r.code != 0 {
+		t.Fatal(r)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(got), `"two"`) || strings.Contains(string(got), `"one"`) || !strings.Contains(string(got), `"accept_exploited": true`) {
+		t.Fatalf("%s: %v", got, err)
+	}
+}
+
+func TestAcceptUnsafeFile(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	target := acceptedFile(t)
+	link := filepath.Join(dir, "link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{link, writeFile(t, "bad.json", "{"), filepath.Join(dir, "missing", "accepted.json")} {
+		r := runCmd("accept", "--file="+path, "--advisory=A", "--slug=p", "--type=plugin", "--all-sites", "--reason=x", "--expires=2026-12-16")
+		if r.code == 0 || strings.Contains(r.stderr, filepath.Dir(path)) {
+			t.Fatal(r)
+		}
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("link replaced")
+	}
+	if r := runCmd("validate", target); r.code != 0 || !strings.Contains(r.stdout, "no entries") {
+		t.Fatal(r)
+	}
+}

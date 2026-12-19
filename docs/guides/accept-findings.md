@@ -22,14 +22,50 @@ somebody has reviewed, each with a reason and an end date. An accepted finding:
 Needs FleetRune 0.2 or newer. For 0.1 there is a
 [filter for CI](../start/upgrade.md#lists-for-accepted-gatejq).
 
+## Record a decision
+
+On Linux and macOS, use [`fleetrune accept`](../reference/cli/accept.md)
+on `next`. Start with a saved inventory. Here the sample scan exits 1
+because one plugin has no version.
+
+```sh
+fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-acme.json"
+mkdir -m 700 "$HOME/decisions"
+file="$HOME/decisions/accepted.json"
+id=00000000-0000-4000-8000-000000000010
+end=$(date -u +%F)
+fleetrune accept --file="$file" --from-report="$HOME/fleetrune-acme.json" --advisory="$id" \
+  --reason="The web server blocks the settings page." --expires="$end" --by="Web team"
+fleetrune accept --file="$file" --list
+fleetrune validate "$file"
+```
+
+This creates a file with one entry for `agency-tools` on `acme`. It
+covers both plugin files through today in UTC. The reason ends with "Reviewed by Web team."
+Leave out `--by` to omit that sentence. The whole line goes into reports.
+
+Use the same file for the next scan. To withdraw this decision, name the
+site and component yourself. You can also give these flags when adding
+an entry without an inventory.
+
+```sh
+fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted="$file"
+fleetrune accept --file="$file" --remove --advisory="$id" --site=acme --type=plugin --slug=agency-tools
+```
+
+Use `--all-sites` only if the decision applies everywhere you use this file.
+With `--remove` it selects an entry without labels. Removing one label
+keeps any others. Review the reason before renewing an expired entry.
+Remove it first, then add a new one. The last day can be today in UTC
+or up to 12 months ahead.
+
 ## Find the advisory ID
 
 An entry names one advisory for one component. You need three values from the
 finding: `advisory_id`, `component_type` and `slug`. Take them from a saved
-inventory. The sample has fixed dates. Use the long age limit only here.
+inventory:
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json > "$HOME/fleetrune-acme.json"
 $ jq -r '.findings[] | [.severity, .component_type, .slug, .advisory_id] | @tsv' "$HOME/fleetrune-acme.json" | sort -u
 critical	plugin	acme-premium	00000000-0000-4000-8000-000000000011
 high	plugin	agency-tools	00000000-0000-4000-8000-000000000010
@@ -46,8 +82,11 @@ advisories have no CVE.
 
 ## Write the file
 
-[examples/accepted.json](../../examples/accepted.json) lists two of the advisories
-above. The dates are examples. Below we set new dates in a copy.
+You can also write the file by hand or with `jq`. This works on Windows
+and with releases that have no `accept` command.
+
+[examples/accepted.json](../../examples/accepted.json) accepts two of the advisories
+above:
 
 ```json
 {
@@ -90,7 +129,9 @@ not checked.
 
 Every rule is in the [file reference](../reference/accepted-file.md).
 
-Or let `jq` start the file from the inventory. This prepares an entry for 90 days.
+### Start with jq
+
+Let `jq` start the file from the inventory. This prepares an entry for 90 days.
 The reason is empty, and FleetRune refuses the file until you have written one:
 
 ```sh
@@ -109,16 +150,11 @@ fleetrune: error: fleetrune-accepted.json: invalid: entry 1 (plugin agency-tools
 ```
 
 When it is right, the line says how many entries are current, expire within 30 days or
-have expired. Give the sample entries 90 days from today in a temporary copy.
-
-```sh
-accepted=$(mktemp -d)/accepted.json
-jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/accepted.json > "$accepted"
-```
+have expired:
 
 ```console
-$ fleetrune validate "$accepted"
-accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
+$ fleetrune validate examples/accepted.json
+examples/accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
 ```
 
 Keep the file outside every site, for example in `~/fleetrune/`. FleetRune refuses
@@ -128,7 +164,7 @@ accept its findings.
 ## Scan with it
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --fail-on=high
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high
 [...]
 VULNERABILITIES
   3 possible known vulnerabilities in 2 components: 2 medium, 1 low; 2 accepted (1 critical, 1
@@ -141,7 +177,7 @@ ACCEPTED VULNERABILITIES (2)
   critical*     acme-premium (plugin) 3.1.0 · fixed in 3.2.0
                 Unauthenticated Remote Code Execution
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod
-                accepted until [...]: Our licensed copy has the vendor's patch under the old
+                accepted until 2027-03-31: Our licensed copy has the vendor's patch under the old
                 version number.
 [...]
 fleetrune: --fail-on=high: none open at or above high; 2 accepted and not counted
@@ -154,7 +190,7 @@ installed component that has both, and a warning lists them. Check that your rea
 is true for each:
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json > /dev/null
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
 [...]
 fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
 ```
@@ -211,7 +247,7 @@ when the vulnerability got on that list after you wrote the entry. The report an
 say so:
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --exploited=testdata/advisories/sample-exploited.json --format=json > /dev/null
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --exploited=testdata/advisories/sample-exploited.json --format=json > /dev/null
 [...]
 fleetrune: warning: acme: an accepted finding is known to be exploited, so it counts: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (CVE-2026-90010)
 ```
@@ -231,7 +267,7 @@ Look at it again. If you knew about the attacks and accept the finding all the s
   `scan-all` warns only when no site of the run needed the entry.
 
   ```console
-  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json > /dev/null
+  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
   [...]
   fleetrune: warning: accepted file: matched nothing: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010), entry 2 (plugin acme-premium, 00000000-0000-4000-8000-000000000011)
   ```
@@ -240,11 +276,11 @@ Look at it again. If you knew about the attacks and accept the finding all the s
   delete it. The warning says why instead:
 
   ```sh
-  jq '.accepted = [.accepted[0] + {component_type:"composer", slug:"vlucas/phpdotenv", advisory_id:"GHSA-0000-0000-0001"}]' "$accepted" > "$HOME/fleetrune-composer.json"
+  jq '.accepted = [.accepted[0] + {component_type:"composer", slug:"vlucas/phpdotenv", advisory_id:"GHSA-0000-0000-0001"}]' examples/accepted.json > "$HOME/fleetrune-composer.json"
   ```
 
   ```console
-  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$HOME/fleetrune-composer.json" --format=json > /dev/null
+  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --accepted="$HOME/fleetrune-composer.json" --format=json > /dev/null
   fleetrune: warning: accepted file: matched nothing: entry 1 (composer vlucas/phpdotenv, GHSA-0000-0000-0001; Composer packages were not checked: scan with --include-composer and a Composer dataset)
   ```
 

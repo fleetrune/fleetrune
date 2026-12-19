@@ -56,6 +56,15 @@ can read more than they copy. Neither the key nor the SSH login goes into an inv
 
 ## What is opened
 
+The separate [accept command](../reference/cli/accept.md) reads the
+accepted file and, with `--from-report`, one inventory. Before an edit,
+it checks directory handles and the types of `wp-includes`, `wp-content`
+and `web/wp/wp-includes` in the output directory and its parents. This
+guards against writing in a site. It reads no file contents for that
+check and lists no directories. The command writes the reason, including
+any `--by` text. Both are visible in a report. Client and agency headings
+go only to Markdown.
+
 `CORE` and `CONTENT` are the core and content directories chosen by layout
 detection ([Layouts](../reference/layouts.md)): `.` and `wp-content` for standard
 layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
