@@ -202,11 +202,12 @@ See 'fleetrune help exit-codes'.
 - **`--include-composer=if-present`** makes an absent lockfile optional.
   Use `--include-composer` to count its absence as a coverage gap.
   Both use the same read rules. A refused file still fails the check.
-- With `--releases`, `--no-composer-dev`, `--core-checksums` or an absent optional lockfile the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
-  without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
-  names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1", so the same options can
-  give 1.1 one night and 1.2 the next. `--no-composer-dev` always gives 1.2. Plain `--advisories`
-  gives 1.0, which has no `update_to`.
+- A scan writes [inventory](../inventory-schema.md) 1.0 by default or 1.1
+  with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with
+  `--releases`, `--core-checksums` or `--no-composer-dev`, when
+  `--include-composer=if-present` finds no lockfile, or instead of 1.1
+  when `update_advice` says more than `update_to`. A [rematch](rematch.md)
+  always writes 1.2. Plain `--advisories` gives 1.0 without `update_to`.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
 

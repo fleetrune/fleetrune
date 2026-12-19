@@ -21,6 +21,7 @@ Topics:   fleetrune help ci | exit-codes
 // fakeGenerator answers like the programs, without building them.
 func fakeGenerator() *generator {
 	outputs := map[string]string{
+		"fleetfields":                       "\n### Fields of summary\n\n",
 		"fleetrune help":                    overview,
 		"fleetrune help scan":               "Usage: fleetrune scan DIR\n\n  --label=TEXT  a name\n",
 		"fleetrune help version":            "Usage: fleetrune version\n",
@@ -115,6 +116,7 @@ func TestGenerate(t *testing.T) {
 		{name: "scan --list-checks", want: "\n```text {class=flow}\nchecks\n```\n\n"},
 		{name: "scan --list-data-fields", want: "\n```text {class=flow}\nfields\n```\n\n"},
 		{name: "schema-fields inventory", want: "| `a` | string | no |  |  |"},
+		{name: "fleet-fields", want: "### Fields of summary"},
 		{name: "help nope", err: "no help for it"},
 		{name: "help empty", err: "printed nothing"},
 		{name: "help leaks", err: "prints the program version"},
@@ -145,8 +147,8 @@ func TestGenerate(t *testing.T) {
 
 func TestRequired(t *testing.T) {
 	tests := []struct{ name, overview, want, err string }{
-		{"topics on two lines", strings.Replace(overview, " | exit-codes", " |\n          exit-codes", 1), "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer", ""},
-		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer", ""},
+		{"topics on two lines", strings.Replace(overview, " | exit-codes", " |\n          exit-codes", 1), "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields", ""},
+		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields", ""},
 		{"no commands line", "Topics:   fleetrune help ci\n", "", "no longer lists"},
 		{"no topics line", "Commands: scan\n", "", "no longer lists"},
 		{"unreadable list", "Commands: scan, and more\nTopics:   fleetrune help ci\n", "", `cannot read "and more"`},
@@ -171,7 +173,7 @@ func TestRequired(t *testing.T) {
 // allBlocks is a document that satisfies the coverage check.
 func allBlocks(skip string) string {
 	var b strings.Builder
-	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer"} {
+	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields"} {
 		if n != skip {
 			b.WriteString(begin(n) + end + "\n")
 		}
@@ -256,7 +258,7 @@ func TestProcess(t *testing.T) {
 		}
 	})
 
-	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer"} {
+	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			dir, _ := write(t, allBlocks(missing))
 			for _, check := range []bool{false, true} {

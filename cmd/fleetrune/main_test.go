@@ -374,6 +374,17 @@ func TestInfoPages(t *testing.T) {
 	}
 }
 
+func TestListDataFieldsVersions(t *testing.T) {
+	fields := runCmd("scan", "--list-data-fields").stdout
+	_, fields, _ = strings.Cut(fields, "schema_version")
+	version, _, _ := strings.Cut(fields, "scanner_version")
+	for _, trigger := range []string{"--releases", "--core-checksums", "--no-composer-dev", "--include-composer=if-present", "update_advice", "rematch"} {
+		if !strings.Contains(version, trigger) {
+			t.Errorf("missing %s in %s", trigger, version)
+		}
+	}
+}
+
 func TestDryRunReadsNothing(t *testing.T) {
 	r := runCmd("scan", "does-not-exist", "--dry-run", "--advisories=elsewhere.json", "--include-composer")
 	if r.code != 0 {

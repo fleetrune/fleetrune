@@ -89,6 +89,42 @@ run [`rematch`](../reference/cli/rematch.md) on the last inventories.
 Keep one inventory per site in the input directory. Give the results a
 new directory so you can compare them. You need no access to the sites.
 
+For the [nightly scan](schedule.md), pick the last dated directory.
+Check that it has the inventories you expect. Use a new or empty output
+directory outside every site. Leave off `--exploited` or `--accepted`
+if you do not use that file. To check saved Composer packages too,
+add `--composer-advisories="$data/osv-packagist.json"`. A rematch
+replaces the earlier findings.
+
+<!-- docs-check: skip (needs your nightly inventories and fresh data) -->
+```sh
+last=$(ls -d "$HOME/fleetrune/inventories"/*/ | tail -n 1)
+out=$(mktemp -d "$HOME/fleetrune/rematch.XXXXXXXX")
+data="$HOME/fleetrune/data"
+fleetrune rematch "$last" --advisories="$data/wordfence.json" \
+  --exploited="$data/cisa-kev.json" --accepted="$HOME/fleetrune/accepted.json" \
+  --out-dir="$out"
+```
+
+Check the exit code before reading the results. Exit 1 means partial.
+After a failure, the directory may have only some of the sites.
+Set `id` to the advisory ID or CVE number you want. This checks open
+and accepted findings, including other CVE numbers for the same issue.
+
+<!-- docs-check: skip (uses the rematch directory above) -->
+```sh
+id=CVE-2026-90009
+fleetrune fleet findings "$out" --min-severity=informational --format=json | jq --arg id "$id" '
+  (.findings[], .accepted_findings[]) |
+  select(.advisory_id == $id or .cve == $id or (.other_cves | index($id))) |
+  {site, slug, installed_version, advisory_id, cve, accepted}'
+```
+
+`rematch` has no `--fail-on`. To stop a job on serious findings or gaps,
+use `fleetrune fleet findings "$out" --fail-on=high,incomplete`.
+[Exit codes](../reference/exit-codes.md#incomplete-coverage) 5 and 6
+distinguish the two.
+
 Try it with two saved inventories and the small dataset about one plugin.
 Run this from the repository with a development build.
 
@@ -99,6 +135,7 @@ cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/
 fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
   --max-collection-age=3650d --out-dir="$work/after"
 fleetrune fleet diff "$work/before" "$work/after" --new-only
+fleetrune fleet findings "$work/after" --format=json | jq '.findings[] | select(.advisory_id == "00000000-0000-4000-8000-000000000021") | {site, slug, installed_version}'
 fleetrune fleet find woocommerce "$work/after" --version='<=9.4.2'
 ```
 
@@ -119,9 +156,7 @@ Read the collection date at the top of each report. A list older than
 seven days gives a warning and exit 1 by default. A site may have changed even this
 morning. Scan a fresh copy to confirm what is installed now.
 
-For a real run give the full datasets. Include `--composer-advisories=FILE`
-if you saved Composer packages. Give `--exploited=FILE` and `--accepted=FILE`
-again if you use them. A failed copy still needs attention. Keep this
+A failed copy still needs attention. Keep this
 comparison separate from the results of [the nightly scan](schedule.md).
 For [Cloud](upload-to-cloud.md), upload the original scan. The uploader
 refuses rematched reports (exit 1).

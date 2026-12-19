@@ -1,7 +1,7 @@
 ---
 title: "Compare core files"
 description: "Check listed WordPress core files against a file or directory of local checksums."
-weight: 65
+weight: 26
 ---
 
 # Compare core files
@@ -150,3 +150,6 @@ The inventory keeps no hashes of file contents.
 
 See the [input format](../reference/cli/scan.md#core-checksums) and
 [what the JSON keeps](../reference/inventory-schema.md#what-12-adds).
+[Read the core file results](../start/read-a-report.md#core-files) and
+check the [exit codes](../reference/exit-codes.md) before using the
+comparison in [CI](ci.md) or [nightly scans](schedule.md).

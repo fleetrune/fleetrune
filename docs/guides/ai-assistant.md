@@ -73,11 +73,11 @@ the files are those of this page:
 
 ```console
 $ (cd skills/fleetrune && shasum -a 256 SKILL.md references/*.md)
-920c7949f8306161aec1aa908b97e25f4b8839dea4449bbf9b24a6c1ca8e6a1e  SKILL.md
+896d5845c0a8aace817ac2b27afc27a629bbfe6ba38407014ace2115eb8bf3fb  SKILL.md
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
 93bea1288120fa3f35af985dbe6440fa03c427cd312bd216f288ca5915a56c79  references/client-report.md
-a78f684745804b1d637f632030d6f8c9f2d148afbf79c2d97c11cb6f0ad02451  references/partial-scans.md
+9e237563ba963da24f4bbb6d2b08a13e3dd20eea2e2beb986be23f9e2c6ab89f  references/partial-scans.md
 ```
 
 Copy it into a new folder for this work. Claude Code and Codex read the same files, each from its own
@@ -102,6 +102,13 @@ find "$HOME/fleetrune-ai" -name SKILL.md
 ```
 
 ### 2. Make the brief
+
+The brief has no release comparisons or `update_advice`. It can give
+`update_to` for a finding. To see which sites are behind, run
+[`fleet updates`](find-updates.md#which-sites-to-update-first) yourself.
+Keep the site names out of the chat. After a new advisory,
+[rematch the saved inventories](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+and make a new brief from the output directory.
 
 To try it first without any client data, make three sites from the examples in the same clone:
 

@@ -73,7 +73,7 @@ func TestFleetNotSeen(t *testing.T) {
 	}
 	for _, f := range []Format{FormatText, FormatMarkdown} {
 		out := flat(rendered(t, d, f))
-		for _, want := range []string{"so 4 plugins of the old scan were not seen. That is no proof that they were removed. On: acme, bakery.", "plugin foo", unseenMeansNote} {
+		for _, want := range []string{"so 4 plugins of the old scan were not seen. That is no proof that they were removed. On: acme, bakery.", map[Format]string{FormatText: "plugin foo", FormatMarkdown: "| foo (plugin) |"}[f], unseenMeansNote} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s: lacks %q:\n%s", f, want, out)
 			}

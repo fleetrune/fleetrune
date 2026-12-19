@@ -2,14 +2,17 @@
 - id: path-sites
   for: For people who look after sites
   question: What is on my sites?
-  text: List WordPress core, plugins and themes for every site, then see which versions have known vulnerabilities.
+  text: List WordPress core, plugins and themes, check for vulnerabilities, find updates and compare core files.
   steps:
     - page: /start/install
     - page: /start/tutorial
     - page: /guides/vulnerability-data
+    - page: /guides/find-updates
+    - page: /guides/core-checksums
     - page: /guides/shared-hosting
     - page: /guides/schedule
     - page: /guides/find-affected-sites
+    - page: /guides/ci
     - page: /guides
       label: All guides
 - id: path-review

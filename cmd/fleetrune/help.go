@@ -393,6 +393,10 @@ Common flags: --format=text|markdown|csv|json  --no-color
 In text and Markdown, summary shows coverage counts when any site has a gap.
 summary includes rematched and matched_at in JSON and CSV. Both CSV cells
 are empty for scans. The collection date stays in collected_at.
+The summary CSV always has the core file and update columns. Without
+those checks the cells are empty. In updates JSON, branch_latest,
+branch_status and note are null when they do not apply.
+Without --releases, updates says "no data" and exits 0 for valid inputs.
 The work list in findings uses only the open findings shown. Exploited ones
 come first, then the worst severity, then action and name. Each advisory
 counts once per component and site, even for a plugin with several main files.
@@ -499,6 +503,8 @@ fleet brief prints the findings of saved inventories in a small document:
     their names. No label, file name, path or reason of an accepted finding.
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
+  - No release comparisons or update_advice. To see which sites are behind,
+    run fleet updates locally. It prints site names.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst. Versions that differ only in spelling share
     a row. The same rules for leaving out private text apply to each spelling.
@@ -591,9 +597,11 @@ limit, the run stops and names the input and how many reports were written.
 
 Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
 or output failure. Findings alone do not change the code.
+rematch has no --fail-on. Use it with fleet findings on the saved results.
 
   fleetrune rematch before --advisories=data.json --out-dir=after
   fleetrune fleet diff before after
+  fleetrune fleet findings after --fail-on=high,incomplete
 `
 
 const helpReport = `Usage: fleetrune report FILE [flags]
@@ -1461,7 +1469,7 @@ func listChecksText(width int) string {
 		b.WriteString(l + "\n")
 	}
 	b.WriteString("\nReason codes (checks[].reason):\n")
-	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonOptionalNotFound, model.ReasonNotFound,
+	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonStaleCollection, model.ReasonOptionalNotFound, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
 		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	for _, r := range reasons {
@@ -1476,7 +1484,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --releases, --core-checksums, --no-composer-dev, an absent optional composer.lock or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' and 'fleetrune rematch --format=json' (full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {

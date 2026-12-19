@@ -1,12 +1,12 @@
 ---
 title: Know what runs on your WordPress sites
 description: Documentation for FleetRune, an offline command-line scanner that lists what is installed in WordPress sites and which versions have known vulnerabilities.
-lead: FleetRune is a command-line scanner. It lists the WordPress core, plugins and themes of a site from its files, and compares the versions with vulnerability data you downloaded beforehand.
+lead: FleetRune lists WordPress core, plugins and themes from the site files. Check for known vulnerabilities, find updates and compare core files offline with data you download beforehand.
 ---
 
 ## What it reads
 
-The core version file, the first 8 KiB of plugin files and theme stylesheets, and `composer.lock` if you ask for it. It never opens the site's `wp-config.php` or `.env`, and it does not read the database. The patterns are compiled in. [Every file read and every field reported](../../docs/security/data-collection.md)
+The core version file, the first 8 KiB of plugin files and theme stylesheets, and `composer.lock` if you ask for it. With `--core-checksums` it also reads listed core files. It never opens the site's `wp-config.php` or `.env`, and it does not read the database. The patterns are compiled in. [Every file read and every field reported](../../docs/security/data-collection.md)
 
 ## The scanner has no network code
 

@@ -1253,6 +1253,19 @@ func (o *textOut) findingBlocks(fs []FleetFinding, names map[string]report.Compo
 	}
 }
 
+// Markdown diffs use the same component names as a site report.
+func mdChangeLabel(c Change) string {
+	return report.ComponentNames{}.Finding(model.Finding{ComponentType: c.ComponentType, Slug: c.Slug})
+}
+
+func mdFindingLabel(f model.Finding, entry string) string {
+	name := report.ComponentNames{}.Finding(f)
+	if entry != "" {
+		name += " (" + entry + ")"
+	}
+	return md(name)
+}
+
 func changeLabel(c Change) string {
 	s := report.ComponentLabel(c.ComponentType, c.Slug)
 	if c.ComponentType == TypeComposer {
@@ -1642,7 +1655,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			}
 			t := tf.MarkdownTable{Headers: h}
 			for _, c := range cs {
-				label := changeLabel(c)
+				label := mdChangeLabel(c)
 				if e := oddEntry(c, shared); e != "" {
 					label += " (" + e + ")"
 				}
@@ -1681,7 +1694,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 					if !c.before {
 						state = acceptanceText(c.f)
 					}
-					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), md(findingLabelIn(f, shared)),
+					t.Add(tf.Capitalize(c.what), tf.Capitalize(report.SeverityLabel(f.Severity)), mdFindingLabel(f, sharedEntry(f.ComponentType, f.Slug, f.EntryID, shared)),
 						tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference), md(exploitedShort(f)), md(state), md(f.Title))
 				}
 				t.Render(&b)
@@ -1802,19 +1815,16 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case FleetSummary:
-		header := []string{"site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
+		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
 			"accepted_critical", "accepted_high", "accepted_medium", "accepted_low", "accepted_informational", "expired_acceptances",
 			"composer_dataset_fetched_at", "known_exploited", "suspended_acceptances", "exploited_list_fetched_at", "exploited_list_stale",
-			"composer_listed_not_checked", "missing_software"}
-		if x.Totals.SitesWithCoreDifferences != nil {
-			header = append(header, "core_differences", "sites_with_core_differences")
+			"composer_listed_not_checked", "missing_software", "core_differences", "sites_with_core_differences",
+			"rematched", "matched_at", "updates", "core_behind", "core_newer_major")
+		behind, newer := "", ""
+		if c := x.ReleaseCoverage; c != nil {
+			behind, newer = strconv.Itoa(c.CoreBehind), strconv.Itoa(c.CoreNewerMajor)
 		}
-		header = append(header, "rematched", "matched_at")
-		if x.ReleaseCoverage != nil {
-			header = append(header, "updates", "core_behind", "core_newer_major")
-		}
-		row(header...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1834,19 +1844,13 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				acc(model.SeverityCritical), acc(model.SeverityHigh), acc(model.SeverityMedium), acc(model.SeverityLow), acc(model.SeverityUnknown),
 				strconv.Itoa(r.ExpiredAcceptances), optStr(r.ComposerDatasetFetchedAt),
 				optInt(r.KnownExploited), strconv.Itoa(r.SuspendedAcceptances), optStr(r.ExploitedListFetchedAt), strconv.FormatBool(r.ExploitedListStale),
-				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware)}
-			if x.Totals.SitesWithCoreDifferences != nil {
-				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
-			}
+				strconv.FormatBool(r.ComposerUnchecked), optInt(r.MissingSoftware),
+				optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences)}
 			mark := ""
 			if r.Rematched {
 				mark = "true"
 			}
-			cells = append(cells, mark, optStr(r.MatchedAt))
-			if c := x.ReleaseCoverage; c != nil {
-				cells = append(cells, optInt(r.Updates), strconv.Itoa(c.CoreBehind), strconv.Itoa(c.CoreNewerMajor))
-			}
-			row(cells...)
+			row(append(cells, mark, optStr(r.MatchedAt), optInt(r.Updates), behind, newer)...)
 		}
 	case ReleaseList:
 		row("component_type", "slug", "latest", "coverage", "installed_version", "version_sites", "site_names", "sites_behind", "known", "total", "stale_sites", "branch_latest", "branch_status", "note", "also_written")
@@ -1865,7 +1869,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				}
 				row(c.ComponentType, c.Slug, optStr(c.Latest), c.Coverage, optStr(v.Version), strconv.Itoa(v.Count),
 					sites, behind, strconv.Itoa(x.Coverage.Known), strconv.Itoa(x.Coverage.Total), strconv.Itoa(x.Coverage.StaleSites),
-					optStr(c.BranchLatest), c.BranchStatus, optStr(c.Note), strings.Join(others, "; "))
+					optStr(c.BranchLatest), optStr(c.BranchStatus), optStr(c.Note), strings.Join(others, "; "))
 			}
 		}
 	case FindResult:

@@ -53,21 +53,21 @@ Compared scans from 2026-11-15 10:00 UTC and 2026-12-15 10:00 UTC.
 | Component | From | To |
 | --- | --- | --- |
 | WordPress core | 6.6.2 | 6.7.1 |
-| plugin akismet | 5.2 | 5.3 |
-| plugin contact-form-7 | 5.3.1 | 5.3.2 |
-| theme storefront | 4.1.0 | 4.0.0 (downgrade) |
+| akismet (plugin) | 5.2 | 5.3 |
+| contact-form-7 (plugin) | 5.3.1 | 5.3.2 |
+| storefront (theme) | 4.1.0 | 4.0.0 (downgrade) |
 
 ### Added
 
 | Component | To |
 | --- | --- |
-| plugin redirection | 5.4.2 |
+| redirection (plugin) | 5.4.2 |
 
 ### Removed
 
 | Component | From |
 | --- | --- |
-| plugin old-slider | 1.4.0 |
+| old-slider (plugin) | 1.4.0 |
 
 ### Vulnerabilities
 
@@ -75,8 +75,8 @@ Compared scans from 2026-11-15 10:00 UTC and 2026-12-15 10:00 UTC.
 
 | Change | Severity | Component | Advisory | Title |
 | --- | --- | --- | --- | --- |
-| Resolved | Critical | plugin contact-form-7 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
-| New | Low | plugin redirection | [wf-redir-0001](<https://example.test/advisories/wf-redir-0001>) | Redirection \<= 5.4.2 - Missing Authorization |
+| Resolved | Critical | contact-form-7 (plugin) | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| New | Low | redirection (plugin) | [wf-redir-0001](<https://example.test/advisories/wf-redir-0001>) | Redirection \<= 5.4.2 - Missing Authorization |
 
 _Attribution required by the advisory data source: Contains vulnerability data from Wordfence Intelligence (synthetic test attribution)._
 ```
@@ -110,6 +110,20 @@ Before sending either file to a client:
 FleetRune makes no PDF. Markdown is plain text: any Markdown editor or converter
 can turn the two files into a PDF or a web page. Check that the attribution
 paragraph and the links are still there.
+
+## Still to update
+
+If the later scan used [release data](find-updates.md), list the updates
+still available. Give only this client's inventory to the command.
+
+<!-- docs-check: skip (uses the saved report and directory above) -->
+```sh
+fleetrune fleet updates "$after" --format=markdown > reports/example.com-updates.md
+```
+
+Look at "Sites behind". Check rows marked "not listed" or "release could
+not be checked" with the publisher. "No data" means you need a scan with
+`--releases`. The list uses the releases known at scan time.
 
 ## Next
 

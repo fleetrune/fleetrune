@@ -1332,7 +1332,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		p("### Other changes of findings\n\n")
 		t := tf.MarkdownTable{Headers: []string{"Change", "Severity", "Component", "Advisory", "Sites"}}
 		for _, c := range other {
-			t.Add(tf.Capitalize(md(c.whatText())), tf.Capitalize(md(c.severity())), md(c.label()), tf.MarkdownLink(report.AdvisoryLabel(c.Finding), c.Reference), md(siteList(c.sites)))
+			t.Add(tf.Capitalize(md(c.whatText())), tf.Capitalize(md(c.severity())), mdFindingLabel(c.Finding, c.entry), tf.MarkdownLink(report.AdvisoryLabel(c.Finding), c.Reference), md(siteList(c.sites)))
 		}
 		t.Render(b)
 		p("\n")
@@ -1342,7 +1342,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		t := tf.MarkdownTable{Headers: []string{"Change", "Component", "Entry", "From", "To", "Sites"}, OmitEmpty: []bool{false, false, true, true, true}}
 		for _, c := range cs {
 			from, to := c.versions()
-			t.Add(tf.Capitalize(c.kind.what), md(changeLabel(c.c)), md(c.entry), md(from), md(to), md(siteList(c.sites)))
+			t.Add(tf.Capitalize(c.kind.what), md(mdChangeLabel(c.c)), md(c.entry), md(from), md(to), md(siteList(c.sites)))
 		}
 		t.Render(b)
 		p("\n")

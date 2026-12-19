@@ -1,7 +1,7 @@
 ---
 title: "Scan a snapshot"
 description: "Copy only the files the scanner needs from a remote site and scan the copy, without touching production or copying secrets."
-weight: 120
+weight: 127
 ---
 
 # Scan a snapshot

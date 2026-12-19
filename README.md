@@ -10,10 +10,15 @@ in a directory you name outside every site.
 It is built for agencies that maintain tens to hundreds of WordPress sites
 and want one inventory format for all of them.
 
-It is not a malware scanner, a firewall, an update tool or a proof that a
-site is secure. It cannot tell whether a plugin is active (that is in the
-database, which it never reads), and it only knows about vulnerabilities that
-are in the dataset you give it.
+FleetRune [finds updates](docs/guides/find-updates.md) but does not apply them.
+It can [compare core files](docs/guides/core-checksums.md) with local checksums.
+Separate tools can [collect copies with a restricted key](docs/guides/collect.md)
+and [upload approved reports to FleetRune Cloud](docs/guides/upload-to-cloud.md)
+(the service is not publicly available yet).
+
+It is not a malware scanner, a firewall or proof that a site is secure.
+It cannot tell whether a plugin is active. That is in the database, which
+it never reads. It only knows about vulnerabilities in the dataset you give it.
 
 **Status:** early software (0.3). It has had no
 external security audit. An internal adversarial test pass found one medium
@@ -125,15 +130,19 @@ mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
 fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
+fleetrune-advisories fetch --source=releases --out-dir="$HOME/fleetrune/data"
 fleetrune scan /var/www/example.com --include-composer \
+  --releases="$HOME/fleetrune/data/releases.json" \
   --advisories="$HOME/fleetrune/data/wordfence.json" \
   --advisories="$HOME/fleetrune/data/osv-packagist.json" \
   --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
 
-The three files are the vulnerabilities of WordPress, plugins and themes, those of
+The three files from `--source=all` are the vulnerabilities of WordPress, plugins and themes, those of
 [Composer packages](docs/guides/check-composer-packages.md), and the list of vulnerabilities that
 attackers are [known to use](docs/guides/known-exploited.md). Only the first needs the key.
+The separate release fetch can take several minutes. Leave out that fetch
+and `--releases` if you only want the vulnerability check.
 
 How to get the key and what the data may be used for:
 [get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
@@ -306,9 +315,11 @@ opening anything in it.
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/inventories" \
+  --releases=testdata/advisories/sample-releases.json \
   --advisories=testdata/advisories/sample-advisories.json \
   testdata/sites/standard testdata/sites/bedrock testdata/sites/hostile
 fleetrune fleet findings "$HOME/fleetrune-demo/inventories" --min-severity=high
+fleetrune fleet updates "$HOME/fleetrune-demo/inventories"
 fleetrune fleet find akismet "$HOME/fleetrune-demo/inventories" --version='<5.4'
 fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json
 ```
@@ -380,7 +391,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, snapshots, servers |
+| [Guides](docs/README.md#guides) | Vulnerability data, many sites, [find updates](docs/guides/find-updates.md), [compare core files](docs/guides/core-checksums.md), affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, [restricted collection](docs/guides/collect.md), snapshots, servers, [Cloud upload](docs/guides/upload-to-cloud.md) |
 | [Reference](docs/README.md#reference) | [Cheat sheet](docs/reference/cheat-sheet.md), [commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |

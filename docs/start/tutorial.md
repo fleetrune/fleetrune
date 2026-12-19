@@ -117,6 +117,9 @@ NOT COVERED BY THIS REPORT
 
 Things to notice:
 
+- Read [COVERAGE](read-a-report.md#coverage) first. The inventory is
+  complete, seven of eight versions are known and the scan used no
+  vulnerability data. You still need the check in step 4.
 - The layout (Bedrock: core in `web/wp`, content in `web/app`) was detected
   from the presence of `web/wp/wp-includes/version.php`. Standard layouts
   are detected the same way. Anything else needs `--core-dir` and
@@ -322,6 +325,21 @@ so it says exactly that. The fix here is a human one: open the file, find out
 what it is, and check it against the advisory. Every reason code and what to
 do about it is in [Reason codes](../reference/output.md#partial-results-and-reason-codes).
 
+With `--fail-on=incomplete` this gap gives exit 6. To stop a job for
+either gaps or high and critical findings, use `--fail-on=high,incomplete`.
+Here the critical finding gives exit 5, which takes precedence.
+[Which gaps count](../reference/exit-codes.md#incomplete-coverage).
+
+<!-- docs-check: exit 6 (the advisory check is partial) -->
+```sh
+fleetrune fleet findings "$HOME/fleetrune-tutorial/inventories" --fail-on=incomplete
+```
+
+<!-- docs-check: exit 5 (there are also serious findings) -->
+```sh
+fleetrune fleet findings "$HOME/fleetrune-tutorial/inventories" --fail-on=high,incomplete
+```
+
 A third site, with WordPress in a subdirectory, needs the layout spelled out:
 
 ```sh
@@ -385,8 +403,7 @@ and `--format=json` work on every fleet view.
 Steps 4 to 6 by hand are fine for two sites. For a fleet, `scan-all` scans a
 list of site directories in turn, writes one inventory per site into a
 directory you name, and prints the fleet summary at the end. The output
-directory must be outside every site; it is the only place FleetRune's
-scanner ever writes.
+directory must be outside every site. `scan-all` writes only there.
 
 ```sh
 fleetrune scan-all --out="$HOME/fleetrune-tutorial/nightly" \
@@ -419,6 +436,10 @@ sites on other servers: [scan many sites](../guides/scan-many-sites.md).
 - [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real data.
 - [Scan many sites](../guides/scan-many-sites.md), also on other servers, and
   [schedule it](../guides/schedule.md).
+- [Find updates](../guides/find-updates.md) even without an advisory.
+- [Stop a CI job](../guides/ci.md) on findings or gaps.
+- [Rematch the saved inventories](../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+  when an advisory arrives.
 - [Glossary](../reference/glossary.md): slug, dataset, inventory and the other words.
 - [How matching works](../reference/matching.md): what a finding does and does not mean.
 - [How to read a report](read-a-report.md), for a client or colleague.

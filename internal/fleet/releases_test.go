@@ -115,3 +115,14 @@ func TestReleaseSpellings(t *testing.T) {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 }
+
+func TestReleaseJSONFields(t *testing.T) {
+	list := Updates([]Site{{Name: "demo", Inv: &model.Inventory{}}})
+	out := rendered(t, list, FormatJSON)
+	for _, key := range []string{"branch_latest", "branch_status", "note"} {
+		if !strings.Contains(out, `"`+key+`": null`) {
+			t.Errorf("missing null %s in %s", key, out)
+		}
+	}
+	golden(t, "updates.json", list, FormatJSON, opts)
+}

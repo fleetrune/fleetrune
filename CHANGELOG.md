@@ -134,8 +134,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
-- Markdown tables in `scan`, `report` and `fleet findings` now show
-  component names as `akismet (plugin)` instead of `plugin akismet`.
+- Markdown tables in `scan`, `report`, `fleet findings` and `fleet diff` now
+  show component names as `akismet (plugin)`.
+- `fleet summary` CSV always includes the two core file columns and
+  three update columns. Without results the cells are empty. Read the
+  [38 columns](docs/reference/cli/fleet.md#csv-columns-and-json-fields)
+  by name. In `fleet updates` JSON, `branch_latest`, `branch_status`
+  and `note` are null when they do not apply.
+- `scan --list-checks` includes `stale_collection`. `--list-data-fields`
+  lists rematch among the reasons for inventory 1.2.
 - With `FAIL_ON_INCOMPLETE=1`, `nightly.sh` lists sites without a new
   inventory separately. Their gaps no longer appear to have gone away.
 - `fleet summary` includes `rematched` and `matched_at` in JSON and CSV.
