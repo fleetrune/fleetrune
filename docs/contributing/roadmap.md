@@ -77,6 +77,12 @@ version 1.1.
 
 ## In development
 
+- Reports count each advisory once per component, give ranges to check
+  by hand and show which fixes are below the latest release.
+  [Fleet findings](../reference/cli/fleet.md#findings) can list work by
+  site or select an advisory or CVE. Give the download time to `convert`
+  and preview an upload before filling in the site IDs or address.
+
 `fleetrune-upload`, a separate program that sends approved reports to FleetRune Cloud, is in the
 repository ([guide](../guides/upload-to-cloud.md)). The hosted service is not publicly available
 yet. The scanner gains no network access.

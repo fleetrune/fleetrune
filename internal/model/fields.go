@@ -1,5 +1,17 @@
 package model
 
+import "strings"
+
+// FieldWithin checks the top-level names in a field's within tag.
+func FieldWithin(path, names string) bool {
+	for name := range strings.SplitSeq(names, ",") {
+		if strings.HasPrefix(path, name+".") {
+			return true
+		}
+	}
+	return false
+}
+
 // Field documents one JSON field of the inventory for
 // "fleetrune scan --list-data-fields". fields_test.go fails when a field is
 // added to Inventory (at any depth) without an entry here, so the list the
@@ -12,7 +24,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
+	{"schema_version", "string", `A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
 	{"scanner_version", "string", "FleetRune version that collected the components. A rematch keeps it, even for an older scan."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"matched_at", "string", "(1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC."},
@@ -95,6 +107,17 @@ var Fields = []Field{
 	{"advisories.undetermined[].component_type", "string", `"core", "plugin" or "theme".`},
 	{"advisories.undetermined[].slug", "string", `Component slug; "wordpress" for core.`},
 	{"advisories.undetermined[].entry_id", "string|null", "Plugin entry_id; null for core and themes."},
+	{"advisories.undetermined[].details", "array", "Advisories to check by hand, in dataset order. Only in 1.2 when there are records to check."},
+	{"advisories.undetermined[].details[].advisory_id", "string", "Advisory ID from the dataset."},
+	{"advisories.undetermined[].details[].severity", "string", "Severity in the dataset, or unknown."},
+	{"advisories.undetermined[].details[].affected", "array", "Affected ranges. A version in any one is affected."},
+	{"advisories.undetermined[].details[].affected[].from", "string", "Lower bound. Empty for no lower bound."},
+	{"advisories.undetermined[].details[].affected[].from_inclusive", "boolean", "Whether the lower bound is affected."},
+	{"advisories.undetermined[].details[].affected[].to", "string", "Upper bound. Empty for no upper bound."},
+	{"advisories.undetermined[].details[].affected[].to_inclusive", "boolean", "Whether the upper bound is affected."},
+	{"advisories.undetermined[].details[].affected_versions", "array", "Individual affected versions outside the ranges."},
+	{"advisories.undetermined[].details[].incomplete", "boolean", "True when the source names other affected versions it could not express."},
+	{"advisories.undetermined[].details[].fixed_versions", "array", "All listed fixes. Check which branch applies."},
 	{"composer_advisories", "object|null", "(1.1) The dataset that Composer packages were matched against; null when --advisories gave none: the packages were not checked."},
 	{"composer_advisories.source", "string", `Feed the dataset came from, e.g. "osv-packagist".`},
 	{"composer_advisories.feed_updated_at", "string|null", "As for advisories."},
@@ -108,6 +131,17 @@ var Fields = []Field{
 	{"composer_advisories.undetermined[].entry_id", "null", "Always null."},
 	{"composer_advisories.undetermined[].installed_version", "string", "The version in composer.lock. A package that is there in two versions can have two entries."},
 	{"composer_advisories.undetermined[].composer_group", "string", `"runtime" or "development"; "runtime" when both groups have the package in this version.`},
+	{"composer_advisories.undetermined[].details", "array", "Advisories to check by hand, in dataset order. Only in 1.2 when there are records to check."},
+	{"composer_advisories.undetermined[].details[].advisory_id", "string", "Advisory ID from the dataset."},
+	{"composer_advisories.undetermined[].details[].severity", "string", "Severity in the dataset, or unknown."},
+	{"composer_advisories.undetermined[].details[].affected", "array", "Affected ranges. A version in any one is affected."},
+	{"composer_advisories.undetermined[].details[].affected[].from", "string", "Lower bound. Empty for no lower bound."},
+	{"composer_advisories.undetermined[].details[].affected[].from_inclusive", "boolean", "Whether the lower bound is affected."},
+	{"composer_advisories.undetermined[].details[].affected[].to", "string", "Upper bound. Empty for no upper bound."},
+	{"composer_advisories.undetermined[].details[].affected[].to_inclusive", "boolean", "Whether the upper bound is affected."},
+	{"composer_advisories.undetermined[].details[].affected_versions", "array", "Individual affected versions outside the ranges."},
+	{"composer_advisories.undetermined[].details[].incomplete", "boolean", "True when the source names other affected versions it could not express."},
+	{"composer_advisories.undetermined[].details[].fixed_versions", "array", "All listed fixes. Check which branch applies."},
 	{"known_exploited", "object|null", "(1.1) The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when --exploited was not given: nothing is known about it."},
 	{"known_exploited.source", "string", `Where the list came from, e.g. "cisa-kev".`},
 	{"known_exploited.released_at", "string", "When its publisher released this edition, RFC 3339 UTC."},

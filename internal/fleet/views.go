@@ -866,6 +866,8 @@ type MissingSoftware struct {
 // FindingList is every finding across the fleet at or above a severity, and
 // those known to be exploited whatever their severity.
 type FindingList struct {
+	Advisory    string         `json:"advisory,omitempty"`
+	BySite      []SiteWork     `json:"by_site,omitzero"`
 	CoreFiles   []CoreChange   `json:"core_files"`
 	MinSeverity string         `json:"min_severity"`
 	Findings    []FleetFinding `json:"findings"`
@@ -885,10 +887,11 @@ type FindingList struct {
 	// Accepted are the accepted findings, chosen by the same rule. They are
 	// not in Findings.
 	Accepted []FleetFinding `json:"accepted_findings"`
-	// LeftOut is how many open findings MinSeverity keeps out of Findings.
+	// LeftOut is how many open findings the filters keep out of Findings.
 	// Repeated: see Totals.
-	LeftOut  int `json:"findings_left_out"`
-	Repeated int `json:"findings_repeated"`
+	leftOutRepeats int // entries already counted in text and Markdown
+	LeftOut        int `json:"findings_left_out"`
+	Repeated       int `json:"findings_repeated"`
 	// PartlyChecked are the sites whose scan was partial. Includes incomplete core
 	// comparisons even on sites without advisory data.
 	PartlyChecked []PartlyChecked `json:"partly_checked"`
@@ -941,12 +944,18 @@ func showsSeverity(min string, f model.Finding) bool {
 // Findings flattens the findings of all sites, worst severity first, then
 // component, site and advisory ID.
 func Findings(sites []Site, minSeverity string) FindingList {
+	return SelectFindings(sites, minSeverity, "", false)
+}
+
+// SelectFindings applies both display filters. Coverage still describes
+// all the sites supplied, including ones without a match.
+func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingList {
 	if minSeverity == "" {
 		minSeverity = model.SeverityUnknown
 	}
-	l := FindingList{MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
+	l := FindingList{Advisory: id, MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
 		PartlyChecked: partlyChecked(sites), MissingSoftware: []MissingSoftware{}, sites: map[string]*model.Inventory{}}
-	shown := func(f model.Finding) bool { return showsSeverity(minSeverity, f) }
+	shown := func(f model.Finding) bool { return matchesID(f, id) && showsSeverity(minSeverity, f) }
 	for _, s := range sites {
 		l.sites[s.Name] = s.Inv
 		if s.Inv.KnownExploited == nil {
@@ -965,6 +974,8 @@ func Findings(sites []Site, minSeverity string) FindingList {
 			l.MissingSoftware = append(l.MissingSoftware, MissingSoftware{s.Name, *missingSoftware(s.Inv), missingCause(s.Inv, missingNames(s.Inv))})
 		}
 		var open []model.Finding
+		var names report.ComponentNames
+		var hidden map[string]bool
 		to := updatesOf(s.Inv)
 		for _, f := range s.Inv.Findings {
 			switch {
@@ -975,6 +986,18 @@ func Findings(sites []Site, minSeverity string) FindingList {
 				open = append(open, f)
 			case f.Accepted == nil:
 				l.LeftOut++
+				if f.EntryID != nil {
+					if hidden == nil {
+						names = report.NamesOf(s.Inv.Plugins)
+						hidden = map[string]bool{}
+					}
+					if k := names.FolderAdvisory(f); k != "" {
+						if hidden[k] {
+							l.leftOutRepeats++
+						}
+						hidden[k] = true
+					}
+				}
 			}
 		}
 		l.Repeated += repeated(s.Name, open)
@@ -986,6 +1009,9 @@ func Findings(sites []Site, minSeverity string) FindingList {
 	slices.SortFunc(l.MissingSoftware, func(a, b MissingSoftware) int { return strings.Compare(a.Site, b.Site) })
 	sortFleetFindings(l.Findings, strings.Compare)
 	sortFleetFindings(l.Accepted, strings.Compare)
+	if bySite {
+		l.groupBySite(strings.Compare)
+	}
 	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })
 	return l
 }

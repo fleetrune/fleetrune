@@ -1,5 +1,7 @@
 ## Possible known vulnerabilities across the fleet
 
+8 possible known vulnerabilities.
+
 ### Work list
 
 - bedrock: Remove evil/pack (composer, development) 5.0.2 (malicious package): 1 advisory, highest critical

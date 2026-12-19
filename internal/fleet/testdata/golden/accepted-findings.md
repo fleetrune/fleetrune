@@ -1,5 +1,7 @@
 ## Possible known vulnerabilities across the fleet
 
+7 possible known vulnerabilities.
+
 2 findings count again, as their acceptance has expired.
 
 ### Work list

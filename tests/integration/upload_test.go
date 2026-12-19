@@ -369,6 +369,25 @@ func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 				same = append(same, "schema_version", "composer_advisories", "known_exploited", "accepted_file")
 			}
 			if !c.keeps {
+				// The unchecked package needed 1.2. Removing the packages
+				// keeps the format, including its skipped sixth check and
+				// the update advice for the one remaining core finding.
+				without["schema_version"] = "1.2"
+				without["core_checksums"] = nil
+				without["mismatched_checksum_version"] = nil
+				without["composer_development_left_out"] = false
+				without["checks"] = append(without["checks"].([]any), map[string]any{
+					"id": "core_checksums", "status": "skipped", "reason": "not_enabled", "skipped": []any{},
+				})
+				if c.only {
+					if got["schema_version"] != "1.2" {
+						t.Errorf("format after removal: %v", got["schema_version"])
+					}
+				} else {
+					without["findings"].([]any)[0].(map[string]any)["update_advice"] = map[string]any{
+						"state": "clean", "version": "6.7.2", "instead_of": nil,
+					}
+				}
 				// The one thing that stays of the packages: that a plugin was
 				// not found, and so was not checked, but not which.
 				if got["missing_software"] != c.gone {

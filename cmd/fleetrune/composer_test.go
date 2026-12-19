@@ -157,7 +157,7 @@ func TestNoComposerDev(t *testing.T) {
 		t.Errorf("text:\n%s", text.stdout)
 	}
 	without := runAt(bedrockNow, nil, false, append(args, "--format=json")...)
-	if !strings.Contains(without.stdout, `"group": "development"`) || strings.Contains(without.stdout, "composer_development_left_out") {
+	if !strings.Contains(without.stdout, `"group": "development"`) || !strings.Contains(without.stdout, `"composer_development_left_out": false`) {
 		t.Errorf("without the option:\n%s", without.stdout)
 	}
 	out := filepath.Join(t.TempDir(), "out")

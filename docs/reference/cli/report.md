@@ -21,7 +21,7 @@ the builds that collected and compared the versions. As in scan, each list
 of core paths shows up to 20 names and the number left out. The JSON
 inventory keeps the full lists.
 Coverage shows gaps at scan time and notes must-use plugins without a
-version header. The work list counts each advisory once per component,
+version header. The headline and work list count each advisory once per component,
 even for a plugin with several main files. Exploited findings come first,
 then the worst severity. Review a component with no fix for its worst finding.
 An acceptance that has run out since the scan counts as expired.
@@ -82,6 +82,11 @@ things can differ:
 
 A file that FleetRune 0.2.0 or earlier made about a WordPress version with two numbers, such as 6.9, [misses
 findings](../matching.md#two-spellings-of-one-release). The report says so above them.
+
+The headline counts an advisory once per component. Matching entries
+with the same findings share a row. The inventory keeps each entry.
+When a version could not be checked, a 1.2 report can show the advisory
+ID, severity, affected versions and fixes saved in `details`.
 
 `report` uses only the findings already saved. Use [rematch](rematch.md)
 to compare the same versions with newer data. When you open that result,

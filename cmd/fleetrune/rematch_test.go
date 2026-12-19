@@ -57,9 +57,6 @@ func TestRematch(t *testing.T) {
 		!reflect.DeepEqual(got.KnownExploited, want.KnownExploited) || !got.AcceptedFile {
 		t.Fatalf("wrong dates, checks or sources: %+v", got)
 	}
-	for i := range got.Findings {
-		got.Findings[i].UpdateAdvice = nil // a scan can write 1.1
-	}
 	if !reflect.DeepEqual(got.Findings, want.Findings) || !strings.Contains(r.stdout, `"expired_acceptance": {`) {
 		t.Error("findings differ from today's scan")
 	}

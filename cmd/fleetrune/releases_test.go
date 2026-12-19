@@ -34,7 +34,7 @@ func TestReleaseScan(t *testing.T) {
 	for _, f := range []string{"text", "markdown"} {
 		out := run(f)
 		flat := strings.Join(strings.Fields(out.stdout), " ")
-		for _, s := range []string{"Release data known for 4 of 13", "6.7.1 → 6.9", "requires WordPress 6.8", "PHP 8.1", "stale"} {
+		for _, s := range []string{"Compared with WordPress.org: 4", "Not in the directory: 5", "Not checked (own update source, must-use, uncertain): 4", "6.7.1 → 6.9", "requires WordPress 6.8", "PHP 8.1", "stale"} {
 			if !strings.Contains(flat, s) {
 				t.Errorf("%s lacks %s: %s", f, s, flat)
 			}
@@ -321,6 +321,9 @@ func TestReleaseUncertainIdentity(t *testing.T) {
 				t.Error(id, x)
 			}
 			delete(reasons, id)
+			if id == "agency-tools/agency-tools-cli.php" {
+				reason = "second entry file of agency-tools (compared above)"
+			}
 			for _, flat := range reports {
 				if !strings.Contains(flat, id+" ("+item.Type+"): "+reason) {
 					t.Error(id, reason)
@@ -474,6 +477,24 @@ func TestReleasesOutsideCoverage(t *testing.T) {
 	for _, s := range []string{`"state": "not_listed"`, `"state": "not_checked_source"`, `"state": "update_available"`, `"stale": true`} {
 		if !strings.Contains(with.stdout, s) {
 			t.Errorf("the scan lacks %s, so the test proves nothing", s)
+		}
+	}
+}
+
+func TestReleaseComparedEntry(t *testing.T) {
+	scanSupported(t)
+	data, err := os.ReadFile(releaseSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(data), "\"latest\":\"2.1\"", "\"latest\":\"2.0.0\"", 1)
+	s = strings.Replace(s, "v4.2.0", "4.3.0", 1)
+	s = strings.Replace(s, "\"branches\":{", "\"branches\":{\"6.7\":\"6.7.13\",", 1)
+	for _, format := range []string{"text", "markdown"} {
+		r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--releases="+writeFile(t, "data.json", s), "--format="+format)
+		has(t, format, r.stdout, "second entry file of agency-tools (compared with WordPress.org)", "4.2.1 clears the known findings", "6.7.2 clears the known findings")
+		if strings.Contains(r.stdout, "compared above") {
+			t.Errorf("%s: no agency-tools update above", format)
 		}
 	}
 }

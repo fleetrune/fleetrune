@@ -32,7 +32,7 @@ func preview(e env, req request, items []*item) int {
 	} else {
 		b.WriteString("Address: no address given (--url=URL)\n")
 	}
-	ready, skipped, named := 0, 0, false
+	ready, skipped, placeholders, named := 0, 0, 0, false
 	for _, it := range items {
 		to := "no site id"
 		if it.siteID != "" {
@@ -44,11 +44,16 @@ func preview(e env, req request, items []*item) int {
 			continue
 		}
 		fmt.Fprintf(&b, "\n%s -> %s\n", it.name, to)
+		if it.placeholder {
+			b.WriteString("  Warning: replace SITE-ID with the site id or skip before sending.\n")
+		}
 		if it.problem != "" {
 			fmt.Fprintf(&b, "  WOULD NOT BE SENT: %s\n", it.problem)
 			if it.hint != "" {
 				fmt.Fprintf(&b, "    %s\n", it.hint)
 			}
+		} else if it.placeholder {
+			placeholders++
 		} else {
 			ready++
 		}
@@ -76,7 +81,10 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 	if skipped > 0 {
 		fmt.Fprintf(&b, ", %d skipped", skipped)
 	}
-	n := len(items) - ready - skipped
+	if placeholders > 0 {
+		fmt.Fprintf(&b, ", %d awaiting site ids", placeholders)
+	}
+	n := len(items) - ready - skipped - placeholders
 	if n > 0 {
 		fmt.Fprintf(&b, ", %d not ready", n)
 	}
@@ -86,6 +94,8 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 		b.WriteString("Next: make a sites file with --sites-template and give it with --sites=FILE.\n")
 	case !req.isDir && !req.hasSites && req.site == "":
 		b.WriteString("Next: give the site this report belongs to with --site=ID.\n")
+	case placeholders > 0:
+		b.WriteString("Next: fill in the sites file and preview again.\n")
 	case req.dest == nil:
 		b.WriteString("Next: give the address of the service with --url=URL.\n")
 	case ready > 0:
@@ -94,7 +104,7 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 	if rc := e.write(b.String()); rc != exitOK {
 		return rc
 	}
-	if n > 0 || req.dest == nil {
+	if n > 0 {
 		return exitNotSent
 	}
 	return exitOK
@@ -189,6 +199,13 @@ func describe(b *strings.Builder, it *item) {
 			from = "sources " + report.Sanitize(wp.Source) + " and " + report.Sanitize(packages.Source)
 		}
 		line("%s from the advisory %s%s", plural(len(inv.Findings), "finding"), from, more)
+		if n := uncheckedRecords(inv); n > 0 {
+			what := "advisories"
+			if n == 1 {
+				what = "advisory"
+			}
+			line("%s %s to check by hand: IDs, severity, affected versions and listed fixes", report.FormatInt(n), what)
+		}
 		if inv.Advisories == nil {
 			line("WordPress, plugins and themes were not checked for vulnerabilities")
 		}

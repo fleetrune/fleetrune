@@ -13,11 +13,16 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. Plain `--advisories` writes 1.0, without `update_to` | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
+- Text and Markdown count each advisory once per component. When two
+  entry files of a plugin have identical findings, the row says
+  "2 entry files". JSON keeps both findings. Advisories to check by
+  hand have their own list and stay out of the totals.
 - With [`--releases`](../guides/find-updates.md), Updates shows installed
-  and latest versions for up to 20 entries and counts the rest. The
+  and latest versions for up to 20 entries and counts the rest. It also
+  names a lower version when that clears the known findings. The
   requirements beside them apply to the latest release. The coverage line
   counts unchecked components and gives the percentage of each directory
   saved. The section gives the generation time and age at the scan,

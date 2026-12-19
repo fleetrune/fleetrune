@@ -150,6 +150,16 @@ conclusions from an empty list.
 
 ## Check the source
 
+"Compared with WordPress.org" counts entries with a listed release.
+"Not in the directory" means the local copy lacks the slug.
+"Not checked" includes entries with a separate update source,
+must-use plugins and entries whose identity is uncertain.
+
+When a lower version clears the known findings, the update line names
+it beside the latest release. For example, 6.7.2 can fix both core
+findings while the newest release is 6.9. Check compatibility before
+choosing a release.
+
 For `not_checked_source`, read the reason in the inventory. When the report
 says "identity uncertain", check where the component came from before
 choosing an update. FleetRune skips the public comparison for these entries.
@@ -161,6 +171,8 @@ choosing an update. FleetRune skips the public comparison for these entries.
   `hello-dolly`.
 - Extra plugin entries when exactly one file matches `folder/folder.php`,
   ignoring letter case. Only the matching file counts as main.
+  When it was compared, the report identifies the second entry file
+  and explains why it has no separate comparison.
 - A theme below a grouping folder, such as `themes/group/base/`.
 - A child theme whose folder matches a public slug. The `Template` header
   names the parent. A child absent from the directory still gets `not_listed`

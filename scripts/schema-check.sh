@@ -106,6 +106,11 @@ for dir in testdata/sites/*/; do
 		--exploited="$list" --accepted="$work/accepted/scan.json" --max-advisory-age=3650d
 done
 
+# Keep a real 1.1 inventory for the controls. Avoid the advisory for
+# the must-use plugin whose version is unknown.
+sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
+scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
+
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
 sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
 scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
@@ -274,7 +279,16 @@ for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.
         bad += bool(errs)
 
 inv, adv, acc, kev = (validators[sys.argv[i]] for i in (1, 3, 5, 7))
-doc = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
+unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
+def detail(d):
+    return d["advisories"]["undetermined"][0]["details"][0]
+if unchecked["schema_version"] != "1.2" or detail(unchecked)["fixed_versions"] != ["2.4.1"]:
+    sys.exit("schema-check: expected the cache-control advisory")
+control(inv, "bad unchecked severity", unchecked, lambda d: detail(d).update(severity="urgent"))
+control(inv, "bad affected range", unchecked, lambda d: detail(d)["affected"][0].update(to="secret"))
+control(inv, "bad listed fix", unchecked, lambda d: detail(d).update(fixed_versions=["secret"]))
+control(inv, "unchecked without id", unchecked, lambda d: detail(d).pop("advisory_id"))
+doc = load(pathlib.Path(sys.argv[2]) / "bedrock-advisories.json")
 if not doc["findings"]:
     sys.exit("schema-check: the control document has no findings")
 control(inv, "inventory with an unknown field", doc, lambda d: d.update(extra=1))
@@ -293,7 +307,11 @@ ds = load(pathlib.Path(sys.argv[4]) / "sample-advisories.json")
 control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].update(severity="huge"))
 control(adv, "dataset record without affected ranges", ds, lambda d: d["records"][0].update(affected=[]))
 
-marked = load(pathlib.Path(sys.argv[2]) / "standard-accepted.json")
+marked = load(pathlib.Path(sys.argv[2]) / "accepted-11.json")
+if marked["schema_version"] != "1.1":
+    sys.exit("schema-check: expected a 1.1 inventory without manual checks")
+control(inv, "details before 1.2", marked,
+        lambda d: d["advisories"].update(undetermined=unchecked["advisories"]["undetermined"]))
 index = {k: next((i for i, f in enumerate(marked["findings"]) if f[k]), None) for k in ("accepted", "expired_acceptance")}
 if None in index.values():
     sys.exit("schema-check: the accepted control document lacks a mark: %s" % index)

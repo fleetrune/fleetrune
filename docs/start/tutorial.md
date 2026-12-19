@@ -149,13 +149,13 @@ after downloading:
 ```console
 $ fleetrune-advisories convert --source=wordfence --in=testdata/advisories/wordfence-sample-feed.json --out="$HOME/fleetrune-tutorial/advisories.json"
 Wrote advisories.json: 15 records from 15 advisories (3 software entries skipped: unsupported type, slug or version)
-Source: wordfence, feed updated 2026-12-14T06:00:00Z, fetched 2026-12-15T00:50:42Z
+Source: wordfence, feed updated 2026-12-14T06:00:00Z, fetched 2026-12-15T00:50:42Z (file date)
 Reports produced from this dataset carry the attribution stored in it.
 ```
 
-The three skipped entries are deliberate bad records in the sample. For
-`convert`, the fetch time is the input file's modification time (here, when
-you cloned the repository), so staleness stays honest. The sample feed itself
+The three skipped entries are deliberate bad records in the sample. Here
+`convert` uses the file date, the time you cloned the repository.
+When you know the download time, set it with `--fetched-at=RFC3339`. The sample feed itself
 is dated 14 December 2026. Scans run more than seven days after that also warn that the
 dataset is old; that is expected here, and `--max-advisory-age=3650d`
 turns it off for this tutorial.
@@ -176,6 +176,7 @@ Format:        fleetrune-advisories 1.0
 Source:        wordfence
 Feed updated:  2026-12-14T06:00:00Z
 Fetched:       2026-12-15T00:50:42Z (age 0h 40m)
+               convert without --fetched-at uses the modification time (file date).
 Status:        current (fetched and feed updated within 7 days)
 Records:       15 (10 with CVE, 14 with a fixed version)
 By type:
@@ -236,6 +237,7 @@ VULNERABILITIES
 
   Advisory data: wordfence, 15 records, fetched 2026-12-15 00:50 UTC (less than an hour before this
   scan), feed updated 2026-12-14 06:00 UTC.
+  For data converted without --fetched-at, the fetch time is the modification time (file date).
 
 PLUGINS (6)
   [...]
@@ -363,10 +365,10 @@ FLEET SUMMARY
 
 TOP VULNERABLE COMPONENTS
   COMPONENT            SITES  WORST     FINDINGS  UPDATE TO
-  plugin acme-premium      1  critical         1  at least 3.2.0
-  plugin agency-tools      1  high             2  at least 2.0.1
+  plugin acme-premium      1  critical         1  3.2.0
+  plugin agency-tools      1  high             2  2.0.1
   WordPress core           3  medium           4  at least 6.7.2
-  theme agency-base        1  low              1  at least 4.2.1
+  theme agency-base        1  low              1  4.2.1
   "At least" means that a later version can be needed: the one named may still have a known
   vulnerability, one of the findings or another.
 
@@ -382,7 +384,8 @@ SITES
 
 `scan` prints one version without "at least" when it has checked that this one clears the findings that have a fix
 and brings no other known vulnerability. A saved result has that answer when the scan used the data for Composer packages,
-the list of known exploited vulnerabilities or an accepted file
+the list of known exploited vulnerabilities or an accepted file, or when it saved
+advisories to check by hand
 ([why](../reference/cli/fleet.md#which-version-to-update-to)). A vulnerability without any fix, such as the one
 from step 4, stays after every update and is counted under NO FIX. When the fix of a finding is a vulnerable version itself, `scan` names the
 next one: "6.7.2, not 6.7.1" ([all answers](../reference/matching.md#what-to-update-the-action-table)).

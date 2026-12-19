@@ -538,6 +538,10 @@ func TestA10Limits(t *testing.T) {
 // A-11: the JSON contract.
 func TestA11JSONOutput(t *testing.T) {
 	needScan(t)
+	plain := decodeOne(t, scan(t, site("standard"), "--format=json").stdout)
+	if plain["schema_version"] != "1.0" {
+		t.Errorf("plain scan: %v", plain["schema_version"])
+	}
 	r1 := scan(t, site("standard"), "--format=json", "--label=Acme Ltd", "--advisories="+sampleDS)
 	time.Sleep(1100 * time.Millisecond)
 	r2 := scan(t, site("standard"), "--format=json", "--label=Acme Ltd", "--advisories="+sampleDS)
@@ -562,7 +566,7 @@ func TestA11JSONOutput(t *testing.T) {
 	if strip(r1.stdout) != strip(r2.stdout) {
 		t.Error("JSON bytes differ beyond collected_at: ordering is not stable")
 	}
-	if a["label"] != "Acme Ltd" || a["scanner_version"] != "999.0.0-test" || a["schema_version"] != "1.0" {
+	if a["label"] != "Acme Ltd" || a["scanner_version"] != "999.0.0-test" || a["schema_version"] != "1.2" || !strings.Contains(r1.stdout, `"details": [`) {
 		t.Errorf("label/version: %v %v %v", a["label"], a["scanner_version"], a["schema_version"])
 	}
 	p := filepath.Join(t.TempDir(), "inv.json")

@@ -9,6 +9,7 @@ VULNERABILITIES
 
   Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),
   feed updated 2026-12-14 06:00 UTC.
+  For data converted without --fetched-at, the fetch time is the modification time (file date).
 
 ACCEPTED VULNERABILITIES (1)
   Reviewed and accepted in the file given with --accepted. These findings are not counted above and

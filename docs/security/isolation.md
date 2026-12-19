@@ -441,6 +441,11 @@ In decreasing strength:
 
 ## What isolation does not cover
 
+Reports can include the advisory IDs and affected versions to check
+by hand. Treat the output as private. Preview an upload outside the
+scanner with no token or destination. The preview needs no network
+access. Only `--send` contacts the service.
+
 - **The content of the output.** Isolation stops the scanner from writing or
   sending anything, but the inventory it prints goes wherever you redirect
   it. What it can contain is in [Data collection](data-collection.md).

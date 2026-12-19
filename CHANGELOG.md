@@ -9,6 +9,35 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- `fleet findings --by=site` lists work by site, exploited first, then
+  highest severity and site name. JSON adds `by_site`. CSV adds
+  `site_severity`, `site_exploited` and `update`. `--advisory=ID` selects
+  an advisory or CVE in all four formats and adds `advisory` to JSON.
+  Default fleet JSON and CSV keep their fields and order.
+  Neither option changes `--fail-on`.
+- Text and Markdown reports from `scan`, `report` and `rematch` and
+  the `fleet findings` headlines and work lists count each advisory
+  once per component and site. Identical entry files' findings share
+  a row in the site report. Inventory findings, `scan-all` status lines,
+  `fleet summary`, diffs and threshold messages still count each file.
+  Site reports link a lower fix to the latest release and explain extra
+  plugin entries. Site reports and `fleet updates` split release coverage
+  into directory comparisons, missing entries and skipped checks.
+- Inventory 1.2 adds optional `details` on undetermined WordPress and
+  Composer entries. Scans that save these records now write 1.2, including
+  its sixth check and update advice. Scans that still write 1.0 or
+  1.1 keep byte-identical JSON. If the dataset is dated over a day
+  after collection and only these details would need 1.2, the scan
+  keeps its older format and clock warning without the details. Text and Markdown give the ID, severity, affected
+  versions and fixes. Upload previews count the records to be sent.
+- `fleetrune-advisories convert --fetched-at=RFC3339` sets the download
+  time. Without it, `convert` labels the file date. `inspect` and site
+  reports explain the default. Dataset formats and default bytes stay
+  the same.
+- `fleetrune-upload` can preview without `--url` and warns for each
+  `SITE-ID` in a template. `--send` still needs an address and valid IDs. Brief help
+  explains why showing client names requires a terminal.
+
 - Reports show [coverage gaps](docs/start/read-a-report.md#coverage).
   Fleet summaries and briefs give counts across sites. Reports and
   `fleet findings` group open vulnerabilities into one job per component
@@ -179,8 +208,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   that differ only in spelling.
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
-  it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
-  except for the fix below.
+  it, instead of "at least 6.7.1". For files of format 1.0 and 1.1
+  the update target stays the same, except for the fix below.
 - `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune
   0.3 and earlier name the first unknown field, such as `matched_at`,
   `release_data` or `composer_development_left_out`. `validate` and `report`

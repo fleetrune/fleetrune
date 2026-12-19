@@ -51,7 +51,8 @@ type Removal struct {
 // and the marks of known exploited vulnerabilities. 1.2 adds update_advice:
 // version numbers and a state, which the preview counts; the core comparison,
 // which it sums up in one line; and composer_development_left_out, which it
-// names. Oldest first.
+// names. It also counts advisory records to check by hand. Removing Composer
+// removes these records with the rest of composer_advisories. Oldest first.
 var knownSchemas = []string{"1.0", "1.1", "1.2"}
 
 // Errors of Redact, besides those of report.Decode.

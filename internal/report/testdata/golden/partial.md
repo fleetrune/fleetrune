@@ -33,6 +33,8 @@ No known vulnerabilities matched. This is not proof the site is secure.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-11-30 08:00 UTC (15 days before this scan).
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 > **Warning:** The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch
 
 ### Plugins

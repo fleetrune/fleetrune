@@ -192,6 +192,27 @@ func TestMatchAllTypes(t *testing.T) {
 	}
 }
 
+func TestUncheckedLimit(t *testing.T) {
+	const entries = 100
+	for _, ranges := range []int{1, 1000} {
+		inv := inventory(model.Str("6.7"), []model.Plugin{}, []model.Theme{})
+		for i := range entries {
+			inv.Plugins = append(inv.Plugins, plugin("tools", fmt.Sprintf("tools/%d.php", i), nil))
+		}
+		n := min(policy.MaxFindings/entries, MaxUncheckedVersions/(entries*ranges)) + 1
+		var records []model.AdvisoryRecord
+		for i := range n {
+			r := rec(fmt.Sprintf("test-%d", i), model.ComponentPlugin, "tools", model.AffectedRange{})
+			r.Affected = make([]model.AffectedRange, ranges)
+			records = append(records, r)
+		}
+		c := matchNow(t, writeDataset(t, records), inv)
+		if c.Status != model.CheckFailed || c.Reason == nil || *c.Reason != model.ReasonLimitReached || inv.Advisories != nil || inv.Findings != nil {
+			t.Fatalf("%d ranges: %+v", ranges, c)
+		}
+	}
+}
+
 func TestMatchUndetermined(t *testing.T) {
 	recs := []model.AdvisoryRecord{
 		rec("CORE-1", model.ComponentCore, "wordpress", model.AffectedRange{}),
@@ -210,6 +231,9 @@ func TestMatchUndetermined(t *testing.T) {
 		t.Fatalf("check = %+v", c)
 	}
 	u := inv.Advisories.Undetermined
+	if len(u) == 3 && (len(u[0].Details) != 1 || len(u[1].Details) != 2 || u[1].Details[1].AdvisoryID != "AF-2" || len(u[2].Details) != 1) {
+		t.Errorf("missing unchecked records: %+v", u)
+	}
 	if len(u) != 3 || u[0].ComponentType != model.ComponentCore || u[1].Slug != "acme-forms" || *u[1].EntryID != "acme-forms/a.php" ||
 		u[2].ComponentType != model.ComponentTheme {
 		t.Fatalf("undetermined = %+v", u)

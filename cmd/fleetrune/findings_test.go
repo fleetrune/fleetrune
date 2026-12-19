@@ -84,3 +84,94 @@ func TestDatasetWithoutRecords(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestReportEntryFiles(t *testing.T) {
+	scanSupported(t)
+	args := []string{"scan", sites + "/standard", "--advisories=" + sample, "--releases=" + releaseSample}
+	js := runCmd(append(args, "--format=json")...)
+	if js.code != exitPartial || strings.Count(js.stdout, `"advisory_id": "00000000-0000-4000-8000-000000000010"`) != 2 {
+		t.Fatal(js)
+	}
+	saved := writeFile(t, "shop.json", js.stdout)
+	for _, format := range []string{"text", "markdown"} {
+		for _, command := range [][]string{args, {"report", saved}} {
+			out := runCmd(append(command, "--format="+format)...)
+			has(t, format, out.stdout, "5 possible known vulnerabilities in 4 components: 1 critical, 1 high, 2 medium, 1 low", "1 advisory, highest high", "2 entry files",
+				"6.7.2 clears the known findings", "2.0.1 clears the known findings", "second entry file of agency-tools (compared above)", "not compared separately",
+				"00000000-0000-4000-8000-000000000013", "≤ 2.4.0", "fixed in 2.4.1")
+			if strings.Contains(out.stdout, "extra plugin entry") {
+				t.Error("extra origin warning")
+			}
+		}
+	}
+}
+
+func TestUncheckedDetails(t *testing.T) {
+	scanSupported(t)
+	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--format=json")
+	has(t, "unchecked", r.stdout, `"schema_version": "1.2"`, `"details": [`, `"advisory_id": "00000000-0000-4000-8000-000000000013"`, `"fixed_versions": [ "2.4.1" ]`)
+	for old, bad := range map[string]string{`"to": "2.4.0"`: `"to": "secret"`, `"2.4.1"`: `"bad version"`, `"details": [`: `"details": [null,`, `"severity": "medium"`: `"severity": "urgent"`} {
+		doc := strings.Replace(r.stdout, old, bad, 1)
+		if doc == r.stdout || runCmd("validate", writeFile(t, "bad.json", doc)).code != exitFatal {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func TestFindingsBySite(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	for _, label := range []string{"shop", "blog", "news"} {
+		args := []string{"scan", sites + "/standard", "--label=" + label, "--format=json", "--advisories=" + sample}
+		if label == "shop" {
+			args = append(args, "--exploited=../../testdata/advisories/sample-exploited.json")
+		}
+		r := runCmd(args...)
+		if r.code != exitPartial {
+			t.Fatal(r)
+		}
+		if err := os.WriteFile(filepath.Join(dir, label+".json"), []byte(r.stdout), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, format := range []string{"text", "markdown", "json", "csv"} {
+		args := []string{"fleet", "findings", dir, "--by=site", "--format=" + format}
+		r := runCmd(args...)
+		if r.code != exitOK {
+			t.Fatal(r)
+		}
+		has(t, format, r.stdout, "2.0.1", "6.7.2", "agency-tools")
+		switch format {
+		case "json":
+			has(t, format, r.stdout, `"by_site": [`, `"components": [`, `"update": "2.0.1"`, `"advisories": 1`)
+		case "csv":
+			has(t, format, r.stdout, ",site_severity,site_exploited,update,attribution")
+		}
+		if !(strings.Index(r.stdout, "shop") < strings.Index(r.stdout, "blog") && strings.Index(r.stdout, "blog") < strings.Index(r.stdout, "news")) {
+			t.Errorf("site order: %s", r.stdout)
+		}
+		for _, id := range []string{"CVE-2026-90010", "00000000-0000-4000-8000-000000000010"} {
+			f := runCmd(append(args, "--advisory="+id)...)
+			if f.code != exitOK || strings.Contains(f.stdout, "agency-base") || strings.Contains(f.stdout, "acme-premium") {
+				t.Fatal(f)
+			}
+			has(t, format, f.stdout, "shop", "blog", "news", "agency-tools", "2.0.1")
+		}
+	}
+	for _, format := range []string{"text", "markdown"} {
+		r := runCmd("fleet", "findings", dir, "--advisory=none", "--format="+format)
+		has(t, format, r.stdout, "No open vulnerability matches this advisory", "15 other open findings")
+	}
+	if r := runCmd("fleet", "findings", dir, "--advisory=none", "--fail-on=critical"); r.code != exitThreshold || strings.Contains(r.stdout, "acme-premium") {
+		t.Error(r)
+	}
+	for _, bad := range []string{"--by=", "--by=slug", "--advisory=", "--advisory=a b"} {
+		if r := runCmd("fleet", "findings", dir, bad); r.code != exitUsage {
+			t.Error(bad, r)
+		}
+	}
+}
+
+func TestBriefHelpTerminal(t *testing.T) {
+	has(t, "brief", runCmd("help", "brief").stdout, "--names-for", "--names-from", "client names", "terminal")
+}

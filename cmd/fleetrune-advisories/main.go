@@ -56,7 +56,7 @@ key.
 Usage:
   fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=DURATION]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
-  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
+  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE [--fetched-at=RFC3339]
   fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
   fleetrune-advisories --version | --help
 
@@ -89,9 +89,10 @@ Commands:
   convert   Make a dataset from a file you downloaded yourself, for air-gapped
             use: the Wordfence production feed (JSON), OSV's all.zip for
             Packagist, or CISA's known_exploited_vulnerabilities.json.
-            fetched_at is taken from the file's modification time, so
-            staleness reflects when it was downloaded; copy the file
-            with scp -p or rsync -t to keep that time.
+            Without --fetched-at, convert uses the file date (modification
+            time, at most now). Copy with scp -p or rsync -t to keep it.
+            The dataset stores the time only, so inspect cannot tell how
+            it was set.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
@@ -115,6 +116,8 @@ Flags:
                        must exist.
   --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
+  --fetched-at=RFC3339 Download time for convert, for example 2026-12-14T06:00:00Z.
+                       Include the time zone. A future time is refused.
   --timeout=DURATION   Time per source, up to 1h. Default 30m for releases
                        across all pages, 5m for each other source. A value
                        you give applies to each source separately.
@@ -466,11 +469,23 @@ func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
 	if doc.Releases != nil {
 		e.ctx = ctx
 	}
-	return writeOut(e, out, doc, st)
+	return writeOut(e, out, doc, st, "")
 }
+
+// time.Parse also accepts one-digit hours and offsets such as +00:60.
+var downloadTime = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
 
 func cmdConvert(args []string, e env) int {
 	fs := newFlags("convert")
+	var fetched time.Time
+	fs.Func("fetched-at", "", func(s string) error {
+		at, err := time.Parse(time.RFC3339, s)
+		if err != nil || !downloadTime.MatchString(s) || at.IsZero() || at.After(e.now()) || !fetched.IsZero() || at.UTC().Year() < 1 {
+			return errors.New("invalid download time")
+		}
+		fetched = at.UTC()
+		return nil
+	})
 	src := fs.String("source", "", "")
 	in := fs.String("in", "", "")
 	out := fs.String("out", "", "")
@@ -494,11 +509,13 @@ func cmdConvert(args []string, e env) int {
 		return fail(e, exitUsage, "--in is not a readable regular file", "")
 	}
 	defer f.Close()
-	// The feed has no download timestamp; the file's mtime is the best
-	// record of when it was fetched, and never later than now.
-	fetched := fi.ModTime()
-	if now := e.now(); fetched.After(now) {
-		fetched = now
+	suffix := ""
+	if fetched.IsZero() {
+		fetched = fi.ModTime()
+		if now := e.now(); fetched.After(now) {
+			fetched = now
+		}
+		suffix = " (file date)"
 	}
 	doc, st, err := srcs[0].Convert(bufio.NewReaderSize(f, 1<<20), feed.ConvertOptions{FetchedAt: fetched})
 	if err != nil {
@@ -507,14 +524,14 @@ func cmdConvert(args []string, e env) int {
 		}
 		return fetchFail(e, err)
 	}
-	return writeOut(e, *out, doc, st)
+	return writeOut(e, *out, doc, st, suffix)
 }
 
 // writeDataset is feed.WriteFile; tests replace it to
 // simulate a full disk.
 var writeDataset = feed.WriteFile
 
-func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
+func writeOut(e env, out string, doc feed.Document, st feed.Stats, suffix string) int {
 	if err := writeDataset(e.ctx, out, doc); err != nil {
 		switch {
 		case errors.Is(err, feed.ErrInterrupted):
@@ -540,7 +557,7 @@ func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
 		return e.write(w.String())
 	}
 	if l := doc.Exploited; l != nil {
-		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt))
+		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt+suffix))
 	}
 	ds := doc.Advisories
 	var b bytes.Buffer
@@ -556,7 +573,7 @@ func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
 	if ds.FeedUpdatedAt != nil {
 		upd = *ds.FeedUpdatedAt
 	}
-	fmt.Fprintf(&b, "Source: %s, feed updated %s, fetched %s\n", ds.Source, upd, ds.FetchedAt)
+	fmt.Fprintf(&b, "Source: %s, feed updated %s, fetched %s\n", ds.Source, upd, ds.FetchedAt+suffix)
 	fmt.Fprintln(&b, "Reports produced from this dataset carry the attribution stored in it.")
 	if st.FixesDropped > 0 {
 		who := "1 advisory lists"
@@ -739,6 +756,7 @@ func cmdInspect(args []string, e env) int {
 	now := e.now()
 	fetched, _ := time.Parse(time.RFC3339, hdr.FetchedAt)
 	fmt.Fprintf(&w, "Fetched:       %s (age %s)\n", hdr.FetchedAt, humanAge(now.Sub(fetched)))
+	fmt.Fprintln(&w, "               convert without --fetched-at uses the modification time (file date).")
 	limit := ageText(maxAge)
 	staleness := advisory.Staleness(hdr, now, maxAge)
 	switch staleness {
@@ -838,6 +856,7 @@ func inspectExploited(e env, path, name string, maxAge time.Duration, failIfStal
 	fmt.Fprintf(&w, "Source:        %s\n", f.Source)
 	fmt.Fprintf(&w, "Released:      %s\n", f.ReleasedAt)
 	fmt.Fprintf(&w, "Fetched:       %s (age %s)\n", f.FetchedAt, humanAge(now.Sub(fetched)))
+	fmt.Fprintln(&w, "               convert without --fetched-at uses the modification time (file date).")
 	fmt.Fprintf(&w, "Status:        %s\n", status)
 	fmt.Fprintf(&w, "Entries:       %d vulnerabilities known to be exploited, %d of them in ransomware campaigns\n", len(f.Entries), ransomware)
 	fmt.Fprintf(&w, "Newest entry:  added %s\n", newest)

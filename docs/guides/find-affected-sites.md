@@ -114,11 +114,14 @@ and accepted findings, including other CVE numbers for the same issue.
 <!-- docs-check: skip (uses the rematch directory above) -->
 ```sh
 id=CVE-2026-90009
-fleetrune fleet findings "$out" --min-severity=informational --format=json | jq --arg id "$id" '
-  (.findings[], .accepted_findings[]) |
-  select(.advisory_id == $id or .cve == $id or (.other_cves | index($id))) |
-  {site, slug, installed_version, advisory_id, cve, accepted}'
+fleetrune fleet findings "$out" --by=site --advisory="$id"
 ```
+
+For the full work list, leave out `--advisory`. Sites with an open
+finding known to be exploited come first, then the worst severity,
+then the site name. Each site lists the affected components and what
+to update them to. Check the full list before updating. Another
+advisory may need a later fix. Accepted findings appear separately.
 
 `rematch` has no `--fail-on`. To stop a job on serious findings or gaps,
 use `fleetrune fleet findings "$out" --fail-on=high,incomplete`.
@@ -135,7 +138,7 @@ cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/
 fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
   --max-collection-age=3650d --out-dir="$work/after"
 fleetrune fleet diff "$work/before" "$work/after" --new-only
-fleetrune fleet findings "$work/after" --format=json | jq '.findings[] | select(.advisory_id == "00000000-0000-4000-8000-000000000021") | {site, slug, installed_version}'
+fleetrune fleet findings "$work/after" --by=site --advisory=00000000-0000-4000-8000-000000000021
 fleetrune fleet find woocommerce "$work/after" --version='<=9.4.2'
 ```
 

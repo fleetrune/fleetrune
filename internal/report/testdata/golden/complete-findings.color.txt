@@ -61,6 +61,7 @@ Status: complete
 
   [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
   [2mfeed updated 2026-12-14 06:00 UTC.[0m
+  [2mFor data converted without --fetched-at, the fetch time is the modification time (file date).[0m
 
 [1mPLUGINS (7)[0m
   [1mPLUGIN[0m          [1mVERSION[0m  [1mREQUIRES[0m           [1mNOTES[0m

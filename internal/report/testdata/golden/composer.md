@@ -59,6 +59,8 @@ Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day be
 
 Composer advisory data: osv-packagist, 7,376 records, fetched 2026-12-15 05:30 UTC (4 hours before this scan), feed updated 2026-12-15 04:00 UTC.
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 ### Plugins
 
 | Plugin | Version | Notes |

@@ -27,7 +27,7 @@ key.
 Usage:
   fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=DURATION]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
-  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
+  fleetrune-advisories convert --source=NAME --in=FILE --out=FILE [--fetched-at=RFC3339]
   fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
   fleetrune-advisories --version | --help
 
@@ -60,9 +60,10 @@ Commands:
   convert   Make a dataset from a file you downloaded yourself, for air-gapped
             use: the Wordfence production feed (JSON), OSV's all.zip for
             Packagist, or CISA's known_exploited_vulnerabilities.json.
-            fetched_at is taken from the file's modification time, so
-            staleness reflects when it was downloaded; copy the file
-            with scp -p or rsync -t to keep that time.
+            Without --fetched-at, convert uses the file date (modification
+            time, at most now). Copy with scp -p or rsync -t to keep it.
+            The dataset stores the time only, so inspect cannot tell how
+            it was set.
   inspect   Validate a dataset and print its source, timestamps, record counts
             by type and severity, and attribution. It is stale, as in
             "fleetrune scan", when it was fetched OR the feed was last updated
@@ -86,6 +87,8 @@ Flags:
                        must exist.
   --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
+  --fetched-at=RFC3339 Download time for convert, for example 2026-12-14T06:00:00Z.
+                       Include the time zone. A future time is refused.
   --timeout=DURATION   Time per source, up to 1h. Default 30m for releases
                        across all pages, 5m for each other source. A value
                        you give applies to each source separately.
@@ -270,8 +273,11 @@ fleetrune-advisories convert --source=wordfence --in=testdata/advisories/wordfen
 ```
 
 `--in` is the file as the source publishes it: the Wordfence v3 production feed, OSV's
-`all.zip` (do not unpack it) or CISA's JSON catalogue, with `--source` to match. Its modification time becomes
-the dataset's `fetched_at`, never later than now.
+`all.zip` (do not unpack it) or CISA's JSON catalogue, with `--source` to match. Use `--fetched-at=2026-12-15T00:50:42Z` to give the download time.
+Use RFC 3339 with a time zone. A future time is refused. Otherwise
+`convert` takes the modification time, at most now, and prints "(file date)".
+The file keeps only `fetched_at`. `inspect` and scan reports explain the
+default for every dataset because they cannot tell how the time was set.
 
 ## inspect
 
@@ -282,6 +288,7 @@ Format:        fleetrune-advisories 1.0
 Source:        wordfence
 Feed updated:  2026-12-14T06:00:00Z
 Fetched:       2026-12-15T00:00:00Z (age 7h 16m)
+               convert without --fetched-at uses the modification time (file date).
 Status:        current (fetched and feed updated within 7 days)
 Records:       15 (10 with CVE, 14 with a fixed version)
 By type:

@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2.",
+      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2.",
       "type": "string",
       "enum": [
         "1.0",
@@ -456,6 +456,8 @@
       },
       "else": {
         "properties": {
+          "advisories": { "$ref": "#/$defs/noDetails" },
+          "composer_advisories": { "$ref": "#/$defs/noDetails" },
           "mismatched_checksum_version": false,
           "core_checksums": false,
           "checks": { "maxItems": 5 },
@@ -774,6 +776,79 @@
         }
       }
     },
+    "noDetails": {
+      "properties": { "undetermined": { "items": { "properties": { "details": false } } } }
+    },
+    "details": {
+      "description": "Format 1.2 only. Records to check by hand, in dataset order.",
+      "type": "array", "minItems": 1, "maxItems": 20000,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["advisory_id", "severity", "affected", "affected_versions", "incomplete", "fixed_versions"],
+        "properties": {
+          "advisory_id": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[!-~]+$" },
+          "severity": { "type": "string", "enum": ["unknown", "low", "medium", "high", "critical"] },
+          "affected": {
+            "type": "array", "maxItems": 1024,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["from", "from_inclusive", "to", "to_inclusive"],
+              "properties": {
+                "from": { "type": "string", "maxLength": 64, "pattern": "^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$", "description": "Empty for an open bound." },
+                "from_inclusive": { "type": "boolean" },
+                "to": { "type": "string", "maxLength": 64, "pattern": "^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$", "description": "Empty for an open bound." },
+                "to_inclusive": { "type": "boolean" }
+              }
+            }
+          },
+          "affected_versions": { "type": "array", "maxItems": 2048, "items": { "$ref": "#/$defs/version" } },
+          "incomplete": { "type": "boolean" },
+          "fixed_versions": { "type": "array", "maxItems": 1024, "items": { "$ref": "#/$defs/version" } }
+        },
+        "allOf": [{
+          "description": "When both lists of affected versions are empty, incomplete must be true.",
+          "if": { "properties": { "affected": { "maxItems": 0 }, "affected_versions": { "maxItems": 0 } } },
+          "then": { "properties": { "incomplete": { "const": true } } }
+        }]
+      }
+    },
+    "uncheckedComponent": {
+      "description": "A component in the inventory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_type",
+        "slug",
+        "entry_id"
+      ],
+      "properties": {
+        "component_type": {
+          "type": "string",
+          "enum": [
+            "core",
+            "plugin",
+            "theme",
+            "composer"
+          ]
+        },
+        "slug": {
+          "description": "\"wordpress\" for core; theme slugs may contain one '/'.",
+          "$ref": "#/$defs/path"
+        },
+        "entry_id": {
+          "description": "Plugins only; null otherwise.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
+        },
+        "details": { "$ref": "#/$defs/details" }
+      },
+      "$comment": "Code-only rules: core slug is \"wordpress\"; plugin slugs contain no '/'; entry_id is null unless component_type is plugin."
+    },
     "componentRef": {
       "description": "A component in the inventory.",
       "type": "object",
@@ -859,7 +934,7 @@
           "type": "array",
           "maxItems": 5001,
           "items": {
-            "$ref": "#/$defs/componentRef"
+            "$ref": "#/$defs/uncheckedComponent"
           }
         }
       }
@@ -952,7 +1027,8 @@
             "runtime",
             "development"
           ]
-        }
+        },
+        "details": { "$ref": "#/$defs/details" }
       },
       "$comment": "Code-only rule: the package is in composer, with this version and group."
     },

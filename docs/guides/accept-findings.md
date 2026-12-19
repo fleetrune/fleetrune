@@ -126,10 +126,10 @@ accept its findings.
 $ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high
 [...]
 VULNERABILITIES
-  3 possible known vulnerabilities in 2 components: 2 medium, 1 low; 3 accepted (1 critical, 2
+  3 possible known vulnerabilities in 2 components: 2 medium, 1 low; 2 accepted (1 critical, 1
   high).
 [...]
-ACCEPTED VULNERABILITIES (3)
+ACCEPTED VULNERABILITIES (2)
   Reviewed and accepted in the file given with --accepted. These findings are not counted above and
   never trigger --fail-on, but the affected code is still installed.
 
@@ -143,7 +143,8 @@ fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counte
 ```
 
 The two entries cover three findings, because `agency-tools` has two plugin files
-here and each has the finding. An entry names a type and a slug, so it covers every
+here and each has the finding. The headline counts that advisory once.
+The JSON and the `--fail-on` message count both files. An entry names a type and a slug, so it covers every
 installed component that has both, and a warning lists them. Check that your reason
 is true for each:
 

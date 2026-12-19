@@ -160,7 +160,8 @@ Wrote fleetrune-osv-packagist.json: 8 records from 9 advisories; 1 withdrawn lef
 [...]
 ```
 
-The fetch time is the modification time of the file, so keep it when you copy
+Give the download time with `--fetched-at=RFC3339`. Otherwise the fetch
+time is the modification time of the file, so keep it when you copy
 (`cp -p`, `rsync -t`).
 
 ## Next

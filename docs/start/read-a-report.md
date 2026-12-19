@@ -45,23 +45,20 @@ COVERAGE
   Vulnerability data: used (partial check) — core/plugins/themes: used [...]
 
 VULNERABILITIES
-  6 possible known vulnerabilities in 4 components: 1 critical, 2 high, 2 medium, 1 low.
+  5 possible known vulnerabilities in 4 components: 1 critical, 1 high, 2 medium, 1 low.
 
   Work list
   - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
     origin first (its Update URI points elsewhere, so the name may match another plugin)
-  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high
+  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 entry files
   - Update WordPress core 6.7.1 → 6.7.2: 2 advisories, highest medium
   - Update agency-base (theme) 4.2.0 → 4.2.1: 1 advisory, highest low
 
-  COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
-  acme-premium (plugin)                           3.1.0         1     0    0    0       0  3.2.0
-  agency-tools (plugin,                           2.0.0         0     1    0    0       0  2.0.1
-  agency-tools/agency-tools-cli.php)
-  agency-tools (plugin,                           2.0.0         0     1    0    0       0  2.0.1
-  agency-tools/agency-tools.php)
-  WordPress core                                  6.7.1         0     0    2    0       0  6.7.2
-  agency-base (theme)                             4.2.0         0     0    0    1       0  4.2.1
+  COMPONENT                              INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
+  acme-premium (plugin)                  3.1.0         1     0    0    0       0  3.2.0
+  agency-tools (plugin) (2 entry files)  2.0.0         0     1    0    0       0  2.0.1
+  WordPress core                         6.7.1         0     0    2    0       0  6.7.2
+  agency-base (theme)                    4.2.0         0     0    0    1       0  4.2.1
 
   Next step: update each component to the version under "Update to", or later, and scan again. That
   clears every finding here that has a fix.
@@ -70,20 +67,24 @@ VULNERABILITIES
                 Unauthenticated Remote Code Execution
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod
 
-  high          agency-tools (plugin, agency-tools/agency-tools-cli.php) 2.0.0 · fixed in 2.0.1
+  high          agency-tools (plugin) (2 entry files) 2.0.0 · fixed in 2.0.1
                 Missing Authorization to Unauthenticated Settings Update
                 CVE-2026-90010
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod
+
   [...]
 
   * Low confidence: the plugin declares its own update source (Update URI), so it may be a premium
     or forked plugin that only shares its slug with the one the advisory covers.
 
-  Could not be checked: cache-control (must-use plugin). Its installed version is unknown or could not be
-  compared, so it was not found safe; check it by hand.
+  Could not be checked: cache-control (must-use plugin). Its installed version is unknown or could
+  not be compared, so it was not found safe; check it by hand.
+  - cache-control (must-use plugin): 00000000-0000-4000-8000-000000000013 (medium), affected: ≤
+    2.4.0, fixed in 2.4.1
 
   Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC (10 hours before this scan),
   feed updated 2026-12-14 06:00 UTC.
+  For data converted without --fetched-at, the fetch time is the modification time (file date).
 
 PLUGINS (9)
   PLUGIN                             VERSION  REQUIRES              NOTES
@@ -177,9 +178,10 @@ In `fleet findings`, the work list uses only the findings shown.
 Check the full list before choosing a version to install.
 
 In the example, `agency-tools` has two main files. Both match the same
-advisory. That makes one job and one advisory in the work list. Both
-rows stay in the table and in the count of six findings. The two
-advisories for WordPress core also make one job.
+advisory. The headline counts it once. The row says "2 entry files".
+Different versions or fixes still get separate rows. The JSON keeps
+both findings. That is why `scan-all` status lines and `fleet summary`
+count six findings here. The two advisories for core also make one job.
 
 **Check the plugin's origin first** means the Update URI points to
 another source. A private plugin can share a folder name with the
@@ -309,8 +311,10 @@ at most three per component and then a count; the Markdown report shows all.
 
 There are known vulnerabilities for something with this name, and the
 report cannot tell whether the installed copy is affected. Treat it as an
-open question: someone has to open the plugin, find its version and compare
-it. The word the tool uses elsewhere is "undetermined".
+open question. Find the installed version and compare it with each
+affected range. Here the advisory covers versions up to and including
+2.4.0. It lists 2.4.1 as the fix. Older inventories may have only the
+component name. Scan again or use `rematch` to get the ranges.
 
 ## How fresh the vulnerability data is
 

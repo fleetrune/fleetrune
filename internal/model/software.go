@@ -58,7 +58,7 @@ func InstalledSoftware(inv *Inventory) map[string][]ComponentRef {
 	add := func(typ, slug string, entry *string) {
 		k := SoftwareSlug(typ, slug, entry)
 		ref := ComponentRef{ComponentType: typ, Slug: slug}
-		if !slices.Contains(out[k], ref) {
+		if !slices.ContainsFunc(out[k], func(r ComponentRef) bool { return r.ComponentType == typ && r.Slug == slug }) {
 			out[k] = append(out[k], ref)
 		}
 	}

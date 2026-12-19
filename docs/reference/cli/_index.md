@@ -181,7 +181,8 @@ files), then scans match against that file offline.
    Download the Wordfence production feed on a connected machine, carry the
    file over, and convert it there:
      fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
-   The file's modification time becomes the fetch time, so staleness stays honest.
+   Give the time you got the data with --fetched-at=RFC3339. Otherwise convert
+   uses the file date, which can change when you copy the file.
 
 5. Scan
      fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json"

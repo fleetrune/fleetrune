@@ -12,7 +12,7 @@ import (
 )
 
 // A work item is about the installed component, even when several main
-// files matched. Keep the table and the findings about individual files.
+// files matched. Keep differing advice for individual files.
 type workItem struct {
 	site, name, installed, target        string
 	severity, unfixedSeverity            string
@@ -67,6 +67,9 @@ func (w workItem) line() string {
 		if unfixed > 0 {
 			name += " (some findings have no fix)"
 		}
+	}
+	if w.entries > 1 && w.advice.typ == model.ComponentPlugin {
+		detail += ", " + FormatInt(w.entries) + " entry files"
 	}
 	s := name + ": " + detail
 	if w.exploited {
@@ -185,12 +188,50 @@ func sameAdvice(typ string, a, b componentUpdate) bool {
 	return a.found.State == b.found.State && sameRelease(typ, a.found.Version, b.found.Version) && sameRelease(typ, a.found.Instead, b.found.Instead)
 }
 
-func (l WorkList) Lines() []string {
+func (l WorkList) sort() {
 	slices.SortStableFunc(l.items, func(a, b *workItem) int {
 		return cmp.Or(cmp.Compare(pick(b.exploited, 1, 0), pick(a.exploited, 1, 0)),
 			cmp.Compare(model.SeverityRank(b.severity), model.SeverityRank(a.severity)),
 			cmp.Compare(a.action(), b.action()), textfmt.NaturalCompare(a.name, b.name), textfmt.NaturalCompare(a.site, b.site))
 	})
+}
+
+// ComponentWork is the action and update advice for a component. Keep
+// qualifications such as "at least" with the version in every format.
+type ComponentWork struct {
+	ComponentType string `json:"component_type"`
+	Slug          string `json:"slug"`
+	Component     string `json:"component"`
+	Installed     string `json:"installed_version"`
+	Action        string `json:"action"`
+	Update        string `json:"update"`
+	Severity      string `json:"severity"`
+	Exploited     bool   `json:"known_exploited"`
+	Advisories    int    `json:"advisories"`
+	line          string
+}
+
+func (c ComponentWork) Line() string { return c.line }
+
+func (l WorkList) Components() []ComponentWork {
+	l.sort()
+	out := make([]ComponentWork, 0, len(l.items))
+	for _, w := range l.items {
+		update := w.target
+		if w.different {
+			update = "check each entry"
+		}
+		out = append(out, ComponentWork{
+			ComponentType: w.advice.typ, Slug: w.advice.slug, Component: w.name, Installed: w.installed,
+			Action: w.action(), Update: update, Severity: w.severity, Exploited: w.exploited,
+			Advisories: len(w.advisories), line: w.line(),
+		})
+	}
+	return out
+}
+
+func (l WorkList) Lines() []string {
+	l.sort()
 	var out []string
 	for _, w := range l.items {
 		out = append(out, w.line())

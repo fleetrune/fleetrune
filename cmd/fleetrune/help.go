@@ -52,6 +52,8 @@ The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
 Text and Markdown show gaps in coverage and a work list before the details.
+Count each advisory once per component. JSON keeps a finding per entry file.
+Advisories to check by hand include affected versions and fixes in format 1.2.
 Check the plugin's origin first when its own Update URI makes a match doubtful.
 
 Output:
@@ -343,6 +345,10 @@ Commands:
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
+               --by=site              group work by site, exploited first, then
+                                      highest severity and site name
+               --advisory=ID          show only this advisory ID or CVE number,
+                                      including other reports of the same issue
                --min-severity=low|medium|high|critical|exploited
                                       (or informational: also list informational
                                       notices). What is known to be exploited is
@@ -350,8 +356,7 @@ Commands:
                --fail-on=low|medium|high|critical|exploited|checksums
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
-                                      those that --min-severity leaves out of the
-                                      list (informational notices count only for
+                                      those hidden by either filter (informational notices count only for
                                       exploited). Exit code 1 when a site was
                                       not, or only partly, checked: no advisory
                                       result, a partial scan, Composer packages
@@ -550,9 +555,10 @@ standard input.
                            not noticed. With --names-from the name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
-unless you ask with --names-for or --names-from. These two work only in a
-terminal, which the shell of an assistant usually is not. That avoids an
-accident and is no lock. Other commands do print names.
+unless you ask with --names-for or --names-from. To keep client names out
+of an assistant's command output, these flags require a terminal on stdout
+or stderr. You can redirect stdout to a file or pipe if stderr stays on the
+terminal. A pseudo-terminal passes too. Other commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json
@@ -616,7 +622,7 @@ the builds that collected and compared the versions. As in scan, each list
 of core paths shows up to 20 names and the number left out. The JSON
 inventory keeps the full lists.
 Coverage shows gaps at scan time and notes must-use plugins without a
-version header. The work list counts each advisory once per component,
+version header. The headline and work list count each advisory once per component,
 even for a plugin with several main files. Exploited findings come first,
 then the worst severity. Review a component with no fix for its worst finding.
 An acceptance that has run out since the scan counts as expired.
@@ -732,7 +738,8 @@ files), then scans match against that file offline.
    Download the Wordfence production feed on a connected machine, carry the
    file over, and convert it there:
      fleetrune-advisories convert --source=wordfence --in=production.json --out=advisories.json
-   The file's modification time becomes the fetch time, so staleness stays honest.
+   Give the time you got the data with --fetched-at=RFC3339. Otherwise convert
+   uses the file date, which can change when you copy the file.
 
 5. Scan
      fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json"

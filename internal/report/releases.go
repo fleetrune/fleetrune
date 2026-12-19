@@ -104,7 +104,7 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 }
 
 func (c ReleaseCoverage) Text() string {
-	s := fmt.Sprintf("Release data known for %d of %d components (%d could not be checked: own update source, uncertain identity or outside the directories; %d not listed).", c.Known, c.Total, c.OwnSource, c.NotListed)
+	s := fmt.Sprintf("Compared with WordPress.org: %s · Not in the directory: %s · Not checked (own update source, must-use, uncertain): %s.", FormatInt(c.Known), FormatInt(c.NotListed), FormatInt(c.OwnSource))
 	if c.plugins.Results > 0 {
 		label := "Release data"
 		if c.mixed {
@@ -166,13 +166,25 @@ func releaseLines(inv *model.Inventory) []string {
 		}
 		return tf.NaturalCompare(a.Slug, b.Slug)
 	})
+	fixes := releaseFixes(inv)
+	shown := map[string]bool{}
 	for _, item := range updates[:min(limit, len(updates))] {
+		if item.Type == model.ComponentPlugin {
+			shown[item.Slug] = true
+		}
+		note := ""
+		key := componentKey(item.Type, item.Slug, item.EntryID, deref(item.Version))
+		if v := fixes[key]; v != "" {
+			if order, ok := advisory.CompareReleases(v, *item.Release.Latest); ok && order < 0 {
+				note = " (" + v + " clears the known findings)"
+			}
+		}
 		r := item.Release
 		if item.Type == model.ComponentCore && inv.WordPress.Release.BranchLatest != nil {
-			lines = append(lines, coreReleaseLine(inv.WordPress))
+			lines = append(lines, strings.TrimSuffix(coreReleaseLine(inv.WordPress), ".")+note+".")
 			continue
 		}
-		line := names.name(item.Type, item.Slug, item.EntryID, deref(item.Version), "", false) + " " + *item.Version + " → " + *r.Latest
+		line := names.name(item.Type, item.Slug, item.EntryID, deref(item.Version), "", false) + " " + *item.Version + " → " + *r.Latest + note
 		if v := r.RequiresWP; v != nil {
 			line += ", requires WordPress " + *v
 			if core := inv.WordPress.Version; core != nil {
@@ -200,11 +212,26 @@ func releaseLines(inv *model.Inventory) []string {
 		}
 	}
 	if coverage.OwnSource > 0 {
+		compared := map[string]bool{}
+		custom := map[string]bool{}
+		for _, p := range inv.Plugins {
+			if p.OriginHint == model.OriginCustomUpdateSource {
+				custom[p.EntryID] = true
+			}
+			if p.Kind == model.PluginStandard && p.Release.Latest != nil && strings.Contains(p.EntryID, "/") {
+				compared[p.Slug] = true
+			}
+		}
 		for item := range inv.Installations() {
 			if r := item.Release; r.Reason != nil && strings.HasPrefix(*r.Reason, "identity uncertain:") {
 				name := item.Slug
 				if item.EntryID != nil {
 					name = *item.EntryID
+				}
+				if *r.Reason == model.ReleaseExtraEntry && compared[item.Slug] && !custom[name] {
+					where := pick(shown[item.Slug], "above", "with WordPress.org")
+					lines = append(lines, name+" (plugin): second entry file of "+item.Slug+" (compared "+where+"); not compared separately.")
+					continue
 				}
 				lines = append(lines, name+" ("+item.Type+"): "+*r.Reason+". Check its origin.")
 			}
@@ -215,6 +242,24 @@ func releaseLines(inv *model.Inventory) []string {
 		lines = append(lines, "Requirements are for the listed release. PHP and compatibility were not checked. See vulnerabilities separately for fixes.")
 	}
 	return lines
+}
+
+// Only a target checked against all records can clear the known
+// findings. Include accepted findings and leave out partial fixes.
+func releaseFixes(inv *model.Inventory) map[string]string {
+	fixes := map[string]string{}
+	for _, u := range componentUpdates(inv.Findings, inv.Extended(), Options{}.updates(inv)) {
+		if u.unfixed > 0 || u.malicious {
+			continue
+		}
+		key := componentKey(u.typ, u.slug, u.entry, u.installed)
+		if u.confirmed {
+			fixes[key] = u.target
+		} else if u.found != nil && u.found.State == advisory.Clean {
+			fixes[key] = u.found.Version
+		}
+	}
+	return fixes
 }
 
 func coreReleaseLine(wp model.WordPress) string {

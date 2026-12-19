@@ -27,6 +27,8 @@ The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
 Text and Markdown show gaps in coverage and a work list before the details.
+Count each advisory once per component. JSON keeps a finding per entry file.
+Advisories to check by hand include affected versions and fixes in format 1.2.
 Check the plugin's origin first when its own Update URI makes a match doubtful.
 
 Output:
@@ -205,9 +207,10 @@ See 'fleetrune help exit-codes'.
 - A scan writes [inventory](../inventory-schema.md) 1.0 by default or 1.1
   with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with
   `--releases`, `--core-checksums` or `--no-composer-dev`, when
-  `--include-composer=if-present` finds no lockfile, or instead of 1.1
+  `--include-composer=if-present` finds no lockfile, when the report
+  lists advisories to check by hand, or instead of 1.1
   when `update_advice` says more than `update_to`. A [rematch](rematch.md)
-  always writes 1.2. Plain `--advisories` gives 1.0 without `update_to`.
+  always writes 1.2. A plain scan without data still gives 1.0.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
 

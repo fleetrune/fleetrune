@@ -169,10 +169,14 @@ func displayOrder(v any) any {
 		slices.SortStableFunc(x.IncompleteLists, func(a, b IncompleteList) int { return nat(a.Site, b.Site) })
 		return x
 	case FindingList:
+		x.LeftOut -= x.leftOutRepeats
 		x.Findings = slices.Clone(x.Findings)
 		sortFleetFindings(x.Findings, nat)
 		x.Accepted = slices.Clone(x.Accepted)
 		sortFleetFindings(x.Accepted, nat)
+		if x.BySite != nil {
+			x.groupBySite(nat)
+		}
 		x.NotChecked = sortedNames(x.NotChecked)
 		x.ComposerNotChecked = sortedNames(x.ComposerNotChecked)
 		x.ExploitedNotChecked = sortedNames(x.ExploitedNotChecked)

@@ -95,14 +95,15 @@ func (r *mdReport) header(asOf time.Time) {
 	case len(inv.Findings) == 0:
 		r.p("- **Possible known vulnerabilities:** none matched\n")
 	default:
-		open, accepted := SplitAccepted(inv.Findings)
+		names := NamesOf(inv.Plugins)
+		open, accepted := SplitAccepted(names.Distinct(SortFindingsDisplay(inv.Findings)))
 		rated, info := SplitInformational(open)
 		s := "none matched"
 		if acceptedRated, _ := SplitInformational(accepted); len(acceptedRated) > 0 {
 			s = "none open"
 		}
 		if len(rated) > 0 {
-			s = fmt.Sprintf("%s in %s (%s)", FormatInt(len(rated)), plural(distinctComponents(rated), "component", "components"), CountFindings(rated).Breakdown())
+			s = fmt.Sprintf("%s in %s (%s)", FormatInt(len(rated)), plural(names.distinctComponents(rated), "component", "components"), CountFindings(rated).Breakdown())
 		}
 		if len(info) > 0 {
 			s += ", plus " + plural(len(info), "informational notice", "informational notices")
@@ -180,16 +181,16 @@ func (r *mdReport) vulnerabilities() {
 		r.p("%s\n\n", md(noneOpenText(accepted)))
 	}
 	if len(all) > 0 {
-		r.p("%s.\n\n", md(Headline(all)))
+		r.p("%s.\n\n", md(names.Headline(all)))
 	}
 	if inv.KnownExploited != nil && len(all) > 0 {
-		s, attention := exploitedText(fs, accepted)
+		s, attention := exploitedText(names.Distinct(fs), names.Distinct(accepted))
 		r.p("%s\n\n", pick(attention, "> **Known to be exploited:** "+md(s), md(s)))
 	}
-	if n := len(WithSuspended(fs)); n > 0 {
+	if n := len(names.Distinct(WithSuspended(fs))); n > 0 {
 		r.p("%s.\n\n", md(suspendedText(n)))
 	}
-	if n := len(WithExpired(fs)); n > 0 {
+	if n := len(names.Distinct(WithExpired(fs))); n > 0 {
 		r.p("%s.\n\n", md(expiredText(n)))
 	}
 	if len(fs) > 0 {
@@ -197,6 +198,8 @@ func (r *mdReport) vulnerabilities() {
 			updates := componentUpdates(fs, inv.Extended(), r.updates)
 			var work WorkList
 			work.add("", inv, fs, updates)
+			fs = names.rows(fs)
+			updates = componentUpdates(fs, inv.Extended(), r.updates)
 			r.p("**Work list**\n\n")
 			for _, line := range work.Lines() {
 				r.p("- %s\n", md(line))
@@ -243,6 +246,12 @@ func (r *mdReport) vulnerabilities() {
 			head += " (" + FormatInt(len(labels)) + ")"
 		}
 		r.p("**%s:** %s. %s\n\n", head, strings.Join(labels, ", "), undeterminedText(a.Composer, len(labels)))
+		if lines := uncheckedLines(names, a.Undetermined); len(lines) > 0 {
+			for _, line := range lines {
+				r.p("- %s\n", md(line))
+			}
+			r.p("\n")
+		}
 	}
 	for _, d := range Datasets(inv) {
 		r.p("%s\n\n", md(datasetLine(inv, d)))
@@ -250,6 +259,7 @@ func (r *mdReport) vulnerabilities() {
 	if inv.KnownExploited != nil {
 		r.p("%s\n\n", md(exploitedLine(inv)))
 	}
+	r.p("%s\n\n", md(fileDateNote))
 	for _, d := range StaleDatasets(inv) {
 		r.p("> **Warning:** %s\n\n", md(StaleText(inv, d)))
 	}
@@ -297,6 +307,7 @@ func mdConfidence(f model.Finding) string {
 func (r *mdReport) accepted() {
 	names := NamesOf(r.inv.Plugins)
 	_, fs := SplitAccepted(SortFindingsDisplay(r.inv.Findings))
+	fs = names.rows(fs)
 	if len(fs) == 0 {
 		return
 	}

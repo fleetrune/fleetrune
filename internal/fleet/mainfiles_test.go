@@ -154,3 +154,54 @@ func TestFilteredWorkList(t *testing.T) {
 		}
 	}
 }
+
+func TestFindingsDistinctAdvisories(t *testing.T) {
+	in := twoMainFiles(oldScan, "2.0.0")
+	list := Findings(sites(in), "")
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		s := flat(rendered(t, list, format))
+		if !strings.Contains(s, "2 entry files") || strings.Contains(s, "2 high") || !strings.Contains(s, "1 possible known vulnerability") {
+			t.Error(s)
+		}
+	}
+	if len(list.Findings) != 2 || list.Repeated != 1 {
+		t.Error("lost per-entry findings")
+	}
+}
+
+func TestAdvisoryAliases(t *testing.T) {
+	in := twoMainFiles(oldScan, "2.0.0")
+	in.Findings[0].OtherCVEs = []string{"CVE-2026-80001"}
+	in.Findings[0].AlsoReported = []model.OtherReport{{AdvisoryID: "other-record"}}
+	in.Findings[1].Accepted = &model.Acceptance{Expires: "2027-01-01"}
+	for _, id := range []string{"CVE-2026-80001", "other-record"} {
+		l := SelectFindings(sites(in), "", id, true)
+		if len(l.Findings) != 1 || len(l.Accepted) != 0 || len(l.Attribution) == 0 || len(l.BySite) != 1 || len(l.BySite[0].Components) != 1 {
+			t.Errorf("%s: %+v", id, l)
+		}
+	}
+	l := SelectFindings(sites(in), "", "wf-tools", true)
+	if len(l.Accepted) != 1 || len(l.Findings) != 1 {
+		t.Fatal(l)
+	}
+}
+
+func TestSitePriority(t *testing.T) {
+	var all []Site
+	for _, s := range []struct{ name, level string }{{"a", "medium"}, {"b", "critical"}, {"c", "low"}, {"d", "critical"}} {
+		in := twoMainFiles(oldScan, "2.0.0")
+		for i := range in.Findings {
+			in.Findings[i].Severity = s.level
+			if s.name == "c" {
+				in.Findings[i].KnownExploited = &model.Exploited{}
+			}
+		}
+		all = append(all, Site{Name: s.name, Inv: in})
+	}
+	l := SelectFindings(all, "", "", true)
+	for i, want := range []string{"c", "b", "d", "a"} {
+		if l.BySite[i].Site != want || l.Findings[2*i].Site != want || l.BySite[i].Components[0].Advisories != 1 {
+			t.Fatalf("position %d: %+v", i, l.BySite[i])
+		}
+	}
+}

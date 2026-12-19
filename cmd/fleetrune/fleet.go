@@ -54,7 +54,7 @@ func cmdFleet(args []string, e env) int {
 	format := fs.String("format", "text", "")
 	noColor := fs.Bool("no-color", false, "")
 	var typ, minSev, failOn *string
-	var constraint, givenSev string
+	var constraint, givenSev, by, advisoryID string
 	versions := 0 // how often --version was given
 	var drift *bool
 	switch sub {
@@ -68,6 +68,8 @@ func cmdFleet(args []string, e env) int {
 	case "components":
 		drift = fs.Bool("drift", false, "")
 	case "findings":
+		fs.StringVar(&by, "by", "", "")
+		fs.StringVar(&advisoryID, "advisory", "", "")
 		minSev = fs.String("min-severity", "", "")
 		failOn = fs.String("fail-on", "", "")
 	}
@@ -108,6 +110,12 @@ func cmdFleet(args []string, e env) int {
 		}
 		pos = pos[1:]
 	case "findings":
+		if flagSet(fs, "by") && by != "site" {
+			return usageErr(e, "--by must be site", "fleet")
+		}
+		if flagSet(fs, "advisory") && !report.ValidAdvisoryID(advisoryID) {
+			return usageErr(e, "--advisory needs an advisory ID or CVE number", "fleet")
+		}
 		if *minSev != "" {
 			var ok bool
 			if *minSev, givenSev, ok = parseMinSeverity(*minSev); !ok {
@@ -159,7 +167,7 @@ func cmdFleet(args []string, e env) int {
 	case "components":
 		view = fleet.Components(sites, *drift)
 	case "findings":
-		l := fleet.Findings(sites, *minSev)
+		l := fleet.SelectFindings(sites, *minSev, advisoryID, by == "site")
 		l.Given = givenSev
 		if limit.checksums {
 			l.CoreFiles = fleet.CoreFiles(sites)

@@ -37,7 +37,9 @@ A plugin folder with several entry files (several files with a
 (`plugins/foo.php`) and a must-use plugin of the same name (`mu-plugins/foo.php`)
 have the same slug and entry ID. Each is compared with its own version, and
 `installed_version` says which of them a finding is about. When both have the
-same version, one finding stands for both.
+same version, one finding stands for both. In text and Markdown, the
+headline counts a folder advisory once. Entries with identical findings
+share a row. Different versions or fixes stay on separate rows.
 
 Slugs are compared without regard to ASCII letter case: a folder named
 `Akismet` matches advisories for `akismet`, and the finding keeps the
@@ -225,10 +227,14 @@ advisories or not. When the plugin or theme list is `null` (directory
 unreadable), the check is also `partial undetermined`, with nothing to list.
 
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '.advisories.undetermined'
-[{"component_type":"plugin","slug":"cache-control","entry_id":"cache-control.php"}]
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '.advisories.undetermined[0].details[0]'
+{"advisory_id":"00000000-0000-4000-8000-000000000013","severity":"medium","affected":[{"from":"","from_inclusive":false,"to":"2.4.0","to_inclusive":true}],"affected_versions":[],"incomplete":false,"fixed_versions":["2.4.1"]}
 ```
 
+Compare the installed version with each range and individual version
+in `details`. A listed fix may belong to a different branch. When
+`incomplete` is true, the source could cover other versions too.
+These records stay out of finding counts and severity thresholds.
 Unknown is never treated as "not affected".
 
 ## What to update: the action table

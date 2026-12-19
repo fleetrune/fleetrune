@@ -44,8 +44,8 @@ sent, and where. It never reads website files. The scanner, fleetrune, has no
 network access and does not need this program.
 
 Usage:
-  fleetrune-upload DIR         --url=URL --sites=FILE [--send]
-  fleetrune-upload REPORT.json --url=URL --site=ID    [--send]
+  fleetrune-upload DIR         [--url=URL] --sites=FILE [--send]
+  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--send]
   fleetrune-upload DIR --sites-template
   fleetrune-upload REPORT.json --print-body
   fleetrune-upload --version | --help
@@ -57,6 +57,7 @@ Cloud does not yet store reports from fleetrune rematch.
 Where to:
   --url=URL            Address of the service, without a path. https only;
                        plain http only to this computer, for tests.
+                       Required only with --send.
   --site=ID            The site's id in FleetRune Cloud, for one report.
   --sites=FILE         Which report belongs to which site, one per line:
                          REPORT.json  SITE-ID  LABEL
@@ -66,6 +67,8 @@ Where to:
                        is not sent. Two lines may not have the same label.
                        Reports that are not in the file are never sent.
   --sites-template     Print such a file for DIR, to fill in the site ids.
+                       Preview warns for each SITE-ID left to fill in.
+                       With --send, one placeholder stops the whole run.
 
 What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
@@ -120,7 +123,7 @@ Examples:
 
 Exit codes:
   0  every report was stored, was there already or is marked skip; in a
-     preview, every report is ready to be sent
+     preview, the address and SITE-ID placeholders may still be missing
   1  at least one report was not sent and needs your attention; the others
      were handled
   2  invalid usage, or a path or the sites file cannot be used; nothing sent
@@ -305,7 +308,7 @@ func parse(args []string) (request, error) {
 	}
 	if set["sites"] {
 		req.hasSites = true
-		if req.sites, err = readSites(sites); err != nil {
+		if req.sites, err = readSites(sites, !req.send && !req.printBody && !req.template); err != nil {
 			return req, fmt.Errorf("--sites: %w", err)
 		}
 	}
@@ -322,7 +325,7 @@ func parse(args []string) (request, error) {
 	return req, nil
 }
 
-func readSites(path string) ([]upload.Site, error) {
+func readSites(path string, preview bool) ([]upload.Site, error) {
 	f, _, err := safeopen.Open(path, upload.MaxSitesBytes)
 	if err != nil {
 		return nil, err // a sentinel without the path
@@ -331,6 +334,9 @@ func readSites(path string) ([]upload.Site, error) {
 	b, err := io.ReadAll(io.LimitReader(f, upload.MaxSitesBytes+1))
 	if err != nil || len(b) > upload.MaxSitesBytes {
 		return nil, safeopen.ErrUnreadable
+	}
+	if preview {
+		return upload.ParsePreviewSites(b)
 	}
 	return upload.ParseSites(b)
 }

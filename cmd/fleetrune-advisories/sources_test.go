@@ -235,6 +235,7 @@ Format:        fleetrune-exploited 1.0
 Source:        cisa-kev
 Released:      2026-12-14T15:00:00Z
 Fetched:       2026-12-15T00:00:00Z (age 10h 0m)
+               convert without --fetched-at uses the modification time (file date).
 Status:        current (fetched within 7 days, released within 30 days)
 Entries:       5 vulnerabilities known to be exploited, 2 of them in ransomware campaigns
 Newest entry:  added 2026-12-12

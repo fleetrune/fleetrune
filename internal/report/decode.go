@@ -318,12 +318,12 @@ func jsonName(f reflect.StructField) string {
 }
 
 // fields returns the fields of t that exist in the document's version. One
-// tagged within:"name" exists only below that field of the document.
+// tagged within:"a,b" exists only below those fields of the document.
 func (s *shaper) fields(t reflect.Type, path string) map[string]reflect.StructField {
 	m := make(map[string]reflect.StructField, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		if in := f.Tag.Get("within"); in != "" && !strings.HasPrefix(path, in+".") {
+		if in := f.Tag.Get("within"); in != "" && !model.FieldWithin(path, in) {
 			continue
 		}
 		if model.HasFieldsOf(s.version, f.Tag.Get("since")) {

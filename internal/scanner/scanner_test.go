@@ -91,7 +91,7 @@ func TestFixturesThroughAllPackages(t *testing.T) {
 						}
 					}
 					inv, err := Run(Options{Root: root, CoreDir: f.core, ContentDir: f.content,
-						IncludeComposer: composer, AdvisoryPaths: paths, Label: "Fixture " + f.name, Version: "0.1.0", Now: sampleNow})
+						IncludeComposer: composer, AdvisoryPaths: paths, Label: "Fixture " + f.name, Version: "0.3.1-dev", Now: sampleNow})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -169,7 +169,11 @@ func checkInvariants(t *testing.T, inv *model.Inventory, composer, ds bool) {
 		}
 		partial = partial || c.Status == model.CheckPartial || c.Status == model.CheckFailed
 	}
-	if want := []string{"core", "plugins", "themes", "composer", "advisories"}; !reflect.DeepEqual(ids, want) {
+	want := []string{"core", "plugins", "themes", "composer", "advisories"}
+	if inv.Advised() {
+		want = append(want, "core_checksums")
+	}
+	if !reflect.DeepEqual(ids, want) {
 		t.Errorf("check order = %v", ids)
 	}
 	if (inv.Status == model.StatusPartial) != partial {
@@ -633,5 +637,15 @@ func TestAcceptedFailsClosed(t *testing.T) {
 		if inv != nil || !errors.As(err, &se) || se.Kind != c.kind || se.Field != c.field {
 			t.Errorf("%s: %v, %v", name, inv != nil, err)
 		}
+	}
+}
+
+func TestFutureDataWithUncheckedRecords(t *testing.T) {
+	inv, err := Run(Options{Root: mustAbs(t, filepath.Join(sites, "standard")), AdvisoryPaths: []string{mustAbs(t, dataset)}, Version: "0.3.1-dev", Now: sampleNow.Add(-5 * 24 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.SchemaVersion != "1.0" || !inv.Advisories.Stale || len(inv.Advisories.Undetermined) == 0 || inv.Status != "partial" {
+		t.Errorf("want the partial inventory with the original clock warning, got %s: %+v", inv.SchemaVersion, inv.Advisories)
 	}
 }

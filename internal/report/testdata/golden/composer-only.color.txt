@@ -35,6 +35,7 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
 
   [2mComposer advisory data: osv-packagist, 7,376 records, fetched 2026-11-01 05:30 UTC (44 days before[0m
   [2mthis scan).[0m
+  [2mFor data converted without --fetched-at, the fetch time is the modification time (file date).[0m
   [33m! The Composer advisory data was older than the allowed age when this scan ran. Advisories[0m
     [33mpublished since it was fetched are missing. Refresh it with: fleetrune-advisories fetch[0m
 

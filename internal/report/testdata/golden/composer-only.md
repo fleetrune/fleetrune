@@ -43,6 +43,8 @@ Next step: update each component to the version under "Update to", or later, and
 
 Composer advisory data: osv-packagist, 7,376 records, fetched 2026-11-01 05:30 UTC (44 days before this scan).
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 > **Warning:** The Composer advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch
 
 ### Plugins

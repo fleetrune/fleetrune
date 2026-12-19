@@ -19,6 +19,8 @@ No open known vulnerabilities; 1 accepted (1 medium).
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 ### Accepted vulnerabilities
 
 These findings were reviewed and accepted for the reasons given. They are not counted above, but the affected code is still installed.

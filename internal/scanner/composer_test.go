@@ -45,7 +45,7 @@ func packageDataset(t *testing.T, dir string) string {
 func TestTwoDatasets(t *testing.T) {
 	packages := packageDataset(t, t.TempDir())
 	for _, paths := range [][]string{{dataset, packages}, {packages, dataset}} {
-		inv, err := Run(Options{Root: filepath.Join(sites, "bedrock"), IncludeComposer: true, AdvisoryPaths: paths, Version: "0.1.0", Now: sampleNow})
+		inv, err := Run(Options{Root: filepath.Join(sites, "bedrock"), IncludeComposer: true, AdvisoryPaths: paths, Version: "0.3.1-dev", Now: sampleNow})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestNoComposerDev(t *testing.T) {
 	}
 	// Without the option, a scan that writes 1.2 says false; the others do not
 	// have the field.
-	inv, err := Run(Options{Root: root, IncludeComposer: true, AdvisoryPaths: []string{dataset, packages}, Version: "0.1.0", Now: sampleNow})
+	inv, err := Run(Options{Root: root, IncludeComposer: true, AdvisoryPaths: []string{dataset, packages}, Version: "0.3.1-dev", Now: sampleNow})
 	if err != nil {
 		t.Fatal(err)
 	}

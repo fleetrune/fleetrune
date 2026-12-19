@@ -1,5 +1,7 @@
 ## Possible known vulnerabilities across the fleet
 
+9 possible known vulnerabilities.
+
 ### Work list
 
 - acme-shop: Update contact-form-7 (plugin) 5.3.1 → at least 5.3.2: 1 advisory, highest critical

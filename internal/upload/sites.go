@@ -16,7 +16,7 @@ const MaxSitesBytes = 1 << 20
 // Site is one line of the sites file: which report belongs to which site.
 type Site struct {
 	File  string // name of the report in the directory, such as shop.json
-	ID    string // the service's site id, lower case; "" with Skip
+	ID    string // the service's site id, lower case; "" with Skip or a preview placeholder
 	Label string // the label the report must have; "" = not checked
 	Skip  bool   // "skip": never send this report
 	Line  int
@@ -40,6 +40,16 @@ func UsableName(s string) bool {
 // file: a wrong line would show one client's report under another site.
 // Messages name the line, never its content.
 func ParseSites(data []byte) ([]Site, error) {
+	return parseSites(data, false)
+}
+
+// ParsePreviewSites also accepts the exact placeholder from --sites-template.
+// Leave its ID empty, so it can never serve as a destination.
+func ParsePreviewSites(data []byte) ([]Site, error) {
+	return parseSites(data, true)
+}
+
+func parseSites(data []byte, preview bool) ([]Site, error) {
 	var out []Site
 	files, ids, labels := map[string]int{}, map[string]int{}, map[string]int{}
 	for i, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
@@ -73,8 +83,8 @@ func ParseSites(data []byte) ([]Site, error) {
 			}
 			labels[s.Label] = n
 		}
-		if id == "skip" {
-			s.Skip = true
+		if id == "skip" || preview && id == "SITE-ID" {
+			s.Skip = id == "skip"
 			out = append(out, s)
 			continue
 		}

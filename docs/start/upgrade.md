@@ -65,7 +65,9 @@ version may be refused by the older one (below).
 ## From 0.3 to the next release
 
 - **Inventory 1.2.** Plain scans still write 1.0. A scan writes the oldest
-  format that holds its result. [What 1.2 adds](../reference/inventory-schema.md#what-12-adds)
+  format that holds its result. Even with only a WordPress dataset,
+  a scan can now write 1.2 if it saves advisory ranges to check by hand.
+  [What 1.2 adds](../reference/inventory-schema.md#what-12-adds)
   explains when it needs 1.2. A 0.3 reader refuses the file and names the
   first field it does not know, such as `matched_at` or `release_data`.
 - **Scheduled scans.** With `data/osv-packagist.json`, `check-sites.sh` and

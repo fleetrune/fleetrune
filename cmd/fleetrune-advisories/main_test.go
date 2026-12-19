@@ -543,3 +543,25 @@ func TestBadFlagIsNamed(t *testing.T) {
 		t.Errorf("--key: no word about %s: %q", keyEnv, r.stderr)
 	}
 }
+
+func TestConvertFetchedAt(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "data.json")
+	args := []string{"convert", "--source=wordfence", "--in=" + sampleFeed, "--out=" + out}
+	r := runCLI(t, nil, "", args...)
+	if r.code != exitOK || !strings.Contains(r.stdout, "(file date)") {
+		t.Error(r)
+	}
+	inspect := runCLI(t, nil, "", "inspect", out)
+	if !strings.Contains(inspect.stdout, "(file date)") {
+		t.Error(inspect)
+	}
+	r = runCLI(t, nil, "", append(args, "--fetched-at=2026-12-14T08:30:00+02:00")...)
+	if r.code != exitOK || !strings.Contains(r.stdout, "2026-12-14T06:30:00Z") || strings.Contains(r.stdout, "(file date)") {
+		t.Error(r)
+	}
+	for _, s := range []string{"", "bad-secret", "2026-12-14", "2026-12-14T1:00:00Z", "2026-12-14T10:00:00+24:00", "2026-12-14T10:00:00+00:60", "2026-12-15T10:00:01Z"} {
+		if r := runCLI(t, nil, "", append(args, "--fetched-at="+s)...); r.code != exitUsage || strings.Contains(r.stderr, "secret") {
+			t.Errorf("%q: %+v", s, r)
+		}
+	}
+}

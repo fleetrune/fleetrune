@@ -17,6 +17,7 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 A scan writes **1.0** by default or **1.1** with `--accepted`, `--exploited`
 or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
 or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
+when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
 A [rematch](cli/rematch.md) always writes 1.2.
 
@@ -36,17 +37,16 @@ at least 1.1.
 
 Two consequences for anything that reads the JSON:
 
-- **With the Wordfence dataset alone, `scan --advisories=FILE` writes 1.0.** The findings have
+- **With the Wordfence dataset alone, `scan --advisories=FILE` can write 1.0.** In 1.0 the findings have
   `fixed_version`, but not the version to update to. Add `--exploited` (or `--accepted`, or a
   Composer dataset) to get 1.1 or 1.2 with `update_to`. Only 1.2 has `update_advice`.
 - **The version can change from night to night with the same options.** Whether a scan writes 1.1
-  or 1.2 depends on what it finds in that night's data. Read `schema_version` and handle both; do
-  not compare it with a fixed string.
+  or 1.2 can depend on that night's data. Read `schema_version` on every file.
 
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
+$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '[.schema_version, (.findings[0] | has("update_to"))]'
 ["1.0",false]
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
+$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '[.schema_version, .findings[0].update_to]'
 ["1.1","6.7.2"]
 $ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-update-advice.json --exploited=testdata/advisories/sample-exploited.json --format=json 2>/dev/null | jq -c '.schema_version'
 "1.2"
@@ -62,7 +62,7 @@ Derive a [comparison key](matching.md#version-comparison) when grouping or
 ordering versions. The key is never written to an inventory.
 
 - One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
-  present apart from the [rematch fields](#what-12-adds). Absent data is `null`.
+  present apart from the optional fields [listed below](#what-12-adds). Absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown
   fields.
 - `status` is `partial` if and only if at least one check is `partial` or
@@ -94,7 +94,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when `--include-composer`=if-present finds no lockfile, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
@@ -275,6 +275,29 @@ Fields of `advisories.undetermined[]`. A component in the inventory. No other fi
 | `advisories.undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
 | `advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
 | `advisories.undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+| `advisories.undetermined[].details` | array of object | no | 1 to 20000 items | Format 1.2 only. Records to check by hand, in dataset order. |
+
+Fields of `advisories.undetermined[].details[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `advisories.undetermined[].details[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
+| `advisories.undetermined[].details[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
+| `advisories.undetermined[].details[].affected` | array of object | yes | at most 1024 items |  |
+| `advisories.undetermined[].details[].affected_versions` | array of string | yes | at most 2048 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+| `advisories.undetermined[].details[].incomplete` | boolean | yes |  |  |
+| `advisories.undetermined[].details[].fixed_versions` | array of string | yes | at most 1024 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+
+When both lists of affected versions are empty, incomplete must be true.
+
+Fields of `advisories.undetermined[].details[].affected[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `advisories.undetermined[].details[].affected[].from` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `advisories.undetermined[].details[].affected[].from_inclusive` | boolean | yes |  |  |
+| `advisories.undetermined[].details[].affected[].to` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `advisories.undetermined[].details[].affected[].to_inclusive` | boolean | yes |  |  |
 
 Fields of `composer_advisories`. The dataset that the Composer packages were matched against. No other fields are allowed.
 
@@ -297,6 +320,29 @@ Fields of `composer_advisories.undetermined[]`. A Composer package that could no
 | `composer_advisories.undetermined[].entry_id` | null | yes, nullable |  |  |
 | `composer_advisories.undetermined[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar, or a branch version such as dev-main. |
 | `composer_advisories.undetermined[].composer_group` | string | yes | one of `runtime`, `development` |  |
+| `composer_advisories.undetermined[].details` | array of object | no | 1 to 20000 items | Format 1.2 only. Records to check by hand, in dataset order. |
+
+Fields of `composer_advisories.undetermined[].details[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `composer_advisories.undetermined[].details[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
+| `composer_advisories.undetermined[].details[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
+| `composer_advisories.undetermined[].details[].affected` | array of object | yes | at most 1024 items |  |
+| `composer_advisories.undetermined[].details[].affected_versions` | array of string | yes | at most 2048 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+| `composer_advisories.undetermined[].details[].incomplete` | boolean | yes |  |  |
+| `composer_advisories.undetermined[].details[].fixed_versions` | array of string | yes | at most 1024 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+
+When both lists of affected versions are empty, incomplete must be true.
+
+Fields of `composer_advisories.undetermined[].details[].affected[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `composer_advisories.undetermined[].details[].affected[].from` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `composer_advisories.undetermined[].details[].affected[].from_inclusive` | boolean | yes |  |  |
+| `composer_advisories.undetermined[].details[].affected[].to` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `composer_advisories.undetermined[].details[].affected[].to_inclusive` | boolean | yes |  |  |
 
 Fields of `known_exploited`. A list of vulnerabilities known to be exploited. No other fields are allowed.
 
@@ -533,6 +579,19 @@ that are there are still correct observations.
 or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
+
+An entry in `advisories.undetermined` or `composer_advisories.undetermined`
+can have `details`, one record per advisory to check by hand. It keeps
+the ID, severity, affected ranges, individual versions, whether the
+list is incomplete and all listed fixes. An empty bound is open. An
+empty list of fixes means none was given. Older reports have only the
+component. The ranges cannot be recovered from the findings.
+
+There is no `details` without a record, for example when core has no
+version and the dataset has no core advisories. If the fetch time is
+over a day after collection, a scan that otherwise fits 1.0 or 1.1
+keeps that format and its clock warning. A scan that needs 1.2 for
+another reason still refuses those dates.
 
 With `--include-composer=if-present`, only an absent lockfile needs a
 new reason. The Composer check is `skipped optional_not_found` with an
@@ -771,7 +830,7 @@ such as `6.9`, and of some plugins and themes ([why](matching.md#two-spellings-o
 `installed_version` is always what the site has: `6.9` stays `6.9`.
 
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
+fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json \
   --exploited=testdata/advisories/sample-exploited.json --format=json |
   jq -r '[.findings[]? | select(.update_to != null) | "\(.slug) \(.installed_version) -> \(.update_to)"] | unique[]'
 ```
@@ -894,8 +953,9 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from
   earlier pre-release builds fail `validate`; re-scan. From 0.1.0
   on, these rules apply.
-- **A scan writes the oldest version that can hold its result**, so 1.0 without
-  the options above. Nothing changes for your readers until you use one.
+- **A scan writes the oldest version that can hold its result.** A plain
+  scan still writes 1.0. With advisory data the result can need 1.2
+  for `details` even with the same options as a previous scan.
 - **Readers in FleetRune** (`validate`, `report`, `fleet`) reject unknown
   fields. FleetRune 0.1 reads only 1.0, and 0.2 and 0.3 read through 1.1.
   They name the first unknown field. Examples include `missing_software`

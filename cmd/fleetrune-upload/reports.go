@@ -26,18 +26,19 @@ const maxReports = policy.MaxSitesFileLines
 // item is one report of the run. The report itself is read again when it is
 // sent, so that a large fleet does not have to fit in memory.
 type item struct {
-	name    string // file name for messages, sanitized
-	path    string
-	siteID  string // "" = not known
-	skip    bool
-	problem string // why the report cannot be sent; "" = ready
-	hint    string
-	listed  string           // the label in the sites file
-	note    string           // worth knowing, but no reason to stop
-	inv     *model.Inventory // what would be sent; nil if unreadable
-	label   string           // before any removal
-	scanner string           // version that wrote the report
-	hadList bool             // of Composer packages, before any removal
+	name        string // file name for messages, sanitized
+	path        string
+	siteID      string // "" = not known
+	placeholder bool
+	skip        bool
+	problem     string // why the report cannot be sent; "" = ready
+	hint        string
+	listed      string           // the label in the sites file
+	note        string           // worth knowing, but no reason to stop
+	inv         *model.Inventory // what would be sent; nil if unreadable
+	label       string           // before any removal
+	scanner     string           // version that wrote the report
+	hadList     bool             // of Composer packages, before any removal
 	// How many findings were about a Composer package, and how many others
 	// named one, before any removal.
 	aboutPackages, namePackages int
@@ -191,6 +192,16 @@ func optionalLockMissing(inv *model.Inventory) bool {
 	})
 }
 
+func uncheckedRecords(inv *model.Inventory) int {
+	n := 0
+	for _, d := range report.Datasets(inv) {
+		for _, r := range d.Undetermined {
+			n += len(r.Details)
+		}
+	}
+	return n
+}
+
 // whyExtended says which options of the scan gave the report format 1.1 or 1.2,
 // and for 1.2 that update_to cannot say which version to update more
 // components to. --core-checksums and --no-composer-dev always give 1.2.
@@ -235,6 +246,8 @@ func whyExtended(inv *model.Inventory, more int) string {
 	switch {
 	case !inv.Advised():
 		return why
+	case uncheckedRecords(inv) > 0:
+		return "it lists advisories to check by hand"
 	case more > 0:
 		return why + ", and update_to cannot say which version to update " + plural(more, "component") + " to"
 	case formatOptions > 0:
@@ -317,6 +330,8 @@ func prepare(req request) ([]*item, error) {
 		switch {
 		case req.hasSites && !listed:
 			it.refuse("not in the sites file", "Add a line for it, or mark it skip.")
+		case listed && line.ID == "" && !req.send:
+			it.placeholder = true
 		case it.siteID == "":
 			it.refuse("no site id", "")
 		}
@@ -335,7 +350,7 @@ func prepare(req request) ([]*item, error) {
 	if req.isDir {
 		for _, s := range req.sites {
 			if _, left := lines[s.File]; left && !s.Skip {
-				items = append(items, &item{name: displayName(s.File), siteID: s.ID, listed: s.Label, problem: "in the sites file, but not in the directory",
+				items = append(items, &item{name: displayName(s.File), siteID: s.ID, placeholder: s.ID == "", listed: s.Label, problem: "in the sites file, but not in the directory",
 					hint: "Was this site scanned? Letter case matters in file names."})
 			}
 		}

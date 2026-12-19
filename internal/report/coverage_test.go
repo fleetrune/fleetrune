@@ -263,3 +263,21 @@ func TestWorkListSpellings(t *testing.T) {
 		t.Errorf("two tags: %v", got)
 	}
 }
+
+func TestSharedAdvisories(t *testing.T) {
+	var fs []model.Finding
+	for i, file := range []string{"tools/a.php", "tools/b.php", "tools/c.php"} {
+		for _, id := range []string{"first", "second"} {
+			version := "1.0"
+			if i == 2 {
+				version = "1.1"
+			}
+			fs = append(fs, model.Finding{ComponentType: "plugin", Slug: "tools", EntryID: &file, InstalledVersion: version, AdvisoryID: id})
+		}
+	}
+	names := NamesOf(nil)
+	rows := names.rows(fs)
+	if len(rows) != 4 || !strings.Contains(names.Finding(rows[0]), "2 entry files") || strings.Contains(names.Finding(rows[2]), "entry files") {
+		t.Errorf("got %d rows, first %s", len(rows), names.Finding(rows[0]))
+	}
+}

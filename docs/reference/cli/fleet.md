@@ -42,6 +42,10 @@ Commands:
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
+               --by=site              group work by site, exploited first, then
+                                      highest severity and site name
+               --advisory=ID          show only this advisory ID or CVE number,
+                                      including other reports of the same issue
                --min-severity=low|medium|high|critical|exploited
                                       (or informational: also list informational
                                       notices). What is known to be exploited is
@@ -49,9 +53,8 @@ Commands:
                --fail-on=low|medium|high|critical|exploited|checksums
                                       exit code 5 when hit; high,exploited means
                                       either. Counts every open finding, also
-                                      those that --min-severity leaves out of the
-                                      list (informational notices count only for
-                                      exploited). Exit code 1 when a site was
+                                      those hidden by either filter (informational notices count
+                                      only for exploited). Exit code 1 when a site was
                                       not, or only partly, checked: no advisory
                                       result, a partial scan, Composer packages
                                       listed but not checked, or, for exploited,
@@ -277,7 +280,7 @@ The CSV always has the corresponding columns.
 Both times use the inventory's RFC 3339 spelling. The CSV column
 `scan_age_days` still measures time since collection.
 
-A plugin with several main files has one finding for each file. The headline says how many findings
+A plugin with several main files has one finding for each file. The summary says how many findings
 are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
 file and names it.
 
@@ -376,9 +379,27 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 Text and Markdown give a [work list](../../start/read-a-report.md#the-work-list)
 for the open vulnerabilities shown, one line per component and site.
 Exploited findings come first, then the worst severity, action and name.
-The work list uses only findings shown at the chosen severity. A hidden
-finding can need a later fix. Read the full report before updating. The details
-group findings by advisory, with exploited findings and malicious packages first.
+The headline and work list count each advisory once per component and
+site. The details and data formats keep each matching entry file.
+By default the details group findings by advisory, with exploited
+findings and malicious packages first.
+
+- `--by=site` lists work for each site. A site with an open exploited
+  finding comes first. Within each group the highest severity comes
+  first, then site name. JSON adds `by_site`. CSV keeps a row per
+  finding and adds `site_severity`, `site_exploited` and `update`.
+  Accepted findings stay separate and do not set the order.
+- `--advisory=ID` selects open and accepted findings by advisory ID
+  (including `also_reported`) or CVE number (including `other_cves`).
+  Use it alone or together with `--min-severity` and `--by=site`.
+  `--fail-on` still tests the full fleet.
+- The work list uses only the findings shown. A hidden finding can need
+  a later fix. Read the full report before updating.
+
+```sh
+fleetrune fleet findings testdata/inventories --by=site
+fleetrune fleet findings testdata/inventories --advisory=CVE-2026-90010 --by=site --format=csv
+```
 
 `--fail-on=incomplete` checks [coverage](../exit-codes.md#incomplete-coverage)
 even on sites without a finding. `--min-severity` takes a severity,
@@ -479,7 +500,7 @@ A change between distinct tags that tie in release order has no direction.
 "Not comparable" means that at least one version has no order. The
 `--new-only` view leaves out all three along with the other component rows.
 
-A plugin with several main files has a row for each file, as in `scan`: text and Markdown name the
+A plugin with several main files has a row for each file, in a diff. Text and Markdown name the
 file (`agency-tools (plugin) (agency-tools/agency-tools.php)` in a Markdown comparison of two files), and the counts are of these rows. CSV and
 JSON have `entry_id`.
 
@@ -934,6 +955,8 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| `advisory` | ID or CVE number given with --advisory. Absent without that filter. |
+| `by_site[]` | Sites with open findings shown, in priority order. Only with --by=site. [Work on a site](#work-on-a-site) |
 | `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
 | `min_severity` | Filter applied to findings. |
 | `findings[]` | Open findings shown, most urgent first. [Finding on a site](#finding-on-a-site) |
@@ -943,10 +966,48 @@ installed release. JSON groups those releases under `versions`.
 | `composer_listed_not_checked[]` | Sites with packages listed but no vulnerability check for them. |
 | `attribution[]` | Source notices to keep with the results. |
 | `accepted_findings[]` | Accepted findings that pass the same filter. [Finding on a site](#finding-on-a-site) |
-| `findings_left_out` | Open findings omitted by the severity filter. |
+| `findings_left_out` | Open findings omitted by the severity or advisory filter, counting each entry file. |
 | `findings_repeated` | Extra rated open findings for the same advisory on other main files of one plugin on one site. |
 | `partly_checked[]` | Sites where a check may have missed something. [Partial check](#partial-check) |
 | `missing_software[]` | Sites with plugins or themes found only in the lockfile. [Missing software](#missing-software) |
+
+### Fields of findings by site
+
+| CSV column | Meaning |
+| --- | --- |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `site` | Site name. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `installed_version` | Installed version of the component. |
+| `fixed_version` | Lowest listed fix above the installed version, if any. |
+| `cve` | CVE number, if assigned. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `cvss` | CVSS base score when available. |
+| `title` | Advisory title or, on a core file row, a summary of the paths. |
+| `confidence` | Low for a plugin with its own update source. |
+| `source` | Source of the advisory. |
+| `reference` | Advisory link, or an empty string. |
+| `fixed_version_branch_dependent` | Whether the listed fix is specific to one release branch. |
+| `acceptance` | Accepted, expired, suspended or blank. |
+| `acceptance_expires` | Last day the acceptance counts, in UTC. |
+| `acceptance_reason` | Reason given for the acceptance, if available. |
+| `composer_group` | Runtime or development for a Composer package. |
+| `malicious` | Whether the package itself is malicious. |
+| `other_cves` | Further CVE numbers for this vulnerability. |
+| `also_reported` | Reports of the same vulnerability in the Composer data. |
+| `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
+| `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
+| `exploited_date_added` | Day the publisher added that CVE to the list. |
+| `exploited_ransomware` | Whether the list reports use in ransomware campaigns. |
+| `update_to` | Highest listed fix for the component when the scan could confirm it. |
+| `severity_source` | Other dataset that supplied the higher rating. |
+| `accept_exploited` | Whether the acceptance explicitly covers known exploitation. |
+| `site_severity` | Highest severity among the site's open findings shown. |
+| `site_exploited` | Whether any open finding shown on the site is known to be exploited. |
+| `update` | Update advice including qualifications. Empty without a target. |
+| `attribution` | Source notices to keep with the results. |
 
 ### Fields of diff for two files
 
@@ -1037,7 +1098,7 @@ installed release. JSON groups those releases under `versions`.
 | `min_severity` | Filter applied to findings. |
 | `new_only` | Whether the view was limited to changes needing attention. |
 | `totals` | Counts across the fleet before filtering. [Comparison totals](#comparison-totals) |
-| `findings_left_out` | Open findings omitted by the severity filter. |
+| `findings_left_out` | Open findings omitted by the severity or advisory filter, counting each entry file. |
 | `sites[]` | Comparison results by site. [Changes on a site](#changes-on-a-site) |
 | `files_not_loaded[]` | Files that could not be used. |
 | `attribution[]` | Source notices to keep with the results. |
@@ -1213,6 +1274,15 @@ installed release. JSON groups those releases under `versions`.
 | `sites` | Distinct sites with the component, across all versions. |
 | `versions[]` | Installed releases with their sites. [Installed release](#installed-release) |
 
+### Work on a site
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `severity` | Highest severity among the open findings shown. |
+| `known_exploited` | Whether any open finding shown is known to be exploited. |
+| `components[]` | Work for the rated open findings shown on this site. [Work on a component](#work-on-a-component) |
+
 ### Core file change
 
 | JSON field | Meaning |
@@ -1371,6 +1441,20 @@ installed release. JSON groups those releases under `versions`.
 | `op` | Comparison operator, empty without a filter. |
 | `version` | Version to compare against. |
 | `and` | Next comparison that must also hold, or null. [Version comparison](#version-comparison) |
+
+### Work on a component
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `component` | Component name as shown in the work list. |
+| `installed_version` | Installed version or multiple versions. |
+| `action` | Update, Review or Remove. |
+| `update` | Update advice including qualifications. Empty without a target. |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `known_exploited` | Whether any of them is known to be exploited. |
+| `advisories` | Distinct open advisories shown for the component. |
 
 ### Update advice
 

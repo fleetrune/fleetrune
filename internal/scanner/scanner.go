@@ -367,6 +367,31 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	return c, updates, nil
 }
 
+// A scan cannot use 1.2 with a dataset dated more than a day after
+// collection. Keep the existing stale warning and partial result in an
+// older format when the only new information would be optional details.
+// If anything else needs 1.2, Validate still refuses the inconsistent dates.
+func includeUncheckedRecords(inv *model.Inventory) bool {
+	datasets := report.Datasets(inv)
+	collected, _ := report.ParseTime(inv.CollectedAt)
+	hasDetails := false
+	for _, d := range datasets {
+		fetched, _ := report.ParseTime(d.FetchedAt)
+		if !inv.Rematched && fetched.Sub(collected) > policy.MaxClockSkew {
+			for _, a := range datasets {
+				for i := range a.Undetermined {
+					a.Undetermined[i].Details = nil
+				}
+			}
+			return false
+		}
+		for _, r := range d.Undetermined {
+			hasDetails = hasDetails || len(r.Details) > 0
+		}
+	}
+	return hasDetails
+}
+
 // finish applies marks and update advice in the same order for scans and
 // comparisons of saved inventories. Only a scan has release hints: a
 // rematch keeps the release comparison of the collection unchanged.
@@ -380,7 +405,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
-	if inv.ComposerDevelopmentLeftOut || optionalComposerAbsent(inv) {
+	if inv.ComposerDevelopmentLeftOut || optionalComposerAbsent(inv) || includeUncheckedRecords(inv) {
 		// Only 1.2 can say what was left out. Without --core-checksums
 		// its sixth check is skipped. A rematch keeps the stored reason.
 		inv.Extend12()

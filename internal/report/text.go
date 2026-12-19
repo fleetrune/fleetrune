@@ -158,13 +158,13 @@ func (r *textReport) vulnerabilities() {
 		if len(rated) == 0 {
 			style = tf.Plain
 		}
-		r.para(Headline(all)+".", "  ", "  ", style)
+		r.para(names.Headline(all)+".", "  ", "  ", style)
 		if len(rated) == 0 {
 			r.para(noneOpenText(accepted), "  ", "  ", tf.Plain)
 		}
 		if inv.KnownExploited != nil {
 			r.b.WriteString("\n")
-			if s, attention := exploitedText(fs, accepted); attention {
+			if s, attention := exploitedText(names.Distinct(fs), names.Distinct(accepted)); attention {
 				r.para(s, "  ! ", "    ", tf.BoldRed)
 			} else {
 				r.para(s, "  ", "  ", tf.Plain)
@@ -176,6 +176,8 @@ func (r *textReport) vulnerabilities() {
 			updates := componentUpdates(fs, inv.Extended(), r.updates)
 			var work WorkList
 			work.add("", inv, fs, updates)
+			fs = names.rows(fs)
+			updates = componentUpdates(fs, inv.Extended(), r.updates)
 			r.b.WriteString("\n  Work list\n")
 			for _, line := range work.Lines() {
 				r.para(line, "  - ", "    ", tf.Plain)
@@ -220,6 +222,9 @@ func (r *textReport) vulnerabilities() {
 			head += " (" + FormatInt(n) + ")"
 		}
 		r.para(head+": "+list+". "+undeterminedText(a.Composer, n), "  ", "  ", tf.Plain)
+		for _, line := range uncheckedLines(names, a.Undetermined) {
+			r.para(line, "  - ", "    ", tf.Plain)
+		}
 	}
 	r.b.WriteString("\n")
 	for _, d := range Datasets(inv) {
@@ -228,6 +233,7 @@ func (r *textReport) vulnerabilities() {
 	if inv.KnownExploited != nil {
 		r.para(exploitedLine(inv), "  ", "  ", tf.Dim)
 	}
+	r.para(fileDateNote, "  ", "  ", tf.Dim)
 	for _, d := range StaleDatasets(inv) {
 		r.para(StaleText(inv, d), "  ! ", "    ", tf.Yellow)
 	}
@@ -254,7 +260,8 @@ func (r *textReport) counted(fs []model.Finding, names ComponentNames, head func
 		return
 	}
 	r.b.WriteString("\n")
-	r.para(head(len(fs))+":", "  ! ", "    ", tf.Yellow)
+	fs = names.rows(fs)
+	r.para(head(len(names.Distinct(fs)))+":", "  ! ", "    ", tf.Yellow)
 	for _, f := range fs {
 		r.para(fmt.Sprintf("%s, advisory %s: %s", names.Finding(f), f.AdvisoryID, when+acc(f).Expires),
 			"    - ", "      ", tf.Plain)
@@ -267,9 +274,10 @@ func (r *textReport) accepted() {
 	if len(fs) == 0 {
 		return
 	}
-	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(fs))))
-	r.para(textAccepted, "  ", "  ", tf.Plain)
 	names := NamesOf(r.inv.Plugins)
+	fs = names.rows(fs)
+	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(names.Distinct(fs)))))
+	r.para(textAccepted, "  ", "  ", tf.Plain)
 	for _, f := range fs {
 		r.b.WriteString("\n")
 		r.finding(f, names)
@@ -424,6 +432,8 @@ func (r *textReport) finding(f model.Finding, names ComponentNames) {
 		r.para("acceptance expired on "+a.Expires+"; its reason was: "+ReasonOf(a), findingIndent, findingIndent, tf.Yellow)
 	}
 }
+
+const fileDateNote = "For data converted without --fetched-at, the fetch time is the modification time (file date)."
 
 // datasetLine describes an advisory dataset: source, records, fetch time and
 // its age at scan time (not at render time, so reports are reproducible).

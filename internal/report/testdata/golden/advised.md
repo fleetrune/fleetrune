@@ -56,6 +56,8 @@ Informational notices carry no severity rating (CVSS 0 or rating None in the sou
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 ### Plugins
 
 | Plugin | Version | Requires | Notes |

@@ -326,8 +326,20 @@ type ComponentRef struct {
 	// InstalledVersion and ComposerGroup tell two entries of one package apart,
 	// in ComposerAdvisories.Undetermined. Anywhere else they are nil, and the
 	// JSON does not have them.
-	InstalledVersion *string `json:"installed_version,omitempty" since:"1.1" within:"composer_advisories"`
-	ComposerGroup    *string `json:"composer_group,omitempty" since:"1.1" within:"composer_advisories"`
+	InstalledVersion *string             `json:"installed_version,omitempty" since:"1.1" within:"composer_advisories"`
+	ComposerGroup    *string             `json:"composer_group,omitempty" since:"1.1" within:"composer_advisories"`
+	Details          []UncheckedAdvisory `json:"details,omitempty" since:"1.2" optional:"true" within:"advisories,composer_advisories"`
+}
+
+// UncheckedAdvisory lists the versions to check by hand. Without an
+// installed version there is no way to choose a branch's fix.
+type UncheckedAdvisory struct {
+	AdvisoryID       string          `json:"advisory_id"`
+	Severity         string          `json:"severity"`
+	Affected         []AffectedRange `json:"affected"`
+	AffectedVersions []string        `json:"affected_versions"`
+	Incomplete       bool            `json:"incomplete"`
+	FixedVersions    []string        `json:"fixed_versions"`
 }
 
 // Finding is one possible known vulnerability.

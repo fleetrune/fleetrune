@@ -37,6 +37,7 @@ func fleetFields() (string, error) {
 		{"find", fleet.FindResult{}},
 		{"components", fleet.ComponentMatrix{}},
 		{"findings", fleet.FindingList{}},
+		{"findings by site", fleet.FindingList{BySite: []fleet.SiteWork{}}},
 		{"diff for two files", fleet.DiffResult{}},
 		{"diff for two directories", fleet.FleetDiff{}},
 	} {
@@ -54,6 +55,11 @@ func fleetFields() (string, error) {
 			if err := fleetRow(&b, t.Name()+"CSV", name, ""); err != nil {
 				return "", err
 			}
+		}
+		// The site view only adds CSV columns. Its optional JSON fields
+		// already appear in the findings table.
+		if list, ok := v.view.(fleet.FindingList); ok && list.BySite != nil {
+			continue
 		}
 		if err := fleetJSON(&b, t, &objects); err != nil {
 			return "", err
@@ -78,7 +84,7 @@ func fleetJSON(b *strings.Builder, t reflect.Type, objects *[]reflect.Type) erro
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		// ComponentRef also serves composer_advisories. Those fields
 		// never appear in a finding's installed_as.
-		if !f.IsExported() || name == "-" || f.Tag.Get("within") == "composer_advisories" {
+		if !f.IsExported() || name == "-" || f.Tag.Get("within") != "" {
 			continue
 		}
 		ft := f.Type
@@ -128,6 +134,8 @@ func fleetRow(b *strings.Builder, owner, name, link string) error {
 }
 
 var objectNames = map[string]string{
+	"SiteWork":           "Work on a site",
+	"ComponentWork":      "Work on a component",
 	"SiteSummary":        "Site summary",
 	"Totals":             "Summary totals",
 	"SeverityCounts":     "Counts by severity",
@@ -161,6 +169,19 @@ var objectNames = map[string]string{
 
 // Qualify a name when the same key means something else in another table.
 var fleetMeanings = map[string]string{
+	"advisory":                               "ID or CVE number given with --advisory. Absent without that filter.",
+	"by_site":                                "Sites with open findings shown, in priority order. Only with --by=site.",
+	"SiteWork.components":                    "Work for the rated open findings shown on this site.",
+	"SiteWork.severity":                      "Highest severity among the open findings shown.",
+	"SiteWork.known_exploited":               "Whether any open finding shown is known to be exploited.",
+	"ComponentWork.component":                "Component name as shown in the work list.",
+	"ComponentWork.action":                   "Update, Review or Remove.",
+	"ComponentWork.installed_version":        "Installed version or multiple versions.",
+	"ComponentWork.advisories":               "Distinct open advisories shown for the component.",
+	"ComponentWork.known_exploited":          "Whether any of them is known to be exploited.",
+	"update":                                 "Update advice including qualifications. Empty without a target.",
+	"site_severity":                          "Highest severity among the site's open findings shown.",
+	"site_exploited":                         "Whether any open finding shown on the site is known to be exploited.",
 	"ComponentRef.component_type":            "Plugin or theme.",
 	"OtherReport.component_type":             "Composer package.",
 	"FleetDiff.totals":                       "Counts across the fleet before filtering.",
@@ -303,7 +324,7 @@ var fleetMeanings = map[string]string{
 	"exploited_not_checked":                  "Sites scanned without the list of known exploited vulnerabilities.",
 	"FindingList.composer_listed_not_checked": "Sites with packages listed but no vulnerability check for them.",
 	"FindingList.accepted_findings":           "Accepted findings that pass the same filter.",
-	"findings_left_out":                       "Open findings omitted by the severity filter.",
+	"findings_left_out":                       "Open findings omitted by the severity or advisory filter, counting each entry file.",
 	"partly_checked":                          "Sites where a check may have missed something.",
 	"FindingList.missing_software":            "Sites with plugins or themes found only in the lockfile.",
 	"MissingSoftware.count":                   "Number of plugins and themes found only in the lockfile.",

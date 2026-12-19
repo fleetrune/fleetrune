@@ -266,15 +266,21 @@ func TestSitesTemplate(t *testing.T) {
 	dir, _ := fleet(t)
 	o := exec(t, dir, "--sites-template")
 	want(t, o, 0, "acme.json\tSITE-ID\tAcme\n")
-	// Unfinished, it is refused; finished, it works.
+	// Preview accepts the template. Sending still refuses the whole file.
 	f := filepath.Join(t.TempDir(), "sites.txt")
 	write(t, f, o.stdout)
-	want(t, exec(t, dir, "--sites="+f), 2, "line ")
+	preview := exec(t, dir, "--sites="+f)
+	want(t, preview, 0, "Nothing has been sent", "no address given", "WordPress")
+	if strings.Count(preview.stdout, "replace SITE-ID") != 3 || strings.Contains(preview.stdout, "3 reports ready") {
+		t.Error(preview)
+	}
+	want(t, execEnv(t, context.Background(), nil, dir, "--sites="+f, "--url=https://example.com", "--send"), 2, "line ")
 	done := o.stdout
 	for _, id := range []string{idA, idB, idC} {
 		done = strings.Replace(done, "\tSITE-ID\t", "\t"+id+"\t", 1)
 	}
 	write(t, f, done)
+	want(t, exec(t, dir, "--sites="+f), 0, "3 reports ready")
 	want(t, exec(t, dir, "--sites="+f, "--url=https://cloud.example.com"), 0)
 }
 
@@ -1132,6 +1138,12 @@ func TestPreviewOfUncheckedPackages(t *testing.T) {
 		edit     func(*model.Inventory)
 		has, not []string
 	}{
+		"details": {func(inv *model.Inventory) {
+			unchecked(1)(inv)
+			inv.ScannerVersion = "0.3.1-dev"
+			inv.Extend12()
+			inv.ComposerAdvisories.Undetermined[0].Details = []model.UncheckedAdvisory{{AdvisoryID: "test-1", Severity: "high", Affected: []model.AffectedRange{}, AffectedVersions: []string{}, Incomplete: true, FixedVersions: []string{}}}
+		}, nil, []string{"advisory to check by hand"}},
 		"two":  {unchecked(2), []string{"  2 Composer packages " + removed + "example/lib-00 dev-main, example/lib-01 dev-main\n", complete, seen, ", complete\n"}, []string{unseen}},
 		"one":  {unchecked(1), []string{"  1 Composer package " + removed + "example/lib-00 dev-main\n", complete}, nil},
 		"many": {unchecked(12), []string{"  12 Composer packages " + removed, "example/lib-09 dev-main, and 2 more\n"}, []string{"example/lib-10"}},
@@ -1169,6 +1181,9 @@ func TestPreviewOfUncheckedPackages(t *testing.T) {
 			}
 			o = exec(t, append(args, "--include-composer")...)
 			want(t, o, 0)
+			if name == "details" {
+				want(t, o, 0, "1 advisory to check by hand")
+			}
 			if strings.Contains(o.stdout, "removed") || strings.Contains(o.stdout, "the report still shows") || strings.Contains(o.stdout, "the report does not say") || strings.Contains(o.stdout, complete) {
 				t.Errorf("nothing is left out: %s", o)
 			}

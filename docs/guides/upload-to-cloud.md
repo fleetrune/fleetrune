@@ -132,12 +132,21 @@ florist.json	01jfz3k8r2x9q4m7v6c5b1n0tb	florist
 ```
 
 A site keeps `SITE-ID` when the export has no site of exactly that name, or has two, such
-as a shop and its staging copy. Fill those in by hand: `fleetrune-upload` does not
-accept the list before. The export has only the sites that the page shows, so clear its
+as a shop and its staging copy. A preview warns for each `SITE-ID`. Fill those in by hand before
+`--send`. One placeholder stops the whole upload. The export has only the sites that the page shows, so clear its
 filters first. Then read the list once: a name that stands for another site in the
 service sends a report to the wrong client.
 
 ## 3. Look at what would be sent
+
+A preview opens no connection and needs no address. You can try it
+with the template as it is.
+
+```sh
+fleetrune-upload "$HOME/fleetrune-demo/reports" --sites="$HOME/fleetrune-demo/template.txt"
+```
+
+With a filled list, give the address to check it too.
 
 <!-- docs-check: skip (the upload list must be filled in first) -->
 ```sh
@@ -329,10 +338,15 @@ for upload.
 A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or
 a Composer dataset, even when nothing is accepted or marked. It writes
 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when
-`--include-composer=if-present` finds no lockfile, or instead of 1.1 when
+`--include-composer=if-present` finds no lockfile, when the report lists advisories
+to check by hand, or instead of 1.1 when
 [`update_advice` says more than `update_to`](../reference/inventory-schema.md#what-12-adds).
 A [rematch](../reference/cli/rematch.md) always writes 1.2. Upload only
 the original scan.
+
+The preview counts advisories to check by hand. The report sends their
+IDs, severity, affected versions and fixes. `--remove-composer` removes
+those about Composer packages.
 
 Each finding of 1.2 has `update_advice`:
 the version that the scan named, the highest fix when that is a later one, and a word on whether

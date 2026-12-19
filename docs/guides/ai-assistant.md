@@ -245,7 +245,12 @@ fleetrune fleet check-answer brief.json answer.json --names-from="$HOME/fleetrun
 
 With `--format=markdown > "$HOME/worklist.md"` it is a file with a table for each batch. To see only which
 number is which site: `fleetrune fleet brief INVENTORY-DIR --names-for=brief.json`. The names come
-from the inventories, and nothing else saves them: keep those until the work is done.
+from the inventories. Keep those until the work is done.
+
+Both `--names-for` and `--names-from` need a terminal on stdout or stderr.
+This helps keep client names out of an assistant's command output.
+You can redirect stdout to a file or pipe if stderr stays on the terminal.
+A pseudo-terminal also passes this check.
 
 The list ends with what was not checked: which check failed as a whole and on which sites, and how many sites
 the list knows. Step 2 shows how to find a site that is missing.

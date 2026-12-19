@@ -72,6 +72,7 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
   [2mfeed updated 2026-12-14 06:00 UTC.[0m
   [2mComposer advisory data: osv-packagist, 7,376 records, fetched 2026-12-15 05:30 UTC (4 hours before[0m
   [2mthis scan), feed updated 2026-12-15 04:00 UTC.[0m
+  [2mFor data converted without --fetched-at, the fetch time is the modification time (file date).[0m
 
 [1mPLUGINS (2)[0m
   [1mPLUGIN[0m       [1mVERSION[0m  [1mNOTES[0m

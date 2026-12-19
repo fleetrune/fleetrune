@@ -542,10 +542,10 @@ func validateAdvisories(inv *model.Inventory) error {
 	if inv.Findings == nil {
 		return bad("findings", "must be an array when advisories is present")
 	}
-	if err := validateMeta(inv.Advisories, "advisories", false); err != nil {
+	if err := validateMeta(inv.Advisories, "advisories", false, inv.Advised()); err != nil {
 		return err
 	}
-	if err := validateMeta(inv.ComposerAdvisories, "composer_advisories", true); err != nil {
+	if err := validateMeta(inv.ComposerAdvisories, "composer_advisories", true, inv.Advised()); err != nil {
 		return err
 	}
 	if inv.Advised() && !inv.Rematched {
@@ -670,7 +670,7 @@ func validateAdvice(inv *model.Inventory) error {
 
 // validateMeta checks one dataset description. composer says which kind of
 // components it lists.
-func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
+func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) error {
 	switch {
 	case a == nil:
 		return nil
@@ -689,7 +689,22 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
 	case len(a.Undetermined) > maxUndetermined:
 		return bad(path+".undetermined", "too many entries")
 	}
+	var details, versions int
 	for i, r := range a.Undetermined {
+		field := fmt.Sprintf("%s.undetermined[%d].details", path, i)
+		if r.Details != nil && (!advised || len(r.Details) == 0 || len(r.Details) > a.Records) {
+			return bad(field, "expected one or more records in format 1.2")
+		}
+		details += len(r.Details)
+		for j, d := range r.Details {
+			versions += len(d.Affected) + len(d.AffectedVersions) + len(d.FixedVersions)
+			if details > policy.MaxFindings || versions > advisory.MaxUncheckedVersions {
+				return bad(field, "too many records or versions")
+			}
+			if !validUnchecked(r.ComponentType, d) {
+				return bad(fmt.Sprintf("%s[%d]", field, j), "invalid advisory or version list")
+			}
+		}
 		if err := validateRef(r.ComponentType, r.Slug, r.EntryID, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
 			return err
 		}
@@ -701,6 +716,17 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer bool) error {
 		}
 	}
 	return nil
+}
+
+// Use the dataset reader's rules for bounds and fixes, including Composer
+// versions. The inventory slug can differ from the record slug.
+func validUnchecked(typ string, d model.UncheckedAdvisory) bool {
+	if d.Affected == nil || d.AffectedVersions == nil || d.FixedVersions == nil {
+		return false
+	}
+	return ValidAdvisoryID(d.AdvisoryID) && oneOf(d.Severity, enumSeverityValues) &&
+		advisory.ValidateVersions(typ, d.Affected, d.AffectedVersions, d.FixedVersions, d.Incomplete) == nil &&
+		slices.Equal(d.FixedVersions, advisory.SortVersions(typ, d.FixedVersions))
 }
 
 // validateInstalled checks the version and group of a reference, which only one
@@ -760,6 +786,9 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 		}
 		if a.EntryID != nil || a.ComponentType != model.ComponentPlugin && a.ComponentType != model.ComponentTheme {
 			return bad(path+".installed_as", "must name a plugin or theme, without an entry_id")
+		}
+		if a.Details != nil {
+			return bad(path+".installed_as.details", "only for unchecked components")
 		}
 		if err := validateInstalled(*a, false, path+".installed_as"); err != nil {
 			return err

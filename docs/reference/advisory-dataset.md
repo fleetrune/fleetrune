@@ -15,6 +15,11 @@ can produce it [from another source](../contributing/adding-a-source.md). To get
 
 ## The dataset format
 
+`fetched_at` is the download time. For a local conversion, set it with
+[`--fetched-at`](cli/fleetrune-advisories.md#convert). Otherwise it comes
+from the input file's modification time, at most the time of conversion.
+The dataset stores the time alone. Keep a record of how you got it.
+
 Format `fleetrune-advisories`. Version `1.0` is about WordPress core, plugins and themes, and
 version `1.1` [can be about Composer packages](#datasets-about-composer-packages) instead. One JSON object; the reader
 streams it and refuses files over 256 MiB or 500,000 records. Unknown

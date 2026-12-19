@@ -855,9 +855,14 @@ func (l FindingList) workList() []string {
 func (o *textOut) findings(l FindingList) {
 	o.coreFiles(l.CoreFiles)
 	o.heading("FINDINGS")
+	if l.Advisory != "" {
+		o.para("Advisory: "+l.Advisory, "  ", "  ", plain)
+	}
+	names := l.findingNames()
+	counted := distinct(l.Findings, names)
 	sites := map[string]bool{}
 	var c report.SeverityCounts
-	for _, f := range l.Findings {
+	for _, f := range counted {
 		if f.Severity != model.SeverityUnknown {
 			sites[f.Site] = true
 		}
@@ -876,6 +881,9 @@ func (o *textOut) findings(l FindingList) {
 	if _, r := ratedFindings(l.Accepted); r > 0 {
 		none = "No open known vulnerabilities"
 	}
+	if l.Advisory != "" {
+		none = "No open vulnerability matches this advisory"
+	}
 	if rated == 0 {
 		// The notices come before the sentence about proof.
 		s := none + scope + " " + checkedSites(l) + info + "."
@@ -888,30 +896,48 @@ func (o *textOut) findings(l FindingList) {
 		o.para(s, "  ", "  ", plain)
 	} else {
 		o.para(fmt.Sprintf("%s%s on %s: %s%s.", plural(rated, "possible known vulnerability", "possible known vulnerabilities"), scope,
-			plural(len(sites), "site", "sites"), c.Breakdown(), info)+repeatedText(l.Repeated), "  ", "  ", report.SeverityStyle(c.Worst()))
+			plural(len(sites), "site", "sites"), c.Breakdown(), info), "  ", "  ", report.SeverityStyle(c.Worst()))
 	}
 	if s := leftOutText(l); s != "" {
 		o.para(s, "  ", "  ", plain)
 	}
-	if s := exploitedFindings(l.Findings); s != "" {
+	if s := exploitedFindings(counted); s != "" {
 		o.para(s, "  ! ", "    ", tf.BoldRed)
 	}
-	if n := suspendedIn(l.Findings); n > 0 {
+	if n := suspendedIn(counted); n > 0 {
 		o.para(suspendedCount(n)+".", "  ! ", "    ", tf.Yellow)
 	}
-	if n := expiredIn(l.Findings); n > 0 {
+	if n := expiredIn(counted); n > 0 {
 		o.para(report.CountAgain(n)+".", "  ! ", "    ", tf.Yellow)
 	}
-	if lines := l.workList(); len(lines) > 0 {
+	if l.BySite != nil {
+		for _, site := range l.BySite {
+			o.b.WriteString("\n")
+			o.para(site.Site, "  ", "  ", tf.Bold)
+			for _, c := range site.Components {
+				o.para(c.Line(), "  - ", "    ", plain)
+			}
+		}
+	} else if lines := l.workList(); len(lines) > 0 {
 		o.b.WriteString("\n  Work list\n")
 		for _, line := range lines {
 			o.para(line, "  - ", "    ", plain)
 		}
 	}
-	names := l.findingNames()
-	o.findingBlocks(l.Findings, names)
+	if l.BySite == nil {
+		o.findingBlocks(l.Findings, names)
+	} else {
+		for fs := l.Findings; len(fs) > 0; {
+			n := 1
+			for n < len(fs) && fs[n].Site == fs[0].Site {
+				n++
+			}
+			o.findingBlocks(fs[:n], names)
+			fs = fs[n:]
+		}
+	}
 	if len(l.Accepted) > 0 {
-		o.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", report.FormatInt(len(l.Accepted))))
+		o.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", report.FormatInt(len(distinct(l.Accepted, names)))))
 		o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
 		o.findingBlocks(l.Accepted, names)
 	}
@@ -937,9 +963,16 @@ func scopeText(l FindingList) string {
 // leftOutText names the filter and counts what it keeps out of the list; ""
 // without a filter.
 func leftOutText(l FindingList) string {
-	filter := "--min-severity=" + given(l.MinSeverity, l.Given) + "."
+	var flags []string
+	if l.Advisory != "" {
+		flags = append(flags, "--advisory="+l.Advisory)
+	}
+	if l.MinSeverity != "" && l.MinSeverity != model.SeverityUnknown {
+		flags = append(flags, "--min-severity="+given(l.MinSeverity, l.Given))
+	}
+	filter := strings.Join(flags, " and ") + "."
 	switch {
-	case l.MinSeverity == "" || l.MinSeverity == model.SeverityUnknown:
+	case len(flags) == 0:
 		return ""
 	case l.LeftOut == 0:
 		return "No open finding is left out because of " + filter
@@ -1578,10 +1611,16 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		names := x.findingNames()
 		mdCoreFiles(&b, x.CoreFiles)
 		p("## Possible known vulnerabilities across the fleet\n\n")
+		if x.Advisory != "" {
+			p("Advisory: %s\n\n", md(x.Advisory))
+		}
 		if len(x.Findings) == 0 {
 			none := "None matched"
 			if _, r := ratedFindings(x.Accepted); r > 0 {
 				none = "None open"
+			}
+			if x.Advisory != "" {
+				none = "No open vulnerability matches this advisory"
 			}
 			if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
 				none += " " + scopeText(x)
@@ -1592,16 +1631,28 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
 			}
 		} else {
-			if s := exploitedFindings(x.Findings); s != "" {
+			counted := distinct(x.Findings, names)
+			if _, rated := ratedFindings(counted); rated > 0 {
+				p("%s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"))
+			}
+			if s := exploitedFindings(counted); s != "" {
 				p("> **Known to be exploited:** %s\n\n", md(s))
 			}
-			if n := suspendedIn(x.Findings); n > 0 {
+			if n := suspendedIn(counted); n > 0 {
 				p("%s.\n\n", suspendedCount(n))
 			}
-			if n := expiredIn(x.Findings); n > 0 {
+			if n := expiredIn(counted); n > 0 {
 				p("%s.\n\n", report.CountAgain(n))
 			}
-			if lines := x.workList(); len(lines) > 0 {
+			if x.BySite != nil {
+				for _, site := range x.BySite {
+					p("### %s\n\n", md(site.Site))
+					for _, c := range site.Components {
+						p("- %s\n", md(c.Line()))
+					}
+					p("\n")
+				}
+			} else if lines := x.workList(); len(lines) > 0 {
 				p("### Work list\n\n")
 				for _, line := range lines {
 					p("- %s\n", md(line))
@@ -1893,11 +1944,19 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			}
 		}
 	case FindingList:
-		row("severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
+		header := []string{"severity", "site", "component_type", "slug", "entry_id", "installed_version", "fixed_version", "cve", "advisory_id", "cvss", "title", "confidence", "source", "reference", "fixed_version_branch_dependent",
 			"acceptance", "acceptance_expires", "acceptance_reason", "composer_group", "malicious", "other_cves", "also_reported",
-			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
+			"known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited"}
+		priority := map[string]SiteWork{}
+		if x.BySite != nil {
+			header = append(header, "site_severity", "site_exploited", "update")
+			for _, s := range x.BySite {
+				priority[s.Site] = s
+			}
+		}
+		row(append(header, "attribution")...)
 		for _, c := range x.CoreFiles {
-			cells := make([]string, 30)
+			cells := make([]string, len(header)+1)
 			cells[1], cells[2], cells[3], cells[10] = c.Site, model.ComponentCore, "wordpress", c.text()
 			row(cells...)
 		}
@@ -1911,7 +1970,20 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			cells := []string{f.Severity, f.Site, f.ComponentType, f.Slug, optStr(f.EntryID), f.InstalledVersion, optStr(f.FixedVersion), optStr(f.CVE), f.AdvisoryID,
 				cvss, f.Title, f.Confidence, f.Source, f.Reference, strconv.FormatBool(f.FixedVersionBranchDependent), state, expires, reason,
 				optStr(f.ComposerGroup), strconv.FormatBool(f.Malicious), strings.Join(f.OtherCVEs, " "), alsoReportedCell(f.Finding)}
-			row(append(append(append(cells, exploitedCells(inv, f.Finding)...), cells11(f.Finding)...), once(attributions(inv, f.Finding)))...)
+			cells = append(append(cells, exploitedCells(inv, f.Finding)...), cells11(f.Finding)...)
+			if x.BySite != nil {
+				s := priority[f.Site]
+				exploited := ""
+				if s.Site != "" {
+					exploited = strconv.FormatBool(s.Exploited)
+				}
+				update := f.target.text()
+				if f.Malicious {
+					update = "remove it"
+				}
+				cells = append(cells, s.Severity, exploited, update)
+			}
+			row(append(cells, once(attributions(inv, f.Finding)))...)
 		}
 	case DiffResult:
 		row("change", "component_type", "slug", "entry_id", "old_version", "new_version", "direction", "severity", "advisory_id", "cve", "title",

@@ -125,12 +125,12 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 			here := map[string]bool{}
 			for i, name := range fieldOrder(rt) {
 				in := rt.Field(i).Tag.Get("within")
-				if in != "" && !strings.HasPrefix(path, in+".") {
+				if in != "" && !model.FieldWithin(path, in) {
 					continue // the JSON has the field only there
 				}
 				names = append(names, name)
 				here[name] = true
-				if rt.Field(i).Tag.Get("since") == "" || in != "" {
+				if rt.Field(i).Tag.Get("since") == "" || in != "" && !isOptional(rt.Field(i)) {
 					always = append(always, name)
 				}
 			}
@@ -161,7 +161,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				// always present ([] when empty); every other slice and
 				// pointer is nullable.
 				wantNull := (ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice) &&
-					fp != "checks" && (ft.Kind() != reflect.Slice || !strings.HasPrefix(fp, "core_checksums.")) && !strings.HasSuffix(fp, "advisories.undetermined") && fp != "checks[].skipped" &&
+					fp != "checks" && (ft.Kind() != reflect.Slice || !strings.HasPrefix(fp, "core_checksums.")) && !strings.HasSuffix(fp, "advisories.undetermined") && !strings.Contains(fp, ".details[].") && fp != "checks[].skipped" &&
 					fp != "findings[].other_cves" && fp != "findings[].also_reported" && fp != "findings[].also_reported[].composer_group"
 				wantNull = wantNull && !isOptional(f) && f.Tag.Get("within") == "" || f.Tag.Get("nullable") == "true"
 				if nullOK != wantNull {

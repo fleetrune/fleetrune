@@ -3,6 +3,7 @@ package report
 import (
 	"cmp"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -430,21 +431,108 @@ func missingSoftware(inv *model.Inventory) string {
 	return fmt.Sprintf(text, ": "+strings.Join(names, ", ")) + " The folder may be missing, have another name or be in a place that the scan does not read."
 }
 
-// distinctComponents counts components by type and slug: two entry files of
-// one plugin directory are one component to the reader.
-func distinctComponents(fs []model.Finding) int {
+func (n ComponentNames) distinctComponents(fs []model.Finding) int {
 	seen := map[string]bool{}
 	for _, f := range fs {
-		seen[componentKey(f.ComponentType, f.Slug, nil, "")] = true
+		seen[n.component(f)] = true
 	}
 	return len(seen)
 }
+
+type entryVersion struct{ file, version string }
 
 // ComponentNames identifies a plugin by entry file and version. The same
 // finding can cover a normal plugin and a must-use plugin.
 type ComponentNames struct {
 	plugins map[string][]*model.Plugin
 	shared  map[string]bool
+	entries map[entryVersion]int
+}
+
+// component distinguishes a plugin folder from a single file or a
+// must-use folder of the same name.
+func (n ComponentNames) component(f model.Finding) string {
+	if f.EntryID == nil {
+		return componentKey(f.ComponentType, f.Slug, nil, "")
+	}
+	if strings.Contains(*f.EntryID, "/") {
+		return n.Group(f)
+	}
+	return n.Finding(f) + " " + *f.EntryID
+}
+
+// FolderAdvisory identifies an advisory that can repeat across main files.
+// Keep open and accepted findings apart. An empty key never repeats.
+func (n ComponentNames) FolderAdvisory(f model.Finding) string {
+	if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") {
+		return ""
+	}
+	return n.Group(f) + "\x00" + f.AdvisoryID + pick(f.Accepted == nil, "+", "-")
+}
+
+// Distinct counts a folder advisory once, even with different versions
+// in the headers.
+func (n ComponentNames) Distinct(fs []model.Finding) []model.Finding {
+	seen := map[string]bool{}
+	var out []model.Finding
+	for i, f := range fs {
+		if key := n.FolderAdvisory(f); key != "" {
+			if seen[key] {
+				if out == nil {
+					out = slices.Clone(fs[:i])
+				}
+				continue
+			}
+			seen[key] = true
+		}
+		if out != nil {
+			out = append(out, f)
+		}
+	}
+	if out == nil {
+		return fs
+	}
+	return out
+}
+
+// rows joins identical findings from different entry files for display.
+// Only join whole sets. The update table has one row per entry and must
+// keep every advisory for each version, including any differing advice.
+func (n *ComponentNames) rows(fs []model.Finding) []model.Finding {
+	files := map[entryVersion][]int{}
+	var order []entryVersion
+	for i, f := range fs {
+		if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") {
+			continue
+		}
+		k := entryVersion{*f.EntryID, f.InstalledVersion}
+		if files[k] == nil {
+			order = append(order, k)
+		}
+		files[k] = append(files[k], i)
+	}
+	same := func(i, j int) bool {
+		a, b := fs[i], fs[j]
+		b.EntryID = a.EntryID
+		return reflect.DeepEqual(a, b)
+	}
+	first := map[string]entryVersion{}
+	hide := map[entryVersion]bool{}
+	n.entries = map[entryVersion]int{}
+	for _, k := range order {
+		group := files[k]
+		id := n.Group(fs[group[0]]) + "\x00" + k.version
+		if other, ok := first[id]; !ok {
+			first[id] = k
+		} else if slices.EqualFunc(files[other], group, same) {
+			n.entries[other] = max(1, n.entries[other]) + 1
+			hide[k] = true
+		}
+	}
+	if len(hide) == 0 {
+		return fs
+	}
+	return slices.DeleteFunc(slices.Clone(fs), func(f model.Finding) bool { return hide[entryVersion{deref(f.EntryID), f.InstalledVersion}] })
 }
 
 // NamesOf indexes the entries of one inventory.
@@ -506,11 +594,14 @@ func (n ComponentNames) Group(f model.Finding) string {
 
 // Finding names a component in a row about one main file.
 func (n ComponentNames) Finding(f model.Finding) string {
+	if count := n.entries[entryVersion{deref(f.EntryID), f.InstalledVersion}]; count > 1 {
+		return n.Group(f) + " (" + FormatInt(count) + " entry files)"
+	}
 	return n.name(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, deref(f.ComposerGroup), false)
 }
 
 func (n ComponentNames) update(u componentUpdate) string {
-	return n.name(u.typ, u.slug, u.entry, u.installed, u.group, false)
+	return n.Finding(model.Finding{ComponentType: u.typ, Slug: u.slug, EntryID: u.entry, InstalledVersion: u.installed, ComposerGroup: &u.group})
 }
 
 func duplicateSlugs(ps []model.Plugin) map[string]bool {
@@ -666,7 +757,8 @@ func vulnNote(fs []model.Finding) string {
 // vulnerabilities. With only notices it reads "No known vulnerabilities
 // matched, plus 2 informational notices". Accepted findings are left out of
 // all these numbers and counted at the end: "; 2 accepted (1 high, 1 low)".
-func Headline(fs []model.Finding) string {
+func (n ComponentNames) Headline(fs []model.Finding) string {
+	fs = n.Distinct(fs)
 	open, accepted := SplitAccepted(fs)
 	rated, info := SplitInformational(open)
 	acceptedRated, _ := SplitInformational(accepted)
@@ -678,7 +770,7 @@ func Headline(fs []model.Finding) string {
 	} else {
 		s = fmt.Sprintf("%s in %s: %s",
 			plural(len(rated), "possible known vulnerability", "possible known vulnerabilities"),
-			plural(distinctComponents(rated), "component", "components"),
+			plural(n.distinctComponents(rated), "component", "components"),
 			CountFindings(rated).Breakdown())
 		if n := WithoutFix(rated); n > 0 {
 			s += fmt.Sprintf(" (%s without a fix)", FormatInt(n))

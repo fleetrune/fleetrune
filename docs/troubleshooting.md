@@ -541,6 +541,17 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+**Different numbers of findings.** A plugin with two main files can
+give two JSON findings for one advisory. The report and `fleet findings`
+count it once per component and site. `fleet summary` counts both files.
+Use `fleet findings DIR --advisory=ID --by=site` to see where to update.
+Leave off the filter to check for other fixes.
+
+**Cannot show client names.** Run `fleet brief --names-for` or
+`fleet check-answer --names-from` in your terminal. You can redirect
+stdout if stderr stays on the terminal. The check helps prevent an
+assistant from collecting client names by accident.
+
 When a rescan says "no longer in the advisory data", the affected version
 is still installed. Compare the source, dates and record counts of the
 datasets for that site. Check both inventories with the same data.
@@ -678,6 +689,12 @@ exit 4 with `validate` and is held back by the uploader (exit 1).
 
 ## fleetrune-advisories
 
+**The file date is wrong.** Copying a feed can change its modification
+time. Run `convert` again with the time of download, for example
+`--fetched-at=2026-12-15T00:50:42Z`. Check the clock and time zone
+if it says the time is in the future. If you do not know the time,
+get a fresh copy.
+
 Errors print `fleetrune-advisories: error: <message>` and indented hints.
 
 | Message | Exit | Cause | Fix |
@@ -721,6 +738,10 @@ A failed `fetch` never replaces an existing dataset at `--out`. With several sou
 tried, the good ones are written, the others keep their old file, and the exit code is not 0.
 
 ## fleetrune-upload
+
+**SITE-ID in a preview.** The site is still a placeholder. Replace
+each one with the site's ID or mark the row `skip` before `--send`.
+A preview needs no `--url` and opens no connection.
 
 A report marked `rematched: true` is refused (exit 1). Upload the original
 scan. Cloud does not yet store rematched reports.

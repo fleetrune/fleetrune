@@ -540,9 +540,10 @@ standard input.
                            not noticed. With --names-from the name is the title
 
 Neither command prints a name of a site or an inventory, also not in an error,
-unless you ask with --names-for or --names-from. These two work only in a
-terminal, which the shell of an assistant usually is not. That avoids an
-accident and is no lock. Other commands do print names.
+unless you ask with --names-for or --names-from. To keep client names out
+of an assistant's command output, these flags require a terminal on stdout
+or stderr. You can redirect stdout to a file or pipe if stderr stays on the
+terminal. A pseudo-terminal passes too. Other commands do print names.
 
 Example:
   fleetrune fleet brief "$HOME/fleetrune/inventories/2026-12-15" > brief.json

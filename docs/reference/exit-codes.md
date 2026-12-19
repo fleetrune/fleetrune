@@ -257,6 +257,10 @@ A partial comparison gives 1 for `findings` and a new gap gives 1 for `diff`.
 This includes a site with no matching file after a successful comparison.
 The [nightly script](../guides/schedule.md) reports that loss with 4.
 
+`fleet findings --by=site` changes the order. `--advisory` and
+`--min-severity` filter the display. None changes the exit code.
+A bad filter or grouping gives 2.
+
 For vulnerability thresholds, `fleet findings --fail-on` passes (code 0) only when every loaded site was checked.
 Code 1 means that some site was scanned without `--advisories`, its advisory check
 failed, or its scan was partial, for any reason: `scan --fail-on` exits 1 for the
@@ -307,7 +311,7 @@ stdout fails.
 | --- | --- |
 | 0 | Success. Also when `inspect` prints `STALE`: the dataset is old but valid |
 | 1 | Only `inspect --fail-if-stale`: the dataset or list is valid, but `STALE` |
-| 2 | Invalid usage (also no command), or an input or output path that cannot be used (missing or read-only directory, a FIFO for `--in`) |
+| 2 | Invalid usage (also no command), or an input or output path that cannot be used (missing or read-only directory, a FIFO for `--in`), or an invalid or future `--fetched-at` |
 | 3 | API key missing, malformed or rejected |
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |
 | 5 | Invalid or oversized feed or dataset |
@@ -325,9 +329,9 @@ dates above gives 5 with or without that flag.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Every report was stored, was already there or is marked `skip`. In a preview: every report is ready to be sent |
+| 0 | Every report was stored, was already there or is marked `skip`. A preview can still lack `--url` or have `SITE-ID` placeholders |
 | 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, rematched locally, invalid, or refused by the service. The other reports were handled |
-| 2 | Invalid usage, or the argument or the sites file cannot be used. Nothing was sent |
+| 2 | Invalid usage, or the argument or the sites file cannot be used. Includes `--send` without `--url` or with a `SITE-ID` placeholder. Nothing was sent |
 | 3 | The token is missing, malformed or not accepted, or others can read the token file |
 | 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |
 

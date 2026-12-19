@@ -712,42 +712,51 @@ func ValidateRecord(r model.AdvisoryRecord) (model.AdvisoryRecord, error) {
 	default:
 		return r, invalid(-1, "severity")
 	}
-	// A record that can match nothing and says nothing about that is a
-	// mistake: it would read as "not affected".
-	if len(r.Affected) > MaxRangesPerRecord || (len(r.Affected) == 0 && len(r.AffectedVersions) == 0 && !r.Incomplete) {
-		return r, invalid(-1, "affected")
-	}
-	for _, a := range r.Affected {
-		// A bound that cannot be compared would make the range meaningless;
-		// the fetcher never writes one, so it means corruption.
-		if a.From != "" && !comparable(r.Type, a.From) {
-			return r, invalid(-1, "affected")
-		}
-		if a.To != "" && !comparable(r.Type, a.To) {
-			return r, invalid(-1, "affected")
-		}
-	}
-	if len(r.AffectedVersions) > MaxAffectedVersions {
-		return r, invalid(-1, "affected_versions")
-	}
-	for _, v := range r.AffectedVersions {
-		if !comparable(r.Type, v) {
-			return r, invalid(-1, "affected_versions")
-		}
-	}
-	if r.FixedVersions == nil || len(r.FixedVersions) > MaxFixedVersions {
-		return r, invalid(-1, "fixed_versions")
-	}
-	for _, v := range r.FixedVersions {
-		if !comparable(r.Type, v) {
-			return r, invalid(-1, "fixed_versions")
-		}
+	if err := ValidateVersions(r.Type, r.Affected, r.AffectedVersions, r.FixedVersions, r.Incomplete); err != nil {
+		return r, err
 	}
 	r.FixedVersions = SortVersions(r.Type, r.FixedVersions)
 	if !ValidReference(r.Reference) {
 		r.Reference = ""
 	}
 	return r, nil
+}
+
+// ValidateVersions checks the versions in a dataset record or its copy
+// in the list of advisories to check by hand.
+func ValidateVersions(typ string, affected []model.AffectedRange, versions, fixes []string, incomplete bool) error {
+	// A record that can match nothing and says nothing about that is a
+	// mistake: it would read as "not affected".
+	if len(affected) > MaxRangesPerRecord || (len(affected) == 0 && len(versions) == 0 && !incomplete) {
+		return invalid(-1, "affected")
+	}
+	for _, a := range affected {
+		// A bound that cannot be compared would make the range meaningless;
+		// the fetcher never writes one, so it means corruption.
+		if a.From != "" && !comparable(typ, a.From) {
+			return invalid(-1, "affected")
+		}
+		if a.To != "" && !comparable(typ, a.To) {
+			return invalid(-1, "affected")
+		}
+	}
+	if len(versions) > MaxAffectedVersions {
+		return invalid(-1, "affected_versions")
+	}
+	for _, v := range versions {
+		if !comparable(typ, v) {
+			return invalid(-1, "affected_versions")
+		}
+	}
+	if fixes == nil || len(fixes) > MaxFixedVersions {
+		return invalid(-1, "fixed_versions")
+	}
+	for _, v := range fixes {
+		if !comparable(typ, v) {
+			return invalid(-1, "fixed_versions")
+		}
+	}
+	return nil
 }
 
 // SortVersions returns the versions that have a place in the order of

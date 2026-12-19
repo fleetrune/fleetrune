@@ -16,6 +16,8 @@ No known vulnerabilities matched. This is not proof the site is secure.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 
+For data converted without --fetched-at, the fetch time is the modification time (file date).
+
 ### Plugins
 
 No plugins found.

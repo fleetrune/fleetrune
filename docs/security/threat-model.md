@@ -289,6 +289,16 @@ in the inventory and in the upload preview. A brief leaves it out.
 
 ### A2 and A3: malicious dataset or compromised feed
 
+Advisories to check by hand come from the same untrusted dataset.
+The matcher limits them to 20,000 records and 100,000 ranges,
+individual versions and fixes together per dataset, including copies
+for different entries. Exceeding either limit fails the check. The
+inventory reader checks these bounds and version syntax again.
+The 8 MiB inventory limit still applies.
+
+A file date can change during copying. `convert --fetched-at` takes
+the operator's word for the download time. Neither time proves freshness.
+
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |
 | Crash or hang on malformed JSON | Strict streaming decoder, unknown fields rejected, depth and size bounds, 256 MiB / 500,000 records, per-field length limits, at most 4,096 bytes of whitespace between tokens | `TestReadHostile`, `TestReadLimits`, `FuzzDatasetRead`, `TestReadFileFIFO`, `TestHostileDatasetNeverBreaksValidate`, `TestMaxSpace` (jsonguard), tests/security `TestHostileDatasets` (37 hostile datasets), `TestWhitespaceDatasetMemory` | a legitimate limit-sized dataset still needs memory in proportion to its records |
@@ -351,6 +361,11 @@ even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked
 | A failed transfer leaves an old copy | Both schedules mark failed copies `--copy-failed`. The isolated scan requires a fresh list. Only the collector can write snapshots under systemd | tests/integration `TestCollectorHosting`, `TestCheckSitesCopyOnly`, `TestCollectorSchedules` | The server can lie or omit files. The transfer tests use a stand-in for SSH. Cron runs both steps under one account. Check both jobs and inventory dates after an interruption |
 
 ### Uploading reports
+
+A preview accepts the exact `SITE-ID` placeholder from a template and
+opens no connection. Before sending, the uploader requires a destination
+and refuses the whole list if any placeholder remains. Removing Composer
+also removes its advisory records for manual checks.
 
 A7, and your own mistakes. `fleetrune-upload` only.
 

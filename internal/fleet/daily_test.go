@@ -131,7 +131,7 @@ func TestSummaryExpiring(t *testing.T) {
 }
 
 // TestFindingsNameFilesOnce: a plugin with two main files is one site in the
-// list, its files are named once, and the headline explains the higher count.
+// list, its files are named once, and the headline counts each advisory once per site.
 func TestFindingsNameFilesOnce(t *testing.T) {
 	sites := manySites(30, "2027-06-30")
 	for i := range sites {
@@ -142,7 +142,7 @@ func TestFindingsNameFilesOnce(t *testing.T) {
 		t.Errorf("a file name is there %d times:\n%s", n, out)
 	}
 	f := flat(out)
-	for _, want := range []string{"60 possible known vulnerabilities on 30 sites: 60 critical. 30 of them are repeats", "in several files of the plugin: twin/a.php"} {
+	for _, want := range []string{"30 possible known vulnerabilities on 30 sites: 30 critical.", "in several files of the plugin: twin/a.php"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("lacks %q:\n%s", want, f)
 		}
@@ -171,9 +171,14 @@ func TestFindingsExploitedOnly(t *testing.T) {
 			s.Inv.Findings[i].KnownExploited = nil
 		}
 	}
+	// The data counts both files on each site. Text and Markdown
+	// count the one advisory that the two files share.
+	if got := Findings(sites, MinExploited).LeftOut; got != 4 {
+		t.Errorf("%d findings left out, want 4", got)
+	}
 	for _, f := range []Format{FormatText, FormatMarkdown} {
 		for min, wants := range map[string][]string{
-			MinExploited: {"known to be exploited on the sites that were checked", "4 other open findings are not shown because of --min-severity=exploited.",
+			MinExploited: {"known to be exploited on the sites that were checked", "2 other open findings are not shown because of --min-severity=exploited.",
 				"No site was compared with the list of known exploited vulnerabilities, so this says nothing about them."},
 			model.SeverityCritical: nil,
 		} {

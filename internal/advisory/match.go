@@ -10,6 +10,10 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
+// MaxUncheckedVersions bounds the total ranges, single versions and fixes
+// listed for manual checks per dataset.
+const MaxUncheckedVersions = maxKeptRanges
+
 // Options configures Match.
 type Options struct {
 	Now    time.Time     // zero = time.Now()
@@ -137,7 +141,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	}
 	metas := map[string]*model.AdvisoryMeta{}
 	for i, path := range paths {
-		m := &matcher{index: index, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
+		m := &matcher{index: index, lastRecord: map[unknownKey]int{}, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
@@ -178,7 +182,10 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			// finding" would read as "core not affected".
 			if v := inv.WordPress.Version; v == nil || !ValidVersion(*v) {
 				core := model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}
-				m.undetermined[unknownKey{refKey: keyOf(core)}] = core
+				k := unknownKey{refKey: keyOf(core)}
+				if _, exists := m.undetermined[k]; !exists {
+					m.undetermined[k] = core
+				}
 			}
 			incomplete = incomplete || inv.Plugins == nil || inv.Themes == nil
 		} else {
@@ -406,16 +413,36 @@ type unknownKey struct {
 
 // unknown remembers a component that could not be compared. As for a finding,
 // the runtime group stands for a package that both groups have in one version.
-func (m *matcher) unknown(c *installed) {
+func (m *matcher) unknown(c *installed, record *model.AdvisoryRecord) error {
 	k, r := unknownKey{refKey: keyOf(c.ref)}, c.ref
 	if r.ComponentType == model.ComponentComposer {
 		k.version = c.version
-		if old, seen := m.undetermined[k]; seen && *old.ComposerGroup == model.ComposerRuntime {
-			return
-		}
 		r.InstalledVersion, r.ComposerGroup = model.Str(c.version), c.group
 	}
+	// A slug can occur thousands of times. Bound the total retained over
+	// all entries, including ranges shared by several copies of a plugin.
+	old := m.undetermined[k]
+	if old.ComposerGroup != nil && *old.ComposerGroup == model.ComposerRuntime {
+		r.ComposerGroup = old.ComposerGroup
+	}
+	if m.lastRecord[k] == m.recordNumber {
+		r.Details = old.Details
+		m.undetermined[k] = r
+		return nil
+	}
+	m.lastRecord[k] = m.recordNumber
+	m.details++
+	m.versions += len(record.Affected) + len(record.AffectedVersions) + len(record.FixedVersions)
+	if m.details > policy.MaxFindings || m.versions > MaxUncheckedVersions {
+		m.stopReason = model.ReasonLimitReached
+		return errStop
+	}
+	r.Details = append(old.Details, model.UncheckedAdvisory{
+		AdvisoryID: record.ID, Severity: record.Severity, Affected: record.Affected,
+		AffectedVersions: append([]string{}, record.AffectedVersions...), Incomplete: record.Incomplete, FixedVersions: record.FixedVersions,
+	})
 	m.undetermined[k] = r
+	return nil
 }
 
 func keyOf(r model.ComponentRef) refKey {
@@ -427,11 +454,13 @@ func keyOf(r model.ComponentRef) refKey {
 }
 
 type matcher struct {
-	index        map[compKey][]installed
-	source       string
-	findings     []model.Finding
-	limited      bool
-	undetermined map[unknownKey]model.ComponentRef
+	index                           map[compKey][]installed
+	source                          string
+	findings                        []model.Finding
+	limited                         bool
+	undetermined                    map[unknownKey]model.ComponentRef
+	lastRecord                      map[unknownKey]int
+	recordNumber, details, versions int
 
 	deadline    time.Time
 	budget      int // version comparisons left
@@ -481,6 +510,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	if err := m.checkClock(); err != nil {
 		return err
 	}
+	m.recordNumber++
 	comps := m.index[compKey{r.Type, model.LowerASCII(r.Slug)}]
 	if len(comps) > 0 {
 		m.known.keep(r)
@@ -497,7 +527,9 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		c := &comps[i]
 		if !c.key.Comparable() && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.
-			m.unknown(c)
+			if err := m.unknown(c, r); err != nil {
+				return err
+			}
 			continue
 		}
 		res, seen := m.memo[c.key]
@@ -529,7 +561,9 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 			// reader guarantees bounds are in the grammar and the
 			// installed version was checked above, so !ok is unreachable;
 			// treat it as undetermined rather than "not affected".
-			m.unknown(c)
+			if err := m.unknown(c, r); err != nil {
+				return err
+			}
 			continue
 		}
 		if !affected {

@@ -22,8 +22,8 @@ sent, and where. It never reads website files. The scanner, fleetrune, has no
 network access and does not need this program.
 
 Usage:
-  fleetrune-upload DIR         --url=URL --sites=FILE [--send]
-  fleetrune-upload REPORT.json --url=URL --site=ID    [--send]
+  fleetrune-upload DIR         [--url=URL] --sites=FILE [--send]
+  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--send]
   fleetrune-upload DIR --sites-template
   fleetrune-upload REPORT.json --print-body
   fleetrune-upload --version | --help
@@ -35,6 +35,7 @@ Cloud does not yet store reports from fleetrune rematch.
 Where to:
   --url=URL            Address of the service, without a path. https only;
                        plain http only to this computer, for tests.
+                       Required only with --send.
   --site=ID            The site's id in FleetRune Cloud, for one report.
   --sites=FILE         Which report belongs to which site, one per line:
                          REPORT.json  SITE-ID  LABEL
@@ -44,6 +45,8 @@ Where to:
                        is not sent. Two lines may not have the same label.
                        Reports that are not in the file are never sent.
   --sites-template     Print such a file for DIR, to fill in the site ids.
+                       Preview warns for each SITE-ID left to fill in.
+                       With --send, one placeholder stops the whole run.
 
 What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
@@ -98,7 +101,7 @@ Examples:
 
 Exit codes:
   0  every report was stored, was there already or is marked skip; in a
-     preview, every report is ready to be sent
+     preview, the address and SITE-ID placeholders may still be missing
   1  at least one report was not sent and needs your attention; the others
      were handled
   2  invalid usage, or a path or the sites file cannot be used; nothing sent
@@ -119,8 +122,14 @@ valid inventory in format 1.0, 1.1 or 1.2, as `fleetrune validate` checks it, an
 preview. A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited`
 or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
 `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
+when it lists advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
 A rematch always writes 1.2.
+
+Preview works without `--url`. It warns for each `SITE-ID` left in
+the template. `--send` requires the address and a completed list.
+The preview counts advisory records to check by hand, including the
+IDs, severity, affected versions and fixes that would be sent.
 
 A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
