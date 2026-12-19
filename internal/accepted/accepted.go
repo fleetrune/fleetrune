@@ -101,12 +101,13 @@ type File struct {
 	entries []entry
 	scopes  map[key]*scope
 
-	matched []bool          // a finding was marked by this entry
-	missed  []bool          // an entry's finding was seen on a site with another label, or none
-	idForCV map[int]string  // entry that names a CVE -> the advisory ID it should have
-	labels  map[string]bool // labels of the sites seen
-	byLabel map[string]bool // labels that made an entry accept a finding
-	partial bool            // some site was not, or not fully, looked at
+	matched   []bool          // a finding was marked by this entry
+	missed    []bool          // an entry's finding was seen on a site with another label, or none
+	idForCV   map[int]string  // entry that names a CVE -> the advisory ID it should have
+	labels    map[string]bool // labels of the sites seen
+	byLabel   map[string]bool // labels that made an entry accept a finding
+	rematched bool            // the run used saved inventories
+	partial   bool            // some site was not, or not fully, looked at
 	// packages: a site of the run had its Composer packages checked, so an
 	// entry about one that matched nothing may really be unused.
 	packages bool
@@ -483,7 +484,7 @@ func (f *File) Names(label string) string {
 func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
 
 // Apply marks the findings of inv that an entry covers: accepted through the
-// entry's last day, judged by the day of the scan in UTC, and as expired
+// entry's last day, judged by the day of the comparison in UTC, and as expired
 // after it. The acceptance of a finding marked as known to be exploited is
 // suspended unless the entry says accept_exploited, so package exploited has
 // to run first. It sets the schema version that carries the marks, also when
@@ -491,11 +492,12 @@ func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
 func (f *File) Apply(inv *model.Inventory) {
 	inv.Extend()
 	inv.AcceptedFile = true
+	f.rematched = inv.Rematched
 	if inv.Findings == nil || inv.Status != model.StatusComplete {
 		f.partial = true
 	}
 	f.packages = f.packages || inv.ComposerAdvisories != nil
-	day := report.FormatDate(inv.CollectedAt)
+	day := report.FormatDate(inv.ComparisonTime())
 	if inv.Label != nil {
 		f.labels[*inv.Label] = true
 	}
@@ -671,7 +673,11 @@ func (f *File) Warnings(single bool) []string {
 	}
 	var out []string
 	if len(unlabelled) > 0 {
-		out = append(out, "accepted file: "+f.list(unlabelled, nil)+" not used: limited to site labels, and this scan has no --label")
+		why := "this scan has no --label"
+		if f.rematched {
+			why = "this inventory has no label"
+		}
+		out = append(out, "accepted file: "+f.list(unlabelled, nil)+" not used: limited to site labels, and "+why)
 	}
 	if len(elsewhere) > 0 {
 		out = append(out, "accepted file: "+f.list(elsewhere, nil)+" not used: for a finding of this site, but limited to other site labels")

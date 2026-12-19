@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -21,7 +22,7 @@ type mdReport struct {
 
 func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.updates(inv)}
-	r.header()
+	r.header(opts.AsOf)
 	if lines := coverageLines(inv); len(lines) > 0 {
 		r.p("### Coverage\n\n")
 		for _, line := range lines {
@@ -47,15 +48,25 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 
 func (r *mdReport) p(format string, args ...any) { fmt.Fprintf(&r.b, format, args...) }
 
-func (r *mdReport) header() {
+func (r *mdReport) header(asOf time.Time) {
 	inv := r.inv
 	title := "WordPress maintenance report"
 	if inv.Label != nil {
 		title += ": " + md(*inv.Label)
 	}
 	r.p("## %s (%s)\n\n", title, FormatDate(inv.CollectedAt))
-	r.p("Scanned %s with FleetRune %s. The scan reads files only; it does not log in to the site or run its code.\n\n",
-		FormatTime(inv.CollectedAt), md(inv.ScannerVersion))
+	if inv.Rematched {
+		for _, line := range comparisonLines(inv, asOf) {
+			r.p("%s\n\n", md(line))
+		}
+		if inv.CollectionStale {
+			r.p("> **Warning:** %s\n\n", md(CollectionWarning(inv)))
+		}
+		r.p("Rematched %s · %s.\n\n", FormatTime(inv.MatchedAt), md(comparisonBuilds(inv)))
+	} else {
+		r.p("Scanned %s with FleetRune %s. The scan reads files only; it does not log in to the site or run its code.\n\n",
+			FormatTime(inv.CollectedAt), md(inv.ScannerVersion))
+	}
 
 	r.p("**Summary**\n\n")
 	wp := "unknown version"
@@ -96,12 +107,12 @@ func (r *mdReport) header() {
 		}
 	}
 	inc := IncompleteChecks(inv)
+	what := pick(inv.Rematched, "comparison", "scan")
+	r.p("- **%s status:** %s\n\n", tf.Capitalize(what), pick(len(inc) == 0, "complete", "partial"))
 	if len(inc) == 0 {
-		r.p("- **Scan status:** complete\n\n")
 		return
 	}
-	r.p("- **Scan status:** partial\n\n")
-	r.p("> **Partial scan.** %s incomplete, so the results below may be missing items.\n>\n", tf.Capitalize(plural(len(inc), "check is", "checks are")))
+	r.p("> **Partial %s.** %s incomplete, so the results below may be missing items.\n>\n", what, tf.Capitalize(plural(len(inc), "check is", "checks are")))
 	for _, c := range inc {
 		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckExplanation(inv, c)))
 		if sk := SkippedText(c); sk != "" {

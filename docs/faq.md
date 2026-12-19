@@ -132,8 +132,8 @@ what to do. Partial is exit code 1, so treat 1 as a warning in scripts.
 The usual causes, in rough order:
 
 1. **Your dataset predates the advisory**, or the inventory was scanned
-   with an older dataset. Fetch, then rescan. `fleet findings` shows
-   findings stored at scan time.
+   with an older dataset. Fetch, then rescan or [rematch](reference/cli/rematch.md).
+   `fleet findings` shows the findings saved in the inventory.
 2. **No dataset was used** (`findings: null`). Check for `--advisories`.
 3. **The folder name differs from the advisory slug** (renamed or premium
    copy, `plugin-name-pro`). Matching is by folder name (slug).

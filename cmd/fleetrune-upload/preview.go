@@ -112,7 +112,14 @@ func describe(b *strings.Builder, it *item) {
 	default:
 		line("label: none")
 	}
-	line("scanned %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+	if inv.Rematched {
+		line("collected %s, rematched %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.FormatTime(inv.MatchedAt), report.Sanitize(inv.MatchedBy), inv.Status)
+		if inv.CollectionStale {
+			line("%s", report.CollectionWarning(inv))
+		}
+	} else {
+		line("scanned %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+	}
 	wp := "version unknown"
 	if inv.WordPress.Version != nil {
 		wp = *inv.WordPress.Version
@@ -184,7 +191,7 @@ func describe(b *strings.Builder, it *item) {
 		}
 		describeExploited(line, inv)
 		if it.advised > 0 {
-			line("versions to update to, as the scan named them, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else", plural(it.advised, "component"))
+			line("versions to update to, as listed in the report, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else", plural(it.advised, "component"))
 		}
 		switch it.reasons {
 		case reasonsRemoved:

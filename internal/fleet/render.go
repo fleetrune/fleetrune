@@ -144,7 +144,7 @@ func scanAge(collected string, now time.Time) string {
 	return report.ShortAge(t, now)
 }
 
-// datasetAge is the age of the site's advisory data when it was scanned: of
+// datasetAge is the age of the site's advisory data at comparison: of
 // the older dataset when there are two.
 func datasetAge(s SiteSummary) string {
 	oldest := s.DatasetFetchedAt
@@ -155,7 +155,11 @@ func datasetAge(s SiteSummary) string {
 		return "none"
 	}
 	ft, ok1 := report.ParseTime(*oldest)
-	ct, ok2 := report.ParseTime(s.CollectedAt)
+	when := s.CollectedAt
+	if s.MatchedAt != nil {
+		when = *s.MatchedAt
+	}
+	ct, ok2 := report.ParseTime(when)
 	if !ok1 || !ok2 {
 		return ""
 	}
@@ -447,7 +451,14 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if slices.Contains(tbl.Dropped, "SCANNED") {
 		scannedNote = ""
 	}
-	legend := "- means not available: the list could not be read, or the site was scanned without an advisory dataset." + scannedNote + " DATA is the advisory data's age when the site was scanned. STATUS partial: some checks were incomplete; see why with: fleetrune report FILE."
+	dataNote := " DATA is the advisory data's age when the site was scanned."
+	if slices.ContainsFunc(s.Sites, func(r SiteSummary) bool { return r.Rematched }) {
+		dataNote = " DATA is the advisory data's age when the comparison ran."
+		if scannedNote != "" {
+			scannedNote = " SCANNED shows the collection date and its age."
+		}
+	}
+	legend := "- means not available: the list could not be read, or the site was scanned without an advisory dataset." + scannedNote + dataNote + " STATUS partial: some checks were incomplete; see why with: fleetrune report FILE."
 	if t.ComposerChecked > 0 {
 		legend += composerDataNote
 	}
@@ -1548,7 +1559,11 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case DiffResult:
 		shared := sharedSlugs(x.before, x.after)
 		p("## Maintenance changes: %s\n\n", md(x.Site))
-		p("Compared scans from %s and %s.\n\n", report.FormatTime(x.BeforeAt), report.FormatTime(x.AfterAt))
+		if x.SameCollection {
+			p("Collected %s.\n\n", report.FormatTime(x.BeforeAt))
+		} else {
+			p("Compared scans from %s and %s.\n\n", report.FormatTime(x.BeforeAt), report.FormatTime(x.AfterAt))
+		}
 		for _, n := range x.Notes {
 			p("> %s\n", md(n))
 		}
@@ -1738,7 +1753,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		if x.Totals.SitesWithCoreDifferences != nil {
 			header = append(header, "core_differences", "sites_with_core_differences")
 		}
-		row(header...)
+		row(append(header, "rematched", "matched_at")...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1762,7 +1777,11 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if x.Totals.SitesWithCoreDifferences != nil {
 				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
 			}
-			row(cells...)
+			mark := ""
+			if r.Rematched {
+				mark = "true"
+			}
+			row(append(cells, mark, optStr(r.MatchedAt))...)
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")

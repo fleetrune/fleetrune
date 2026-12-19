@@ -11,6 +11,12 @@ an affected range of an advisory. It is a *possible* known vulnerability, by
 version. This page has the exact rules, and the cases where they give a wrong
 answer.
 
+[`rematch`](cli/rematch.md) uses these same rules and limits on saved
+versions. Dataset age and acceptance expiry are measured at `matched_at`.
+The original collection date stays in `collected_at`. The two age limits
+are independent. `--max-advisory-age` marks old data stale.
+`--max-collection-age` makes an old collection partial.
+
 ## Matching rules
 
 For each record, every installed component with the same **type** and

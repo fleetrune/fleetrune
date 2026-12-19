@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -36,12 +37,14 @@ const (
 	ProblemWordPressNotCompared = "wordpress_not_compared"
 	ProblemNoExploitedList      = "no_exploited_list"
 	ProblemMissingSoftware      = "software_not_found"
+	ProblemMissingAdvisories    = "findings_no_longer_in_data"
 	ProblemMissedCore           = "core_findings_missing"
 )
 
 // problemTexts says for people what each problem means, in the order in which
 // they are shown.
 var problemTexts = []struct{ code, text string }{
+	{ProblemMissingAdvisories, "Findings for unchanged versions are no longer in the advisory data"},
 	{ProblemNotChecked, "Not checked for vulnerabilities now"},
 	{ProblemOldNotChecked, "Not compared, because the old scan did not check for vulnerabilities"},
 	{ProblemDuplicateLabel, "Not compared, because several inventories in one folder have this label"},
@@ -91,22 +94,25 @@ type SiteDiff struct {
 	AfterAt         *string `json:"after_collected_at"`
 	// DatasetStale: the advisory data or the list of known exploited
 	// vulnerabilities was older than allowed in the new scan.
-	DatasetStale bool     `json:"dataset_stale"`
-	Core         *Change  `json:"core"`
-	Added        []Change `json:"added"`
-	Removed      []Change `json:"removed"`
-	Updated      []Change `json:"updated"`
-	NotSeen      []Change `json:"not_seen_now"`
-	NotKnown     []Change `json:"not_known_before"`
+	DatasetStale  bool     `json:"dataset_stale"`
+	DifferentData bool     `json:"different_advisory_data,omitempty"`
+	Core          *Change  `json:"core"`
+	Added         []Change `json:"added"`
+	Removed       []Change `json:"removed"`
+	Updated       []Change `json:"updated"`
+	NotSeen       []Change `json:"not_seen_now"`
+	NotKnown      []Change `json:"not_known_before"`
 
-	New       []model.Finding `json:"findings_new"`
-	Exploited []model.Finding `json:"findings_now_exploited"`
-	Suspended []model.Finding `json:"acceptances_suspended"`
-	Raised    []RaisedFinding `json:"severity_raised"`
-	Expired   []model.Finding `json:"acceptances_expired"`
-	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
-	Accepted  []model.Finding `json:"findings_accepted"`
-	Resolved  []model.Finding `json:"findings_resolved"`
+	New            []model.Finding `json:"findings_new"`
+	Exploited      []model.Finding `json:"findings_now_exploited"`
+	Suspended      []model.Finding `json:"acceptances_suspended"`
+	Raised         []RaisedFinding `json:"severity_raised"`
+	Expired        []model.Finding `json:"acceptances_expired"`
+	Withdrawn      []model.Finding `json:"acceptances_withdrawn"`
+	Accepted       []model.Finding `json:"findings_accepted"`
+	SameCollection bool            `json:"same_collection,omitempty"`
+	NoLongerInData []model.Finding `json:"findings_no_longer_in_data,omitempty"`
+	Resolved       []model.Finding `json:"findings_resolved"`
 	// Unconfirmed are the findings of the old scan that are gone only because
 	// the new scan could not check the component, as in DiffResult. Unsure
 	// counts them all; this list keeps only those that the filters let
@@ -143,6 +149,7 @@ type FleetDiffTotals struct {
 	Raised           int `json:"severity_raised"`
 	NoLongerAccepted int `json:"no_longer_accepted"`
 	Accepted         int `json:"findings_accepted"`
+	NoLongerInData   int `json:"findings_no_longer_in_data,omitempty"`
 	Resolved         int `json:"findings_resolved"`
 	ComponentChanges int `json:"component_changes"`           // proven ones
 	NotSeen          int `json:"components_not_seen_now"`     // may have been removed, or not
@@ -362,22 +369,25 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	x := Diff(before, after)
 	d.CoreFiles = x.CoreFiles
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
+	d.SameCollection = x.SameCollection
 	switch {
 	case !checked(a):
 		d.State = StateNotCompared
 		return d
-	case !checked(b) || !x.FindingsCompared:
+	case !x.FindingsCompared || !checked(b) && !d.SameCollection:
 		d.State, d.Problems, d.NotCompared = StateNotCompared, append([]string{ProblemOldNotChecked}, d.Problems...), len(open)
 		return d
 	}
 	// More is checked now than before: worth a word only when something open was
 	// found that way.
 	packages := 0
-	for _, f := range open {
-		if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
-			packages++
-		} else if f.ComponentType != TypeComposer && b.Advisories == nil {
-			d.NotCompared++
+	if !d.SameCollection {
+		for _, f := range open {
+			if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
+				packages++
+			} else if f.ComponentType != TypeComposer && b.Advisories == nil {
+				d.NotCompared++
+			}
 		}
 	}
 	if d.NotCompared > 0 {
@@ -387,9 +397,14 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		d.NotCompared += packages
 		d.Problems = append(d.Problems, ProblemComposerNotCompared)
 	}
+	d.DifferentData = differentData(b.Advisories, a.Advisories) || differentData(b.ComposerAdvisories, a.ComposerAdvisories)
+	if !d.SameCollection && len(x.NoLongerInData) > 0 {
+		d.Problems = append(d.Problems, ProblemMissingAdvisories)
+	}
 	d.New, d.Exploited, d.Suspended, d.Raised = x.New, x.Exploited, x.Suspended, x.raised
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
-	d.Resolved, d.Unsure = x.Resolved, len(x.Unconfirmed)
+	d.Resolved, d.NoLongerInData = x.Resolved, x.NoLongerInData
+	d.Unsure = len(x.Unconfirmed)
 	d.unsure = x.Unconfirmed
 	d.Unconfirmed = append([]model.Finding{}, x.Unconfirmed...)
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
@@ -410,42 +425,51 @@ func composerDropped(b, a *model.Inventory) bool {
 
 // checkedNow reports whether a scan without the finding f can be taken as an
 // answer: the component has a version that was compared, or a complete list
-// does not have the component any more.
-func checkedNow(before, inv *model.Inventory, f model.Finding, kind string) bool {
+// does not have the component any more. The second result says whether the
+// version that had the finding is still installed.
+func checkedNow(before, inv *model.Inventory, f model.Finding, kind string) (known, unchanged bool) {
 	meta := inv.Advisories
 	if f.ComponentType == TypeComposer {
 		meta = inv.ComposerAdvisories
 	}
 	switch {
 	case meta == nil || !checked(inv):
-		return false
+		return false, false
 	case len(inv.Findings) >= policy.MaxFindings: // the rest was cut off
-		return false
+		return false, false
 	case slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
 		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug) &&
 			(f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind)) && !wasUnsure(before, inv, u, f)
 	}):
-		return false
+		return false, false
 	}
-	// there says that the list has the component, usable that it has a version.
-	there, usable := false, false
 	switch f.ComponentType {
 	case model.ComponentCore:
-		return inv.WordPress.Version != nil
+		v := inv.WordPress.Version
+		return v != nil, v != nil && advisory.SameRelease(model.ComponentCore, *v, f.InstalledVersion)
 	case model.ComponentPlugin:
-		i := slices.IndexFunc(inv.Plugins, func(p model.Plugin) bool {
-			return p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID) && (kind == "" || p.Kind == kind)
-		})
-		there = i >= 0
-		usable = there && inv.Plugins[i].Version != nil
+		for _, p := range inv.Plugins {
+			if p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID) && (kind == "" || p.Kind == kind) {
+				return p.Version != nil, deref(p.Version) == f.InstalledVersion
+			}
+		}
 	case model.ComponentTheme:
-		i := slices.IndexFunc(inv.Themes, func(t model.Theme) bool { return t.Slug == f.Slug })
-		there = i >= 0
-		usable = there && inv.Themes[i].Version != nil
+		for _, t := range inv.Themes {
+			if t.Slug == f.Slug {
+				return t.Version != nil, deref(t.Version) == f.InstalledVersion
+			}
+		}
 	case TypeComposer:
-		usable = slices.ContainsFunc(inv.Composer, func(p model.ComposerPackage) bool { return strings.EqualFold(p.Name, f.Slug) })
+		for _, p := range inv.Composer {
+			if strings.EqualFold(p.Name, f.Slug) {
+				known = true
+				if p.Version == f.InstalledVersion {
+					return true, true
+				}
+			}
+		}
 	}
-	return usable || !there && listComplete(inv, f.ComponentType)
+	return known || listComplete(inv, f.ComponentType), false
 }
 
 // wasUnsure reports whether u, a package that could not be compared, was there
@@ -501,6 +525,7 @@ func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
 		t.NoLongerAccepted += len(s.Expired) + len(s.Withdrawn)
 		t.Accepted += len(s.Accepted)
 		t.Resolved += len(s.Resolved)
+		t.NoLongerInData += len(s.NoLongerInData)
 		t.ComponentChanges += len(s.Added) + len(s.Removed) + len(s.Updated)
 		t.NotSeen += len(s.NotSeen)
 		t.NotKnown += len(s.NotKnown)
@@ -543,6 +568,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		keep(&s.Accepted, false)
 		keep(&s.Resolved, false)
+		keep(&s.NoLongerInData, false)
 		keep(&s.Unconfirmed, false)
 		raised := []RaisedFinding{}
 		for _, r := range s.Raised {
@@ -618,10 +644,11 @@ func (d FleetDiff) changes() []siteChange {
 		add("withdrawn", "acceptance_withdrawn", s.after, s.Withdrawn)
 		add("accepted", "finding_accepted", s.after, s.Accepted)
 		add("resolved", "finding_resolved", s.before, s.Resolved)
+		add(noLongerInData, findingNoLongerInData, s.before, s.NoLongerInData)
 		add("not checked now", "finding_unconfirmed", s.before, s.Unconfirmed)
 	}
 	rank := map[string]int{}
-	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", "not checked now"} {
+	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", noLongerInData, "not checked now"} {
 		rank[k] = i
 	}
 	slices.SortStableFunc(out, func(a, b siteChange) int { return cmp.Compare(rank[a.what], rank[b.what]) })
@@ -772,6 +799,37 @@ type SitesWithProblem struct {
 }
 
 // ---------------------------------------------------------------- rendering
+
+// collectionNote names just the sites compared without a new scan.
+func (d FleetDiff) collectionNote() string {
+	var names []string
+	for _, s := range d.Sites {
+		if s.SameCollection {
+			names = append(names, s.Site)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	if len(names) == len(d.Sites) {
+		return "Both reports for each site use the same collection. Nothing changed on the sites in this comparison. No site was read again."
+	}
+	return "Both reports use the same collection for " + someNames(names) + ". The comparison shows no site changes for these sites."
+}
+
+// datasetNote also belongs on a comparison without any changes.
+func (d FleetDiff) datasetNote() string {
+	var names []string
+	for _, s := range d.Sites {
+		if s.DifferentData {
+			names = append(names, s.Site)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "The two reports used different advisory data on " + someNames(names) + ". Some changes in findings may come from the data."
+}
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
@@ -937,7 +995,7 @@ func (d FleetDiff) headline() string {
 		n    int
 		text string
 	}{{n["now exploited"] + n["suspended"], "now known to be exploited"}, {n["raised"], "with a higher severity"},
-		{n["expired"] + n["withdrawn"], "no longer accepted"}, {n["accepted"] + n["new, accepted"], "now accepted"}, {n["resolved"], "resolved"}} {
+		{n["expired"] + n["withdrawn"], "no longer accepted"}, {n["accepted"] + n["new, accepted"], "now accepted"}, {n["resolved"], "resolved"}, {n[noLongerInData], noLongerInData}} {
 		if x.n > 0 {
 			parts = append(parts, report.FormatInt(x.n)+" "+x.text)
 		}
@@ -1039,7 +1097,7 @@ func (c groupedChange) severity() string {
 }
 
 func (c groupedChange) whatText() string {
-	if a := acceptanceText(c.Finding); a != "" && c.what != "resolved" && a != c.what {
+	if a := acceptanceText(c.Finding); a != "" && c.what != "resolved" && c.what != noLongerInData && a != c.what {
 		return c.what + " (" + a + ")"
 	}
 	return c.what
@@ -1125,12 +1183,22 @@ func (d FleetDiff) findingNames() map[string]report.ComponentNames {
 }
 
 func (o *textOut) fleetDiff(d FleetDiff) {
-	if d.empty() {
+	if note := d.collectionNote(); note != "" {
+		o.para(note, "", "", plain)
+	}
+	empty := d.empty()
+	if empty {
 		o.para(d.nothing(), "", "", plain)
+	} else {
+		o.heading("FLEET CHANGES: " + d.period())
+		o.para(d.headline(), "  ", "  ", plain)
+	}
+	if note := d.datasetNote(); note != "" {
+		o.para(note, "  ! ", "    ", tf.Yellow)
+	}
+	if empty {
 		return
 	}
-	o.heading("FLEET CHANGES: " + d.period())
-	o.para(d.headline(), "  ", "  ", plain)
 	for _, n := range d.allNotices() {
 		o.para(n, "  ! ", "    ", tf.Yellow)
 	}
@@ -1191,11 +1259,24 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 
 func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 	p := func(f string, a ...any) { fmt.Fprintf(b, f, a...) }
+	if data := d.datasetNote(); data != "" {
+		p("%s\n\n", md(data))
+	}
+	note := d.collectionNote()
+	if note != "" {
+		p("%s\n\n", md(note))
+	}
 	if d.empty() {
 		p("%s\n", md(d.nothing()))
 		return
 	}
-	p("## Changes across the fleet\n\nCompared scans from %s.\n\n%s\n\n", strings.Replace(d.period(), "->", "and", 1), md(d.headline()))
+	p("## Changes across the fleet\n\n")
+	if note == "" {
+		p("Compared scans from %s.\n\n", strings.Replace(d.period(), "->", "and", 1))
+	} else {
+		p("Collection dates before and after: %s.\n\n", strings.Replace(d.period(), "->", "and", 1))
+	}
+	p("%s\n\n", md(d.headline()))
 	notices := append(d.allNotices(), d.knownNotices()...)
 	for _, n := range notices {
 		p("- %s\n", md(n))

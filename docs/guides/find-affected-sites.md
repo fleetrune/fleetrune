@@ -9,6 +9,7 @@ weight: 30
 A critical plugin vulnerability was announced this morning. Which clients are
 affected? If you have saved [inventories](../reference/glossary.md#inventory) ([scan many sites](scan-many-sites.md)), one command
 answers it, without a new scan and without fresh vulnerability data.
+If you have the new data, [compare it with the saved lists](#a-new-advisory-arrived-which-sites-does-it-hit).
 
 The answer comes from the inventories you already have, not from the
 advisory dataset. Findings in a saved inventory reflect the dataset used at
@@ -36,7 +37,7 @@ Attribution required by the advisory data source: Contains vulnerability data fr
   Intelligence (synthetic test attribution).
 ```
 
-Whether a version is vulnerable is the job of a scan with fresh data.
+Use fresh advisory data to check those versions for known vulnerabilities.
 
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
@@ -76,8 +77,49 @@ source: ...`); if you add advisory titles, CVE numbers or links to the
 spreadsheet by hand, add that text too. `fleet findings --format=csv` has
 all of these, with the attribution in its last column.
 
-Once the advisory is in the feed, fetch a fresh dataset and rescan; the
-findings then carry the advisory ID, CVE and fixed version.
+## A new advisory arrived: which sites does it hit?
+
+With the [new dataset](vulnerability-data.md#fetch-the-data) on disk,
+run [`rematch`](../reference/cli/rematch.md) on the last inventories.
+Keep one inventory per site in the input directory. Give the results a
+new directory so you can compare them. You need no access to the sites.
+
+Try it with two saved inventories and the small dataset about one plugin.
+Run this from the repository with a development build.
+
+```sh
+work=$(mktemp -d)
+mkdir -m 700 "$work/before"
+cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/before/"
+fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
+  --max-collection-age=3650d --out-dir="$work/after"
+fleetrune fleet diff "$work/before" "$work/after" --new-only
+fleetrune fleet find woocommerce "$work/after" --version='<=9.4.2'
+```
+
+Look for the advisory ID in the new findings. `fleet find` shows which
+versions the sites had. A new finding means the earlier report lacked it.
+If the old inventory had no advisory data, every match is new. Leave off
+`--new-only` to see which findings are "no longer in the advisory data".
+The second dataset may cover less. The same collection cannot show a fix.
+Even after a fresh scan, check the dataset note for each site. A finding
+can disappear because the data changed while the installed version stayed
+the same. Compare both collections with the same data to check.
+
+The example raises the collection age limit because the samples have
+fixed dates. For your own sites, set `--max-collection-age` to how long
+you trust the list. Use `--max-advisory-age` for the data.
+
+Read the collection date at the top of each report. A list older than
+seven days gives a warning and exit 1 by default. A site may have changed even this
+morning. Scan a fresh copy to confirm what is installed now.
+
+For a real run give the full datasets. Include `--composer-advisories=FILE`
+if you saved Composer packages. Give `--exploited=FILE` and `--accepted=FILE`
+again if you use them. A failed copy still needs attention. Keep this
+comparison separate from the results of [the nightly scan](schedule.md).
+For [Cloud](upload-to-cloud.md), upload the original scan. The uploader
+refuses rematched reports (exit 1).
 
 ## Next
 

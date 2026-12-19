@@ -67,6 +67,7 @@ func TestGoneBecauseOfTheNewProgram(t *testing.T) {
 	} {
 		b, a := scanOf("acme", oldScan, c.f), scanOf("acme", newScan)
 		b.ScannerVersion, a.ScannerVersion = "0.2.0", "0.2.1"
+		a.Advisories = meta(oldScan)
 		if c.f.ComponentType == model.ComponentCore {
 			b.WordPress.Version, a.WordPress.Version = ptr(c.f.InstalledVersion), ptr(c.now)
 		} else {
@@ -80,6 +81,11 @@ func TestGoneBecauseOfTheNewProgram(t *testing.T) {
 			if got := strings.Contains(out, "shown as resolved may have been wrong"); got != c.want || strings.Contains(out, "shown as new") {
 				t.Errorf("%s, %s: %v, want %v:\n%s", name, view, got, c.want, out)
 			}
+		}
+		a.Advisories = meta(newScan)
+		out := flat(rendered(t, DiffSites(sites(b)[0], sites(a)[0], false), FormatText))
+		if strings.Contains(out, "missing from the new data may have been wrong") != c.want {
+			t.Errorf("%s, different data: %s", name, out)
 		}
 	}
 }

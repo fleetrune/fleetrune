@@ -13,7 +13,7 @@ dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 
 | Binary | Package | Role | Network |
 | --- | --- | --- | --- |
-| `fleetrune` | `cmd/fleetrune` | scan, scan-all, report, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
+| `fleetrune` | `cmd/fleetrune` | scan, scan-all, rematch, report, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
 | `fleetrune-advisories` | `cmd/fleetrune-advisories` | fetch, convert and inspect advisory datasets | yes; never reads a site |
 | `fleetrune-upload` | `cmd/fleetrune-upload` | preview, redact and send inventories to a hosted service | yes, only with `--send`; never reads a site |
 
@@ -42,7 +42,7 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
                        ├─> internal/fleet ──> internal/report (Decode, Validate)
                        ├─> internal/brief ──> internal/fleet, internal/report
                        ├─> internal/report
-                       ├─> internal/outdir (scan-all --out only) ──> internal/pathid
+                       ├─> internal/outdir (scan-all, rematch) ──> internal/pathid
                        └─> internal/safeopen, internal/pathid, internal/buildinfo
                                    all ──> internal/model, internal/policy
 
@@ -73,7 +73,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
-| `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
+| `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). Everything is relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.3.1-dev`). |
 | `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
@@ -131,6 +131,17 @@ outside every root (`pathid.Inside`) and opens it with `outdir.Open`; each
 inventory is rendered as JSON and handed to `outdir.Write`. Status lines go
 to stdout as each site finishes, then a `fleet summary` of the inventories
 just written.
+
+`rematch` validates the saved inventories before writing. It keeps only the
+names between passes, then reads and checks one inventory at a time.
+`scanner.Rematch` keeps the file checks and drops earlier findings and marks.
+It shares `matchAdvisories` and `finish` with `scanner.Run`. Dataset age
+and acceptance use the comparison time. Collection age uses `collected_at`.
+A clock more than 24 hours ahead rules out that input only. `matched_by`
+identifies the matcher for version checks. `scanner_version` stays with
+the collection. The uploader checks the rematch mark before redaction.
+`outdir.OpenEmpty` requires a new or empty destination. Each report must
+fit the JSON limit before the command writes it or its array separator.
 
 ## Rules and how they are enforced
 

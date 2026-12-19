@@ -576,3 +576,36 @@ func TestMixedFormats(t *testing.T) {
 		t.Errorf("1.0 to 1.1: %s", got)
 	}
 }
+
+func TestSummaryRematch(t *testing.T) {
+	m := scanOf("again", oldScan)
+	m.Extend12()
+	m.Rematched, m.MatchedAt, m.MatchedBy = true, newScan, "0.3.1-dev"
+	s := Summary(sites(m, scanOf("scan", oldScan)), testNow)
+	var data struct {
+		Sites []map[string]any `json:"sites"`
+	}
+	if err := json.Unmarshal([]byte(rendered(t, s, FormatJSON)), &data); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(strings.NewReader(rendered(t, s, FormatCSV))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, site := range data.Sites {
+		again := site["name"] == "again"
+		var stamp any
+		mark, at := "", ""
+		if again {
+			stamp, mark, at = newScan, "true", newScan
+		}
+		if when, ok := site["matched_at"]; !ok || when != stamp || site["rematched"] != again || site["collected_at"] != oldScan {
+			t.Errorf("JSON: %v", site)
+		}
+		for field, want := range map[string]string{"rematched": mark, "matched_at": at, "collected_at": oldScan} {
+			if col := slices.Index(rows[0], field); col < 0 || rows[i+1][col] != want {
+				t.Errorf("CSV: %s, want %q: %v", field, want, rows[i+1])
+			}
+		}
+	}
+}

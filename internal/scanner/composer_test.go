@@ -128,7 +128,7 @@ func TestNoComposerDev(t *testing.T) {
 		name  string
 		paths []string
 	}{{"both datasets", []string{dataset, packages}}, {"no dataset", nil}, {"WordPress only", []string{dataset}}} {
-		inv, err := Run(Options{Root: root, IncludeComposer: true, NoComposerDev: true, AdvisoryPaths: tc.paths, Version: "0.1.0", Now: sampleNow})
+		inv, err := Run(Options{Root: root, IncludeComposer: true, NoComposerDev: true, AdvisoryPaths: tc.paths, Now: sampleNow})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

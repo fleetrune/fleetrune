@@ -85,6 +85,8 @@ Commands:
 Common flags: --format=text|markdown|csv|json  --no-color
 
 In text and Markdown, summary shows coverage counts when any site has a gap.
+summary includes rematched and matched_at in JSON and CSV. Both CSV cells
+are empty for scans. The collection date stays in collected_at.
 The work list in findings uses only the open findings shown. Exploited ones
 come first, then the worst severity, then action and name. Each advisory
 counts once per component and site, even for a plugin with several main files.
@@ -108,10 +110,15 @@ diff on two directories: a site only in OLD is "not scanned now". A site only in
 NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
-A finding that is gone is resolved only when the new scan could check the
-component. Otherwise diff says that it could not be checked now. In the same way
-a component is "removed" or "added" only when the list of the other scan is
-complete, and else "not seen now" or "not known before".
+diff says when both reports use the same collection and names the sites that
+used different advisory data. A finding that disappears on rematch is "no
+longer in the advisory data". The same applies when a new scan checks the
+same version with different data and loses the finding. On a new scan this
+gives 1 with --fail-on for findings, also with --new-only. A changed version
+or a removal can still resolve a finding. If the component could not be
+checked, diff says so. A component is "removed" or "added" only when the
+list of the other scan is complete, and else "not seen now" or "not known
+before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
@@ -230,6 +237,22 @@ The last count is how many sites would give 6 with
 [`--fail-on=incomplete`](../exit-codes.md#incomplete-coverage) alone.
 It covers only the inventories that were read.
 
+After a [rematch](rematch.md), SCANNED still gives the collection date
+and its age. DATA measures the age of the advisory data at `matched_at`.
+A lower count can mean the new dataset covers fewer components.
+
+In the JSON of `fleet summary`, each entry in `sites` has these fields.
+The CSV always has the corresponding columns.
+
+| Field | Scan | Rematch |
+| --- | --- | --- |
+| `collected_at` | UTC time the site was read | Same time as in the original scan |
+| `rematched` | JSON `false`, empty in CSV | `true` |
+| `matched_at` | JSON `null`, empty in CSV | UTC time of the latest comparison |
+
+Both times use the inventory's RFC 3339 spelling. The CSV column
+`scan_age_days` still measures time since collection.
+
 A plugin with several main files has one finding for each file. The headline says how many findings
 are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
 file and names it.
@@ -256,7 +279,7 @@ not reveal your home directory.
 ### Which version to update to
 
 UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
-have a fix, on every site that has it, and that brings no other known vulnerability. Only a scan can check that. An
+have a fix, on every site that has it, and that brings no other known vulnerability. A scan or rematch checks that. An
 inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer when it is the highest
 fixed version, and one of schema 1.2 also when it is not. The view then names the version as the scan did, and
 explains it below the table:
@@ -378,6 +401,33 @@ A plugin with several main files has a row for each file, as in `scan`: text and
 file (`plugin agency-tools (agency-tools/agency-tools.php)`), and the counts are of these rows. CSV and
 JSON have `entry_id`.
 
+For a [rematch](rematch.md) of the same collection, new findings include
+matches from a dataset the original lacked. The label, collection time,
+WordPress details and component lists must agree. Either or both reports
+can be rematches. The rule applies to each site separately.
+
+JSON marks such a pair with `same_collection: true`. A finding that
+disappears on the same collection after another check is "no longer in
+the advisory data".
+
+The same applies when a **fresh scan** checks the same installed version
+against different data and the finding disappears. This holds even if
+another component changed. A version change or removal of the affected
+component can still resolve the finding.
+
+For each site, `diff` compares the source, fetch time, feed update time
+and record count of each dataset used in both reports. It checks the
+WordPress and Composer datasets separately. The inventory has no hash
+of the advisory records. Two files with the same details can differ
+without `diff` noticing.
+
+JSON lists the missing findings in `findings_no_longer_in_data`. The fleet
+totals use the same field for the count. Empty fields are omitted. CSV uses
+`finding_no_longer_in_data`. `--new-only` leaves out the rows and keeps the
+totals. The directory view marks sites that used different data with
+`different_advisory_data: true` in JSON. Text and Markdown name the sites.
+The note goes to stderr with CSV and JSON.
+
 ### Two inventories
 
 Shows updated, added and removed components, and resolved and new findings.
@@ -440,7 +490,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | --- | --- |
 | Not scanned now | The site is only in OLD |
 | New, with nothing to compare with | The site is only in NEW. All its findings count as new |
-| Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
+| Not compared | A scan without advisory data (except the original of a rematch), two inventories with one label in a folder, or an old scan that is newer than the new one |
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
 | composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
 | Scanned now with FleetRune 0.2.0 or earlier | The new scan [misses vulnerabilities](../matching.md#two-spellings-of-one-release) of this WordPress version. Scan again with a later FleetRune. In JSON: `core_findings_missing` in `problems` |
@@ -455,7 +505,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 was published in between, or from a FleetRune that finds more than the one before.
 
 `--new-only` leaves out what got better, what was accepted, and the changes of components. When
-nothing is left and nothing is checked less than before, the output is one line that says how many
+nothing is left and nothing is checked less than before, the summary line says how many
 sites were compared, how many of them are not fully checked, as in the old scan, and how many findings
 `--min-severity` or an acceptance kept out of it:
 
@@ -475,6 +525,12 @@ the sites. A gap that both scans have is a note on stderr and does not
 change the exit code: `fleet diff` asks what got worse. To fail on every site that is not fully
 checked, use `fleet findings --fail-on`. Without `--fail-on`, problems are
 shown and the exit code is 0, unless a file could not be loaded.
+
+A rescan that loses findings for unchanged versions with different data
+adds `findings_no_longer_in_data` to `problems` and `problems_new`. It counts
+as less checked, even with `--new-only`. A comparison of the same collection
+keeps the count without adding this problem. A change of data alone does
+not change the exit code.
 
 On two files, `--new-only` and `--min-severity` switch to this view. `--fail-on` alone does not change what is
 printed.

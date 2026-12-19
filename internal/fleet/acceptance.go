@@ -104,10 +104,21 @@ func expiringText(s FleetSummary) string {
 	return fmt.Sprintf("%s within %d days: %s.", what, policy.ExpiresSoonDays, someNames(names))
 }
 
+const (
+	noLongerInData        = "no longer in the advisory data"
+	findingNoLongerInData = "finding_no_longer_in_data"
+)
+
 // diffHeadline is "1 resolved, 2 new", and what happened to acceptances when
 // something did.
 func diffHeadline(d DiffResult) string {
 	s := fmt.Sprintf("%s resolved, %s new", report.FormatInt(len(d.Resolved)), report.FormatInt(len(d.New)))
+	if d.SameCollection || len(d.NoLongerInData) > 0 {
+		s = fmt.Sprintf("%s %s, %s new", report.FormatInt(len(d.NoLongerInData)), noLongerInData, report.FormatInt(len(d.New)))
+		if len(d.Resolved) > 0 {
+			s = report.FormatInt(len(d.Resolved)) + " resolved, " + s
+		}
+	}
 	_, newAccepted := report.SplitAccepted(d.New)
 	var of []string
 	if n := len(report.WithExploited(d.New)); n > 0 {
@@ -157,6 +168,7 @@ func findingChanges(d DiffResult) []findingChange {
 		}
 	}
 	add("resolved", "finding_resolved", true, d.Resolved)
+	add(noLongerInData, findingNoLongerInData, true, d.NoLongerInData)
 	add("not checked now", "finding_unconfirmed", true, d.Unconfirmed)
 	add("new", "finding_new", false, d.New)
 	add("now exploited", "finding_now_exploited", false, d.Exploited)

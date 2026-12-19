@@ -413,6 +413,8 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 			if len(acc) > 0 {
 				s += ", " + report.FormatInt(len(acc)) + " accepted"
 			}
+		} else if inv.Rematched {
+			s += ", advisory comparison failed"
 		} else {
 			s += ", no vulnerability check (no --advisories)"
 		}
@@ -421,6 +423,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	for _, c := range inv.Checks {
 		switch c.Status {
 		case model.CheckPartial, model.CheckFailed:
+			if deref(c.Reason) == model.ReasonStaleCollection {
+				continue // rematch already warns with the collection date
+			}
 			verb := "is partial"
 			if c.Status == model.CheckFailed {
 				verb = "failed"
@@ -452,10 +457,14 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	}
 	// Staleness is reported even when the advisories check is partial
 	// (advisories.stale), not only when its status is "stale".
+	when := "this scan's time"
+	if inv.Rematched {
+		when = "this comparison"
+	}
 	for _, d := range report.StaleDatasets(inv) {
 		name := "the " + strings.TrimSuffix(d.Name(), "data") + "dataset"
 		if report.DatasetAhead(inv, d) {
-			warn(e, subject, name+" is dated more than 24 hours after this scan's time (fetched "+
+			warn(e, subject, name+" is dated more than 24 hours after "+when+" (fetched "+
 				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock, or recreate the dataset with fleetrune-advisories")
 			continue
 		}
@@ -469,7 +478,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	if l := inv.KnownExploited; l != nil && l.Stale {
 		const name = "the list of known exploited vulnerabilities"
 		if report.ExploitedAhead(inv) {
-			warn(e, subject, name+" is dated more than 24 hours after this scan's time (fetched "+
+			warn(e, subject, name+" is dated more than 24 hours after "+when+" (fetched "+
 				report.FormatTime(l.FetchedAt)+"), so it counts as stale; check the clock, or recreate the list with fleetrune-advisories")
 		} else {
 			warn(e, subject, name+" is older than the allowed age (fetched "+report.FormatTime(l.FetchedAt)+", released "+

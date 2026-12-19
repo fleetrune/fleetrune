@@ -59,6 +59,10 @@ func TestGapsBehindMultiple(t *testing.T) {
 		before, now func(*model.Inventory)
 		want        string
 	}{
+		{"a stale collection and another problem", func(*model.Inventory) {}, func(inv *model.Inventory) {
+			inv.CollectionStale = true
+			partial(inv, 4, model.ReasonMultipleReasons)
+		}, "advisories check: stale_collection, advisories check: multiple"},
 		{"old data and a theme, then the limit too", stale(withoutVersion), stale(func(inv *model.Inventory) { withoutVersion(inv); limit(inv) }), "advisories check: limit_reached"},
 		{"a theme, then the limit too", withoutVersion, func(inv *model.Inventory) { withoutVersion(inv); limit(inv) }, "advisories check: limit_reached"},
 		{"the limit with and without old data", stale(limit), func(inv *model.Inventory) { limit(inv); partial(inv, 4, model.ReasonLimitReached) }, ""},

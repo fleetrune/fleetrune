@@ -200,6 +200,7 @@ func TestMustUseName(t *testing.T) {
 
 func TestOptionalLockReason(t *testing.T) {
 	inv := emptySite()
+	inv.ScannerVersion = "0.3.1-dev" // 1.2 needs a writer on the 0.3.1 line
 	inv.Checks[3].Reason = ptr("optional_not_found")
 	for _, version := range []string{"1.0", "1.1", "1.2"} {
 		switch version {

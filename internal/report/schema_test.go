@@ -267,6 +267,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 	root := loadSchema(t)
 	for path, want := range map[string]string{
 		"$defs/identifier":                           patternIdentifier,
+		"$defs/before12":                             patternBefore12,
 		"$defs/excludedPath":                         policy.ExcludedPathPattern,
 		"$defs/coreChecksums/properties/path_set":    patternPathSet,
 		"$defs/corePath":                             policy.CorePathPattern,
@@ -275,6 +276,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/version":                              patternVersion,
 		"$defs/timestamp":                            patternTimestamp,
 		"properties/scanner_version":                 patternScannerVersion,
+		"properties/matched_by":                      patternScannerVersion,
 		"$defs/wordpress/properties/version":         patternVersion,
 		"$defs/plugin/properties/version":            patternVersion,
 		"$defs/plugin/properties/requires_php":       patternVersion,
@@ -306,6 +308,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/path/maxLength":                                       policy.MaxIdentifierLen,
 		"$defs/version/maxLength":                                    policy.MaxVersionLen,
 		"properties/scanner_version/maxLength":                       policy.MaxVersionLen,
+		"properties/matched_by/maxLength":                            policy.MaxVersionLen,
 		"properties/label/maxLength":                                 policy.MaxLabelLen,
 		"$defs/plugin/properties/version/maxLength":                  policy.MaxVersionLen,
 		"$defs/theme/properties/parent/maxLength":                    policy.MaxIdentifierLen,

@@ -17,6 +17,11 @@ add `--send`. It never reads a site, and the scanner stays offline. Run it on a
 machine of your agency, not on a client's server: the token does not belong
 there.
 
+Upload the original scan. Cloud does not yet store reports from
+[`fleetrune rematch`](../reference/cli/rematch.md). The uploader refuses
+them before sending, also in a preview or with `--print-body` (exit 1).
+Other reports in the directory are handled as usual.
+
 Build it from source, in a [clone of the repository](../start/install.md#build-from-source):
 
 <!-- docs-check: skip (builds into the repository) -->
@@ -277,7 +282,7 @@ When nothing was compared, it says why, such as
 
 ### Report formats
 
-FleetRune Cloud accepts report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
+FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
 dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
@@ -291,7 +296,7 @@ the version is known to be free of vulnerabilities. Nothing else, so there is no
 The preview counts the components that have it, and says why the report has format 1.2:
 
 ```text
-  versions to update to, as the scan named them, for 1 component: version numbers and whether each is known to be free of vulnerabilities, nothing else
+  versions to update to, as listed in the report, for 1 component: version numbers and whether each is known to be free of vulnerabilities, nothing else
   report format 1.2, because it was scanned with --exploited, and update_to cannot say which version to update 1 component to
 ```
 
@@ -450,6 +455,7 @@ not run the step for pull requests from others.
 
 | Message says | Reason |
 | --- | --- |
+| `this report was rematched locally` | use the original inventory from `scan` or `scan-all`. The dates in the message identify the comparison and collection |
 | `the service has no such site for this token` | the id is wrong, or the site is not assigned to this token's collector. The service does not say which |
 | `the service already has a report of this site that is as new or newer` | you sent an older report, or the same scan with other flags. Scan again |
 | `the service refused the report as invalid` | the service's reasons follow, marked as its words. If they are about the format (`schema_version`): [report formats](#report-formats). If they are about the date (`collected_at`): check the clock of the computer that made the scan, and scan again |

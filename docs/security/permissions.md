@@ -43,12 +43,16 @@ below do not establish who can change a directory under Windows access rules.
 
 On Linux and macOS `fleetrune scan-all` additionally needs read access to its `--sites-file`
 and write access to one directory: `--out` (or its parent, if `--out` does
-not exist yet; only the last component is created). That is the only place
-the scanner ever writes. `--out` must be outside every site; this is checked
+not exist yet; only the last component is created). `--out` must be outside every site; this is checked
 by device and inode, so the sites themselves never need to be writable.
 `--out` must belong to the user who runs the scan and must not be writable by
 group or others, and no other user may be able to rename it or a directory
 above it; otherwise `scan-all` stops with exit code 2.
+
+[`rematch`](../reference/cli/rematch.md) needs read access to inventories
+and data files only. On Linux and macOS its optional `--out-dir` has the
+same permission checks as `--out`. Give a new or empty directory outside
+all sites. No site names are available to check it against.
 
 macOS detail: intermediate directories are opened for reading, not just
 searched, so a directory with search but no read permission on the way to a
@@ -102,7 +106,7 @@ capabilities and mount view of whoever starts it:
   ([environment variables](../reference/cli/_index.md#environment-variables)).
 
 So the question to ask is not "does FleetRune write?" (by design it never
-writes to a site, and writes files at all only in `scan-all --out`) but "what
+writes to a site, and writes files at all only in `scan-all --out` and `rematch --out-dir`) but "what
 could this process do if FleetRune, its build or one of its dependencies were
 malicious or buggy?" The answer is: whatever the account
 it runs as can do. The sections below reduce that.
@@ -178,8 +182,8 @@ FleetRune is **read-only by intent**:
 - its file layer opens files with `O_RDONLY` only, and panics if any write
   or create flag is ever requested (`TestWriteFlagsPanic`, internal/fsread);
 - `fleetrune scan` contains no code that writes files (stdout and stderr
-  only); the one writer, `internal/outdir`, is used only by `scan-all` and
-  only for `--out`, and a link-graph test (`TestScannerLinkGraph`,
+  only); the one writer, `internal/outdir`, serves `scan-all --out`
+  and `rematch --out-dir`, and a link-graph test (`TestScannerLinkGraph`,
   tests/security) fails if any other code in the binary can reach a call
   that creates, renames, removes or changes the mode of a file;
 - `TestA06NoWrites` (tests/integration) scans copies of the fixtures in

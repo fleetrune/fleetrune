@@ -15,11 +15,11 @@ from a file you already have.
 ```text {class=flow}
 Usage: fleetrune report FILE [flags]
 
-Shows one saved inventory (fleetrune scan --format=json, or a file that
-scan-all wrote) as the report scan prints. It reads that file only, never the
-site, and checks nothing again: the report is as old as the scan, whose date it
-gives. As in scan, each list of core paths shows up to 20 names and the
-number left out. The JSON inventory keeps the full lists.
+Shows one saved inventory from scan, scan-all or rematch. It reads that file
+only and checks nothing again. For a rematch it gives both dates and names
+the builds that collected and compared the versions. As in scan, each list
+of core paths shows up to 20 names and the number left out. The JSON
+inventory keeps the full lists.
 Coverage shows gaps at scan time and notes must-use plugins without a
 version header. The work list counts each advisory once per component,
 even for a plugin with several main files. Exploited findings come first,
@@ -83,8 +83,11 @@ things can differ:
 A file that FleetRune 0.2.0 or earlier made about a WordPress version with two numbers, such as 6.9, [misses
 findings](../matching.md#two-spellings-of-one-release). The report says so above them.
 
-It never knows about vulnerabilities published after the scan. The line with the age of the advisory
-data says how old the answer is; scan again for a new one.
+`report` uses only the findings already saved. Use [rematch](rematch.md)
+to compare the same versions with newer data. When you open that result,
+the collection age is shown as of today. Its status and the age of the
+data are those at the time of the comparison. The version checks above
+use `matched_by` for a rematch. The original build is in `scanner_version`.
 
 The [coverage and work list](../../start/read-a-report.md#coverage) use
 the saved versions, checks, dates and findings. To check for gaps in a

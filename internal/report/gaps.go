@@ -77,6 +77,10 @@ func advisoryGaps(inv *model.Inventory, c model.Check) []Gap {
 	} else if deref(c.Reason) == model.ReasonUndetermined {
 		add(model.ReasonUndetermined) // nothing in the inventory says why
 	}
+	if inv.CollectionStale {
+		explained++
+		add(model.ReasonStaleCollection)
+	}
 	if inv.Advisories == nil {
 		explained++
 		add(model.ReasonNoDataset)

@@ -89,7 +89,12 @@ In the repository, not in a release yet:
   findings first. A nightly job can report gaps that appear or go away.
   It lists sites without a new inventory separately.
   `--include-composer=if-present` makes the lockfile optional in a mixed fleet.
-
+- [Check saved inventories against new advisory data](../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+  with `fleetrune rematch`. Keep the collection date and scanner version.
+  Record when and with which build the list was compared. `fleet diff`
+  separates findings missing from the new data from fixes on a site,
+  also after a fresh scan. Export the comparison time in `fleet summary`.
+  Readers check the writing build and fetch dates. Upload only original scans.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

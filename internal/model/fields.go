@@ -13,8 +13,12 @@ type Field struct {
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
 	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to, with --core-checksums or --no-composer-dev, or when --include-composer=if-present finds no lockfile. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
-	{"scanner_version", "string", "FleetRune version that produced the file."},
+	{"scanner_version", "string", "FleetRune version that collected the components. A rematch keeps it, even for an older scan."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
+	{"matched_at", "string", "(1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC."},
+	{"matched_by", "string", "(1.2, rematch only) FleetRune version that made the latest comparison and wrote the 1.2 inventory."},
+	{"rematched", "boolean", "(1.2, rematch only) Always true. The site was last read at collected_at."},
+	{"collection_stale", "boolean", "(1.2, rematch only) Present and true when the collection was older than --max-collection-age. Coverage is partial."},
 	{"label", "string|null", "Your --label text (for example a site name); null when not given. For a site without a label, scan-all uses the name of its directory, with names above it when needed. Never read from the site's files."},
 	{"status", "string", `"complete", or "partial" when any check is partial or failed: lists may be missing items.`},
 	{"wordpress", "object", "WordPress core."},

@@ -82,6 +82,10 @@ func (d *defaultLabel) String() string {
 // labels with the same file name; a warning says so. problem is why the sites
 // cannot be told apart.
 func nameSites(sites []siteArg) (names []siteName, warnings []string, problem string) {
+	return nameSitesWithHint(sites, "Give each site a label of its own in --sites-file")
+}
+
+func nameSitesWithHint(sites []siteArg, hint string) (names []siteName, warnings []string, problem string) {
 	names = make([]siteName, len(sites))
 	defaults := make([]*defaultLabel, len(sites))
 	for i, s := range sites {
@@ -133,8 +137,8 @@ func nameSites(sites []siteArg) (names []siteName, warnings []string, problem st
 			if slices.ContainsFunc(g, func(j int) bool { return j < i && names[j].label == names[i].label }) {
 				why = "the label is used by an earlier site too"
 			}
-			warnings = append(warnings, fmt.Sprintf("%s: %s: %s; its file is %s.json, and the order of the sites decides which file is which. Give each site a label of its own in --sites-file",
-				siteSubject(names[i].label, ""), s.where, why, stem))
+			warnings = append(warnings, fmt.Sprintf("%s: %s: %s; its file is %s.json, and the order of the sites decides which file is which. %s",
+				siteSubject(names[i].label, ""), s.where, why, stem, hint))
 		}
 		names[i].file = stem + ".json"
 	}

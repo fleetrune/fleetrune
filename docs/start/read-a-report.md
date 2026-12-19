@@ -15,6 +15,13 @@ log in to the site, test it from the outside or change it. A report is a
 to-do list of updates plus the gaps it could not check. It is not a verdict
 that a site is safe or hacked.
 
+If the report starts with "Collected", someone [checked the saved versions
+again](../reference/cli/rematch.md). The first date is when the site was read.
+The header names the builds that collected and compared the versions.
+If that date is in the future, check the clocks before relying on the age.
+A new advisory can match an old list even after you have installed the fix.
+Ask for a fresh scan to confirm.
+
 This is the report of a made-up site in this repository, checked against a
 small made-up vulnerability list. The plugin names and the CVE numbers are
 invented; the layout is what you get for a real site. Parts are cut
@@ -130,6 +137,8 @@ It also notes missing version headers on must-use plugins.
   at scan time and whether they were stale. The exploited list appears
   when supplied. Without it nothing is known about exploitation.
   A scan without advisory data cannot tell you about vulnerabilities.
+  After a [rematch](../reference/cli/rematch.md) the ages are at the
+  comparison. The inventory and versions are from the collection.
 
 WordPress does not require a Version header on a must-use plugin.
 Advisory data rarely covers these plugins. A missing header alone is

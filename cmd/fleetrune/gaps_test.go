@@ -242,7 +242,7 @@ func TestNothingFoundIsNotNotChecked(t *testing.T) {
 			others(with(with(wants{"summary": "nothing else was|" + `"dataset_fetched_at": null` + "|,partial,", "diff files": "Only findings about Composer packages were compared"},
 				"nly Composer packages checked now, not core, plugins and themes: shop", diffs...), "nly Composer packages checked, not core, plugins and themes: shop", findings...), none)},
 		{"packages not checked", []string{wp, list, "--include-composer"}, func(gapSite, string) {}, exitPartial, exitPartial, exitOK,
-			others(with(with(wants{"summary": "listed but not checked for vulnerabilities: shop|" + `"composer_listed_not_checked": true` + "|,true,0\r\n", "diff files": "only one of the scans checked them"},
+			others(with(with(wants{"summary": "listed but not checked for vulnerabilities: shop|" + `"composer_listed_not_checked": true` + "|,true,0,,\r\n", "diff files": "only one of the scans checked them"},
 				"omposer packages listed but not checked now: shop", diffs...), "omposer packages listed but not checked", findings...), none)},
 		{"packages not listed", []string{wp, list}, func(gapSite, string) {}, exitOK, exitPartial, exitOK,
 			// For findings it is how this fleet is scanned; the diff knows better.

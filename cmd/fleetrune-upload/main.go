@@ -51,7 +51,8 @@ Usage:
   fleetrune-upload --version | --help
 
 DIR is a directory written by "fleetrune scan-all --out=DIR"; REPORT.json is
-the output of "fleetrune scan --format=json".
+the output of "fleetrune scan --format=json". Upload the original scan.
+Cloud does not yet store reports from fleetrune rematch.
 
 Where to:
   --url=URL            Address of the service, without a path. https only;

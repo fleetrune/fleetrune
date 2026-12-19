@@ -139,11 +139,18 @@ func coverageLines(inv *model.Inventory) []string {
 	if c.mustUse > 0 {
 		versions += ". " + plural(c.mustUse, "must-use plugin has", "must-use plugins have") + " no version header."
 	}
+	// Data ages count from the comparison: for a rematch that is matched_at,
+	// as for a new scan of the same collection.
 	scanned, _ := ParseTime(inv.CollectedAt)
+	after := " after scan"
+	if inv.Rematched {
+		scanned, _ = ParseTime(inv.MatchedAt)
+		after = " after comparison"
+	}
 	age := func(date string) string {
 		t, _ := ParseTime(date)
 		if t.After(scanned) {
-			return Age(scanned, t) + " after scan"
+			return Age(scanned, t) + after
 		}
 		return Age(t, scanned) + " old"
 	}

@@ -88,7 +88,7 @@ type argError struct{ msg string }
 
 func (e *argError) Error() string { return e.msg }
 
-var commands = []string{"scan", "scan-all", "report", "fleet", "validate", "schema", "version", "help"}
+var commands = []string{"scan", "scan-all", "rematch", "report", "fleet", "validate", "schema", "version", "help"}
 
 // commandHint suggests what was meant by an unknown command. It looks only at
 // the text, never at the file system.
@@ -220,7 +220,7 @@ func tilde(path string) bool {
 const tildeText = `starts with ~, which the shell replaces only at the start of a word without quotes; write "$HOME/..." instead`
 
 // pathFlags are the flags whose value is a path.
-var pathFlags = []string{"advisories", "exploited", "accepted", "core-checksums", "sites-file", "out"}
+var pathFlags = []string{"advisories", "exploited", "accepted", "core-checksums", "sites-file", "out", "out-dir", "composer-advisories"}
 
 // checkTilde refuses a path in which "~" was not replaced. Without this it
 // would only be reported as missing.

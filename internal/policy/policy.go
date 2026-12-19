@@ -38,12 +38,15 @@ const (
 	MaxReasonLen          = 500       // reason of an accepted finding
 	ScanDeadline          = 30 * time.Second
 	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
+	// DefaultMaxCollectionAge applies to saved component lists only.
+	DefaultMaxCollectionAge = 7 * 24 * time.Hour
+
 	// MaxExploitedReleaseAge: a list of known exploited vulnerabilities whose
 	// publisher released it longer ago than this is stale, however recently
 	// it was fetched. CISA's gaps since 2022 were 18 days at most.
 	MaxExploitedReleaseAge = 30 * 24 * time.Hour
-	// MaxClockSkew: a dataset timestamp up to this far after the scan's
-	// time is clock skew (noted); further ahead, the dataset counts as stale.
+	// MaxClockSkew allows for different clocks. Further ahead, a dataset
+	// counts as stale and a collection is refused for rematching.
 	MaxClockSkew = 24 * time.Hour
 )
 

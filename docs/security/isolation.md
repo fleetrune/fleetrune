@@ -6,9 +6,8 @@ weight: 30
 
 # Run it in isolation
 
-FleetRune is written not to write files (except the inventories
-`fleetrune scan-all` saves into its `--out` directory), not to use the
-network and not to read outside the scan directory. This page shows how to make the operating
+FleetRune runs offline. It reads a fixed set of site files and the inputs you
+name. Only `scan-all --out` and `rematch --out-dir` write inventories. This page shows how to make the operating
 system enforce those properties, so you do not have to take the code's word
 for it, and how to check them yourself.
 
@@ -138,6 +137,16 @@ directory for `--out` and keep everything else read-only:
 `scan-all --out=/out/inventories ...` (the container user must be able to
 write `$T/out`). The sites stay `readonly`, so even a scanner that ignored
 its own rules could not write to them.
+
+For [rematch](../reference/cli/rematch.md), leave all sites unmounted.
+Mount just the inventories and data files read-only. Keep networking off.
+For individual JSON files, give the container one writable directory as
+above and use `--out-dir=/out/after`. Choose a new or empty directory
+outside every site. Without the option, stdout and stderr are enough.
+On Windows use stdout only. Keep the results separate from the directory
+of original scans for upload. The uploader refuses rematched reports.
+Mount the originals read-only when comparing or uploading. The checks
+on build versions and dates cannot detect every edit to an unsigned file.
 
 Do not mount the Docker socket, your home directory, SSH keys or anything
 else. Older Docker versions do not know `bind-recursive`; drop it there and

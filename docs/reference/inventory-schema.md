@@ -51,7 +51,7 @@ The inventories on this page were checked against the schema with Python's
 ## Rules that hold for every inventory
 
 - One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
-  present (no optional keys); absent data is `null`.
+  present apart from the [rematch fields](#what-12-adds). Absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown
   fields.
 - `status` is `partial` if and only if at least one check is `partial` or
@@ -79,13 +79,17 @@ value comes from is in [data collection](../security/data-collection.md#output-f
 
 <!-- BEGIN GENERATED: schema-fields inventory -->
 
-One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive. No other fields are allowed.
+One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
-| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
+| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
+| `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Format 1.2, rematch only. FleetRune build that made the latest comparison and wrote the 1.2 inventory. |
+| `rematched` | boolean | no | always `true` | Format 1.2, rematch only. The site was last read at collected\_at. |
+| `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
 | `wordpress` | object | yes |  |  |
@@ -104,6 +108,12 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
 Only format 1.2 can report an absent optional composer.lock.
+
+The build that wrote format 1.2 cannot predate the 0.3.1 line. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected\_at.
+
+Only a rematch has matched\_at, matched\_by and rematched. It always writes 1.2. A stale collection makes the result partial.
+
+A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale\_collection.
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
@@ -327,10 +337,12 @@ Fields of `checks[]`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_collection`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
 
 optional\_not\_found applies only to a skipped Composer check with no refused entries.
+
+When `checks[].reason` is `stale_collection`, `checks[].id` is `advisories` and `checks[].status` is `partial`.
 
 Only core\_checksums can have a release or locale mismatch or no\_checksums\_for\_version.
 
@@ -434,6 +446,36 @@ When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
 check Composer automatically. They write inventory 1.2 for every site
 without `composer.lock`. Releases before this one cannot read those files.
 Update FleetRune and `fleetrune-upload` together.
+
+[`rematch`](cli/rematch.md) always writes 1.2, including for a 1.0 or 1.1
+input. Only a rematch has the following fields. A scan leaves them out.
+
+- `rematched` is true and `matched_at` is the UTC time of the comparison.
+  The comparison time can be up to 24 hours before `collected_at` to
+  allow for different clocks.
+- `matched_by` names the build that made the comparison. It is required
+  with `rematched` and `matched_at`. The original `scanner_version` stays
+  with the collected components.
+- `collection_stale` is present and true only when the collection exceeded
+  the age limit. The result is partial. The advisory check says
+  `stale_collection`, `multiple` with another reason, or keeps the reason
+  for a failed comparison. Each dataset's `stale` still describes the data.
+
+`collected_at`, the component lists and file checks stay as collected.
+A 1.0 or 1.1 input gets a skipped `core_checksums` check. The count in
+`missing_software` can be derived from the saved lists. An empty or
+absent package list gives `composer_advisories: null`. A further rematch
+keeps the original collection time and replaces the comparison.
+
+The first development build that writes 1.2 is on the 0.3.1 line.
+A numbered build older than that cannot have written the file. Check
+`scanner_version` on a scan and `matched_by` on a rematch. The original
+collector can be older. A local build name such as `dev` gives no date.
+
+On a 1.2 scan, `advisories.fetched_at` and `composer_advisories.fetched_at`
+can be at most 24 hours after `collected_at`. A rematch can use data
+fetched much later. All readers check this time limit in Go. JSON Schema
+cannot compare two dates. These checks cannot authenticate the file.
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required
@@ -565,7 +607,7 @@ on one that says that the package is malicious. Another finding about the same p
 it: when one finding of a package has `malicious: true`, the package has to be removed.
 
 **Files written by 0.2.0** can have an `update_to` that has a known vulnerability: that version compared it only with
-the findings. `scanner_version` says who wrote a file. FleetRune itself reads `update_to` as `null` in files from
+the findings. Check `matched_by` on a rematch and `scanner_version` on a scan. FleetRune itself reads `update_to` as `null` in files from
 0.2.0 and [builds that count as old](matching.md#two-spellings-of-one-release). Scan again for a checked answer.
 
 They can also have too few findings. 0.2.0 and earlier missed vulnerabilities of a WordPress version with two numbers,
@@ -629,9 +671,10 @@ From scans with [`--accepted`](../guides/accept-findings.md):
 | `null` | `null` | `{"reason": "...", "expires": "2027-06-30", "accept_exploited": false}` | is open: it is known to be exploited, and the entry does not [cover that](../guides/known-exploited.md#accepted-findings) |
 
 At most one of them is set. `expires` is the last day the acceptance counts, compared
-with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
+with the UTC day of `matched_at` when present, otherwise `collected_at`.
+`validate` and `fleet` refuse an inventory in
 which the two disagree, or in which `expires` is more than 12 months after the
-scan. A file
+comparison. A file
 that was current when the site was scanned can have run out since, so compare
 `expires` with today before you act on an old inventory. The fleet views do.
 
@@ -680,7 +723,7 @@ reports and fleet views show the same rows in natural order instead
 As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 
 - **`schema_version` changes only when the format changes**, not with every
-  FleetRune release. `scanner_version` tells you which build wrote it.
+  FleetRune release. `scanner_version` identifies the build that collected the components.
 - **Minor version (1.0 to 1.1, 1.1 to 1.2)**: additions only. New fields, new
   `checks[].reason` values. No field removed, renamed, retyped or given a
   different meaning; `null` stays allowed where it was.

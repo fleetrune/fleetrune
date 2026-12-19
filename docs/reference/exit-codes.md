@@ -20,6 +20,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fleetrune scan` | complete | partial | usage, or a dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
+| [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | finding or checksum threshold hit | `findings --fail-on=incomplete` hit |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
@@ -86,6 +87,14 @@ fleetrune scan-all
   6  With --fail-on=incomplete, gaps on at least one site.
      Precedence: 5, then 4, then 6, then 1.
 
+fleetrune rematch
+  0  All comparisons complete.
+  1  A partial result, including a collection older than --max-collection-age.
+  2  Invalid flags, data files or output directory.
+  4  Invalid or unreadable inventory, no inputs or output failure.
+     A collection more than 24 hours ahead is skipped. The rest of the
+     directory is still compared. The run ends with 4.
+
 fleetrune fleet ...
   0  All inputs loaded.
   1  Some files or directories skipped (listed on stderr). With fleet findings
@@ -94,8 +103,9 @@ fleetrune fleet ...
      scanned without --exploited. With fleet diff --fail-on also: any of these
      that the old scan did not have, a site that was not scanned now or could
      not be compared, a finding that could not be checked again, or another
-     plugin or theme that composer.lock names and the scan did not find. Nothing
-     that counts was found, but not everything was checked.
+     plugin or theme that composer.lock names and the scan did not find.
+     Also 1 when a rescan with different advisory data loses findings for
+     unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
@@ -243,7 +253,10 @@ at the level that the old scan did not have, that was accepted then, or that had
 `exploited`, a finding that became known to be exploited. Code 1 means that less was checked than in the old
 scan: a site was not scanned now or could not be compared, has a gap from the list above that the old scan did
 not have, has a finding that could not be checked again, or has another plugin or theme that only
-`composer.lock` names. A gap that both scans have is named on stderr
+`composer.lock` names. A rescan with different advisory data also gives 1
+when a finding disappears for an unchanged version. This applies with
+`--fail-on` for findings, even with `--new-only`. A comparison of the same
+collection alone does not trigger it. A gap that both scans have is named on stderr
 and does not change the code. Details: [two directories](cli/fleet.md#two-directories).
 
 `fleet brief` ends with 0 also when sites were not or only partly checked: the brief itself says so. 1 means that
@@ -280,7 +293,7 @@ stdout fails.
 | Code | Meaning |
 | --- | --- |
 | 0 | Every report was stored, was already there or is marked `skip`. In a preview: every report is ready to be sent |
-| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, invalid, or refused by the service. The other reports were handled |
+| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, rematched locally, invalid, or refused by the service. The other reports were handled |
 | 2 | Invalid usage, or the argument or the sites file cannot be used. Nothing was sent |
 | 3 | The token is missing, malformed or not accepted, or others can read the token file |
 | 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |

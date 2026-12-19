@@ -20,7 +20,12 @@ Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
 when a dataset was given). A directory stands for the *.json files directly in it,
-as in the fleet views.
+as in the fleet views. For a rematch the line gives both dates, when the site
+was read and when the saved versions were compared.
+
+In 1.2 the build that wrote the inventory must be from the 0.3.1 line or
+later if it gives a version. On a rematch that is matched_by. A 1.2 scan
+cannot have advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are

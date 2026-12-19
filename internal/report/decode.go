@@ -72,7 +72,7 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	if err := Validate(&inv); err != nil {
 		return nil, err
 	}
-	if oldProgram(inv.ScannerVersion) {
+	if oldProgram(inv.MatcherVersion()) {
 		for i := range inv.Findings {
 			inv.Findings[i].UpdateTo, inv.Findings[i].UpdateAdvice = nil, nil
 		}
@@ -241,6 +241,11 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 			tok, err := s.dec.Token()
 			if err != nil {
 				return s.syntax(err)
+			}
+			// Optional inventory fields have no spelling for the zero
+			// value. After decoding it would look like an absent field.
+			if isOptional(f) && t == reflect.TypeFor[model.Inventory]() && (tok == false || tok == "") {
+				return bad(fp, "must have a nonzero value or be left out")
 			}
 			if tok == nil && isOptional(f) {
 				return bad(fp, "must not be null; leave the field out instead")

@@ -388,7 +388,7 @@ func insideSite(s siteArg, what string) string {
 
 // checkGivenLabels refuses a run in which an entry of the accepted file names
 // a label that was given to two sites: it could apply to the wrong one.
-func checkGivenLabels(e env, f *accepted.File, sites []siteArg) int {
+func checkGivenLabels(e env, f *accepted.File, sites []siteArg, hint string) int {
 	where := map[string][]string{}
 	for _, s := range sites {
 		if s.label != "" {
@@ -399,7 +399,7 @@ func checkGivenLabels(e env, f *accepted.File, sites []siteArg) int {
 		if w := where[s.label]; len(w) > 1 {
 			if name := f.Names(s.label); name != "" {
 				return fail(e, exitUsage, "accepted file: "+name+" is limited to the label "+siteSubject(s.label, "")+", which more than one site has ("+firstFew(w)+")",
-					"Give each site a label of its own in --sites-file, and name the right one in labels.")
+					hint)
 			}
 		}
 	}
@@ -500,7 +500,7 @@ func cmdScanAll(args []string, e env) int {
 		return fail(e, exitUsage, problem, "Give each site a label of its own in --sites-file; a line is the label, a tab and the directory.")
 	}
 	if f := req.opts.Accepted; f != nil {
-		if rc := checkGivenLabels(e, f, req.sites); rc != exitOK {
+		if rc := checkGivenLabels(e, f, req.sites, "Give each site a label of its own in --sites-file, and name the right one in labels."); rc != exitOK {
 			return rc
 		}
 	}

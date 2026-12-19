@@ -126,6 +126,8 @@ A finding that can no longer be checked looks like one that is gone. So you get 
   last time, or is partial for another plugin, theme, package or reason. When a scan skips a symbolic
   link every night, you also get one mail about a plugin that you removed: the scan cannot tell
   that from a plugin that has become a link;
+- a finding disappears for an unchanged version after a change of advisory
+  data. Compare the datasets before closing the issue.
 - a finding of the last run could not be checked again, for example because the plugin has no
   version any more. The mail says how severe it was;
 - `composer.lock` names a plugin or theme that was not found in the folders, and the last time it did not.

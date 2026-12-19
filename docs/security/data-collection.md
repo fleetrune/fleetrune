@@ -32,9 +32,12 @@ or file changes them. Seven flags decide what they are applied to:
   also outside the site, at most 1 MiB. It is read whole, before the site is opened.
 
 `fleetrune scan-all` applies the same policy to each site; it also reads
-its `--sites-file` (outside the sites, at most 1 MiB) and is the only
-command that writes files: one inventory per site, into `--out`, which must
-be outside every site ([scan-all](../reference/cli/scan-all.md)).
+its `--sites-file` (outside the sites, at most 1 MiB) and writes one inventory
+per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.md)).
+
+[`fleetrune rematch`](../reference/cli/rematch.md) reads the saved inventories
+and the data files you name. It opens no site files. Only `--out-dir` saves
+files, one per site in a new or empty directory outside every site.
 
 The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
 They list remote directories and copy whole files. The [collection key](../guides/collect.md)
@@ -216,8 +219,11 @@ Where the values come from:
 
 | Fields | Source |
 | --- | --- |
-| `schema_version`, `scanner_version`, every `active` | constants of the program |
-| `collected_at` | the local clock |
+| `schema_version`, every `active` | constants of the program |
+| `scanner_version` | build that collected the components. Kept on rematch |
+| `matched_by` | build that rematched the inventory. Absent on scans |
+| `collected_at` | the local clock at collection. Kept on rematch |
+| `matched_at`, `rematched`, `collection_stale` | on rematch only, the local clock, the command and the age test |
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
@@ -248,10 +254,24 @@ schema_version  (string)
     Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
 
 scanner_version  (string)
-    FleetRune version that produced the file.
+    FleetRune version that collected the components. A rematch keeps it, even for an older scan.
 
 collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
+
+matched_at  (string)
+    (1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC.
+
+matched_by  (string)
+    (1.2, rematch only) FleetRune version that made the latest comparison and wrote the 1.2
+    inventory.
+
+rematched  (boolean)
+    (1.2, rematch only) Always true. The site was last read at collected_at.
+
+collection_stale  (boolean)
+    (1.2, rematch only) Present and true when the collection was older than --max-collection-age.
+    Coverage is partial.
 
 label  (string|null)
     Your --label text (for example a site name); null when not given. For a site without a label,

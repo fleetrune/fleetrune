@@ -71,7 +71,9 @@ func high(f model.Finding) bool {
 func TestFleetDiffQuietLine(t *testing.T) {
 	old, now := cf7Crit("5.3.1"), cf7Crit("5.3.1")
 	clean := func() (b, a *model.Inventory) {
-		return scanOf("acme", oldScan, old), scanOf("acme", newScan, now)
+		b, a = scanOf("acme", oldScan, old), scanOf("acme", newScan, now)
+		a.Advisories = meta(oldScan)
+		return b, a
 	}
 	b, a := clean()
 	if got := rendered(t, DiffFleets(sites(b), sites(a), false, nil).Filter("", true), FormatText); got != "Nothing new (1 site compared).\n" {
@@ -317,5 +319,69 @@ func TestByCause(t *testing.T) {
 	}
 	if n != len(names) {
 		t.Errorf("%d of %d sites named", n, len(names))
+	}
+}
+
+func TestFleetDiffMixedCollections(t *testing.T) {
+	f := cf7Crit("5.3.1")
+	before := sites(scanOf("saved", oldScan, f), scanOf("fresh", oldScan, f))
+	saved, fresh := scanOf("saved", oldScan, f), scanOf("fresh", newScan, f)
+	for _, inv := range []*model.Inventory{saved, fresh} {
+		inv.Findings = []model.Finding{}
+		inv.Advisories = meta(newScan)
+	}
+	fresh.Plugins[0].Version = ptr("5.3.2")
+	saved.Rematched, saved.MatchedAt, saved.MatchedBy = true, newScan, "0.3.1-dev"
+	saved.Extend12()
+	d := DiffFleets(before, sites(saved, fresh), false, nil)
+	if d.Totals.Resolved != 1 || d.Totals.NoLongerInData != 1 || d.Sites[0].SameCollection || !d.Sites[1].SameCollection {
+		t.Errorf("mixed collections: %+v", d)
+	}
+	if got := rendered(t, d, FormatCSV); !strings.Contains(got, "fresh,finding_resolved,") || !strings.Contains(got, "saved,finding_no_longer_in_data,") {
+		t.Errorf("mixed CSV: %s", got)
+	}
+	if got := rendered(t, d.Filter("", true), FormatText); !strings.Contains(got, "same collection for saved") || strings.Contains(got, "for fresh") {
+		t.Errorf("mixed notice: %s", got)
+	}
+	saved.Advisories.Undetermined = []model.ComponentRef{{ComponentType: f.ComponentType, Slug: f.Slug, EntryID: f.EntryID}}
+	d = DiffFleets(before, sites(saved, fresh), false, nil)
+	if d.Totals.Unsure != 1 || d.Totals.NoLongerInData != 0 || d.Totals.Resolved != 1 {
+		t.Errorf("unchecked finding: %+v", d.Totals)
+	}
+}
+
+func TestDiffAdvisoryData(t *testing.T) {
+	for name, change := range map[string]func(*model.AdvisoryMeta){
+		"source":  func(m *model.AdvisoryMeta) { m.Source = "other" },
+		"fetched": func(m *model.AdvisoryMeta) { m.FetchedAt = newScan },
+		"feed":    func(m *model.AdvisoryMeta) { m.FeedUpdatedAt = nil },
+		"records": func(m *model.AdvisoryMeta) { m.Records-- },
+	} {
+		b, a := siteWithAll("store", oldScan), siteWithAll("store", oldScan)
+		a.CollectedAt = newScan
+		change(a.Advisories)
+		change(a.ComposerAdvisories)
+		a.Findings = []model.Finding{}
+		d := DiffFleets(sites(b, scanOf("other", oldScan)), sites(a, scanOf("other", oldScan)), false, nil)
+		if d.Totals.NoLongerInData != 4 || d.Totals.Resolved != 0 || d.Totals.CheckedLess != 1 {
+			t.Errorf("%s: %+v", name, d.Totals)
+		}
+		for _, format := range []Format{FormatText, FormatMarkdown} {
+			out := flat(rendered(t, d.Filter("", true), format))
+			if !strings.Contains(out, "different advisory data") || !strings.Contains(out, "store") || strings.Contains(out, "other") {
+				t.Errorf("%s: %s", name, out)
+			}
+		}
+	}
+}
+
+func TestDiffAdvisoryDataAndUpdates(t *testing.T) {
+	b, a := siteWithAll("store", oldScan), siteWithAll("store", newScan)
+	a.Findings = []model.Finding{}
+	a.Plugins[1].Version = ptr("1.1")
+	a.Themes = a.Themes[1:]
+	d := Diff(sites(b)[0], sites(a)[0])
+	if len(d.Resolved) != 2 || len(d.NoLongerInData) != 2 || d.NoLongerInData[0].Slug != "wordpress" || d.NoLongerInData[1].ComponentType != TypeComposer {
+		t.Errorf("resolved %v, missing %v", d.Resolved, d.NoLongerInData)
 	}
 }

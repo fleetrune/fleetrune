@@ -345,6 +345,19 @@ reason and count in the same check gives no coverage alert.
 Check `last-run.log` if the coverage step failed. Stale data, failed
 copies and failed scans still give a warning each night.
 
+## fleetrune rematch
+
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `This comparison used a stale collection` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
+| `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
+| `--composer-advisories must cover Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
+| `collection time is more than 24 hours in the future` | 4 | Check both clocks and the named file. The rest of the directory is still compared |
+| `output limit` | 4 | The named inventory was too large. Earlier reports remain. Check the count before using them |
+| `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
+
+See [rematch](reference/cli/rematch.md) for directory inputs and limits.
+
 ## fleetrune scan-all
 
 | Message | Exit | Cause | Fix |
@@ -493,6 +506,12 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+When a rescan says "no longer in the advisory data", the affected version
+is still installed. Compare the source, dates and record counts of the
+datasets for that site. Check both inventories with the same data.
+`fleet diff --new-only` hides the rows. A finding threshold still gives
+exit 1 for the gap unless a new finding gives 5.
+
 Usage errors (exit 2):
 
 | Message | Fix |
@@ -582,6 +601,13 @@ These exit 4.
 
 ## fleetrune validate, schema, help, version
 
+In format 1.2, "inconsistent with format 1.2" means the named build is
+too old to have written the inventory. On a rematch check `matched_by`.
+"More than 24 hours after collected_at" means the file claims a scan
+with later advisory data. Check both clocks and use the original file.
+Run `rematch` on that file to use newer data. An invalid inventory gives
+exit 4 with `validate` and is held back by the uploader (exit 1).
+
 | Message | Exit | Cause |
 | --- | --- | --- |
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
@@ -590,7 +616,7 @@ These exit 4.
 | `schema takes one name: inventory, advisories, accepted, exploited, brief or answer` | 2 | |
 | `unknown schema "x" (use inventory, advisories, accepted, exploited, brief or answer)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, rematch, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 
@@ -640,6 +666,9 @@ tried, the good ones are written, the others keep their old file, and the exit c
 
 ## fleetrune-upload
 
+A report marked `rematched: true` is refused (exit 1). Upload the original
+scan. Cloud does not yet store rematched reports.
+
 Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
 After `--send`, the message starts with the name of the report. The common ones are
 in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-goes-wrong).
@@ -648,7 +677,10 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
 
 - **"check the clocks"** next to the dataset date: the dataset's
   `fetched_at` is later than the scan time, by at most 24 hours: one of the
-  clocks is wrong. Beyond 24 hours the dataset counts as stale.
+  clocks is wrong. Beyond 24 hours the dataset counts as stale in formats
+  1.0 and 1.1. A 1.2 scan refuses that fetch time (exit 2).
+- **"in the future by"** next to the collection date on a rematch means
+  the collection clock was ahead. The difference is rounded up to whole hours.
 - **The sample dataset is stale** from 21 December 2026, 7 days after its
   fixed `feed_updated_at`. Use `--max-advisory-age=3650d` with the samples.
 - **`--include-composer` on a site without `composer.lock`** gives composer

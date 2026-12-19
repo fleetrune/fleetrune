@@ -11,6 +11,7 @@ import (
 // withoutDevelopment is composerSite scanned with --no-composer-dev.
 func withoutDevelopment() *model.Inventory {
 	inv := composerSite()
+	inv.ScannerVersion = "0.3.1-dev"
 	inv.Composer = slices.DeleteFunc(inv.Composer, func(p model.ComposerPackage) bool { return p.Group == model.ComposerDevelopment })
 	inv.Findings = slices.DeleteFunc(inv.Findings, func(f model.Finding) bool { return deref(f.ComposerGroup) == model.ComposerDevelopment })
 	inv.ComposerDevelopmentLeftOut = true

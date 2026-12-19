@@ -1,6 +1,6 @@
 // Package outdir is the only code in the fleetrune binary that writes files.
-// It serves 'fleetrune scan-all', which saves one inventory per site into a
-// directory the user names with --out. 'fleetrune scan' never calls it.
+// It serves 'scan-all' and 'rematch', which save one inventory per site into a
+// directory the user names with --out or --out-dir. 'fleetrune scan' never calls it.
 //
 // On Windows Check and Open refuse with errors.ErrUnsupported. Checking
 // the mode bits would say nothing about who can replace the directory.
@@ -37,6 +37,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -46,6 +47,7 @@ import (
 
 // Errors. They carry no path or OS error text.
 var (
+	ErrNotEmpty      = errors.New("must be new or empty")
 	ErrEmpty         = errors.New("the output directory must not be empty")
 	ErrInsideRoot    = errors.New("the output directory is inside a site directory that will be scanned")
 	ErrNotDir        = errors.New("the output path exists and is not a directory")
@@ -159,6 +161,16 @@ func hold(path string, roots []string) (*os.Root, os.FileInfo, error) {
 // Open runs Check, creates path (0700) when missing and proves it is
 // writable with a temporary file that is removed again.
 func Open(path string, roots []string) (*Dir, error) {
+	return openDir(path, roots, false)
+}
+
+// OpenEmpty is Open for a rematch. There is no site root. The directory
+// must be new or empty so a label cannot overwrite an input or another file.
+func OpenEmpty(path string) (*Dir, error) {
+	return openDir(path, nil, true)
+}
+
+func openDir(path string, roots []string, empty bool) (*Dir, error) {
 	exists, err := Check(path, roots)
 	if err != nil {
 		return nil, err
@@ -174,7 +186,7 @@ func Open(path string, roots []string) (*Dir, error) {
 			return nil, ErrInsideRoot
 		}
 	}
-	root, _, err := hold(path, roots)
+	root, held, err := hold(path, roots)
 	if err != nil {
 		if !exists {
 			_ = os.Remove(path)
@@ -182,6 +194,13 @@ func Open(path string, roots []string) (*Dir, error) {
 		return nil, err
 	}
 	d := &Dir{root: root}
+	if empty {
+		st, err := os.Lstat(path)
+		if err != nil || !os.SameFile(st, held) || !d.empty() {
+			root.Close()
+			return nil, ErrNotEmpty
+		}
+	}
 	name, f, err := d.createTemp(".fleetrune-probe-")
 	if err != nil {
 		root.Close()
@@ -193,6 +212,18 @@ func Open(path string, roots []string) (*Dir, error) {
 		return nil, ErrNotWritable
 	}
 	return d, nil
+}
+
+// empty checks the held directory without reading more than one name.
+// A rematch must not replace an input or a file named by a hostile label.
+func (d *Dir) empty() bool {
+	f, err := d.root.Open(".")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return err == io.EOF
 }
 
 // createTemp creates a new hidden file (mode 0600, O_EXCL) in the held

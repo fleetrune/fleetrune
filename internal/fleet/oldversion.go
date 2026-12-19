@@ -18,7 +18,7 @@ const textOldProgram = "FleetRune 0.2.0 or earlier, or a build that does not say
 // oldProgramText ends the sentence "The old scan is from" when the program of the old
 // scan can be the reason why a finding is new, or is gone; else it is "". The
 // component then has the same version as before, written in a way that matters.
-func oldProgramText(before, after *model.Inventory, found, resolved []model.Finding) string {
+func oldProgramText(before, after *model.Inventory, found, resolved, missing []model.Finding) string {
 	if before == nil || after == nil || !report.OtherProgram(before, after) {
 		return ""
 	}
@@ -28,10 +28,13 @@ func oldProgramText(before, after *model.Inventory, found, resolved []model.Find
 	}) {
 		text += " It missed vulnerabilities of them, so findings shown as new may have been there before."
 	}
-	if slices.ContainsFunc(resolved, func(f model.Finding) bool {
+	misread := func(f model.Finding) bool {
 		wrong := advisory.Misread(f.InstalledVersion) || f.ComponentType == model.ComponentCore && advisory.SpellingMatters(f.InstalledVersion)
 		return f.ComponentType != TypeComposer && wrong && sameVersionIn(after, f)
-	}) {
+	}
+	if slices.ContainsFunc(missing, misread) {
+		text += " Some findings missing from the new data may have been wrong."
+	} else if slices.ContainsFunc(resolved, misread) {
 		text += " It reported some that these versions do not have, so findings shown as resolved may have been wrong."
 	}
 	if text == "" {
@@ -48,7 +51,7 @@ func (d FleetDiff) oldProgramNotices() []string {
 		if s.State != StateCompared {
 			continue
 		}
-		if text := oldProgramText(s.before, s.after, s.New, s.Resolved); text != "" {
+		if text := oldProgramText(s.before, s.after, s.New, s.Resolved, s.NoLongerInData); text != "" {
 			if sites[text] == nil {
 				texts = append(texts, text)
 			}
@@ -63,8 +66,11 @@ func (d FleetDiff) oldProgramNotices() []string {
 
 // newMeans says what can make a finding new in a comparison.
 func (d FleetDiff) newMeans() string {
+	if slices.ContainsFunc(d.Sites, func(s SiteDiff) bool { return s.SameCollection }) {
+		return "New means absent from the earlier report. A rematch cannot show whether the site changed."
+	}
 	if slices.ContainsFunc(d.Sites, func(s SiteDiff) bool {
-		return s.State == StateCompared && oldProgramText(s.before, s.after, s.New, nil) != ""
+		return s.State == StateCompared && oldProgramText(s.before, s.after, s.New, nil, nil) != ""
 	}) {
 		return "New means not in the old scan: the site has changed, or the advisory data has, or FleetRune has."
 	}

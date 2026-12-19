@@ -42,8 +42,8 @@ func oldProgram(version string) bool {
 // concerned too, but only the data knows which.
 func MissedCore(inv *model.Inventory) string {
 	if v := inv.WordPress.Version; v != nil && reFirstRelease.MatchString(*v) &&
-		inv.Findings != nil && inv.Advisories != nil && oldProgram(inv.ScannerVersion) {
-		return "FleetRune " + inv.ScannerVersion + " can miss vulnerabilities of WordPress " + *v + ", scan again"
+		inv.Findings != nil && inv.Advisories != nil && oldProgram(inv.MatcherVersion()) {
+		return "FleetRune " + inv.MatcherVersion() + " can miss vulnerabilities of WordPress " + *v + ", scan again"
 	}
 	return ""
 }
@@ -54,12 +54,12 @@ func missedCoreText(inv *model.Inventory) string {
 		return ""
 	}
 	v := *inv.WordPress.Version
-	return "Vulnerabilities of WordPress can be missing here. This result is from FleetRune " + inv.ScannerVersion + ". Up to 0.2.0 it did not know that WordPress " + v +
+	return "Vulnerabilities of WordPress can be missing here. This result is from FleetRune " + inv.MatcherVersion() + ". Up to 0.2.0 it did not know that WordPress " + v +
 		" is the release that advisories call " + v + ".0. Scan the site again with this version."
 }
 
 // OtherProgram reports whether before and now can differ although the site did not
 // change, because of how the program of before compared versions.
 func OtherProgram(before, now *model.Inventory) bool {
-	return oldProgram(before.ScannerVersion) && !oldProgram(now.ScannerVersion)
+	return oldProgram(before.MatcherVersion()) && !oldProgram(now.MatcherVersion())
 }

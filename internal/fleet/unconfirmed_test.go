@@ -254,8 +254,8 @@ func TestCheckedNow(t *testing.T) {
 		in := siteWithAll("acme", newScan)
 		f := in.Findings[tc.find]
 		tc.change(in)
-		if got := checkedNow(in, in, f, ""); got != tc.want {
-			t.Errorf("%s: %v", tc.name, got)
+		if got, same := checkedNow(in, in, f, ""); got != tc.want || same != tc.want {
+			t.Errorf("%s: checked %v, same %v", tc.name, got, same)
 		}
 	}
 }

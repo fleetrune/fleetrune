@@ -18,7 +18,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
   files; a shell redirect does. Write output **outside** the site directory.
-  (`scan-all` is the one command that writes files, and only into `--out`.)
+  `scan-all` writes into `--out`. [Rematch](cli/rematch.md) can write into `--out-dir`.
 - On error (exit 2, 3, 4) nothing is written to stdout. If writing to stdout
   fails (full disk, a closed pipe such as `| head`), the command says
   `could not write the output` and exits 4; a truncated report is never a
@@ -109,6 +109,7 @@ The names of refused entries are never output.
 | `no_checksums_for_version` | No response for this release in the directory | Add a file for the installed version |
 | `not_enabled` | Optional check not requested, such as `composer` or `core_checksums` | Nothing, or add the flag |
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
+| `stale_collection` | The inventory was older than `--max-collection-age` when compared | Scan a fresh copy. The comparison is partial (exit 1). With several reasons look for `collection_stale` in the JSON |
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code changes only with `--fail-on=incomplete` |
 | `optional_not_found` | No `composer.lock` with `--include-composer=if-present` (format 1.2) | No gap. Use `--include-composer` if you expect a lockfile |
 | `not_found` | Wrong `--content-dir`, or `wp-config.php` moves wp-content (`WP_CONTENT_DIR`): when a standard layout has neither plugins nor themes, the report and a warning suggest `--content-dir=PATH`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
