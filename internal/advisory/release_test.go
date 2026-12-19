@@ -277,3 +277,13 @@ func TestSpellingMatters(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedRelease(t *testing.T) {
+	for _, c := range []struct{ installed, latest, state string }{
+		{"6.9", "6.9.0", "up_to_date"}, {"v3.4", "3.4", "up_to_date"}, {"3.4-RC1", "3.4", "update_available"}, {"4", "3", "newer_than_listed"}, {"bad", "4", "not_comparable"},
+	} {
+		if got := ReleaseState(&c.installed, &c.latest); got != c.state {
+			t.Errorf("%v: %s", c, got)
+		}
+	}
+}

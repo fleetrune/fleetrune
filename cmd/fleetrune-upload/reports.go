@@ -191,6 +191,9 @@ func whyExtended(inv *model.Inventory, more int) string {
 		with = append(with, "--exploited")
 	}
 	formatOptions := 0 // of those that only 1.2 has
+	if inv.ReleaseData != nil {
+		with, formatOptions = append(with, "--releases"), formatOptions+1
+	}
 	if inv.ChecksumsRequested() {
 		with, formatOptions = append(with, "--core-checksums"), formatOptions+1
 	}

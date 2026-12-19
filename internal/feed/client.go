@@ -133,6 +133,9 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 // docs/security/threat-model.md). When a source has a mirror, it is asked
 // after the first location failed or sent something unusable.
 func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (doc Document, st Stats, err error) {
+	if src.Name == SourceReleases {
+		return c.fetchReleases(ctx)
+	}
 	if !src.NeedsKey {
 		apiKey = ""
 	} else if err := ValidateKey(apiKey); err != nil {

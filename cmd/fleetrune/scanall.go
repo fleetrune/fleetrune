@@ -24,6 +24,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 	"github.com/fleetrune/fleetrune/internal/scanner"
@@ -58,6 +59,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	fs.Var(&advisories, "advisories", "")
 	acceptedPath := fs.String("accepted", "", "")
 	checksumPath := fs.String("core-checksums", "", "")
+	releasePath := fs.String("releases", "", "")
+	releaseLimit := fs.String("max-release-age", "7d", "")
 	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
@@ -82,7 +85,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"out": *out, "core-checksums": *checksumPath, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
+	for name, v := range map[string]string{"releases": *releasePath, "max-release-age": *releaseLimit, "out": *out, "core-checksums": *checksumPath, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
@@ -125,6 +128,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if *noDev && !*composer {
 		return req, false, errors.New(noDevNeedsComposer)
+	}
+	releaseAge, err := releaseOptions(*releasePath, *releaseLimit)
+	if err != nil {
+		return req, false, err
 	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
@@ -172,7 +179,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, errors.New(failOnNeedsChecksums)
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
-	req.opts = scanner.Options{IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{ReleasesPath: *releasePath, MaxReleaseAge: releaseAge, IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 
@@ -454,6 +461,16 @@ func cmdScanAll(args []string, e env) int {
 				inside = insideSite(req.sites[ie.Root], "the accepted file")
 			}
 			return acceptedFailure(e, err, inside)
+		}
+	}
+	if path := req.opts.ReleasesPath; path != "" {
+		if req.dryRun {
+			err = optionfile.CheckOutside(path, roots)
+		} else {
+			req.opts.Releases, err = releases.Load(path, roots)
+		}
+		if err != nil {
+			return releaseFailure(e, err)
 		}
 	}
 	if path := req.opts.ExploitedPath; path != "" {

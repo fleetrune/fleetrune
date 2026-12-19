@@ -144,6 +144,19 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Preview the paths a scan would read: fleetrune scan testdata/sites/standard --core-dir=web/wp --dry-run
 ```
 
+## Release data
+
+- **No Updates section.** Give `--releases=FILE` to the scan. Use it once
+  for the whole fleet. An old inventory needs a fresh scan.
+- **Exit 2.** Check that the release file is outside every site and run
+  `fleetrune-advisories inspect FILE`. A partial directory is refused.
+- **Old file after a fetch.** Check the fetch exit code. The directories
+  can change during paging. Try later or allow more time with `--timeout=30m`.
+  `--source=all` does not refresh releases. Check both clocks for future dates.
+- **Release could not be checked.** Ask the publisher of a custom or premium
+  component. A slug may have been closed or never listed. Check for renamed
+  folders. See [Find updates](guides/find-updates.md).
+
 ## Core checksum errors
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
@@ -465,13 +478,13 @@ Usage errors (exit 2):
 
 | Message | Fix |
 | --- | --- |
-| `unknown fleet subcommand "bogus" (use summary, find, components, findings, diff, brief or check-answer)` | |
-| `fleet needs a subcommand before flags: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
+| `unknown fleet subcommand "bogus" (use summary, find, components, updates, findings, diff, brief or check-answer)` | |
+| `fleet needs a subcommand before flags: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
 | `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
 | `fleet diff compares two inventory files, or two directories, not one of each` | |
 | `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
-| `fleet needs a subcommand: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
+| `fleet needs a subcommand: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
 | `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |

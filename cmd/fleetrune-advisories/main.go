@@ -30,6 +30,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 )
 
@@ -45,7 +46,7 @@ const (
 
 const keyEnv = "WORDFENCE_API_KEY"
 
-const usage = `fleetrune-advisories downloads public vulnerability data and writes it as files
+const usage = `fleetrune-advisories downloads public vulnerability and release data and writes it as files
 that "fleetrune scan" reads offline.
 
 It uses the network; the scanner, fleetrune, cannot. It never reads
@@ -68,6 +69,10 @@ Sources:
                  catalogue that CISA, a US government agency, publishes. No
                  key. Not a dataset of its own: scan --exploited marks findings
                  with it.
+
+  releases       All public WordPress.org plugins and themes and core offers.
+                 No key or site data. Fetch separately from all. No convert.
+                 Allow time for paging, e.g. --timeout=30m.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -92,11 +97,12 @@ Commands:
             is still valid: the exit code is 0, or 1 with --fail-if-stale.
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
-            more than 30 days ago.
+            more than 30 days ago. For releases, inspect shows the counts
+            and completeness of each source. Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
-                       commas, or "all".
+                       commas, or "all" (the three vulnerability sources).
   --out=FILE           Dataset to write. Written atomically with mode 0600;
                        an existing directory, symlink or device is refused.
   --out-dir=DIR        Directory for one dataset per source (fetch only). It
@@ -110,8 +116,9 @@ Flags:
                        stale, so that a script need not read the Status line.
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
-for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
-(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev.
+For releases the limit is 4 MiB per page and 512 MiB in total.
+Ctrl-C (or SIGTERM) stops cleanly. No partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -292,7 +299,7 @@ func sourceNames() string {
 func sources(e env, value string, several bool) ([]feed.Source, int) {
 	choices := sourceNames()
 	if several {
-		choices += ", or all"
+		choices += ", releases, or all"
 	}
 	if value == "" {
 		return nil, usageErr(e, "--source is required (supported: "+choices+")")
@@ -307,7 +314,7 @@ func sources(e env, value string, several bool) ([]feed.Source, int) {
 	var out []feed.Source
 	for _, name := range names {
 		s, ok := feed.SourceByName(strings.TrimSpace(name))
-		if !ok {
+		if !ok || !several && s.Name == feed.SourceReleases {
 			return nil, usageErr(e, "unsupported --source (supported: "+choices+")")
 		}
 		for _, o := range out {
@@ -424,6 +431,9 @@ func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
 		}
 		return fetchFail(e, err)
 	}
+	if doc.Releases != nil {
+		e.ctx = ctx
+	}
 	return writeOut(e, out, doc, st)
 }
 
@@ -479,12 +489,20 @@ func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
 			return fail(e, exitNetwork, err.Error(), "")
 		case errors.Is(err, feed.ErrOutputNotRegular), errors.Is(err, feed.ErrOutputDir):
 			return fail(e, exitUsage, err.Error(), "")
+		case errors.Is(err, releases.ErrInvalid):
+			return fail(e, exitInvalid, err.Error(), "")
 		case errors.Is(err, advisory.ErrDatasetTooLarge):
+			if doc.Releases != nil {
+				return fail(e, exitInvalid, fmt.Sprintf("the release file exceeds %d MiB", policy.MaxReleaseBytes>>20), "")
+			}
 			return fail(e, exitInvalid, "the normalized dataset exceeds the scanner's limits ("+limitsText()+")", "")
 		case errors.Is(err, advisory.ErrDatasetInvalid):
 			return fail(e, exitInvalid, "the normalized dataset failed validation: "+err.Error(), "This is a bug; please report it.")
 		}
 		return fail(e, exitWrite, err.Error()+"; the previous dataset, if any, is unchanged", "Check free disk space and the permissions of the output directory.")
+	}
+	if f := doc.Releases; f != nil {
+		return e.write(fmt.Sprintf("Wrote %s: WordPress %s, %d plugins and %d themes, generated %s\n", displayName(out), f.Core.Latest, len(f.Plugins), len(f.Themes), f.GeneratedAt))
 	}
 	if l := doc.Exploited; l != nil {
 		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt))
@@ -588,7 +606,30 @@ func cmdInspect(args []string, e env) int {
 	if err != nil {
 		return inspectOpenErr(e, displayName(path), err)
 	}
-	if isExploited(resolved) {
+	start := fileStart(resolved)
+	if releases.Recognise(start) {
+		f, err := releases.Load(resolved, nil)
+		if err != nil {
+			return fail(e, exitInvalid, displayName(path)+": "+err.Error(), "Fetch the release data again.")
+		}
+		now := e.now()
+		generated, _ := time.Parse(time.RFC3339, f.GeneratedAt)
+		stale := f.Stale(now, maxAge)
+		status := "current"
+		if generated.Sub(now) > policy.MaxClockSkew {
+			status = "STALE: dated more than 24 hours in the future. Check the clock."
+		} else if stale {
+			status = "STALE: generated more than " + ageText(maxAge) + " ago. Fetch new release data."
+		}
+		var w bytes.Buffer
+		fmt.Fprintf(&w, "File:          %s\nFormat:        %s %s\nGenerated:     %s (age %s)\nStatus:        %s\nWordPress:     %s\n", displayName(path), f.Format, f.Version, f.GeneratedAt, humanAge(now.Sub(generated)), status, f.Core.Latest)
+		for _, s := range f.Sources {
+			fmt.Fprintf(&w, "  %-14s %d (complete)\n", s.Name, s.Records)
+		}
+		fmt.Fprintln(&w, "Valid:         yes")
+		return staleCode(e.write(w.String()), stale, *failIfStale)
+	}
+	if exploited.Recognise(start) {
 		return inspectExploited(e, resolved, displayName(path), maxAge, *failIfStale)
 	}
 	n, err := advisory.ReadFile(resolved, advisory.Limits{}, func(h advisory.Header) error { hdr = h; return nil },
@@ -694,17 +735,16 @@ func staleCode(written int, stale, failIfStale bool) int {
 	return written
 }
 
-// isExploited reports whether the file says it is a list of known exploited
-// vulnerabilities. Anything else is read, and refused, as a dataset.
-func isExploited(path string) bool {
+// fileStart reads just enough to recognise the format of a download.
+func fileStart(path string) []byte {
 	f, _, err := safeopen.Open(path, 0)
 	if err != nil {
-		return false
+		return nil
 	}
 	defer f.Close()
 	start := make([]byte, 256)
 	n, _ := io.ReadFull(f, start)
-	return exploited.Recognise(start[:n])
+	return start[:n]
 }
 
 func inspectExploited(e env, path, name string, maxAge time.Duration, failIfStale bool) int {

@@ -1575,3 +1575,12 @@ func TestHelpAndVersion(t *testing.T) {
 func TestPluginsCannotBeRemoved(t *testing.T) {
 	want(t, exec(t, "x.json", "--remove-plugins"), 2, "cannot be left out")
 }
+
+func TestReleasePreview(t *testing.T) {
+	inv := &model.Inventory{SchemaVersion: model.SchemaVersionAdvice, ReleaseData: &model.ReleaseMeta{File: "updates.json"}}
+	var b strings.Builder
+	describe(&b, &item{inv: inv, because: whyExtended(inv, 0)})
+	if !strings.Contains(b.String(), "updates.json") || !strings.Contains(b.String(), "--releases") {
+		t.Fatal(b.String())
+	}
+}

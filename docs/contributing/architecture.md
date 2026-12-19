@@ -65,11 +65,12 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
-| `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
+| `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `updates`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. |
 | `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
+| `internal/releases` | Streams and validates the local release file once before scanning, then compares installed versions with public releases. Uses `advisory.CompareReleases`. |
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
-| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
+| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
@@ -113,6 +114,7 @@ scanner.Run
      settled, so it cannot change it; sets schema version 1.1
      advisory.SetUpdates(inventory) if 1.1: update_to, and update_advice with
      schema version 1.2 when update_to cannot say what the table names
+     releases.File.Apply if --releases, schema 1.2, independent of findings
   9. report.Validate(inventory) ─> internal error if it ever fails
         v
 cmd/fleetrune: report.Render to stdout (8 MiB cap ─> exit 4, nothing written)

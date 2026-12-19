@@ -20,11 +20,13 @@ import (
 	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/scanner"
 )
 
 type scanFlags struct {
+	releasePath, releaseAge                                                            string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories                                                                         listFlag
 	includeComposer, noComposerDev, offline, dryRun, noColor                           bool
@@ -38,6 +40,8 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
 	fs.StringVar(&f.checksums, "core-checksums", "", "")
+	fs.StringVar(&f.releasePath, "releases", "", "")
+	fs.StringVar(&f.releaseAge, "max-release-age", "7d", "")
 	fs.StringVar(&f.exploited, "exploited", "", "")
 	fs.StringVar(&f.failOn, "fail-on", "", "")
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
@@ -125,13 +129,17 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"releases", "max-release-age", "accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
-			"core-checksums": f.checksums, "accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
+			"releases": f.releasePath, "max-release-age": f.releaseAge, "core-checksums": f.checksums, "accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
 			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
+	}
+	releaseAge, err := releaseOptions(f.releasePath, f.releaseAge)
+	if err != nil {
+		return req, err
 	}
 	if strings.HasPrefix(f.checksums, "-") {
 		return req, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
@@ -173,7 +181,7 @@ func parseScan(args []string) (scanRequest, error) {
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
-		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, NoComposerDev: f.noComposerDev,
+		ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge, Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
@@ -206,6 +214,11 @@ func cmdScan(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
 	}
 	req.opts.Now = e.now()
+	if path := req.opts.ReleasesPath; path != "" {
+		if req.opts.Releases, err = releases.Load(path, []string{req.dir}); err != nil {
+			return releaseFailure(e, err)
+		}
+	}
 	if req.opts.AcceptedPath != "" {
 		if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, []string{req.dir}, req.opts.Now); err != nil {
 			return acceptedFailure(e, err, "the accepted file must be outside the scan directory")
@@ -447,6 +460,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		}
 		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
 	}
+	if m := inv.ReleaseData; m != nil && m.Stale {
+		warn(e, subject, "release data is stale (generated "+report.FormatTime(m.GeneratedAt)+"). Check the clock or fetch a new file with fleetrune-advisories.")
+	}
 	if l := inv.KnownExploited; l != nil && l.Stale {
 		const name = "the list of known exploited vulnerabilities"
 		if report.ExploitedAhead(inv) {
@@ -637,4 +653,19 @@ func lowerFirst(s string) string {
 		return s
 	}
 	return strings.ToLower(s[:1]) + s[1:]
+}
+
+func releaseOptions(path, age string) (time.Duration, error) {
+	if strings.HasPrefix(path, "-") {
+		return 0, errors.New("--releases needs a file (--releases=FILE)")
+	}
+	d, err := parseAge(age)
+	if err != nil {
+		return 0, errors.New("--max-release-age must be a positive duration such as 7d, 36h or 90m")
+	}
+	return d, nil
+}
+
+func releaseFailure(e env, err error) int {
+	return fail(e, exitUsage, "--releases: "+err.Error(), "Keep the file outside every site. Check it with fleetrune-advisories inspect FILE.")
 }

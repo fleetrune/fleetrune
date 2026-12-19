@@ -63,6 +63,15 @@ Output:
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
 
+Available releases:
+  --releases=FILE               compare core and public plugins and themes offline.
+                                Use releases.json from fleetrune-advisories fetch
+                                --source=releases --out-dir=DIR. Keep it outside
+                                every site. No API key or site data is sent.
+                                Updates do not count for --fail-on.
+  --max-release-age=AGE         warn on old data (default 7d) or a date over 24h
+                                ahead. The report still uses it.
+
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
                                 Keep them outside every site. Links are resolved
@@ -196,6 +205,8 @@ site.
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
+  --releases=FILE               as for scan. Read once for all sites, outside them.
+  --max-release-age=AGE         as for scan (default 7d). Both flags are global.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
@@ -243,7 +254,7 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file, --core-checksums file or --exploited list stops it
+invalid accepted file, --releases file, --core-checksums file or --exploited list stops it
 before the first scan.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
@@ -286,6 +297,9 @@ Commands:
                                       and 8.2.0 is the same version.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
+  updates    FILES...                 latest public releases, installed versions,
+                                      sites behind and coverage. Uses only results
+                                      saved by scan with --releases.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
@@ -601,10 +615,13 @@ Composer packages (Bedrock and other sites with a composer.lock)
      fleetrune scan ./bedrock --include-composer \
        --advisories="$HOME/fleetrune/data/wordfence.json" \
        --advisories="$HOME/fleetrune/data/osv-packagist.json"
-   With the Wordfence key in the environment, --source=all fetches every source
+   With the Wordfence key in the environment, --source=all fetches vulnerability data
    in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one
    fails, its old file stays, the others are still written, and the exit code
    says that something went wrong.
+   Fetch releases separately with --source=releases --out-dir=DIR. This reads
+   both public directories and core offers, without a list of installed plugins.
+   Use scan --releases=DIR/releases.json without or alongside advisories.
    Either dataset can be used alone; the report then says what was not checked.
    Only packages in composer.lock are checked, at the version locked there.
    Development packages are checked too and marked; they count for --fail-on.
@@ -798,14 +815,15 @@ accepted under the plugin or under the package.
 
 fleetrune scan
   0  Scan complete for every selected check. Findings do not change this
-     unless --fail-on is given.
+     unless --fail-on is given. Available releases and stale release data
+     do not change scan exit codes.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why. Also when a requested core comparison
      has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
+     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file
      or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
@@ -826,7 +844,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list, accepted file or --core-checksums file.
+     --exploited list, --releases file, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
@@ -915,6 +933,8 @@ Residual risks (not prevented by FleetRune)
     packages.
   - A false or incomplete checksum file can hide or invent differences.
     Only listed core paths are compared. MD5 does not prove authenticity.
+  - A false release file can invent or hide updates. Only fleetrune-advisories
+    downloads public releases. It sends no inventory or site name.
   - A tampered dataset can hide or invent findings, and a tampered --exploited
     list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for
@@ -1181,6 +1201,8 @@ opens a network connection and never asks a question.
    The --advisories files            outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
                                      each; at most one for WordPress and one for
                                      Composer packages
+   The --releases file               outside DIR, up to 32 MiB for core, plugins
+                                     and themes. No site data leaves the scanner.
    The --exploited file              outside DIR, whole file up to ` + mibText(policy.MaxExploitedBytes) + `: CVE
                                      numbers known to be exploited
    The --accepted file               outside DIR, whole file up to ` + mibText(policy.MaxAcceptedBytes) + `: the
@@ -1201,7 +1223,7 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --exploited, --accepted and --core-checksums), and
+   (except the files you name: datasets, --releases, --exploited, --accepted and --core-checksums), and
    anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
@@ -1214,7 +1236,9 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept. With --core-checksums, the release, counts
+   for the findings you accept. With --releases, the file name, age, latest
+   versions, requirements and comparison for each component.
+   With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
@@ -1299,7 +1323,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --core-checksums or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --releases, --no-composer-dev, --core-checksums or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {
@@ -1425,6 +1449,13 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 		} else {
 			para("Core checksums: "+displayPath(x.Path)+". In a directory use only checksums-*.json. For the same release, read listed core files in full under wp-admin/ and wp-includes/ and at the core root. Skip wp-content/ and vendor/.", "", "  ")
 		}
+	}
+	if x := p.Releases; x != nil {
+		line := "Release data: " + displayPath(x.Path) + ", refused above " + mibText(policy.MaxReleaseBytes) + "."
+		if x.InsideRoot {
+			line = "Release data: " + displayPath(x.Path) + " is inside the scan directory. The scan would refuse it (exit code 2)."
+		}
+		para(line, "", "  ")
 	}
 	switch x := p.Exploited; {
 	case x == nil:

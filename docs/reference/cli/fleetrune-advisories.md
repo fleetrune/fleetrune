@@ -1,22 +1,23 @@
 ---
 title: "fleetrune-advisories"
-description: "Fetch, convert and inspect advisory datasets and the list of known exploited vulnerabilities: every flag, how the program connects, and what it sends."
+description: "Fetch and inspect vulnerability and release data. See what the program sends."
 weight: 50
 ---
 
 # fleetrune-advisories
 
-Downloads vulnerability data, which needs the network; the scanner has no network
-code. It writes the files that `fleetrune scan --advisories` and `--exploited` read, and never
-reads a site. How to get the API key and what to do first:
+Downloads vulnerability and [release data](#release-data). It writes the
+files that `fleetrune scan` reads offline with `--advisories`, `--exploited`
+and `--releases`. It never reads a site. How to get the API key and what to do first:
 [get vulnerability data](../../guides/vulnerability-data.md). The sources
 [`osv-packagist`](../../guides/check-composer-packages.md) and
-[`cisa-kev`](../../guides/known-exploited.md) need no key.
+[`cisa-kev`](../../guides/known-exploited.md) each work without a key. So does
+[`releases`](../../guides/find-updates.md).
 
 <!-- BEGIN GENERATED: advisories-help -->
 
 ```text {class=flow}
-fleetrune-advisories downloads public vulnerability data and writes it as files
+fleetrune-advisories downloads public vulnerability and release data and writes it as files
 that "fleetrune scan" reads offline.
 
 It uses the network; the scanner, fleetrune, cannot. It never reads
@@ -39,6 +40,10 @@ Sources:
                  catalogue that CISA, a US government agency, publishes. No
                  key. Not a dataset of its own: scan --exploited marks findings
                  with it.
+
+  releases       All public WordPress.org plugins and themes and core offers.
+                 No key or site data. Fetch separately from all. No convert.
+                 Allow time for paging, e.g. --timeout=30m.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -63,11 +68,12 @@ Commands:
             is still valid: the exit code is 0, or 1 with --fail-if-stale.
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
-            more than 30 days ago.
+            more than 30 days ago. For releases, inspect shows the counts
+            and completeness of each source. Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
-                       commas, or "all".
+                       commas, or "all" (the three vulnerability sources).
   --out=FILE           Dataset to write. Written atomically with mode 0600;
                        an existing directory, symlink or device is refused.
   --out-dir=DIR        Directory for one dataset per source (fetch only). It
@@ -81,8 +87,9 @@ Flags:
                        stale, so that a script need not read the Status line.
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
-for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
-(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev.
+For releases the limit is 4 MiB per page and 512 MiB in total.
+Ctrl-C (or SIGTERM) stops cleanly. No partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -146,19 +153,43 @@ The files are `wordfence.json`, `osv-packagist.json` and `cisa-kev.json`. Every 
 also after one has failed; a failed one keeps its old file. The exit code is then that of a
 failure, and stderr names the source.
 
-What it does on the network:
+### Release data
+
+`fetch --source=releases --out-dir=DIR` writes `DIR/releases.json`.
+It is separate from `all`. There is no single upstream file for `convert`.
+[Find updates](../../guides/find-updates.md) shows the workflow.
+
+The file has format `fleetrune-releases`, version `1.0`, a UTC `generated_at`
+and a `sources` array with `name`, `complete` and `records` for core, plugins
+and themes. Only complete files are published. `core.latest` is the newest
+numbered offer. `core.branches` maps each reported major.minor to its
+highest release. The `plugins` and `themes` objects use lower-case slugs as
+keys. Their values have `latest`, `requires_wp`, `requires_php`, `tested`
+and `last_updated`. Unknown values are null.
+
+Requests ask for 250 entries per page. The limits are 1,000 pages per
+directory, 4 MiB per reply, 512 MiB in total after decompression and
+60 seconds per attempt. A temporary failure gets at most two retries
+after one and two seconds. A longer rate limit is respected up to a minute.
+Beyond that the fetch stops. The overall `--timeout` applies across all pages.
+`inspect` shows completeness, counts, core version and age. Use
+`--fail-if-stale` with `--max-age` to check the generation time.
+
+### Network requests
 
 | Source | Downloads | Sends |
 | --- | --- | --- |
 | `wordfence` | `https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production` | your key |
 | `osv-packagist` | `https://storage.googleapis.com/osv-vulnerabilities/Packagist/all.zip` | no key |
+| `releases` | Public core version check 1.7 and the plugin and theme query APIs 1.2 at WordPress.org | directory fields and paging only, no key |
 | `cisa-kev` | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, and when that fails CISA's copy on `raw.githubusercontent.com` | no key |
 
 - For Wordfence it downloads the v3 **production** feed
   (`https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production`)
   with `Authorization: Bearer <key>`, `Accept` and `User-Agent` headers and
-  nothing else: no site names, no inventory. The other sources get the same request without
-  `Authorization`.
+  nothing else: no site names, no inventory. The other sources get no
+  `Authorization`. Release requests use
+  `FleetRune-advisories/VERSION (+https://fleetrune.com)` as the user agent.
 - HTTPS only, TLS 1.2 or newer, system certificate roots. Redirects to
   another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured, and on
   Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`
@@ -169,7 +200,7 @@ What it does on the network:
 What it does with the answer:
 
 - The Wordfence feed is streamed and converted on the fly; at most 1 GiB is
-  accepted. The other two are read into memory, at most 64 MiB (512 MiB unpacked) and 32 MiB. The output is written to a temporary file next to `--out` with
+  accepted. OSV and CISA are read into memory, at most 64 MiB (512 MiB unpacked) and 32 MiB. The output is written to a temporary file next to `--out` with
   mode 0600, validated, then renamed into place, so a failed fetch leaves
   the previous dataset intact.
 - The key comes only from `WORDFENCE_API_KEY`. A `--key` flag is rejected,

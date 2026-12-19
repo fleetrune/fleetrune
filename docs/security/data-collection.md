@@ -14,12 +14,16 @@ fixtures. To see the exact paths for one directory, without opening anything in
 it, run `fleetrune scan DIR --dry-run`.
 
 The path patterns and limits are compiled in; no flag, environment variable
-or file changes them. Seven flags decide what they are applied to:
+or file changes them. Eight flags decide what they are applied to:
 
 - `--core-dir` and `--content-dir` choose the core and content directories.
   They must be inside the scan directory. Point `--content-dir` only at the
   real content directory: given `wp-content/uploads`, FleetRune would look
   for `plugins/` and `themes/` in there.
+- [`--releases`](../guides/find-updates.md) adds one local snapshot outside
+  all sites. Only `fleetrune-advisories fetch --source=releases` contacts
+  WordPress.org. It requests core offers and pages from both whole public
+  directories. No site parameter, installed list or key goes with them.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
@@ -65,6 +69,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
+| `--releases` outside every site | stream once before scanning | 32 MiB and 150,000 directory entries | public release data |
 | `--core-checksums` outside every site | list at most 1,024 directory entries, read only `checksums-*.json` in a directory | 256 files and 32 MiB per run, 2 MiB and 10,000 entries each | paths and expected MD5 sums |
 | listed files under `CORE` with that flag | read whole through the confined reader | 16 MiB each, 64 KiB for `version.php`, 128 MiB total | compare MD5 sums |
 
@@ -151,12 +156,14 @@ Only these headers are parsed, with WordPress's own header grammar
 | plugin entry | `Update URI` | one bit: set and not `wordpress.org`/`w.org` | `plugins[].origin_hint`; the URI itself never |
 | `style.css` | `Theme Name` | presence only | never |
 | `style.css` | `Version`, `Requires PHP`, `Requires at least` | as for plugins | `themes[]` fields |
+| `style.css` | `Update URI` | same host test as plugins | only the release decision, never the URI |
 | `style.css` | `Template` | parent theme slug, if it matches the slug grammar | `themes[].parent` |
 | `version.php` | `$wp_version = '...';` | only a single literal assignment; anything computed, concatenated or ambiguous is unknown | `wordpress.version` |
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
 | `version.php` | `$wp_local_package` | literal package locale for choosing checksums | never |
 | core checksums | release, paths and MD5 sums | version, counts, outcome, exception paths, coverage and [one digest of eligible paths](../reference/inventory-schema.md#what-12-adds) | `core_checksums`, `mismatched_checksum_version` |
 | datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
+| release file | time, offers, directories | versions and requirements for installed components only | `release_data`, `release` |
 | list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
 | accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
 
@@ -184,7 +191,7 @@ The scanner does not open, and so cannot output:
   settings or keys in such a file (`plugins/NAME/config.php`), its first 8 KiB
   are read into memory, and only header values can be output
 - anything outside the scan directory, except the files you name with
-  `--advisories`, `--exploited`, `--accepted` and `--core-checksums`
+  `--advisories`, `--releases`, `--exploited`, `--accepted` and `--core-checksums`
 - anything reached through a symbolic link below the scan directory
 - FIFOs, sockets, device files
 
@@ -225,6 +232,7 @@ Where the values come from:
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
+| `release_data`, component `release` | timestamp and file name, age, staleness and public release comparisons. Private file names can identify a site |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
 | `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
@@ -237,15 +245,15 @@ Where the values come from:
 
 ```text {class=flow}
 Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
-Composer dataset, and 1.2 with --core-checksums or when update_advice says more than update_to; full
-schema: fleetrune schema inventory)
+Composer dataset, and 1.2 with --releases, --no-composer-dev, --core-checksums or when update_advice
+says more than update_to; full schema: fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
     Composer packages was given, and "1.2" instead when update_advice says more than update_to, or
-    with --core-checksums or --no-composer-dev. Fields marked (1.1) are there in 1.1 and 1.2, fields
-    marked (1.2) only in 1.2.
+    with --releases, --core-checksums or --no-composer-dev. Fields marked (1.1) are there in 1.1 and
+    1.2, fields marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.
@@ -261,8 +269,38 @@ label  (string|null)
 status  (string)
     "complete", or "partial" when any check is partial or failed: lists may be missing items.
 
+release_data  (object)
+    (1.2) Present only with --releases.
+
+release_data.generated_at  (string)
+    Time of the directory fetch, RFC 3339 UTC.
+
+release_data.age  (integer)
+    Seconds from generation to scan. Negative for a future date.
+
+release_data.stale  (boolean)
+    Older than --max-release-age or over 24 hours ahead.
+
+release_data.file  (string)
+    File name alone, without directories.
+
 wordpress  (object)
     WordPress core.
+
+wordpress.release  (object)
+    (1.2) Published release comparison, only with --releases.
+
+wordpress.release.latest  (string|null)
+    Latest listed version, if known.
+
+wordpress.release.state  (string)
+    Result of the release comparison, independent of advisories.
+
+wordpress.release.requires_wp  (string|null)
+    WordPress version required by the listed release, if known.
+
+wordpress.release.requires_php  (string|null)
+    PHP version required by the listed release, if known. No PHP version is detected.
 
 wordpress.layout  (string)
     "standard", "bedrock" or "custom" (--core-dir/--content-dir given).
@@ -274,6 +312,21 @@ wordpress.version  (string|null)
 plugins  (array|null)
     Installed plugins and must-use plugins; null when the plugins directory could not be read (never
     means "none").
+
+plugins[].release  (object)
+    (1.2) Published release comparison, only with --releases.
+
+plugins[].release.latest  (string|null)
+    Latest listed version, if known.
+
+plugins[].release.state  (string)
+    Result of the release comparison, independent of advisories.
+
+plugins[].release.requires_wp  (string|null)
+    WordPress version required by the listed release, if known.
+
+plugins[].release.requires_php  (string|null)
+    PHP version required by the listed release, if known. No PHP version is detected.
 
 plugins[].slug  (string)
     Directory name, or file name without .php for single-file and must-use plugins. Not proof of a
@@ -304,6 +357,21 @@ plugins[].active  (null)
 themes  (array|null)
     Installed themes; null when the themes directory could not be read.
 
+themes[].release  (object)
+    (1.2) Published release comparison, only with --releases.
+
+themes[].release.latest  (string|null)
+    Latest listed version, if known.
+
+themes[].release.state  (string)
+    Result of the release comparison, independent of advisories.
+
+themes[].release.requires_wp  (string|null)
+    WordPress version required by the listed release, if known.
+
+themes[].release.requires_php  (string|null)
+    PHP version required by the listed release, if known. No PHP version is detected.
+
 themes[].slug  (string)
     Theme directory name; "group/theme" for a theme one level deeper.
 
@@ -325,6 +393,21 @@ themes[].active  (null)
 composer  (array|null)
     Packages from composer.lock; null unless --include-composer was given and the file could be
     read.
+
+composer[].release  (object)
+    (1.2) Published release comparison, only with --releases.
+
+composer[].release.latest  (string|null)
+    Latest listed version, if known.
+
+composer[].release.state  (string)
+    Result of the release comparison, independent of advisories.
+
+composer[].release.requires_wp  (string|null)
+    WordPress version required by the listed release, if known.
+
+composer[].release.requires_php  (string|null)
+    PHP version required by the listed release, if known. No PHP version is detected.
 
 composer[].name  (string)
     Package name, vendor/package. May reveal private package names.
@@ -771,6 +854,8 @@ service that is not publicly available yet, sends nothing either until you add
   reasons of accepted findings can be left out. The last two are not sent before you
   decide. The titles and links of findings come from the vulnerability data that you
   scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
+  The release comparison, requirements and release file name go with an inventory
+  made with `--releases`. Use a neutral file name.
   The versions to update to (`update_to`, and `update_advice` in format 1.2) hold only
   version numbers and a state, and are sent as the scanner wrote them. So is the core comparison
   of format 1.2: counts, one digest, and the paths that your checksum file lists under
@@ -859,6 +944,8 @@ opens a network connection and never asks a question.
    The --advisories files            outside DIR, streamed, up to 256 MiB
                                      each; at most one for WordPress and one for
                                      Composer packages
+   The --releases file               outside DIR, up to 32 MiB for core, plugins
+                                     and themes. No site data leaves the scanner.
    The --exploited file              outside DIR, whole file up to 8 MiB: CVE
                                      numbers known to be exploited
    The --accepted file               outside DIR, whole file up to 1 MiB: the
@@ -879,8 +966,8 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --exploited, --accepted and --core-checksums), and
-   anything behind a symbolic link below DIR.
+   (except the files you name: datasets, --releases, --exploited, --accepted and --core-checksums),
+   and anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
 4. What is output (to stdout only; scan creates no files. scan-all writes
@@ -892,7 +979,9 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept. With --core-checksums, the release, counts
+   for the findings you accept. With --releases, the file name, age, latest
+   versions, requirements and comparison for each component.
+   With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable

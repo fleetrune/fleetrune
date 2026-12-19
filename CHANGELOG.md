@@ -9,6 +9,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Find updates](docs/guides/find-updates.md) for WordPress core, plugins
+  and themes. Fetch the public directories separately with
+  `fleetrune-advisories fetch --source=releases`. Use `--releases=FILE` for
+  an offline comparison in inventory 1.2. See sites behind with
+  `fleet updates`. Nightly alerts for updates are opt-in.
+
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for
   the new `examples/fetch-data.sh` job in cron and launchd.

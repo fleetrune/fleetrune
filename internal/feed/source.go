@@ -6,17 +6,21 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/releases"
 )
 
-// Document is a converted download, ready to be written: an advisory dataset
-// or a list of known exploited vulnerabilities.
+// Document is a converted download, ready to be written.
 type Document struct {
+	Releases   *releases.File
 	Advisories *model.AdvisoryDataset
 	Exploited  *model.ExploitedList
 }
 
 // Write validates the document and writes it in its format.
 func (d Document) Write(w io.Writer) error {
+	if d.Releases != nil {
+		return releases.Write(w, d.Releases)
+	}
 	if d.Exploited != nil {
 		return exploited.Write(w, d.Exploited)
 	}
@@ -47,7 +51,7 @@ type Source struct {
 	convert converter
 }
 
-// Sources lists every source, in the order they are fetched.
+// Sources lists the vulnerability sources in --source=all, in the order they are fetched.
 var Sources = []Source{
 	{Name: SourceWordfence, Title: "the Wordfence Intelligence production feed", NeedsKey: true, URLs: []string{WordfenceProductionURL}, accept: "application/json", convert: advisories(ConvertWordfence)},
 	{Name: SourceOSV, Title: "the OSV export for Composer packages", URLs: []string{OSVPackagistURL}, accept: "application/zip", convert: advisories(ConvertOSV)},
@@ -60,6 +64,9 @@ var Sources = []Source{
 
 // SourceByName returns the source called name.
 func SourceByName(name string) (Source, bool) {
+	if name == SourceReleases {
+		return Source{Name: name, Title: "the public WordPress.org release directories"}, true
+	}
 	for _, s := range Sources {
 		if s.Name == name {
 			return s, true
@@ -70,5 +77,8 @@ func SourceByName(name string) (Source, bool) {
 
 // Convert reads the source's own format from r.
 func (s Source) Convert(r io.Reader, opts ConvertOptions) (Document, Stats, error) {
+	if s.convert == nil {
+		return Document{}, Stats{}, ErrFeedInvalid
+	}
 	return s.convert(r, opts)
 }

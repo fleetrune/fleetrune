@@ -31,6 +31,13 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 	}
 	r.vulnerabilities()
 	r.accepted()
+	if inv.ReleaseData != nil {
+		r.p("### Updates\n\n")
+		for _, line := range releaseLines(inv) {
+			r.p("- %s\n", md(line))
+		}
+		r.p("\n")
+	}
 	r.plugins()
 	r.themes()
 	r.composer()

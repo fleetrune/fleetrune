@@ -127,7 +127,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 
 | ID | Requirement | Proved by |
 | --- | --- | --- |
-| S-01 | The scanner has no network code: no telemetry, update check, DNS lookup or outbound request | `TestNoNetworkImports`, `TestScannerLinkGraph`, `scripts/guard.sh`, `strace-test.sh` |
+| S-01 | The scanner has no network code: no telemetry, online update check, DNS lookup or outbound request | `TestNoNetworkImports`, `TestScannerLinkGraph`, `scripts/guard.sh`, `strace-test.sh` |
 | S-02 | The scanner never runs PHP, WP-CLI, a shell or any other program | `TestA07NoExecution`, `TestNoRawSocketOrExecReachable`, `strace-test.sh` |
 | S-03 | No database connection, privileged operation or search for credentials | `TestNeverReadsSecrets`, `TestScannerLinkGraph` |
 | S-04 | Files are opened read-only and output goes to stdout and stderr; the one exception is `scan-all`, into `--out` | `TestWriteFlagsPanic`, `TestA06NoWrites`, `TestScannerLinkGraph`, `strace-test.sh` |
@@ -210,6 +210,25 @@ list. Anyone can test a guess at that list. No file contents or file checksums
 are saved. A file that still differs can change again without a new alert.
 Hard links,
 mounts and concurrent changes have the same risks as above.
+
+### Release data
+
+Only `fleetrune-advisories fetch --source=releases` contacts WordPress.org
+for releases. It gets core offers without site parameters and pages through
+the public plugin and theme directories. No slug query, installed list, site
+name or key leaves the machine. The service sees the fetcher's address and
+version. See `TestReleaseFetch` and the [network limits](../reference/cli/fleetrune-advisories.md#release-data).
+A failed download never replaces a good file. Reported counts, distinct
+slugs and pages must agree. Directories can change during paging. Completeness
+does not prove that the publisher included every item.
+
+The scanner streams the local file through the same safe opener and location
+checks as other datasets. Limits are 32 MiB and 150,000 directory entries.
+See `TestReleaseFile`, `TestReleaseIdentity` and `TestReleaseBounds`.
+A hostile file or a misleading header can invent or hide updates.
+The result never determines an advisory fix or changes a threshold. Check
+the publisher before installing anything. The release file name appears
+in the inventory and in the upload preview. A brief leaves it out.
 
 ### A2 and A3: malicious dataset or compromised feed
 

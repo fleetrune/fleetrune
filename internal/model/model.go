@@ -154,6 +154,7 @@ type Inventory struct {
 	CollectedAt    string            `json:"collected_at"` // RFC 3339 UTC
 	Label          *string           `json:"label"`        // opaque, user-supplied via --label; null if not given
 	Status         string            `json:"status"`
+	ReleaseData    *ReleaseMeta      `json:"release_data,omitempty" since:"1.2" optional:"true"`
 	WordPress      WordPress         `json:"wordpress"`
 	Plugins        []Plugin          `json:"plugins"`
 	Themes         []Theme           `json:"themes"`
@@ -215,37 +216,41 @@ func (x *CoreChecksums) Changes() int {
 
 // WordPress holds core metadata.
 type WordPress struct {
-	Layout  string  `json:"layout"`
-	Version *string `json:"version"`
+	Release *Release `json:"release,omitempty" since:"1.2" optional:"true"`
+	Layout  string   `json:"layout"`
+	Version *string  `json:"version"`
 }
 
 // Plugin is one plugin entry point (a PHP file with a Plugin Name header).
 type Plugin struct {
-	Slug              string  `json:"slug"`     // directory name, or file name without .php for single-file plugins
-	EntryID           string  `json:"entry_id"` // path relative to the plugins (or mu-plugins) directory
-	Kind              string  `json:"kind"`
-	Version           *string `json:"version"`
-	RequiresPHP       *string `json:"requires_php"`
-	RequiresWordPress *string `json:"requires_wordpress"`
-	OriginHint        string  `json:"origin_hint"`
-	Active            *bool   `json:"active"` // always null in schema 1.0
+	Release           *Release `json:"release,omitempty" since:"1.2" optional:"true"`
+	Slug              string   `json:"slug"`     // directory name, or file name without .php for single-file plugins
+	EntryID           string   `json:"entry_id"` // path relative to the plugins (or mu-plugins) directory
+	Kind              string   `json:"kind"`
+	Version           *string  `json:"version"`
+	RequiresPHP       *string  `json:"requires_php"`
+	RequiresWordPress *string  `json:"requires_wordpress"`
+	OriginHint        string   `json:"origin_hint"`
+	Active            *bool    `json:"active"` // always null in schema 1.0
 }
 
 // Theme is one theme directory with a style.css header.
 type Theme struct {
-	Slug              string  `json:"slug"`
-	Version           *string `json:"version"`
-	Parent            *string `json:"parent"`
-	RequiresPHP       *string `json:"requires_php"`
-	RequiresWordPress *string `json:"requires_wordpress"`
-	Active            *bool   `json:"active"` // always null in schema 1.0
+	Release           *Release `json:"release,omitempty" since:"1.2" optional:"true"`
+	Slug              string   `json:"slug"`
+	Version           *string  `json:"version"`
+	Parent            *string  `json:"parent"`
+	RequiresPHP       *string  `json:"requires_php"`
+	RequiresWordPress *string  `json:"requires_wordpress"`
+	Active            *bool    `json:"active"` // always null in schema 1.0
 }
 
 // ComposerPackage is one entry from composer.lock.
 type ComposerPackage struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Group   string `json:"group"`
+	Release *Release `json:"release,omitempty" since:"1.2" optional:"true"`
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	Group   string   `json:"group"`
 }
 
 // Check reports how one check went.

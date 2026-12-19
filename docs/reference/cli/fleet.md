@@ -31,6 +31,9 @@ Commands:
                                       and 8.2.0 is the same version.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
+  updates    FILES...                 latest public releases, installed versions,
+                                      sites behind and coverage. Uses only results
+                                      saved by scan with --releases.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one version
   findings   FILES...                 every possible known vulnerability: those
@@ -340,6 +343,23 @@ counts.
 checked for vulnerabilities. Inventories made by an earlier version with
 `--include-composer` are such sites: scan them again with the
 [Composer dataset](../../guides/check-composer-packages.md).
+
+## updates
+
+Run `fleetrune fleet updates DIR` on [saved comparisons](../../guides/find-updates.md).
+Text, Markdown, JSON and CSV show the latest listed version, installed versions
+with site counts and the sites behind. A site counts once per installed version
+even if two plugin entries share it. Entries with different latest versions
+or coverage have separate rows. This keeps private updates separate from
+public releases for the same slug. A scan without the file says `no_data`.
+Scan again with the same file for a common comparison date.
+
+JSON holds `components`, `partial_sites` and `coverage`. CSV has one row per
+installed version. Its `sites_behind` lists only sites behind on that version.
+The coverage counts installed entries, including core and unchecked entries.
+`known` counts those with a latest version. A missing installed version can
+still prevent comparison. `summary` adds `release_coverage` and a count of
+`updates` for each site scanned with release data. No update changes an exit code.
 
 ## components
 

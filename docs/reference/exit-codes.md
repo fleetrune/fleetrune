@@ -17,7 +17,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 
 | Program | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fleetrune scan` | complete | partial | usage, or a dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | `--fail-on` hit | |
+| `fleetrune scan` | complete | partial | usage, or a release file, dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | `--fail-on` hit | |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | `--fail-on` hit on a site | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | `--fail-on` hit | |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
@@ -42,14 +42,15 @@ Exit codes
 
 fleetrune scan
   0  Scan complete for every selected check. Findings do not change this
-     unless --fail-on is given.
+     unless --fail-on is given. Available releases and stale release data
+     do not change scan exit codes.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why. Also when a requested core comparison
      has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
+     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file
      or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
@@ -71,7 +72,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list, accepted file or --core-checksums file.
+     --exploited list, --releases file, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
@@ -127,10 +128,15 @@ The sections below add the exact conditions.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a release file, dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
+
+[Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
+Stale release data gives a warning. A file that cannot be used gives 2.
+Only the example nightly script can alert on updates, with `ALERT_ON=updates`
+(exit 5 for a newly available release).
 
 [Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
 when any listed core file differs or is missing, including `release_mismatch`.

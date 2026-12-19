@@ -106,6 +106,9 @@ for dir in testdata/sites/*/; do
 		--exploited="$list" --accepted="$work/accepted/scan.json" --max-advisory-age=3650d
 done
 
+scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
+scan releases-packages 0,1 testdata/sites/bedrock --releases=testdata/advisories/sample-releases.json --include-composer
+
 # Format 1.2: the highest fix of woocommerce in this dataset is vulnerable itself,
 # so the scan names a later version in update_advice. The list of exploited ones
 # makes it 1.1 first.
@@ -288,6 +291,16 @@ control(inv, "1.1 finding without severity_source", marked, lambda d: d["finding
 control(inv, "1.1 inventory without missing_software", marked, lambda d: d.pop("missing_software"))
 control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0].update(update_advice=None))
 
+releases = load(pathlib.Path(sys.argv[2]) / "releases.json")
+if releases["schema_version"] != "1.2" or releases["wordpress"]["release"]["state"] != "update_available":
+    sys.exit("schema-check: expected a core update")
+control(inv, "missing release data", releases, lambda d: d.pop("release_data"))
+control(inv, "release path", releases, lambda d: d["release_data"].update(file="../secret"))
+control(inv, "missing plugin release", releases, lambda d: d["plugins"][0].pop("release"))
+control(inv, "custom source", releases, lambda d: d["plugins"][0].update(release=d["wordpress"]["release"]))
+control(inv, "release state", releases, lambda d: d["wordpress"]["release"].update(state="wrong"))
+control(inv, "release in 1.0", doc, lambda d: d["wordpress"].update(release=releases["wordpress"]["release"]))
+control(inv, "release data in 1.1", marked, lambda d: d.update(release_data=releases["release_data"]))
 advised = load(pathlib.Path(sys.argv[2]) / "advised.json")
 if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in advised["findings"]):
     sys.exit("schema-check: the control document of format 1.2 has no advice")

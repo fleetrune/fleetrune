@@ -12,6 +12,8 @@ const (
 	MaxDirEntries         = 10000     // total directory entries enumerated per scan
 	MaxComponents         = 5000      // total plugin + theme + composer records
 	MaxOutputBytes        = 8 << 20   // serialized JSON inventory
+	MaxReleaseBytes       = 32 << 20  // normalized release file
+	MaxReleaseEntries     = 150000    // plugins and themes together
 	MaxAdvisoryBytes      = 256 << 20 // normalized advisory dataset file
 	MaxAdvisoryRecords    = 500000    // records in an advisory dataset
 	MaxFindings           = 20000     // findings in one inventory

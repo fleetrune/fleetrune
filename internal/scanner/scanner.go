@@ -7,12 +7,12 @@
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
 // accepted vulnerabilities file, the list of known exploited ones and
-// the core checksums file
+// the release and core checksums files
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
 // what it is (rawFeedHint).
-// The caller reads the last three (internal/accepted, internal/exploited,
-// internal/checksums). The scanner never writes and has no network or
+// The caller reads the last four (internal/accepted, internal/exploited,
+// internal/releases, internal/checksums). The scanner never writes and has no network or
 // subprocess code.
 package scanner
 
@@ -37,6 +37,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 	"github.com/fleetrune/fleetrune/internal/wordpress"
@@ -53,6 +54,9 @@ type Options struct {
 	// AdvisoryPaths are the datasets to match against, at most one for
 	// WordPress and one for Composer packages; none = no vulnerability check.
 	AdvisoryPaths  []string
+	ReleasesPath   string
+	Releases       *releases.File
+	MaxReleaseAge  time.Duration
 	MaxAdvisoryAge time.Duration // 0 = policy default
 	Label          string        // "" = no label
 	Version        string        // scanner version; "" = buildinfo.Version
@@ -149,6 +153,9 @@ func ValidateOptions(opts Options) error {
 			return usage(o.field, "must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')")
 		}
 	}
+	if opts.MaxReleaseAge < 0 {
+		return usage("max-release-age", "must not be negative")
+	}
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
 	}
@@ -202,6 +209,12 @@ var deadline = func() time.Time { return time.Now().Add(policy.ScanDeadline) }
 func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
+	}
+	if (opts.ReleasesPath != "") != (opts.Releases != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the release file was not read"}
+	}
+	if opts.Releases != nil && opts.Releases.CheckOutside(opts.Root) != nil {
+		return nil, usage("releases", "must be outside the scan directory")
 	}
 	if (opts.AcceptedPath != "") != (opts.Accepted != nil) {
 		return nil, &Error{Kind: KindFatal, Reason: "internal error: the accepted file was not read; please report this"}
@@ -335,6 +348,9 @@ func Run(opts Options) (*model.Inventory, error) {
 		// Only 1.2 has the field that says so. Without --core-checksums
 		// its sixth check is skipped.
 		inv.Extend12()
+	}
+	if opts.Releases != nil {
+		opts.Releases.Apply(inv, wp.ReleaseHints, opts.MaxReleaseAge)
 	}
 	if inv.Extended() {
 		advisory.SetUpdates(inv, updates)

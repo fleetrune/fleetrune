@@ -282,7 +282,9 @@ dataset for Composer packages writes format 1.1, also when nothing in it is acce
 marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
 upload.
 
-A scan with `--core-checksums` or `--no-composer-dev` always writes 1.2. A scan that would write
+A scan with `--releases`, `--core-checksums` or `--no-composer-dev` always writes 1.2.
+Review the release file name in the preview. It goes with the timestamp,
+comparison and requirements. Removing Composer removes its entries too. A scan that would write
 1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later
 one than the highest fix, or "at least" or "later than" that fix
 ([why](../reference/inventory-schema.md#what-12-adds)). Each finding of 1.2 has `update_advice`:

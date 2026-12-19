@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. A scan with --core-checksums or --no-composer-dev also writes 1.2. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. Format 1.1 is written only when a scan was given an accepted vulnerabilities file, a list of known exploited vulnerabilities or a dataset about Composer packages, and such a scan writes format 1.2 instead when update_advice says more than update_to; format 1.0 alone is in inventory-v1.0.json. A scan with --releases, --core-checksums or --no-composer-dev also writes 1.2. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 with --core-checksums or --no-composer-dev, or instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
+      "description": "1.1 when the scan was given an accepted vulnerabilities file (--accepted), a list of known exploited vulnerabilities (--exploited) or a dataset about Composer packages, otherwise 1.0. 1.2 with --releases, --core-checksums or --no-composer-dev, or instead of 1.1 when update_advice says more than update_to: when update_to is null on a finding that an update clears.",
       "type": "string",
       "enum": [
         "1.0",
@@ -55,6 +55,18 @@
         "complete",
         "partial"
       ]
+    },
+    "release_data": {
+      "description": "Snapshot used with --releases. Age is in seconds at scan time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generated_at", "age", "stale", "file"],
+      "properties": {
+        "generated_at": { "$ref": "#/$defs/timestamp" },
+        "age": { "type": "integer" },
+        "stale": { "type": "boolean" },
+        "file": { "$ref": "#/$defs/identifier" }
+      }
     },
     "wordpress": {
       "$ref": "#/$defs/wordpress"
@@ -183,6 +195,37 @@
     }
   },
   "allOf": [
+    {
+      "description": "Release data and comparisons appear together, only in 1.2.",
+      "if": { "required": ["release_data"] },
+      "then": {
+        "properties": {
+          "schema_version": { "const": "1.2" },
+          "wordpress": { "required": ["release"], "properties": { "release": { "properties": {
+            "latest": { "type": "string" }, "requires_wp": { "type": "null" }, "requires_php": { "type": "null" }
+          } } } },
+          "plugins": { "items": {
+            "required": ["release"],
+            "if": { "anyOf": [
+              { "properties": { "origin_hint": { "const": "custom_update_source" } } },
+              { "properties": { "kind": { "const": "must_use" } } }
+            ] },
+            "then": { "$ref": "#/$defs/ownSource" },
+            "else": { "not": { "$ref": "#/$defs/ownSource" } }
+          } },
+          "themes": { "items": { "required": ["release"] } },
+          "composer": { "items": { "required": ["release"], "$ref": "#/$defs/ownSource" } }
+        }
+      },
+      "else": {
+        "properties": {
+          "wordpress": { "properties": { "release": false } },
+          "plugins": { "items": { "properties": { "release": false } } },
+          "themes": { "items": { "properties": { "release": false } } },
+          "composer": { "items": { "properties": { "release": false } } }
+        }
+      }
+    },
     {
       "description": "In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.",
       "if": {
@@ -338,6 +381,34 @@
     }
   ],
   "$defs": {
+    "ownSource": {
+      "properties": { "release": { "properties": { "state": { "const": "not_checked_source" } } } }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["latest", "state", "requires_wp", "requires_php"],
+      "properties": {
+        "latest": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] },
+        "state": {
+          "type": "string",
+          "enum": ["update_available", "up_to_date", "newer_than_listed", "not_listed", "not_checked_source", "version_unknown", "not_comparable"]
+        },
+        "requires_wp": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] },
+        "requires_php": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] }
+      },
+      "allOf": [{
+      "description": "Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.",
+      "if": { "properties": { "state": { "enum": ["not_listed", "not_checked_source"] } } },
+      "then": { "properties": {
+        "latest": { "type": "null" }, "requires_wp": { "type": "null" }, "requires_php": { "type": "null" }
+      } },
+      "else": {
+        "if": { "properties": { "state": { "enum": ["update_available", "up_to_date", "newer_than_listed"] } } },
+        "then": { "properties": { "latest": { "type": "string" } } }
+      }
+      }]
+    },
     "identifier": {
       "type": "string",
       "minLength": 1,
@@ -375,6 +446,7 @@
         "version"
       ],
       "properties": {
+        "release": { "$ref": "#/$defs/release" },
         "layout": {
           "type": "string",
           "enum": [
@@ -410,6 +482,7 @@
         "active"
       ],
       "properties": {
+        "release": { "$ref": "#/$defs/release" },
         "slug": {
           "$ref": "#/$defs/identifier"
         },
@@ -477,6 +550,7 @@
         "active"
       ],
       "properties": {
+        "release": { "$ref": "#/$defs/release" },
         "slug": {
           "description": "Theme directory name, or <group>/<theme> for nested themes.",
           "$ref": "#/$defs/path"
@@ -547,6 +621,7 @@
         "group"
       ],
       "properties": {
+        "release": { "$ref": "#/$defs/release" },
         "name": {
           "$ref": "#/$defs/composerName"
         },

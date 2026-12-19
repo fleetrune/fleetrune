@@ -15,12 +15,12 @@ page in the [cheat sheet](../cheat-sheet.md).
 
 | Command | What it does | Touches |
 | --- | --- | --- |
-| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset files, the exploited list, the accepted file |
+| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file |
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
-| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, the exploited list, the accepted file, the sites file; writes only into `OUT` |
+| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
-| [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
+| [`fleetrune fleet summary\|find\|components\|updates\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
 | [`fleetrune schema inventory\|advisories\|accepted\|exploited\|brief\|answer`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
@@ -179,10 +179,13 @@ Composer packages (Bedrock and other sites with a composer.lock)
      fleetrune scan ./bedrock --include-composer \
        --advisories="$HOME/fleetrune/data/wordfence.json" \
        --advisories="$HOME/fleetrune/data/osv-packagist.json"
-   With the Wordfence key in the environment, --source=all fetches every source
+   With the Wordfence key in the environment, --source=all fetches vulnerability data
    in one step: wordfence.json, osv-packagist.json and cisa-kev.json. When one
    fails, its old file stays, the others are still written, and the exit code
    says that something went wrong.
+   Fetch releases separately with --source=releases --out-dir=DIR. This reads
+   both public directories and core offers, without a list of installed plugins.
+   Use scan --releases=DIR/releases.json without or alongside advisories.
    Either dataset can be used alone; the report then says what was not checked.
    Only packages in composer.lock are checked, at the version locked there.
    Development packages are checked too and marked; they count for --fail-on.
@@ -392,6 +395,8 @@ Residual risks (not prevented by FleetRune)
     packages.
   - A false or incomplete checksum file can hide or invent differences.
     Only listed core paths are compared. MD5 does not prove authenticity.
+  - A false release file can invent or hide updates. Only fleetrune-advisories
+    downloads public releases. It sends no inventory or site name.
   - A tampered dataset can hide or invent findings, and a tampered --exploited
     list can hide or invent marks.
   - Whoever can edit the --accepted file decides which findings count for

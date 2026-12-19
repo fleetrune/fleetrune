@@ -413,3 +413,25 @@ func SpellingMatters(v string) bool {
 // Misread reports whether v is written in a way that FleetRune 0.2.0 and earlier
 // took for a much older version, such as v3.4: they reported what it does not have.
 func Misread(v string) bool { return plainSpelling(v) != v }
+
+// ReleaseState compares published versions by release, so a different
+// spelling of the same version cannot by itself suggest an update.
+func ReleaseState(installed, latest *string) string {
+	if installed == nil {
+		return model.ReleaseUnknown
+	}
+	if latest == nil {
+		return model.ReleaseNotComparable
+	}
+	cmp, ok := CompareReleases(*installed, *latest)
+	switch {
+	case !ok:
+		return model.ReleaseNotComparable
+	case cmp < 0:
+		return model.ReleaseAvailable
+	case cmp > 0:
+		return model.ReleaseAhead
+	default:
+		return model.ReleaseCurrent
+	}
+}

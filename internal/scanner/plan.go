@@ -33,6 +33,7 @@ type PlanInfo struct {
 	Accepted           string
 	AcceptedInsideRoot bool
 	CoreChecksums      *PlanFile
+	Releases           *PlanFile
 	Exploited          *PlanFile // the list of known exploited vulnerabilities; nil = none
 	NeverRead          []string
 	Limits             []string
@@ -70,6 +71,9 @@ func Plan(opts Options) PlanInfo {
 	if path := opts.CoreChecksumsPath; path != "" {
 		p.CoreChecksums = &PlanFile{Path: path, InsideRoot: looksInside(path, opts.Root)}
 	}
+	if path := opts.ReleasesPath; path != "" {
+		p.Releases = &PlanFile{Path: path, InsideRoot: looksInside(path, opts.Root)}
+	}
 	if opts.ExploitedPath != "" {
 		p.Exploited = &PlanFile{Path: opts.ExploitedPath, InsideRoot: looksInside(opts.ExploitedPath, opts.Root)}
 	}
@@ -99,7 +103,7 @@ func Plan(opts Options) PlanInfo {
 		p.Composer = &ReadRule{Pattern: policy.ComposerLock, Action: "read whole", MaxBytes: policy.MaxComposerLockBytes,
 			Check: model.CheckComposer, Purpose: "package names, versions and groups from packages and packages-dev"}
 	}
-	p.NeverRead = NeverRead()
+	p.NeverRead = neverRead(p.Releases != nil)
 	p.Limits = Limits()
 	return p
 }
@@ -146,14 +150,18 @@ func layoutPlan(layout, core, content string) LayoutPlan {
 	}
 }
 
-// NeverRead lists what no check opens, in plain words.
-func NeverRead() []string {
+// neverRead lists what no check opens, in plain words.
+func neverRead(releases bool) []string {
+	extra := ""
+	if releases {
+		extra = "the --releases file, "
+	}
 	return []string{
 		"the site's wp-config.php, .env, auth.json and other credentials files",
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"other PHP files, except listed core files with --core-checksums",
-		"anything outside the scan directory, except the --advisories dataset files, the --exploited list, the --accepted file and the --core-checksums file",
+		"anything outside the scan directory, except the --advisories dataset files, " + extra + "the --exploited list, the --accepted file and the --core-checksums file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }

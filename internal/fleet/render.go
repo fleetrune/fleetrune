@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -53,7 +54,7 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	switch f {
 	case FormatJSON:
 		switch v.(type) {
-		case FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
+		case ReleaseList, FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
 		default:
 			return fmt.Errorf("unsupported view")
 		}
@@ -323,6 +324,14 @@ func (o *textOut) para(s, first, rest string, st tf.Style) {
 func renderText(v any, opts report.Options) ([]byte, error) {
 	o := &textOut{width: opts.EffectiveWidth(), color: opts.Color}
 	switch x := v.(type) {
+	case ReleaseList:
+		o.heading("UPDATES")
+		o.para(x.overview(), "  ", "  ", plain)
+		t := tfTable(2, colK("COMPONENT", 45, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 14, true), col("SITES BEHIND", 0, 12, true))
+		for _, c := range x.Components {
+			t.Add(tf2(report.ComponentLabel(c.ComponentType, c.Slug)), tf2(c.latestText()), tf2(versionList(c.Versions)), tf2(strings.Join(c.SitesBehind, ", ")))
+		}
+		t.Render(&o.b, o.width, o.color)
 	case FleetSummary:
 		o.summary(x, opts.EffectiveNow())
 	case FindResult:
@@ -365,6 +374,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	if c := s.ReleaseCoverage; c != nil {
+		o.para(updateCount(*c), "  ", "  ", plain)
+	}
 	if msg := checksumWarning(s); msg != "" {
 		o.para(msg, "  ! ", "    ", tf.Yellow)
 	}
@@ -1279,6 +1291,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case FleetSummary:
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
+		if c := x.ReleaseCoverage; c != nil {
+			p("%s\n\n", md(updateCount(*c)))
+		}
 		if t.Sites > 0 {
 			p("%s\n\n", headline(t))
 		}
@@ -1418,6 +1433,13 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s\n", md(displayOrderNote))
 		}
 		mdAttribution(&b, x.Attribution)
+	case ReleaseList:
+		p("## Updates\n\n%s\n\n", md(x.overview()))
+		t := tf.MarkdownTable{Headers: []string{"Component", "Latest", "Installed (sites)", "Sites behind"}}
+		for _, c := range x.Components {
+			t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), md(c.latestText()), md(versionList(c.Versions)), md(strings.Join(c.SitesBehind, ", ")))
+		}
+		t.Render(&b)
 	case ComponentMatrix:
 		p("## Components across %s\n\n", plural(x.SiteCount, "site", "sites"))
 		p("%s components listed; %s with version drift.\n\n", report.FormatInt(len(x.Components)), report.FormatInt(driftCount(x)))
@@ -1682,6 +1704,9 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		if x.Totals.SitesWithCoreDifferences != nil {
 			header = append(header, "core_differences", "sites_with_core_differences")
 		}
+		if x.ReleaseCoverage != nil {
+			header = append(header, "updates")
+		}
 		row(header...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
@@ -1706,7 +1731,23 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if x.Totals.SitesWithCoreDifferences != nil {
 				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
 			}
+			if x.ReleaseCoverage != nil {
+				cells = append(cells, optInt(r.Updates))
+			}
 			row(cells...)
+		}
+	case ReleaseList:
+		row("component_type", "slug", "latest", "coverage", "installed_version", "version_sites", "site_names", "sites_behind", "known", "total", "stale_sites")
+		for _, c := range x.Components {
+			for _, v := range c.Versions {
+				sites := strings.Join(v.Sites, "; ")
+				behind := ""
+				if c.Coverage == "compared" && advisory.ReleaseState(v.Version, c.Latest) == model.ReleaseAvailable {
+					behind = sites
+				}
+				row(c.ComponentType, c.Slug, optStr(c.Latest), c.Coverage, optStr(v.Version), strconv.Itoa(v.Count),
+					sites, behind, strconv.Itoa(x.Coverage.Known), strconv.Itoa(x.Coverage.Total), strconv.Itoa(x.Coverage.StaleSites))
+			}
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")

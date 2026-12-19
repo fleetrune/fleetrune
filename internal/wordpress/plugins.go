@@ -211,6 +211,12 @@ func (s *scanner) readPlugin(rel, slug, entryID, kind string, out *[]model.Plugi
 		return true
 	}
 	for _, r := range reasons {
+		if r == model.ReasonUnknownVersion && kind == model.PluginStandard {
+			if s.hints.InvalidPlugins == nil {
+				s.hints.InvalidPlugins = map[string]bool{}
+			}
+			s.hints.InvalidPlugins[entryID] = true
+		}
 		t.add(r)
 	}
 	*out = append(*out, p)
