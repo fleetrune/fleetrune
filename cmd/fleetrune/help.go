@@ -283,11 +283,11 @@ Commands:
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
                                       a bare version such as 8.2 means =8.2,
-                                      and 8.2.0 is the same version.
+                                      which also finds 8.2.0.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
   components FILES...                 every component and the versions in use
-               --drift                only components with more than one version
+               --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
                --min-severity=low|medium|high|critical|exploited
@@ -404,6 +404,12 @@ What is new since yesterday, for a nightly job:
   fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08" "$out" \
     --new-only --fail-on=high,exploited
 
+A leading v or V, also with a dot, does not count. A release shown as both
+3.4.1 and v3.4.1 counts once. The views show both spellings. WordPress 6.9
+and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
+Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
+cover that tag. Check unknown versions by hand.
+
 --version and --drift only compare version numbers. Whether a version has a
 known vulnerability is decided during the scan; ask for that with findings.
 `
@@ -422,7 +428,8 @@ fleet brief prints the findings of saved inventories in a small document:
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
-    come first, then the worst.
+    come first, then the worst. Versions that differ only in spelling share
+    a row. The same rules for leaving out private text apply to each spelling.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as

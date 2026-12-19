@@ -383,6 +383,9 @@ br, an = validators[sys.argv[9]], validators[sys.argv[11]]
 made = load(pathlib.Path(sys.argv[10]) / "testdata.json")
 control(br, "brief with a label", made, lambda d: d["sites"][0].update(label="acme"))
 control(br, "brief with another site ID", made, lambda d: d["sites"][0].update(id="acme"))
+control(br, "brief with an empty spelling list", made, lambda d: d["findings"][0]["installed"][0].update(spellings=[]))
+control(br, "brief with a site name in a spelling", made, lambda d: d["findings"][0]["installed"][0].update(
+    spellings=[dict(version="1.0", sites=["site-01"]), dict(version="v1.0", sites=["example"])]))
 said = load(pathlib.Path(sys.argv[12]) / "testdata.json")
 control(an, "answer with an unknown action", said, lambda d: d["batches"][0].update(action="ignore"))
 control(an, "answer without coverage", said, lambda d: d.pop("coverage"))

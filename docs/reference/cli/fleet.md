@@ -28,11 +28,11 @@ Commands:
                                       composer when the query has a '/')
                --version='<8.2.1'     only versions matching (<, <=, >, >=, =, !=);
                                       a bare version such as 8.2 means =8.2,
-                                      and 8.2.0 is the same version.
+                                      which also finds 8.2.0.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
   components FILES...                 every component and the versions in use
-               --drift                only components with more than one version
+               --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
                --min-severity=low|medium|high|critical|exploited
@@ -148,6 +148,12 @@ After a maintenance window:
 What is new since yesterday, for a nightly job:
   fleetrune fleet diff "$HOME/fleetrune/inventories/2026-12-08" "$out" \
     --new-only --fail-on=high,exploited
+
+A leading v or V, also with a dot, does not count. A release shown as both
+3.4.1 and v3.4.1 counts once. The views show both spellings. WordPress 6.9
+and 6.9.0 are one release. Plugin and theme tags 2.0 and 2.0.0 count as two.
+Neither is newer. A search for <2.0.0 includes 2.0 because an advisory can
+cover that tag. Check unknown versions by hand.
 
 --version and --drift only compare version numbers. Whether a version has a
 known vulnerability is decided during the scan; ask for that with findings.
@@ -288,18 +294,17 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 - `--type=core` matches WordPress core (slug `wordpress`).
 - `--version` takes `<`, `<=`, `>`, `>=`, `=`, `==` or `!=` followed by a
   version; no operator means `=` (`--version=8.2` is exactly 8.2). The
-  version must start with a digit (or `v` and a digit) and have no empty
+  version must start with a digit after any `v`, `V`, `v.` or `V.` and have no empty
   parts; anything else (`~8.2`, `8..2`, `-1`) is a usage error, exit 2.
   Quote it in the shell (`--version='<6.0.2'`). For a range, join up to four
   comparisons with commas; all must hold: `--version='>=4.0,<5.3.2'`. In JSON,
   `query.constraint` then has the next comparison in `and`. A second `--version`
   is a usage error.
-- The version filter uses display ordering (numeric parts as numbers,
-  `dev < alpha < beta < RC < release < pl`), not the advisory matcher. `6.9` and `6.9.0` are the same
-  version, so `--version=6.9.0` finds both. For a plugin or theme `2.0` can also be older than `2.0.0`
-  ([why](../matching.md#two-spellings-of-one-release)), and `--version='<2.0.0'` finds it.
-  Components whose version is unknown are always shown, with a note, because
-  they cannot be excluded.
+- The filter uses [release order](../matching.md#version-comparison).
+  `--version=6.9.0` finds `6.9` too. A plugin or theme search for `<2.0.0` also
+  includes `2.0` because [an advisory can cover that tag](../matching.md#two-spellings-of-one-release).
+  `>2.0` does not make `2.0.0` newer. A version that cannot be compared,
+  such as a Composer branch, stays in the list for a manual check.
 - A site whose list for the asked type is not available is reported, for
   example "2 sites could not answer because their plugin list is missing:
   bakery, clinic." So is a site whose list is there but misses something, because the
@@ -347,9 +352,20 @@ Lists the plugins and themes of all sites with the versions in use; Composer pac
 included (use `find --type=composer`). A site whose list of plugins or themes is missing or
 incomplete is named, as in `find`: a component that is not shown may still be there.
 
+`--drift` counts [releases](../matching.md#version-comparison). A version
+shown as "3.4.1 (also written v3.4.1)" counts once, also when a site has
+both spellings in different main files. `2.0` and `2.0.0` count separately.
+An unknown version still has its own row. The WordPress version counts in
+`summary` group `6.9` with `6.9.0`. Each site's own row keeps its spelling.
+
 ## diff
 
 OLD and NEW are two inventories of one site, or two directories with the inventories of all sites.
+
+"Spelling only" shows both versions and does not count as an update.
+A change between distinct tags that tie in release order has no direction.
+"Not comparable" means that at least one version has no order. The
+`--new-only` view leaves out all three along with the other component rows.
 
 A plugin with several main files has a row for each file, as in `scan`: text and Markdown name the
 file (`plugin agency-tools (agency-tools/agency-tools.php)`), and the counts are of these rows. CSV and
@@ -529,6 +545,11 @@ with `=`, `+`, `-`, `@`, a tab or a carriage return (after optional spaces)
 gets a leading `'` so spreadsheet programs do not run it as a formula
 (`TestCSVInjection` in `internal/fleet`).
 
+In `components` CSV, one row stands for one release. When any release has
+several spellings, the last column `also_written` lists the other spellings
+separated by `; `. In `diff` CSV, `spelling` is a change of spelling alone.
+The direction is `not comparable` when the versions cannot be ordered.
+
 Every view that shows or counts findings carries the attribution that the data
 licence requires; keep it in copies you pass on. Where it is in each format:
 [licence and attribution](../../guides/vulnerability-data.md#licence-and-attribution).
@@ -546,11 +567,31 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
 - A change to an existing field is a breaking change. It is named in the
   [changelog](../../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
   0.3 to `fleet diff` were.
-- Every field is always there. As in the inventory, `null` means not known or not checked (a
+- Optional fields are described below. As in the inventory, `null` means not known or not checked (a
   count of `null` is not 0), and `[]` checked and none found. Each finding has the fields of a
   finding of its inventory, so `update_advice` is `null` for one of schema 1.0 or 1.1.
 - The order is the byte order of [sorting](#order-csv-and-attribution), so two runs on the same
   inputs give the same bytes.
+
+[Version comparison](../matching.md#version-comparison) in these views works as follows.
+
+- In `components[].versions[]` and `summary`'s `core_versions[]`, `version` is
+  the first spelling in byte order. `count` and `sites` count each site once
+  for that release. Only when several spellings occur, `spellings[]` gives
+  each `version` and its `sites`, including the first. A site can be on more
+  than one of those lists. Releases are listed newest first, ties in byte
+  order and unknown last.
+- In `summary`, a row of `top_components[]` can have `fixed_in_spellings`
+  or `update_to_spellings` when sites give the same fix or update in
+  different ways. Each lists all the spellings in byte order, including
+  the one in `fixed_in` or `update_to`.
+- In `find`, `hits[].version` keeps the site's spelling. With a filter,
+  `version_unknown` is true when the version cannot be compared.
+- In `diff`, a change of spelling goes in the optional `spellings[]` of
+  the file comparison or of each entry in `sites[]`. It has the fields of
+  an `updated[]` row, including `old_version` and `new_version`. It leaves
+  `core`, `updated` and `totals.component_changes` alone. A tie or an unknown
+  has an empty `direction`. Only the latter has `not_comparable: true`.
 
 These views have no `format` or `version` field and no JSON Schema, unlike the inventory and the
 [brief and answer](../brief-and-answer.md). They are made from inventories for one run of a script

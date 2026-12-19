@@ -61,7 +61,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/wordpress` | Layout detection (standard, Bedrock, overrides), core version from `version.php`, plugin, must-use plugin and theme discovery and header parsing with WordPress's `get_file_data()` grammar. Returns the `core`, `plugins` and `themes` checks. |
 | `internal/checksums` | Reads one local response or a bounded directory of them. Selects by version and package locale. `internal/wordpress` compares the listed paths through `fsread` under the scan deadline. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
-| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
+| `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Key` and `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
 | `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
@@ -187,6 +187,39 @@ just written.
   today's date (`report.AsOf`), and never bring one back.
 - Must-use plugins in a `mu-plugins/` subfolder are listed when the PHP
   file has a `Plugin Name` header (slug: the folder).
+
+## Version comparison contract
+
+Use [compare-cases.json](../../testdata/versions/compare-cases.json) as the
+contract for other implementations. Copy the table and run every pair in
+both directions. Add an example here when changing the rules.
+`TestCompareCases` checks the key and the advisory ranges.
+`FuzzVersionKey` compares the key with both readings.
+
+Keep `a` and `b` as written. For each, derive `advisory.Key(type, version)`.
+The key is local to the comparison. Never put it in a report.
+
+- Trim surrounding whitespace. Check for 1 to 64 bytes of
+  `[A-Za-z0-9.+_~-]` with a digit. If either fails, `comparable` and
+  `same_release` are false. Ignore `order` (stored as 0).
+- Remove one leading `v` or `V` and an optional dot if a digit follows
+  immediately. Fold the whole words `dev`, `alpha`, `beta`, `rc`,
+  `pl` and `patch` to lower case. Keep other words as written.
+- For `order`, drop one final `-src`. Split as in PHP `version_compare`.
+  Compare the leading numeric parts by value, padding with zeroes. Compare
+  the remaining parts as suffixes of `0.` with the same PHP rules.
+  `-1` means `a` is older, `1` newer and `0` a tie. Dates get no special
+  treatment. See `canonicalize` and `specialForms` in `internal/advisory/version.go`.
+- For core, a tie means `same_release`. For plugins and themes require a
+  tie **also** with the prefix and word changes alone, without padding
+  or dropping `-src`. This is the tag comparison. It breaks ties when
+  picking fixes. An [affected range](../reference/matching.md#two-spellings-of-one-release)
+  counts if either reading puts the version in it. Test both ends in
+  the same reading.
+
+Composer packages keep their own order. Inside one inventory, use the
+exact string to identify the entry a finding belongs to. Two plugins in
+different directories can have the same entry ID.
 
 ## How to add a check
 

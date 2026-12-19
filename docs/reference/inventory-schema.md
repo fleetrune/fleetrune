@@ -48,6 +48,10 @@ The inventories on this page were checked against the schema with Python's
 
 ## Rules that hold for every inventory
 
+Version fields keep the spelling read from the site or the dataset.
+Derive a [comparison key](matching.md#version-comparison) when grouping or
+ordering versions. The key is never written to an inventory.
+
 - One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
   present (no optional keys); absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown

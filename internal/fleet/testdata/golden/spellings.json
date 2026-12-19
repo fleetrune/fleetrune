@@ -1,0 +1,58 @@
+{
+  "drift_only": false,
+  "site_count": 2,
+  "components": [
+    {
+      "component_type": "plugin",
+      "slug": "forms",
+      "sites": 2,
+      "versions": [
+        {
+          "spellings": [
+            {
+              "version": "3.4.1",
+              "sites": [
+                "two"
+              ]
+            },
+            {
+              "version": "v3.4.1",
+              "sites": [
+                "one"
+              ]
+            }
+          ],
+          "version": "3.4.1",
+          "count": 2,
+          "sites": [
+            "one",
+            "two"
+          ]
+        }
+      ]
+    },
+    {
+      "component_type": "theme",
+      "slug": "base",
+      "sites": 2,
+      "versions": [
+        {
+          "version": "2.0",
+          "count": 1,
+          "sites": [
+            "one"
+          ]
+        },
+        {
+          "version": "2.0.0",
+          "count": 1,
+          "sites": [
+            "two"
+          ]
+        }
+      ]
+    }
+  ],
+  "not_checked": [],
+  "incomplete_lists": []
+}

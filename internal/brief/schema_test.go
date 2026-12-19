@@ -235,7 +235,8 @@ func TestOutputFitsTheSchemas(t *testing.T) {
 		f.Accepted = &model.Acceptance{Reason: "x", Expires: "2027-01-01"}
 		f.OtherCVEs = []string{"CVE-2026-9999"}
 	})
-	for i, b := range []*Brief{build(testFleet(t)...), small(), build(site("one", accepted)), build(), build(synthetic(120)...)} {
+	split := build(site("one", finding("forms", "1.2", "a-1", "high", "1.3")), site("two", finding("forms", "v1.2", "a-1", "high", "1.3")))
+	for i, b := range []*Brief{build(testFleet(t)...), small(), build(site("one", accepted)), build(), build(synthetic(120)...), split} {
 		js, err := b.JSON()
 		if err != nil {
 			t.Fatal(err)

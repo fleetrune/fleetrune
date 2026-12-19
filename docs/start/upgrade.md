@@ -56,6 +56,14 @@ with step 2 in that folder.
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
 
+## Fleet views in development
+
+Scripts counting versions should count [releases](../reference/cli/fleet.md#json-for-scripts).
+`components` and `summary` can list several spellings in one row. `diff` lists
+changes of spelling separately. Old inventories work as they are. Use the same
+build for `brief` and `check-answer`. An older reader refuses a brief that
+contains the new `spellings` field.
+
 ## From 0.2 to 0.3
 
 Your commands from 0.2 still work. A scan finds the same as with 0.2.1 and writes the same JSON

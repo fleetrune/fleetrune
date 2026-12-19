@@ -300,3 +300,78 @@ func TestSize(t *testing.T) {
 		}
 	}
 }
+
+func TestInstalledSpellings(t *testing.T) {
+	one := func(name, v, fix string) fleet.Site {
+		return site(name, finding("forms", v, "wf-cf7-0001", "high", fix))
+	}
+	b := build(one("one", "v3.4.1", "V3.5"), one("two", "3.4.1", "3.5"), one("three", "V.3.4.1", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 1 || len(rows[0].Sites) != 3 || b.Totals.Open != 3 {
+		t.Errorf("installed: %+v", rows)
+	}
+	data, err := b.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range [][]byte{data, b.Markdown()} {
+		for _, v := range []string{"3.4.1", "v3.4.1", "V.3.4.1", "V3.5", "3.5"} {
+			if !bytes.Contains(out, []byte(v)) {
+				t.Errorf("missing %s in %s", v, out)
+			}
+		}
+	}
+	b = build(one("one", "2.0", "3.5"), one("two", "2.0.0", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 2 || rows[0].Version != "2.0" {
+		t.Error("two possible tags merged")
+	}
+	b = build(one("one", "2.10", "3.5"), one("two", "2.9", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 2 || rows[0].Version != "2.9" {
+		t.Errorf("installed order: %+v", rows)
+	}
+}
+
+func TestWorkSpellings(t *testing.T) {
+	b := build(site("one", finding("forms", "v1.2", "a-1", "high", "1.3"), finding("forms", "1.2", "a-2", "high", "1.4")))
+	got := listOf(t, b, nil, everything(b))
+	if len(got) != 1 || got[0].installed != "1.2 (also written v1.2)" || got[0].update != "at least 1.4" {
+		t.Errorf("work list: %+v", got)
+	}
+	b = build(site("one", finding("forms", "1.2", "a-1", "high", "1.4")), site("two", finding("forms", "v1.2", "a-1", "high", "v1.4")))
+	batch := everything(b)
+	if got = listOf(t, b, nil, batch); len(got) != 1 || got[0].update != "at least 1.4 (also written v1.4)" {
+		t.Errorf("both sites: %+v", got)
+	}
+	for _, p := range b.Findings[0].Installed[0].Spellings {
+		batch.Sites = p.Sites
+		if got = listOf(t, b, nil, batch); len(got) != 1 || got[0].update != "at least "+p.FixedVersion || got[0].installed != p.Version {
+			t.Errorf("site %v: %+v", p.Sites, got)
+		}
+	}
+}
+
+func TestBriefSpellingsChecked(t *testing.T) {
+	b := build(site("one", finding("forms", "1.2", "a-1", "high", "1.3")), site("two", finding("forms", "v1.2", "a-1", "high", "1.3")))
+	in := &b.Findings[0].Installed[0]
+	if len(in.Spellings) != 2 {
+		t.Fatalf("spellings %+v", in)
+	}
+	for _, change := range []func(*Spelling){
+		func(p *Spelling) { p.Version = "2.1" },
+		func(p *Spelling) { p.FixedVersion = "1.4" },
+		func(p *Spelling) { p.UpdateTo = "9.9" },
+		func(p *Spelling) { p.Sites = []string{"site-99"} },
+		func(p *Spelling) { p.Sites = nil },
+	} {
+		old := in.Spellings[1]
+		change(&in.Spellings[1])
+		b.ID = b.makeID()
+		data, _ := b.JSON()
+		if _, err := Decode(data); err == nil {
+			t.Errorf("accepted %+v", in.Spellings)
+		}
+		in.Spellings[1] = old
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -76,6 +77,15 @@ func exploitedText(f *Finding) string {
 		return "not on the list"
 	}
 	return "unknown"
+}
+
+func (in Installed) written() []Spelling {
+	if len(in.Spellings) > 0 {
+		return in.Spellings
+	}
+	s := in.spelling()
+	s.Sites = in.Sites
+	return []Spelling{s}
 }
 
 // notes are the remarks to a version, withUpdate including what to do about it.
@@ -158,11 +168,18 @@ func (b *Brief) Markdown() []byte {
 				if j > 0 {
 					cells = []string{md(f.ID), "", "", "", ""}
 				}
+				var versions, fixes, updates []string
+				for _, p := range in.written() {
+					versions = append(versions, p.Version)
+					fixes = append(fixes, p.FixedVersion)
+					updates = append(updates, p.UpdateTo)
+				}
 				fixed := "none listed"
 				if in.FixedVersion != nil {
-					fixed = *in.FixedVersion
+					fixed = fleet.Written(fixes)
 				}
-				w.Add(append(cells, md(in.Version), md(fixed), md(strings.Join(in.notes(f, true), "; ")), md(strings.Join(in.Sites, ", ")))...)
+				in.UpdateTo = fleet.Written(updates)
+				w.Add(append(cells, md(fleet.Written(versions)), md(fixed), md(strings.Join(in.notes(f, true), "; ")), md(strings.Join(in.Sites, ", ")))...)
 			}
 		}
 		w.Render(&o)
@@ -219,6 +236,7 @@ func (b *Brief) NameList(names Names) []byte {
 // in it holds for each of its findings on each of its sites.
 type work struct {
 	label, version, update string
+	versions, updates      []string
 	goal                   goal
 	findings               []*Finding
 	rows                   [][]*Installed // of each finding, the open ones
@@ -285,9 +303,26 @@ func (l lister) said(s string) string {
 	return o.String()
 }
 
-// component tells the software of a finding in one version from all others.
-func component(f *Finding, version string) string {
-	return f.ComponentType + "\x00" + f.Slug + "\x00" + version
+type software struct {
+	typ, slug string
+	version   advisory.VersionKey
+}
+
+func component(f *Finding, version string) software {
+	return software{f.ComponentType, f.Slug, advisory.Key(f.ComponentType, version)}
+}
+
+// writtenOn visits just the spellings used on one of the row's sites.
+func (in Installed) writtenOn(site string, do func(Spelling)) {
+	if len(in.Spellings) == 0 {
+		do(in.spelling())
+		return
+	}
+	for _, p := range in.Spellings {
+		if slices.Contains(p.Sites, site) {
+			do(p)
+		}
+	}
 }
 
 // openOn calls do for every row of f that is open on one of the batch's sites.
@@ -308,7 +343,10 @@ func openOn(batch Batch, f *Finding, do func(in *Installed, site string)) {
 // work lists the components of a batch in the order of its findings.
 func (l lister) work(batch Batch) []*work {
 	// First every component on every site for itself.
-	type place struct{ component, site string }
+	type place struct {
+		component software
+		site      string
+	}
 	one := map[place]*work{}
 	var order []place
 	for _, id := range batch.Findings {
@@ -317,10 +355,11 @@ func (l lister) work(batch Batch) []*work {
 			k := place{component(f, in.Version), site}
 			w := one[k]
 			if w == nil {
-				w = &work{label: f.label(), version: in.Version, sites: []string{site}}
+				w = &work{label: f.label(), sites: []string{site}}
 				one[k] = w
 				order = append(order, k)
 			}
+			in.writtenOn(site, func(p Spelling) { w.versions = append(w.versions, p.Version) })
 			if n := len(w.findings); n == 0 || w.findings[n-1] != f {
 				w.findings, w.rows = append(w.findings, f), append(w.rows, nil)
 			}
@@ -337,35 +376,58 @@ func (l lister) work(batch Batch) []*work {
 		}
 		openOn(batch, f, func(in *Installed, site string) {
 			if k := (place{component(f, in.Version), site}); one[k] != nil && in.FixedVersion != nil {
-				fixes[k] = append(fixes[k], *in.FixedVersion)
-				if in.UpdateTo != "" {
-					fixes[k] = append(fixes[k], in.UpdateTo)
-				}
+				in.writtenOn(site, func(p Spelling) {
+					fixes[k] = append(fixes[k], p.FixedVersion)
+					if p.UpdateTo != "" {
+						fixes[k] = append(fixes[k], p.UpdateTo)
+					}
+				})
 			}
 		})
 	}
 	// Then the sites where everything is the same together.
 	var out []*work
-	same := map[string]*work{}
+	type group struct {
+		component software
+		target    advisory.VersionKey
+		flags     goal
+		details   string
+	}
+	same := map[group]*work{}
 	for _, k := range order {
 		w := one[k]
 		w.goal = w.target(fixes[k])
-		w.update = w.goal.String()
-		key := k.component + "\x00" + w.update
+		target := advisory.Key(k.component.typ, w.goal.version)
+		for _, v := range fixes[k] {
+			if advisory.Key(k.component.typ, v) == target {
+				w.updates = append(w.updates, v)
+			}
+		}
+		flags := w.goal
+		flags.version = ""
+		var key string
 		for i, rows := range w.rows {
 			key += "\x00" + w.findings[i].ID
 			for _, in := range rows {
 				key += fmt.Sprintf(" %p", in)
 			}
 		}
-		if x := same[key]; x != nil {
+		g := group{k.component, target, flags, key}
+		if x := same[g]; x != nil {
+			x.versions = append(x.versions, w.versions...)
+			x.updates = append(x.updates, w.updates...)
 			x.sites = append(x.sites, w.sites...)
 			continue
 		}
-		same[key] = w
+		same[g] = w
 		out = append(out, w)
 	}
 	for _, w := range out {
+		w.version = fleet.Written(w.versions)
+		if len(w.updates) > 0 {
+			w.goal.version = fleet.Written(w.updates)
+		}
+		w.update = w.goal.String()
 		slices.Sort(w.sites)
 		w.notes = w.remarks(0)
 		for i := range w.findings {

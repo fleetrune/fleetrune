@@ -41,7 +41,9 @@ Whether a version is vulnerable is the job of a scan with fresh data.
 `fleet find` looks for a plugin by default (a Composer package when the
 query contains `/`); `--type=theme`, `core`, `composer` or `any` widen or
 change that. A bare version, `--version=5.3.1`, means exactly that version;
-`6.9` and `6.9.0` are one.
+it also finds `v5.3.1`. For WordPress, `6.9` and `6.9.0` are one release.
+Plugin tags `2.0` and `2.0.0` tie in [release order](../reference/matching.md#version-comparison).
+A search for `<2.0.0` includes `2.0` because the advisory can cover it.
 The attribution line appears because the matching sites have findings from
 that data source.
 

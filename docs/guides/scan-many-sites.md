@@ -267,6 +267,17 @@ No result in this folder for 1 of 3 sites on the list:
   to reading stays restricted: the server applies the restriction to every session of the
   connection.
 
+## Check for version drift
+
+```sh
+fleetrune fleet components testdata/inventories --drift
+```
+
+Look for plugins and themes that run in several versions. A leading `v`
+alone does not cause drift. When a release has several spellings, see
+[`spellings` in JSON](../reference/cli/fleet.md#json-for-scripts) for the sites
+that use each one.
+
 ## See what is new
 
 `fleet diff` compares two dates, site by site. Give it two directories, the older one first. To

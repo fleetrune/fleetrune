@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -361,7 +362,7 @@ type words struct {
 func (c *checker) wordsOf(batch Batch, all bool) words {
 	w := words{ids: map[string]bool{strings.ToLower(c.brief.ID): true}, versions: map[string]bool{}}
 	version := func(s string, core bool) {
-		s = strings.TrimLeft(strings.ToLower(strings.TrimSuffix(s, LeftOut)), "v")
+		s = advisory.WithoutPrefix(strings.ToLower(strings.TrimSuffix(s, LeftOut)))
 		s = strings.TrimRight(s, "-+._~")
 		w.versions[s] = true
 		// WordPress 6.9 and 6.9.0 are one release. Of a plugin they may be two.
@@ -410,12 +411,17 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 			if !all && !slices.ContainsFunc(in.Sites, func(s string) bool { return here[s] }) {
 				continue
 			}
-			version(in.Version, core)
-			if in.FixedVersion != nil {
-				version(*in.FixedVersion, core)
-			}
-			if in.UpdateTo != "" {
-				version(in.UpdateTo, core)
+			for _, p := range in.written() {
+				if !all && !slices.ContainsFunc(p.Sites, func(s string) bool { return here[s] }) {
+					continue
+				}
+				version(p.Version, core)
+				if p.FixedVersion != "" {
+					version(p.FixedVersion, core)
+				}
+				if p.UpdateTo != "" {
+					version(p.UpdateTo, core)
+				}
 			}
 		}
 	}

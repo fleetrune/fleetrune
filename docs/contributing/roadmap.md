@@ -83,6 +83,9 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
+- [One version comparison](architecture.md#version-comparison-contract) for the fleet
+  views and advisory checks. Two spellings of one release count once. Reports keep both.
+
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

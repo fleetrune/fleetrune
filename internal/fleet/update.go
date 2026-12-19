@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -17,9 +18,10 @@ import (
 
 // target is what the inventory of a finding says about the component.
 type target struct {
-	version string // "" when no update clears the finding
-	sure    bool
-	tell    bool // the fixed version of the finding does not say it
+	version   string   // "" when no update clears the finding
+	spellings []string // all spellings of version when there is more than one
+	sure      bool
+	tell      bool // the fixed version of the finding does not say it
 	// unfixed counts the open findings of the component without a fix, which
 	// stay after the update: -1 when the sites differ.
 	unfixed int
@@ -33,7 +35,7 @@ type target struct {
 
 // text is the cell "update to" of a finding.
 func (u target) text() string {
-	s := u.version
+	s := u.written()
 	if u.instead != "" {
 		s += ", not " + u.instead
 	}
@@ -115,17 +117,34 @@ func commonUpdate(typ string, us []target) target {
 			out = u
 			continue
 		}
-		if out.instead != u.instead || out.later != u.later || out.covered != u.covered || !advisory.SameRelease(typ, out.version, u.version) {
+		same := out.version == u.version || advisory.SameRelease(typ, out.version, u.version)
+		if !same || out.later != u.later || out.covered != u.covered ||
+			out.instead != u.instead && !advisory.SameRelease(typ, out.instead, u.instead) {
 			out.sure, out.instead, out.later, out.covered = false, "", false, false
 		}
-		out.sure = out.sure && u.sure && advisory.SameRelease(typ, out.version, u.version)
+		out.sure = out.sure && u.sure
 		out.tell = out.tell || u.tell
 		if out.unfixed != u.unfixed {
 			out.unfixed = -1
 		}
-		out.version = advisory.HigherVersion(typ, out.version, u.version)
+		higher := advisory.HigherVersion(typ, out.version, u.version)
+		if same && out.version != u.version {
+			out.spellings = append(out.spellings, out.version, u.version)
+		} else if higher != out.version {
+			out.spellings = nil
+		}
+		out.version = higher
 	}
+	slices.Sort(out.spellings)
+	out.spellings = slices.Compact(out.spellings)
 	return out
+}
+
+func (u target) written() string {
+	if len(u.spellings) > 0 {
+		return Written(u.spellings)
+	}
+	return u.version
 }
 
 // updateLine is the line below a finding whose fixed version alone would say too
@@ -135,7 +154,7 @@ func updateLine(u target) string {
 	case !u.tell:
 		return ""
 	case u.sure:
-		s := "update to " + u.version + ", which also clears its other findings that have a fix"
+		s := "update to " + u.written() + ", which also clears its other findings that have a fix"
 		if u.instead != "" {
 			s += "; not to " + u.instead + ", which has a known vulnerability itself"
 		}
@@ -147,7 +166,7 @@ func updateLine(u target) string {
 		}
 		return s
 	case u.later:
-		return "update to a version later than " + u.version + ": the data lists it, and every later fix that it names, as affected by a known vulnerability"
+		return "update to a version later than " + u.written() + ": the data lists it, and every later fix that it names, as affected by a known vulnerability"
 	}
 	return "update to " + u.text() + "; a later version can be needed"
 }
@@ -156,22 +175,26 @@ func updateLine(u target) string {
 func updateText(e ComponentExposure) string {
 	var notes []string
 	s := ""
+	instead := e.to.instead
+	if instead != "" && len(e.FixedInSpellings) > 0 {
+		instead = Written(e.FixedInSpellings)
+	}
 	switch {
 	case e.Malicious:
 		return "remove it"
 	case e.FixedIn == nil:
 		return "no fix listed"
 	case e.UpdateTo != nil:
-		s = *e.UpdateTo
-		if e.to.instead != "" {
-			s += ", not " + e.to.instead
+		s = cmp.Or(e.to.written(), *e.UpdateTo)
+		if instead != "" {
+			s += ", not " + instead
 		}
 	case e.to.later:
-		s = "later than " + e.to.version
+		s = "later than " + e.to.written()
 	default:
-		s = "at least " + cmp.Or(e.atLeast, *e.FixedIn)
-		if e.to.instead != "" {
-			s += ", not " + e.to.instead
+		s = "at least " + cmp.Or(e.to.written(), e.atLeast, *e.FixedIn)
+		if instead != "" {
+			s += ", not " + instead
 		}
 		if e.FixedInBranchDependent {
 			notes = append(notes, "branch fix")

@@ -74,10 +74,10 @@ func (d FleetDiff) newMeans() string {
 // sameVersionIn reports whether inv has the component of f in the same version.
 func sameVersionIn(inv *model.Inventory, f model.Finding) bool {
 	if f.ComponentType == model.ComponentCore {
-		return deref(inv.WordPress.Version) == f.InstalledVersion
+		return advisory.SameRelease(f.ComponentType, deref(inv.WordPress.Version), f.InstalledVersion)
 	}
 	for _, x := range items(inv, false) {
-		if x.typ == f.ComponentType && strings.EqualFold(x.slug, f.Slug) && deref(x.version) == f.InstalledVersion {
+		if x.typ == f.ComponentType && strings.EqualFold(x.slug, f.Slug) && advisory.SameRelease(f.ComponentType, deref(x.version), f.InstalledVersion) {
 			return true
 		}
 	}

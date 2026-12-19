@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -108,10 +109,42 @@ func sevCell(c *report.SeverityCounts, sev string) tf.Cell {
 	return tf.S(report.FormatInt(n), report.SeverityStyle(sev))
 }
 
+// Written lists the spellings of a release in byte order, once each.
+func Written(versions []string) string {
+	if len(versions) == 0 {
+		return ""
+	}
+	vs := slices.Clone(versions)
+	slices.Sort(vs)
+	vs = slices.Compact(vs)
+	if len(vs) == 1 {
+		return vs[0]
+	}
+	return vs[0] + " (also written " + strings.Join(vs[1:], ", ") + ")"
+}
+
+func (v VersionCount) text() string {
+	if len(v.Spellings) == 0 {
+		return verText(v.Version)
+	}
+	var vs []string
+	for _, s := range v.Spellings {
+		vs = append(vs, s.Version)
+	}
+	return Written(vs)
+}
+
+func (c Change) direction() string {
+	if c.NotComparable {
+		return "not comparable"
+	}
+	return c.Direction
+}
+
 func versionList(vs []VersionCount) string {
 	parts := make([]string, len(vs))
 	for i, v := range vs {
-		parts[i] = fmt.Sprintf("%s (%s)", verText(v.Version), report.FormatInt(v.Count))
+		parts[i] = fmt.Sprintf("%s (%s)", v.text(), report.FormatInt(v.Count))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -456,7 +489,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	o.heading("WORDPRESS VERSIONS")
 	vt := tfTable(2, colK("VERSION", 20, 8), colR("SITES"))
 	for _, v := range s.CoreVersions {
-		c := tf2(verText(v.Version))
+		c := tf2(v.text())
 		if v.Version == nil {
 			c.Style = dim
 		}
@@ -703,6 +736,8 @@ func gapLines(missed []PartlyChecked, missing []NotChecked, incomplete []Incompl
 // hitNote says why a hit has no answer, or where to find it.
 func hitNote(h Hit) string {
 	switch {
+	case h.VersionUnknown && h.Version != nil:
+		return "not comparable: check by hand"
 	case h.Undetermined && h.ComponentType == TypeComposer:
 		return "could not be compared: check by hand"
 	case h.VersionUnknown || h.Undetermined:
@@ -991,21 +1026,27 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 	}
 	type group struct {
 		first FleetFinding
+		fixes []string
 		sites []*siteHits
 		index map[string]*siteHits
 		to    []target
 	}
 	var groups []*group
-	index := map[string]*group{}
+	type groupKey struct {
+		details string
+		fix     advisory.VersionKey
+	}
+	index := map[groupKey]*group{}
 	low := false
 	for _, f := range fs {
 		// Sites on different branches can have different fixes of one
 		// advisory: each fix gets its own block.
-		key := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + report.FixedVersionText(f.Finding) +
+		details := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + strconv.FormatBool(f.FixedVersionBranchDependent) +
 			"\x00" + deref(f.ComposerGroup) + "\x00" + report.ExploitedText(f.Finding) + "\x00" + strings.Join(report.RelatedFleetText(f.Finding), "\x00")
 		if a := f.Accepted; a != nil {
-			key += "\x00" + a.Expires + "\x00" + a.Reason
+			details += "\x00" + a.Expires + "\x00" + a.Reason
 		}
+		key := groupKey{details, advisory.Key(f.ComponentType, deref(f.FixedVersion))}
 		g := index[key]
 		if g == nil {
 			g = &group{first: f, index: map[string]*siteHits{}}
@@ -1013,6 +1054,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 			groups = append(groups, g)
 		}
 		g.to = append(g.to, f.target)
+		if f.FixedVersion != nil {
+			g.fixes = append(g.fixes, *f.FixedVersion)
+		}
 		sh := g.index[f.Site]
 		if sh == nil {
 			sh = &siteHits{name: tf.Sanitize(f.Site)}
@@ -1046,7 +1090,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		if f.Malicious {
 			fix = tf.Paint(report.MaliciousAdvice, tf.BoldRed, o.color)
 		} else if f.FixedVersion != nil {
-			fix = "fixed in " + tf.Sanitize(*f.FixedVersion)
+			fix = "fixed in " + tf.Sanitize(Written(g.fixes))
 			if f.FixedVersionBranchDependent {
 				note = report.BranchFixNote
 			}
@@ -1058,7 +1102,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 			comp = tf.Sanitize(f.Slug) + " (composer, development)"
 		}
 		head := strings.Repeat(" ", max(1, len(indent)-2-len(sev))) + comp + " · "
-		if note != "" && tf.Width("  "+sev+head+"fixed in "+*f.FixedVersion+" "+note) <= o.width {
+		if note != "" && tf.Width("  "+sev+head+fix+" "+note) <= o.width {
 			fix, note = fix+" "+note, ""
 		}
 		o.b.WriteString("  " + tf.Paint(sev, report.SeverityStyle(f.Severity), o.color) + head + fix + "\n")
@@ -1212,7 +1256,7 @@ func (o *textOut) diff(d DiffResult) {
 		for _, c := range parts.rows(k) {
 			from, to := k.versions(c)
 			table.add([]tf.Cell{tf.S(k.what, k.style), tf2(changeLabel(c)), tf2(oddEntry(c, shared)), tf2(from), tf2(to),
-				tf.S(c.Direction, map[string]tf.Style{"downgrade": tf.Yellow}[c.Direction])})
+				tf.S(c.direction(), map[string]tf.Style{"downgrade": tf.Yellow}[c.Direction])})
 		}
 	}
 	if len(table.rows) == 0 {
@@ -1392,7 +1436,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		p("### WordPress versions\n\n")
 		vt := tf.MarkdownTable{Headers: []string{"Version", "Sites"}, Right: []bool{false, true}}
 		for _, v := range x.CoreVersions {
-			vt.Add(md(verText(v.Version)), report.FormatInt(v.Count))
+			vt.Add(md(v.text()), report.FormatInt(v.Count))
 		}
 		vt.Render(&b)
 		mdAttribution(&b, x.Attribution)
@@ -1511,8 +1555,8 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				}
 				if to {
 					s := md(verText(c.New))
-					if c.Direction == "downgrade" {
-						s += " (downgrade)"
+					if c.Direction == "downgrade" || c.NotComparable {
+						s += " (" + c.direction() + ")"
 					}
 					row = append(row, s)
 				}
@@ -1715,10 +1759,27 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown), optInt(h.AcceptedFindings), optInt(h.KnownExploited))
 		}
 	case ComponentMatrix:
-		row("component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names")
+		header := []string{"component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names"}
+		split := slices.ContainsFunc(x.Components, func(c ComponentUsage) bool {
+			return slices.ContainsFunc(c.Versions, func(v VersionCount) bool { return len(v.Spellings) > 0 })
+		})
+		if split {
+			header = append(header, "also_written")
+		}
+		row(header...)
 		for _, c := range x.Components {
 			for _, vc := range c.Versions {
-				row(c.ComponentType, c.Slug, strconv.Itoa(c.Sites), strconv.Itoa(len(c.Versions)), optStr(vc.Version), strconv.Itoa(vc.Count), strings.Join(vc.Sites, "; "))
+				cells := []string{c.ComponentType, c.Slug, strconv.Itoa(c.Sites), strconv.Itoa(len(c.Versions)), optStr(vc.Version), strconv.Itoa(vc.Count), strings.Join(vc.Sites, "; ")}
+				if split {
+					var others []string
+					for _, v := range vc.Spellings {
+						if v.Version != deref(vc.Version) {
+							others = append(others, v.Version)
+						}
+					}
+					cells = append(cells, strings.Join(others, "; "))
+				}
+				row(cells...)
 			}
 		}
 	case FindingList:
@@ -1747,7 +1808,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			"acceptance_expires", "acceptance_reason", "known_exploited", "exploited_cve", "exploited_date_added", "exploited_ransomware", "update_to", "severity_source", "accept_exploited", "attribution")
 		coreCSV(x.CoreFiles, 21, 0, row)
 		ch := func(kind string, c Change) {
-			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction, "", "", "", "", "", "", "", "", "", "", "", "", "", "")
+			row(kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.direction(), "", "", "", "", "", "", "", "", "", "", "", "", "", "")
 		}
 		if x.Core != nil {
 			ch("updated", *x.Core)

@@ -76,6 +76,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- [Fleet views](docs/reference/cli/fleet.md#json-for-scripts) group spellings of
+  one release. `v3.4.1` and `3.4.1` no longer cause drift or an update. WordPress
+  `6.9` and `6.9.0` count once. Plugin and theme tags `2.0` and `2.0.0` count
+  separately and neither is newer. JSON can include `spellings`, also in a
+  brief. Inventories keep the versions as written.
+
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,

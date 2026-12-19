@@ -118,7 +118,8 @@ type ComponentExposure struct {
 	Worst         string   `json:"worst_severity"`
 	// FixedIn is the newest fixed version listed by the matched advisories
 	// (display ordering); null when none lists a fix.
-	FixedIn *string `json:"fixed_in"`
+	FixedIn          *string  `json:"fixed_in"`
+	FixedInSpellings []string `json:"fixed_in_spellings,omitempty"`
 	// FixedInBranchDependent: FixedIn only fixes its own branch (see
 	// model.Finding.FixedVersionBranchDependent).
 	FixedInBranchDependent bool `json:"fixed_in_branch_dependent"`
@@ -133,7 +134,8 @@ type ComponentExposure struct {
 	// UpdateTo is the version that clears all findings of the component that
 	// have a fix, on every one of Sites; null when an inventory does not say so
 	// (one of format 1.0 never does) or the sites need different versions.
-	UpdateTo *string `json:"update_to"`
+	UpdateTo          *string  `json:"update_to"`
+	UpdateToSpellings []string `json:"update_to_spellings,omitempty"`
 
 	updates []target
 	to      target // what updates say together
@@ -142,8 +144,15 @@ type ComponentExposure struct {
 
 // VersionCount is one version and the sites that run it.
 type VersionCount struct {
-	Version *string  `json:"version"` // null = unknown
-	Count   int      `json:"count"`
+	Spellings []Spelling `json:"spellings,omitempty"`
+	Version   *string    `json:"version"` // null = unknown
+	Count     int        `json:"count"`
+	Sites     []string   `json:"sites"`
+}
+
+// Spelling gives the sites for each spelling when a release has several.
+type Spelling struct {
+	Version string   `json:"version"`
 	Sites   []string `json:"sites"`
 }
 
@@ -398,11 +407,15 @@ func exposures(sites []Site) []ComponentExposure {
 			case f.FixedVersion == nil:
 				e.SomeUnfixed = true
 			case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
+				if *e.FixedIn != *f.FixedVersion {
+					e.FixedInSpellings = append(e.FixedInSpellings, *e.FixedIn, *f.FixedVersion)
+				}
 				v := advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion)
 				e.FixedIn = &v
 				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
 			case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
 				v := *f.FixedVersion
+				e.FixedInSpellings = nil
 				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
 			}
 		}
@@ -410,9 +423,12 @@ func exposures(sites []Site) []ComponentExposure {
 	out := make([]ComponentExposure, 0, len(keys))
 	for _, k := range keys {
 		e := idx[k]
+		slices.Sort(e.FixedInSpellings)
+		e.FixedInSpellings = slices.Compact(e.FixedInSpellings)
 		u := commonUpdate(e.ComponentType, e.updates)
 		if e.to = u; u.sure {
 			e.UpdateTo = &u.version
+			e.UpdateToSpellings = u.spellings
 		} else {
 			e.atLeast = u.version
 		}
@@ -424,43 +440,65 @@ func exposures(sites []Site) []ComponentExposure {
 
 // countVersions groups (site, version) pairs and sorts newest first with
 // unknown last. Each site is counted once per distinct version.
-func countVersions(pairs [][2]*string) []VersionCount {
-	idx := map[string]*VersionCount{}
-	var order []string
-	for _, p := range pairs {
-		site, v := *p[0], p[1]
-		k := "\x00unknown"
-		if v != nil {
-			k = *v
-		}
-		vc := idx[k]
-		if vc == nil {
-			vc = &VersionCount{Version: v, Sites: []string{}}
-			idx[k] = vc
-			order = append(order, k)
-		}
-		if !slices.Contains(vc.Sites, site) {
-			vc.Sites = append(vc.Sites, site)
-			vc.Count++
-		}
+func countVersions(typ string, pairs [][2]*string) []VersionCount {
+	type group struct {
+		sites   []string
+		written map[string][]string
 	}
-	out := make([]VersionCount, 0, len(order))
-	for _, k := range order {
-		slices.Sort(idx[k].Sites)
-		out = append(out, *idx[k])
+	groups := map[advisory.VersionKey]*group{}
+	for _, p := range pairs {
+		site, v := *p[0], deref(p[1])
+		k := advisory.Key(typ, v)
+		g := groups[k]
+		if g == nil {
+			g = &group{written: map[string][]string{}}
+			groups[k] = g
+		}
+		g.sites = append(g.sites, site)
+		g.written[v] = append(g.written[v], site)
+	}
+	out := make([]VersionCount, 0, len(groups))
+	for _, g := range groups {
+		slices.Sort(g.sites)
+		vc := VersionCount{Sites: slices.Compact(g.sites)}
+		vc.Count = len(vc.Sites)
+		for v, names := range g.written {
+			if v != "" && (vc.Version == nil || v < *vc.Version) {
+				vc.Version = &v
+			}
+			if len(g.written) > 1 {
+				slices.Sort(names)
+				vc.Spellings = append(vc.Spellings, Spelling{v, slices.Compact(names)})
+			}
+		}
+		slices.SortFunc(vc.Spellings, func(a, b Spelling) int { return strings.Compare(a.Version, b.Version) })
+		out = append(out, vc)
 	}
 	slices.SortFunc(out, func(a, b VersionCount) int {
-		switch {
-		case a.Version == nil && b.Version == nil:
-			return 0
-		case a.Version == nil:
-			return 1
-		case b.Version == nil:
-			return -1
-		}
-		return cmp.Or(CompareDisplay(*b.Version, *a.Version), strings.Compare(*a.Version, *b.Version))
+		return versionOrder(typ, deref(a.Version), deref(b.Version), true)
 	})
 	return out
+}
+
+// VersionOrder lists older versions first and unknown ones last. Byte
+// order breaks ties between distinct tags without calling either newer.
+func VersionOrder(typ, a, b string) int {
+	return versionOrder(typ, a, b, false)
+}
+
+func versionOrder(typ, a, b string, newestFirst bool) int {
+	x, y := advisory.Key(typ, a), advisory.Key(typ, b)
+	if x.Comparable() != y.Comparable() {
+		if x.Comparable() {
+			return -1
+		}
+		return 1
+	}
+	d, _ := x.Compare(y)
+	if newestFirst {
+		d = -d
+	}
+	return cmp.Or(d, strings.Compare(a, b))
 }
 
 func coreVersions(sites []Site) []VersionCount {
@@ -468,7 +506,7 @@ func coreVersions(sites []Site) []VersionCount {
 	for i := range sites {
 		pairs = append(pairs, [2]*string{&sites[i].Name, sites[i].Inv.WordPress.Version})
 	}
-	return countVersions(pairs)
+	return countVersions(model.ComponentCore, pairs)
 }
 
 // ---------------------------------------------------------------- find
@@ -594,9 +632,9 @@ func Search(sites []Site, q Query) FindResult {
 			}
 			h := Hit{Site: site.Name, ComponentType: typ, Slug: slug, EntryID: entry, Version: version, Kind: kind}
 			if !q.Constraint.IsZero() {
-				if version == nil {
+				if match, ok := q.Constraint.match(typ, deref(version)); !ok {
 					h.VersionUnknown = true
-				} else if !q.Constraint.Match(typ, *version) {
+				} else if !match {
 					other = true
 					return
 				}
@@ -772,7 +810,7 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 	}
 	for _, k := range keys {
 		a := idx[k]
-		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.pairs)}
+		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.typ, a.pairs)}
 		if driftOnly && !u.Drift() {
 			continue
 		}
@@ -938,7 +976,8 @@ type Change struct {
 	New           *string `json:"new_version"` // null when removed or unknown
 	// Direction is "upgrade" or "downgrade" by display ordering, "" when a
 	// version is unknown or the order cannot be told.
-	Direction string `json:"direction"`
+	Direction     string `json:"direction"`
+	NotComparable bool   `json:"not_comparable,omitempty"`
 }
 
 // DiffResult compares two scans of one site.
@@ -951,6 +990,7 @@ type DiffResult struct {
 	Added     []Change     `json:"added"`
 	Removed   []Change     `json:"removed"`
 	Updated   []Change     `json:"updated"`
+	Spellings []Change     `json:"spellings,omitempty"`
 	// NotSeen are components of the "before" scan that are not in the "after"
 	// scan, whose list is missing or incomplete: no proof that they were
 	// removed, so they are not in Removed. NotKnown is the same for Added, when
@@ -1016,21 +1056,29 @@ func items(inv *model.Inventory, composer bool) map[string]item {
 	return m
 }
 
-func sameVersion(a, b *string) bool {
-	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
-}
-
-func direction(a, b *string) string {
-	if a == nil || b == nil {
-		return ""
+// changedVersion separates changes in spelling from changes of release.
+func (d *DiffResult) changedVersion(c Change) {
+	if deref(c.Old) == deref(c.New) {
+		return
 	}
-	switch CompareDisplay(*b, *a) {
-	case 1:
-		return "upgrade"
-	case -1:
-		return "downgrade"
+	old, now := advisory.Key(c.ComponentType, deref(c.Old)), advisory.Key(c.ComponentType, deref(c.New))
+	order, ok := now.Compare(old)
+	switch {
+	case !ok:
+		c.NotComparable = true
+	case old == now:
+		d.Spellings = append(d.Spellings, c)
+		return
+	case order > 0:
+		c.Direction = "upgrade"
+	case order < 0:
+		c.Direction = "downgrade"
 	}
-	return ""
+	if c.ComponentType == model.ComponentCore {
+		d.Core = &c
+	} else {
+		d.Updated = append(d.Updated, c)
+	}
 }
 
 // findingKeys are the names a finding is recognised by in another scan: its
@@ -1072,10 +1120,7 @@ func Diff(before, after Site) DiffResult {
 		Exploited: []model.Finding{}, Suspended: []model.Finding{}, Unconfirmed: []model.Finding{},
 		before: b, after: a,
 	}
-	if old, now := b.WordPress.Version, a.WordPress.Version; !sameVersion(old, now) && (old == nil || now == nil || !advisory.SameRelease(model.ComponentCore, *old, *now)) {
-		d.Core = &Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version,
-			Direction: direction(b.WordPress.Version, a.WordPress.Version)}
-	}
+	d.changedVersion(Change{ComponentType: model.ComponentCore, Slug: "wordpress", Old: b.WordPress.Version, New: a.WordPress.Version})
 	composer := (b.Composer == nil) == (a.Composer == nil)
 	bi, ai := items(b, composer), items(a, composer)
 	for k, x := range ai {
@@ -1087,9 +1132,8 @@ func Diff(before, after Site) DiffResult {
 				to = &d.NotKnown
 			}
 			*to = append(*to, c)
-		case !sameVersion(y.version, x.version):
-			d.Updated = append(d.Updated, Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version,
-				Direction: direction(y.version, x.version)})
+		default:
+			d.changedVersion(Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version})
 		}
 	}
 	for k, y := range bi {
@@ -1101,7 +1145,7 @@ func Diff(before, after Site) DiffResult {
 			*to = append(*to, c)
 		}
 	}
-	for _, l := range [][]Change{d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown} {
+	for _, l := range [][]Change{d.Added, d.Removed, d.Updated, d.Spellings, d.NotSeen, d.NotKnown} {
 		sortChanges(l, strings.Compare)
 	}
 	d.Notes = append(d.Notes, seenNotes(d.components())...)

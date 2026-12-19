@@ -69,7 +69,7 @@ func Decode(data []byte) (*Brief, error) {
 		}
 		findings[f.ID] = true
 		for _, in := range f.Installed {
-			if len(in.Sites) == 0 {
+			if len(in.Sites) == 0 || !in.validSpellings(f.ComponentType) {
 				return nil, errors.New("the list of findings is not valid")
 			}
 			for _, s := range in.Sites {
@@ -85,6 +85,44 @@ func Decode(data []byte) (*Brief, error) {
 		return nil, errors.New("the totals do not match the lists")
 	}
 	return &b, nil
+}
+
+// A spelling may neither introduce a different release nor move the
+// finding to another site. Only the same narrow version grammar may pass.
+func (in Installed) validSpellings(typ string) bool {
+	if in.Spellings == nil {
+		return true
+	}
+	if len(in.Spellings) < 2 || !in.spelling().same(in.Spellings[0]) {
+		return false
+	}
+	sites := map[string]bool{}
+	for _, id := range in.Sites {
+		sites[id] = false
+	}
+	key := in.spelling().key(typ)
+	for _, p := range in.Spellings {
+		if len(p.Sites) == 0 || p.Version == "" || key != p.key(typ) {
+			return false
+		}
+		for _, v := range []string{p.Version, p.FixedVersion, p.UpdateTo} {
+			if v != "" && safeVersion(v) != v {
+				return false
+			}
+		}
+		for _, id := range p.Sites {
+			if _, ok := sites[id]; !ok {
+				return false
+			}
+			sites[id] = true
+		}
+	}
+	for _, seen := range sites {
+		if !seen {
+			return false
+		}
+	}
+	return true
 }
 
 // DecodeAnswer reads an answer strictly. What it says is for Check.

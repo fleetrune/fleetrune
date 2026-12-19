@@ -170,6 +170,9 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
 
+Version drift and a change of spelling alone do not change the exit code.
+A version that `find` cannot compare stays in the results for a manual check.
+
 For `--fail-on=checksums`, `fleet findings` counts any different or missing
 core file. `fleet diff` counts only new differences or missing files. Both
 give 5 on a hit. With `checksums` alone a missing advisory dataset has no effect.

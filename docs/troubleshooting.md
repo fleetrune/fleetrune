@@ -461,6 +461,12 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+**Two spellings, one version.** A leading `v` makes no difference.
+For WordPress, `6.9` and `6.9.0` also count once. In `fleet components` a
+plugin with `2.0` and `2.0.0` still shows drift. They may be different tags.
+If a version has no direction in `diff`, check for a tie or a version that
+could not be compared. See [version comparison](reference/matching.md#version-comparison).
+
 Usage errors (exit 2):
 
 | Message | Fix |

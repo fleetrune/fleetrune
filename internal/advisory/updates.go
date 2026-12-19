@@ -601,9 +601,7 @@ func HigherVersion(typ, a, b string) string {
 	return a
 }
 
-// SameVersion reports whether a and b are spellings of one version. Unlike for
-// SameRelease, 2.0 and 2.0.0 are two versions of a plugin or theme.
+// SameVersion tests whether two fixes agree in every reading.
 func SameVersion(typ, a, b string) bool {
-	c, ok := compareFor(typ)(a, b)
-	return ok && c == 0
+	return SameRelease(typ, a, b)
 }

@@ -47,6 +47,12 @@ The list that `--names-for` prints tells inventories of the same name apart by t
 A plugin with several main files counts once for each site, so the totals can be lower than
 those of `fleet summary`, which counts a finding for each file.
 
+Two [spellings of one release](matching.md#version-comparison) share an
+`installed` row when the fix, update and other details agree. The optional
+`spellings` list gives the versions for each site ID, including the spelling
+in the main row. Each passes the same check for private text. Distinct
+plugin or theme tags such as `2.0` and `2.0.0` keep their own rows.
+
 `brief_id` is a checksum of the content. `check-answer` refuses a brief that was changed after
 it was made, and `--names-for` and `--names-from` refuse inventories that do not make this brief. They make it
 again and compare, so use the same files and the same version of FleetRune.
@@ -189,7 +195,17 @@ Fields of `findings[].installed[]`. One installed version and the sites that hav
 | `findings[].installed[].accepted_until` | string | no |  | Accepted: the last day, in UTC. unknown when the date is not valid. |
 | `findings[].installed[].acceptance_expired` | string | no |  | It was accepted until this day and counts again. |
 | `findings[].installed[].acceptance_suspended` | boolean | no |  | true: it was accepted, but is now known to be exploited and counts again. |
+| `findings[].installed[].spellings` | array of object | no | at least 2 items | Versions as written on each site. Present only when the same releases have several spellings. |
 | `findings[].installed[].sites` | array of string | yes | at least 1 item; each item: pattern `^site-[0-9]{2,5}$` | The sites. |
+
+Fields of `findings[].installed[].spellings[]`. One spelling of the installed version, its fix and the update. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].installed[].spellings[].version` | string | yes |  | Installed version, with the same omissions as in the main row. |
+| `findings[].installed[].spellings[].fixed_version` | string | no |  | Fix as written, when listed. |
+| `findings[].installed[].spellings[].update_to` | string | no |  | Update as written, when given. |
+| `findings[].installed[].spellings[].sites` | array of string | yes | at least 1 item; each item: pattern `^site-[0-9]{2,5}$` | The sites with this spelling. |
 
 Fields of `sites[]`. One inventory. Components without a finding are only counted. No other fields are allowed.
 
@@ -460,7 +476,8 @@ fleet brief prints the findings of saved inventories in a small document:
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
-    come first, then the worst.
+    come first, then the worst. Versions that differ only in spelling share
+    a row. The same rules for leaving out private text apply to each spelling.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as

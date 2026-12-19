@@ -36,7 +36,7 @@ type installed struct {
 	ref        model.ComponentRef
 	group      *string // Composer packages only
 	version    string
-	comparable bool // version is known and inside the grammar
+	key        VersionKey // for comparison only
 	confidence string
 }
 
@@ -338,7 +338,7 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 		}
 		if version != nil && ValidVersion(*version) {
 			in.version = *version
-			in.comparable = true
+			in.key = Key(typ, *version)
 		}
 		k := compKey{typ, key}
 		idx[k] = append(idx[k], in)
@@ -371,7 +371,7 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 			ref:        model.ComponentRef{ComponentType: model.ComponentComposer, Slug: p.Name},
 			group:      model.Str(p.Group),
 			version:    p.Version,
-			comparable: ComposerComparable(p.Version),
+			key:        Key(model.ComponentComposer, p.Version),
 			confidence: model.ConfidenceSlugAndVersion,
 		})
 	}
@@ -423,7 +423,7 @@ type matcher struct {
 	budget      int // version comparisons left
 	sinceCheck  int // comparisons since the last clock read
 	stopReason  string
-	memo        map[string]rangeResult // per record: installed version -> result
+	memo        map[VersionKey]rangeResult // per record: installed version -> result
 	comparisons int
 
 	known *knownRecords // nil when nobody asked for update targets
@@ -476,17 +476,17 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		// distinct version once per record.
 		clear(m.memo)
 		if m.memo == nil {
-			m.memo = map[string]rangeResult{}
+			m.memo = map[VersionKey]rangeResult{}
 		}
 	}
 	for i := range comps {
 		c := &comps[i]
-		if !c.comparable && !(c.version != "" && coversAll(r)) {
+		if !c.key.Comparable() && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.
 			m.unknown(c)
 			continue
 		}
-		res, seen := m.memo[c.version]
+		res, seen := m.memo[c.key]
 		if len(comps) <= 1 || !seen {
 			if err := m.spend(2*len(r.Affected) + len(r.AffectedVersions)); err != nil {
 				return err
@@ -506,7 +506,7 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 				}
 			}
 			if len(comps) > 1 {
-				m.memo[c.version] = res
+				m.memo[c.key] = res
 			}
 		}
 		affected, ok := res.affected, res.ok
