@@ -427,3 +427,31 @@ func TestDiffOneJudgement(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadableDirectory(t *testing.T) {
+	scanSupported(t)
+	for _, name := range []string{"themes", "plugins", "mu-plugins"} {
+		t.Run(name, func(t *testing.T) {
+			s := newGapSite(t)
+			dir := "wp-content/" + name
+			s.must(os.MkdirAll(s.path(dir), 0755))
+			s.shut(dir)
+			r := runCmd("scan", s.dir, "--format=json")
+			if r.code != exitPartial || !strings.Contains(r.stdout, `"schema_version": "1.2"`) || !strings.Contains(r.stdout, `"reason_detail": "`+dir+`"`) {
+				t.Errorf("missing reason detail: %d %s", r.code, r.stderr)
+			}
+			saved := writeFile(t, "stored.json", r.stdout)
+			for _, format := range []string{"text", "markdown"} {
+				out := runCmd("report", saved, "--format="+format)
+				flat := strings.Join(strings.Fields(out.stdout), " ")
+				if !strings.Contains(flat, dir) || !strings.Contains(flat, "permissions") || !strings.Contains(flat, "site's user") {
+					t.Errorf("%s: %.600s", format, flat)
+				}
+			}
+			bad := strings.Replace(r.stdout, dir, "../secret", 1)
+			if runCmd("validate", writeFile(t, "bad.json", bad)).code == 0 {
+				t.Error("accepted a path outside the site")
+			}
+		})
+	}
+}

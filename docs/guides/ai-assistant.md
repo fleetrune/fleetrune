@@ -234,6 +234,10 @@ The answer matches brief b-4f129496c8c8: 4 batches with every open finding of th
 Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.
 ```
 
+A direct instruction such as “Update acme-forms to 1.5.0” fails if
+the brief gives 2.3.2 as the common `update_to`. Check the version
+yourself too. Other wording can pass.
+
 When something is missing, wrong or invented, it lists that instead. Let the assistant correct the answer.
 A `warning: probably bad advice` means that the answer fits the brief but that, for example, a finding
 that attackers use comes late. [Every rule, and an example of a wrong answer](../reference/brief-and-answer.md#what-check-answer-checks).

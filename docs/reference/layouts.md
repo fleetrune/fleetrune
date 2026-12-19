@@ -10,8 +10,9 @@ Most sites need no flags. This page is for the ones where `fleetrune scan`
 stops with exit code 3, or where plugins are missing.
 
 FleetRune recognises two layouts by looking for one regular file. It never
-guesses from folder names, never follows `include` statements in PHP and
-never searches deeper.
+follows `include` statements in PHP. If neither layout matches and
+you gave no overrides, it checks file types at a few fixed paths to
+suggest flags. It still stops with exit 3.
 
 | Layout | Detected when this file exists | Core dir | Content dir |
 | --- | --- | --- | --- |
@@ -67,19 +68,15 @@ Without overrides:
 ```console
 $ fleetrune scan testdata/sites/subdir
 fleetrune: error: no supported WordPress layout found
-  Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).
-  It must be a regular file: a symbolic link there is not followed and does not count.
-  A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.
-  If WordPress lives in a subdirectory, say where core and wp-content are, for example:
-    fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
-    fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
-  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
-  FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
+  Found core and possible content directories. Check the paths and try:
+    fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content
 ```
 
-The suggested directories are generic examples. Look at the site (the
-`WP_CONTENT_DIR` constant in `wp-config.php`, or simply `ls`) and pass the
-real ones:
+The hint needs a regular `wp-includes/version.php` under `wp`, `wordpress`,
+`public/wp`, `public`, `web`, `htdocs` or `public_html` and a matching
+directory such as `content`, `app` or `wp-content`. See `--dry-run` for
+every pair. A folder may be left over from an older deployment.
+Check which one the site uses before running the suggested command.
 
 ```console
 $ fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content --format=json | jq -c '{wordpress, checks: [.checks[] | "\(.id)=\(.status)"]}'

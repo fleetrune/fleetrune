@@ -354,13 +354,14 @@ func (c *checker) coverage(said []Covered) {
 type words struct {
 	ids, versions map[string]bool
 	names         []string // components whose names look like a version or an ID
-	server        bool     // a component has PHP or a database in its name
+	targets       map[string]updateTarget
+	server        bool // a component has PHP or a database in its name
 }
 
 // wordsOf returns what the text of a batch may name: its findings, the sites
 // where they are open, and the versions there. With all it is the whole brief.
 func (c *checker) wordsOf(batch Batch, all bool) words {
-	w := words{ids: map[string]bool{strings.ToLower(c.brief.ID): true}, versions: map[string]bool{}}
+	w := words{targets: map[string]updateTarget{}, ids: map[string]bool{strings.ToLower(c.brief.ID): true}, versions: map[string]bool{}}
 	version := func(s string, core bool) {
 		s = advisory.WithoutPrefix(strings.ToLower(strings.TrimSuffix(s, LeftOut)))
 		s = strings.TrimRight(s, "-+._~")
@@ -415,6 +416,9 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 				if !all && !slices.ContainsFunc(p.Sites, func(s string) bool { return here[s] }) {
 					continue
 				}
+				if in.AcceptedUntil == "" {
+					w.addTarget(f, p.UpdateTo)
+				}
 				version(p.Version, core)
 				if p.FixedVersion != "" {
 					version(p.FixedVersion, core)
@@ -436,6 +440,29 @@ func pointers(list []string) []*string {
 	return out
 }
 
+// Only use a target shared by all open installations in scope. An
+// unnamed update must also refer to just one component.
+type updateTarget struct{ typ, slug, version string }
+
+func (w words) addTarget(f *Finding, version string) {
+	target := updateTarget{f.ComponentType, f.Slug, version}
+	for _, name := range []string{"", strings.ToLower(f.Slug)} {
+		if old, ok := w.targets[name]; ok && old != target {
+			w.targets[name] = updateTarget{}
+		} else {
+			w.targets[name] = target
+		}
+	}
+}
+
+// Match a direct instruction at the start of a sentence. Leave comparisons,
+// ranges, qualified versions and negated advice to the reader.
+var (
+	sentenceEnd       = regexp.MustCompile(`[.!?](?:\s+|$)`)
+	updateInstruction = regexp.MustCompile(`(?i)^(?:update|upgrade)\s+(?:([a-z0-9._/-]+)\s+)?to\s+v?([0-9]+(?:\.[0-9]+)+)(?:,\s+(?:that|which)\s+is\s+(?:enough|sufficient))?$`)
+	sufficientVersion = regexp.MustCompile(`(?i)^(?:([a-z0-9._/-]+)\s+)?v?([0-9]+(?:\.[0-9]+)+)\s+is\s+(?:enough|sufficient)$`)
+)
+
 // text checks what a text names against w, the words that it may use. Those of the
 // whole brief are only for the message.
 func (c *checker) text(where, s string, w, anywhere words) {
@@ -448,6 +475,23 @@ func (c *checker) text(where, s string, w, anywhere words) {
 		first := !said[x]
 		said[x] = true
 		return first
+	}
+	for _, sentence := range sentenceEnd.Split(s, -1) {
+		sentence = strings.TrimSpace(sentence)
+		m := updateInstruction.FindStringSubmatch(sentence)
+		if m == nil {
+			m = sufficientVersion.FindStringSubmatch(sentence)
+		}
+		if m == nil {
+			continue
+		}
+		target := w.targets[strings.ToLower(m[1])]
+		if target.version == "" || strings.Contains(target.version, LeftOut) {
+			continue
+		}
+		if order, ok := advisory.Key(target.typ, m[2]).Compare(advisory.Key(target.typ, target.version)); ok && order < 0 {
+			c.add("%s recommends %s for %s, below update_to %s in the brief", where, shown(m[2]), shown(target.slug), shown(target.version))
+		}
 	}
 	s = withoutNames(s, anywhere)
 	ids := idsIn(s)

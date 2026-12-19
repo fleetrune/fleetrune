@@ -126,7 +126,7 @@ The names of refused entries are never output.
 | `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code changes only with `--fail-on=incomplete` |
 | `optional_not_found` | No `composer.lock` with `--include-composer=if-present` (format 1.2) | No gap. Use `--include-composer` if you expect a lockfile |
 | `not_found` | Wrong `--content-dir`, or `wp-config.php` moves wp-content (`WP_CONTENT_DIR`): when a standard layout has neither plugins nor themes, the report and a warning suggest `--content-dir=PATH`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
-| `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)). The names are not in the output: [find them](#find-what-could-not-be-read) |
+| `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)). The report names the top directory. For individual entries [find them](#find-what-could-not-be-read) |
 | `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools) or another Windows reparse point, including a data deduplication tag. It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |
 | `unsafe_entry` | A name outside `[A-Za-z0-9._-]` (spaces, non-ASCII, shell characters), or a folder where a file should be, or the reverse | `ls -b` the directory; rename or remove the entry, or accept that it is not listed |
 | `special_file` | A FIFO, socket or device among the plugins or themes, or a Windows file marked offline | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
@@ -159,7 +159,11 @@ Ltd: ...`. `scan-all` always names it, by label or directory name.)
 
 ### Find what could not be read
 
-For `unreadable` and `unsafe_entry` the warning gives only a number ("1 plugin folder or file was not
+For a top directory such as `wp-content/themes` the warning, text
+and Markdown give the directory and suggest checking permissions.
+The inventory keeps [the directory](inventory-schema.md#what-12-adds).
+
+For entries inside it, `unreadable` and `unsafe_entry` give only a number ("1 plugin folder or file was not
 inspected (1 unreadable)"), never the names: they come from the site. To find the entries that you
 cannot read, run this as the user that scans, with the directory of the site in place of
 `testdata/sites/standard` (`web/app` in place of `wp-content` for Bedrock). It prints nothing when

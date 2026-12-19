@@ -62,7 +62,11 @@ will be found there.
 
 Layout detection: exactly one of the two candidates below must contain wp-includes/version.php (its
 type is checked; it is read only once chosen). If both or neither do, the scan stops with exit code
-3 and says which --core-dir to use.
+3 and says which --core-dir to use. If neither exists, check types only for hints (core: content):
+wp: app, content, wp-content, wp/wp-content. wordpress: content, wp-content, wordpress/wp-content.
+public/wp: public/app, public/content, public/wp-content, public/wp/wp-content. public:
+public/wp-content. web: web/wp-content. htdocs: htdocs/wp-content. public_html:
+public_html/wp-content.
 
 Standard layout: core ., content wp-content (used if wp-includes/version.php exists)
   wp-includes/version.php           first 64 KiB  core version (literal $wp_version)

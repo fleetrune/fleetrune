@@ -172,6 +172,14 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
 
+When neither layout matches, the scanner can check types at
+[fixed paths](../reference/layouts.md) under the same confined handle.
+No listing or file contents are needed for hints. A planted directory
+can suggest the wrong options. Check them before use. The inventory
+can name an unreadable directory from a fixed list. No name from a
+listing or custom path enters `reason_detail`. See `TestLayoutHints`,
+`TestDirectoryDetail` and `TestUnreadableDirectory`.
+
 With `--include-composer=if-present`, only a missing file is optional.
 The confined reader still refuses a link or special file. A copy can omit
 the lockfile or a plugin. Use `--include-composer` where a lockfile is
@@ -335,6 +343,10 @@ the operator's word for the download time. Neither time proves freshness.
 | JSON consumers | Valid UTF-8 JSON, strict schema, `fleetrune validate` | `TestDecodeStrict`, `TestDecodeSizeLimit`, `FuzzDecode` | your own tools must treat strings as data (no `eval`, no unescaped HTML) |
 
 ### A6: AI assistants
+
+A direct update instruction below an unambiguous `update_to` can
+fail the answer (`TestAnswerBelowUpdateTo`). Other wording or a mix
+of targets can hide bad advice. Review the target for each site.
 
 Each spelling of a version in a brief passes the same check as the first.
 The reader allows `spellings` only in brief 1.1. It checks that each

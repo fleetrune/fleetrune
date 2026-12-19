@@ -28,7 +28,8 @@ func (s *scanner) scanThemes(content string) ([]model.Theme, model.Check) {
 	entries, err := s.fs.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, fsread.ErrLimit) {
-			t.fail(reasonFor(err))
+			t.failed = true
+			t.directoryError(err, policy.ThemesDir)
 			return nil, t.check(model.CheckThemes)
 		}
 		t.add(model.ReasonLimitReached)

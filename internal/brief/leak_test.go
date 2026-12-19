@@ -141,7 +141,7 @@ var decisions = map[string]string{
 	"findings[].expired_acceptance": used, "findings[].expired_acceptance.reason": out, "findings[].expired_acceptance.expires": used, "findings[].expired_acceptance.accept_exploited": out,
 	"findings[].suspended_acceptance": used, "findings[].suspended_acceptance.reason": out, "findings[].suspended_acceptance.expires": out, "findings[].suspended_acceptance.accept_exploited": out,
 
-	"checks": used, "checks[].id": used, "checks[].status": used, "checks[].reason": used, "checks[].skipped": used, "checks[].skipped[].reason": used, "checks[].skipped[].count": out,
+	"checks": used, "checks[].id": used, "checks[].status": used, "checks[].reason": used, "checks[].reason_detail": out, "checks[].skipped": used, "checks[].skipped[].reason": used, "checks[].skipped[].count": out,
 }
 
 func TestEveryInventoryFieldIsDecided(t *testing.T) {

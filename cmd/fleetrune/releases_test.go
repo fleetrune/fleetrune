@@ -498,3 +498,76 @@ func TestReleaseComparedEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatesDefault(t *testing.T) {
+	scanSupported(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	if r := runCmd("scan-all", "--out="+dir, "--releases="+releaseSample, sites+"/standard", sites+"/bedrock"); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	for _, format := range []string{"text", "md"} {
+		r := runCmd("fleet", "updates", dir, "--format="+format)
+		if r.code != 0 || !strings.Contains(r.stdout, "3 updates on 2 sites") || strings.Count(r.stdout, "agency-tools") != 1 ||
+			strings.Contains(r.stdout, "acme-premium") || !strings.Contains(r.stdout, "--all") {
+			t.Errorf("%s: %s %s", format, r.stdout, r.stderr)
+		}
+		all := runCmd("fleet", "updates", dir, "--format="+format, "--all")
+		if all.code != 0 || !strings.Contains(all.stdout, "acme-premium") || strings.Count(all.stdout, "agency-tools") != 1 {
+			t.Errorf("all: %s %s", all.stdout, all.stderr)
+		}
+		_, agency, _ := strings.Cut(all.stdout, "agency-tools")
+		agency, _, _ = strings.Cut(agency, "plugin ")
+		if strings.Count(agency, "2.0.0 (1)") != 1 {
+			t.Errorf("repeated extra entry: %s", all.stdout)
+		}
+		if format == "text" {
+			for _, line := range strings.Split(r.stdout+all.stdout, "\n") {
+				if len([]rune(line)) > 100 {
+					t.Errorf("long line: %s", line)
+				}
+			}
+		}
+	}
+}
+
+func TestUpdatesExports(t *testing.T) {
+	scanSupported(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	if r := runCmd("scan-all", "--out="+dir, "--releases="+releaseSample, sites+"/standard"); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	for _, format := range []string{"json", "csv"} {
+		r := runCmd("fleet", "updates", dir, "--format="+format)
+		all := runCmd("fleet", "updates", dir, "--format="+format, "--all")
+		if r.code != 0 || !strings.Contains(r.stdout, "agency-tools") || strings.Contains(r.stdout, "acme-premium") ||
+			all.code != 0 || !strings.Contains(all.stdout, "acme-premium") {
+			t.Errorf("%s: %s %s", format, r.stdout, all.stderr)
+		}
+	}
+}
+
+func TestUpdatesSince(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	old, now := filepath.Join(dir, "old"), filepath.Join(dir, "now")
+	for _, out := range []string{old, now} {
+		args := []string{"scan-all", "--out=" + out, "--releases=" + releaseSample, sites + "/bedrock"}
+		if out == now {
+			args = append(args, sites+"/standard")
+		}
+		if r := runCmd(args...); r.code != 0 {
+			t.Fatal(r.stderr)
+		}
+	}
+	r := runCmd("fleet", "updates", now, "--since="+old)
+	if r.code != 5 || !strings.Contains(r.stdout, "new since last night") ||
+		strings.Count(r.stdout, "standard*") != 2 || strings.Contains(r.stdout, "bedrock*") {
+		t.Errorf("new site: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if r := runCmd("fleet", "updates", now, "--since="+now); r.code != 0 || strings.Contains(r.stdout, "new since last night") {
+		t.Errorf("unchanged: %+v", r)
+	}
+	if r := runCmd("fleet", "updates", now, "--since="+sites+"/standard/missing"); r.code != exitFatal {
+		t.Errorf("missing directory: %+v", r)
+	}
+}

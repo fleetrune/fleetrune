@@ -621,6 +621,16 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 				"--core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.",
 				"Preview the paths a scan would read: fleetrune scan "+dir+" --core-dir="+report.Sanitize(req.opts.CoreDir)+" --dry-run")
 		}
+		if len(se.Hints) > 0 {
+			hints := []string{"Found core and possible content directories. Check the paths and try:"}
+			for _, flags := range se.Hints {
+				hints = append(hints, "  fleetrune scan "+dir+" "+flags)
+				if subject != "" {
+					hints = append(hints, "In --sites-file: LABEL<TAB>DIR<TAB>"+flags)
+				}
+			}
+			return f(exitLayout, "no supported WordPress layout found", hints...)
+		}
 		if filepath.Base(filepath.Clean(req.dir)) == "wp-content" {
 			return f(exitLayout, "no supported WordPress layout found",
 				"This is the wp-content directory. Give the directory above it, which also holds wp-includes.")
@@ -641,7 +651,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		} else {
 			hints = append(hints, "If it is a directory of several sites: fleetrune scan-all --out=DIR "+strings.TrimSuffix(dir, "/")+"/*/")
 		}
-		hints = append(hints, "FleetRune never searches below the directory you give; see 'fleetrune scan "+dir+" --dry-run'.")
+		hints = append(hints, "FleetRune checks only fixed paths. See 'fleetrune scan "+dir+" --dry-run'.")
 		return f(exitLayout, "no supported WordPress layout found", hints...)
 	case scanner.KindAmbiguous:
 		return f(exitLayout, "found two WordPress installations in this directory; pick one",

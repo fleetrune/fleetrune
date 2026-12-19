@@ -279,9 +279,10 @@ type ComposerPackage struct {
 
 // Check reports how one check went.
 type Check struct {
-	ID     string  `json:"id"`
-	Status string  `json:"status"`
-	Reason *string `json:"reason"`
+	ID           string  `json:"id"`
+	Status       string  `json:"status"`
+	Reason       *string `json:"reason"`
+	ReasonDetail *string `json:"reason_detail,omitempty" since:"1.2" optional:"true"`
 	// Skipped counts the directory entries (or files) the check refused to
 	// inspect, by reason: [] when nothing was refused. Only counts are
 	// exported; the refused names are hostile input and never appear.

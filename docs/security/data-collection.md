@@ -64,6 +64,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | Path pattern (relative to the scan directory) | Action | Limit | Purpose |
 | --- | --- | --- | --- |
 | `wp-includes/version.php`, `web/wp/wp-includes/version.php` | file type checked (not opened) | | layout detection |
+| [Fixed layout hints](../reference/layouts.md) | type of `wp-includes/version.php` and possible content directories only, after failed detection without overrides | no listing or file contents | suggested options only |
 | `CORE/wp-includes/version.php` | read | first 64 KiB; a file larger than that yields no version | core version |
 | `CONTENT/plugins/` | list | shares the 10,000-entry budget | find plugins |
 | `CONTENT/plugins/*.php` | read | first 8 KiB each | single-file plugin headers |
@@ -239,6 +240,7 @@ Where the values come from:
 | `collected_at` | the local clock at collection. Kept on rematch |
 | `matched_at`, `rematched`, `collection_stale` | on rematch only, the local clock, the command and the age test |
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
+| `checks[].reason_detail` | fixed name of an unreadable content subdirectory. A custom path is never copied |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
@@ -927,6 +929,10 @@ checks[].status  (string)
 checks[].reason  (string|null)
     Stable reason code (see fleetrune scan --list-checks); null exactly when status is ok.
 
+checks[].reason_detail  (string)
+    Since 1.2, only for an unreadable plugins, mu-plugins or themes directory. Relative to the site
+    for standard and Bedrock layouts, to the content directory for a custom layout.
+
 checks[].skipped  (array)
     Directory entries the check refused to inspect, counted by reason; [] when none. Refused entries
     are not listed and were not checked for vulnerabilities. Their names are never exported.
@@ -1051,7 +1057,9 @@ opens a network connection and never asks a question.
    Exactly one must exist. Both: the scan stops and asks for --core-dir.
    Neither: it stops; name the directories with --core-dir and --content-dir
    (relative to DIR; absolute paths and '..' are refused). Folder names alone
-   never count, and FleetRune never searches deeper.
+   never count. Without overrides, if neither exists, a fixed list of
+   subdirectories is checked by type for suggestions. See --dry-run.
+   No directory is listed for this. You choose the paths.
 
 2. What is read (CORE and CONTENT are the directories chosen above)
    CORE/wp-includes/version.php      first 64 KiB; only a literal

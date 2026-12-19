@@ -670,3 +670,37 @@ func TestSchemaVersionsAndFields(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectoryReasonSchema(t *testing.T) {
+	root := loadSchema(t)
+	for _, tc := range []struct {
+		layout, dir string
+		valid       bool
+	}{
+		{model.LayoutStandard, "wp-content/themes", true},
+		{model.LayoutBedrock, "web/app/themes", true},
+		{model.LayoutCustom, "themes", true},
+		{model.LayoutStandard, "wp-content/plugins", false},
+		{model.LayoutStandard, "web/app/themes", false},
+		{model.LayoutStandard, "", false},
+		{model.LayoutCustom, "private/themes", false},
+		{model.LayoutCustom, "../themes", false},
+	} {
+		inv := baseInventory()
+		inv.ScannerVersion = "0.3.1-dev"
+		inv.Extend12()
+		inv.Status, inv.Themes, inv.WordPress.Layout = model.StatusPartial, nil, tc.layout
+		c := &inv.Checks[2]
+		c.Status, c.Reason, c.ReasonDetail = model.CheckFailed, ptr(model.ReasonUnreadable), ptr(tc.dir)
+		data, err := json.Marshal(inv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Validate(inv); (err == nil) != tc.valid {
+			t.Errorf("%s %q: Validate: %v", tc.layout, tc.dir, err)
+		}
+		if err := schemaValidate(t, root, data); (err == nil) != tc.valid {
+			t.Errorf("%s %q: schema: %v", tc.layout, tc.dir, err)
+		}
+	}
+}

@@ -44,7 +44,8 @@ func (s *scanner) scanPlugins(content string) ([]model.Plugin, model.Check) {
 	if err != nil {
 		if !errors.Is(err, fsread.ErrLimit) {
 			// Missing plugins directory: unknown, never "no plugins".
-			t.fail(reasonFor(err))
+			t.failed = true
+			t.directoryError(err, policy.PluginsDir)
 			return nil, t.check(model.CheckPlugins)
 		}
 		t.add(model.ReasonLimitReached)
@@ -144,7 +145,7 @@ func (s *scanner) scanMUPlugins(content string, out *[]model.Plugin, t *tally) {
 		if errors.Is(err, fsread.ErrNotExist) {
 			return
 		}
-		t.add(reasonFor(err))
+		t.directoryError(err, policy.MUPluginsDir)
 		if !errors.Is(err, fsread.ErrLimit) {
 			return
 		}

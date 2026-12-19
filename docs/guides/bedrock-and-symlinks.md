@@ -34,8 +34,9 @@ fleetrune scan testdata/sites/bedrock --include-composer --format=markdown
   fixture). That is why it is opt-in; review before sharing.
 - On a site without `composer.lock`, `--include-composer` reports the
   composer check as `skipped` with reason `not_found`; the scan is not made
-  partial by it, so `scan-all --include-composer` can cover a mixed fleet.
-  A `composer.lock` with `"packages": null` is treated the same way.
+  partial by it. For a mixed fleet use `scan-all --include-composer=if-present`.
+  Then a missing lockfile gives `optional_not_found` and no coverage gap.
+  An unreadable or malformed lockfile still counts as a gap.
 - A Bedrock repository checkout has no `web/wp` and no plugins until
   `composer install` has run: scan the deployed release, not the repository.
 

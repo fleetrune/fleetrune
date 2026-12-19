@@ -418,7 +418,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 // it: not that packages are listed but not checked, and not that composer.lock is
 // there but could not be read.
 func composerDropped(b, a *model.Inventory) bool {
-	if b.ComposerAdvisories == nil || ComposerUnchecked(a) {
+	if b.ComposerAdvisories == nil || ComposerUnchecked(a) || noLockfile(b) && noLockfile(a) {
 		return false
 	}
 	unread := a.Composer == nil && listGap(a, model.CheckComposer) == ""

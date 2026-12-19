@@ -562,3 +562,21 @@ func TestSkippedCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectoryDetail(t *testing.T) {
+	for _, tc := range []struct {
+		core, content, want string
+		opts                Options
+	}{
+		{"web/wp/", "web/app", "web/app/themes", Options{}},
+		{"", "private", "themes", Options{ContentDir: "private"}},
+	} {
+		dir := tc.content + "/themes"
+		m := &fsread.MemFS{Files: map[string]string{tc.core + "wp-includes/version.php": coreFile},
+			Dirs: map[string]bool{dir: true}, Denied: map[string]bool{dir: true}}
+		r := mustScan(t, m, tc.opts)
+		if got := deref(r.Checks[2].ReasonDetail); got != tc.want {
+			t.Errorf("want %s, got %s", tc.want, got)
+		}
+	}
+}

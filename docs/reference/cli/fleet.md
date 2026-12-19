@@ -31,13 +31,18 @@ Commands:
                                       which also finds 8.2.0.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
-  updates    FILES...                 latest public releases, installed versions,
+  updates    FILES...                 only components behind. Latest releases,
                                       sites behind and coverage. Uses only results
                                       saved by scan with --releases. Core rows
                                       show the newest release on the installed
                                       branch when listed. Counts separate sites
                                       behind on that branch from those current
                                       there with a newer major available.
+               --all                  include current and unchecked entries
+               --since=DIR            compare with saved inventories by site name.
+                                      Text or Markdown only. Exit 5 for new
+                                      updates. An empty DIR starts the first run.
+                                      Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
@@ -437,12 +442,25 @@ checked for vulnerabilities. Inventories made by an earlier version with
 ## updates
 
 Run `fleetrune fleet updates DIR` on [saved comparisons](../../guides/find-updates.md).
+By default all formats list only entries with a newer public release.
+Use `--all` for current and unchecked entries too. The headline counts one
+update per component and site, even with several plugin entry files.
+An extra plugin entry with the same version as its main file adds no
+row. The line for other entries counts files separately. Unknown includes
+versions that could not be compared.
+
+`--since=DIR` compares with earlier inventories by site name, component
+type, slug, entry file and latest version. Give each site a unique label.
+Use text or Markdown. Exit 5 means at least one update is new. A star
+after a site marks it in the list. An empty directory starts a first
+comparison. All updates count then and none gets a star.
+
 Text, Markdown, JSON and CSV show the latest listed version, installed versions
 with site counts and the sites behind. A site counts once per installed version
 even if two plugin entries share it. Entries with different latest versions
-or coverage have separate rows. This keeps private updates separate from
-public releases for the same slug. A plugin with no clear main file keeps
-its `note` on a separate row. See the site report for entry paths and
+or coverage stay separate under the same name in text and Markdown.
+JSON and CSV keep separate rows. A private copy never gets the public
+version of another copy. A plugin with no clear main file keeps its `note`. See the site report for entry paths and
 reasons why a source could not be checked. A scan without the file says `no_data`.
 The summary counts components without a file, including core on each site.
 A missing slug counts as `not_listed`, even when the fetch missed some
@@ -475,7 +493,7 @@ The coverage counts installed entries, including core and unchecked entries.
 `known` counts those with a latest version. A missing installed version can
 still prevent comparison. `summary` adds `release_coverage` and a count of
 `updates` for each site scanned with release data. Both are `null` without
-release data. No update changes an exit code, and release data never counts
+release data. Without `--since`, updates never change the exit code. Release data never counts
 towards `--fail-on=incomplete`.
 
 ## components

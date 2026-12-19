@@ -163,6 +163,9 @@ What to read:
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
+                                With no layout, see --dry-run for the paths
+                                checked for suggestions. For an unreadable folder
+                                check permissions or run as the site's user.
                                 Values starting with '-' are refused (a forgotten PATH).
   --offline                     accepted for scripts that want to say so; FleetRune
                                 is always offline
@@ -334,13 +337,18 @@ Commands:
                                       which also finds 8.2.0.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
-  updates    FILES...                 latest public releases, installed versions,
+  updates    FILES...                 only components behind. Latest releases,
                                       sites behind and coverage. Uses only results
                                       saved by scan with --releases. Core rows
                                       show the newest release on the installed
                                       branch when listed. Counts separate sites
                                       behind on that branch from those current
                                       there with a newer major available.
+               --all                  include current and unchecked entries
+               --since=DIR            compare with saved inventories by site name.
+                                      Text or Markdown only. Exit 5 for new
+                                      updates. An empty DIR starts the first run.
+                                      Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
@@ -533,7 +541,9 @@ fleet brief prints the findings of saved inventories in a small document:
 fleet check-answer compares what the assistant wrote with the brief: every ID
 exists, every open finding is in a batch for each of its sites and only once, the
 counts are right, no coverage warning is left out, and the texts name no ID of
-an advisory, site or version that the brief does not have for them. It cannot
+an advisory, site or version that the brief does not have for them.
+It refuses a direct "Update SLUG to 1.2.3" or "1.2.3 is enough" below update_to
+when the target is clear. Other wording can pass. It cannot
 tell whether the advice is good, and warns about a few plainly bad cases only, such
 as an exploited finding that comes late. "-" in place of ANSWER reads it from
 standard input.
@@ -587,6 +597,8 @@ Every inventory is validated first. Keep the originals for fleet diff.
   --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
                               Use a new or empty directory outside every site.
                               Same permissions as scan-all. Unavailable on Windows.
+                              Text prints one status line per site. JSON and
+                              Markdown still print full reports.
   --format=text|json|markdown report on stdout (default text). JSON is one
                               inventory for a file, an array for a directory.
 
@@ -598,7 +610,7 @@ every release object: a rematch does not compare releases again. Scan with
 matched_by names the build that compared them. A rematch always writes
 rematched: true. For Cloud, upload the original scan.
 
-Text and Markdown name both builds. They show coverage and the work list
+Full text and Markdown reports name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
 gets a clock warning. A collection further ahead is refused. In a directory
 the other inventories are still compared. If a report exceeds the output
@@ -1021,11 +1033,12 @@ fleetrune fleet ...
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
-  4  No inventory could be loaded.
+  4  No inventory could be loaded or --since could not be read.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
      in diff. checksums alone needs no vulnerability data.
+     Also 5 with fleet updates --since=DIR for newly available releases.
   6  With fleet findings --fail-on=incomplete, gaps at scan time as for scan.
      Exit 5 wins over 6, and 6 over 1. diff does not take incomplete.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
@@ -1346,7 +1359,9 @@ opens a network connection and never asks a question.
    Exactly one must exist. Both: the scan stops and asks for --core-dir.
    Neither: it stops; name the directories with --core-dir and --content-dir
    (relative to DIR; absolute paths and '..' are refused). Folder names alone
-   never count, and FleetRune never searches deeper.
+   never count. Without overrides, if neither exists, a fixed list of
+   subdirectories is checked by type for suggestions. See --dry-run.
+   No directory is listed for this. You choose the paths.
 
 2. What is read (CORE and CONTENT are the directories chosen above)
    CORE/wp-includes/version.php      first ` + kibText(policy.MaxCoreVersionBytes) + `; only a literal

@@ -349,11 +349,14 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 	case ReleaseList:
 		o.heading("UPDATES")
 		o.para(x.overview(), "  ", "  ", plain)
-		t := tfTable(2, colK("COMPONENT", 45, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 14, true), col("SITES BEHIND", 0, 12, true))
-		for _, c := range x.Components {
-			t.Add(tf2(report.ComponentLabel(c.ComponentType, c.Slug)), tf2(c.latestText()), tf2(versionList(c.Versions)), tf2(strings.Join(c.SitesBehind, ", ")))
+		o.para(x.rest(), "  ", "  ", plain)
+		t := tfTable(2, colK("COMPONENT", 40, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 17, true), col("SITES BEHIND", 0, 12, true))
+		for _, row := range x.releaseRows() {
+			t.Add(tf2(row[0]), tf2(row[1]), tf2(row[2]), tf2(row[3]))
 		}
-		t.Render(&o.b, o.width, o.color)
+		if t.Len() > 0 {
+			t.Render(&o.b, o.width, o.color)
+		}
 	case FleetSummary:
 		o.summary(x, opts.EffectiveNow())
 	case FindResult:
@@ -1587,10 +1590,13 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		mdAttribution(&b, x.Attribution)
 	case ReleaseList:
-		p("## Updates\n\n%s\n\n", md(x.overview()))
+		p("## Updates\n\n%s\n\n%s\n\n", md(x.overview()), md(x.rest()))
+		if len(x.Components) == 0 {
+			break
+		}
 		t := tf.MarkdownTable{Headers: []string{"Component", "Latest", "Installed (sites)", "Sites behind"}}
-		for _, c := range x.Components {
-			t.Add(md(report.ComponentLabel(c.ComponentType, c.Slug)), md(c.latestText()), md(versionList(c.Versions)), md(strings.Join(c.SitesBehind, ", ")))
+		for _, row := range x.releaseRows() {
+			t.Add(md(row[0]), md(row[1]), md(row[2]), md(row[3]))
 		}
 		t.Render(&b)
 	case ComponentMatrix:

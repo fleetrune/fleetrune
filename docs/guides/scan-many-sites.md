@@ -71,7 +71,7 @@ With your own list and [data](vulnerability-data.md):
 ```sh
 fleetrune scan-all --sites-file="$HOME/fleetrune/sites.txt" \
   --out="$HOME/fleetrune/inventories/$(date +%F)" \
-  --include-composer \
+  --include-composer=if-present \
   --advisories="$HOME/fleetrune/data/wordfence.json" \
   --advisories="$HOME/fleetrune/data/osv-packagist.json" \
   --exploited="$HOME/fleetrune/data/cisa-kev.json"

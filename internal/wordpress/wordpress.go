@@ -72,6 +72,13 @@ func Scan(fs fsread.FS, opts Options) (Result, error) {
 	version, coreCheck := s.scanCore(core)
 	plugins, pluginCheck := s.scanPlugins(content)
 	themes, themeCheck := s.scanThemes(content)
+	if layout != model.LayoutCustom {
+		for _, c := range []*model.Check{&pluginCheck, &themeCheck} {
+			if c.ReasonDetail != nil {
+				c.ReasonDetail = model.Str(fsread.Join(content, *c.ReasonDetail))
+			}
+		}
+	}
 	return Result{
 		Locale:       s.locale,
 		ReleaseHints: s.hints,
@@ -88,6 +95,23 @@ func Scan(fs fsread.FS, opts Options) (Result, error) {
 func hasCore(fs fsread.FS, core string) bool {
 	k, err := fs.Kind(fsread.Join(core, policy.CoreVersionFile))
 	return err == nil && k == fsread.KindFile
+}
+
+// LayoutHints suggests overrides only after detection failed. Even a
+// complete pair still needs the operator to choose it.
+func LayoutHints(fs fsread.FS) []string {
+	var hints []string
+	for _, pair := range policy.LayoutHints() {
+		if !hasCore(fs, pair.Core) {
+			continue
+		}
+		for _, content := range pair.Content {
+			if k, err := fs.Kind(content); err == nil && k == fsread.KindDir {
+				hints = append(hints, "--core-dir="+pair.Core+" --content-dir="+content)
+			}
+		}
+	}
+	return hints
 }
 
 // detectCore checks the two documented candidates.

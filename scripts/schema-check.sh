@@ -300,6 +300,16 @@ if optional["schema_version"] != "1.2" or optional["checks"][3]["reason"] != "op
     sys.exit("schema-check: expected a missing optional composer.lock")
 control(inv, "optional lock before 1.2", doc, lambda d: d["checks"][3].update(reason="optional_not_found"))
 control(inv, "optional lock on core", optional, lambda d: d["checks"][0].update(status="skipped", reason="optional_not_found"))
+control(inv, "directory before 1.2", doc, lambda d: d["checks"][2].update(status="failed", reason="unreadable", reason_detail="web/app/themes"))
+unreadable = copy.deepcopy(optional)
+unreadable.update(status="partial", themes=None)
+unreadable["checks"][2].update(status="failed", reason="unreadable", reason_detail="wp-content/themes")
+if errors(inv, unreadable):
+    sys.exit("schema-check: expected a valid unreadable themes directory")
+control(inv, "directory on successful check", optional, lambda d: d["checks"][2].update(reason_detail="wp-content/themes"))
+for directory in ("../themes", "web/app/themes", "wp-content/plugins", "themes", ""):
+    control(inv, "wrong directory " + directory, unreadable,
+            lambda d: d["checks"][2].update(status="failed", reason="unreadable", reason_detail=directory))
 control(inv, "failed optional lock", optional, lambda d: d["checks"][3].update(status="failed"))
 control(inv, "optional lock with packages", optional, lambda d: d.update(composer=[], missing_software=0))
 control(inv, "unknown reason code", doc, lambda d: d["checks"][0].update(reason="made_up"))

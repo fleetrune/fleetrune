@@ -77,6 +77,12 @@ version 1.1.
 
 ## In development
 
+- [Fleet updates](../guides/find-updates.md) lists only sites behind by
+  default. Nightly alerts mark new updates. Short status lines for saved
+  rematches, fewer warnings for optional lockfiles, hints for unreadable
+  directories and layouts, and a check for advice below `update_to`.
+  [First night](../start/first-night.md) includes update and coverage alerts.
+
 - Reports count each advisory once per component, give ranges to check
   by hand and show which fixes are below the latest release.
   [Fleet findings](../reference/cli/fleet.md#findings) can list work by

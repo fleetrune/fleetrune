@@ -124,7 +124,7 @@ func TestScanAllSiteOptions(t *testing.T) {
 	// give them in the list.
 	writeList("custom\t" + sites + "/subdir\n")
 	r = runCmd("scan-all", "--out="+out, "--sites-file="+list)
-	if r.code != 4 || !strings.Contains(r.stderr, "--core-dir=wp --content-dir=wp-content") || !strings.Contains(r.stderr, "LABEL<TAB>DIR<TAB>--core-dir") {
+	if r.code != 4 || !strings.Contains(r.stderr, "--core-dir=wp --content-dir=content") || strings.Contains(r.stderr, "--content-dir=wp-content") || !strings.Contains(r.stderr, "LABEL<TAB>DIR<TAB>--core-dir") {
 		t.Errorf("no options, code %d:\n%s", r.code, r.stderr)
 	}
 
@@ -163,5 +163,26 @@ func TestSitesFileOptionAfterSpace(t *testing.T) {
 	list := tempFile(t, "sites.txt", "acme\t"+dir+"-gone\n")
 	if r := runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "o"), "--sites-file="+list); strings.Contains(r.stderr, "tab") {
 		t.Errorf("hint without need:\n%s", r.stderr)
+	}
+}
+
+func TestLayoutHints(t *testing.T) {
+	scanSupported(t)
+	for _, tc := range []struct{ core, content string }{
+		{"wp", "app"}, {"wordpress", "wp-content"}, {"public/wp", "public/content"},
+		{"public", "public/wp-content"}, {"wp", "wp/wp-content"},
+	} {
+		s := gapSite{t, t.TempDir()}
+		s.write(tc.core+"/wp-includes/version.php", "<?php\n")
+		s.must(os.MkdirAll(s.path(tc.content+"/plugins"), 0755))
+		want := "--core-dir=" + tc.core + " --content-dir=" + tc.content
+		r := runCmd("scan", s.dir)
+		if r.code != exitLayout || !strings.Contains(r.stderr, want) || strings.Count(r.stderr, "--content-dir=") != 1 {
+			t.Errorf("%s: %s", want, r.stderr)
+		}
+		s.link(tc.core)
+		if r := runCmd("scan", s.dir); r.code != exitLayout || strings.Contains(r.stderr, "Found core") {
+			t.Errorf("link: %s", r.stderr)
+		}
 	}
 }

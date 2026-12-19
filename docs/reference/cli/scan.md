@@ -138,6 +138,9 @@ What to read:
   --core-dir=PATH               directory holding wp-includes/, relative to DIR
   --content-dir=PATH            directory holding plugins/ and themes/, relative to DIR
                                 (default: wp-content next to core; web/app for Bedrock)
+                                With no layout, see --dry-run for the paths
+                                checked for suggestions. For an unreadable folder
+                                check permissions or run as the site's user.
                                 Values starting with '-' are refused (a forgotten PATH).
   --offline                     accepted for scripts that want to say so; FleetRune
                                 is always offline

@@ -226,6 +226,7 @@ var Fields = []Field{
 	{"checks[].id", "string", `"core", "plugins", "themes", "composer", "advisories" or (1.2) "core_checksums".`},
 	{"checks[].status", "string", `"ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than --max-advisory-age, still used).`},
 	{"checks[].reason", "string|null", "Stable reason code (see fleetrune scan --list-checks); null exactly when status is ok."},
+	{"checks[].reason_detail", "string", "Since 1.2, only for an unreadable plugins, mu-plugins or themes directory. Relative to the site for standard and Bedrock layouts, to the content directory for a custom layout."},
 	{"checks[].skipped", "array", "Directory entries the check refused to inspect, counted by reason; [] when none. Refused entries are not listed and were not checked for vulnerabilities. Their names are never exported."},
 	{"checks[].skipped[].reason", "string", `"special_file" (FIFO, socket or device), "symlink_skipped", "unreadable" or "unsafe_entry" (name outside the safe character set, or a directory in place of a file).`},
 	{"checks[].skipped[].count", "integer", "How many entries were refused for this reason (1 or more)."},

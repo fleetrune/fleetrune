@@ -82,7 +82,7 @@ can change when you add a site.
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 printf '%s\t%s\n' bakery testdata/sites/standard florist testdata/sites/bedrock > "$HOME/fleetrune-demo/sites.txt"
 fleetrune scan-all --out="$HOME/fleetrune-demo/reports" --sites-file="$HOME/fleetrune-demo/sites.txt" \
-  --include-composer --advisories=testdata/advisories/sample-advisories.json
+  --include-composer=if-present --advisories=testdata/advisories/sample-advisories.json
 fleetrune-upload "$HOME/fleetrune-demo/reports" --sites-template > "$HOME/fleetrune-demo/upload-list.txt"
 ```
 

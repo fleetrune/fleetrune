@@ -1177,7 +1177,11 @@ func sameCollection(b, a *model.Inventory) bool {
 		return x.Slug == y.Slug && deref(x.Version) == deref(y.Version) && deref(x.Parent) == deref(y.Parent) &&
 			deref(x.RequiresPHP) == deref(y.RequiresPHP) && deref(x.RequiresWordPress) == deref(y.RequiresWordPress)
 	}) &&
-		(b.Composer == nil) == (a.Composer == nil) && slices.Equal(b.Composer, a.Composer)
+		(b.Composer == nil) == (a.Composer == nil) && slices.EqualFunc(b.Composer, a.Composer, func(x, y model.ComposerPackage) bool {
+		// Compare installed packages, as for plugins and themes. Release
+		// metadata has its own pointer in each decoded inventory.
+		return x.Name == y.Name && x.Version == y.Version && x.Group == y.Group
+	})
 }
 
 // Diff compares two scans of the same site, typically before and after a

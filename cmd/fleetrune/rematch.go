@@ -154,14 +154,11 @@ func cmdRematch(args []string, e env) int {
 			return rc
 		}
 		subject := siteSubject(s.Name, "")
-		if f != report.FormatText {
+		if f != report.FormatText || dest != nil {
 			scanNotes(e, inv, time.Since(start), subject)
 		}
 		if inv.CollectionStale {
 			warn(e, subject, report.CollectionWarning(inv))
-		}
-		if len(packages) > 0 && len(inv.Composer) == 0 {
-			warn(e, subject, "Composer packages were not checked because the inventory lists none")
 		}
 		if opts.Accepted != nil {
 			warnSeveral(e, subject, opts.Accepted)
@@ -247,7 +244,10 @@ func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir
 		return fail(e, exitFatal, input+": "+problem+". Stopped after "+written+".")
 	}
 	output := data
-	if f != report.FormatJSON {
+	brief := dest != nil && f == report.FormatText
+	if brief {
+		output = []byte(name + ": " + siteLine(inv) + "\n")
+	} else if f != report.FormatJSON {
 		var rc int
 		output, rc = renderScan(e, inv, f, report.Options{Color: useColor(e.stdoutTTY, false, e.getenv)})
 		if rc != exitOK {
@@ -272,7 +272,7 @@ func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir
 		} else {
 			output = append(data, ']', '\n')
 		}
-	} else if i > 0 && e.write([]byte("\n")) != exitOK {
+	} else if !brief && i > 0 && e.write([]byte("\n")) != exitOK {
 		return exitFatal
 	}
 	return e.write(output)

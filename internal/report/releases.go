@@ -25,6 +25,7 @@ type ReleaseCoverage struct {
 	CoreNewerMajor int `json:"core_newer_major"`
 	StaleSites     int `json:"stale_sites"`
 
+	updates, sites  int // distinct site and component pairs, and sites behind
 	plugins, themes model.DirectoryCoverage
 	mixed           bool
 }
@@ -78,6 +79,7 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 		keepLowest(&c.plugins, m.Plugins)
 		keepLowest(&c.themes, m.Themes)
 	}
+	behind := map[[2]string]bool{}
 	for item := range inv.Installations() {
 		c.Total++
 		r := item.Release
@@ -99,19 +101,21 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 			c.NotComparable++
 		case model.ReleaseAvailable:
 			c.Updates++
+			behind[[2]string{item.Type, item.Slug}] = true
 		}
+	}
+	if len(behind) > 0 {
+		c.updates += len(behind)
+		c.sites++
 	}
 }
 
+// UpdateCounts counts a plugin once per site even with several entry files.
+func (c ReleaseCoverage) UpdateCounts() (int, int) { return c.updates, c.sites }
+
 func (c ReleaseCoverage) Text() string {
 	s := fmt.Sprintf("Compared with WordPress.org: %s · Not in the directory: %s · Not checked (own update source, must-use, uncertain): %s.", FormatInt(c.Known), FormatInt(c.NotListed), FormatInt(c.OwnSource))
-	if c.plugins.Results > 0 {
-		label := "Release data"
-		if c.mixed {
-			label = "Lowest coverage"
-		}
-		s += fmt.Sprintf(" %s: %s of the plugin directory, %s of the theme directory.", label, c.plugins.Percent(), c.themes.Percent())
-	}
+	s += c.DirectoryText()
 	if c.NoData > 0 {
 		s += " " + plural(c.NoData, "component", "components") + " without a release file."
 	}
@@ -125,6 +129,18 @@ func (c ReleaseCoverage) Text() string {
 		s += fmt.Sprintf(" Sites with stale release data: %d.", c.StaleSites)
 	}
 	return s
+}
+
+// DirectoryText describes the share of each public directory saved.
+func (c ReleaseCoverage) DirectoryText() string {
+	if c.plugins.Results == 0 {
+		return ""
+	}
+	label := "Release data"
+	if c.mixed {
+		label = "Lowest coverage"
+	}
+	return fmt.Sprintf(" %s: %s of the plugin directory, %s of the theme directory.", label, c.plugins.Percent(), c.themes.Percent())
 }
 
 const textReleaseStale = "The release data was older than the allowed age when this scan ran. Fetch a new file with fleetrune-advisories fetch --source=releases --out-dir=DIR."
