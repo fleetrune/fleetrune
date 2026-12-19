@@ -35,9 +35,40 @@ type File struct {
 }
 
 type Source struct {
-	Name     string `json:"name"`
-	Complete bool   `json:"complete"`
-	Records  int    `json:"records"`
+	Name      string           `json:"name"`
+	Complete  bool             `json:"complete"`
+	Records   int              `json:"records"`
+	Directory *DirectoryCounts `json:"directory,omitempty" optional:"true"`
+}
+
+// DirectoryCounts records the largest total seen while paging and the
+// rows that did not add a slug. Older complete files have no counts.
+type DirectoryCounts struct {
+	Results    int `json:"results"`
+	Duplicates int `json:"duplicates"`
+	Invalid    int `json:"invalid"`
+}
+
+func (s Source) valid() bool {
+	d := s.Directory
+	if s.Records < 1 || s.Records > policy.MaxReleaseEntries {
+		return false
+	}
+	if d == nil {
+		return s.Complete
+	}
+	const limit = policy.MaxReleasePages * policy.ReleasePageSize
+	if s.Name == "core" || d.Results < s.Records || d.Results > policy.MaxReleaseEntries ||
+		d.Duplicates < 0 || d.Duplicates > limit || d.Invalid < 0 || d.Invalid > limit {
+		return false
+	}
+	rows := s.Records + d.Duplicates + d.Invalid
+	return rows <= limit && d.Invalid*10 <= rows && s.Complete == (s.Records == d.Results) && d.Covered(s.Records)
+}
+
+// Covered requires at least 99% of the reported directory.
+func (d DirectoryCounts) Covered(records int) bool {
+	return records*100 >= d.Results*99
 }
 
 type Core struct {
@@ -118,11 +149,7 @@ func Read(r io.Reader) (*File, error) {
 		"format":  func() bool { return d.Decode(&f.Format) == nil && f.Format == Format },
 		"version": func() bool { return d.Decode(&f.Version) == nil && f.Version == Version },
 		"generated_at": func() bool {
-			if d.Decode(&f.GeneratedAt) != nil {
-				return false
-			}
-			_, err := time.Parse("2006-01-02T15:04:05Z", f.GeneratedAt)
-			return err == nil && len(f.GeneratedAt) == 20
+			return d.Decode(&f.GeneratedAt) == nil && ValidUpdated(f.GeneratedAt)
 		},
 		"sources": func() bool {
 			if !delim(d, '[') {
@@ -130,7 +157,7 @@ func Read(r io.Reader) (*File, error) {
 			}
 			for d.More() {
 				var s Source
-				if len(f.Sources) >= 3 || !strict(d, &s) || !s.Complete || s.Records < 1 {
+				if len(f.Sources) >= 3 || !strict(d, &s) || !s.valid() {
 					return false
 				}
 				f.Sources = append(f.Sources, s)
@@ -159,8 +186,14 @@ func Read(r io.Reader) (*File, error) {
 		return nil, ErrInvalid
 	}
 	counts := map[string]int{"core": 1, "plugins": len(f.Plugins), "themes": len(f.Themes)}
+	total := 0
 	for _, s := range f.Sources {
-		if counts[s.Name] != s.Records {
+		if s.Directory != nil {
+			total += s.Directory.Results
+		} else if s.Name != "core" {
+			total += s.Records
+		}
+		if total > policy.MaxReleaseEntries || counts[s.Name] != s.Records {
 			return nil, ErrInvalid
 		}
 		delete(counts, s.Name)
@@ -220,9 +253,12 @@ func Branch(v string) string {
 	return ""
 }
 
-var updated = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9]{1,2}:[0-9]{2}(:[0-9]{2})?( (am|pm) GMT| GMT|Z)?)?$`)
-
-func ValidUpdated(v string) bool { return updated.MatchString(v) }
+// ValidUpdated accepts only the UTC timestamp written by the fetcher.
+func ValidUpdated(v string) bool {
+	const layout = "2006-01-02T15:04:05Z"
+	_, err := time.Parse(layout, v)
+	return err == nil && len(v) == len(layout)
+}
 
 // Write re-reads the normalized snapshot under the scanner's limits.
 func Write(w io.Writer, f *File) error {
@@ -264,12 +300,24 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 	}
 	latest := f.Core.Latest
 	inv.WordPress.Release = &model.Release{Latest: &latest, State: state(inv.WordPress.Version, &latest, hints.InvalidCore)}
-	lookup := func(entries map[string]Entry, slug string, v *string, custom, invalid bool) *model.Release {
+	var pluginsIncomplete, themesIncomplete bool
+	for _, s := range f.Sources {
+		switch s.Name {
+		case "plugins":
+			pluginsIncomplete = !s.Complete
+		case "themes":
+			themesIncomplete = !s.Complete
+		}
+	}
+	lookup := func(entries map[string]Entry, incomplete bool, slug string, v *string, custom, invalid bool) *model.Release {
 		if custom {
 			return &model.Release{State: model.ReleaseOwnSource}
 		}
 		e, ok := entries[slug]
 		if !ok {
+			if incomplete {
+				return &model.Release{State: model.ReleaseNotComparable}
+			}
 			return &model.Release{State: model.ReleaseNotListed}
 		}
 		return &model.Release{Latest: e.Latest, State: state(v, e.Latest, invalid), RequiresWP: e.RequiresWP, RequiresPHP: e.RequiresPHP}
@@ -278,11 +326,11 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 		p := &inv.Plugins[i]
 		slug := model.SoftwareSlug(model.ComponentPlugin, p.Slug, &p.EntryID)
 		custom := p.Kind != model.PluginStandard || p.OriginHint == model.OriginCustomUpdateSource
-		p.Release = lookup(f.Plugins, slug, p.Version, custom, hints.InvalidPlugins[p.EntryID])
+		p.Release = lookup(f.Plugins, pluginsIncomplete, slug, p.Version, custom, hints.InvalidPlugins[p.EntryID])
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]
-		t.Release = lookup(f.Themes, model.MatchSlug(model.ComponentTheme, t.Slug), t.Version, hints.CustomThemes[t.Slug], hints.InvalidThemes[t.Slug])
+		t.Release = lookup(f.Themes, themesIncomplete, model.MatchSlug(model.ComponentTheme, t.Slug), t.Version, hints.CustomThemes[t.Slug], hints.InvalidThemes[t.Slug])
 	}
 	for i := range inv.Composer {
 		inv.Composer[i].Release = &model.Release{State: model.ReleaseOwnSource}

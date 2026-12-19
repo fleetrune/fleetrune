@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,5 +136,40 @@ func TestReleaseMissingAndMalformed(t *testing.T) {
 		if r.code != tc.code || err != nil || inv.ReleaseData.Stale || inv.Themes[0].Release.State != tc.want {
 			t.Fatalf("%q: code %d, %v, %s", tc.version, r.code, err, r.stderr)
 		}
+	}
+}
+
+func TestIncompleteReleaseDirectory(t *testing.T) {
+	scanSupported(t)
+	data, err := os.ReadFile(releaseSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(data), `"complete":true,"records":4,"directory":{"results":4`,
+		`"complete":false,"records":99,"directory":{"results":100`, 1)
+	var rows strings.Builder
+	for i := 0; i < 95; i++ {
+		fmt.Fprintf(&rows, `"extra%d":{"latest":"1","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null},`, i)
+	}
+	path := writeFile(t, "releases.json", strings.Replace(s, `"plugins":{`, `"plugins":{`+rows.String(), 1))
+	r := runCmd("scan", sites+"/standard", "--releases="+path, "--format=json")
+	inv, err := report.Decode(strings.NewReader(r.stdout))
+	if err != nil || r.code != 0 || !strings.Contains(r.stderr, "99 of 100") {
+		t.Fatal(r.code, err, r.stderr)
+	}
+	var missing, matched bool
+	for _, p := range inv.Plugins {
+		if p.Release.State == "not_listed" {
+			t.Fatal("claimed missing from an incomplete directory")
+		}
+		missing = missing || p.Release.State == "not_comparable" && p.Release.Latest == nil
+		matched = matched || p.Release.State == "update_available"
+	}
+	if !missing || !matched || !strings.Contains(r.stdout, "not_listed") {
+		t.Fatal("wrong coverage for plugins or themes")
+	}
+	r = runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "out"), "--releases="+path, sites+"/standard", sites+"/bedrock")
+	if r.code != 0 || strings.Count(r.stderr, "99 of 100") != 1 {
+		t.Fatal(r.code, r.stderr)
 	}
 }

@@ -137,7 +137,7 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
 [Release data](scan.md#release-data) is global. Put `--releases=FILE` and
 `--max-release-age=AGE` on the command line. Neither goes in the sites file.
 The scanner checks the file outside every site and loads it once before
-creating any inventories.
+creating any inventories. It warns once per incomplete release directory.
 
 ## The sites
 

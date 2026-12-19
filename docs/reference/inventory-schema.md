@@ -489,10 +489,10 @@ additional check ID. Without the option they are absent even in 1.2.
 | `update_available` | Latest is strictly newer than installed |
 | `up_to_date` | Same release |
 | `newer_than_listed` | Installed is newer |
-| `not_listed` | No matching slug. It may have been closed or never listed |
+| `not_listed` | No matching slug in a complete directory. It may have been closed or never listed |
 | `not_checked_source` | Own update source, must-use plugin or Composer package |
 | `version_unknown` | No installed version available |
-| `not_comparable` | Malformed installed version or no usable listed version for a matched slug |
+| `not_comparable` | Malformed installed version, no usable listed version or a slug missing from an incomplete directory |
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required

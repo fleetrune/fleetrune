@@ -32,7 +32,7 @@ var (
 	ErrEndpoint    = errors.New("feed endpoint must be an https URL")
 )
 
-// HTTPError adds the status (and, for 429, a sanitized Retry-After) to one of
+// HTTPError adds the status (and, for 429 and server errors, a sanitized Retry-After) to one of
 // the errors above.
 type HTTPError struct {
 	Kind       error
@@ -213,7 +213,7 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 		// A redirect we refused, or one without a Location.
 		return Document{}, Stats{}, &HTTPError{Kind: ErrRedirect, Status: resp.StatusCode}
 	case resp.StatusCode >= 500:
-		return Document{}, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	default:
 		return Document{}, Stats{}, &HTTPError{Kind: ErrHTTPStatus, Status: resp.StatusCode}
 	}

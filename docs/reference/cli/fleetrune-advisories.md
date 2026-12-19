@@ -43,7 +43,9 @@ Sources:
 
   releases       All public WordPress.org plugins and themes and core offers.
                  No key or site data. Fetch separately from all. No convert.
-                 Allow time for paging, e.g. --timeout=30m.
+                 Schedule at most once a day. Allow several minutes for
+                 paging, e.g. --timeout=30m. Each directory needs at least
+                 99% of its reported entries. A shortfall is marked incomplete.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -68,8 +70,9 @@ Commands:
             is still valid: the exit code is 0, or 1 with --fail-if-stale.
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
-            more than 30 days ago. For releases, inspect shows the counts
-            and completeness of each source. Age is from generated_at.
+            more than 30 days ago. For releases, fetch and inspect show
+            unique slugs, reported totals, duplicates and invalid rows.
+            Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -88,7 +91,8 @@ Flags:
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
 for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev.
-For releases the limit is 4 MiB per page and 512 MiB in total.
+For releases the limit is 4 MiB per page and 512 MiB in total. The fetcher
+waits 200 ms between pages. Over 10% invalid rows on one page stops the fetch.
 Ctrl-C (or SIGTERM) stops cleanly. No partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
@@ -161,19 +165,41 @@ It is separate from `all`. There is no single upstream file for `convert`.
 
 The file has format `fleetrune-releases`, version `1.0`, a UTC `generated_at`
 and a `sources` array with `name`, `complete` and `records` for core, plugins
-and themes. Only complete files are published. `core.latest` is the newest
-numbered offer. `core.branches` maps each reported major.minor to its
+and themes. `core.latest` is the newest numbered offer. Two offers of
+the same version count as one release. `core.branches` maps each reported major.minor to its
 highest release. The `plugins` and `themes` objects use lower-case slugs as
 keys. Their values have `latest`, `requires_wp`, `requires_php`, `tested`
-and `last_updated`. Unknown values are null.
+and `last_updated`. A false requirement or tested version becomes null.
+Both queries ask for the update time. Only dates like `2026-12-08 2:29pm GMT`
+are kept, in UTC as `2026-12-08T14:29:00Z`. Missing or invalid dates become null.
 
-Requests ask for 250 entries per page. The limits are 1,000 pages per
-directory, 4 MiB per reply, 512 MiB in total after decompression and
-60 seconds per attempt. A temporary failure gets at most two retries
-after one and two seconds. A longer rate limit is respected up to a minute.
-Beyond that the fetch stops. The overall `--timeout` applies across all pages.
-`inspect` shows completeness, counts, core version and age. Use
-`--fail-if-stale` with `--max-age` to check the generation time.
+Requests ask for 250 entries per page and set `request[browse]=updated`
+to use the same order on every page. New updates can still move entries
+to the front. Each plugin and theme source records the following counts.
+Older complete files may lack the `directory` object.
+
+| Field | Meaning |
+| --- | --- |
+| `records` | Distinct lower-case slugs saved |
+| `directory.results` | Largest `info.results` seen while following the reported page count |
+| `directory.duplicates` | Repeated valid slugs. Keep the whole row with the higher [release](../matching.md#two-spellings-of-one-release), the first on a tie |
+| `directory.invalid` | Rows skipped for an invalid slug or version |
+| `complete` | True when the saved and reported counts agree |
+
+A malformed page, more than 10% invalid rows on any page or a count
+outside 99% to 100% of either directory's reported total stops the fetch.
+The previous file stays in place. For a smaller gap the file is written
+with `complete` false for that directory. `fetch` and `inspect` show these
+counts. `inspect --fail-if-stale` checks the generation time alone.
+
+Schedule at most one fetch a day. Allow several minutes for about 355
+directory pages plus core. The fetcher waits 200 ms before each directory
+request. The limits are 1,000 pages per directory, 4 MiB per reply,
+512 MiB in total after decompression and 60 seconds per attempt. A temporary
+failure gets at most two retries after one and two seconds. A longer
+`Retry-After` on HTTP 429 or a server error takes precedence, in seconds
+or as an HTTP date. Above one minute the fetch stops. The overall
+`--timeout` applies across all pages.
 
 ### Network requests
 

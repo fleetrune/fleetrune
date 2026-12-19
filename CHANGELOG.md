@@ -14,6 +14,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `fleetrune-advisories fetch --source=releases`. Use `--releases=FILE` for
   an offline comparison in inventory 1.2. See sites behind with
   `fleet updates`. Nightly alerts for updates are opt-in.
+  The fetcher saves update times in UTC and waits between pages. It keeps
+  the higher release for repeated slugs. `fetch` and `inspect` show gaps,
+  duplicates and invalid rows. Each directory must reach 99% coverage.
 
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for

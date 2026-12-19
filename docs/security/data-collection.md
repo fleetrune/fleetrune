@@ -24,6 +24,8 @@ or file changes them. Eight flags decide what they are applied to:
   all sites. Only `fleetrune-advisories fetch --source=releases` contacts
   WordPress.org. It requests core offers and pages from both whole public
   directories. No site parameter, installed list or key goes with them.
+  Directory counts and public update times stay in the release file.
+  A scan warns about gaps on stderr.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.

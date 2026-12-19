@@ -149,7 +149,12 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 - **No Updates section.** Give `--releases=FILE` to the scan. Use it once
   for the whole fleet. An old inventory needs a fresh scan.
 - **Exit 2.** Check that the release file is outside every site and run
-  `fleetrune-advisories inspect FILE`. A partial directory is refused.
+  `fleetrune-advisories inspect FILE`. Check the counts and the file format.
+- **Incomplete directory.** A scan uses the entries it has and warns.
+  A missing slug there gives `not_comparable`. Check the publisher for
+  updates. A fresh file can still have gaps.
+- **Fetch exits 5.** More than 10% invalid rows on a page or less than 99%
+  of either directory stops the fetch. Keep the old file and try later.
 - **Old file after a fetch.** Check the fetch exit code. The directories
   can change during paging. Try later or allow more time with `--timeout=30m`.
   `--source=all` does not refresh releases. Check both clocks for future dates.

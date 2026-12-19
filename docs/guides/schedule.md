@@ -36,8 +36,9 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
-For [available releases](find-updates.md), fetch `releases.json` separately
-into `DIR/data`. `check-sites.sh` picks it up for every scan, including those
+For [available releases](find-updates.md), schedule a separate fetch into
+`DIR/data` at most once a day. Allow several minutes. Check the counts
+in the fetch log for gaps. `check-sites.sh` picks up `releases.json` for every scan, including those
 run by `nightly.sh`. The usual alert ignores updates. `ALERT_ON=updates`
 alone selects release alerts **instead of finding alerts**. Use a separate
 job directory if you want both schedules. Keep the usual vulnerability

@@ -37,6 +37,8 @@ Fixed when the program is built; no flag or environment variable raises them.
 
 The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 512 MiB
 unpacked, for OSV; 32 MiB for CISA. [Release requests](cli/fleetrune-advisories.md#release-data) allow 4 MiB per page and 512 MiB in total.
+Each directory is limited to 1,000 pages of up to 250 rows. At most 10% of
+a page may be invalid. Each directory must reach at least 99% coverage.
 
 When a limit is hit the affected check becomes `partial` with reason
 `limit_reached`, or the run stops with an error; results are never silently cut

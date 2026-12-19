@@ -185,6 +185,8 @@ Composer packages (Bedrock and other sites with a composer.lock)
    says that something went wrong.
    Fetch releases separately with --source=releases --out-dir=DIR. This reads
    both public directories and core offers, without a list of installed plugins.
+   Schedule at most one fetch a day. Allow several minutes (--timeout=30m).
+   Use fleetrune-advisories inspect DIR/releases.json to check coverage.
    Use scan --releases=DIR/releases.json without or alongside advisories.
    Either dataset can be used alone; the report then says what was not checked.
    Only packages in composer.lock are checked, at the version locked there.

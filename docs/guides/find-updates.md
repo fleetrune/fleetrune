@@ -12,8 +12,10 @@ nothing.
 
 ## Fetch the directories
 
-Run this on the machine that fetches your data. Once a day is enough.
-Keep the directory outside all sites. Allow time for hundreds of requests.
+Schedule one fetch for the whole fleet, at most once a day. The command
+does not limit how often you run it. Keep the directory outside all sites.
+Allow several minutes. At 318 plugin pages and 37 theme pages, a fetch
+takes 356 requests including core. The waits alone take 71 seconds.
 
 <!-- docs-check: skip (downloads the public directories) -->
 ```sh
@@ -31,8 +33,20 @@ site name, installed version or list of components.
 
 `--source=all` still fetches the three vulnerability sources. A full directory
 fetch takes longer and can fail independently. Schedule it separately.
-A failed page or inconsistent count leaves the old file in place. Check the
-exit code. Copy the file to the scanning machine and protect it from changes.
+Check the exit code and the counts before copying the file to the scanning
+machine. Protect it from changes.
+
+## Check coverage
+
+Both `fetch` and `inspect` show how many different slugs were saved, how
+many the directory reported, and how many rows were duplicates or invalid.
+Entries can move between pages during a fetch. For a repeated slug the
+higher version wins.
+
+For example, `79470 of 79481 (incomplete)` means the file is usable but
+some updates may be missing. Each directory must reach 99%. Below that,
+or if a page fails or has more than 10% invalid rows, the fetch leaves
+the previous file in place. See the [limits](../reference/cli/fleetrune-advisories.md#release-data).
 
 ## Compare
 
@@ -71,8 +85,10 @@ Change this with `--max-release-age=36h`.
 
 Premium and custom software may have its own update source. Check with
 its publisher. Must-use plugins and Composer packages have no directory
-comparison. Drop-ins are not inventoried. A missing slug may have been
-closed or never listed. Renamed folders can hide a match. A fork that uses
+comparison. Drop-ins are not inventoried. A scan warns about an incomplete
+directory. A slug missing from it gives `not_comparable`. In a complete
+directory a missing slug gives `not_listed`. It may have been closed or
+never listed. Renamed folders can hide a match. A fork that uses
 a public slug without declaring its own source can look like the public
 component. Neither the files nor the directory prove identity.
 

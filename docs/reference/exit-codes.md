@@ -134,7 +134,8 @@ The sections below add the exact conditions.
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
 [Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
-Stale release data gives a warning. A file that cannot be used gives 2.
+Stale release data and an incomplete directory with at least 99% coverage
+give warnings. A file that cannot be used gives 2.
 Only the example nightly script can alert on updates, with `ALERT_ON=updates`
 (exit 5 for a newly available release).
 
@@ -228,6 +229,11 @@ stdout fails.
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |
 | 5 | Invalid or oversized feed or dataset |
 | 6 | Writing the dataset to disk failed (full disk, I/O error); the previous dataset, if any, is unchanged |
+
+A [release fetch](cli/fleetrune-advisories.md#release-data) with a gap
+of at most 1% in each directory succeeds (0). A larger gap in either
+directory or more than 10% invalid rows on one page gives 5. The previous
+file stays in place. `inspect --fail-if-stale` tests age independently.
 
 ## fleetrune-upload
 

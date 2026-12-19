@@ -43,6 +43,7 @@ Available releases:
                                 Use releases.json from fleetrune-advisories fetch
                                 --source=releases --out-dir=DIR. Keep it outside
                                 every site. No API key or site data is sent.
+                                An incomplete directory gives a warning.
                                 Updates do not count for --fail-on.
   --max-release-age=AGE         warn on old data (default 7d) or a date over 24h
                                 ahead. The report still uses it.
@@ -182,7 +183,9 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
 
 `--releases=FILE` takes one [local snapshot](../../guides/find-updates.md)
 outside every site. The limit is 32 MiB and 150,000 plugins and themes.
-A broken or incomplete file stops the run before scanning. The comparison
+A broken file or less than 99% coverage in either directory stops the run
+before scanning. A smaller gap gives a warning. A slug missing from that
+directory gives `not_comparable`. The comparison
 uses the latest core release across all branches and the listed release
 for each eligible slug. Use `--max-release-age=AGE` to change the seven-day
 limit independently of advisory age. Give whole days or a duration such

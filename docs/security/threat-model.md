@@ -218,9 +218,14 @@ for releases. It gets core offers without site parameters and pages through
 the public plugin and theme directories. No slug query, installed list, site
 name or key leaves the machine. The service sees the fetcher's address and
 version. See `TestReleaseFetch` and the [network limits](../reference/cli/fleetrune-advisories.md#release-data).
-A failed download never replaces a good file. Reported counts, distinct
-slugs and pages must agree. Directories can change during paging. Completeness
-does not prove that the publisher included every item.
+A failed download leaves the previous file in place. Directories can
+change during paging. Duplicate slugs keep the higher version. More than
+10% invalid rows on a page or less than 99% of either directory stops
+the fetch. The scanner checks the saved counts and coverage. It cannot
+verify the publisher's total or detect one slug replacing another.
+A gap gives a warning. A slug missing from an incomplete directory gives
+`not_comparable`. See `TestReleaseRows`, `TestReleaseCoverage` and
+`TestIncompleteReleaseDirectory`.
 
 The scanner streams the local file through the same safe opener and location
 checks as other datasets. Limits are 32 MiB and 150,000 directory entries.

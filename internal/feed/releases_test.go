@@ -2,11 +2,15 @@ package feed
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/releases"
 )
@@ -16,6 +20,10 @@ type pageTransport func(*http.Request) (*http.Response, error)
 func (f pageTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestReleaseBounds(t *testing.T) {
+	synctest.Test(t, testReleaseBounds)
+}
+
+func testReleaseBounds(t *testing.T) {
 	src, _ := SourceByName("releases")
 	for _, tc := range []struct {
 		body             string
@@ -55,6 +63,118 @@ func FuzzReleaseResponses(f *testing.F) {
 	f.Add([]byte(`[{"slug":"demo","version":"2.1"}]`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = coreOffers(b)
-		_ = directoryEntries(b, map[string]releases.Entry{})
+		_ = directoryEntries(b, map[string]releases.Entry{}, &releases.DirectoryCounts{})
+	})
+}
+
+func TestReleaseExamples(t *testing.T) {
+	// Trimmed public replies. One product prefix was removed from a slug.
+	read := func(name string) []byte {
+		t.Helper()
+		data, err := os.ReadFile("../../testdata/wporg-api/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	core, err := coreOffers(read("core"))
+	if err != nil || len(core.Branches) != 2 || core.Latest != "7.2" || core.Branches["7.1"] != "7.1.5" {
+		t.Fatal(core, err)
+	}
+	for _, kind := range []string{"plugins", "themes"} {
+		var page map[string]json.RawMessage
+		if err := json.Unmarshal(read(kind), &page); err != nil {
+			t.Fatal(err)
+		}
+		entries := map[string]releases.Entry{}
+		if err := directoryEntries(page[kind], entries, &releases.DirectoryCounts{}); err != nil {
+			t.Fatal(err)
+		}
+		if kind == "plugins" {
+			e := entries["duplicate-page"]
+			if len(entries) != 3 || e.RequiresPHP != nil || e.Tested == nil || *e.Tested != "6.9.12" || entries["legacy-rest-api"].Tested != nil {
+				t.Fatal(entries)
+			}
+			if e.LastUpdated == nil || *e.LastUpdated != "2026-05-08T11:13:00Z" {
+				t.Error("missing or wrong plugin timestamp")
+			}
+		} else if e := entries["analog-soul-blog"]; len(entries) != 2 || e.RequiresWP != nil || e.RequiresPHP == nil || e.LastUpdated != nil {
+			t.Fatal(entries)
+		}
+	}
+}
+
+func TestReleaseDates(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{`"2026-12-08 2:29pm GMT"`, "2026-12-08T14:29:00Z"},
+		{`"2026-12-08 12:00am GMT"`, "2026-12-08T00:00:00Z"},
+		{`"2026-12-08 12:00pm GMT"`, "2026-12-08T12:00:00Z"},
+		{`null`, ""}, {`false`, ""}, {`"2026-12-08"`, ""}, {`"2026-12-08T14:29:00Z"`, ""},
+		{`"2026-12-08 0:29pm GMT"`, ""}, {`"2026-12-08 02:29pm GMT"`, ""},
+		{`"2026-12-08 2:29 pm GMT"`, ""}, {`"2026-12-08 2:29pm UTC"`, ""}, {`"2026-02-29 2:29pm GMT"`, ""},
+	} {
+		entries := map[string]releases.Entry{}
+		if err := directoryEntries([]byte(`[{"slug":"demo","version":"2","last_updated":`+tc.raw+`}]`), entries, &releases.DirectoryCounts{}); err != nil {
+			t.Fatal(err)
+		}
+		got := entries["demo"].LastUpdated
+		if got == nil && tc.want != "" || got != nil && (*got != tc.want || tc.want == "") {
+			t.Errorf("last_updated %s, want %q", tc.raw, tc.want)
+		}
+	}
+}
+
+func TestReleaseRows(t *testing.T) {
+	for _, bad := range []string{`{"slug":"../bad","version":"2"}`, `{"slug":"bad","version":"two"}`, `{"slug":"bad","version":false}`, `null`} {
+		row := `{"slug":"demo","version":"2"}`
+		for _, n := range []int{9, 10} {
+			data := "[" + strings.Repeat(row+",", n-1) + bad + "]"
+			entries := map[string]releases.Entry{}
+			err := directoryEntries([]byte(data), entries, &releases.DirectoryCounts{})
+			if n == 9 && (!errors.Is(err, ErrFeedInvalid) || !strings.Contains(err.Error(), "1 of 9")) || n == 10 && (err != nil || len(entries) != 1) {
+				t.Errorf("%s in %d rows: %v, %d entries", bad, n, err, len(entries))
+			}
+		}
+	}
+	for _, bad := range []string{"", "null", "[]", "{}", "[{}"} {
+		if err := directoryEntries([]byte(bad), map[string]releases.Entry{}, &releases.DirectoryCounts{}); !errors.Is(err, ErrFeedInvalid) {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestReleaseWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var times []time.Duration
+		client := Client{HTTPClient: &http.Client{Transport: pageTransport(func(r *http.Request) (*http.Response, error) {
+			times = append(times, time.Since(start))
+			resp := &http.Response{StatusCode: 200, Header: make(http.Header)}
+			body := `{"offers":[{"version":"7.2"}]}`
+			switch len(times) {
+			case 2:
+				resp.StatusCode = 429
+				resp.Header.Set("Retry-After", "3")
+			case 3:
+				resp.StatusCode = 503
+				resp.Header.Set("Retry-After", time.Now().UTC().Add(5*time.Second).Format(http.TimeFormat))
+			case 4:
+				body = `{"info":{"page":1,"pages":1,"results":1},"plugins":[{"slug":"demo","version":"2"}]}`
+			case 5:
+				resp.StatusCode = 503
+				resp.Header.Set("Retry-After", "61")
+			default:
+				if len(times) > 5 {
+					t.Fatal("retried too soon")
+				}
+			}
+			resp.Body = io.NopCloser(strings.NewReader(body))
+			return resp, nil
+		})}}
+		src, _ := SourceByName("releases")
+		_, _, err := client.Fetch(context.Background(), src, "")
+		if !errors.Is(err, ErrServer) || len(times) != 5 || times[1] != 200*time.Millisecond || times[2]-times[1] != 3*time.Second || times[3] != 8*time.Second || times[4]-times[3] != 200*time.Millisecond {
+			t.Fatal(times, err)
+		}
 	})
 }

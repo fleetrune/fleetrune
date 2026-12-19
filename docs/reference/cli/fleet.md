@@ -352,6 +352,7 @@ with site counts and the sites behind. A site counts once per installed version
 even if two plugin entries share it. Entries with different latest versions
 or coverage have separate rows. This keeps private updates separate from
 public releases for the same slug. A scan without the file says `no_data`.
+A slug missing from an incomplete directory counts as `not_comparable`.
 Scan again with the same file for a common comparison date.
 
 JSON holds `components`, `partial_sites` and `coverage`. CSV has one row per

@@ -472,6 +472,9 @@ func cmdScanAll(args []string, e env) int {
 		if err != nil {
 			return releaseFailure(e, err)
 		}
+		if !req.dryRun {
+			warnReleaseCoverage(e, req.opts.Releases)
+		}
 	}
 	if path := req.opts.ExploitedPath; path != "" {
 		if req.dryRun {

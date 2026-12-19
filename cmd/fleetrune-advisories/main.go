@@ -72,7 +72,9 @@ Sources:
 
   releases       All public WordPress.org plugins and themes and core offers.
                  No key or site data. Fetch separately from all. No convert.
-                 Allow time for paging, e.g. --timeout=30m.
+                 Schedule at most once a day. Allow several minutes for
+                 paging, e.g. --timeout=30m. Each directory needs at least
+                 99% of its reported entries. A shortfall is marked incomplete.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -97,8 +99,9 @@ Commands:
             is still valid: the exit code is 0, or 1 with --fail-if-stale.
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
-            more than 30 days ago. For releases, inspect shows the counts
-            and completeness of each source. Age is from generated_at.
+            more than 30 days ago. For releases, fetch and inspect show
+            unique slugs, reported totals, duplicates and invalid rows.
+            Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -117,7 +120,8 @@ Flags:
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
 for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev.
-For releases the limit is 4 MiB per page and 512 MiB in total.
+For releases the limit is 4 MiB per page and 512 MiB in total. The fetcher
+waits 200 ms between pages. Over 10% invalid rows on one page stops the fetch.
 Ctrl-C (or SIGTERM) stops cleanly. No partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
@@ -429,6 +433,9 @@ func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
 		if e.ctx.Err() != nil {
 			return fail(e, exitNetwork, "interrupted; nothing was written", "")
 		}
+		if src.Name == feed.SourceReleases && errors.Is(err, feed.ErrFeedInvalid) {
+			return fail(e, exitInvalid, err.Error(), "The previous release file, if any, is unchanged. Try again later.")
+		}
 		return fetchFail(e, err)
 	}
 	if doc.Releases != nil {
@@ -502,7 +509,10 @@ func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
 		return fail(e, exitWrite, err.Error()+"; the previous dataset, if any, is unchanged", "Check free disk space and the permissions of the output directory.")
 	}
 	if f := doc.Releases; f != nil {
-		return e.write(fmt.Sprintf("Wrote %s: WordPress %s, %d plugins and %d themes, generated %s\n", displayName(out), f.Core.Latest, len(f.Plugins), len(f.Themes), f.GeneratedAt))
+		var w bytes.Buffer
+		fmt.Fprintf(&w, "Wrote %s: WordPress %s, %d plugins and %d themes, generated %s\n", displayName(out), f.Core.Latest, len(f.Plugins), len(f.Themes), f.GeneratedAt)
+		releaseCounts(&w, f)
+		return e.write(w.String())
 	}
 	if l := doc.Exploited; l != nil {
 		return e.write(fmt.Sprintf("Wrote %s: %d vulnerabilities known to be exploited\nSource: %s, released %s, fetched %s\n", displayName(out), st.Records, l.Source, l.ReleasedAt, l.FetchedAt))
@@ -572,6 +582,21 @@ func fetchFail(e env, err error) int {
 	return fail(e, exitNetwork, "download failed", "")
 }
 
+func releaseCounts(w *bytes.Buffer, f *releases.File) {
+	for _, s := range f.Sources {
+		d := s.Directory
+		if d == nil {
+			fmt.Fprintf(w, "  %-14s %d (complete)\n", s.Name, s.Records)
+			continue
+		}
+		status := "complete"
+		if !s.Complete {
+			status = "incomplete"
+		}
+		fmt.Fprintf(w, "  %-14s %d of %d (%s), %d duplicates, %d invalid\n", s.Name, s.Records, d.Results, status, d.Duplicates, d.Invalid)
+	}
+}
+
 func cmdInspect(args []string, e env) int {
 	fs := newFlags("inspect")
 	maxAgeFlag := fs.String("max-age", "7d", "")
@@ -623,9 +648,7 @@ func cmdInspect(args []string, e env) int {
 		}
 		var w bytes.Buffer
 		fmt.Fprintf(&w, "File:          %s\nFormat:        %s %s\nGenerated:     %s (age %s)\nStatus:        %s\nWordPress:     %s\n", displayName(path), f.Format, f.Version, f.GeneratedAt, humanAge(now.Sub(generated)), status, f.Core.Latest)
-		for _, s := range f.Sources {
-			fmt.Fprintf(&w, "  %-14s %d (complete)\n", s.Name, s.Records)
-		}
+		releaseCounts(&w, f)
 		fmt.Fprintln(&w, "Valid:         yes")
 		return staleCode(e.write(w.String()), stale, *failIfStale)
 	}
