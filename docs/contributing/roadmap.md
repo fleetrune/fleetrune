@@ -111,6 +111,9 @@ In the repository, not in a release yet:
   name, the scan keeps each public comparison and flags the entries.
   Fleet reports count sites behind on their core branch separately from
   those current on it with a newer major available.
+- [Upload preview](../guides/upload-to-cloud.md#available-updates) with
+  update counts for core, plugins and themes. It shows the age of the
+  release data, marks stale data and names a missing optional lockfile.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

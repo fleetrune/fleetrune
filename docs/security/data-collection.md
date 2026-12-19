@@ -922,7 +922,8 @@ service that is not publicly available yet, sends nothing either until you add
   decide. The titles and links of findings come from the vulnerability data that you
   scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
   The release comparison, requirements and release file name go with an inventory
-  made with `--releases`. Use a neutral file name.
+  made with `--releases`. Use a neutral file name. A missing optional
+  `composer.lock` is visible as `optional_not_found` even with `--remove-composer`.
   The versions to update to (`update_to`, and `update_advice` in format 1.2) hold only
   version numbers and a state, and are sent as the scanner wrote them. So is the core comparison
   of format 1.2: counts, one digest, and the paths that your checksum file lists under

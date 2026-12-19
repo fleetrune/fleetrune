@@ -1661,3 +1661,140 @@ func TestReleasesAndRematch(t *testing.T) {
 	want(t, exec(t, path, "--print-body"), exitNotSent, msg)
 	want(t, exec(t, dir, "--url=https://cloud.example.com", "--sites="+sites), exitNotSent, msg)
 }
+
+// Three entries share a folder without a unique main file. The themes
+// cover a missing version and a malformed one.
+func releaseReport(t *testing.T, path string, maxAge time.Duration) *model.Inventory {
+	t.Helper()
+	inventory(t, path, "Shop", 0)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.ScannerVersion = "0.3.1"
+	for i, v := range []string{"2", "2.1", "3"} {
+		inv.Plugins = append(inv.Plugins, model.Plugin{Slug: "agency-tools", EntryID: fmt.Sprintf("agency-tools/tool%d.php", i),
+			Kind: model.PluginStandard, Version: model.Str(v), OriginHint: model.OriginUnknown})
+	}
+	inv.Themes = []model.Theme{{Slug: "agency-base", Version: model.Str("4")}, {Slug: "broken"}, {Slug: "unknown"}}
+	now, _ := report.ParseTime(inv.CollectedAt)
+	f, err := releases.Load("../../testdata/advisories/sample-releases.json", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Core.Branches["6.7"] = "6.7.13"
+	f.Themes["broken"], f.Themes["unknown"] = f.Themes["agency-base"], f.Themes["agency-base"]
+	f.Apply(inv, model.ReleaseHints{InvalidThemes: map[string]bool{"broken": true}}, maxAge)
+	return inv
+}
+
+func TestUploadReleases(t *testing.T) {
+	for _, tc := range []struct {
+		limit time.Duration
+		mark  string
+	}{{24 * time.Hour, ""}, {time.Hour, " (stale)"}} {
+		t.Run(tc.limit.String(), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "shop.json")
+			inv := releaseReport(t, path, tc.limit)
+			b, err := report.MarshalJSON(inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, path, string(b))
+			for _, field := range []string{"update_available", "not_listed", "up_to_date", "newer_than_listed", "not_checked_source",
+				"version_unknown", "not_comparable", model.ReleaseMainUnknown, model.ReleaseCustom, "6.7.13", "6.8", "8.1"} {
+				if !strings.Contains(string(b), field) {
+					t.Fatalf("fixture lacks %s", field)
+				}
+			}
+			args := []string{path, "--url=https://cloud.example.com", "--site=" + idA}
+			want(t, exec(t, args...), 0, "  updates: 3 available (core 1, plugins 1, themes 1); release data from 2026-12-15 (9 hours old)"+tc.mark+"\n")
+			printed := exec(t, append(args, "--print-body")...)
+			want(t, printed, 0)
+			if printed.stdout != string(b) {
+				t.Error("upload changed the release report")
+			}
+			body := exec(t, path, "--print-body", "--remove-label", "--remove-reasons")
+			want(t, body, 0)
+			if body.stdout != strings.Replace(string(b), `"Shop"`, "null", 1) {
+				t.Error("removing the label changed other fields")
+			}
+		})
+	}
+}
+
+func TestUploadOptionalLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	checkedReport(t, path, "", false)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reason := range []string{"not_enabled", "optional_not_found"} {
+		raw := strings.Replace(string(b), "not_enabled", reason, 1)
+		write(t, path, raw)
+		for _, flags := range [][]string{nil, {"--remove-composer"}} {
+			args := append([]string{path, "--url=https://cloud.example.com", "--site=" + idA}, flags...)
+			o := exec(t, args...)
+			want(t, o, 0)
+			if reason == "optional_not_found" {
+				want(t, o, 0, "  composer: no composer.lock (optional)\n", "because it was scanned with --include-composer=if-present\n")
+			} else if strings.Contains(o.stdout, "composer:") || strings.Contains(o.stdout, "updates:") {
+				t.Error(o)
+			}
+			printed := exec(t, append(args, "--print-body")...)
+			want(t, printed, 0)
+			if printed.stdout != raw {
+				t.Errorf("%s %v: changed the report", reason, flags)
+			}
+		}
+	}
+}
+
+// Exercise the shared decoder used by validate and the upload path with
+// controls from scripts/schema-check.sh and cross-field checks.
+func TestUploadValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	for name, change := range map[string]func(*model.Inventory){
+		"original":         nil,
+		"old writer":       func(i *model.Inventory) { i.ScannerVersion = "0.3.0" },
+		"missing metadata": func(i *model.Inventory) { i.ReleaseData = nil },
+		"release path":     func(i *model.Inventory) { i.ReleaseData.File = "../secret" },
+		"wrong age":        func(i *model.Inventory) { i.ReleaseData.Age++ },
+		"empty directory":  func(i *model.Inventory) { i.ReleaseData.Plugins.Records = 0 },
+		"wrong branch":     func(i *model.Inventory) { i.WordPress.Release.BranchLatest = model.Str("6.8") },
+		"wrong state":      func(i *model.Inventory) { i.WordPress.Release.State = model.ReleaseCurrent },
+		"missing release":  func(i *model.Inventory) { i.Plugins[0].Release = nil },
+		"missing reason":   func(i *model.Inventory) { i.Plugins[1].Release.Reason = nil },
+		"unknown note":     func(i *model.Inventory) { i.Plugins[2].Release.Note = model.Str("unknown") },
+		"optional lock on core": func(i *model.Inventory) {
+			i.Checks[0].Status, i.Checks[0].Reason = "skipped", model.Str("optional_not_found")
+		},
+		"matcher without rematch": func(i *model.Inventory) { i.MatchedBy = "0.3.1" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inv := releaseReport(t, path, 0)
+			if change != nil {
+				change(inv)
+			}
+			b, err := report.MarshalJSON(inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = report.Decode(bytes.NewReader(b))
+			if (err != nil) != (change != nil) {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+			write(t, path, string(b))
+			code := exitOK
+			if err != nil {
+				code = exitNotSent
+			}
+			want(t, exec(t, path, "--print-body"), code)
+		})
+	}
+}

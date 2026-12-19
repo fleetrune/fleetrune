@@ -147,6 +147,7 @@ func describe(b *strings.Builder, it *item) {
 		line("plugins with an update source of their own: %s", strings.Join(own, ", "))
 	}
 	if m := inv.ReleaseData; m != nil {
+		line("%s", releaseUpdates(inv))
 		line("release comparisons, core branch, source reasons, requirements, directory counts, release file name %s and generation time", m.File)
 	}
 	if s := coreFiles(inv); s != "" {
@@ -162,6 +163,8 @@ func describe(b *strings.Builder, it *item) {
 		describeMissing(line, inv, "the number is sent, without the names")
 		describeRatings(line, inv)
 		describeRemoval(line, it)
+	case optionalLockMissing(inv):
+		line("composer: no composer.lock (optional)")
 	default:
 		line("Composer packages: none")
 	}
@@ -218,6 +221,37 @@ func describe(b *strings.Builder, it *item) {
 	if it.note != "" {
 		line("note: %s", it.note)
 	}
+}
+
+// Count entries as the scan did. The age and stale mark are also at scan time.
+func releaseUpdates(inv *model.Inventory) string {
+	var core, plugins, themes int
+	for item := range inv.Installations() {
+		if item.Release == nil || item.Release.State != model.ReleaseAvailable {
+			continue
+		}
+		switch item.Type {
+		case model.ComponentCore:
+			core++
+		case model.ComponentPlugin:
+			plugins++
+		case model.ComponentTheme:
+			themes++
+		}
+	}
+	m := inv.ReleaseData
+	from, _ := report.ParseTime(m.GeneratedAt)
+	to, _ := report.ParseTime(inv.CollectedAt)
+	age := report.Age(from, to) + " old"
+	if from.After(to) {
+		age = report.Age(to, from) + " after this scan"
+	}
+	stale := ""
+	if m.Stale {
+		stale = " (stale)"
+	}
+	return fmt.Sprintf("updates: %s available (core %d, plugins %s, themes %s); release data from %s (%s)%s",
+		report.FormatInt(core+plugins+themes), core, report.FormatInt(plugins), report.FormatInt(themes), report.FormatDate(m.GeneratedAt), age, stale)
 }
 
 // coreFiles sums up the comparison of core files with a checksum file (format

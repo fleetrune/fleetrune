@@ -717,6 +717,11 @@ tried, the good ones are written, the others keep their old file, and the exit c
 A report marked `rematched: true` is refused (exit 1). Upload the original
 scan. Cloud does not yet store rematched reports.
 
+If the preview marks release data as stale, the file was already old
+at scan time. [Fetch a new file](guides/find-updates.md) and scan again
+for current comparisons. A missing optional `composer.lock` needs no
+upload flag. Both reports can be sent.
+
 Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
 After `--send`, the message starts with the name of the report. The common ones are
 in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-goes-wrong).

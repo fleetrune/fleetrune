@@ -20,7 +20,10 @@ there.
 Upload the original scan. Cloud does not yet store reports from
 [`fleetrune rematch`](../reference/cli/rematch.md). The uploader refuses
 them before sending, also in a preview or with `--print-body` (exit 1).
-Other reports in the directory are handled as usual.
+A rematch checks a saved list against new advisories without reading the
+site again. Its `matched_at` and `matched_by` describe that comparison.
+No report marked `rematched: true` is sent. Other reports in the directory
+are handled as usual.
 
 Build it from source, in a [clone of the repository](../start/install.md#build-from-source):
 
@@ -179,7 +182,7 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 | Flag | What the service gets |
 | --- | --- |
 | `--remove-label` | no label (`null`). Your upload list still checks the label in the file |
-| `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. The Composer check says "skipped, not enabled", and in format 1.2 `composer_development_left_out` is `false`, as if you had scanned without `--include-composer` |
+| `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. After removal the Composer check says "skipped, not enabled", and in format 1.2 `composer_development_left_out` is `false`, as if you had scanned without `--include-composer` |
 
 Everything else in the report is sent as the scanner wrote it, and your file is
 not changed. If `composer.lock` could not be read completely, the report still says so and
@@ -255,6 +258,39 @@ nothing to decide. The preview names the CVE numbers:
   1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
 ```
 
+### Available updates
+
+After a [scan with `--releases`](find-updates.md), the preview counts each
+entry with `state` set to `update_available`. Core counts once even when
+there is also an update on the installed branch.
+
+```text
+  updates: 3 available (core 1, plugins 1, themes 1); release data from 2026-12-15 (9 hours old)
+```
+
+The age is at scan time. The preview adds `(stale)` if the data was too
+old then. Newer releases may be missing. The report still goes through.
+
+The service gets `release_data` with the release file name, generation
+time, age, stale mark and directory counts. Choose a neutral file name.
+The file itself stays here. Each component's `release` holds the comparison
+state, the latest public version and its WordPress and PHP requirements
+when known. Core can also have `branch_latest`. A skipped source has a
+reason. A plugin can have a note about several possible main files.
+Removing a Composer package removes its `release` with it.
+
+The versions and requirements come from the public directories. They add
+no site details beyond the component list already sent. The report gives
+no update address or installed PHP version.
+
+### Optional Composer check
+
+When `--include-composer=if-present` finds no lockfile, the preview says
+`composer: no composer.lock (optional)`. The Composer check goes through
+as `skipped` with reason `optional_not_found`. There is no package list to
+decide about. As with `not_enabled`, `--remove-composer` leaves the check
+unchanged.
+
 ### Core files
 
 After a scan with [`--core-checksums`](core-checksums.md) the report holds the comparison of the
@@ -288,10 +324,7 @@ marked, and no `--remove-` flag changes that. You do not need a scan of its own 
 upload.
 
 A scan with `--releases`, `--core-checksums` or `--no-composer-dev` always writes 1.2.
-Review the release file name in the preview. It goes with the timestamp,
-directory counts, comparison, requirements, the newest release on the
-installed core branch and reasons for unchecked sources. Reasons for skipped rows
-stay in the release file. Removing Composer removes its entries too. A scan that would write
+A missing optional lockfile also needs 1.2. A scan that would write
 1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later
 one than the highest fix, or "at least" or "later than" that fix
 ([why](../reference/inventory-schema.md#what-12-adds)). Each finding of 1.2 has `update_advice`:

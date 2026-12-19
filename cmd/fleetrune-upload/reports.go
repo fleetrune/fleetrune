@@ -185,6 +185,12 @@ func uncheckedPackages(inv *model.Inventory) []string {
 	return out
 }
 
+func optionalLockMissing(inv *model.Inventory) bool {
+	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.NoLockfile() && *c.Reason == model.ReasonOptionalNotFound
+	})
+}
+
 // whyExtended says which options of the scan gave the report format 1.1 or 1.2,
 // and for 1.2 that update_to cannot say which version to update more
 // components to. --core-checksums and --no-composer-dev always give 1.2.
@@ -205,6 +211,9 @@ func whyExtended(inv *model.Inventory, more int) string {
 	}
 	if inv.ChecksumsRequested() {
 		with, formatOptions = append(with, "--core-checksums"), formatOptions+1
+	}
+	if optionalLockMissing(inv) {
+		with, formatOptions = append(with, "--include-composer=if-present"), formatOptions+1
 	}
 	if inv.ComposerDevelopmentLeftOut {
 		with, formatOptions = append(with, "--no-composer-dev"), formatOptions+1

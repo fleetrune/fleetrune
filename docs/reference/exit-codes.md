@@ -329,6 +329,9 @@ dates above gives 5 with or without that flag.
 | 3 | The token is missing, malformed or not accepted, or others can read the token file |
 | 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |
 
+Stale release data and a missing optional `composer.lock` do not change
+the upload exit code.
+
 The highest code wins, so after 3 or 4 read the output for reports that also need
 attention.
 

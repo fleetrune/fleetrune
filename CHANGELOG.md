@@ -40,6 +40,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   reports. Upload the original scan. Rematched reports show coverage and
   the work list as a scan would, with data ages at `matched_at`, and keep
   `optional_not_found`.
+- `fleetrune-upload` shows available updates by component type, the age
+  of the release data and whether it was stale at scan time. It shows a
+  missing optional `composer.lock` even with `--remove-composer`.
 - [Find updates](docs/guides/find-updates.md) for WordPress core, plugins
   and themes. Fetch the public directories separately with
   `fleetrune-advisories fetch --source=releases`. Use `--releases=FILE` for

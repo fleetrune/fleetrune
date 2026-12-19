@@ -93,6 +93,10 @@ What to send:
   format cannot say that something was removed, so the site would look safer
   than it is.
 
+  With --releases the preview counts available updates and shows the age of
+  the release data at scan time. The comparisons and file name are sent.
+  A missing optional composer.lock is reported even with --remove-composer.
+
 Sending:
   --send               Send. Nothing else turns sending on: no environment
                        variable and no file does.
