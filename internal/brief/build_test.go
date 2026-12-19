@@ -300,3 +300,11 @@ func TestSize(t *testing.T) {
 		}
 	}
 }
+
+func TestBriefCoverageLine(t *testing.T) {
+	s := site("local")
+	out := string(build(s).Markdown(s))
+	if !strings.Contains(out, "Coverage: 1 of 1") || !strings.Contains(out, "3 of 4 versions known") || strings.Contains(out, "local") {
+		t.Errorf("missing counts or name leaked: %s", out)
+	}
+}

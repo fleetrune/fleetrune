@@ -26,6 +26,9 @@ Give DIR and input files without .. or reparse points (including junctions).
 The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
+Text and Markdown show gaps in coverage and a work list before the details.
+Check the plugin's origin first when its own Update URI makes a match doubtful.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -77,6 +80,12 @@ Vulnerability check:
                                 --fail-on=high,exploited. Development packages count
                                 like the others. With Wordfence data 'medium' and
                                 'low' are hit on every site: see 'fleetrune help ci'
+  --fail-on=incomplete          exit 6 for a partial scan, a skipped vulnerability
+                                check, stale data (also the exploited list), an
+                                unknown version, a requested check that did not
+                                run or packages listed without Composer advisories.
+                                Works alone or with other values, for example
+                                --fail-on=high,incomplete. Exit 5 wins over 6.
   --accepted=FILE               findings you have reviewed and accepted, each with a
                                 reason and an expiry date (needs --advisories). They
                                 stay in every report, marked, but do not count for
@@ -127,7 +136,8 @@ save many inventories.
 
 Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
 3 no or ambiguous WordPress layout, 4
-cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
+cannot scan, 5 finding or checksum threshold hit, 6 incomplete coverage with --fail-on=incomplete.
+See 'fleetrune help exit-codes'.
 ```
 
 <!-- END GENERATED -->
@@ -150,8 +160,10 @@ cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
   core, plugins and themes were not checked.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
-- **`--fail-on`**: one severity, `exploited`, `checksums` or a comma-separated
-  list such as `high,exploited,checksums`. Each can occur once. `checksums`
+- **`--fail-on`**: one severity, `exploited`, `checksums`, `incomplete` or a comma-separated
+  list such as `high,exploited,checksums,incomplete`. With
+  [`incomplete`](../exit-codes.md#incomplete-coverage) a gap gives 6 even
+  when the inventory says `complete`. Each can occur once. `checksums`
   needs `--core-checksums` and works without advisories. With Wordfence data use `high`.
   [Why lower levels hit on every site](../matching.md#findings-without-a-fix).
 - **`--accepted`**: findings you have reviewed, with a reason and an expiry date.
@@ -228,6 +240,13 @@ fleetrune scan testdata/sites/bedrock --dry-run --include-composer --advisories=
 fleetrune scan --explain
 fleetrune scan --list-checks
 fleetrune scan --list-data-fields
+```
+
+With `--fail-on=incomplete` the lack of advisory data gives 6:
+
+<!-- docs-check: exit 6 -->
+```sh
+fleetrune scan testdata/sites/bedrock --fail-on=incomplete
 ```
 
 `--fail-on` (exit code 5 here: the standard fixture has three findings at

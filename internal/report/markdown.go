@@ -22,6 +22,13 @@ type mdReport struct {
 func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.updates(inv)}
 	r.header()
+	if lines := coverageLines(inv); len(lines) > 0 {
+		r.p("### Coverage\n\n")
+		for _, line := range lines {
+			r.p("- %s\n", md(line))
+		}
+		r.p("\n")
+	}
 	if showChecksums(inv) {
 		r.p("### Core files\n\n")
 		for _, line := range checksumLines(inv) {
@@ -165,7 +172,15 @@ func (r *mdReport) vulnerabilities() {
 	}
 	if len(fs) > 0 {
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates))
+			updates := componentUpdates(fs, inv.Extended(), r.updates)
+			var work WorkList
+			work.add("", inv, fs, updates)
+			r.p("**Work list**\n\n")
+			for _, line := range work.Lines() {
+				r.p("- %s\n", md(line))
+			}
+			r.p("\n")
+			r.updateTable(updates)
 		}
 		t := tf.MarkdownTable{
 			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},

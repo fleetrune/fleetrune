@@ -2,6 +2,15 @@
 
 2 findings count again, as their acceptance has expired.
 
+### Work list
+
+- clinic: Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
+- events: Update elementor (plugin) 3.6.0 → at least 3.6.3: 1 advisory, highest high
+- acme-shop: Update woocommerce (plugin) 8.2.0 → 8.2.1 (some findings have no fix): 2 advisories, highest high
+- events: Update WordPress core 6.5.0 → at least 6.5.5: 1 advisory, highest medium
+- events: Update astra (theme) 4.1.0 → at least 4.1.1: 1 advisory, highest medium
+- events: Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
+
 | Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Confidence | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) |  | expired 2026-12-14 | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |

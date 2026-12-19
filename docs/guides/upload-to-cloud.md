@@ -387,7 +387,7 @@ the last upload said.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0, 3, 4, 5 | everything on the list was sent. The number is [that of nightly.sh](schedule.md) |
+| 0, 3, 4, 5, 6 | everything on the list was sent. The number is [that of nightly.sh](schedule.md) |
 | 1 | a site on the list was not sent, or a result is not on the list. The output says which, and why |
 | 2 | nothing was sent: the check could not run or could not be compared, or the options or the list are missing |
 

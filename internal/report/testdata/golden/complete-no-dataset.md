@@ -11,6 +11,12 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Possible known vulnerabilities:** not checked (no advisory dataset)
 - **Scan status:** complete
 
+### Coverage
+
+- Inventory: complete
+- Versions: 15 of 16 known, unknown: legacy-gallery (plugin)
+- Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
+
 ### Possible known vulnerabilities
 
 Vulnerability check not run (no advisory dataset). See: fleetrune help advisories

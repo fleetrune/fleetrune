@@ -9,6 +9,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- Reports show [coverage gaps](docs/start/read-a-report.md#coverage).
+  Fleet summaries and briefs give counts across sites. Reports and
+  `fleet findings` group open vulnerabilities into one job per component
+  and site. A low-confidence match says to check the plugin's origin.
+- [`--fail-on=incomplete`](docs/reference/exit-codes.md#incomplete-coverage)
+  gives 6 for gaps in `scan`, `scan-all` and `fleet findings`.
+  Combine it with a severity or use it alone. Set `FAIL_ON_INCOMPLETE=1`
+  for nightly checks. Inventory formats and default exit codes stay the same.
+
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for
   the new `examples/fetch-data.sh` job in cron and launchd.

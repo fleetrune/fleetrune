@@ -206,6 +206,7 @@ or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only.
+Use --fail-on=incomplete for exit 6 on stale data, also with a severity.
 
 What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known
@@ -264,6 +265,10 @@ never in the scanner's environment, and write it outside the checkout: scan
 refuses a dataset inside the directory it scans. Fetch at most once a day
 (the feed is rate-limited); cache the file between jobs.
 
+Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
+with a severity as in --fail-on=high,incomplete. A finding that counts still
+gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
+
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
 A different or missing core file gives 5. No matching file gives 1.
@@ -319,9 +324,9 @@ GitLab CI (two jobs, so the scanner never sees the key):
   (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
   environment "advisories")
 
-Exit codes a pipeline sees: 5 = --fail-on hit (the job should
-fail), 1 = partial inventory (something could not be read or compared; the
-report says what), 2/3/4 = no inventory. To fail only on findings and accept
+Exit codes a pipeline sees: 5 = finding or checksum threshold hit,
+6 = incomplete coverage with the option above, 1 = partial inventory (something could not be read or
+compared; the report says what), 2/3/4 = no inventory. To fail only on findings and accept
 partial scans:
   code=0; fleetrune scan ... || code=$?; [ "$code" -eq 1 ] && code=0; exit "$code"
 

@@ -461,6 +461,7 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
+  - Markdown gives coverage counts across sites. With JSON they go to stderr.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as

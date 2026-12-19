@@ -437,7 +437,8 @@ separate refresh of the data before then. A failed transfer gives a missing resu
 even if yesterday's copy is on disk. Other sites are still checked. Read the first
 report and check the number of inventories before enabling the schedule. Later runs
 are quiet when nothing gets worse. [Exit codes](../reference/exit-codes.md#the-example-scripts)
-include 4 for a missing check and 5 for new findings. The highest code wins.
+include 4 for a missing check and 5 for new findings. With
+`FAIL_ON_INCOMPLETE=1`, gaps give 6 on every run unless 5 or 4 applies.
 
 ## With cron
 

@@ -15,9 +15,23 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 >
 > - Vulnerability check (partial): Some installed versions could not be compared with the advisory data.
 
+### Coverage
+
+- Inventory: complete
+- Versions: 10 of 10 known
+- Vulnerability data: used (partial check) — core/plugins/themes: used (wordfence, download 1 day old, feed 1 day old, current), Composer: used (osv-packagist, download 4 hours old, feed 6 hours old, current).
+
 ### Possible known vulnerabilities
 
 5 possible known vulnerabilities in 5 components: 2 critical, 1 high, 1 medium, 1 low.
+
+**Work list**
+
+- Remove evil/intercom (composer) 5.0.2 (malicious package): 1 advisory, highest critical
+- Update phpunit/phpunit (composer, development) 9.5.0 → at least 9.5.1: 1 advisory, highest critical
+- Update guzzlehttp/guzzle (composer) 7.4.4 → at least 7.4.5: 1 advisory, highest high
+- Update woocommerce (plugin) 8.8.4 → at least 8.8.5: 1 advisory, highest medium
+- Update woocommerce/woocommerce (composer) 8.8.4 → at least 8.9.0: 1 advisory, highest low
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

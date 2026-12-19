@@ -51,6 +51,9 @@ Give DIR and input files without .. or reparse points (including junctions).
 The scanner expands 8.3 names in those paths. Use long names below DIR, also
 in --core-dir and --content-dir. Windows has no scan-all.
 
+Text and Markdown show gaps in coverage and a work list before the details.
+Check the plugin's origin first when its own Update URI makes a match doubtful.
+
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
@@ -102,6 +105,12 @@ Vulnerability check:
                                 --fail-on=high,exploited. Development packages count
                                 like the others. With Wordfence data 'medium' and
                                 'low' are hit on every site: see 'fleetrune help ci'
+  --fail-on=incomplete          exit 6 for a partial scan, a skipped vulnerability
+                                check, stale data (also the exploited list), an
+                                unknown version, a requested check that did not
+                                run or packages listed without Composer advisories.
+                                Works alone or with other values, for example
+                                --fail-on=high,incomplete. Exit 5 wins over 6.
   --accepted=FILE               findings you have reviewed and accepted, each with a
                                 reason and an expiry date (needs --advisories). They
                                 stay in every report, marked, but do not count for
@@ -152,7 +161,7 @@ save many inventories.
 
 Exit codes: 0 complete, 1 partial, 2 usage error or unusable input file,
 3 no or ambiguous WordPress layout, 4
-cannot scan, 5 --fail-on hit. See 'fleetrune help exit-codes'.
+cannot scan, 5 finding or checksum threshold hit, 6 incomplete coverage with --fail-on=incomplete. See 'fleetrune help exit-codes'.
 `
 
 const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
@@ -210,6 +219,8 @@ site.
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
                                 checksums counts different or missing core files
+  --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
+                                Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -260,8 +271,9 @@ Examples:
   fleetrune scan-all --out="$out" --sites-file=sites.txt --missing
   fleetrune fleet summary "$out"
 
-Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
-scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
+Exit codes: 5 for findings or core files that count, else 4 if any site could
+not be scanned or written, else 6 for incomplete coverage with
+--fail-on=incomplete, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
 dataset, list, accepted file or core checksums file. With --missing: 1 if a site has no
 result, 4 if DIR cannot be read.
@@ -305,6 +317,9 @@ Commands:
                                       listed but not checked, or, for exploited,
                                       a scan without --exploited. stderr names
                                       the sites
+               --fail-on=incomplete   as for scan, exit 6 for gaps at scan time
+                                      on any loaded site. Can be combined with
+                                      the other values. Exit 5 wins over 6
   diff       OLD NEW                  what changed between two scans: of one site
                                       (two files), or of all sites (two
                                       directories, compared by site label)
@@ -335,6 +350,10 @@ Commands:
                                       see 'fleetrune help brief'
 
 Common flags: --format=text|markdown|csv|json  --no-color
+
+In text and Markdown, summary shows coverage across sites. findings starts
+with a work list for the open vulnerabilities shown. It counts an advisory
+once per component and site, even for a plugin with several main files.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -423,6 +442,7 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
+  - Markdown gives coverage counts across sites. With JSON they go to stderr.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as
@@ -480,6 +500,8 @@ scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
 gives. As in scan, each list of core paths shows up to 20 names and the
 number left out. The JSON inventory keeps the full lists.
+Coverage shows gaps at scan time. The work list counts each advisory once
+per component, even for a plugin with several main files.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:
@@ -628,6 +650,7 @@ or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only.
+Use --fail-on=incomplete for exit 6 on stale data, also with a severity.
 
 What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known
@@ -704,7 +727,8 @@ you knew; therefore you have to say so.
 
 Staleness: the list is stale when it was fetched more than 7 days before the
 scan (--max-advisory-age changes that), or when the catalogue was released more
-than 30 days before it. The report then warns; the marks stay. A list that is
+than 30 days before it. The report warns and the marks stay.
+With --fail-on=incomplete a stale list counts towards exit 6. A list that is
 missing, damaged or inside the site directory stops the scan (exit code 2).
 
 The catalogue also has due dates. They bind US federal agencies only, so they
@@ -821,6 +845,10 @@ fleetrune scan
      --accepted do not count until the acceptance expires, or the vulnerability
      is known to be exploited and the entry does not allow for that. The full report is still written. When the scan is also
      partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
+  6  With --fail-on=incomplete, a partial scan, no vulnerability check,
+     stale data (including the exploited list), an unknown version, a
+     requested check skipped or Composer packages listed but not checked.
+     The report is written. Exit 5 wins over 6, and 6 over 1.
 
 fleetrune scan-all
   0  Every site scanned completely and written.
@@ -829,7 +857,9 @@ fleetrune scan-all
      --exploited list, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
-  5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
+  5  Finding or checksum threshold hit on at least one site.
+  6  With --fail-on=incomplete, gaps on at least one site.
+     Precedence: 5, then 4, then 6, then 1.
 
 fleetrune fleet ...
   0  All inputs loaded.
@@ -847,6 +877,8 @@ fleetrune fleet ...
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
      in diff. checksums alone needs no vulnerability data.
+  6  With fleet findings --fail-on=incomplete, gaps at scan time as for scan.
+     Exit 5 wins over 6, and 6 over 1. diff does not take incomplete.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
   files that those commands only name. What its sites were not checked for is in
   the brief, and does not change the exit code. --names-for: also 2 without a
@@ -1020,6 +1052,10 @@ never in the scanner's environment, and write it outside the checkout: scan
 refuses a dataset inside the directory it scans. Fetch at most once a day
 (the feed is rate-limited); cache the file between jobs.
 
+Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
+with a severity as in --fail-on=high,incomplete. A finding that counts still
+gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
+
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
 A different or missing core file gives 5. No matching file gives 1.
@@ -1075,8 +1111,8 @@ GitLab CI (two jobs, so the scanner never sees the key):
   (set WORDFENCE_API_KEY as a masked CI/CD variable, scoped to the
   environment "advisories")
 
-Exit codes a pipeline sees: 5 = --fail-on hit (the job should
-fail), 1 = partial inventory (something could not be read or compared; the
+Exit codes a pipeline sees: 5 = finding or checksum threshold hit,
+6 = incomplete coverage with the option above, 1 = partial inventory (something could not be read or compared; the
 report says what), 2/3/4 = no inventory. To fail only on findings and accept
 partial scans:
   code=0; fleetrune scan ... || code=$?; [ "$code" -eq 1 ] && code=0; exit "$code"

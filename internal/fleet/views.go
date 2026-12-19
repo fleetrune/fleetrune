@@ -147,6 +147,15 @@ type VersionCount struct {
 	Sites   []string `json:"sites"`
 }
 
+// CoverageLine gives the counts for a brief, without any site names.
+func CoverageLine(sites []Site) string {
+	var totals report.CoverageTotals
+	for _, site := range sites {
+		totals.Add(site.Inv)
+	}
+	return totals.String()
+}
+
 // FleetSummary is the overview of all loaded sites.
 type FleetSummary struct {
 	Sites         []SiteSummary       `json:"sites"`
@@ -162,7 +171,8 @@ type FleetSummary struct {
 	// the first one first.
 	Expiring []ExpiringAcceptance `json:"acceptances_expiring"`
 
-	missed []PartlyChecked // see missedOf
+	coverage report.CoverageTotals
+	missed   []PartlyChecked // see missedOf
 }
 
 // attributions returns the attribution texts that cover one finding of inv: of
@@ -259,6 +269,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 	s := FleetSummary{missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	for _, site := range sites {
 		inv := site.Inv
+		s.coverage.Add(inv)
 		row := SiteSummary{
 			Name:             site.Name,
 			File:             report.DisplayPath(site.Path),

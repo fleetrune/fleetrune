@@ -15,11 +15,21 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 >
 > - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.
 
+### Coverage
+
+- Inventory: complete
+- Versions: 10 of 10 known
+- Vulnerability data: used (partial check) — core/plugins/themes: not used, Composer: used (osv-packagist, download 44 days old, stale).
+
 ### Possible known vulnerabilities
 
 > **Not checked:** No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages were checked.
 
 1 possible known vulnerability in 1 component: 1 high.
+
+**Work list**
+
+- Update guzzlehttp/guzzle (composer) 7.4.4 → at least 7.4.5: 1 advisory, highest high
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

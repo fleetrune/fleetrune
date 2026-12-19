@@ -220,6 +220,13 @@ func cmdFleet(args []string, e env) int {
 		if limit.findings() && warnNotChecked(e, sites, limit) {
 			code = exitPartial
 		}
+		if limit.incomplete {
+			for _, s := range sites {
+				if limit.warnIncomplete(e, s.Inv, siteSubject(s.Name, "")) {
+					code = exitIncomplete
+				}
+			}
+		}
 		if n > 0 {
 			code = exitThreshold
 		}

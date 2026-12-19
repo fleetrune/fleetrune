@@ -41,8 +41,8 @@ All exit 2.
 | `--format needs a value (--format=VALUE)` | `--format` as the last word, or with nothing after `=` | `--format=json` |
 | `--label needs a value (--label=VALUE)` | `--label` as the last word, or `--label=` | `--label="Acme Ltd"` |
 | `--label must be 1 to 100 printable characters (no control or invisible formatting characters)` | tab, newline, escape codes, zero-width characters, over 100 characters | plain text; quote spaces: `--label="Acme Ltd"` |
-| `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | `--fail-on` alone | add `--advisories=FILE` |
-| `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums` | e.g. `--fail-on=severe` | |
+| `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | a severity without data | add `--advisories=FILE` |
+| `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums; scan, scan-all and fleet findings also take incomplete` | e.g. `--fail-on=severe` | |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
 | `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
@@ -313,6 +313,27 @@ $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-
 
 Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 
+### Exit 6 or a complete scan with gaps
+
+A complete inventory can have no vulnerability check, stale data or a
+plugin without a version. Read **Coverage**. A severity alone can pass
+in the last two cases. [Add `incomplete`](guides/ci.md#require-complete-coverage)
+to stop on gaps. If a finding also counts, expect 5 and read stderr.
+
+- **Data not used**. Give the local dataset for core, plugins and themes.
+  Add the Composer dataset when listing packages.
+- **Stale**. Check both dates and the clocks, refresh the data and scan
+  again. Check the exploited list too if you supplied one.
+- **Unknown version**. Check the release with the supplier. A missing
+  version can be absent from `undetermined` when no advisory matched the slug.
+- **Composer skipped**. Check the scan root for `composer.lock`. If you
+  do not need packages, leave out the Composer check and its dataset.
+- **Core comparison incomplete**. Check the installed release and locale
+  against the [checksum file](guides/core-checksums.md).
+
+A repeated nightly warning is expected with `FAIL_ON_INCOMPLETE=1`.
+Leave the setting off to report only new gaps and the usual warnings.
+
 ## fleetrune scan-all
 
 | Message | Exit | Cause | Fix |
@@ -338,7 +359,7 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `SITE: could not write SITE.json into the output directory` | 4 (run continues) | disk full, or `--out` changed during the run | free space; the other sites' files are complete |
 
 A site that fails does not stop the run; the exit code is the most serious
-outcome over all sites (5 > 4 > 1 > 0). An invalid dataset or accepted file stops
+outcome over all sites (5 > 4 > 6 > 1 > 0). An invalid dataset or accepted file stops
 the run before the first site (exit 2), since it would fail every site.
 
 ## check-sites.sh, nightly.sh and the copying scripts

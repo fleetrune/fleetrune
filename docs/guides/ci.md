@@ -42,7 +42,7 @@ Use the templates in repositories your own organisation administers. The key is
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `FLEETRUNE_REF` | `v0.3.1` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
-| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums` or a combination with one severity |
+| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums`, `incomplete` or a combination with one severity |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
 | `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. Add `--no-composer-dev` when your deploy runs `composer install --no-dev`: the job's own `composer install --no-dev` only puts the code in place, and says nothing about the server |
@@ -64,9 +64,38 @@ The scanner then uses `--fail-on=high,exploited,checksums`. A different or
 missing listed core file gives 5, including a changed `version.php`. A requested
 comparison without a matching file gives 1. Treat both as a failed job.
 
+## Require complete coverage
+
+Use a build from source that includes `--fail-on=incomplete`. The release
+pinned in the templates predates the option. Set `FAIL_ON` to
+`high,exploited,incomplete` with that build. The templates request
+Composer. If your site has no lockfile, leave out both `--include-composer`
+and the Composer dataset in the scan step.
+
+For a job of your own, fail on any nonzero code and save stdout even on
+failure. Try the sample site with a missing version. Here nothing reaches
+the critical threshold, so the gap gives 6.
+
+<!-- docs-check: exit 6 -->
+```sh
+fleetrune scan testdata/sites/bedrock --include-composer \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --format=json --fail-on=critical,incomplete > /tmp/fleetrune-coverage.json
+```
+
+A finding or core file that counts still gives 5. Both 5 and 6 leave
+an inventory. A partial scan, a skipped vulnerability check, a missing
+version, stale data or a requested check that did not run can give 6.
+[All conditions and precedence](../reference/exit-codes.md#incomplete-coverage).
+
+For saved results, use `fleetrune fleet findings DIR --fail-on=high,incomplete`.
+It uses the age at scan time. Check the scan dates too. Run
+`scan-all --missing` with your sites list to find sites without a result.
+
 ## What the job says
 
-The first line of the job summary (GitHub) or the last line of the log (GitLab) is the result.
+With the default settings the first line of the job summary (GitHub) or the last line of the log (GitLab) is the result.
 The report is next to it, and the [inventory](../reference/glossary.md#inventory) is stored with
 the job.
 
@@ -124,7 +153,7 @@ done
 [Exit code](../reference/exit-codes.md) 1 means that the scan is partial, not that something is
 vulnerable, but a CI system fails the job on any code except 0. That is why the script handles it.
 
-Old data does not change the exit code of a scan: it only warns, and the report says so. The last
+Without `incomplete`, old data only gives a warning. The last
 lines fail the job for it, as `MAX_DATA_AGE` does in the templates. Without them a job with old data
 passes. Keep `--max-advisory-age` and `--max-age` the same. `inspect --fail-if-stale` ends with 1 when the
 file is valid but stale, so no text has to be read; in the inventory, `.advisories.stale` and

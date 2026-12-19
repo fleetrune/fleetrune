@@ -81,6 +81,11 @@ FleetRune report
 WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
 Status: complete
 
+COVERAGE
+  Inventory: complete
+  Versions: 7 of 8 known, unknown: register-theme-directory (plugin)
+  Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
+
 VULNERABILITIES
   Vulnerability check not run (no advisory dataset). See: fleetrune help advisories
 
@@ -203,8 +208,16 @@ FleetRune report
 WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.3.1
 Status: complete
 
+COVERAGE
+  Inventory: complete
+  Versions: 7 of 8 known, unknown: register-theme-directory (plugin)
+  Vulnerability data: used — core/plugins/themes: used [...] Composer: not used.
+
 VULNERABILITIES
   1 possible known vulnerability in 1 component: 1 medium.
+
+  Work list
+  - Update WordPress core 6.6.2 → 6.7.2: 1 advisory, highest medium
 
   COMPONENT       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   WordPress core  6.6.2         0     0    1    0       0  6.7.2
@@ -326,6 +339,8 @@ FLEET SUMMARY
   3 sites: 1 critical and 2 high findings on 1 site. 8 possible known vulnerabilities in all on 3
   sites, 0 without a fix. 1 of them is a repeat: a plugin with several main files has each finding
   once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
+  Coverage: 3 of 3 inventories complete, 23 of 25 versions known, vulnerability data used on 3
+    sites, stale on 0, 2 sites with gaps.
 
 TOP VULNERABLE COMPONENTS
   COMPONENT            SITES  WORST     FINDINGS  UPDATE TO

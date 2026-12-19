@@ -30,6 +30,12 @@ type textReport struct {
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
 	r.header()
+	if lines := coverageLines(inv); len(lines) > 0 {
+		r.heading("COVERAGE")
+		for _, line := range lines {
+			r.para(line, "  ", "    ", tf.Plain)
+		}
+	}
 	if showChecksums(inv) {
 		r.heading("CORE FILES")
 		for _, line := range checksumLines(inv) {
@@ -142,7 +148,14 @@ func (r *textReport) vulnerabilities() {
 		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
 		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
-			r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), dups)
+			updates := componentUpdates(fs, inv.Extended(), r.updates)
+			var work WorkList
+			work.add("", inv, fs, updates)
+			r.b.WriteString("\n  Work list\n")
+			for _, line := range work.Lines() {
+				r.para(line, "  - ", "    ", tf.Plain)
+			}
+			r.updateTable(updates, dups)
 		}
 		r.findings(fs, dups)
 		if hasLowConfidence(fs) || len(info) > 0 {

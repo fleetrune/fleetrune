@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -99,11 +100,14 @@ func (in Installed) notes(f *Finding, withUpdate bool) []string {
 }
 
 // Markdown shows the same content as JSON for people, and for tools that take
-// text.
-func (b *Brief) Markdown() []byte {
+// text. Only the original inventories have version coverage.
+func (b *Brief) Markdown(sites ...fleet.Site) []byte {
 	var o strings.Builder
 	t := b.Totals
 	fmt.Fprintf(&o, "# FleetRune brief %s\n\nMade on %s by FleetRune %s. %s\n\n", md(b.ID), md(b.MadeOn), md(b.MadeBy), md(b.About))
+	if len(sites) > 0 {
+		fmt.Fprintf(&o, "- %s\n", fleet.CoverageLine(sites))
+	}
 	s := t.OpenBySeverity
 	fmt.Fprintf(&o, "- %s: %s checked, %s partly checked, %s not checked\n", plural(t.Sites, "site", "sites"),
 		report.FormatInt(t.SitesChecked), report.FormatInt(t.SitesPartlyChecked), report.FormatInt(t.SitesNotChecked))

@@ -50,6 +50,9 @@ Commands:
                                       listed but not checked, or, for exploited,
                                       a scan without --exploited. stderr names
                                       the sites
+               --fail-on=incomplete   as for scan, exit 6 for gaps at scan time
+                                      on any loaded site. Can be combined with
+                                      the other values. Exit 5 wins over 6
   diff       OLD NEW                  what changed between two scans: of one site
                                       (two files), or of all sites (two
                                       directories, compared by site label)
@@ -80,6 +83,10 @@ Commands:
                                       see 'fleetrune help brief'
 
 Common flags: --format=text|markdown|csv|json  --no-color
+
+In text and Markdown, summary shows coverage across sites. findings starts
+with a work list for the open vulnerabilities shown. It counts an advisory
+once per component and site, even for a plugin with several main files.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -216,6 +223,12 @@ counts, findings by severity, status, scan date and age, dataset age), and the W
 in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
 of them.
 
+The coverage line in text and Markdown counts complete inventories, known
+versions, sites that used vulnerability data and sites with stale data.
+The last count is how many sites would give 6 with
+[`--fail-on=incomplete`](../exit-codes.md#incomplete-coverage) alone.
+It covers only the inventories that were read.
+
 A plugin with several main files has one finding for each file. The headline says how many findings
 are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
 file and names it.
@@ -310,8 +323,14 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 
 ## findings
 
-Findings are grouped by advisory: known to be exploited and malicious packages first, then by
-severity. `--min-severity` takes the same values as `--fail-on`, and `informational`. It never hides
+Text and Markdown give a [work list](../../start/read-a-report.md#the-work-list)
+for the open vulnerabilities shown, one line per component and site.
+The version to update to takes account of all open findings. The details
+group findings by advisory, with exploited findings and malicious packages first.
+
+`--fail-on=incomplete` checks [coverage](../exit-codes.md#incomplete-coverage)
+even on sites without a finding. `--min-severity` takes a severity,
+`exploited`, both together, or `informational`. It never hides
 what is known to be exploited, so `high` and `high,exploited` show the same findings; `exploited` alone
 shows only that. A value with `exploited` also says when no site was compared with the list of them. Every format says which filter was used and how many open findings it leaves out.
 
@@ -490,6 +509,7 @@ $ fleetrune fleet brief testdata/inventories --format=markdown --min-severity=cr
   `--names-from` below: stdout or stderr has to be one, so `> FILE` is fine, and a script or an assistant
   gets exit code 2. This prevents an accident. It is no protection from a program that wants the names.
 
+Markdown shows the same coverage counts as `summary`. With JSON they go to stderr.
 Gaps in the checks are in the brief, and a line on stderr counts them. They do not change the exit code.
 Files that were not read do: 1, also for a symbolic link or a name such as `a.JSON`, which the other fleet commands
 only name. The brief [cannot know](../brief-and-answer.md#what-was-not-checked) about a site without an

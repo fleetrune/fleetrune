@@ -25,7 +25,7 @@
 # has none: its last result is not sent in its place, and the upload names it.
 #
 # Exit codes, this script's own:
-#   0, 3, 4, 5  everything on the list was sent (without --send: is ready to be
+#   0, 3, 4, 5, 6  everything on the list was sent (without --send: is ready to be
 #      sent); the number is that of nightly.sh
 #   2  the check could not run or could not be compared, or the options or the
 #      list are missing or wrong; nothing was sent
@@ -33,7 +33,7 @@
 #      ended with an error (what it said is printed), a site on the list was not
 #      sent, or a result is not on the list
 #
-# Environment: ALERT_ON and WAIT_MINUTES, as in nightly.sh.
+# Environment: FAIL_ON_INCOMPLETE, ALERT_ON and WAIT_MINUTES, as in nightly.sh.
 set -uo pipefail
 umask 077
 
@@ -76,7 +76,7 @@ done
 check=$?
 if [ "$check" -ne 0 ]; then echo; fi
 case "$check" in
-  0 | 3 | 4 | 5) ;;
+  0 | 3 | 4 | 5 | 6) ;;
   *) echo "Nothing was sent to FleetRune Cloud, because the check did not finish (exit code $check)."
      exit 2 ;;
 esac

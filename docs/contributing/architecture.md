@@ -118,6 +118,7 @@ scanner.Run
 cmd/fleetrune: report.Render to stdout (8 MiB cap ─> exit 4, nothing written)
         warnings to stderr; exit 0 / 1 (partial) / 5 (--fail-on,
         open findings and, with checksums, core differences)
+        / 6 (--fail-on=incomplete, gaps at scan time)
 ```
 
 `scan` writes nothing except stdout and stderr; a failed stdout write is
@@ -179,6 +180,11 @@ just written.
   are several and the chosen one is inside an affected range.
 - JSON and CSV are sorted byte-wise; text and Markdown use natural order
   (`textfmt.NaturalCompare`), applied when rendering. Core path lists use natural order in all formats.
+- `internal/report` derives coverage from checks, component versions and
+  dataset metadata for both new and saved inventories. The work list
+  joins main files of one plugin and uses the action table's update advice.
+  Neither changes matching or inventory fields.
+
 - Informational notices are findings with severity `unknown`. They are
   listed last and never counted as vulnerabilities or by `--fail-on`.
 - An accepted finding keeps its place and severity; only the marks `accepted` and

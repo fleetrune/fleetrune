@@ -2,6 +2,8 @@
 
 4 sites: 2 critical and 5 high findings on 3 sites.
 
+Coverage: 4 of 4 inventories complete, 24 of 24 versions known, vulnerability data used on 3 sites, stale on 0, 3 sites with gaps.
+
 - **Sites:** 4
 - **With possible known vulnerabilities:** 3
 - **Partial scans:** 2

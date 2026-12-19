@@ -2,6 +2,12 @@ FleetRune report: acme-shop
 WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.2.1
 Status: complete
 
+COVERAGE
+  Inventory: complete
+  Versions: 10 of 11 known, unknown: legacy-gallery (plugin)
+  Vulnerability data: used — core/plugins/themes: used (wordfence, download 1 day old, feed 1 day
+    old, current), Composer: not used.
+
 VULNERABILITIES
   2 possible known vulnerabilities in 2 components: 1 high, 1 medium, plus 1 informational notice
   (no severity rating); 2 accepted (1 critical, 1 low).
@@ -9,6 +15,11 @@ VULNERABILITIES
   ! 1 finding counts again, as its acceptance has expired. Fix it, or review it again and set a new
     date:
     - gravityforms (plugin), advisory 6c1f0a2e-0001: expired on 2026-12-14
+
+  Work list
+  - Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
+  - Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the
+    plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
 
   COMPONENT              INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   woocommerce (plugin)   8.2.0         0     1    0    0       0  8.2.1

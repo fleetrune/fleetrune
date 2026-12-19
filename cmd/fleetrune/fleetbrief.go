@@ -146,7 +146,9 @@ func cmdFleetBrief(args []string, e env) int {
 		return fail(e, exitFatal, err.Error(), "Make it from fewer inventories, or with --min-severity=high.")
 	}
 	if f == fleet.FormatMarkdown {
-		out = b.Markdown()
+		out = b.Markdown(in.Sites...)
+	} else {
+		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", fleet.CoverageLine(in.Sites))
 	}
 	if code := e.write(out); code != exitOK {
 		return code

@@ -83,6 +83,11 @@ yet. The scanner gains no network access.
 
 In the repository, not in a release yet:
 
+- [Coverage and a work list](../start/read-a-report.md#coverage) in reports.
+  [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
+  for `scan`, `scan-all` and `fleet findings`. A nightly job can check for
+  gaps on every run.
+
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

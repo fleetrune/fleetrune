@@ -10,9 +10,21 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Possible known vulnerabilities:** 4 in 3 components (1 critical, 1 high, 1 medium, 1 low), plus 1 informational notice
 - **Scan status:** complete
 
+### Coverage
+
+- Inventory: complete
+- Versions: 10 of 11 known, unknown: legacy-gallery (plugin)
+- Vulnerability data: used — core/plugins/themes: used (wordfence, download 1 day old, feed 1 day old, current), Composer: not used.
+
 ### Possible known vulnerabilities
 
 4 possible known vulnerabilities in 3 components: 1 critical, 1 high, 1 medium, 1 low (1 without a fix), plus 1 informational notice (no severity rating).
+
+**Work list**
+
+- Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
+- Update woocommerce (plugin) 8.2.0 → 8.2.1 (some findings have no fix): 2 advisories, highest high
+- Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

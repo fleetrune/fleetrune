@@ -63,6 +63,12 @@ What a scan prints and where, and what it means when a scan is not complete.
 
 Exit codes: [all commands](exit-codes.md).
 
+Text and Markdown show [coverage](../start/read-a-report.md#coverage)
+when there is a gap and a [work list](../start/read-a-report.md#the-work-list)
+when there are open vulnerabilities. The JSON inventory keeps the individual
+checks and findings. The flag `--fail-on=incomplete` changes the exit code
+and warnings only.
+
 ## Partial results and reason codes
 
 Every inventory starts its checks with `core`, `plugins`, `themes`, `composer`,
@@ -78,7 +84,9 @@ last. Each has a status and a reason.
 | `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
 
 The inventory `status` is `partial` exactly when some check is `partial` or
-`failed`, and then the exit code is 1 (or 5 if `--fail-on` was hit). A
+`failed`. That gives 1 by default, 6 with
+[`--fail-on=incomplete`](exit-codes.md#incomplete-coverage), or 5 when a
+finding or a core file counts. A
 partial inventory is a valid, usable document: the observations in it are
 real, the lists may just be missing items.
 
@@ -100,7 +108,7 @@ The names of refused entries are never output.
 | `no_checksums_for_version` | No response for this release in the directory | Add a file for the installed version |
 | `not_enabled` | Optional check not requested, such as `composer` or `core_checksums` | Nothing, or add the flag |
 | `no_dataset` | `advisories` without `--advisories` | [Fetch a dataset](../guides/vulnerability-data.md) and pass it |
-| `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code does not change |
+| `stale_dataset` | No fetch for over 7 days, a feed that stopped updating, or a wrong clock (a dataset dated more than 24 hours after the scan) | `fleetrune-advisories fetch`; `fleetrune-advisories inspect` says which rule applies. The status is `stale`, not `partial`, and the exit code changes only with `--fail-on=incomplete` |
 | `not_found` | Wrong `--content-dir`, or `wp-config.php` moves wp-content (`WP_CONTENT_DIR`): when a standard layout has neither plugins nor themes, the report and a warning suggest `--content-dir=PATH`; `plugins/` or `themes/` missing; `version.php` missing in a given core dir; no `composer.lock` with `--include-composer` (then the composer check is `skipped`, not `failed`) | Check the layout with `--dry-run`. Normal for some setups |
 | `unreadable` | Scanning as a user who cannot read some plugin folders, or an I/O error | Run as the site's user, or scan a snapshot ([Permissions](../security/permissions.md)). The names are not in the output: [find them](#find-what-could-not-be-read) |
 | `symlink_skipped` | A plugin, theme or `mu-plugins` file that is a symlink (shared plugins, deploy tools) or another Windows reparse point, including a data deduplication tag. It is not followed | Find it with `find DIR/wp-content/plugins DIR/wp-content/mu-plugins DIR/wp-content/themes -maxdepth 2 -type l` (adjust for Bedrock). Scan the link target as its own site, or replace the link in a snapshot; see [sites deployed with a current symlink](../guides/bedrock-and-symlinks.md#sites-deployed-with-a-current-symlink) |

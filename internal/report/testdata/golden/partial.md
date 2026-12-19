@@ -19,6 +19,12 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 > - Composer (failed): The scan ran out of time before this check finished.
 > - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.
 
+### Coverage
+
+- Inventory: partial, core partial (unknown version), plugins partial (multiple), themes failed (not found), Composer failed (deadline exceeded)
+- Versions: 2 of 4 known, unknown: WordPress core, hello-dolly (plugin)
+- Vulnerability data: used (partial check) — core/plugins/themes: used (wordfence, download 15 days old, stale), Composer: not used.
+
 ### Possible known vulnerabilities
 
 No known vulnerabilities matched. This is not proof the site is secure.

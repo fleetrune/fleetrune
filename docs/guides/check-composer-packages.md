@@ -36,6 +36,11 @@ $ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata
 VULNERABILITIES
   3 possible known vulnerabilities in 3 components: 1 high, 2 medium.
 
+  Work list
+  - Update [...] (composer) v5.6.1 → 5.6.2: 1 advisory, highest high
+  - Update WordPress core 6.6.2 → 6.7.2: 1 advisory, highest medium
+  - Update [...] (composer, development) 3.11.2 → 3.11.3: 1 advisory, highest medium
+
   COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   vlucas/phpdotenv (composer)                     v5.6.1        0     1    0    0       0  5.6.2
   WordPress core                                  6.6.2         0     0    1    0       0  6.7.2

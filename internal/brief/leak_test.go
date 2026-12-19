@@ -159,7 +159,7 @@ func outputs(t testing.TB, sites ...fleet.Site) string {
 	if p := Check(b, a); len(p) > 0 {
 		t.Fatalf("a good answer is refused: %v", p)
 	}
-	all := bytes.Join([][]byte{js, b.Markdown(), WorkList(b, a, nil, false, report.Options{Width: 200}), WorkList(b, a, nil, true, report.Options{})}, []byte("\n"))
+	all := bytes.Join([][]byte{js, b.Markdown(), b.Markdown(sites...), WorkList(b, a, nil, false, report.Options{Width: 200}), WorkList(b, a, nil, true, report.Options{})}, []byte("\n"))
 	return strings.ReplaceAll(string(all), `\`, "") // Markdown escapes
 }
 

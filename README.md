@@ -147,8 +147,20 @@ WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
     data.
 
+COVERAGE
+  Inventory: complete
+  Versions: 12 of 13 known, unknown: cache-control (plugin)
+  Vulnerability data: used (partial check) — core/plugins/themes: used [...]
+
 VULNERABILITIES
   6 possible known vulnerabilities in 4 components: 1 critical, 2 high, 2 medium, 1 low.
+
+  Work list
+  - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
+    origin first (its Update URI points elsewhere, so the name may match another plugin)
+  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high
+  - Update WordPress core 6.7.1 → 6.7.2: 2 advisories, highest medium
+  - Update agency-base (theme) 4.2.0 → 4.2.1: 1 advisory, highest low
 
   COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   acme-premium (plugin)                           3.1.0         1     0    0    0       0  3.2.0
@@ -299,7 +311,9 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 ## Exit codes, platforms and limits
 
 - **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage,
-  or a dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 `--fail-on` hit.
+  or a dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 a finding or core file meets your threshold,
+  6 incomplete coverage with `--fail-on=incomplete` (in development).
+  Use `--fail-on=high,incomplete` to [stop a job on either](docs/guides/ci.md#require-complete-coverage).
   Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
   invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).
 - **Findings without a fix** can be

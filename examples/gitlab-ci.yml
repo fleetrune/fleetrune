@@ -152,6 +152,7 @@ fleetrune-scan:
         5,*checksums,*) result="FAILED: a finding or core file difference meets FAIL_ON ($FAIL_ON)." ;;
         0,*) result="PASSED: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
         1,*) result="PASSED WITH A WARNING: the scan is partial, something could not be checked." ;;
+        6,*) result="FAILED: incomplete coverage. See the report for the checks and versions." ;;
         5,*) result="FAILED: open findings count for FAIL_ON ($FAIL_ON)." ;;
         *) result="FAILED: not scanned (exit code $code). The lines above say why." ;;
       esac

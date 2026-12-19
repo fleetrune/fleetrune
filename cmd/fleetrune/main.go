@@ -28,17 +28,18 @@ import (
 )
 
 // Exit codes (docs/reference/exit-codes.md). When a scan is partial and --fail-on is hit
-// too, exitThreshold wins; scan-all combines its sites as 5 > 4 > 1 > 0.
+// too, exitThreshold wins; scan-all combines its sites as 5 > 4 > 6 > 1 > 0.
 const (
-	exitOK        = 0
-	exitPartial   = 1
-	exitUsage     = 2
-	exitLayout    = 3
-	exitFatal     = 4
-	exitThreshold = 5
-	defaultWidth  = 100
-	minWidth      = 40
-	maxWidth      = 300
+	exitOK         = 0
+	exitPartial    = 1
+	exitUsage      = 2
+	exitLayout     = 3
+	exitFatal      = 4
+	exitThreshold  = 5
+	exitIncomplete = 6
+	defaultWidth   = 100
+	minWidth       = 40
+	maxWidth       = 300
 )
 
 // env is the process environment, injectable for tests.

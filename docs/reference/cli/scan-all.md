@@ -68,6 +68,8 @@ site.
                                 exit with code 5 when any site has a finding at or
                                 above this severity, or one known to be exploited;
                                 checksums counts different or missing core files
+  --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
+                                Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
@@ -118,8 +120,9 @@ Examples:
   fleetrune scan-all --out="$out" --sites-file=sites.txt --missing
   fleetrune fleet summary "$out"
 
-Exit codes: 5 if any site hit --fail-on, else 4 if any site could not be
-scanned or written, else 1 if any scan was partial, else 0. 2 for invalid
+Exit codes: 5 for findings or core files that count, else 4 if any site could
+not be scanned or written, else 6 for incomplete coverage with
+--fail-on=incomplete, else 1 if any scan was partial, else 0. 2 for invalid
 usage, an --out that is refused, sites that need labels, or an invalid advisory
 dataset, list, accepted file or core checksums file. With --missing: 1 if a site has no
 result, 4 if DIR cannot be read.
@@ -278,6 +281,10 @@ delete it. A run that is killed cannot rename anything, so use a new directory f
 
 With `--accepted`, the status line also counts the accepted findings, and one
 warning at the end names the entries that matched on no site of the run.
+
+`--fail-on=incomplete` checks [coverage](../exit-codes.md#incomplete-coverage)
+site by site, including the Composer and core checks requested for that site.
+It still writes each usable inventory. The summary counts only the sites written.
 
 The exit code is the most serious outcome over all sites
 ([exit codes](../exit-codes.md#fleetrune-scan-all)).

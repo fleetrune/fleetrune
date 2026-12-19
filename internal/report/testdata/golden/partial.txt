@@ -14,6 +14,13 @@ WordPress version unknown · standard layout · scanned 2026-12-15 10:00 UTC · 
   - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks,
     special files or unsafe names, unreadable files, limits or unknown versions.
 
+COVERAGE
+  Inventory: partial, core partial (unknown version), plugins partial (multiple), themes failed (not
+    found), Composer failed (deadline exceeded)
+  Versions: 2 of 4 known, unknown: WordPress core, hello-dolly (plugin)
+  Vulnerability data: used (partial check) — core/plugins/themes: used (wordfence, download 15 days
+    old, stale), Composer: not used.
+
 VULNERABILITIES
   No known vulnerabilities matched. This is not proof the site is secure.
 

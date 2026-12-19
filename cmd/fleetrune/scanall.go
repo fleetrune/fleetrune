@@ -542,7 +542,7 @@ func cmdScanAll(args []string, e env) int {
 
 	code := exitOK
 	worse := func(c int) {
-		rank := map[int]int{exitOK: 0, exitPartial: 1, exitFatal: 2, exitThreshold: 3}
+		rank := map[int]int{exitOK: 0, exitPartial: 1, exitIncomplete: 2, exitFatal: 3, exitThreshold: 4}
 		if rank[c] > rank[code] {
 			code = c
 		}

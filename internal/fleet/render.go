@@ -365,6 +365,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	o.para(s.coverage.String(), "  ", "    ", plain)
 	if msg := checksumWarning(s); msg != "" {
 		o.para(msg, "  ! ", "    ", tf.Yellow)
 	}
@@ -776,6 +777,24 @@ func (o *textOut) components(m ComponentMatrix) {
 	t.Render(&o.b, o.width, o.color)
 }
 
+func (l FindingList) workList() []string {
+	var work report.WorkList
+	bySite := map[string][]model.Finding{}
+	var names []string
+	for _, f := range l.Findings {
+		if _, ok := bySite[f.Site]; !ok {
+			names = append(names, f.Site)
+		}
+		bySite[f.Site] = append(bySite[f.Site], f.Finding)
+	}
+	for _, name := range names {
+		if inv := l.sites[name]; inv != nil {
+			work.AddSite(name, inv, bySite[name])
+		}
+	}
+	return work.Lines()
+}
+
 func (o *textOut) findings(l FindingList) {
 	o.coreFiles(l.CoreFiles)
 	o.heading("FINDINGS")
@@ -825,6 +844,12 @@ func (o *textOut) findings(l FindingList) {
 	}
 	if n := expiredIn(l.Findings); n > 0 {
 		o.para(report.CountAgain(n)+".", "  ! ", "    ", tf.Yellow)
+	}
+	if lines := l.workList(); len(lines) > 0 {
+		o.b.WriteString("\n  Work list\n")
+		for _, line := range lines {
+			o.para(line, "  - ", "    ", plain)
+		}
 	}
 	o.findingBlocks(l.Findings)
 	if len(l.Accepted) > 0 {
@@ -1280,7 +1305,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
 		if t.Sites > 0 {
-			p("%s\n\n", headline(t))
+			p("%s\n\n%s\n\n", headline(t), x.coverage)
 		}
 		p("- **Sites:** %s\n- **With possible known vulnerabilities:** %s\n- **Partial scans:** %s\n- **Not checked for vulnerabilities:** %s\n- **Possible known vulnerabilities:** %s", report.FormatInt(t.Sites),
 			report.FormatInt(t.SitesWithFindings), report.FormatInt(t.Partial), report.FormatInt(t.NoDataset), report.FormatInt(t.Findings.Total()-t.Findings.Unknown))
@@ -1457,6 +1482,13 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			}
 			if n := expiredIn(x.Findings); n > 0 {
 				p("%s.\n\n", report.CountAgain(n))
+			}
+			if lines := x.workList(); len(lines) > 0 {
+				p("### Work list\n\n")
+				for _, line := range lines {
+					p("- %s\n", md(line))
+				}
+				p("\n")
 			}
 			mdFindings(&b, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })

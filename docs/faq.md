@@ -227,8 +227,9 @@ fi
 ```
 
 Common causes in CI: a symlinked plugin, or a version FleetRune could not compare with the
-advisory data. Old data, on the other hand, does not change the exit code of a scan: it only
-warns. The last lines fail the job for it. The complete templates in [Run it in CI](guides/ci.md)
+advisory data. By default old data gives a warning. With
+[`--fail-on=incomplete`](reference/exit-codes.md#incomplete-coverage)
+it gives 6 unless another threshold gives 5. The last lines fail the job for it. The complete templates in [Run it in CI](guides/ci.md)
 do all of this already.
 
 ### Can I scan a zip file or a backup?

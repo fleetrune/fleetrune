@@ -9,16 +9,18 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
-// threshold holds the conditions in --fail-on. Any one can give exit 5.
+// threshold holds the conditions in --fail-on. Incomplete coverage gives 6, the others 5.
 // The zero value is no --fail-on.
 type threshold struct {
-	severity  string // "" = none
-	exploited bool
-	checksums bool
+	severity   string // "" = none
+	exploited  bool
+	checksums  bool
+	incomplete bool
 }
 
 const (
-	failOnValues         = "--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums"
+	diffFailOnValues     = "--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums"
+	failOnValues         = diffFailOnValues + "; scan, scan-all and fleet findings also take incomplete"
 	failOnNeedsDataset   = "--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')"
 	failOnNeedsChecksums = "--fail-on with checksums needs --core-checksums=FILE or DIR"
 	failOnNeedsList      = "--fail-on with exploited needs --exploited=FILE: without the list nothing is known to be exploited (see 'fleetrune help exploited')"
@@ -36,6 +38,11 @@ func parseThreshold(s string) (threshold, bool) {
 				return threshold{}, false
 			}
 			t.severity = v
+		case "incomplete":
+			if t.incomplete {
+				return threshold{}, false
+			}
+			t.incomplete = true
 		case "checksums":
 			if t.checksums {
 				return threshold{}, false
@@ -63,7 +70,7 @@ func parseMinSeverity(s string) (min, given string, ok bool) {
 		return s, s, true
 	}
 	t, ok := parseThreshold(s)
-	if t.checksums {
+	if t.checksums || t.incomplete {
 		return "", "", false
 	}
 	if ok && t.severity == "" {
@@ -73,6 +80,17 @@ func parseMinSeverity(s string) (min, given string, ok bool) {
 }
 
 func (t threshold) findings() bool { return t.exploited || t.severity != "" }
+
+// warnIncomplete reports gaps even when a finding wins over them.
+func (t threshold) warnIncomplete(e env, inv *model.Inventory, subject string) bool {
+	if t.incomplete {
+		if why := report.IncompleteReason(inv); why != "" {
+			warn(e, subject, "--fail-on="+t.String()+": "+why)
+			return true
+		}
+	}
+	return false
+}
 
 // met reports whether f counts. Findings without a rating ("unknown") rank
 // below low, so only exploited can count them.
@@ -101,6 +119,9 @@ func (t threshold) String() string {
 	}
 	if t.checksums {
 		v = append(v, "checksums")
+	}
+	if t.incomplete {
+		v = append(v, "incomplete")
 	}
 	return strings.Join(v, ",")
 }

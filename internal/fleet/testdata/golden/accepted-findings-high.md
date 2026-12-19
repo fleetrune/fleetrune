@@ -2,6 +2,12 @@
 
 2 findings count again, as their acceptance has expired.
 
+### Work list
+
+- clinic: Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
+- events: Update elementor (plugin) 3.6.0 → at least 3.6.3: 1 advisory, highest high
+- acme-shop: Update woocommerce (plugin) 8.2.0 → 8.2.1 (some findings have no fix): 1 advisory, highest high
+
 | Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Critical | clinic | plugin contact-form-7 | 5.3.1 | 5.3.2 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/wf-cf7-0001>) | expired 2026-12-14 | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |

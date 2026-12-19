@@ -32,8 +32,20 @@ WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
     data.
 
+COVERAGE
+  Inventory: complete
+  Versions: 12 of 13 known, unknown: cache-control (plugin)
+  Vulnerability data: used (partial check) — core/plugins/themes: used [...]
+
 VULNERABILITIES
   6 possible known vulnerabilities in 4 components: 1 critical, 2 high, 2 medium, 1 low.
+
+  Work list
+  - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
+    origin first (its Update URI points elsewhere, so the name may match another plugin)
+  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high
+  - Update WordPress core 6.7.1 → 6.7.2: 2 advisories, highest medium
+  - Update agency-base (theme) 4.2.0 → 4.2.1: 1 advisory, highest low
 
   COMPONENT                                       INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   acme-premium (plugin)                           3.1.0         1     0    0    0       0  3.2.0
@@ -88,7 +100,7 @@ PLUGINS (9)
 
 The second block says either `Status: complete` or `PARTIAL SCAN`.
 
-- **Complete**: every check finished. The lists are whole, as far as the
+- **Complete**: no check was partial or failed. A check can still have been skipped. The lists are whole, as far as the
   files can tell.
 - **Partial**: something could not be read or compared. What is listed is
   correct, but something may be missing from the list, so "not listed" does
@@ -99,6 +111,25 @@ The second block says either `Status: complete` or `PARTIAL SCAN`.
 
 In the example the vulnerability check is partial because one plugin,
 `cache-control`, does not say which version it is.
+
+## Coverage
+
+Look here even when the status is complete. This block appears when
+something was missed, a check could not finish or the data was stale.
+
+- **Inventory** says whether the scanner could list the software. In the
+  example the lists are complete. The vulnerability check is partial.
+- **Versions** counts core, each plugin entry file, each theme and each
+  listed Composer package. Up to three unknown versions are named. A
+  plugin can lack a version even when the data has no advisory for it.
+  A branch name in a lockfile is known but may be impossible to compare.
+- **Vulnerability data** says which datasets were used, how old they were
+  at scan time and whether they were stale. The exploited list appears
+  when supplied. Without it nothing is known about exploitation.
+  A scan without advisory data cannot tell you about vulnerabilities.
+
+The [strict option](../guides/ci.md#require-complete-coverage) lets a job
+stop on these gaps.
 
 ## Core files
 
@@ -114,6 +145,26 @@ differs, check the release and locale and whether that file was changed.
 The report still lists other differences. Treat the scan as partial until
 you verify the release. A requested check with no matching file also makes
 the scan partial.
+
+## The work list
+
+Read this before the table. Each line is one job for one site. Remove
+malicious packages. Review components without a listed fix or with
+conflicting versions. For an update, read the version after the arrow.
+Within each group, findings known to be exploited come first.
+
+In the example, `agency-tools` has two main files. Both match the same
+advisory. That makes one job and one advisory in the work list. Both
+rows stay in the table and in the count of six findings. The two
+advisories for WordPress core also make one job.
+
+**Check the plugin's origin first** means the Update URI points to
+another source. A private plugin can share a folder name with the
+affected plugin. Check who supplied it before acting on the match.
+The severity and the threshold still apply.
+
+Accepted findings and informational notices stay in the details.
+They add no job to the list.
 
 ## The action table
 

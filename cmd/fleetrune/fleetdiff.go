@@ -50,8 +50,8 @@ func cmdFleetDiff(args []string, e env) int {
 	var limit threshold
 	if *failOn != "" {
 		var ok bool
-		if limit, ok = parseThreshold(*failOn); !ok {
-			return usageErr(e, failOnValues, "fleet")
+		if limit, ok = parseThreshold(*failOn); !ok || limit.incomplete {
+			return usageErr(e, diffFailOnValues, "fleet")
 		}
 	}
 	if len(pos) != 2 {

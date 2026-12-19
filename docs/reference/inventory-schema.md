@@ -382,6 +382,14 @@ The distinction is the point of the format. Never collapse them.
 | `"active": null` | not known (always, in 1.0, 1.1 and 1.2) | |
 | `"label": null` | no `--label` given | |
 
+The [coverage summary](../start/read-a-report.md#coverage) needs no new
+field. Count core and the entries in `plugins`, `themes` and `composer`.
+A null version is unknown even when `undetermined` is empty. Read `checks`
+for skipped, partial and failed checks. Check `stale` in each dataset and
+list that is present. Use `collected_at` as the reference for their ages.
+[`--fail-on=incomplete`](exit-codes.md#incomplete-coverage) works with
+all three inventory versions.
+
 How to tell "no `Version` header" from "an invalid one": the first is
 normal and leaves the check `ok`; the second makes the check `partial
 unknown_version` (`malformed` for a theme's `parent`). Neither tells

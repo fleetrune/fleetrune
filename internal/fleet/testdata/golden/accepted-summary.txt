@@ -3,6 +3,8 @@ FLEET SUMMARY
   sites, 1 without a fix. Partial scans: 1. Sites not checked for vulnerabilities: 1. Accepted, not
   counted here: 3 (1 critical, 1 high, 1 informational). Composer packages listed but not checked
   for vulnerabilities: events.
+  Coverage: 5 of 6 inventories complete, 33 of 34 versions known, vulnerability data used on 5
+    sites, stale on 1, 4 sites with gaps.
   ! 2 findings count again, as their acceptance has expired: clinic, acme-shop.
   ! 1 acceptance expires within 30 days: hello-elementor wf-hello-0001 on 2026-12-15 (1 site).
 

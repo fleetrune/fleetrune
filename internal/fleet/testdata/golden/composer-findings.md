@@ -1,5 +1,15 @@
 ## Possible known vulnerabilities across the fleet
 
+### Work list
+
+- bedrock: Remove evil/pack (composer, development) 5.0.2 (malicious package): 1 advisory, highest critical
+- acme-shop: Update contact-form-7 (plugin) 5.3.1 → at least 5.3.2: 1 advisory, highest critical
+- bedrock: Update twig/twig (composer) 3.14.0 → 3.14.1: 1 advisory, highest high
+- packages: Update twig/twig (composer) 3.13.0 → 3.14.1: 1 advisory, highest high
+- acme-shop: Update woocommerce (plugin) 8.2.0 → at least 8.2.1 (some findings have no fix): 2 advisories, highest high
+- bedrock: Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
+- packages: Update woocommerce/woocommerce (composer) 8.2.0 → 8.2.1: 1 advisory, highest high
+
 | Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Related | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Critical | bedrock | composer evil/pack (development) | 5.0.2 | malicious package: remove it |  | [MAL-2026-0001](<https://example.test/advisories/MAL-2026-0001>) | The package itself is malware. Remove it, do not update it, and treat what it could reach (files, database, keys) as exposed. | Malicious code in evil/pack |

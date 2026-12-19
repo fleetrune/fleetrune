@@ -103,3 +103,22 @@ func TestFindingsMarkdownTellsMainFilesApart(t *testing.T) {
 		t.Errorf("entry named without need\n%s", solo)
 	}
 }
+
+func TestWorkListBySite(t *testing.T) {
+	a, b := twoMainFiles(oldScan, "2.0.0"), twoMainFiles(oldScan, "2.0.0")
+	b.Label = ptr("shop")
+	b.Findings[1].Confidence = model.ConfidenceLow
+	all := sites(a, b)
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := strings.Join(strings.Fields(rendered(t, Findings(all, ""), format)), " ")
+		if strings.Count(out, "Update tools (plugin)") != 2 || strings.Count(out, "1 advisory, highest high") != 2 || !strings.Contains(out, "check the plugin's origin first") {
+			t.Errorf("%s: %s", format, out)
+		}
+		if filtered := rendered(t, Findings(all, "critical"), format); strings.Contains(filtered, "Update tools") {
+			t.Errorf("%s: hidden finding shown", format)
+		}
+		if summary := rendered(t, Summary(all, testNow), format); !strings.Contains(summary, "Coverage: 2 of 2") {
+			t.Errorf("%s: missing coverage", format)
+		}
+	}
+}

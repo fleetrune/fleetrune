@@ -25,10 +25,12 @@
 #      site on the list that could not be copied or scanned, and open findings
 #      that the last run could not have found, because it did not check for them.
 #      Also copy warnings alone with ALERT_COPY_WARNINGS=1
+#   6  incomplete coverage with FAIL_ON_INCOMPLETE=1
 #   3  the vulnerability data is too old, or has a date in the future
 #   2  the check could not run or could not be compared, or DIR cannot be written;
-#      also an unknown option or a wrong ALERT_ON, ALERT_COPY_WARNINGS or WAIT_MINUTES
-# When several are true, all of it is printed and the highest number wins.
+#      also an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
+#      ALERT_COPY_WARNINGS or WAIT_MINUTES
+# When several are true, the order is 5, 4, 6, 3, 2.
 # 1 is not used.
 #
 # Each thing is said once. These are said on every run until they are solved: a
@@ -59,6 +61,8 @@
 #              a severity and "exploited". Add checksums for differing or missing
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
+#   FAIL_ON_INCOMPLETE  1 to check every current inventory with
+#              --fail-on=incomplete on every run. Default: 0.
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
@@ -87,6 +91,10 @@ case "$alert_on" in
   *[!a-z,]*) echo "nightly.sh: ALERT_ON must be a level such as high,exploited" >&2; exit 2 ;;
 esac
 
+case "${FAIL_ON_INCOMPLETE:-0}" in
+  0 | 1) ;;
+  *) echo "nightly.sh: FAIL_ON_INCOMPLETE must be 0 or 1" >&2; exit 2 ;;
+esac
 case "${ALERT_COPY_WARNINGS:-0}" in
   0 | 1) ;;
   *) echo "nightly.sh: ALERT_COPY_WARNINGS must be 0 or 1" >&2; exit 2 ;;
@@ -417,11 +425,29 @@ if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
 
 if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 1 ]; then status=4; fi
 
+# A diff answers only what changed. Check the current inventories separately
+# so a gap that lasts several nights is reported each time.
+coverage=""
+if [ "${FAIL_ON_INCOMPLETE:-0}" = 1 ]; then
+  coverage="$("$scanner" fleet findings "$new" --fail-on=incomplete 2>&1 > /dev/null)"
+  case "$?" in
+    0) coverage="" ;;
+    6) if [ "$status" -lt 4 ] && [ "$status" -ne 2 ]; then status=6; fi ;;
+    *) tell "FleetRune: could not check coverage. $coverage"
+       exit 2 ;;
+  esac
+fi
+
 report() {
   if [ -n "$since" ]; then
     echo "FleetRune: $(date '+%F %H:%M'), compared with the run of $since"
   else
     echo "FleetRune: $(date '+%F %H:%M'), the first run for $alert_on"
+  fi
+  if [ -n "$coverage" ]; then
+    echo
+    echo "INCOMPLETE COVERAGE:"
+    printf '%s\n' "$coverage"
   fi
   if [ -n "$old" ]; then
     echo

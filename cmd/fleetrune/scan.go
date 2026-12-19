@@ -336,6 +336,9 @@ func failOnExit(e env, inv *model.Inventory, failOn threshold, code int, subject
 	if failOn == (threshold{}) {
 		return code
 	}
+	if failOn.warnIncomplete(e, inv, subject) {
+		code = exitIncomplete
+	}
 	open, accepted := report.SplitAccepted(inv.Findings)
 	n := failOn.count(open)
 	if msg := failOn.text(n, failOn.count(accepted), "possible known vulnerability", "possible known vulnerabilities"); msg != "" {

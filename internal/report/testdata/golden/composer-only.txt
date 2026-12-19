@@ -6,11 +6,20 @@ WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0
   - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks,
     special files or unsafe names, unreadable files, limits or unknown versions.
 
+COVERAGE
+  Inventory: complete
+  Versions: 10 of 10 known
+  Vulnerability data: used (partial check) — core/plugins/themes: not used, Composer: used
+    (osv-packagist, download 44 days old, stale).
+
 VULNERABILITIES
   ! No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages
     were checked. See: fleetrune help advisories
 
   1 possible known vulnerability in 1 component: 1 high.
+
+  Work list
+  - Update guzzlehttp/guzzle (composer) 7.4.4 → at least 7.4.5: 1 advisory, highest high
 
   COMPONENT                     INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   guzzlehttp/guzzle (composer)  7.4.4         0     1    0    0       0  at least 7.4.5

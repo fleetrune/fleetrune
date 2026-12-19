@@ -68,6 +68,9 @@ cp "$here/fresh/wordfence.json" "$out/"
 	sums := filepath.Join(tools, "checksums-6.9.json")
 	writeFile(t, sums, `{"checksums":{"wp-login.php":"d41d8cd98f00b204e9800998ecf8427e"}}`)
 	cases := []templateCase{
+		{name: "strict without lock", site: clean, fetch: "ok", settings: map[string]string{
+			"FAIL_ON": "critical,incomplete",
+		}, want: []string{"incomplete coverage", "Composer skipped"}, wantNot: []string{"not scanned"}},
 		{name: "checksum gate", site: clean, fetch: "ok", settings: map[string]string{
 			"FAIL_ON": "critical,checksums", "SCAN_OPTIONS": "--core-checksums=" + sums,
 		}, want: []string{"FAIL_ON (critical,checksums)", "wp-login.php"}, wantNot: []string{"open findings count"}},

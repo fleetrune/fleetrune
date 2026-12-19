@@ -20,6 +20,8 @@ scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
 gives. As in scan, each list of core paths shows up to 20 names and the
 number left out. The JSON inventory keeps the full lists.
+Coverage shows gaps at scan time. The work list counts each advisory once
+per component, even for a plugin with several main files.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:
@@ -81,6 +83,11 @@ findings](../matching.md#two-spellings-of-one-release). The report says so above
 
 It never knows about vulnerabilities published after the scan. The line with the age of the advisory
 data says how old the answer is; scan again for a new one.
+
+The [coverage and work list](../../start/read-a-report.md#coverage) use
+the saved versions, checks, dates and findings. To check for gaps in a
+script, use `fleet findings FILE --fail-on=incomplete`. A successful
+`report` still gives 0 whatever the scan found.
 
 ## What is refused
 
