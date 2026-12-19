@@ -71,6 +71,8 @@
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
+#   FLEETRUNE_WORDFENCE  path to the WordPress dataset for check-sites.sh
+#              (default: DIR/data/wordfence.json)
 #   FLEETRUNE_RSYNC  path to rsync for copies (default: rsync on PATH)
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180

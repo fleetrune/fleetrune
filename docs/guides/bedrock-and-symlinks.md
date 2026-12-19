@@ -55,14 +55,21 @@ On Linux and macOS scan the `current` link itself. The scan directory may be a s
 resolved once, at the start, so the whole scan reads one release even if a
 deploy switches the link meanwhile. Below that, no symlink is followed.
 
-Tested on a Trellis-like tree (a copy of the Bedrock fixture as a release,
-`web/app/uploads` linked to `shared/uploads`):
+Try it on a copy of the Bedrock fixture with shared uploads.
 
-```text
-$ ls -l
-current -> releases/20261215093000
-releases
-shared
+```sh
+deploy=$(mktemp -d)
+mkdir "$deploy/releases" "$deploy/shared"
+cp -R testdata/sites/bedrock "$deploy/releases/20261215093000"
+cd "$deploy"
+ln -s releases/20261215093000 current
+mv current/web/app/uploads shared/uploads
+ln -s "$deploy/shared/uploads" current/web/app/uploads
+```
+
+```console
+$ readlink current
+releases/20261215093000
 $ fleetrune scan current --format=json | jq -c '{layout: .wordpress.layout, plugins: (.plugins|length), checks: [.checks[] | "\(.id)=\(.status)"]}'
 {"layout":"bedrock","plugins":6,"checks":["core=ok","plugins=ok","themes=ok","composer=skipped","advisories=skipped"]}
 ```
@@ -71,7 +78,12 @@ The uploads symlink does not matter: uploads are never read. After adding a
 plugin that is a symlink into `shared/` (a pattern some teams use for cache
 plugins):
 
-```text
+```sh
+mkdir shared/cache
+ln -s "$deploy/shared/cache" current/web/app/plugins/w3-total-cache
+```
+
+```console
 $ fleetrune scan current --format=json | jq -c '{plugins: [.plugins[].slug], check: .checks[1]}'
 fleetrune: warning: plugins check is partial (symlink_skipped): one or more symbolic links were not followed. 1 plugin folder or file was not inspected (1 symbolic link). It is not listed below and was not checked for vulnerabilities. Rename or resolve it and rescan, or check it by hand.
 {"plugins":["akismet","query-monitor","wordpress-seo","bedrock-autoloader","disallow-indexing","register-theme-directory"],"check":{"id":"plugins","status":"partial","reason":"symlink_skipped","skipped":[{"reason":"symlink_skipped","count":1}]}}
@@ -83,7 +95,6 @@ whatever it points to is not in the list. The scan is partial (exit 1). The
 report does not name the link (names of refused entries are not output); find
 it with (run in the deploy root from the test above):
 
-<!-- docs-check: skip (needs the deploy tree from the test above, not in the repository) -->
 ```console
 $ find current/web/app/plugins/ current/web/app/mu-plugins/ current/web/app/themes/ -maxdepth 2 -type l
 current/web/app/plugins/w3-total-cache

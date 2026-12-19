@@ -123,6 +123,7 @@ The scanner ignores these variables. Set them in the job that runs the
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
+| `FLEETRUNE_WORDFENCE` | `DIR/data/wordfence.json`, then `DIR/advisories.json` | `check-sites.sh`, also via `nightly.sh` and `upload-nightly.sh` | [Another path](../../start/first-night.md#if-the-data-has-another-name) for the WordPress dataset. Relative to the working directory. A missing file stops the job. |
 | `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
 | `RSYNC_LINKS` | unset, copy links as links | `snapshot-rsync.sh` | `drop` leaves links out of the copy. The scanner then cannot report them. |
 | `RUN_DATE` | today's local date | `check-sites.sh` | Inventory folder date (`YYYY-MM-DD`). `nightly.sh` sets it so a run across midnight uses one date. |

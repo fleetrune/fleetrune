@@ -4,4 +4,6 @@ description: Install FleetRune, scan a first site and learn to read the report.
 weight: 10
 ---
 
-Install the two programs, then follow the tutorial from a first inventory to a summary of several sites. The tutorial uses sample sites from the repository, so you need neither a server nor an API key to try it.
+Build all three programs from one checkout. Follow the tutorial from a
+first inventory to a fleet summary, then try the nightly job twice. The
+sample sites in the repository need no server or API key.

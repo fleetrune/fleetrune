@@ -17,6 +17,11 @@ last one, and send a mail only when something needs you. Two jobs do it:
    [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
    reported. It needs no API key. For sites on other servers it needs an SSH login.
 
+Run `nightly.sh DIR` with the folder that holds your lists and data.
+Without a folder it uses `$HOME/fleetrune`. Try the [first night](../start/first-night.md)
+by hand with two local sites. It shows the file names, the first report
+and what changes on the second run.
+
 For unattended copies [collect with a restricted key](collect.md). That guide has
 [a cron file](../../examples/collector.cron) and [separate systemd jobs](collect.md#with-systemd)
 for copying and scanning on your own Linux machine.
@@ -245,6 +250,7 @@ For mail about gaps and separate mail about updates, replace the
 `nightly.sh` line with these two. Each run copies and scans the sites.
 The second run shares the day's inventories and logs with the first.
 
+<!-- docs-check: skip (crontab entries) -->
 ```text
 30 6 * * * FAIL_ON_INCOMPLETE=1 "$HOME/fleetrune/scripts/nightly.sh"
 45 6 * * * ALERT_ON=updates "$HOME/fleetrune/scripts/nightly.sh"
@@ -265,6 +271,7 @@ usual shell to find the paths. If needed, put lines like these above the
 jobs in your crontab. Give paths without arguments. Include the directory
 of `ssh` and `sftp` in `PATH`.
 
+<!-- docs-check: skip (crontab variables) -->
 ```text
 FLEETRUNE=/opt/tools/bin/fleetrune
 FLEETRUNE_ADVISORIES=/opt/tools/bin/fleetrune-advisories

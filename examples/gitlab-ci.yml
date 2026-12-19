@@ -11,6 +11,10 @@
 # 4. Add a schedule (Build > Pipeline schedules), daily, to catch newly
 #    published advisories.
 #
+# To try all three programs locally from a FleetRune checkout of next, run
+# CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+# The pinned release below has only the scanner and fetcher.
+#
 # What the jobs do, every setting and every case in which they fail:
 # https://docs.fleetrune.com/guides/ci/
 

@@ -73,8 +73,10 @@ the same type and slug, a Composer package in two versions, or a plugin and a th
 Composer package in the entry provides. They cannot be accepted separately. A warning lists
 them, so that you can check that the reason is true for each:
 
-```text
-fleetrune: warning: acme: accepted file: entry 1 (plugin dup, 1234) covers 2 installed components: dup/dup.php 1.0, dup.php 2.0 (must-use)
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
+[...]
+fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
 ```
 
 When only the third point fails, the finding counts and is marked as having an

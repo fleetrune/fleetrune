@@ -39,6 +39,8 @@
 #                                 exploited vulnerabilities are marked
 # DIR/advisories.json and DIR/cisa-kev.json, where earlier versions of this
 # script had them, still work; a file in DIR/data is used first.
+# Set FLEETRUNE_WORDFENCE=/path/to/file.json to use that dataset instead.
+# A relative path starts in the working directory. A missing override stops the run.
 #
 # With data/osv-packagist.json the automatic Composer check writes inventory
 # 1.2 for sites without composer.lock. Earlier releases cannot read those
@@ -128,10 +130,11 @@ pick() {
     printf '%s' "$base/$2"
   fi
 }
-wordfence="$(pick wordfence.json advisories.json)"
+wordfence="${FLEETRUNE_WORDFENCE:-$(pick wordfence.json advisories.json)}"
+[ -n "$wordfence" ] || die "$base/data/wordfence.json is missing. Fetch it with fleetrune-advisories or set FLEETRUNE_WORDFENCE=/path/to/file.json"
+there "$wordfence" || die "$wordfence is missing. Check FLEETRUNE_WORDFENCE"
 packages="$(pick osv-packagist.json)"
 exploited="$(pick cisa-kev.json cisa-kev.json)"
-[ -n "$wordfence" ] || die "$base/data/wordfence.json is missing; fetch it with fleetrune-advisories"
 for list in hosting.txt sites.txt; do
   if there "$base/$list" && { [ ! -f "$base/$list" ] || [ ! -r "$base/$list" ]; }; then die "cannot read $base/$list"; fi
 done

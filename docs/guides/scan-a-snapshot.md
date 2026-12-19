@@ -50,6 +50,7 @@ For a list, put the option before the source in
 [hosting.txt](scan-many-sites.md#sites-on-many-servers). The script passes it
 to both steps.
 
+<!-- docs-check: skip (hosting.txt entry) -->
 ```text
 shop rsync --content-dir=app reader@example.com:./
 ```
@@ -111,7 +112,16 @@ finds `Style.css` or `MU-Plugins` depends on the server: not on most of them (Li
 takes capital and small letters for the same (Windows, macOS). The scanner does as the disk does, and the
 scripts cannot see which kind of server it is:
 
-```text
+```sh
+demo=$(mktemp -d)
+cp -R testdata/sites/standard "$demo/site"
+mkdir "$demo/site/wp-content/themes/bakery"
+touch "$demo/site/wp-content/themes/bakery/Style.css"
+```
+
+```console
+$ examples/snapshot-rsync.sh "$demo/site/" "$demo/copy"
+[...]
 snapshot-rsync.sh: note: these are not in this copy, because their names have other capital letters than the ones that WordPress looks for:
     wp-content/themes/bakery/Style.css (not style.css)
 ```
@@ -126,7 +136,15 @@ levels of the snapshot (`find -maxdepth 2 -type l`). A symlinked
 FleetRune does not follow links, so everything behind it would be missing
 from the scan:
 
-```text
+```sh
+cp -R testdata/sites/bedrock "$demo/shop"
+mv "$demo/shop/web/app" "$demo/shared"
+ln -s "$demo/shared" "$demo/shop/web/app"
+```
+
+```console
+$ examples/snapshot-rsync.sh "$demo/shop/" "$demo/shop-copy"
+[...]
 snapshot-rsync.sh: warning: the snapshot has symbolic links near the top;
   fleetrune does not follow them, so what is behind them is not scanned:
     web/app

@@ -49,6 +49,7 @@ Give each hosting account a short name in the file `~/.ssh/config`. Here it is
 `bakery`. The server, port and user name are in the control panel; the port is
 often not 22.
 
+<!-- docs-check: skip (SSH configuration) -->
 ```text
 Host bakery
   HostName server12.example.net
@@ -120,6 +121,7 @@ Write the list `~/fleetrune/hosting.txt`, one site per line: a label, how to
 copy, and where from. A label has only the letters a to z, digits, `.`, `_` and `-`. `Shop` and
 `shop` count as the same label.
 
+<!-- docs-check: skip (hosting.txt entries) -->
 ```text
 # LABEL             HOW     FROM
 bakery.example      rsync   bakery:public_html

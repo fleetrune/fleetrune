@@ -17,6 +17,7 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
 
 ## The recommended setup
 
+<!-- docs-check: skip (isolation diagram) -->
 ```text
   machine A (network, no site files)        machine B or container (no network)
   ----------------------------------        ------------------------------------
@@ -119,6 +120,7 @@ docker run --rm --pull=never \
 
 Result of that exact command:
 
+<!-- docs-check: skip (recorded Docker run and snapshot comparison) -->
 ```text
 fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data.
 [exit=1]
@@ -167,6 +169,7 @@ make sure the snapshot has no nested mounts.
 command against a copy of the standard fixture and asserts the results. Its
 output from this run:
 
+<!-- docs-check: skip (recorded Docker test) -->
 ```text
 docker-test: ok    scan with dataset exited 1 as expected (advisories partial: undetermined)
 docker-test: ok    stdout: out.json: valid FleetRune inventory (schema 1.0, partial, scanned 2026-12-15 05:23 UTC)
@@ -211,6 +214,7 @@ check. `make guard` checks the package graph on six platforms and the
 linked symbols on the host. The two programs with network access serve
 as positive controls.
 
+<!-- docs-check: skip (symbol counts depend on the build and toolchain) -->
 ```text
 guard: deps ok for linux/amd64 (144 packages, none forbidden)
 guard: deps ok for linux/arm64 (144 packages, none forbidden)
@@ -238,6 +242,7 @@ dependencies and the build settings. This example is from macOS.
 go version -m bin/fleetrune
 ```
 
+<!-- docs-check: skip (trimmed build metadata for macOS) -->
 ```text
 bin/fleetrune: go1.27.5
 	path	github.com/fleetrune/fleetrune/cmd/fleetrune
@@ -273,6 +278,7 @@ strace -f -e trace=openat,openat2 fleetrune scan /testdata/sites/standard --advi
 Excerpt (kernel 7.0, linux/arm64; options of the long `openat2` lines
 shortened):
 
+<!-- docs-check: skip (recorded Linux system calls) -->
 ```text
 openat(AT_FDCWD, "/sys/kernel/mm/transparent_hugepage/hpage_pmd_size", O_RDONLY) = 3
 openat(AT_FDCWD, "/proc/self/cgroup", O_RDONLY|O_CLOEXEC) = 3
@@ -322,6 +328,7 @@ docker run --rm --cap-add=SYS_PTRACE --security-opt seccomp=unconfined -v "$PWD"
 
 Its last lines on this run:
 
+<!-- docs-check: skip (recorded Linux trace test) -->
 ```text
 OK: 23 traced scans, no network, exec, out-of-plan open, or write outside the scan-all --out directory.
 atime of hello.php after a scan (was 2001-01-01): 2001-01-01 00:00:00.000000000 +0000

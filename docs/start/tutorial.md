@@ -17,9 +17,9 @@ You can do all of it now, without an API key or a server: the steps use made-up
 sites from the repository. Where real sites need something else, the command
 for them follows.
 
-First [install](install.md) the two programs. For the report wording shown here
-and `--fail-on=incomplete` in step 5, [build from `next`](install.md#build-from-source).
-The made-up sites are in the repository, so clone it too and stay in the clone:
+Use Git and Go 1.26 or newer on Linux or macOS. For the reports and
+`--fail-on=incomplete` in step 5, [build from `next`](install.md#build-from-source).
+If you already have that clone, start in its top directory.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
@@ -27,8 +27,14 @@ git clone --branch next https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
-If you [built from source](install.md#build-from-source), you already have the
-clone. Then make a working directory outside the repository and outside any site:
+Build all three programs and put them on your path for this shell.
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+export PATH="$PWD/bin:$PATH"
+```
+
+Make a working directory outside the repository and outside any site.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-tutorial" "$HOME/fleetrune-tutorial/inventories"
@@ -258,7 +264,6 @@ inventory as given and never derived from the site:
 
 ```sh
 fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/bedrock-site.json"
-fleetrune validate "$HOME/fleetrune-tutorial/inventories/bedrock-site.json"
 ```
 
 ```console
@@ -274,7 +279,8 @@ fleetrune scan testdata/sites/bedrock --label=bedrock-site --advisories="$HOME/f
 
 It starts like this:
 
-```markdown
+```console
+$ head -n 11 "$HOME/fleetrune-tutorial/bedrock-site.md"
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
 Scanned 2026-12-15 01:30 UTC with FleetRune 0.3.1. The scan reads files only; it does not log in to the site or run its code.
@@ -304,6 +310,7 @@ Run it [on the server](../guides/run-on-a-server.md) as the site's user, or on
 
 ## 5. Site two, and what "partial" means
 
+<!-- docs-check: exit 1 -->
 ```console
 $ fleetrune scan testdata/sites/standard --label=standard-site --advisories="$HOME/fleetrune-tutorial/advisories.json" --format=json > "$HOME/fleetrune-tutorial/inventories/standard-site.json"
 fleetrune: warning: standard-site: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
@@ -312,7 +319,9 @@ fleetrune: warning: standard-site: advisories check is partial (undetermined): s
 Exit code 1, and a warning on stderr that names the site by its label (the
 JSON on stdout is still complete and valid). The text report spells it out:
 
-```text
+```console
+$ fleetrune report "$HOME/fleetrune-tutorial/inventories/standard-site.json"
+[...]
 ! PARTIAL SCAN: 1 check is partial. Results below may be missing items; do not treat them as
   complete.
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
@@ -409,15 +418,14 @@ list of site directories in turn, writes one inventory per site into a
 directory you name, and prints the fleet summary at the end. The output
 directory must be outside every site. `scan-all` writes only there.
 
-```sh
-fleetrune scan-all --out="$HOME/fleetrune-tutorial/nightly" \
+It prints one line per site, then the summary.
+
+<!-- docs-check: exit 1 -->
+```console
+$ fleetrune scan-all --out="$HOME/fleetrune-tutorial/nightly" \
   --advisories="$HOME/fleetrune-tutorial/advisories.json" \
   testdata/sites/standard testdata/sites/bedrock
-```
-
-It prints one line per site, then the summary:
-
-```text
+[...]
 standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
 
@@ -438,6 +446,7 @@ sites on other servers: [scan many sites](../guides/scan-many-sites.md).
 ## Next
 
 - [Vulnerability data](../guides/vulnerability-data.md): get a key and fetch the real data.
+- [First night](first-night.md) with two local sites.
 - [Scan many sites](../guides/scan-many-sites.md), also on other servers, and
   [schedule it](../guides/schedule.md).
 - [Find updates](../guides/find-updates.md) even without an advisory.

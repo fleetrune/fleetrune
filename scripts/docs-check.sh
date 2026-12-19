@@ -12,6 +12,7 @@
 # block to block):
 #   - console blocks: only lines starting with "$ " are commands (a trailing
 #     "\" continues them); the other lines are output, see below;
+#     output before the first command is an error unless the block is skipped;
 #   - sh, bash and shell blocks: every statement (lines are joined until
 #     `bash -n` accepts them).
 # Output. What a console block shows after a command must be in what the command
@@ -48,7 +49,9 @@
 #   <!-- docs-check: exit N -->         every statement in the block must exit
 #                                      N; a reason in parentheses may follow
 # An unknown or malformed marker, or a marker not followed by a code block,
-# is a failure. A statement that uses sudo, ssh, scp, curl, wget, git clone
+# is a failure. In docs/ and README.md, mark plain text and Markdown examples
+# with a reason too, so no report slips past the console comparison. Generated
+# blocks are checked by docsgen. A statement that uses sudo, ssh, scp, curl, wget, git clone
 # or docker is never run: without a skip marker it is a failure.
 #
 # Front matter (a "---" block at the very top of a file) is not checked.
@@ -220,10 +223,15 @@ def is_fr(cmd):
     return bool(first) and first[0] in ("fleetrune", "fleetrune-advisories", "fleetrune-upload")
 
 
+generated = False
 pending = None  # (line, "skip"|"exit", value)
 i = 0
 while i < len(lines):
     l = lines[i]
+    if l.startswith("<!-- BEGIN GENERATED: "):
+        generated = True
+    elif l == "<!-- END GENERATED -->":
+        generated = False
     m = anymarker.search(re.sub(r"`+[^`]*`+", "", l))  # not in inline code
     if m:
         body = m.group(1)
@@ -255,7 +263,10 @@ while i < len(lines):
     body = [b[len(indent):] if b.startswith(indent) else b for b in lines[start:j]]
     i = j + 1
     mk, pending = pending, None
+    skipped = mk and mk[1] == "skip"
     if lang not in RUN:
+        if (path == "README.md" or path.startswith("docs/")) and lang in ("", "text", "markdown") and not generated and not skipped:
+            out("BAD", "-", start, "use console with a $ command for output, or docs-check: skip (reason)")
         continue
     stmts = []  # [line number, text, output shown]
     if lang == "console":
@@ -270,6 +281,9 @@ while i < len(lines):
                 stmts.append([ln, cmd, ""])
             elif stmts:
                 stmts[-1][2] += b + "\n"
+            elif b.strip() and not skipped:
+                out("BAD", "-", start + k + 1, "console output needs a $ command first")
+                break
             k += 1
     else:
         cur, ln0 = "", None
@@ -328,7 +342,7 @@ def plain(text):
 for record in open(sys.argv[1], encoding="utf-8"):
     kind, _, line, _, shown = record.rstrip("\n").split("\t")
     path = os.path.join(sys.argv[2], line + ".err")
-    if kind not in ("fr", "other") or not shown or not os.path.exists(path):
+    if kind not in ("fr", "other") or not shown:
         continue
     printed = plain(open(path, encoding="utf-8", errors="replace").read())
     pos = 0
@@ -373,6 +387,9 @@ for doc in "${DOCS[@]}"; do
 	{
 		echo 'cd "$1" || exit 1'
 		echo 'umask 002'
+		# Use the sample files, programs and alert level even on a machine
+		# that runs the nightly job with other settings.
+		echo 'unset FLEETRUNE_WORDFENCE FLEETRUNE ALERT_ON FAIL_ON_INCOMPLETE ALERT_COPY_WARNINGS RUN_DATE'
 		printf 'export PATH=%q:"$PATH" HOME=%q TMPDIR=%q COLUMNS=100\n' "$BIN" "$work/home" "$work/tmp"
 		while IFS=$'\t' read -r kind exp ln cmd _; do
 			case "$kind" in fr | other) ;; *) continue ;; esac
@@ -412,7 +429,7 @@ for doc in "${DOCS[@]}"; do
 		if [ "$exp" != 2 ] && grep -qE "unknown flag|needs a value|Run 'fleetrune help|syntax error|command not found" "$work/err/$ln.err" 2>/dev/null; then
 			ok=0
 		fi
-		msg="$doc:$ln: exit [$codes], expected ${exp/-/default}: $cmdline :: $(head -c 300 "$work/err/$ln.err" 2>/dev/null | tr '\n' ' ')"
+		msg="$doc:$ln: exit [$codes], expected ${exp/-/default}: $cmdline :: $(head -c 300 "$work/err/$ln.err" 2>/dev/null | LC_ALL=C tr '\n' ' ')"
 		if [ "$kind" = fr ]; then
 			total=$((total + 1))
 			if [ "$ok" = 1 ]; then pass=$((pass + 1)); else
@@ -427,9 +444,12 @@ for doc in "${DOCS[@]}"; do
 			fi
 		fi
 	done <"$work/results.tsv"
+	if ! "$PYTHON" "$TMP/compare.py" "$work/stmts.tsv" "$work/err" >"$work/comparison"; then
+		problems+=("$doc: could not compare the output")
+	fi
 	while IFS= read -r line; do
 		[ -n "$line" ] && problems+=("$doc:$line")
-	done < <("$PYTHON" "$TMP/compare.py" "$work/stmts.tsv" "$work/err")
+	done < "$work/comparison"
 	ran=$(wc -l <"$work/results.tsv" | tr -d ' ')
 	want=$(grep -cE $'^(fr|other)\t' "$work/stmts.tsv")
 	[ "$ran" = "$want" ] || problems+=("$doc: only $ran of $want statements ran (did a command exit the shell?)")

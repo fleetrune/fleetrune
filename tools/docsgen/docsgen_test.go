@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 const overview = `Most used:
@@ -37,6 +38,11 @@ func fakeGenerator() *generator {
 		"fleetrune-upload --help":           "sends\n",
 	}
 	return &generator{
+		skill: fstest.MapFS{
+			"SKILL.md":        {Data: []byte("abc")},
+			"references/z.md": {},
+			"references/a.md": {},
+		},
 		run: func(bin string, args ...string) (string, error) {
 			cmd := strings.Join(append([]string{bin}, args...), " ")
 			out, ok := outputs[cmd]
@@ -116,6 +122,7 @@ func TestGenerate(t *testing.T) {
 		{name: "scan --list-checks", want: "\n```text {class=flow}\nchecks\n```\n\n"},
 		{name: "scan --list-data-fields", want: "\n```text {class=flow}\nfields\n```\n\n"},
 		{name: "schema-fields inventory", want: "| `a` | string | no |  |  |"},
+		{name: "skill-checksums", want: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  SKILL.md\n"},
 		{name: "fleet-fields", want: "### Fields of summary"},
 		{name: "help nope", err: "no help for it"},
 		{name: "help empty", err: "printed nothing"},
@@ -145,10 +152,30 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+func TestSkillChecksums(t *testing.T) {
+	g := fakeGenerator()
+	first, err := g.generate("skill-checksums")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(first, "  references/a.md\n") || !strings.HasSuffix(first, "  references/z.md\n```\n\n") {
+		t.Fatalf("references out of order or missing: %q", first)
+	}
+	files := g.skill.(fstest.MapFS)
+	files["references/a.md"].Data = []byte("changed")
+	if next, err := g.generate("skill-checksums"); err != nil || next == first {
+		t.Fatalf("changed reference: %q, %v", next, err)
+	}
+	delete(files, "SKILL.md")
+	if _, err := g.generate("skill-checksums"); err == nil {
+		t.Fatal("missing skill accepted")
+	}
+}
+
 func TestRequired(t *testing.T) {
 	tests := []struct{ name, overview, want, err string }{
-		{"topics on two lines", strings.Replace(overview, " | exit-codes", " |\n          exit-codes", 1), "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields", ""},
-		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields", ""},
+		{"topics on two lines", strings.Replace(overview, " | exit-codes", " |\n          exit-codes", 1), "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields|skill-checksums", ""},
+		{"list", overview, "help scan|help version|help|help ci|help exit-codes|advisories-help|upload-help|schema-fields inventory|schema-fields advisories|schema-fields exploited|schema-fields accepted|schema-fields brief|schema-fields answer|fleet-fields|skill-checksums", ""},
 		{"no commands line", "Topics:   fleetrune help ci\n", "", "no longer lists"},
 		{"no topics line", "Commands: scan\n", "", "no longer lists"},
 		{"unreadable list", "Commands: scan, and more\nTopics:   fleetrune help ci\n", "", `cannot read "and more"`},
@@ -173,7 +200,7 @@ func TestRequired(t *testing.T) {
 // allBlocks is a document that satisfies the coverage check.
 func allBlocks(skip string) string {
 	var b strings.Builder
-	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields"} {
+	for _, n := range []string{"help", "help scan", "help version", "help ci", "help exit-codes", "advisories-help", "upload-help", "schema-fields inventory", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields", "skill-checksums"} {
 		if n != skip {
 			b.WriteString(begin(n) + end + "\n")
 		}
@@ -258,7 +285,7 @@ func TestProcess(t *testing.T) {
 		}
 	})
 
-	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields"} {
+	for _, missing := range []string{"help", "help scan", "help exit-codes", "advisories-help", "upload-help", "schema-fields advisories", "schema-fields exploited", "schema-fields accepted", "schema-fields brief", "schema-fields answer", "fleet-fields", "skill-checksums"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			dir, _ := write(t, allBlocks(missing))
 			for _, check := range []bool{false, true} {

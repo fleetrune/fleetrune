@@ -161,7 +161,7 @@ one dependency, `golang.org/x/sys`. On Windows the scanner uses only the
 standard library.
 
 ```sh
-go build -trimpath -o bin/fleetrune ./cmd/fleetrune
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 test -z "$(go list -deps ./cmd/fleetrune | grep -E '^(net|net/http|os/exec|crypto/tls|plugin)$')" && echo "no network, exec or plugin packages"
 go version -m bin/fleetrune
 ```

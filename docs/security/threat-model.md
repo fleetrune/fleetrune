@@ -36,6 +36,7 @@ where the name alone is ambiguous.
 
 ## Trust boundaries
 
+<!-- docs-check: skip (trust boundaries diagram) -->
 ```text
             untrusted                         trusted (your choice)
   ┌──────────────────────────┐          ┌──────────────────────────┐

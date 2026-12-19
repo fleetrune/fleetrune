@@ -138,7 +138,29 @@ cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/
 fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
   --max-collection-age=3650d --out-dir="$work/after"
 fleetrune fleet diff "$work/before" "$work/after" --new-only
-fleetrune fleet findings "$work/after" --by=site --advisory=00000000-0000-4000-8000-000000000021
+```
+
+### Find one advisory
+
+Use `--advisory` with the ID from the new findings. Keep `--by=site`
+to see the update for each site.
+
+```console
+$ fleetrune fleet findings "$work/after" --by=site --advisory=00000000-0000-4000-8000-000000000021
+FINDINGS
+  Advisory: 00000000-0000-4000-8000-000000000021
+  2 possible known vulnerabilities on 2 sites: 2 high.
+  No open finding is left out because of --advisory=00000000-0000-4000-8000-000000000021.
+
+  acme-shop
+  - Update woocommerce (plugin) 8.2.0 → 9.4.4, not 9.4.3: 1 advisory, highest high
+
+  florist
+  - Update woocommerce (plugin) 8.2.1 → 9.4.4, not 9.4.3: 1 advisory, highest high
+[...]
+```
+
+```sh
 fleetrune fleet find woocommerce "$work/after" --version='<=9.4.2'
 ```
 

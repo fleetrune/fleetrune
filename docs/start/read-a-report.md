@@ -181,7 +181,11 @@ In the example, `agency-tools` has two main files. Both match the same
 advisory. The headline counts it once. The row says "2 entry files".
 Different versions or fixes still get separate rows. The JSON keeps
 both findings. That is why `scan-all` status lines and `fleet summary`
-count six findings here. The two advisories for core also make one job.
+count six findings here.
+
+The two advisories for WordPress core also make one job. One lists fixes
+on several branches. For 6.7.1 the first fix above the installed version
+is 6.7.2. A fix for an older branch would leave this site vulnerable.
 
 **Check the plugin's origin first** means the Update URI points to
 another source. A private plugin can share a folder name with the
@@ -215,22 +219,24 @@ certain:
   somewhere other than WordPress.org, so it may be a paid or custom plugin
   that only shares its name with the vulnerable one. Ask whoever maintains
   the plugin.
-- A plugin folder with two plugin files in it counts once per file.
-  `agency-tools` is one plugin and one problem, shown twice.
+- Several files in one plugin folder can have plugin headers. Check
+  which entry files belong to the affected plugin.
 
 ## "At least", "no fix" and informational notices
 
 The example does not show these, so here is the same part of a report from
-the project's test data
-([complete-findings.txt](../../internal/report/testdata/golden/complete-findings.txt)):
+a [saved inventory](../../internal/report/testdata/golden/complete-findings.json).
+This older format does not say whether an update clears every finding.
 
-```text
+```console
+$ fleetrune report internal/report/testdata/golden/complete-findings.json
+[...]
   4 possible known vulnerabilities in 3 components: 1 critical, 1 high, 1 medium, 1 low (1 without a
   fix), plus 1 informational notice (no severity rating).
-
+[...]
   COMPONENT                INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
-  contact-form-7 (plugin)  5.3.1         1     0    0    0       0  5.3.2
-  woocommerce (plugin)     8.2.0         0     1    0    1       1  8.2.1
+  contact-form-7 (plugin)  5.3.1         1     0    0    0       0  at least 5.3.2
+  woocommerce (plugin)     8.2.0         0     1    0    1       1  at least 8.2.1
   gravityforms (plugin)    2.7.3         0     0    1    0       0  at least 2.7.4
 [...]
   low           woocommerce (plugin) 8.2.0 · no fix listed
@@ -320,9 +326,13 @@ component name. Scan again or use `rematch` to get the ranges.
 
 The "Advisory data" line says when the list of vulnerabilities was
 downloaded. A vulnerability published after that moment is not in the
-report. When the list is older than 7 days, the report says so:
+report. The default limit is 7 days. Use a one-hour limit to see the
+warning with the sample data.
 
-```text
+<!-- docs-check: exit 1 -->
+```console
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=1h
+[...]
   ! The advisory data was older than the allowed age when this scan ran. Advisories published since
     it was fetched are missing. Refresh it with: fleetrune-advisories fetch
 ```

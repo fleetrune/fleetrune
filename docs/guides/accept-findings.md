@@ -148,7 +148,9 @@ The JSON and the `--fail-on` message count both files. An entry names a type and
 installed component that has both, and a warning lists them. Check that your reason
 is true for each:
 
-```text
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
+[...]
 fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
 ```
 
@@ -203,8 +205,10 @@ With `--exploited=FILE`, a scan knows which vulnerabilities attackers are
 when the vulnerability got on that list after you wrote the entry. The report and a warning
 say so:
 
-```text
-fleetrune: warning: acme: an accepted finding is known to be exploited, so it counts: [...]
+```console
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --exploited=testdata/advisories/sample-exploited.json --format=json > /dev/null
+[...]
+fleetrune: warning: acme: 2 accepted findings are known to be exploited, so they count: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (CVE-2026-90010)
 ```
 
 Look at it again. If you knew about the attacks and accept the finding all the same, add
@@ -221,14 +225,21 @@ Look at it again. If you knew about the attacks and accept the finding all the s
   nothing left to do. A warning on stderr names it, so you can delete it.
   `scan-all` warns only when no site of the run needed the entry.
 
-  ```text
-  fleetrune: warning: accepted file: matched nothing: entry 2 (plugin old-slider, 1234)
+  ```console
+  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
+  [...]
+  fleetrune: warning: accepted file: matched nothing: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010), entry 2 (plugin acme-premium, 00000000-0000-4000-8000-000000000011)
   ```
 
   An entry about a Composer package that no scan of the run could check is not a reason to
   delete it. The warning says why instead:
 
-  ```text
+  ```sh
+  jq '.accepted = [.accepted[0] + {component_type:"composer", slug:"vlucas/phpdotenv", advisory_id:"GHSA-0000-0000-0001"}]' examples/accepted.json > "$HOME/fleetrune-composer.json"
+  ```
+
+  ```console
+  $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --accepted="$HOME/fleetrune-composer.json" --format=json > /dev/null
   fleetrune: warning: accepted file: matched nothing: entry 1 (composer vlucas/phpdotenv, GHSA-0000-0000-0001; Composer packages were not checked: scan with --include-composer and a Composer dataset)
   ```
 
