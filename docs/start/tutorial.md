@@ -27,7 +27,7 @@ git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
-Build all three programs and put them on your path for this shell.
+Build both programs and put them on your path for this shell.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...

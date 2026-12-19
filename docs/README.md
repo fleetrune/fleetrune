@@ -17,7 +17,7 @@ This is the index for readers on GitHub. Start with
 
 | Page | What it gets you |
 | --- | --- |
-| [Install](start/install.md) | The programs, with Homebrew, a signed download, Go, Docker or from source |
+| [Install](start/install.md) | The scanner and fetcher, with Homebrew, a signed download, Go, Docker or from source |
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [First night](start/first-night.md) | Run the nightly job twice on local folders and see what changed |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
@@ -45,7 +45,7 @@ This is the index for readers on GitHub. Start with
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
-| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Send approved reports to the hosted service (not publicly available yet) |
+| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Build the unreleased uploader from `next` (service not publicly available yet) |
 
 ## Reference
 

@@ -44,7 +44,7 @@
 #
 # With data/osv-packagist.json the automatic Composer check writes inventory
 # 1.2 for sites without composer.lock. Earlier releases cannot read those
-# files. Update FleetRune and fleetrune-upload together.
+# files.
 #
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #

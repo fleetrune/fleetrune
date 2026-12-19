@@ -7,6 +7,9 @@ for building and testing see [building and testing](build.md).
 
 ## Three programs, one module
 
+This page describes `next`. The [uploader](../guides/upload-to-cloud.md) is
+unreleased. FleetRune Cloud is not publicly available yet.
+
 Module `github.com/fleetrune/fleetrune`, Go standard library plus one
 dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 `internal/outdir` on Unix). The Windows reader uses only the standard library.

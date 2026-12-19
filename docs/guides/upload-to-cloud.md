@@ -25,11 +25,18 @@ site again. Its `matched_at` and `matched_by` describe that comparison.
 No report marked `rematched: true` is sent. Other reports in the directory
 are handled as usual.
 
-Use the uploader from the [release archive](../start/install.md#download)
-or build all three programs in a [clone of `v0.4.0`](../start/install.md#build-from-source).
+No release includes `fleetrune-upload` yet. Build all three programs from
+the same commit on `next`. With Git and Go 1.26 or newer, start in a new folder.
+
+<!-- docs-check: skip (clones from the network) -->
+```sh
+git clone --branch next https://github.com/fleetrune/fleetrune.git fleetrune-next
+cd fleetrune-next
+```
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+export PATH="$PWD/bin:$PATH"
 ```
 
 <!-- docs-check: skip (installs into a system directory) -->
@@ -470,9 +477,9 @@ scanned twice, so the service gets what you got: with your accepted findings, th
 exploited ones and the Composer packages that you choose to send.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` as for
-`nightly.sh`, the three [scripts](../start/install.md#get-the-example-scripts)
-`upload-nightly.sh`, `nightly.sh` and `check-sites.sh` next to each other, and
-`~/fleetrune/upload-list.txt`. Make the list from the results of a day:
+`nightly.sh`. Copy `upload-nightly.sh`, `nightly.sh` and `check-sites.sh` from
+`examples/` in the same clone of `next` to `~/fleetrune/scripts/`.
+Make `~/fleetrune/upload-list.txt` from the results of a day.
 
 <!-- docs-check: skip (your own results) -->
 ```sh

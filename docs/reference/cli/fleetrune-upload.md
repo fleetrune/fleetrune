@@ -6,6 +6,8 @@ weight: 60
 
 # fleetrune-upload
 
+Build `fleetrune-upload` from `next`. No release includes it yet.
+
 Sends inventories to FleetRune Cloud, a hosted service that is **not publicly
 available yet**. It shows what it would send and sends nothing without `--send`.
 It never reads a site. Step by step:

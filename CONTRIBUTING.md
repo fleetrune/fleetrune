@@ -23,7 +23,7 @@ Docker is needed only for `make docker` and
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone https://github.com/fleetrune/fleetrune.git
+git clone --branch next https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 export GOTOOLCHAIN=local
 make build

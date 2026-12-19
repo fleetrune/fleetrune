@@ -616,7 +616,6 @@ A saved report can tell this from `skipped not_found` with an explicit
 When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
 check Composer automatically. They write inventory 1.2 for every site
 without `composer.lock`. FleetRune through 0.3.1 cannot read those files.
-Update FleetRune and `fleetrune-upload` together.
 
 [`rematch`](cli/rematch.md) always writes 1.2, including for a 1.0 or 1.1
 input. Only a rematch has the following fields. A scan leaves them out.

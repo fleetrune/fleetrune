@@ -67,7 +67,7 @@ For [releases](../guides/find-updates.md), the fetcher asks `api.wordpress.org`
 for core offers and pages of the public plugin and theme directories.
 It sends no site name, installed versions or list of components.
 
-A separate program, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
+An unreleased program on `next`, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
 service that is not publicly available yet. It takes inventories, not sites, shows
 what it would send, and sends nothing without `--send`
 ([threat model](threat-model.md#uploading-reports)).

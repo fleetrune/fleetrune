@@ -361,6 +361,9 @@ dates above gives 5 with or without that flag.
 
 ## fleetrune-upload
 
+Build `fleetrune-upload` from `next`. No release includes it yet.
+FleetRune Cloud is not publicly available yet.
+
 | Code | Meaning |
 | --- | --- |
 | 0 | Every report was stored, was already there or is marked `skip`. A preview can still lack `--url` or have `SITE-ID` placeholders |

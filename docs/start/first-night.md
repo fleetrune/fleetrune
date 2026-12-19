@@ -39,7 +39,7 @@ with `--source=releases`. Give both commands `--out-dir="$dir/data"` with
 `dir` set to your folder. The scheduled `examples/fetch-data.sh` takes
 no argument. It reads `$HOME/fleetrune/wordfence.env` and writes only to
 `$HOME/fleetrune/data`. The scan needs no key.
-The optional [upload job](../guides/upload-to-cloud.md#6-run-it-every-night)
+On `next`, the unreleased [upload job](../guides/upload-to-cloud.md#6-run-it-every-night)
 uses the same folder and also needs `DIR/upload-list.txt`.
 
 ## Try two local sites

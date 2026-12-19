@@ -983,7 +983,7 @@ information about a client's site:
 
 ## What fleetrune-upload sends
 
-The scanner sends nothing. `fleetrune-upload`, a separate program for a hosted
+The scanner sends nothing. `fleetrune-upload`, an unreleased program on `next` for a hosted
 service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 

@@ -10,8 +10,7 @@ plugins are active, detect malware or prove that a site is safe.
 ## Install
 
 On Linux or macOS, use Git and Go 1.26 or newer for the examples below.
-Start in a clone of `v0.4.0` for the sample sites, scripts and all three
-programs.
+Start in a clone of `v0.4.0` for the sample sites, scripts and both programs.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
@@ -24,8 +23,8 @@ CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 export PATH="$PWD/bin:$PATH"
 ```
 
-This builds the scanner `fleetrune`, the fetcher `fleetrune-advisories`
-and the optional `fleetrune-upload`. The [install guide](docs/start/install.md)
+This builds the scanner `fleetrune` and the fetcher `fleetrune-advisories`.
+The [install guide](docs/start/install.md)
 also covers Homebrew, [signed downloads](docs/security/verify-a-release.md),
 containers and [Windows](docs/start/install.md#windows).
 See [what changed in 0.4](docs/start/upgrade.md#from-03-to-04).
@@ -98,11 +97,14 @@ and [threat model](docs/security/threat-model.md).
 | Check core files and packages | [Compare core files](docs/guides/core-checksums.md), [check Composer packages](docs/guides/check-composer-packages.md) |
 | Plan updates | [Find updates](docs/guides/find-updates.md), [known exploitation](docs/guides/known-exploited.md), [accept findings](docs/guides/accept-findings.md) |
 | Check a fleet | [Collect copies](docs/guides/collect.md), [list work by site](docs/guides/scan-many-sites.md#ask-questions), [find sites by advisory](docs/guides/find-affected-sites.md#find-one-advisory), [check saved inventories again](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit) |
-| Share findings | [Client reports](docs/guides/client-report.md), [AI assistant](docs/guides/ai-assistant.md), [Cloud upload](docs/guides/upload-to-cloud.md) (service not yet public) |
+| Share findings | [Client reports](docs/guides/client-report.md), [AI assistant](docs/guides/ai-assistant.md) |
 | Automate scans | [CI](docs/guides/ci.md), [exit codes](docs/reference/exit-codes.md), [limits and platforms](docs/reference/limits-and-platforms.md), [performance](docs/reference/performance.md) |
 | Look up a command | `fleetrune help`, [cheat sheet](docs/reference/cheat-sheet.md), [reference](docs/reference/cli/_index.md), [examples](examples/), [jq](examples/jq-cheatsheet.md) |
 | Get help | [All documentation](docs/README.md), [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | Contribute | [Contributing](CONTRIBUTING.md), [roadmap](docs/contributing/roadmap.md), [changelog](CHANGELOG.md), [report a vulnerability](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
+
+The [upload tool](docs/guides/upload-to-cloud.md) is in the repository on
+`next`. No release includes it yet. FleetRune Cloud is not publicly available yet.
 
 ## Licence
 

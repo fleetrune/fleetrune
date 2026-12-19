@@ -32,6 +32,9 @@ development build was checked by cross-compiling.
 
 ## Build
 
+These instructions use `next`. The third program, [`fleetrune-upload`](../guides/upload-to-cloud.md),
+is unreleased. FleetRune Cloud is not publicly available yet.
+
 <!-- docs-check: skip (builds into the repository) -->
 ```sh
 make build

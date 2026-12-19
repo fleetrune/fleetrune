@@ -11,6 +11,9 @@ pages is the output of the programs themselves. The examples run from the root
 of a clone, against the made-up sites in `testdata/`. The commands that you need most are on one
 page in the [cheat sheet](../cheat-sheet.md).
 
+Build `fleetrune-upload` from `next`. No release includes it yet.
+FleetRune Cloud is not publicly available yet.
+
 ## Commands
 
 | Command | What it does | Touches |
