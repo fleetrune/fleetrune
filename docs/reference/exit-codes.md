@@ -227,6 +227,9 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
 
+Version drift and a change of spelling alone do not change the exit code.
+A version that `find` cannot compare stays in the results for a manual check.
+
 For `--fail-on=checksums`, `fleet findings` counts any different or missing
 core file. `fleet diff` counts only new differences or missing files. Both
 give 5 on a hit. With `checksums` alone a missing advisory dataset has no effect.
@@ -263,7 +266,9 @@ and does not change the code. Details: [two directories](cli/fleet.md#two-direct
 a file or folder was not read, so that sites are missing; that includes symbolic links and names such as `a.JSON`. With `--names-for`, 4 also means that the inventories do not
 make that brief, and 2 that there is no terminal. `fleet check-answer` ends with 0 only when the answer matches the brief,
 and with 4 when it does not or when a file cannot be used; nothing is on stdout then. 2 is invalid usage,
-or `--names-from` without a terminal.
+or `--names-from` without a terminal. The codes are the same for briefs
+of [format 1.0 and 1.1](brief-and-answer.md). An unsupported version or a 1.0 brief
+with `spellings` gives 4.
 
 ## fleetrune report
 

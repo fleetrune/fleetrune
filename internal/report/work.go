@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -18,6 +19,7 @@ type workItem struct {
 	advisories                           map[string]bool // true if at least one entry has no fix
 	entries                              int
 	low, exploited, malicious, different bool
+	advice                               componentUpdate // of the last entry, for comparing spellings
 }
 
 func (w workItem) action() string {
@@ -142,7 +144,8 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 			if w == nil {
 				continue
 			}
-			if w.installed != u.installed {
+			// Two entries of one release are one version, however written.
+			if !sameRelease(u.typ, w.installed, u.installed) {
 				w.installed = "multiple versions"
 			}
 			w.malicious = w.malicious || u.malicious
@@ -151,15 +154,35 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 				target = u.to()
 			}
 			if w.entries > 0 {
-				w.different = w.different || w.target != target
+				w.different = w.different || w.target != target && !sameAdvice(u.typ, w.advice, u)
 				if k.kind != "" {
 					w.name = pluginName(model.Plugin{Slug: k.slug, Kind: k.kind}, false)
 				}
 			}
 			w.entries++
-			w.target = target
+			if w.entries == 1 || !sameAdvice(u.typ, w.advice, u) {
+				w.target, w.advice = target, u
+			}
 		}
 	}
+}
+
+// sameRelease is true for one release, however it is written. Identical
+// strings are one release even outside the version grammar.
+func sameRelease(typ, a, b string) bool {
+	return a == b || advisory.SameRelease(typ, a, b)
+}
+
+// sameAdvice reports whether two entries get the same update, perhaps in
+// another spelling. Then the work list names the first spelling.
+func sameAdvice(typ string, a, b componentUpdate) bool {
+	if a.malicious != b.malicious || a.confirmed != b.confirmed || (a.found == nil) != (b.found == nil) || !sameRelease(typ, a.target, b.target) {
+		return false
+	}
+	if a.found == nil || a.confirmed {
+		return true
+	}
+	return a.found.State == b.found.State && sameRelease(typ, a.found.Version, b.found.Version) && sameRelease(typ, a.found.Instead, b.found.Instead)
 }
 
 func (l WorkList) Lines() []string {

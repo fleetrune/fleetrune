@@ -86,11 +86,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	g := &generator{
 		run: func(bin string, args ...string) (string, error) { return runBinary(tmp, bin, args...) },
 		schema: func(name string) ([]byte, error) {
-			return os.ReadFile(filepath.Join(*root, "schemas", name+"-v1.json"))
+			return os.ReadFile(filepath.Join(*root, "schemas", schemaFile(name)))
 		},
 	}
 	status := process(g, *docs, *check, stdout, stderr)
 	return max(status, versions(*root, *check, stdout, stderr))
+}
+
+// The released brief-v1.json still describes 1.0 alone.
+func schemaFile(name string) string {
+	if name == "brief" {
+		return "brief-v1.1.json"
+	}
+	return name + "-v1.json"
 }
 
 // buildBinaries builds the programs into dir with the fixed version.

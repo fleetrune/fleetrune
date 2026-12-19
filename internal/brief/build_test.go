@@ -308,3 +308,139 @@ func TestBriefCoverageLine(t *testing.T) {
 		t.Errorf("missing counts or name leaked: %s", out)
 	}
 }
+
+func TestInstalledSpellings(t *testing.T) {
+	one := func(name, v, fix string) fleet.Site {
+		return site(name, finding("forms", v, "wf-cf7-0001", "high", fix))
+	}
+	b := build(one("one", "v3.4.1", "V3.5"), one("two", "3.4.1", "3.5"), one("three", "V.3.4.1", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 1 || len(rows[0].Sites) != 3 || b.Totals.Open != 3 {
+		t.Errorf("installed: %+v", rows)
+	}
+	data, err := b.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range [][]byte{data, b.Markdown()} {
+		for _, v := range []string{"3.4.1", "v3.4.1", "V.3.4.1", "V3.5", "3.5"} {
+			if !bytes.Contains(out, []byte(v)) {
+				t.Errorf("missing %s in %s", v, out)
+			}
+		}
+	}
+	b = build(one("one", "2.0", "3.5"), one("two", "2.0.0", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 2 || rows[0].Version != "2.0" {
+		t.Error("two possible tags merged")
+	}
+	b = build(one("one", "2.10", "3.5"), one("two", "2.9", "3.5"))
+	if rows := b.Findings[0].Installed; len(rows) != 2 || rows[0].Version != "2.9" {
+		t.Errorf("installed order: %+v", rows)
+	}
+}
+
+func TestWorkSpellings(t *testing.T) {
+	b := build(site("one", finding("forms", "v1.2", "a-1", "high", "1.3"), finding("forms", "1.2", "a-2", "high", "1.4")))
+	got := listOf(t, b, nil, everything(b))
+	if len(got) != 1 || got[0].installed != "1.2 (also written v1.2)" || got[0].update != "at least 1.4" {
+		t.Errorf("work list: %+v", got)
+	}
+	b = build(site("one", finding("forms", "1.2", "a-1", "high", "1.4")), site("two", finding("forms", "v1.2", "a-1", "high", "v1.4")))
+	batch := everything(b)
+	if got = listOf(t, b, nil, batch); len(got) != 1 || got[0].update != "at least 1.4 (also written v1.4)" {
+		t.Errorf("both sites: %+v", got)
+	}
+	for _, p := range b.Findings[0].Installed[0].Spellings {
+		batch.Sites = p.Sites
+		if got = listOf(t, b, nil, batch); len(got) != 1 || got[0].update != "at least "+p.FixedVersion || got[0].installed != p.Version {
+			t.Errorf("site %v: %+v", p.Sites, got)
+		}
+	}
+}
+
+func TestBriefSpellingsChecked(t *testing.T) {
+	b := build(site("one", finding("forms", "1.2", "a-1", "high", "1.3")), site("two", finding("forms", "v1.2", "a-1", "high", "1.3")))
+	in := &b.Findings[0].Installed[0]
+	if len(in.Spellings) != 2 {
+		t.Fatalf("spellings %+v", in)
+	}
+	for _, change := range []func(*Spelling){
+		func(p *Spelling) { p.Version = "2.1" },
+		func(p *Spelling) { p.FixedVersion = "1.4" },
+		func(p *Spelling) { p.UpdateTo = "9.9" },
+		func(p *Spelling) { p.Sites = []string{"site-99"} },
+		func(p *Spelling) { p.Sites = nil },
+	} {
+		old := in.Spellings[1]
+		change(&in.Spellings[1])
+		b.ID = b.makeID()
+		data, _ := b.JSON()
+		if _, err := Decode(data); err == nil {
+			t.Errorf("accepted %+v", in.Spellings)
+		}
+		in.Spellings[1] = old
+	}
+}
+
+func TestBriefVersions(t *testing.T) {
+	one := func(name, v string) fleet.Site {
+		return site(name, finding("forms", v, "a-1", "high", "3.5"))
+	}
+	a, b := one("one", "3.1.0"), one("two", "V.3.1.0")
+	split := build(a, b)
+	filtered, _ := Build(Input{Sites: []fleet.Site{a, b}, Now: now, MinSeverity: "critical"})
+	for _, tc := range []struct {
+		b    *Brief
+		want string
+	}{
+		{build(a), "1.0"}, {filtered, "1.0"}, {split, "1.1"},
+	} {
+		if tc.b.Version != tc.want {
+			t.Errorf("version %s, want %s", tc.b.Version, tc.want)
+		}
+		js, _ := tc.b.JSON()
+		got, err := Decode(js)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problems := Check(got, answerTo(tc.b)); len(problems) != 0 {
+			t.Errorf("check %s: %v", tc.want, problems)
+		}
+	}
+	for _, version := range []string{"1.0", "1.1"} {
+		split.Version = version
+		split.ID = split.makeID()
+		js, _ := split.JSON()
+		if _, err := Decode(js); (err == nil) != (version == "1.1") {
+			t.Errorf("version %s with spellings: %v", version, err)
+		}
+	}
+}
+
+func TestMainSpelling(t *testing.T) {
+	one := func(name, v, fix string) fleet.Site {
+		return site(name, finding("forms", v, "a-1", "high", fix))
+	}
+	a, b, c := one("one", "1.2", "1.3"), one("two", "v1.2", "v1.3"), one("three", "v1.2", "v1.3")
+	for _, tc := range []struct {
+		b            *Brief
+		version, fix string
+	}{
+		{build(a, b, c), "v1.2", "v1.3"},
+		{build(a, b), "1.2", "1.3"},
+	} {
+		in := tc.b.Findings[0].Installed[0]
+		if in.Version != tc.version || *in.FixedVersion != tc.fix || !in.spelling().same(in.Spellings[0]) {
+			t.Errorf("main spelling: %+v", in)
+		}
+		if !bytes.Contains(tc.b.Markdown(), []byte(tc.version+" (also written")) {
+			t.Errorf("Markdown lost main spelling %s", tc.version)
+		}
+		got := listOf(t, tc.b, nil, everything(tc.b))
+		if len(got) != 1 || !strings.HasPrefix(got[0].installed, tc.version+" (") {
+			t.Errorf("work list: %+v", got)
+		}
+	}
+}

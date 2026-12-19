@@ -47,6 +47,7 @@ type componentKind struct {
 // componentKinds are in the order of the views.
 var componentKinds = []componentKind{
 	{"updated", "updated", true, true, tf.Cyan, func(d *SiteDiff) *[]Change { return &d.Updated }},
+	{"spelling only", "spelling", true, true, tf.Dim, func(d *SiteDiff) *[]Change { return &d.Spellings }},
 	{"added", "added", false, true, tf.Green, func(d *SiteDiff) *[]Change { return &d.Added }},
 	{"not known before", "not_known_before", false, true, tf.Yellow, func(d *SiteDiff) *[]Change { return &d.NotKnown }},
 	{"removed", "removed", true, false, tf.Magenta, func(d *SiteDiff) *[]Change { return &d.Removed }},
@@ -67,7 +68,7 @@ func (k componentKind) versions(c Change) (from, to string) {
 // components returns the component part of d, so that both diff views share
 // what they say about it.
 func (d *DiffResult) components() *SiteDiff {
-	return &SiteDiff{Core: d.Core, Added: d.Added, Removed: d.Removed, Updated: d.Updated, NotSeen: d.NotSeen, NotKnown: d.NotKnown, before: d.before, after: d.after}
+	return &SiteDiff{Core: d.Core, Added: d.Added, Removed: d.Removed, Updated: d.Updated, Spellings: d.Spellings, NotSeen: d.NotSeen, NotKnown: d.NotKnown, before: d.before, after: d.after}
 }
 
 // rows returns the changes of a kind that get a row in text and Markdown.

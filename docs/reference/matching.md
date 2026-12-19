@@ -62,6 +62,35 @@ Rules that can surprise:
 | `1.0.0-rc.1` vs `1.0.0` | `1.0.0-rc.1` is older |
 | `6.9-RC1` vs `6.9.0` | `6.9-RC1` is older |
 
+### Version comparison
+
+The scanner keeps the version as written. For WordPress, plugins and themes,
+comparison ignores ASCII space, tab, CR and LF at the ends. It ignores one
+`v` or `V`, with an optional dot, before an ASCII digit.
+`V.3.4.1` and `3.4.1` name one release. Both are newer than `1.0.2`.
+
+The [fleet views](cli/fleet.md#components) count releases. For WordPress
+`6.9` and `6.9.0` count once. For a plugin or theme `2.0` and `2.0.0` count
+twice because they can be different tags. They tie in release order.
+Neither is an upgrade from the other. The same goes for `9.4.2-hotfix`
+and `9.4.2-lts`. PHP gives both words the same rank. The views keep the
+words apart, even for `p` and `patch`. They ignore case for the whole words
+`dev`, `alpha`, `beta`, `rc`, `pl` and `patch`. A zero after a suffix counts, even for WordPress.
+`6.9-RC1` comes before `6.9-RC1.0`.
+
+For WordPress, plugins and themes, the views mark `1.0+abc` and `1.0+def`
+as "not comparable". A build name gives no reliable order. If only digits
+and dots follow the first `+`, it still separates numbers, as in `1.0+2`.
+The scan keeps PHP's reading of `+` as a separator for advisory checks and
+core checksums. [Composer](#composer-packages) ignores build metadata and
+does not trim whitespace.
+
+`1.0-beta2` comes before `1.0`. Dates such as `2026-02-01` compare as numbers
+in parts. A word the comparison does not recognise in `1.0-foo` comes before
+`dev`. A version needs a digit. `trunk`, an empty value and anything outside
+the [version grammar](inventory-schema.md#rules-that-hold-for-every-inventory)
+have no order. Check them by hand.
+
 ### Two spellings of one release
 
 WordPress calls the first release of a series `6.9`, and the advisories write `6.9.0`. For
@@ -73,7 +102,7 @@ that is not there is zero, and `-src` at the end, which WordPress has in its sou
   and sometimes for two, and nobody can tell which. The version is affected when it is in the
   range in **either** reading, and a version to update to counts as clean only when it is clean in
   **both**.
-- **A `v` in front and capitals** in `dev`, `alpha`, `beta`, `RC`, `pl` and `patch` never count, in no reading:
+- **The prefix and capitals** in `dev`, `alpha`, `beta`, `RC`, `pl` and `patch` do not count in either reading.
   `v3.4.1` is `3.4.1`, and `3.4-Beta1` is `3.4-beta1`. `version_compare()` takes both for older than
   they are, and nobody means that. Any other word, such as `Pro` in `2.1-Pro`, stays as it is.
 - **Composer packages** have [their own order](#composer-packages), where `1.0` is `1.0.0`.
@@ -159,8 +188,8 @@ the same finding as before when only one of the datasets was used in the other s
 A finding's `fixed_version` ("fixed in" in reports) is the **lowest** entry
 of `fixed_versions` that is above the installed version: WordPress 5.8 with
 fixes listed for 4.7.22, 5.8.3 and 5.9 shows "fixed in 5.8.3", the update on
-its own branch. For a plugin with version `2.0`, a fix in `2.0.0` counts as above it
-unless the record says that `2.0.0` is affected. When no listed fix is above the installed version (the
+its own branch. For a plugin with version `2.0`, a fix in the distinct tag `2.0.0` can count even though the releases tie.
+The scanner checks the tag against the affected ranges in both readings. When no listed fix is above the installed version (the
 ranges and the fix list disagree), it is `null`.
 
 Some records give one wide affected range and a fix for each branch: affected

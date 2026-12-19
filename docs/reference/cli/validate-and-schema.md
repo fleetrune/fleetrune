@@ -91,7 +91,7 @@ Prints the JSON Schema (draft 2020-12) built into this binary:
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
-  brief        the output of fleetrune fleet brief
+  brief        the output of fleetrune fleet brief, versions 1.0 and 1.1
   answer       what an AI assistant writes for fleetrune fleet check-answer
 ```
 

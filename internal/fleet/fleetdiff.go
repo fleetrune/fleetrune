@@ -79,7 +79,7 @@ type RaisedFinding struct {
 // SiteDiff is what changed on one site. The lists mean the same as in
 // DiffResult.
 type SiteDiff struct {
-	CoreFiles []CoreChange `json:"core_files,omitempty"`
+	CoreFiles []CoreChange `json:"core_files"`
 	Site      string       `json:"site"`
 	State     string       `json:"state"`
 	Problems  []string     `json:"problems"`
@@ -95,11 +95,12 @@ type SiteDiff struct {
 	// DatasetStale: the advisory data or the list of known exploited
 	// vulnerabilities was older than allowed in the new scan.
 	DatasetStale  bool     `json:"dataset_stale"`
-	DifferentData bool     `json:"different_advisory_data,omitempty"`
+	DifferentData bool     `json:"different_advisory_data"`
 	Core          *Change  `json:"core"`
 	Added         []Change `json:"added"`
 	Removed       []Change `json:"removed"`
 	Updated       []Change `json:"updated"`
+	Spellings     []Change `json:"spellings"`
 	NotSeen       []Change `json:"not_seen_now"`
 	NotKnown      []Change `json:"not_known_before"`
 
@@ -110,8 +111,8 @@ type SiteDiff struct {
 	Expired        []model.Finding `json:"acceptances_expired"`
 	Withdrawn      []model.Finding `json:"acceptances_withdrawn"`
 	Accepted       []model.Finding `json:"findings_accepted"`
-	SameCollection bool            `json:"same_collection,omitempty"`
-	NoLongerInData []model.Finding `json:"findings_no_longer_in_data,omitempty"`
+	SameCollection bool            `json:"same_collection"`
+	NoLongerInData []model.Finding `json:"findings_no_longer_in_data"`
 	Resolved       []model.Finding `json:"findings_resolved"`
 	// Unconfirmed are the findings of the old scan that are gone only because
 	// the new scan could not check the component, as in DiffResult. Unsure
@@ -149,7 +150,7 @@ type FleetDiffTotals struct {
 	Raised           int `json:"severity_raised"`
 	NoLongerAccepted int `json:"no_longer_accepted"`
 	Accepted         int `json:"findings_accepted"`
-	NoLongerInData   int `json:"findings_no_longer_in_data,omitempty"`
+	NoLongerInData   int `json:"findings_no_longer_in_data"`
 	Resolved         int `json:"findings_resolved"`
 	ComponentChanges int `json:"component_changes"`           // proven ones
 	NotSeen          int `json:"components_not_seen_now"`     // may have been removed, or not
@@ -238,9 +239,9 @@ func DiffFleets(before, after []Site, exploited bool, notLoaded []string) FleetD
 
 func emptySite(name, state string, problems ...string) SiteDiff {
 	return SiteDiff{Site: name, State: state, Problems: append([]string{}, problems...), ProblemsNew: append([]string{}, problems...),
-		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
+		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, Spellings: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},
 		New: []model.Finding{}, Exploited: []model.Finding{}, Suspended: []model.Finding{}, Raised: []RaisedFinding{},
-		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, Resolved: []model.Finding{}, Unconfirmed: []model.Finding{}}
+		Expired: []model.Finding{}, Withdrawn: []model.Finding{}, Accepted: []model.Finding{}, NoLongerInData: []model.Finding{}, Resolved: []model.Finding{}, Unconfirmed: []model.Finding{}}
 }
 
 // checked reports whether a scan says anything about vulnerabilities. A check
@@ -368,6 +369,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	}
 	x := Diff(before, after)
 	d.CoreFiles = x.CoreFiles
+	d.Spellings = x.Spellings
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
 	d.SameCollection = x.SameCollection
 	switch {
@@ -446,30 +448,37 @@ func checkedNow(before, inv *model.Inventory, f model.Finding, kind string) (kno
 	switch f.ComponentType {
 	case model.ComponentCore:
 		v := inv.WordPress.Version
-		return v != nil, v != nil && advisory.SameRelease(model.ComponentCore, *v, f.InstalledVersion)
+		return v != nil, v != nil && sameRelease(model.ComponentCore, *v, f.InstalledVersion)
 	case model.ComponentPlugin:
 		for _, p := range inv.Plugins {
 			if p.Slug == f.Slug && (f.EntryID == nil || p.EntryID == *f.EntryID) && (kind == "" || p.Kind == kind) {
-				return p.Version != nil, deref(p.Version) == f.InstalledVersion
+				return p.Version != nil, p.Version != nil && sameRelease(f.ComponentType, *p.Version, f.InstalledVersion)
 			}
 		}
 	case model.ComponentTheme:
 		for _, t := range inv.Themes {
 			if t.Slug == f.Slug {
-				return t.Version != nil, deref(t.Version) == f.InstalledVersion
+				return t.Version != nil, t.Version != nil && sameRelease(f.ComponentType, *t.Version, f.InstalledVersion)
 			}
 		}
 	case TypeComposer:
 		for _, p := range inv.Composer {
 			if strings.EqualFold(p.Name, f.Slug) {
 				known = true
-				if p.Version == f.InstalledVersion {
+				if sameRelease(TypeComposer, p.Version, f.InstalledVersion) {
 					return true, true
 				}
 			}
 		}
 	}
 	return known || listComplete(inv, f.ComponentType), false
+}
+
+// sameRelease is true for one release, however it is written: a site whose
+// version changed only in spelling still has the version with the finding.
+// Identical strings are one release even outside the grammar.
+func sameRelease(typ, a, b string) bool {
+	return a == b || advisory.SameRelease(typ, a, b)
 }
 
 // wasUnsure reports whether u, a package that could not be compared, was there
@@ -1105,42 +1114,54 @@ func (c groupedChange) whatText() string {
 
 // componentChange is the same change of a component on one or more sites.
 type componentChange struct {
-	kind  componentKind
-	c     Change
-	sites []string
-	entry string // as oddEntry, on one of the sites
+	kind     componentKind
+	old, new Spellings
+	c        Change
+	sites    []string
+	entry    string // as oddEntry, on one of the sites
 }
 
 func (d FleetDiff) componentChanges() []componentChange {
 	var out []componentChange
 	for _, kind := range componentKinds {
-		var cs []Change
-		sites, entries := map[string][]string{}, map[string]string{}
-		key := func(c Change) string {
-			return strings.Join([]string{c.ComponentType, c.Slug, deref(c.EntryID), verText(c.Old), verText(c.New)}, "\x00")
+		type key struct {
+			typ, slug, entry string
+			old, new         advisory.VersionKey
 		}
+		groups := map[key]*componentChange{}
+		var cs []*componentChange
 		for i := range d.Sites {
-			shared := sharedSlugs(d.Sites[i].before, d.Sites[i].after)
-			for _, c := range d.Sites[i].rows(kind) {
-				k := key(c)
+			site := &d.Sites[i]
+			shared := sharedSlugs(site.before, site.after)
+			for _, c := range site.rows(kind) {
+				k := key{c.ComponentType, c.Slug, deref(c.EntryID), advisory.Key(c.ComponentType, deref(c.Old)), advisory.Key(c.ComponentType, deref(c.New))}
+				g := groups[k]
+				if g == nil {
+					g = &componentChange{kind: kind, c: c, old: Spellings{}, new: Spellings{}}
+					groups[k] = g
+					cs = append(cs, g)
+				}
 				if e := oddEntry(c, shared); e != "" {
-					entries[k] = e
+					g.entry = e
 				}
-				if sites[k] == nil {
-					cs = append(cs, c)
-				}
+				g.old.Add(verText(c.Old), site.Site)
+				g.new.Add(verText(c.New), site.Site)
 				// Two plugins of one name can have the same change.
-				if n := len(sites[k]); n == 0 || sites[k][n-1] != d.Sites[i].Site {
-					sites[k] = append(sites[k], d.Sites[i].Site)
+				if n := len(g.sites); n == 0 || g.sites[n-1] != site.Site {
+					g.sites = append(g.sites, site.Site)
 				}
 			}
 		}
-		slices.SortStableFunc(cs, func(x, y Change) int {
-			return cmp.Or(cmp.Compare(changeRank(x.ComponentType), changeRank(y.ComponentType)), tf.NaturalCompare(x.Slug, y.Slug),
-				tf.NaturalCompare(deref(x.EntryID), deref(y.EntryID)), strings.Compare(verText(x.Old), verText(y.Old)), strings.Compare(verText(x.New), verText(y.New)))
+		slices.SortStableFunc(cs, func(a, b *componentChange) int {
+			x, y := a.c, b.c
+			if c := cmp.Or(cmp.Compare(changeRank(x.ComponentType), changeRank(y.ComponentType)), tf.NaturalCompare(x.Slug, y.Slug),
+				tf.NaturalCompare(deref(x.EntryID), deref(y.EntryID))); c != 0 {
+				return c
+			}
+			return cmp.Or(VersionOrder(x.ComponentType, deref(x.Old), deref(y.Old)), VersionOrder(x.ComponentType, deref(x.New), deref(y.New)))
 		})
 		for _, c := range cs {
-			out = append(out, componentChange{kind: kind, c: c, sites: sites[key(c)], entry: entries[key(c)]})
+			out = append(out, *c)
 		}
 	}
 	return out
@@ -1157,9 +1178,14 @@ func unseenNote(cs []componentChange) string {
 }
 
 func (c componentChange) versions() (from, to string) {
-	from, to = c.kind.versions(c.c)
-	if c.c.Direction == "downgrade" {
-		to += " (downgrade)"
+	if c.kind.from {
+		from = c.old.Text(c.c.ComponentType)
+	}
+	if c.kind.to {
+		to = c.new.Text(c.c.ComponentType)
+	}
+	if c.c.Direction == "downgrade" || c.c.NotComparable {
+		to += " (" + c.c.direction() + ")"
 	}
 	return from, to
 }
@@ -1361,7 +1387,7 @@ func fleetDiffCSV(d FleetDiff, row func(...string), once func([]string) string) 
 		comp := func(kind string, cs []Change) {
 			for _, c := range cs {
 				cells := make([]string, 25)
-				copy(cells, []string{s.Site, kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.Direction})
+				copy(cells, []string{s.Site, kind, c.ComponentType, c.Slug, optStr(c.EntryID), optStr(c.Old), optStr(c.New), c.direction()})
 				row(cells...)
 			}
 		}

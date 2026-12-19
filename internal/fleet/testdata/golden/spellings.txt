@@ -1,0 +1,6 @@
+COMPONENTS
+  2 distinct plugins and themes on 2 sites; 1 with version drift.
+
+  COMPONENT     SITES  VERSIONS (SITES)
+  plugin forms      2  3.4.1 (also written v3.4.1) (2)
+  theme base        2  2.0 (1), 2.0.0 (1)

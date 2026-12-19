@@ -601,8 +601,8 @@ func HigherVersion(typ, a, b string) string {
 	return a
 }
 
-// SameVersion reports whether a and b are spellings of one version. Unlike for
-// SameRelease, 2.0 and 2.0.0 are two versions of a plugin or theme.
+// SameVersion tests for a tie in every reading used by the scanner.
+// Fleet grouping also checks the words (SameRelease).
 func SameVersion(typ, a, b string) bool {
 	c, ok := compareFor(typ)(a, b)
 	return ok && c == 0

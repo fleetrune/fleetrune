@@ -1,6 +1,7 @@
 {
   "sites": [],
   "totals": {
+    "sites_with_core_differences": null,
     "sites": 0,
     "partial": 0,
     "no_dataset": 0,

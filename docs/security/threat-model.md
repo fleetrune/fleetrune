@@ -286,6 +286,11 @@ mounts and concurrent changes have the same risks as above.
 
 ### A6: AI assistants
 
+Each spelling of a version in a brief passes the same check as the first.
+The reader allows `spellings` only in brief 1.1. It checks that each
+spelling names the same release and refers only to sites listed for it,
+even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked`).
+
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |
 | A brief gives away the name of a client | An allowlist of fields, each held to a narrow grammar; numbers for sites, in an order that says nothing | those of S-16 | the set of components, the versions, the numbers of plugins and themes and the day of the scan can be recognised by somebody who knows the site or looks at it from outside; a public slug can be a telling one. A dataset you wrote yourself, with advisories about your own plugins, names those plugins |

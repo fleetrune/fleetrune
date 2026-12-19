@@ -92,7 +92,7 @@ func (b *Budget) Load(path string, roots []string) (*Source, error) {
 		}
 		f.path = target
 		for _, other := range src.Files {
-			if f.Locale == other.Locale && advisory.SameRelease(model.ComponentCore, f.Version, other.Version) {
+			if f.Locale == other.Locale && advisory.SameVersion(model.ComponentCore, f.Version, other.Version) {
 				return nil, fileError(p, errors.New("more than one checksum file for the same version and locale"))
 			}
 		}
@@ -121,7 +121,7 @@ func (s *Source) Select(version *string, locale string) (*File, string) {
 	var generic *File
 	found := false
 	for _, f := range s.Files {
-		if !advisory.SameRelease(model.ComponentCore, *version, f.Version) {
+		if !advisory.SameVersion(model.ComponentCore, *version, f.Version) {
 			continue
 		}
 		found = true

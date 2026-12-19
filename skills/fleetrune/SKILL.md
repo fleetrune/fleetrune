@@ -94,7 +94,9 @@ asks you which client a site is**: explain why, and give them the command.
    DATE is the newest folder there. A report for one client needs another brief, in a
    folder of its own: see [references/client-report.md](references/client-report.md).
 2. Read `totals` and `coverage` first. Then read `findings`: one entry on each line,
-   the most urgent first. A large brief can be read in parts.
+   the most urgent first. A large brief can be read in parts. Read brief
+   versions 1.0 and 1.1. Write answer version 1.0 for both. Copy `brief_id`
+   from this brief, even if you have seen the same findings before.
 3. The brief knows only the sites that it was given. One whose scan failed can be missing
    without a warning. So tell the developer the number in `totals.sites`, and ask
    them to compare it with their list of sites. They can run
@@ -104,7 +106,8 @@ What the fields mean:
 
 | Field | Meaning |
 | --- | --- |
-| `findings[].installed[]` | one installed version, with the `sites` that have it |
+| `findings[].installed[]` | one installed release, with the `sites` that have it |
+| `spellings` | in brief 1.1, the versions, fixes and updates as written for each site. Use the spelling for that site. Count the sites of the installed row once, even if a site has several spellings |
 | `fixed_version` | the lowest version that fixes this one finding; `null`: no fix is listed. Never call it enough for the component |
 | `update_to` | the version that fixes all findings of the component on these sites, notices not counted; name this one. It can differ from row to row |
 | no `update_to` | no version is confirmed. Write "at least" and the highest `fixed_version` of the component on that site, and that the developer has to check whether that version, or a newer one, is clean. Results of FleetRune 0.2.0 and earlier never have it: say that a new scan with the current version can give the exact one |

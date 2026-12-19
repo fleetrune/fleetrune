@@ -28,10 +28,11 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
-// Format and Version identify the document.
+// Write the oldest version that can hold the brief.
 const (
-	Format  = "fleetrune-brief"
-	Version = "1.0"
+	Format           = "fleetrune-brief"
+	Version          = "1.0"
+	VersionSpellings = "1.1"
 )
 
 // about tells a reader without any other instructions what this is.
@@ -163,11 +164,21 @@ type Installed struct {
 	// Composer: Composer installed the plugin or theme, and updates it.
 	Composer bool `json:"update_with_composer,omitempty" optional:"true"`
 	// Development: a Composer package of the development group.
-	Development         bool     `json:"development_package,omitempty" optional:"true"`
-	AcceptedUntil       string   `json:"accepted_until,omitempty" optional:"true"`
-	AcceptanceExpired   string   `json:"acceptance_expired,omitempty" optional:"true"`
-	AcceptanceSuspended bool     `json:"acceptance_suspended,omitempty" optional:"true"`
-	Sites               []string `json:"sites"`
+	Development         bool       `json:"development_package,omitempty" optional:"true"`
+	AcceptedUntil       string     `json:"accepted_until,omitempty" optional:"true"`
+	AcceptanceExpired   string     `json:"acceptance_expired,omitempty" optional:"true"`
+	AcceptanceSuspended bool       `json:"acceptance_suspended,omitempty" optional:"true"`
+	Spellings           []Spelling `json:"spellings,omitempty" optional:"true"`
+	Sites               []string   `json:"sites"`
+}
+
+// Spelling keeps the versions as written on each site when they differ.
+// All three have passed safeVersion before a spelling is made.
+type Spelling struct {
+	Version      string   `json:"version"`
+	FixedVersion string   `json:"fixed_version,omitempty" optional:"true"`
+	UpdateTo     string   `json:"update_to,omitempty" optional:"true"`
+	Sites        []string `json:"sites"`
 }
 
 // Site is one inventory. Components without a finding are only counted.

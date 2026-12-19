@@ -117,6 +117,28 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - Readers of inventory 1.2 check which build wrote it. They refuse a scan
   with advisory data fetched more than 24 hours after collection. A rematch
   keeps the original build and can use later data.
+- [Fleet views](docs/reference/cli/fleet.md#json-for-scripts) group spellings of
+  one release. `v3.4.1` and `3.4.1` no longer cause drift or an update. WordPress
+  `6.9` and `6.9.0` count once. Plugin and theme tags `2.0` and `2.0.0` count
+  separately and neither is newer. Different words such as `hotfix` and
+  `lts` also count separately when they tie. This includes `p` and `patch`.
+  `PATCH` and `patch` count once. Inventories keep the versions as written.
+- `fleet components` CSV always ends with `also_written`. The column is
+  empty when there is no other spelling. `fleet diff` CSV adds
+  `change=spelling` and `direction=not comparable`. In JSON, the lists of
+  spellings are empty when there are none. The spelling on most sites
+  comes first in the report. Ties favour the canonical spelling.
+- [Briefs](docs/reference/brief-and-answer.md) with `spellings` use format
+  1.1. Other briefs and all answers stay at 1.0. `fleet check-answer` reads
+  both brief versions. Installed rows tied on acceptance and site count
+  now follow release order. This can change `brief_id`. Versions such as
+  `V.3.1.0` now appear in full.
+- `fleet diff` JSON always has `findings_no_longer_in_data`,
+  `same_collection` and `different_advisory_data`, as `[]`, `0` or `false`
+  when they do not apply. A version that changed only in spelling counts
+  as unchanged, so its findings are "no longer in the advisory data", not
+  resolved. The work list gives one version and one update for entries
+  that differ only in spelling.
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,

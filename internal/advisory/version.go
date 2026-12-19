@@ -279,7 +279,16 @@ func CompareReleases(a, b string) (cmp int, ok bool) {
 	if a == b {
 		return 0, true
 	}
-	a, b = releaseForm(a), releaseForm(b)
+	c, x, y := compareNumbers(releaseForm(a), releaseForm(b))
+	if c != 0 {
+		return c, true
+	}
+	return phpVersionCompare("0."+x, "0."+y), true
+}
+
+// compareNumbers orders the leading numbers, then leaves the suffixes
+// for PHP's comparison when those numbers tie.
+func compareNumbers(a, b string) (int, string, string) {
 	for startsDigit(a) || startsDigit(b) {
 		x, y := "0", "0"
 		if startsDigit(a) {
@@ -289,10 +298,10 @@ func CompareReleases(a, b string) (cmp int, ok bool) {
 			y, b, _ = strings.Cut(b, ".")
 		}
 		if c := compareNumeric(x, y); c != 0 {
-			return c, true
+			return c, "", ""
 		}
 	}
-	return phpVersionCompare("0."+a, "0."+b), true
+	return 0, a, b
 }
 
 func releaseForm(v string) string {
@@ -301,10 +310,21 @@ func releaseForm(v string) string {
 
 // comparePlain is CompareVersions without what cannot mean another version.
 func comparePlain(a, b string) (cmp int, ok bool) {
+	a, b = TrimVersion(a), TrimVersion(b)
 	if !ValidVersion(a) || !ValidVersion(b) {
 		return 0, false
 	}
 	return phpVersionCompare(plainSpelling(a), plainSpelling(b)), true
+}
+
+// WithoutPrefix removes one v or V, optionally followed by a dot, before a digit.
+func WithoutPrefix(v string) string {
+	if len(v) > 0 && (v[0] == 'v' || v[0] == 'V') {
+		if rest := strings.TrimPrefix(v[1:], "."); startsDigit(rest) {
+			return rest
+		}
+	}
+	return v
 }
 
 // plainSpelling returns v without a "v" in front and with the words of
@@ -312,11 +332,8 @@ func comparePlain(a, b string) (cmp int, ok bool) {
 // than every number and every other pre-release, which nobody means. Any other
 // word stays as it is, because 2.1-Pro would become later than 2.1 in lower case.
 func plainSpelling(v string) string {
-	if v[0] == 'v' || v[0] == 'V' {
-		if rest := strings.TrimPrefix(v[1:], "."); startsDigit(rest) {
-			v = rest
-		}
-	}
+	v = WithoutPrefix(v)
+
 	upper := func(c rune) bool { return c >= 'A' && c <= 'Z' }
 	if !strings.ContainsFunc(v, upper) {
 		return v
@@ -336,10 +353,19 @@ var versionWord = regexp.MustCompile("[A-Za-z]+")
 // in the order.
 type versionOrder func(a, b string) (int, bool)
 
+// TrimVersion removes only the four whitespace bytes allowed around
+// WordPress versions in comparisons.
+func TrimVersion(v string) string { return strings.Trim(v, " \t\r\n") }
+
+// Keep the file grammar strict. Whitespace is ignored only for comparison.
+func byRelease(a, b string) (int, bool) {
+	return CompareReleases(TrimVersion(a), TrimVersion(b))
+}
+
 var (
 	composerReadings = []versionOrder{CompareComposer}
-	coreReadings     = []versionOrder{CompareReleases}
-	pluginReadings   = []versionOrder{comparePlain, CompareReleases}
+	coreReadings     = []versionOrder{byRelease}
+	pluginReadings   = []versionOrder{comparePlain, byRelease}
 )
 
 // readings returns the ways in which versions of a component type are compared
@@ -371,25 +397,17 @@ func compareFor(typ string) versionOrder {
 		return compareRelease(typ)
 	}
 	return func(a, b string) (int, bool) {
-		if c, ok := CompareReleases(a, b); c != 0 || !ok {
+		if c, ok := byRelease(a, b); c != 0 || !ok {
 			return c, ok
 		}
 		return comparePlain(a, b)
 	}
 }
 
-// SameRelease reports whether two versions are the same release in every reading,
-// however they are written.
+// SameRelease reports whether two spellings name one release in fleet views.
 func SameRelease(typ, a, b string) bool {
-	if a == b {
-		return true
-	}
-	for _, compare := range readings(typ) {
-		if c, ok := compare(a, b); !ok || c != 0 {
-			return false
-		}
-	}
-	return true
+	x := Key(typ, a)
+	return x.Comparable() && x == Key(typ, b)
 }
 
 // SpellingMatters reports whether FleetRune 0.2.0 and earlier could take v for

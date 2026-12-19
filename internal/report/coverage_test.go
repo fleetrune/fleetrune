@@ -1,6 +1,7 @@
 package report
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -235,5 +236,30 @@ func TestCoverageGapDetails(t *testing.T) {
 		!strings.Contains(got, "hello-dolly (plugin, hello-dolly/hello-dolly.php): version could not be compared") ||
 		!strings.Contains(got, "1 symbolic link") {
 		t.Errorf("want the entry and skipped count, without a second alert for the same check: %s", got)
+	}
+}
+
+func TestWorkListSpellings(t *testing.T) {
+	inv := emptySite()
+	for i, v := range []string{"1.2", "v1.2"} {
+		p := plugin("tools", v)
+		p.EntryID = "tools/main" + strconv.Itoa(i) + ".php"
+		inv.Plugins = append(inv.Plugins, p)
+		f := finding("plugin", "tools", v, "a", "high", []string{"1.3", "v1.3"}[i], "Example")
+		f.EntryID = ptr(p.EntryID)
+		inv.Findings = append(inv.Findings, f)
+	}
+	var work WorkList
+	work.AddSite("", inv, inv.Findings)
+	got := work.Lines()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Update tools (plugin) 1.2 → at least 1.3:") || strings.Contains(got[0], "check each entry") {
+		t.Errorf("one release in two spellings: %v", got)
+	}
+	// 1.2 and 1.2.0 can be different tags of a plugin.
+	inv.Plugins[1].Version, inv.Findings[1].InstalledVersion, inv.Findings[1].FixedVersion = ptr("1.2.0"), "1.2.0", ptr("1.3.0")
+	work = WorkList{}
+	work.AddSite("", inv, inv.Findings)
+	if got = work.Lines(); len(got) != 1 || !strings.Contains(got[0], "multiple versions") || !strings.Contains(got[0], "check each entry") {
+		t.Errorf("two tags: %v", got)
 	}
 }

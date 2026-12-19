@@ -222,7 +222,7 @@ echo "skip  fleet views (summary, findings, components, find, diff): no publishe
 
 "$VENV/bin/python" -I - schemas/inventory-v1.json "$work/docs" schemas/advisories-v1.json "$work/data" \
 	schemas/accepted-v1.json "$work/accepted" schemas/exploited-v1.json "$work/exploited" \
-	schemas/brief-v1.json "$work/brief" schemas/answer-v1.json "$work/answer" <<'PY'
+	schemas/brief-v1.1.json "$work/brief" schemas/answer-v1.json "$work/answer" <<'PY'
 import copy, json, pathlib, sys
 from importlib.metadata import version
 from jsonschema import Draft202012Validator, FormatChecker
@@ -409,6 +409,27 @@ br, an = validators[sys.argv[9]], validators[sys.argv[11]]
 made = load(pathlib.Path(sys.argv[10]) / "testdata.json")
 control(br, "brief with a label", made, lambda d: d["sites"][0].update(label="acme"))
 control(br, "brief with another site ID", made, lambda d: d["sites"][0].update(id="acme"))
+old = Draft202012Validator(load("schemas/brief-v1.json"), format_checker=checker)
+if made["version"] != "1.0" or errors(old, made):
+    sys.exit("schema-check: expected a brief that the released schema accepts")
+split = copy.deepcopy(made)
+row = split["findings"][0]["installed"][0]
+row["spellings"] = [dict(version=v, sites=row["sites"]) for v in ("1.0", "v1.0")]
+split["version"] = "1.1"
+if errors(br, split):
+    sys.exit("schema-check: 1.1 brief with spellings rejected")
+control(br, "1.0 brief with spellings", split, lambda d: d.update(version="1.0"))
+control(old, "spellings under the released schema", split, lambda d: d.update(version="1.0"))
+control(old, "1.1 brief without spellings", made, lambda d: d.update(version="1.1"))
+later = copy.deepcopy(made)
+later["findings"][-1]["installed"].append(row)
+later["version"] = "1.1"
+if errors(br, later):
+    sys.exit("schema-check: 1.1 brief with spellings in a later row rejected")
+control(br, "1.0 brief with spellings in a later row", later, lambda d: d.update(version="1.0"))
+control(br, "brief with an empty spelling list", split, lambda d: d["findings"][0]["installed"][0].update(spellings=[]))
+control(br, "brief with a site name in a spelling", split, lambda d: d["findings"][0]["installed"][0].update(
+    spellings=[dict(version="1.0", sites=["site-01"]), dict(version="v1.0", sites=["example"])]))
 said = load(pathlib.Path(sys.argv[12]) / "testdata.json")
 control(an, "answer with an unknown action", said, lambda d: d["batches"][0].update(action="ignore"))
 control(an, "answer without coverage", said, lambda d: d.pop("coverage"))

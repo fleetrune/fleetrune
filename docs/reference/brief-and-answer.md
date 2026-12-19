@@ -9,9 +9,15 @@ weight: 88
 `fleetrune fleet brief` writes a brief: the findings of saved inventories without the names of
 sites. `fleetrune fleet check-answer` reads a brief and the answer to it. How to use both is in
 [work with an AI assistant](../guides/ai-assistant.md), the commands are in
-[fleet](cli/fleet.md#brief). Both formats are version 1.0. The JSON Schemas are
-[schemas/brief-v1.json](../../schemas/brief-v1.json) and
-[schemas/answer-v1.json](../../schemas/answer-v1.json), also built into the program:
+[fleet](cli/fleet.md#brief).
+
+FleetRune writes the oldest brief format that holds the result. A brief
+with `spellings` needs 1.1. All others still use 1.0. `check-answer` reads
+both. Answers stay at 1.0. FleetRune 0.3.1 reads only 1.0.
+
+The program includes the [schema for both brief versions](../../schemas/brief-v1.1.json)
+and the [answer schema](../../schemas/answer-v1.json). The original
+[brief 1.0 schema](../../schemas/brief-v1.json) stays unchanged.
 
 ```sh
 fleetrune schema brief > "$HOME/fleetrune-brief-v1.json"
@@ -46,6 +52,19 @@ The list that `--names-for` prints tells inventories of the same name apart by t
 
 A plugin with several main files counts once for each site, so the totals can be lower than
 those of `fleet summary`, which counts a finding for each file.
+
+Two [spellings of one release](matching.md#version-comparison) share an
+`installed` row when the fix, update and other details agree. The optional
+`spellings` list gives the versions for each site ID, including the spelling
+in the main row. The first entry gives the main spelling and its fix and
+update together. The spelling on most sites comes first, with ties decided
+[as in the fleet views](cli/fleet.md#json-for-scripts). Each spelling passes
+the same check for private text. `V.3.1.0` stays as written.
+Distinct tags such as `2.0` and `2.0.0` keep their own rows. So do
+`1.0-p1` and `1.0-patch1`, even though they tie in release order.
+
+Open rows come first, then those on most sites. Ties are now in release
+order, oldest first. This can change `brief_id` even for a 1.0 brief.
 
 `brief_id` is a checksum of the content. `check-answer` refuses a brief that was changed after
 it was made, and `--names-for` and `--names-from` refuse inventories that do not make this brief. They make it
@@ -92,7 +111,7 @@ The findings of many sites for an AI assistant or another tool, without names of
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `format` | string | yes | always `fleetrune-brief` |  |
-| `version` | string | yes | always `1.0` |  |
+| `version` | string | yes | one of `1.0`, `1.1` | The oldest format that holds the brief. The spellings list needs 1.1. |
 | `brief_id` | string | yes | pattern `^b-[0-9a-f]{12}$` | Made from the content. An answer names it, and a brief that was changed is refused. |
 | `made_on` | string | yes | format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The day the brief was made, in UTC. |
 | `made_by` | string | yes |  | Version of FleetRune. |
@@ -104,6 +123,8 @@ The findings of many sites for an AI assistant or another tool, without names of
 | `sites` | array of object | yes |  | One entry for each inventory. The numbers say nothing about the names. |
 | `data` | array of object | yes |  | The vulnerability data behind the scans. |
 | `attribution` | array of string | yes |  | Copyright and licence text that the sources require in every copy. The only free text in a brief. |
+
+If any installed row has spellings, the brief must have version 1.1.
 
 Fields of `totals`. A finding that three sites have counts three times in open, accepted, known\_exploited and open\_by\_severity, and once in findings. No other fields are allowed.
 
@@ -189,7 +210,17 @@ Fields of `findings[].installed[]`. One installed version and the sites that hav
 | `findings[].installed[].accepted_until` | string | no |  | Accepted: the last day, in UTC. unknown when the date is not valid. |
 | `findings[].installed[].acceptance_expired` | string | no |  | It was accepted until this day and counts again. |
 | `findings[].installed[].acceptance_suspended` | boolean | no |  | true: it was accepted, but is now known to be exploited and counts again. |
+| `findings[].installed[].spellings` | array of object | no | at least 2 items | Since 1.1. Versions as written on each site. Present only when the same releases have several spellings. |
 | `findings[].installed[].sites` | array of string | yes | at least 1 item; each item: pattern `^site-[0-9]{2,5}$` | The sites. |
+
+Fields of `findings[].installed[].spellings[]`. One spelling of the installed version, its fix and the update. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `findings[].installed[].spellings[].version` | string | yes |  | Installed version, with the same omissions as in the main row. |
+| `findings[].installed[].spellings[].fixed_version` | string | no |  | Fix as written, when listed. |
+| `findings[].installed[].spellings[].update_to` | string | no |  | Update as written, when given. |
+| `findings[].installed[].spellings[].sites` | array of string | yes | at least 1 item; each item: pattern `^site-[0-9]{2,5}$` | The sites with this spelling. |
 
 Fields of `sites[]`. One inventory. Components without a finding are only counted. No other fields are allowed.
 
@@ -460,7 +491,10 @@ fleet brief prints the findings of saved inventories in a small document:
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
-    come first, then the worst.
+    come first, then the worst. Versions that differ only in spelling share
+    a row. The same rules for leaving out private text apply to each spelling.
+    A brief with a spellings list has version 1.1. Otherwise it has 1.0.
+    check-answer reads both. The answer has version 1.0 in either case.
   - When a site has a coverage gap, Markdown gives counts across sites.
     With JSON the counts go to stderr.
   - The part coverage says what was not checked, and on which sites. That

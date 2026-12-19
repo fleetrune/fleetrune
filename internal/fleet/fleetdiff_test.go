@@ -385,3 +385,32 @@ func TestDiffAdvisoryDataAndUpdates(t *testing.T) {
 		t.Errorf("resolved %v, missing %v", d.Resolved, d.NoLongerInData)
 	}
 }
+
+// TestDiffAdvisoryDataSpellings: a version that is only written differently
+// now is the same release. Its findings are no longer in the data; they are
+// not resolved.
+func TestDiffAdvisoryDataSpellings(t *testing.T) {
+	b, a := siteWithAll("store", oldScan), siteWithAll("store", newScan)
+	a.Advisories.Records--
+	a.ComposerAdvisories.Records--
+	a.Findings = []model.Finding{}
+	a.Plugins[1].Version, a.Themes[0].Version, a.Composer[1].Version = ptr("v1.0"), ptr("v1.0"), "v3.14.0"
+	x := Diff(sites(b)[0], sites(a)[0])
+	if len(x.Spellings) != 3 || len(x.Updated) != 0 || x.Core != nil || len(x.Resolved) != 0 || len(x.NoLongerInData) != 4 {
+		t.Errorf("spellings %v, updated %v, resolved %v, missing %v", x.Spellings, x.Updated, x.Resolved, x.NoLongerInData)
+	}
+	d := DiffFleets(sites(b), sites(a), false, nil)
+	if d.Totals.NoLongerInData != 4 || d.Totals.Resolved != 0 || !d.Sites[0].DifferentData || len(d.Sites[0].Spellings) != 3 ||
+		!slices.Contains(d.Sites[0].Problems, ProblemMissingAdvisories) {
+		t.Errorf("fleet diff: %+v", d.Sites[0])
+	}
+	csv := rendered(t, d, FormatCSV)
+	if strings.Count(csv, "store,spelling,") != 3 || strings.Count(csv, "store,finding_no_longer_in_data,") != 4 || strings.Contains(csv, "finding_resolved") {
+		t.Errorf("CSV: %s", csv)
+	}
+	// A new release is an update: those findings are resolved.
+	a.Plugins[1].Version = ptr("1.1")
+	if x = Diff(sites(b)[0], sites(a)[0]); len(x.Resolved) != 1 || x.Resolved[0].Slug != "foo" || len(x.NoLongerInData) != 3 {
+		t.Errorf("update: resolved %v, missing %v", x.Resolved, x.NoLongerInData)
+	}
+}

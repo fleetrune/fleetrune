@@ -1045,7 +1045,7 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 	const path = "core_checksums"
 	x, r, v := inv.CoreChecksums, deref(c.Reason), inv.WordPress.Version
 	if file := inv.MismatchedChecksumVersion; file != nil {
-		if r != model.ReasonVersionMismatch || !policy.CoreRelease(*file) || v == nil || advisory.SameRelease(model.ComponentCore, *file, *v) {
+		if r != model.ReasonVersionMismatch || !policy.CoreRelease(*file) || v == nil || advisory.SameVersion(model.ComponentCore, *file, *v) {
 			return bad("mismatched_checksum_version", "expected a different release")
 		}
 	} else if r == model.ReasonVersionMismatch {
@@ -1060,7 +1060,7 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 		}
 		return nil
 	}
-	if !policy.CoreRelease(x.Version) || v == nil || !advisory.SameRelease(model.ComponentCore, *v, x.Version) {
+	if !policy.CoreRelease(x.Version) || v == nil || !advisory.SameVersion(model.ComponentCore, *v, x.Version) {
 		return bad(path+".version", "expected the installed release")
 	}
 	if x.Files < 1 || x.Files > policy.MaxChecksumEntries || x.Different < 0 || x.Different > x.Compared || x.NotCompared >= x.Files || !pathSet.MatchString(x.PathSet) {

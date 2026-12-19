@@ -1,6 +1,7 @@
 {
   "sites": [
     {
+      "core_differences": null,
       "name": "clinic",
       "file": "clinic.json",
       "wordpress": "6.7.1",
@@ -42,6 +43,7 @@
       "missing_software": null
     },
     {
+      "core_differences": null,
       "name": "events",
       "file": "events.json",
       "wordpress": "6.5.0",
@@ -80,6 +82,7 @@
       "missing_software": 0
     },
     {
+      "core_differences": null,
       "name": "acme-shop",
       "file": "acme-shop.json",
       "wordpress": "6.7.1",
@@ -118,6 +121,7 @@
       "missing_software": null
     },
     {
+      "core_differences": null,
       "name": "dental",
       "file": "dental.json",
       "wordpress": "6.4.3",
@@ -144,6 +148,7 @@
       "missing_software": null
     },
     {
+      "core_differences": null,
       "name": "bakery",
       "file": "bakery.json",
       "wordpress": "6.6.2",
@@ -182,6 +187,7 @@
       "missing_software": null
     },
     {
+      "core_differences": null,
       "name": "florist",
       "file": "florist.json",
       "wordpress": "6.7.1",
@@ -221,6 +227,7 @@
     }
   ],
   "totals": {
+    "sites_with_core_differences": null,
     "sites": 6,
     "partial": 1,
     "no_dataset": 1,
@@ -261,11 +268,13 @@
       "findings": 1,
       "worst_severity": "critical",
       "fixed_in": "5.3.2",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": "5.3.2"
+      "update_to": "5.3.2",
+      "update_to_spellings": []
     },
     {
       "component_type": "plugin",
@@ -276,11 +285,13 @@
       "findings": 2,
       "worst_severity": "high",
       "fixed_in": "8.2.1",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": true,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": "8.2.1"
+      "update_to": "8.2.1",
+      "update_to_spellings": []
     },
     {
       "component_type": "plugin",
@@ -291,11 +302,13 @@
       "findings": 1,
       "worst_severity": "high",
       "fixed_in": "3.6.3",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "core",
@@ -306,11 +319,13 @@
       "findings": 1,
       "worst_severity": "medium",
       "fixed_in": "6.5.5",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "plugin",
@@ -321,11 +336,13 @@
       "findings": 1,
       "worst_severity": "medium",
       "fixed_in": "2.7.4",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     },
     {
       "component_type": "theme",
@@ -336,16 +353,19 @@
       "findings": 1,
       "worst_severity": "medium",
       "fixed_in": "4.1.1",
+      "fixed_in_spellings": [],
       "fixed_in_branch_dependent": false,
       "some_unfixed": false,
       "malicious": false,
       "known_exploited": 0,
-      "update_to": null
+      "update_to": null,
+      "update_to_spellings": []
     }
   ],
   "core_versions": [
     {
       "version": "6.7.1",
+      "spellings": [],
       "count": 3,
       "sites": [
         "acme-shop",
@@ -355,6 +375,7 @@
     },
     {
       "version": "6.6.2",
+      "spellings": [],
       "count": 1,
       "sites": [
         "bakery"
@@ -362,6 +383,7 @@
     },
     {
       "version": "6.5.0",
+      "spellings": [],
       "count": 1,
       "sites": [
         "events"
@@ -369,6 +391,7 @@
     },
     {
       "version": "6.4.3",
+      "spellings": [],
       "count": 1,
       "sites": [
         "dental"

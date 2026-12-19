@@ -389,6 +389,7 @@ func incompleteChecks(b *Brief, sites []fleet.Site) []IncompleteCheck {
 // group collects one finding over all sites.
 type group struct {
 	Finding
+	rows      map[installedKey]int
 	key       string
 	reference string // the link as a template, "" when it has none
 	covers    string
@@ -444,6 +445,13 @@ func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 	slices.SortFunc(shown, compareGroups)
 	b.Data = dataOf(sites, shown)
 	for _, g := range shown {
+		for i := range g.Installed {
+			in := &g.Installed[i]
+			if len(in.Spellings) > 0 {
+				b.Version = VersionSpellings
+				in.chooseSpelling(g.ComponentType)
+			}
+		}
 		g.sortInstalled()
 		b.Findings = append(b.Findings, g.Finding)
 	}
@@ -513,24 +521,98 @@ func (g *group) add(f model.Finding, site string, listed bool) {
 	if f.ExpiredAcceptance != nil {
 		in.AcceptanceExpired = cmp.Or(safeDay(f.ExpiredAcceptance.Expires), "unknown")
 	}
-	for i := range g.Installed {
-		if x := &g.Installed[i]; sameInstalled(*x, in) {
-			// A plugin with two main files has every finding twice.
-			if !slices.Contains(x.Sites, site) {
-				x.Sites = append(x.Sites, site)
-			}
-			return
-		}
+	if g.rows == nil {
+		g.rows = map[installedKey]int{}
 	}
+	k := installedKey{in.spelling().key(g.ComponentType), in.BranchFix, in.LowConfidence, in.Composer,
+		in.Development, in.AcceptanceSuspended, in.AcceptedUntil, in.AcceptanceExpired}
+	if i, ok := g.rows[k]; ok {
+		x := &g.Installed[i]
+		x.addSpelling(in.spelling(), site)
+		// All findings of a site arrive together, including duplicates.
+		if x.Sites[len(x.Sites)-1] != site {
+			x.Sites = append(x.Sites, site)
+		}
+		return
+	}
+	g.rows[k] = len(g.Installed)
 	in.Sites = []string{site}
 	g.Installed = append(g.Installed, in)
 }
 
-func sameInstalled(a, b Installed) bool {
-	same := (a.FixedVersion == nil) == (b.FixedVersion == nil) && (a.FixedVersion == nil || *a.FixedVersion == *b.FixedVersion)
-	return same && a.Version == b.Version && a.UpdateTo == b.UpdateTo && a.BranchFix == b.BranchFix && a.LowConfidence == b.LowConfidence &&
-		a.Composer == b.Composer && a.Development == b.Development && a.AcceptedUntil == b.AcceptedUntil &&
-		a.AcceptanceExpired == b.AcceptanceExpired && a.AcceptanceSuspended == b.AcceptanceSuspended
+func (in Installed) spelling() Spelling {
+	s := Spelling{Version: in.Version, UpdateTo: in.UpdateTo}
+	if in.FixedVersion != nil {
+		s.FixedVersion = *in.FixedVersion
+	}
+	return s
+}
+
+func (s Spelling) same(t Spelling) bool {
+	return s.Version == t.Version && s.FixedVersion == t.FixedVersion && s.UpdateTo == t.UpdateTo
+}
+
+// addSpelling starts the list only on seeing a second spelling.
+func (in *Installed) addSpelling(s Spelling, site string) {
+	if len(in.Spellings) == 0 {
+		first := in.spelling()
+		if first.same(s) {
+			return
+		}
+		first.Sites = slices.Clone(in.Sites)
+		in.Spellings = []Spelling{first}
+	}
+	for i := range in.Spellings {
+		p := &in.Spellings[i]
+		if p.same(s) {
+			if p.Sites[len(p.Sites)-1] != site {
+				p.Sites = append(p.Sites, site)
+			}
+			return
+		}
+	}
+	s.Sites = []string{site}
+	in.Spellings = append(in.Spellings, s)
+}
+
+// chooseSpelling keeps the installed version, fix and update together
+// as one site wrote them. The reader checks the first entry against the row.
+func (in *Installed) chooseSpelling(typ string) {
+	versions := fleet.Spellings{}
+	for _, p := range in.Spellings {
+		versions[p.Version] = append(versions[p.Version], p.Sites...)
+	}
+	main := versions.Main(typ)
+	slices.SortFunc(in.Spellings, func(a, b Spelling) int {
+		if a.Version != b.Version {
+			if a.Version == main {
+				return -1
+			}
+			if b.Version == main {
+				return 1
+			}
+			return strings.Compare(a.Version, b.Version)
+		}
+		return cmp.Or(cmp.Compare(len(b.Sites), len(a.Sites)),
+			fleet.SpellingOrder(typ, a.FixedVersion, b.FixedVersion),
+			fleet.SpellingOrder(typ, a.UpdateTo, b.UpdateTo))
+	})
+	p := in.Spellings[0]
+	in.Version, in.UpdateTo = p.Version, p.UpdateTo
+	if in.FixedVersion != nil {
+		in.FixedVersion = &p.FixedVersion
+	}
+}
+
+// A row can share spellings only when its advice and status also agree.
+type installedKey struct {
+	versions                                      [3]advisory.VersionKey
+	branch, low, composer, development, suspended bool
+	accepted, expired                             string
+}
+
+func (s Spelling) key(typ string) [3]advisory.VersionKey {
+	return [3]advisory.VersionKey{advisory.Key(typ, s.Version), advisory.Key(typ, s.FixedVersion), advisory.Key(typ, s.UpdateTo)}
 }
 
 // sortInstalled puts what is open first, then the version on most sites.
@@ -542,7 +624,10 @@ func (g *group) sortInstalled() {
 			}
 			return 0
 		}
-		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(len(b.Sites), len(a.Sites)), strings.Compare(a.Version, b.Version))
+		if d := cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(len(b.Sites), len(a.Sites))); d != 0 {
+			return d
+		}
+		return fleet.VersionOrder(g.ComponentType, a.Version, b.Version)
 	})
 }
 

@@ -398,11 +398,11 @@ func TestRealSchemas(t *testing.T) {
 		"inventory":  {"schema_version", "plugins[].entry_id", "findings[].accepted.reason", "advisories.undetermined[].slug", "checks[].skipped[].count"},
 		"exploited":  {"format", "released_at", "entries[].cve"},
 		"accepted":   {"format", "accepted[].advisory_id", "accepted[].labels"},
-		"brief":      {"brief_id", "coverage.warnings[].count", "findings[].installed[].sites"},
+		"brief":      {"brief_id", "coverage.warnings[].count", "findings[].installed[].sites", "findings[].installed[].spellings[].version"},
 		"answer":     {"brief_id", "totals.open", "batches[].site_count", "coverage[].id"},
 		"advisories": {"format", "records[].affected[].to_inclusive", "records[].fixed_versions"},
 	} {
-		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", name+"-v1.json"))
+		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", schemaFile(name)))
 		if err != nil {
 			t.Fatal(err)
 		}

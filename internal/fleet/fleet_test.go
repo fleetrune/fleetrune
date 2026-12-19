@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/csv"
 	"errors"
 	"flag"
@@ -419,7 +420,7 @@ func TestCompareDisplay(t *testing.T) {
 	for i := range ordered {
 		for j := range ordered {
 			got := CompareDisplay(ordered[i], ordered[j])
-			want := sign(i - j)
+			want := cmp.Compare(i, j)
 			if got != want {
 				t.Errorf("CompareDisplay(%q, %q) = %d, want %d", ordered[i], ordered[j], got, want)
 			}

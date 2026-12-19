@@ -24,9 +24,9 @@ var Exploited []byte
 //go:embed advisories-v1.json
 var Advisories []byte
 
-// Brief is schemas/brief-v1.json.
+// Brief is schemas/brief-v1.1.json.
 //
-//go:embed brief-v1.json
+//go:embed brief-v1.1.json
 var Brief []byte
 
 // Answer is schemas/answer-v1.json.

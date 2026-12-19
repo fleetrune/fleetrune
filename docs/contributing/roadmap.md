@@ -95,6 +95,10 @@ In the repository, not in a release yet:
   separates findings missing from the new data from fixes on a site,
   also after a fresh scan. Export the comparison time in `fleet summary`.
   Readers check the writing build and fetch dates. Upload only original scans.
+- [One version comparison](architecture.md#version-comparison-contract) for the fleet
+  views and advisory checks. Two spellings of one release count once.
+  Different words such as `p` and `patch` can tie and still count separately.
+  [Briefs](../reference/brief-and-answer.md) list each spelling with its sites.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

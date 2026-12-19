@@ -512,6 +512,21 @@ datasets for that site. Check both inventories with the same data.
 `fleet diff --new-only` hides the rows. A finding threshold still gives
 exit 1 for the gap unless a new finding gives 5.
 
+**Two spellings, one version.** A leading `v` makes no difference.
+For WordPress, `6.9` and `6.9.0` also count once. In `fleet components` a
+plugin with `2.0` and `2.0.0` still shows drift. They may be different tags.
+If a version has no direction in `diff`, check for a tie or a version that
+could not be compared. `9.4.2-hotfix` and `9.4.2-lts` tie but count as a
+change. A plugin build such as `1.0+abc` gives no direction. Check it by
+hand even if `find --version` lists it alongside matches. See
+[version comparison](reference/matching.md#version-comparison).
+
+**A brief is refused.** FleetRune 0.3.1 reads only 1.0. A brief with
+`spellings` needs 1.1. Use the build that made the brief. If the
+`brief_id` differs, check that you have the original brief. A different
+order of installed rows changes the ID. Editing the version or deleting
+a field also changes it.
+
 Usage errors (exit 2):
 
 | Message | Fix |
