@@ -18,7 +18,7 @@
 | High | events | elementor (plugin) | 3.6.0 | 3.6.3 | at least 3.6.3 | [CVE-2022-1329](<https://example.test/advisories/wf-elem-0001>) | Elementor 3.6.0 - 3.6.2 - Authenticated Remote Code Execution |
 | High | acme-shop | woocommerce (plugin) | 8.2.0 | 8.2.1 | at least 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/wf-woo-0001>) | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection |
 
-5 other open findings are not shown because of --min-severity=high.
+4 other open findings are not shown because of --min-severity=high. 1 informational notice is also left out.
 
 Not checked for vulnerabilities: dental.
 

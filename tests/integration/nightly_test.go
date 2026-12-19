@@ -708,12 +708,12 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.check("findings only", nil, 5, nil, []string{"6.9"})
 	n.next()
 	alert := []string{"ALERT_ON=updates"}
-	n.check("updates", alert, 5, []string{"6.9", "shop"}, []string{"new since last night"})
+	n.check("updates", alert, 5, []string{"6.9", "shop", "fleetrune fleet updates DIR --all"}, []string{"new since the previous run"})
 	n.next()
 	n.check("same release", alert, 0, nil, nil)
 	n.next()
 	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(current, `:"6.9"`, `:"6.9.1"`))
-	n.check("later release", alert, 5, []string{"6.9.1", "shop", "new since last night"}, []string{"release could not be checked", "not listed ("})
+	n.check("later release", alert, 5, []string{"6.9.1", "shop", "new since the previous run"}, []string{"release could not be checked", "not listed ("})
 	n.next()
 	n.check("later release without opt-in", nil, 0, nil, nil)
 	n.next()
@@ -731,7 +731,7 @@ func TestNightlyWorkListVersions(t *testing.T) {
 	copyTree(t, site("standard"), root)
 	writeFile(t, filepath.Join(root, "wp-content/plugins/acme-forms.php"), "<?php\nPlugin Name: Forms\nVersion: 1.4.0\n")
 	n.list("shop " + root)
-	n.check("first run", nil, 5, []string{"4 possible known vulnerabilities", "2 findings are known to be exploited", "Update acme-forms (plugin) 1.4.0 → 2.3.2"}, []string{"→ at least 1.5.0"})
+	n.check("first run", nil, 5, []string{"4 possible known vulnerabilities", "1 informational notice", "2 findings are known to be exploited", "Update acme-forms (plugin) 1.4.0 → 2.3.2"}, []string{"→ at least 1.5.0"})
 }
 
 func TestNightlyFleetCounts(t *testing.T) {
@@ -748,4 +748,24 @@ func TestNightlyFleetCounts(t *testing.T) {
 	}
 	n.list(sites...)
 	n.check("first run", []string{"ALERT_ON=low"}, 5, []string{"20 possible known vulnerabilities", "8 findings are known to be exploited"}, nil)
+}
+
+func TestNightlyUnreadableDirectory(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	themes := filepath.Join(shop, "wp-content", "themes")
+	if err := os.MkdirAll(themes, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(themes, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(themes, 0755) })
+	if _, err := os.ReadDir(themes); err == nil {
+		t.Skip("permissions do not count here")
+	}
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.check("unreadable themes", []string{"FAIL_ON_INCOMPLETE=1"}, 4, []string{"INCOMPLETE COVERAGE:", "shop: themes failed (unreadable): wp-content/themes"}, nil)
 }

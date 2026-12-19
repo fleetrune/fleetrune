@@ -77,6 +77,11 @@ version 1.1.
 
 ## In development
 
+- Nightly alerts name unreadable directories and the level used for
+  comparison. Alerts and briefs count informational notices separately.
+  Work lists show counts. Update lists keep versions with their site
+  counts. The answer check catches more claims about an older fix.
+
 - [Fleet updates](../guides/find-updates.md) lists only sites behind by
   default. Nightly alerts mark new updates. Short status lines for saved
   rematches, fewer warnings for optional lockfiles, hints for unreadable

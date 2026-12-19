@@ -102,8 +102,8 @@ fleetrune scan-all --out="$out" --releases="$file" \
 ```console
 $ fleetrune fleet updates "$out"
 UPDATES
-  3 updates on 2 sites. Use --all to list the rest. Release data: 100% of the plugin directory, 100%
-  of the theme directory. Partial sites: 1. Some components may be missing.
+  3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all. Release data: 100% of
+  the plugin directory, 100% of the theme directory. Partial sites: 1. Some components may be missing.
   Other entries: 2 current or ahead, 9 not listed, 7 unchecked, 0 unknown, 0 no data.
   COMPONENT            LATEST  INSTALLED (SITES)     SITES BEHIND
   WordPress core       6.9     6.7.1 (1), 6.6.2 (1)  bedrock, standard

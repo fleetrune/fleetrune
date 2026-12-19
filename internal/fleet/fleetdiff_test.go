@@ -142,6 +142,11 @@ func TestFleetDiffQuietLine(t *testing.T) {
 	if got := rendered(t, d.Filter(model.SeverityHigh, true), FormatText); flat(got) != "Nothing new at high or above (1 site compared; 1 other finding left out by --min-severity; 1 new finding is accepted)." {
 		t.Errorf("left out: %q", got)
 	}
+	both := d.Filter(model.SeverityHigh, true)
+	both.Given = "high,exploited"
+	if got := flat(rendered(t, both, FormatText)); !strings.HasPrefix(got, "Nothing new at high or above, or known to be exploited (") {
+		t.Error(got)
+	}
 	if got := rendered(t, d.Filter(MinExploited, true), FormatText); !strings.HasPrefix(got, "Nothing new that is known to be exploited (1 site compared; 1 other finding left out") {
 		t.Errorf("exploited only: %q", got)
 	}
@@ -412,5 +417,16 @@ func TestDiffAdvisoryDataSpellings(t *testing.T) {
 	a.Plugins[1].Version = ptr("1.1")
 	if x = Diff(sites(b)[0], sites(a)[0]); len(x.Resolved) != 1 || x.Resolved[0].Slug != "foo" || len(x.NoLongerInData) != 3 {
 		t.Errorf("update: resolved %v, missing %v", x.Resolved, x.NoLongerInData)
+	}
+}
+
+func TestDiffNoticeLeftOut(t *testing.T) {
+	before, after := scanOf("acme", oldScan, cf7Crit("5.3.1")), scanOf("acme", newScan, cf7Crit("5.3.1"))
+	after.Advisories = meta(oldScan)
+	after.Findings = append(after.Findings, fd("plugin", "forms", "1.0", "wf-m", "unknown", "", "", "Forms"))
+	d := DiffFleets(sites(before), sites(after), false, nil)
+	got := flat(rendered(t, d.Filter("high", true), FormatText))
+	if !strings.Contains(got, "1 informational notice left out") || strings.Contains(got, "1 other finding") {
+		t.Error(got)
 	}
 }

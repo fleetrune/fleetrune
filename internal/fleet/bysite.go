@@ -108,7 +108,7 @@ func (l FindingList) workSections() []workSection {
 		for _, c := range site.Components {
 			section.lines = append(section.lines, c.Line())
 		}
-		if !l.WorkOnly {
+		if !l.WorkOnly && l.Advisory == "" {
 			section.lines = append(section.lines, "See "+strings.Join(refs[site.Site], ", "))
 		}
 		if len(section.lines) > 0 {

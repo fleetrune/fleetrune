@@ -1,6 +1,6 @@
 ## Possible known vulnerabilities across the fleet
 
-9 possible known vulnerabilities.
+9 possible known vulnerabilities, plus 1 informational notice.
 
 ### Work list
 

@@ -454,6 +454,9 @@ func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 			shown = append(shown, g)
 			continue
 		}
+		if g.Severity == model.SeverityUnknown {
+			continue
+		}
 		for _, id := range g.openSites() {
 			b.Totals.LeftOut++
 			if !slices.Contains(leftOut, id) {
@@ -468,7 +471,7 @@ func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 		for i := range g.Installed {
 			in := &g.Installed[i]
 			if len(in.Spellings) > 0 {
-				b.Version = VersionSpellings
+				b.Version = Version11
 				in.chooseSpelling(g.ComponentType)
 			}
 		}
@@ -478,6 +481,10 @@ func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 	open, accepted := map[string]int{}, map[string]int{}
 	for i := range b.Findings {
 		f := &b.Findings[i]
+		if f.Severity == model.SeverityUnknown {
+			b.Version = Version11
+			continue
+		}
 		for _, id := range f.allSites() {
 			accepted[id]++
 		}
@@ -796,6 +803,13 @@ func (b *Brief) count() Totals {
 	for i := range b.Findings {
 		f := &b.Findings[i]
 		open := len(f.openSites())
+		// Released 1.0 briefs included notices in the open counts.
+		if b.Version != Version && f.Severity == model.SeverityUnknown {
+			t.Findings--
+			t.Notices += len(f.allSites())
+			t.OpenBySeverity.Unknown += open
+			continue
+		}
 		t.Open += open
 		t.Accepted += len(f.allSites()) - open
 		if f.Exploited == ExploitedYes {

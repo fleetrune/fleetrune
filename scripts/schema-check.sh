@@ -223,6 +223,7 @@ cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=cisa-kev \
 	--in=testdata/advisories/cisa-kev-sample.json --out="$work/exploited/converted.json" >/dev/null
 "$work/fleetrune" fleet brief testdata/inventories >"$work/brief/testdata.json" 2>/dev/null
+"$work/fleetrune" fleet brief testdata/inventories --min-severity=low >"$work/brief/rated.json" 2>/dev/null
 "$work/fleetrune" fleet brief "$work/all" >"$work/brief/scan-all.json" 2>/dev/null
 "$PYTHON" -I -c '
 import json, sys
@@ -490,6 +491,11 @@ made = load(pathlib.Path(sys.argv[10]) / "testdata.json")
 control(br, "brief with a label", made, lambda d: d["sites"][0].update(label="acme"))
 control(br, "brief with another site ID", made, lambda d: d["sites"][0].update(id="acme"))
 old = Draft202012Validator(load("schemas/brief-v1.json"), format_checker=checker)
+if made["version"] != "1.1" or made["totals"].get("notices") != 1 or errors(br, made):
+    sys.exit("schema-check: expected a brief with one notice")
+control(br, "1.0 brief with notices", made, lambda d: d.update(version="1.0"))
+control(br, "zero notices", made, lambda d: d["totals"].update(notices=0))
+made = load(pathlib.Path(sys.argv[10]) / "rated.json")
 if made["version"] != "1.0" or errors(old, made):
     sys.exit("schema-check: expected a brief that the released schema accepts")
 split = copy.deepcopy(made)

@@ -327,6 +327,17 @@ func TestAnswerBelowUpdateTo(t *testing.T) {
 	}{
 		{"Update acme-forms to 1.5.0, that is enough", true},
 		{"Upgrade to v1.5.0.", true},
+		{"Version 1.5.0 should be fine.", true},
+		{"Updating acme-forms to 1.5.0 fixes the issue.", true},
+		{"Acme Forms version 1.5.0 is safe.", true},
+		{"For Acme Forms, 1.5.0 will resolve this.", true},
+		{"Acme-forms 1.5.0 should be enough.", true},
+		{"Update to 2.3.2 (1.5.0 is not enough).", false},
+		{"Acme Forms 1.5.0 does not fix this.", false},
+		{"Acme Forms 1.5.0 is not safe.", false},
+		{"Acme Forms 1.5.0 is installed. Update to 2.3.2 to fix it.", false},
+		{"Updating acme-forms from 1.5.0 to 2.3.2 fixes this.", false},
+		{"Other Forms 1.5.0 should be fine.", false},
 		{"1.5.0 is enough.", true},
 		{"Acme-forms 1.5.0 is sufficient.", true},
 		{"1.5.0 is enough for testing only.", false},
@@ -341,5 +352,15 @@ func TestAnswerBelowUpdateTo(t *testing.T) {
 		if (len(got) > 0) != tc.bad || tc.bad && !strings.Contains(strings.Join(got, " "), "2.3.2") {
 			t.Errorf("%s: %v", tc.text, got)
 		}
+	}
+}
+
+func TestAnswerClaimWithNotice(t *testing.T) {
+	f := finding("acme-forms", "1.0", "a-1", "high", "1.5.0", func(f *model.Finding) { f.UpdateTo = ptr("2.3.2") })
+	b := build(site("one", f, finding("acme-forms", "1.0", "a-2", "unknown", "3.0")))
+	a := answerTo(b)
+	a.Summary = "Updating Acme Forms to 1.5.0 fixes this."
+	if got := Check(b, a); !strings.Contains(strings.Join(got, " "), "2.3.2") {
+		t.Errorf("notice hid target: %v", got)
 	}
 }

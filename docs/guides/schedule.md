@@ -41,9 +41,10 @@ With `FAIL_ON_INCOMPLETE=1`, the script also checks every current inventory
 with [`fleet findings --fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage).
 The first run lists every gap. Later runs compare the warnings by site.
 If a different plugin has an unknown version, you hear about it even if
-the count stayed the same. For skipped entries the inventory gives only
-counts by reason. If one unreadable folder takes the place of another in
-the same check, that alone gives no alert.
+the count stayed the same. The warning names the unreadable folder
+when the inventory has `reason_detail`, for example `wp-content/themes`.
+A change of that path changes the alert. For individual skipped entries
+the inventory gives only counts by reason.
 
 If a site with gaps has no new inventory, the report lists it under
 “Not checked tonight”. This also covers a site taken off the list.
@@ -67,7 +68,8 @@ nothing to compare with and prints every finding of your level. To choose anothe
 for another level prints every finding again.
 
 The first alert counts one advisory on one component on one site once,
-even if several plugin files match. The work list gives the version
+even if several plugin files match. Informational notices count separately,
+including those left out by the alert level. The work list gives the version
 checked against all open findings when the scan saved one. A finding
 below the alert level can call for a later version.
 
@@ -100,9 +102,11 @@ comparison in `reported/` for each value of `ALERT_ON`.
 On the first run, any newer release triggers a report (exit 5).
 Later runs alert when a site and component have a newer release that
 was not already reported for that entry. The report lists only sites
-behind. A `*` after a site means “new since last night” for that component.
+behind. A `*` after a site means “new since the previous run” for that component.
 This uses the last comparison for `updates`, even if a night was missed.
 The same release stays quiet while the site remains behind.
+To see the other entries, run `fleetrune fleet updates DIR --all`.
+Replace `DIR` with the folder of inventories for that run.
 With `ALERT_ON=updates`, a missing release file gives 2 and stale release data gives 3 unless
 a higher code applies. The script uses `fleet updates --since`. Scans have no update threshold.
 

@@ -356,7 +356,7 @@ Commands:
                                       known to be exploited first, then the worst
                --by=site              group work by site, exploited first, then
                                       highest severity and site name
-               --work-list            only the work list, with warnings and sources
+               --work-list            counts, jobs, warnings and sources
                                       (text or Markdown, also with --by=site)
                --advisory=ID          show only this advisory ID or CVE number,
                                       including other reports of the same issue
@@ -530,7 +530,8 @@ fleet brief prints the findings of saved inventories in a small document:
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst. Versions that differ only in spelling share
     a row. The same rules for leaving out private text apply to each spelling.
-    A brief with a spellings list has version 1.1. Otherwise it has 1.0.
+    Informational notices count separately in totals.notices. A brief with
+    notices or a spellings list has version 1.1. Otherwise it has 1.0.
     check-answer reads both. The answer has version 1.0 in either case.
   - When a site has a coverage gap, Markdown gives counts across sites.
     With JSON the counts go to stderr.
@@ -549,8 +550,9 @@ exists, every open finding is in a batch for each of its sites and only once, th
 counts are right, no coverage warning is left out, and the texts name no ID of
 an advisory, site or version that the brief does not have for them.
 It refuses a direct "Update SLUG to 1.2.3" or "1.2.3 is enough" below update_to
-when the target is clear. Other wording can pass. It cannot
-tell whether the advice is good, and warns about a few plainly bad cases only, such
+when the target is clear. It also checks some claims such as "Version 1.2.3
+should be fine" or "Updating SLUG to 1.2.3 fixes it". Other wording can pass.
+It cannot tell whether the advice is good. It warns about a few cases such
 as an exploited finding that comes late. "-" in place of ANSWER reads it from
 standard input.
   --work-list              prints the answer as a list of work: first a line for

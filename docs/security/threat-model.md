@@ -344,12 +344,12 @@ the operator's word for the download time. Neither time proves freshness.
 
 ### A6: AI assistants
 
-A direct update instruction below an unambiguous `update_to` can
-fail the answer (`TestAnswerBelowUpdateTo`). Other wording or a mix
+A direct instruction or a claim such as “Version 1.5.0 should be fine”
+below an unambiguous `update_to` can fail the answer (`TestAnswerBelowUpdateTo`). Other wording or a mix
 of targets can hide bad advice. Review the target for each site.
 
 Each spelling of a version in a brief passes the same check as the first.
-The reader allows `spellings` only in brief 1.1. It checks that each
+The reader allows `spellings` and `totals.notices` only in brief 1.1. It checks that each
 spelling names the same release and refers only to sites listed for it,
 even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked`).
 

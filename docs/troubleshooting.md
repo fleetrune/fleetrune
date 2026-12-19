@@ -335,7 +335,7 @@ What each reason means, its usual cause and what to do is in one table:
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
-If a check names `wp-content/themes` or another unreadable directory,
+If a check or an incomplete coverage alert names `wp-content/themes` or another unreadable directory,
 run the scan as the site's user. Check read and search permissions on
 the directory and search permissions on its parents. With a custom layout
 look under your content directory. Individual refused names stay private.
@@ -602,7 +602,7 @@ hand even if `find --version` lists it alongside matches. See
 [version comparison](reference/matching.md#version-comparison).
 
 **A brief is refused.** FleetRune 0.3.1 reads only 1.0. A brief with
-`spellings` needs 1.1. Use the build that made the brief. If the
+`spellings` or `totals.notices` needs 1.1. Use the build that made the brief. If the
 `brief_id` differs, check that you have the original brief. A different
 order of installed rows changes the ID. Editing the version or deleting
 a field also changes it.

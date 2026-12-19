@@ -49,7 +49,7 @@ Commands:
                                       known to be exploited first, then the worst
                --by=site              group work by site, exploited first, then
                                       highest severity and site name
-               --work-list            only the work list, with warnings and sources
+               --work-list            counts, jobs, warnings and sources
                                       (text or Markdown, also with --by=site)
                --advisory=ID          show only this advisory ID or CVE number,
                                       including other reports of the same issue
@@ -400,11 +400,11 @@ findings and malicious packages first.
 - `--by=site` lists work for each site. A site with an open exploited
   finding comes first. Within each group the highest severity comes
   first, then site name. In text and Markdown, each site refers to the
-  advisory details below. Sites checked without matches have a line of
+  advisory details below unless you selected one with `--advisory`. Sites checked without matches have a line of
   their own. JSON adds `by_site`. CSV keeps a row per
   matching entry file and adds `site_severity`, `site_exploited` and `update`.
   Accepted findings are marked and do not set the order.
-- `--work-list` prints just the jobs, warnings and sources in text or
+- `--work-list` prints the counts, jobs, warnings and sources in text or
   Markdown. Add `--by=site` to see them site by site.
 - `--advisory=ID` selects open and accepted findings by advisory ID
   (including `also_reported`) or CVE number (including `other_cves`).
@@ -424,9 +424,8 @@ fleetrune fleet findings testdata/inventories --advisory=CVE-2026-90010 --by=sit
 even on sites without a finding. `--min-severity` takes a severity,
 `exploited`, both together, or `informational`. It never hides
 what is known to be exploited, so `high` and `high,exploited` show the same findings; `exploited` alone
-shows only that. A value with `exploited` also says when no site was compared with the list of them. Except with
-`--work-list`, every format says which filter was used and how many open
-findings it leaves out. A finding is shown if any of its entry files matches.
+shows only that. A value with `exploited` also says when no site was compared with the list of them. Every format says which filter was used and how many open
+findings it leaves out. Informational notices count separately. A finding is shown if any of its entry files matches.
 
 The sites that were not, or only partly, checked are named after the list, with the reason. "No possible
 known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no
@@ -803,7 +802,7 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
   has an empty `direction`. Only the latter has `not_comparable: true`.
   With no spelling changes, `spellings` is `[]`.
 - `brief` has its own [JSON contract](../brief-and-answer.md). It writes
-  1.0 unless an installed row has `spellings`, which needs 1.1.
+  1.0 unless it needs 1.1 for `spellings` or `totals.notices`.
   `check-answer` reads both. Answers stay at 1.0.
 
 The six views above have no top-level `format` or `version` field and no JSON Schema, unlike the inventory and the

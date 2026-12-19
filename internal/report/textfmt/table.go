@@ -43,6 +43,8 @@ type Column struct {
 	// the row: a long name stays in one piece. Cells wider than Max do not
 	// widen the column.
 	OwnLine bool
+	// List wraps at commas so a version and its count stay together.
+	List bool
 }
 
 // Cell is one table cell.
@@ -167,7 +169,11 @@ func (t *Table) Render(b *strings.Builder, width int, color bool) {
 		parts := make([][]string, len(cols))
 		height := 1
 		for k := range cols {
-			parts[k] = wrapCell(cells[k].Text, widths[k])
+			if t.Columns[cols[k]].List {
+				parts[k] = wrapWords(strings.Split(cells[k].Text, ", "), widths[k], ",")
+			} else {
+				parts[k] = wrapCell(cells[k].Text, widths[k])
+			}
 			height = max(height, len(parts[k]))
 		}
 		for i := 0; i < height; i++ {
@@ -376,9 +382,16 @@ func wrapCell(s string, w int) []string {
 	if Width(s) <= w || w <= 0 {
 		return []string{s}
 	}
+	return wrapWords(strings.Fields(s), w, "")
+}
+
+func wrapWords(words []string, w int, suffix string) []string {
 	var out []string
 	line := ""
-	for _, word := range strings.Fields(s) {
+	for i, word := range words {
+		if i+1 < len(words) {
+			word += suffix
+		}
 		for Width(word) > w {
 			if line != "" {
 				out = append(out, line)

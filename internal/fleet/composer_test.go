@@ -3,6 +3,7 @@ package fleet
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,7 +163,12 @@ func TestSummaryNoComposerLock(t *testing.T) {
 			inv.Checks = []model.Check{{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: &reason}}
 			sites = append(sites, Site{Name: "shop" + string(rune('a'+i)), Inv: inv})
 		}
-		return composerText(Summary(sites, testNow))
+		summary := Summary(sites, testNow)
+		slices.Reverse(summary.Sites)
+		return composerText(summary)
+	}
+	if got := fleet(model.ReasonMalformed, model.ReasonOptionalNotFound, model.ReasonMalformed); !strings.Contains(got, "No list of Composer packages on: shopa, shopc.") {
+		t.Error(got)
 	}
 	const none = "No Composer packages were checked: no site has a composer.lock."
 	if got := fleet(model.ReasonNotFound, model.ReasonNotFound); !strings.Contains(got, none) || strings.Contains(got, "shopa") {

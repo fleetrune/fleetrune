@@ -216,6 +216,16 @@ func TestBySiteSharedDetails(t *testing.T) {
 		if strings.Count(out, "Missing Authorization") != 1 || !strings.Contains(out, "No findings: delta.") || strings.Count(out, "CVE-2026-90010") < 3 || !strings.Contains(out, "tools/tools-cli.php") {
 			t.Error(out)
 		}
+		selected := flat(rendered(t, SelectFindings(all, "", "CVE-2026-90010", true), format))
+		if strings.Contains(selected, "See CVE-") || !strings.Contains(selected, "Missing Authorization") {
+			t.Error(selected)
+		}
+		list := SelectFindings(all, "", "", true)
+		list.WorkOnly = true
+		work := rendered(t, list, format)
+		if !strings.Contains(work, "2 possible known vulnerabilities") || !strings.Contains(work, "\n\nNo findings: delta.") && !strings.Contains(work, "\n\n  No findings: delta.") {
+			t.Error(work)
+		}
 		filtered := flat(rendered(t, SelectFindings(all, "critical", "", true), format))
 		if !strings.Contains(filtered, "No matching findings: delta, news, shop.") || strings.Contains(filtered, "shop, unknown") {
 			t.Error(filtered)

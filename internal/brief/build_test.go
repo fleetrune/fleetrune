@@ -32,7 +32,7 @@ func TestBuildFixtures(t *testing.T) {
 		summary.Totals.Findings.Medium, summary.Totals.Findings.Low, summary.Totals.Findings.Unknown}; got != want {
 		t.Errorf("by severity %v, fleet summary has %v", got, want)
 	}
-	if want := (Totals{Sites: 8, SitesChecked: 4, SitesPartlyChecked: 3, SitesNotChecked: 1, SitesWithOpen: 6, Findings: 9, Open: 16, OpenBySeverity: s}); b.Totals != want {
+	if want := (Totals{Sites: 8, SitesChecked: 4, SitesPartlyChecked: 3, SitesNotChecked: 1, SitesWithOpen: 6, Findings: 8, Open: 15, Notices: 1, OpenBySeverity: s}); b.Totals != want {
 		t.Errorf("totals\n got %+v\nwant %+v", b.Totals, want)
 	}
 	id := map[string]string{}
@@ -466,5 +466,41 @@ func TestBriefCountsInstalledPlugins(t *testing.T) {
 	}
 	if _, err := Decode(data); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBriefNotices(t *testing.T) {
+	f := finding("forms", "1.0", "a-1", "unknown", "")
+	a := site("one", f, f)
+	b := build(a, site("two", f))
+	js, _ := b.JSON()
+	if b.Version != "1.1" || !bytes.Contains(js, []byte(`"notices":2`)) || b.Totals.Open != 0 || b.Totals.Findings != 0 || b.Totals.SitesWithOpen != 0 || *b.Sites[0].Open != 0 || !strings.Contains(string(b.Markdown()), "2 informational notices") {
+		t.Errorf("%s", js)
+	}
+	if _, err := Decode(js); err != nil {
+		t.Error(err)
+	}
+	b.Version = "1.0"
+	b.ID = b.makeID()
+	js, _ = b.JSON()
+	if _, err := Decode(js); err == nil {
+		t.Error("1.0 accepted notices count")
+	}
+	// A released brief counted both notices as open.
+	for i := range b.Sites {
+		*b.Sites[i].Open = 1
+	}
+	b.Totals = b.count()
+	b.ID = b.makeID()
+	js, _ = b.JSON()
+	if b.Totals.Open != 2 || bytes.Contains(js, []byte(`"notices"`)) {
+		t.Error(b.Totals)
+	}
+	if _, err := Decode(js); err != nil {
+		t.Error(err)
+	}
+	filtered, _ := Build(Input{Sites: []fleet.Site{a}, Now: now, MinSeverity: "high"})
+	if filtered.Totals.LeftOut != 0 || filtered.Version != "1.0" {
+		t.Error(filtered.Totals)
 	}
 }

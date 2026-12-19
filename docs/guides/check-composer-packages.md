@@ -65,6 +65,8 @@ For many sites, also on other servers, [check-sites.sh](scan-many-sites.md) does
 every site when the Composer dataset is there. It copies `composer.lock` when
 present and uses `--include-composer=if-present`. A missing lockfile then
 leaves no gap and gives [inventory 1.2](../reference/inventory-schema.md#what-12-adds).
+`fleet summary` and `fleet findings` leave those sites out of warnings
+about missing package lists.
 Earlier releases cannot read it. Update FleetRune and `fleetrune-upload` together.
 For a site that should have one, use `--include-composer`.
 Either way an unreadable or malformed lockfile makes the scan partial.

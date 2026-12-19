@@ -12,6 +12,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -416,7 +417,7 @@ func (c *checker) wordsOf(batch Batch, all bool) words {
 				if !all && !slices.ContainsFunc(p.Sites, func(s string) bool { return here[s] }) {
 					continue
 				}
-				if in.AcceptedUntil == "" {
+				if in.AcceptedUntil == "" && f.Severity != model.SeverityUnknown {
 					w.addTarget(f, p.UpdateTo)
 				}
 				version(p.Version, core)
@@ -446,7 +447,9 @@ type updateTarget struct{ typ, slug, version string }
 
 func (w words) addTarget(f *Finding, version string) {
 	target := updateTarget{f.ComponentType, f.Slug, version}
-	for _, name := range []string{"", strings.ToLower(f.Slug)} {
+	slug := strings.ToLower(f.Slug)
+	spaced := strings.ReplaceAll(strings.ReplaceAll(slug, "-", " "), "_", " ")
+	for _, name := range []string{"", slug, spaced} {
 		if old, ok := w.targets[name]; ok && old != target {
 			w.targets[name] = updateTarget{}
 		} else {
@@ -462,6 +465,56 @@ var (
 	updateInstruction = regexp.MustCompile(`(?i)^(?:update|upgrade)\s+(?:([a-z0-9._/-]+)\s+)?to\s+v?([0-9]+(?:\.[0-9]+)+)(?:,\s+(?:that|which)\s+is\s+(?:enough|sufficient))?$`)
 	sufficientVersion = regexp.MustCompile(`(?i)^(?:([a-z0-9._/-]+)\s+)?v?([0-9]+(?:\.[0-9]+)+)\s+is\s+(?:enough|sufficient)$`)
 )
+
+// Look for a single dotted version. Do not guess which version a
+// comparison, a qualification or a negation refers to.
+var (
+	claimVersion = regexp.MustCompile(`(?i)\bv?([0-9]+(?:\.[0-9]+)+)\b`)
+	claimWord    = regexp.MustCompile(`(?i)\b(fix|fixes|fixed|fine|enough|safe|resolve|resolves|resolved)\b`)
+	qualified    = regexp.MustCompile(`(?i)\b(no|not|never|cannot|without|only|unless|if|from|before|below|above|after|until|installed|currently|instead|requires?|needs?)\b|n['’]t\b|[<>]`)
+	nameWord     = regexp.MustCompile(`[a-z0-9._/-]+`)
+)
+
+// A brief has slugs, never the display names from a site. Also recognise
+// a slug written as words. A second component makes the claim ambiguous.
+func (w words) claim(sentence string) (updateTarget, string) {
+	if !claimWord.MatchString(sentence) || qualified.MatchString(sentence) {
+		return updateTarget{}, ""
+	}
+	matches := claimVersion.FindAllStringSubmatchIndex(sentence, 2)
+	if len(matches) != 1 {
+		return updateTarget{}, ""
+	}
+	m := matches[0]
+	if m[0] > 0 && strings.ContainsRune(".+-~", rune(sentence[m[0]-1])) ||
+		m[1] < len(sentence) && strings.ContainsRune(".+-~", rune(sentence[m[1]])) {
+		return updateTarget{}, ""
+	}
+	version := sentence[m[2]:m[3]]
+	lower := strings.ToLower(sentence)
+	var target updateTarget
+	found := false
+	spans := nameWord.FindAllStringIndex(lower, -1)
+	for i, span := range spans {
+		for _, end := range spans[i:] {
+			if end[1]-span[0] > policy.MaxIdentifierLen {
+				break
+			}
+			next, ok := w.targets[lower[span[0]:end[1]]]
+			if !ok {
+				continue
+			}
+			if found && next != target {
+				return updateTarget{}, ""
+			}
+			target, found = next, true
+		}
+	}
+	if !found && (strings.HasPrefix(lower, "version ") || m[0] == 0) {
+		target = w.targets[""]
+	}
+	return target, version
+}
 
 // text checks what a text names against w, the words that it may use. Those of the
 // whole brief are only for the message.
@@ -482,15 +535,18 @@ func (c *checker) text(where, s string, w, anywhere words) {
 		if m == nil {
 			m = sufficientVersion.FindStringSubmatch(sentence)
 		}
-		if m == nil {
-			continue
+		var target updateTarget
+		var version string
+		if m != nil {
+			target, version = w.targets[strings.ToLower(m[1])], m[2]
+		} else {
+			target, version = w.claim(sentence)
 		}
-		target := w.targets[strings.ToLower(m[1])]
 		if target.version == "" || strings.Contains(target.version, LeftOut) {
 			continue
 		}
-		if order, ok := advisory.Key(target.typ, m[2]).Compare(advisory.Key(target.typ, target.version)); ok && order < 0 {
-			c.add("%s recommends %s for %s, below update_to %s in the brief", where, shown(m[2]), shown(target.slug), shown(target.version))
+		if order, ok := advisory.Key(target.typ, version).Compare(advisory.Key(target.typ, target.version)); ok && order < 0 {
+			c.add("%s recommends %s for %s, below update_to %s in the brief", where, shown(version), shown(target.slug), shown(target.version))
 		}
 	}
 	s = withoutNames(s, anywhere)

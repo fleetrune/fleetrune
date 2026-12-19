@@ -133,7 +133,7 @@ jq '.generated_at = (now | todate)' testdata/advisories/sample-releases.json > "
 $ ALERT_ON=updates examples/nightly.sh "$dir"
 [...]
 UPDATES
-  3 updates on 2 sites. Use --all to list the rest.
+  3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all.
 [...]
 ```
 

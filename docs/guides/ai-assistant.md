@@ -169,7 +169,8 @@ They print names of sites, so run them yourself, not through the assistant.
 Open `brief.json` and look at it. It is all that you give away.
 When sites write one release in different ways, `spellings` lists each
 version with its sites. Such a [brief](../reference/brief-and-answer.md)
-has version 1.1. Others have 1.0. Use the same build for `brief` and
+has version 1.1. So does one with informational notices, counted in
+`totals.notices` separately from open findings. Others have 1.0. Use the same build for `brief` and
 `check-answer` and keep the original brief until the answer is checked.
 
 ### 3. Ask
@@ -235,7 +236,8 @@ Checked: IDs, counts, versions and that nothing is left out. Not checked: whethe
 ```
 
 A direct instruction such as “Update acme-forms to 1.5.0” fails if
-the brief gives 2.3.2 as the common `update_to`. Check the version
+the brief gives 2.3.2 as the common `update_to`. So can “Acme Forms
+1.5.0 should be fine”. Check the version
 yourself too. Other wording can pass.
 
 When something is missing, wrong or invented, it lists that instead. Let the assistant correct the answer.

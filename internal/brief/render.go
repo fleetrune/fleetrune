@@ -120,9 +120,12 @@ func (b *Brief) Markdown(sites ...fleet.Site) []byte {
 	s := t.OpenBySeverity
 	fmt.Fprintf(&o, "- %s: %s checked, %s partly checked, %s not checked\n", plural(t.Sites, "site", "sites"),
 		report.FormatInt(t.SitesChecked), report.FormatInt(t.SitesPartlyChecked), report.FormatInt(t.SitesNotChecked))
-	fmt.Fprintf(&o, "- %s, open %s (once for every site: %s critical, %s high, %s medium, %s low, %s informational) on %s\n",
+	fmt.Fprintf(&o, "- %s, open %s (once for every site: %s critical, %s high, %s medium, %s low) on %s\n",
 		plural(t.Findings, "finding", "findings"), times(t.Open), report.FormatInt(s.Critical), report.FormatInt(s.High), report.FormatInt(s.Medium), report.FormatInt(s.Low),
-		report.FormatInt(s.Unknown), plural(t.SitesWithOpen, "site", "sites"))
+		plural(t.SitesWithOpen, "site", "sites"))
+	if t.Notices > 0 {
+		fmt.Fprintf(&o, "- %s\n", plural(t.Notices, "informational notice", "informational notices"))
+	}
 	fmt.Fprintf(&o, "- known to be exploited: open %s\n- accepted: %s\n", times(t.KnownExploited), times(t.Accepted))
 	if t.LeftOut > 0 {
 		fmt.Fprintf(&o, "- below %s and left out: open %s\n", md(b.MinSeverity), times(t.LeftOut))

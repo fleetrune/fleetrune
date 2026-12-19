@@ -259,7 +259,7 @@ func TestCheckAnswerCommand(t *testing.T) {
 	answer := answerFile(t, file, nil)
 
 	r := runCmd("fleet", "check-answer", file, answer)
-	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "9 batches with every open finding of the brief (9 findings, open 16 times) on 6 sites") ||
+	if r.code != 0 || r.stderr != "" || !strings.Contains(r.stdout, "9 batches with every open finding of the brief (8 findings, open 15 times) on 6 sites") ||
 		!strings.Contains(r.stdout, "Not checked: whether the advice is good.") {
 		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
 	}

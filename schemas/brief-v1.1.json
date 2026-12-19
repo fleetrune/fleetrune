@@ -27,7 +27,7 @@
     },
     "version": {
       "type": "string",
-      "description": "The oldest format that holds the brief. The spellings list needs 1.1.",
+      "description": "The oldest format that holds the brief. A spellings list or a notices count needs 1.1.",
       "enum": ["1.0", "1.1"]
     },
     "brief_id": {
@@ -100,6 +100,11 @@
   },
   "allOf": [
     {
+      "description": "A notices count needs brief version 1.1.",
+      "if": {"properties": {"totals": {"required": ["notices"]}}},
+      "then": {"properties": {"version": {"const": "1.1"}}}
+    },
+    {
       "description": "If any installed row has spellings, the brief must have version 1.1.",
       "if": {
         "properties": {
@@ -164,7 +169,7 @@
           "minimum": 0
         },
         "findings": {
-          "description": "Entries in findings.",
+          "description": "Rows in findings, excluding informational notices since 1.1.",
           "type": "integer",
           "minimum": 0
         },
@@ -172,6 +177,11 @@
           "description": "Open findings, once for every site.",
           "type": "integer",
           "minimum": 0
+        },
+        "notices": {
+          "description": "Since 1.1. Informational notices, once per component, advisory and site. Absent when zero.",
+          "type": "integer",
+          "minimum": 1
         },
         "accepted": {
           "description": "Accepted findings, once for every site.",

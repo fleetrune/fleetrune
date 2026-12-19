@@ -560,11 +560,11 @@ func TestUpdatesSince(t *testing.T) {
 		}
 	}
 	r := runCmd("fleet", "updates", now, "--since="+old)
-	if r.code != 5 || !strings.Contains(r.stdout, "new since last night") ||
+	if r.code != 5 || !strings.Contains(r.stdout, "new since the previous run") ||
 		strings.Count(r.stdout, "standard*") != 2 || strings.Contains(r.stdout, "bedrock*") {
 		t.Errorf("new site: %d %s %s", r.code, r.stdout, r.stderr)
 	}
-	if r := runCmd("fleet", "updates", now, "--since="+now); r.code != 0 || strings.Contains(r.stdout, "new since last night") {
+	if r := runCmd("fleet", "updates", now, "--since="+now); r.code != 0 || strings.Contains(r.stdout, "new since the previous run") {
 		t.Errorf("unchanged: %+v", r)
 	}
 	if r := runCmd("fleet", "updates", now, "--since="+sites+"/standard/missing"); r.code != exitFatal {

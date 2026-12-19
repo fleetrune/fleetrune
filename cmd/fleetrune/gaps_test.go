@@ -441,6 +441,10 @@ func TestUnreadableDirectory(t *testing.T) {
 				t.Errorf("missing reason detail: %d %s", r.code, r.stderr)
 			}
 			saved := writeFile(t, "stored.json", r.stdout)
+			gaps := runCmd("fleet", "findings", saved, "--fail-on=incomplete")
+			if gaps.code != 6 || !strings.Contains(gaps.stderr, "(unreadable): "+dir) {
+				t.Error(gaps.stderr)
+			}
 			for _, format := range []string{"text", "markdown"} {
 				out := runCmd("report", saved, "--format="+format)
 				flat := strings.Join(strings.Fields(out.stdout), " ")

@@ -66,9 +66,10 @@ type SiteSummary struct {
 	// for it is not available.
 	MissingSoftware *int `json:"missing_software"`
 
-	composerListed bool // the site has a list of Composer packages
-	noComposerLock bool // it was asked for, and the site has no composer.lock
-	notFound       bool // to be named for MissingSoftware
+	optionalLockMissing bool
+	composerListed      bool // the site has a list of Composer packages
+	noComposerLock      bool // it was asked for, and the site has no composer.lock
+	notFound            bool // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -286,11 +287,12 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			Rematched:        inv.Rematched,
 			DatasetStale:     report.IsStale(inv),
 
-			ComposerUnchecked: ComposerUnchecked(inv),
-			composerListed:    inv.Composer != nil,
-			noComposerLock:    noLockfile(inv),
-			MissingSoftware:   missingSoftware(inv),
-			notFound:          hasMissing(inv),
+			ComposerUnchecked:   ComposerUnchecked(inv),
+			composerListed:      inv.Composer != nil,
+			optionalLockMissing: optionalLockMissing(inv),
+			noComposerLock:      noLockfile(inv),
+			MissingSoftware:     missingSoftware(inv),
+			notFound:            hasMissing(inv),
 		}
 		if inv.Rematched {
 			row.MatchedAt = &inv.MatchedAt
@@ -729,8 +731,13 @@ func Search(sites []Site, q Query) FindResult {
 	return res
 }
 
-// noLockfile reports whether the scan looked for a composer.lock and there is
-// none.
+func optionalLockMissing(inv *model.Inventory) bool {
+	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
+		return c.NoLockfile() && deref(c.Reason) == model.ReasonOptionalNotFound
+	})
+}
+
+// noLockfile reports whether the scan looked for a composer.lock and there is none.
 func noLockfile(inv *model.Inventory) bool {
 	return slices.ContainsFunc(inv.Checks, model.Check.NoLockfile)
 }
@@ -898,6 +905,8 @@ type FindingList struct {
 	Given    string `json:"-"`
 	WorkOnly bool   `json:"-"`
 
+	noticesLeftOut int
+
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
 
@@ -986,7 +995,11 @@ func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingLi
 				if s.Inv.Findings[group.Entries[0]].Accepted == nil && !slices.ContainsFunc(group.Entries, func(i int) bool {
 					return shown(s.Inv.Findings[i])
 				}) {
-					l.LeftOut++
+					if report.IsInformational(group.Counted(s.Inv.Findings)) {
+						l.noticesLeftOut++
+					} else {
+						l.LeftOut++
+					}
 				}
 			}
 		}

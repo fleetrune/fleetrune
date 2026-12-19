@@ -142,3 +142,21 @@ func TestUpdatesSeveralEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestInstalledCountsFit(t *testing.T) {
+	c := ComponentRelease{ComponentType: "plugin", Slug: "long-name-for-a-plugin", Latest: model.Str("7.0.0"), SitesBehind: []string{strings.Repeat("site, ", 12)}}
+	for _, v := range []string{"6.7.0", "6.7.1", "6.7.2", "6.7.3"} {
+		c.Versions = append(c.Versions, VersionCount{Version: &v, Count: 2})
+	}
+	out := rendered(t, ReleaseList{Components: []ComponentRelease{c}}, FormatText)
+	for _, v := range c.Versions {
+		if !strings.Contains(out, *v.Version+" (2)") {
+			t.Fatal(out)
+		}
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if len(line) > 100 {
+			t.Error(line)
+		}
+	}
+}

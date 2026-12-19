@@ -166,7 +166,8 @@ type FleetDiff struct {
 	Totals      FleetDiffTotals `json:"totals"`
 	// LeftOut is how many new, raised, now exploited or no longer accepted
 	// findings MinSeverity keeps out of Sites.
-	LeftOut int `json:"findings_left_out"`
+	LeftOut        int `json:"findings_left_out"`
+	noticesLeftOut int
 	// Given: see FindingList.
 	Given string     `json:"-"`
 	Sites []SiteDiff `json:"sites"`
@@ -566,6 +567,8 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 				case newOnly && (!attention || f.Accepted != nil):
 				case showsSeverity(min, f):
 					out = append(out, f)
+				case attention && f.Accepted == nil && report.IsInformational(f):
+					d.noticesLeftOut++
 				case attention && f.Accepted == nil:
 					d.LeftOut++
 				}
@@ -972,9 +975,16 @@ func (d FleetDiff) nothing() string {
 	if d.NewOnly {
 		what = "Nothing new"
 	}
-	s := what + d.scope() + " (" + d.comparedText()
+	what += d.scope()
+	if d.MinSeverity != MinExploited && strings.Contains(d.Given, MinExploited) {
+		what += ", or known to be exploited"
+	}
+	s := what + " (" + d.comparedText()
 	if d.LeftOut > 0 {
 		s += "; " + plural(d.LeftOut, "other finding", "other findings") + " left out by --min-severity"
+	}
+	if d.noticesLeftOut > 0 {
+		s += "; " + plural(d.noticesLeftOut, "informational notice", "informational notices") + " left out"
 	}
 	if n := d.Totals.NewAccepted; n > 0 {
 		s += "; " + plural(n, "new finding is", "new findings are") + " accepted"
@@ -996,9 +1006,13 @@ func (d FleetDiff) headline() string {
 			c.Add(x.Severity)
 		}
 	}
-	s := plural(n["new"], "new finding", "new findings")
-	if n["new"] > 0 {
-		s += " (" + c.FullBreakdown() + ")"
+	rated := n["new"] - c.Unknown
+	s := plural(rated, "new finding", "new findings")
+	if rated > 0 {
+		s += " (" + c.Breakdown() + ")"
+	}
+	if c.Unknown > 0 {
+		s += ", plus " + plural(c.Unknown, "informational notice", "informational notices")
 	}
 	for _, x := range []struct {
 		n    int
@@ -1020,6 +1034,9 @@ func (d FleetDiff) headline() string {
 		}
 	}
 	s += "."
+	if d.noticesLeftOut > 0 {
+		s += " " + plural(d.noticesLeftOut, "informational notice is", "informational notices are") + " left out."
+	}
 	if n := d.Totals.NewAccepted; n > 0 && d.NewOnly {
 		s += " " + plural(n, "new finding is", "new findings are") + " accepted and not shown."
 	}

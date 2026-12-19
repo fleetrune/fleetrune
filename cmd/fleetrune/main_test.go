@@ -521,7 +521,7 @@ func TestFleetCommands(t *testing.T) {
 		{[]string{"fleet", "find", "woo*", fleetDir, "--type=plugin"}, "woocommerce", gap},
 		{[]string{"fleet", "components", fleetDir, "--drift"}, "akismet", "fleetrune: warning: 1 site could not answer because its theme list is missing: clinic.\n" + gap},
 		{[]string{"fleet", "findings", fleetDir, "--min-severity=high"}, "CVE-2020-35489",
-			"fleetrune: note: 8 other open findings are not shown because of --min-severity=high.\n" +
+			"fleetrune: note: 7 other open findings are not shown because of --min-severity=high. 1 informational notice is also left out.\n" +
 				"fleetrune: warning: Not checked for vulnerabilities: dental.\n" +
 				"fleetrune: warning: Composer packages listed but not checked for vulnerabilities: events.\n" +
 				"fleetrune: warning: Only partly checked (plugins check: symlink_skipped; themes check: not_found): clinic.\n"},

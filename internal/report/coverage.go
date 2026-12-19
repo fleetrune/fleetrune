@@ -73,6 +73,9 @@ func coverageOf(inv *model.Inventory) coverage {
 			name = "Composer"
 		}
 		reason := name + " " + check.Status + " (" + strings.ReplaceAll(deref(check.Reason), "_", " ") + ")"
+		if check.ReasonDetail != nil {
+			reason += ": " + *check.ReasonDetail
+		}
 		if check.ID == model.CheckAdvisories {
 			refs := checkRefs(inv, check)
 			for _, ref := range refs {

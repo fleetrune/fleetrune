@@ -17,10 +17,13 @@ const MaxAnswerBytes = 1 << 20
 // ErrChanged: the content of a brief is not what its ID was made from.
 var ErrChanged = errors.New("the brief was changed after FleetRune made it (brief_id does not match the content)")
 
-// head reads format and version, and nothing else, so that another file or
-// another version gets a message of its own.
+// head checks the format and version first. Check for an explicit zero
+// here too: once decoded into Totals it looks like an absent field.
 func head(data []byte, format, version string, other error) error {
-	var h struct{ Format, Version any }
+	var h struct {
+		Format, Version any
+		Totals          struct{ Notices *int }
+	}
 	if err := json.Unmarshal(data, &h); err != nil {
 		var se *json.SyntaxError
 		if errors.As(err, &se) {
@@ -32,8 +35,14 @@ func head(data []byte, format, version string, other error) error {
 	case h.Format != format:
 		return other
 	case format == Format:
-		if h.Version != Version && h.Version != VersionSpellings {
-			return fmt.Errorf("made for another version of FleetRune: version must be %q or %q", Version, VersionSpellings)
+		if h.Totals.Notices != nil && h.Version == Version {
+			return errors.New("notices require brief version 1.1")
+		}
+		if h.Totals.Notices != nil && *h.Totals.Notices <= 0 {
+			return errors.New("notices must be positive")
+		}
+		if h.Version != Version && h.Version != Version11 {
+			return fmt.Errorf("made for another version of FleetRune: version must be %q or %q", Version, Version11)
 		}
 	case h.Version != version:
 		return fmt.Errorf("made for another version of FleetRune: version must be %q", version)

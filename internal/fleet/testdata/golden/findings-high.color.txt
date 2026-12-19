@@ -1,6 +1,7 @@
 [1mFINDINGS[0m
   [1;31m5 possible known vulnerabilities at high or above on 4 sites: 2 critical, 3 high.[0m
-  5 other open findings are not shown because of --min-severity=high.
+  4 other open findings are not shown because of --min-severity=high. 1 informational notice is also
+  left out.
 
   Work list
   - acme-shop: Update contact-form-7 (plugin) 5.3.1 → at least 5.3.2: 1 advisory, highest critical

@@ -9,6 +9,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- Briefs and nightly alerts count informational notices separately.
+  `fleet findings --work-list` shows counts. With `--advisory`, site
+  lists omit repeated pointers to the advisory. Fleet warnings skip
+  absent optional lockfiles and sort the names of the other sites.
+- Incomplete coverage warnings and nightly alerts name unreadable
+  directories when the inventory does. Nightly reports name the alert
+  level and the command for listing all updates. The updates table
+  keeps each version with its site count.
+
 - `fleet updates` lists only entries behind in text, Markdown, JSON
   and CSV. Use `--all` for the full list. Text and Markdown group entry
   files and give counts for the rest. The update headline there and in
@@ -24,7 +33,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   name the directory and suggest checking permissions. Other plain
   scans keep byte-identical 1.0 JSON. Layout errors can suggest exact
   overrides. `--dry-run` lists the fixed paths checked for hints.
-- `fleet check-answer` refuses some direct instructions below `update_to`
+- `fleet check-answer` refuses some instructions and claims that a version
+  below `update_to` is enough
   with exit 4. The first-night guide tries the exploited list, updates
   and coverage alerts. Mixed-site examples use `--include-composer=if-present`.
   Terminal reports keep full [attribution](docs/guides/vulnerability-data.md#licence-and-attribution).
@@ -249,7 +259,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `change=spelling` and `direction=not comparable`. In JSON, the lists of
   spellings are empty when there are none. The spelling on most sites
   comes first in the report. Ties favour the canonical spelling.
-- [Briefs](docs/reference/brief-and-answer.md) with `spellings` use format
+- [Briefs](docs/reference/brief-and-answer.md) with `spellings` or `totals.notices` use format
   1.1. Other briefs and all answers stay at 1.0. `fleet check-answer` reads
   both brief versions. Installed rows tied on acceptance and site count
   now follow release order. This can change `brief_id`. Versions such as

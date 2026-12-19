@@ -187,10 +187,10 @@ func (l ReleaseList) overview() string {
 	c := l.Coverage
 	s := updateHeadline(c)
 	if l.hasNew && l.markNew {
-		s += " * new since last night."
+		s += " * new since the previous run."
 	}
 	if !l.all {
-		s += " Use --all to list the rest."
+		s += " To list the rest, run fleetrune fleet updates DIR --all."
 	}
 	s += c.DirectoryText()
 	if c.StaleSites > 0 {

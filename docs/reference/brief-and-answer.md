@@ -12,7 +12,7 @@ sites. `fleetrune fleet check-answer` reads a brief and the answer to it. How to
 [fleet](cli/fleet.md#brief).
 
 FleetRune writes the oldest brief format that holds the result. A brief
-with `spellings` needs 1.1. All others still use 1.0. `check-answer` reads
+with `spellings` or `totals.notices` needs 1.1. All others still use 1.0. `check-answer` reads
 both. Answers stay at 1.0. FleetRune 0.3.1 reads only 1.0.
 
 The program includes the [schema for both brief versions](../../schemas/brief-v1.1.json)
@@ -58,8 +58,12 @@ The list that `--names-for` prints tells inventories of the same name apart by t
 
 As in `fleet summary`, an advisory counts once per component on each site.
 `totals.findings` counts rows shared across sites. For the number open
-across the fleet, use `totals.open`. It includes informational notices
-under `unknown`. Different severities or exploitation marks on different
+across the fleet, use `totals.open`. Both counts exclude informational
+notices. `totals.notices` counts them once per advisory, component and site.
+They stay in `findings`. Include each unaccepted notice in a batch as
+before. Copy the same five totals into the answer. Leave out `notices`.
+The `unknown` field still gives the number of unaccepted notices. In older
+1.0 briefs these counted as open. Different severities or exploitation marks on different
 sites get separate rows so each site's counts keep its own assessment.
 
 Two [spellings of one release](matching.md#version-comparison) share an
@@ -120,7 +124,7 @@ The findings of many sites for an AI assistant or another tool, without names of
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `format` | string | yes | always `fleetrune-brief` |  |
-| `version` | string | yes | one of `1.0`, `1.1` | The oldest format that holds the brief. The spellings list needs 1.1. |
+| `version` | string | yes | one of `1.0`, `1.1` | The oldest format that holds the brief. A spellings list or a notices count needs 1.1. |
 | `brief_id` | string | yes | pattern `^b-[0-9a-f]{12}$` | Made from the content. An answer names it, and a brief that was changed is refused. |
 | `made_on` | string | yes | format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The day the brief was made, in UTC. |
 | `made_by` | string | yes |  | Version of FleetRune. |
@@ -133,6 +137,8 @@ The findings of many sites for an AI assistant or another tool, without names of
 | `data` | array of object | yes |  | The vulnerability data behind the scans. |
 | `attribution` | array of string | yes |  | Copyright and licence text that the sources require in every copy. The only free text in a brief. |
 
+A notices count needs brief version 1.1.
+
 If any installed row has spellings, the brief must have version 1.1.
 
 Fields of `totals`. Open, accepted, known\_exploited and open\_by\_severity count each advisory once per component and site. The findings count is the number of rows shared across sites. No other fields are allowed.
@@ -144,8 +150,9 @@ Fields of `totals`. Open, accepted, known\_exploited and open\_by\_severity coun
 | `totals.sites_partly_checked` | integer | yes | at least 0 | Sites with checked partly. |
 | `totals.sites_not_checked` | integer | yes | at least 0 | Sites with checked no. |
 | `totals.sites_with_open` | integer | yes | at least 0 | Sites with at least one open finding. |
-| `totals.findings` | integer | yes | at least 0 | Entries in findings. |
+| `totals.findings` | integer | yes | at least 0 | Rows in findings, excluding informational notices since 1.1. |
 | `totals.open` | integer | yes | at least 0 | Open findings, once for every site. |
+| `totals.notices` | integer | no | at least 1 | Since 1.1. Informational notices, once per component, advisory and site. Absent when zero. |
 | `totals.accepted` | integer | yes | at least 0 | Accepted findings, once for every site. |
 | `totals.known_exploited` | integer | yes | at least 0 | Those of open that are known to be exploited. |
 | `totals.open_by_severity` | object | yes |  | open, by severity. |
@@ -344,8 +351,29 @@ followed by an optional slug and “to VERSION”, also with “, that is
 enough” or “, which is sufficient”. It also checks “VERSION is enough”
 or “VERSION is sufficient”, optionally starting with the slug.
 
+It also checks sentences like “Updating acme-forms to 1.5.0 fixes it”
+and “Acme Forms 1.5.0 should be fine”. This second check looks for all
+of the following in one sentence, ignoring case.
+
+- One component in scope, by slug or with spaces for hyphens and
+  underscores. The brief has no display names from the site. A sentence
+  starting with the version or “Version ” can leave the name out when
+  there is just one target, as in “Version 1.5.0 should be fine”.
+- Just one dotted version. “Update to 2.3.2 (1.5.0 is not enough)” passes.
+- One of `fix`, `fixes`, `fixed`, `fine`, `enough`, `safe`, `resolve`,
+  `resolves` or `resolved` as a word.
+
+It skips this second check for `<`, `>`, `n’t`, `n't` or any of the words
+`no`, `not`, `never`, `cannot`, `without`, `only`, `unless`, `if`, `from`,
+`before`, `below`, `above`, `after`, `until`, `installed`, `currently`,
+`instead`, `require`, `requires`, `need` and `needs`. A full stop, question
+mark or exclamation mark followed by a space or the end of the text
+ends a sentence. Words in the same sentence can refer to different
+things. Check a refusal against the brief.
+
 The version must be a dotted number, optionally with a `v`. All open
-entries in scope for that slug must agree on one component and target.
+rated findings in scope for that slug must agree on one component and
+target. Informational notices have no say in the target.
 Without a slug, this must hold for the whole batch or summary. A missing,
 shortened or incomparable target, different targets, other wording,
 negation and other languages can escape this check. A higher number
@@ -519,7 +547,8 @@ fleet brief prints the findings of saved inventories in a small document:
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst. Versions that differ only in spelling share
     a row. The same rules for leaving out private text apply to each spelling.
-    A brief with a spellings list has version 1.1. Otherwise it has 1.0.
+    Informational notices count separately in totals.notices. A brief with
+    notices or a spellings list has version 1.1. Otherwise it has 1.0.
     check-answer reads both. The answer has version 1.0 in either case.
   - When a site has a coverage gap, Markdown gives counts across sites.
     With JSON the counts go to stderr.
@@ -538,8 +567,9 @@ exists, every open finding is in a batch for each of its sites and only once, th
 counts are right, no coverage warning is left out, and the texts name no ID of
 an advisory, site or version that the brief does not have for them.
 It refuses a direct "Update SLUG to 1.2.3" or "1.2.3 is enough" below update_to
-when the target is clear. Other wording can pass. It cannot
-tell whether the advice is good, and warns about a few plainly bad cases only, such
+when the target is clear. It also checks some claims such as "Version 1.2.3
+should be fine" or "Updating SLUG to 1.2.3 fixes it". Other wording can pass.
+It cannot tell whether the advice is good. It warns about a few cases such
 as an exploited finding that comes late. "-" in place of ANSWER reads it from
 standard input.
   --work-list              prints the answer as a list of work: first a line for

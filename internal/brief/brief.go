@@ -30,9 +30,9 @@ import (
 
 // Write the oldest version that can hold the brief.
 const (
-	Format           = "fleetrune-brief"
-	Version          = "1.0"
-	VersionSpellings = "1.1"
+	Format    = "fleetrune-brief"
+	Version   = "1.0"
+	Version11 = "1.1"
 )
 
 // about tells a reader without any other instructions what this is.
@@ -86,6 +86,7 @@ type Totals struct {
 	SitesWithOpen      int        `json:"sites_with_open"`
 	Findings           int        `json:"findings"`
 	Open               int        `json:"open"`
+	Notices            int        `json:"notices,omitempty" optional:"true"`
 	Accepted           int        `json:"accepted"`
 	KnownExploited     int        `json:"known_exploited"`
 	OpenBySeverity     Severities `json:"open_by_severity"`

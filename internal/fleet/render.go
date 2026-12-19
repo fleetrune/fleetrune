@@ -195,7 +195,7 @@ func composerText(s FleetSummary) string {
 	var unchecked, noList []string
 	noLock := 0
 	for _, r := range s.Sites {
-		if r.ComposerDatasetFetchedAt != nil && !r.composerListed {
+		if r.ComposerDatasetFetchedAt != nil && !r.composerListed && !r.optionalLockMissing {
 			noList = append(noList, r.Name)
 		}
 		if r.noComposerLock {
@@ -205,6 +205,8 @@ func composerText(s FleetSummary) string {
 			unchecked = append(unchecked, r.Name)
 		}
 	}
+	slices.SortFunc(unchecked, tf.NaturalCompare)
+	slices.SortFunc(noList, tf.NaturalCompare)
 	rest := ""
 	if len(unchecked) > 0 {
 		rest = " " + composerUncheckedText(someNames(unchecked))
@@ -348,6 +350,7 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 		o.para(x.overview(), "  ", "  ", plain)
 		o.para(x.rest(), "  ", "  ", plain)
 		t := tfTable(2, colK("COMPONENT", 40, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 17, true), col("SITES BEHIND", 0, 12, true))
+		t.Columns[2].List = true
 		for _, row := range x.releaseRows() {
 			t.Add(tf2(row[0]), tf2(row[1]), tf2(row[2]), tf2(row[3]))
 		}
@@ -855,9 +858,7 @@ func (l FindingList) workList() []string {
 func (o *textOut) findings(l FindingList) {
 	o.coreFiles(l.CoreFiles)
 	names := l.findingNames()
-	if !l.WorkOnly {
-		o.findingsHeadline(l, names)
-	}
+	o.findingsHeadline(l, names)
 	for _, section := range l.workSections() {
 		if o.b.Len() > 0 {
 			o.b.WriteString("\n")
@@ -872,6 +873,7 @@ func (o *textOut) findings(l FindingList) {
 		}
 	}
 	if line := l.noFindings(); line != "" {
+		o.b.WriteString("\n")
 		o.para(line, "  ", "  ", plain)
 	}
 	switch {
@@ -986,6 +988,9 @@ func leftOutText(l FindingList) string {
 		flags = append(flags, "--min-severity="+given(l.MinSeverity, l.Given))
 	}
 	filter := strings.Join(flags, " and ") + "."
+	if n := l.noticesLeftOut; n > 0 {
+		filter += " " + plural(n, "informational notice is", "informational notices are") + " also left out."
+	}
 	switch {
 	case len(flags) == 0:
 		return ""
@@ -1047,7 +1052,7 @@ func notCheckedText(l FindingList, join func([]string) string) (gaps, other []st
 		}
 	}
 	for _, s := range l.ComposerNotChecked {
-		if !slices.Contains(l.NotChecked, s) && !slices.Contains(l.ComposerUnchecked, s) {
+		if !slices.Contains(l.NotChecked, s) && !slices.Contains(l.ComposerUnchecked, s) && !optionalLockMissing(l.sites[s]) {
 			noComposer = append(noComposer, s)
 		}
 	}
@@ -1628,41 +1633,41 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case FindingList:
 		names := x.findingNames()
 		mdCoreFiles(&b, x.CoreFiles)
-		if !x.WorkOnly {
-			p("## Possible known vulnerabilities across the fleet\n\n")
-			if x.Advisory != "" {
-				p("Advisory: %s\n\n", md(x.Advisory))
+		p("## Possible known vulnerabilities across the fleet\n\n")
+		if x.Advisory != "" {
+			p("Advisory: %s\n\n", md(x.Advisory))
+		}
+		if len(x.Findings) == 0 {
+			none := "None matched"
+			if _, r := ratedFindings(x.Accepted); r > 0 {
+				none = "None open"
 			}
-			if len(x.Findings) == 0 {
-				none := "None matched"
-				if _, r := ratedFindings(x.Accepted); r > 0 {
-					none = "None open"
-				}
-				if x.Advisory != "" {
-					none = "No open vulnerability matches this advisory"
-				}
-				if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
-					none += " " + scopeText(x)
-				}
-				if x.nothingChecked() {
-					p("%s\n\n", nothingCheckedText)
-				} else {
-					p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
-				}
+			if x.Advisory != "" {
+				none = "No open vulnerability matches this advisory"
+			}
+			if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
+				none += " " + scopeText(x)
+			}
+			if x.nothingChecked() {
+				p("%s\n\n", nothingCheckedText)
 			} else {
-				counted := distinct(x.Findings, names)
-				if _, rated := ratedFindings(counted); rated > 0 {
-					p("%s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"))
-				}
-				if s := exploitedFindings(counted); s != "" {
-					p("> **Known to be exploited:** %s\n\n", md(s))
-				}
-				if n := suspendedIn(counted); n > 0 {
-					p("%s.\n\n", suspendedCount(n))
-				}
-				if n := expiredIn(counted); n > 0 {
-					p("%s.\n\n", report.CountAgain(n))
-				}
+				p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
+			}
+		} else {
+			counted := distinct(x.Findings, names)
+			if all, rated := ratedFindings(counted); all > rated {
+				p("%s, plus %s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"), plural(all-rated, "informational notice", "informational notices"))
+			} else if rated > 0 {
+				p("%s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"))
+			}
+			if s := exploitedFindings(counted); s != "" {
+				p("> **Known to be exploited:** %s\n\n", md(s))
+			}
+			if n := suspendedIn(counted); n > 0 {
+				p("%s.\n\n", suspendedCount(n))
+			}
+			if n := expiredIn(counted); n > 0 {
+				p("%s.\n\n", report.CountAgain(n))
 			}
 		}
 		for _, section := range x.workSections() {
@@ -1692,7 +1697,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			mdFindings(&b, names, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 		}
-		if s := leftOutText(x); !x.WorkOnly && s != "" {
+		if s := leftOutText(x); s != "" {
 			p("%s\n\n", md(s))
 		}
 		if !x.WorkOnly && x.BySite == nil && len(x.Accepted) > 0 {

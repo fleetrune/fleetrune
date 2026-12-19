@@ -321,7 +321,8 @@ make that brief, and 2 that there is no terminal. `fleet check-answer` ends with
 and with 4 when it does not or when a file cannot be used; nothing is on stdout then. 2 is invalid usage,
 or `--names-from` without a terminal. The codes are the same for briefs
 of [format 1.0 and 1.1](brief-and-answer.md). An unsupported version or a 1.0 brief
-with `spellings` gives 4.
+with `spellings` or `totals.notices` gives 4. So does an answer that fails
+the [check for advice below the update target](brief-and-answer.md#what-check-answer-checks).
 
 ## fleetrune report
 

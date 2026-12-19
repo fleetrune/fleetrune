@@ -313,6 +313,9 @@ func cmdCheckAnswer(args []string, e env) int {
 		"Checked: IDs, counts, versions and that nothing is left out. Not checked: whether the advice is good.\n",
 		b.ID, plural(len(a.Batches), "batch", "batches"), plural(t.Findings, "finding", "findings"), plural(t.Open, "time", "times"),
 		plural(t.SitesWithOpen, "site", "sites"), coverageVerdict(len(b.Coverage.Warnings)))
+	if t.Notices > 0 {
+		verdict += "Also checked: " + plural(t.Notices, "informational notice", "informational notices") + ".\n"
+	}
 	if b.MinSeverity != model.SeverityUnknown {
 		verdict += fmt.Sprintf("The brief was made with --min-severity=%s and leaves out %s below that.\n", b.MinSeverity, plural(t.LeftOut, "open finding", "open findings"))
 	}
