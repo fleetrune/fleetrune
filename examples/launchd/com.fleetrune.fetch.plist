@@ -16,7 +16,7 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>. "$HOME/fleetrune/wordfence.env" &amp;&amp; export WORDFENCE_API_KEY &amp;&amp; exec fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m &gt; "$HOME/fleetrune/fetch-out.txt" 2&gt;&amp;1</string>
+    <string>exec "$HOME/fleetrune/scripts/fetch-data.sh" &gt; "$HOME/fleetrune/fetch-out.txt" 2&gt;&amp;1</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>

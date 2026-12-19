@@ -8,7 +8,8 @@
 #
 #   SOURCE  rsync source of the site root, with a trailing slash, e.g.
 #           deploy@web1.example.com:/var/www/example.com/
-#           Without wp-includes/version.php in it, the script stops.
+#           Without wp-includes/version.php or the usual content directory
+#           the script stops. Give --content-dir=PATH if content moved.
 #           (a local directory works too, which is how this script is tested)
 #   DEST    local snapshot directory, e.g. "$HOME/fleetrune/snapshots/example.com"
 #           Must not be a site, or inside the site. Its content is replaced
@@ -227,6 +228,8 @@ if [ -n "$core_dir" ]; then
   add_core "$core_dir"
   if [ -n "$content_dir" ]; then
     add_content "$content_dir"
+  elif [ "${core_dir%/}" = "." ]; then
+    add_content wp-content
   elif [ "${core_dir%/}" = "web/wp" ]; then
     add_content web/app
   else
@@ -476,6 +479,20 @@ while IFS= read -r entry; do
     esac
   done
 done < "$work/entries"
+
+# Check the staged copy before replacing yesterday's. Only the content
+# path paired with this core counts. Keep stand-ins (including broken
+# links): they let the scanner report exactly what it skipped.
+if [ -z "$content_dir" ]; then
+  expected="${contents[0]}"
+  if [ -z "$core_dir" ] && ! grep -Fxq -- '- wp-includes/version.php' "$work/entries"; then
+    expected=web/app
+  fi
+  if [ ! -L "$new/$expected" ] && [ ! -e "$new/$expected" ]; then
+    capitals
+    die "no $expected in the copy; pass --content-dir=PATH for the directory that holds plugins and themes, relative to SOURCE. In hosting.txt put it between rsync and FROM. $dest was not changed"
+  fi
+fi
 
 if [ -d "$dest" ]; then chmod -R u+rwX "$dest"; fi
 rm -rf "$dest"

@@ -37,6 +37,23 @@ fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com --inc
 [Composer packages](check-composer-packages.md). A site without one is fine. Without the option, the
 script says when the site has one.
 
+## A moved content directory
+
+Without `--content-dir`, the rsync script stops if the copy lacks the
+[usual content directory](../reference/layouts.md) for that core. It leaves
+the earlier copy in place. Neither the script nor the scanner reads
+`wp-config.php`. If `WP_CONTENT_DIR` points to `app`, give `--content-dir=app`
+to both the script and the scan. Use the path relative to the site root.
+Give it even if an old `wp-content` folder is still there.
+
+For a list, put the option before the source in
+[hosting.txt](scan-many-sites.md#sites-on-many-servers). The script passes it
+to both steps.
+
+```text
+shop rsync --content-dir=app reader@example.com:./
+```
+
 ## A key that can only read
 
 For scheduled copies, [collect with a restricted key](collect.md). The guide shows how to

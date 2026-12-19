@@ -481,6 +481,9 @@ A nonzero nightly code makes the service show as failed, also for new findings.
 Check the journal for both services. A bad list or a failed service before the list
 is ready stops the scan. Previous inventories may still be there. Check `collected_at`.
 For a single failed site, look in the collector's journal for the transfer error.
+The list carries [copy warnings](schedule.md#copy-warnings) as comments. The
+scan job gets the site label and the kinds of warning. Folder names stay in
+the collector's journal.
 
 After checking the first run, enable the timer and monitor both services:
 

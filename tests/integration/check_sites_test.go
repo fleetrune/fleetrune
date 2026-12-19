@@ -309,3 +309,47 @@ func TestCheckSitesCopyOnly(t *testing.T) {
 		t.Error("left an old list for the scanner")
 	}
 }
+
+func TestCheckSitesCRLF(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env, key, calls := collectorServer(t, site("subdir"))
+	file := filepath.Join(n.base, "checksums-6.7.1.json")
+	writeFile(t, file, `{"checksums":{"wp-login.php":"d41d8cd98f00b204e9800998ecf8427e"}}`)
+	writeFile(t, filepath.Join(n.base, "sites.txt"), "# local\r\n\r\nlocal\t"+site("standard")+"\t--core-checksums="+file+"\r\n")
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), "\r\n  # copied\r\nshop rsync --identity="+key+" --core-dir=wp --content-dir=content reader@example.com:./  \r\nother rsync "+site("bedrock")+"\r")
+	n.check("Windows lists", env, 5, []string{"high,exploited,checksums", "wp-login.php"}, []string{"COPY FAILED"})
+	checkCollectorCalls(t, key, calls, 3)
+	raw, err := os.ReadFile(filepath.Join(n.base, "scan-list.txt"))
+	if err != nil || strings.Contains(string(raw), "\r") || !strings.Contains(string(raw), "other\t") {
+		t.Errorf("combined list: %v %q", err, raw)
+	}
+}
+
+// A missing program for the last site stops the first copy too. Only the
+// programs of the listed sites are needed.
+func TestCheckSitesPrograms(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base, bin := t.TempDir(), t.TempDir()
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	writeFile(t, filepath.Join(base, "sites.txt"), "local "+site("standard")+"\n")
+	for _, tool := range strings.Fields("bash date dirname mkdir rm tr") {
+		if err := os.Symlink(needTool(t, tool), filepath.Join(bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := []string{"PATH=" + bin, "FLEETRUNE=" + scanBin}
+	if out, code := run(env, base); code != 1 {
+		t.Errorf("local sites: exit %d\n%s", code, out)
+	}
+	for _, missing := range []string{"rsync", "ssh", "sftp"} {
+		writeFile(t, filepath.Join(base, "hosting.txt"), "localcopy rsync "+site("standard")+"\nremote rsync example.com:site\nshared sftp example.org:site\n")
+		out, code := run(env, base)
+		if code != 2 || !strings.Contains(out, missing) || !strings.Contains(out, "PATH") || strings.Contains(out, "copying") {
+			t.Errorf("without %s: exit %d\n%s", missing, code, out)
+		}
+		if err := os.Symlink(needTool(t, "false"), filepath.Join(bin, missing)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -346,6 +346,15 @@ the run before the first site (exit 2), since it would fail every site.
 The [example scripts](start/install.md#get-the-example-scripts) start their own messages with
 their name. `ssh`, `sftp` and `rsync` add lines of their own, which say most about a failed copy.
 
+If a job cannot find a program, set its [path in the job](guides/schedule.md#programs-on-path).
+`FLEETRUNE` selects the scanner, `FLEETRUNE_ADVISORIES` the fetcher and
+`FLEETRUNE_RSYNC` the copy program. Include `ssh` and `sftp` on `PATH` for remote logins.
+
+`COPY WARNINGS` names up to 20 sites. Check `last-run.log` or the collector's
+journal for the details. List each nested WordPress site separately.
+With `ALERT_COPY_WARNINGS=1`, [warnings alone](guides/schedule.md#copy-warnings)
+give exit 4 even when there are no new findings.
+
 ### A copy failed
 
 `check-sites.sh` copies every site in `hosting.txt` first and scans afterwards. When a copy fails, it
@@ -380,6 +389,7 @@ NOT CHECKED:
 | The script says | Cause | Fix |
 | --- | --- | --- |
 | `snapshot-sftp.sh: cannot connect; DEST was not changed` / `snapshot-rsync.sh: cannot list HOST:PATH/` | SSH could not log in; the line of `ssh` above it says why | [SSH without you](#ssh-works-by-hand-but-not-from-cron) |
+| `snapshot-rsync.sh: no wp-content in the copy` | the content directory moved or the wrong core was selected | give [`--content-dir=PATH`](guides/scan-a-snapshot.md#a-moved-content-directory) between `rsync` and the source in `hosting.txt` |
 | `snapshot-rsync.sh: no wp-includes/version.php in HOST:PATH/; give the directory of the WordPress site, or --core-dir` | the path in `hosting.txt` is not the folder of WordPress, or with `rrsync` it does not start at the folder of the restriction | [the table of paths](guides/scan-a-snapshot.md#a-key-that-can-only-read) |
 | `snapshot-sftp.sh: cannot open the folder 'PATH': it is not there, or your account may not open it` | the same, over SFTP | check the path with `sftp HOST` and `ls` |
 | `snapshot-rsync.sh: not everything in HOST:PATH/ can be listed; rsync names it above. [...]` / `snapshot-sftp.sh: the server shows nothing at all in these folders [...]` | the account may read a folder but not enter it, or not read it at all | give the account read and enter rights (`chmod u+rx`) on the server, or copy as the owner of the site |

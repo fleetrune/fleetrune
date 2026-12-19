@@ -173,11 +173,15 @@ shop.example.com   rsync   deploy@web2.example.com:/srv/shop/current
 florist.example    sftp    florist:public_html
 ```
 
+Both lists accept Unix and Windows line endings. The scripts check for
+[the programs they need](schedule.md#programs-on-path) before copying.
+
 The label becomes a file name: use the letters a to z, digits, `.`, `_` and `-`, and use each label
 once. `Shop` and `shop` count as the same label.
 A site whose WordPress is in neither the standard nor the Bedrock [layout](../reference/layouts.md)
 gets its directories between `rsync` and `FROM`, as for `fleetrune scan`. They are used for the copy and its
-scan. For [a restricted key](collect.md) give `--identity=KEY` and `USER@HOST:./`.
+scan. If only the [content directory moved](scan-a-snapshot.md#a-moved-content-directory),
+give just `--content-dir=app` for a folder called `app`. For [a restricted key](collect.md) give `--identity=KEY` and `USER@HOST:./`.
 You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
 These login options go to the copy only. All five options work only with `rsync`.
 
@@ -319,7 +323,8 @@ line says how many sites were compared.
 [nightly.sh](../../examples/nightly.sh) runs `check-sites.sh`, compares the result with the last
 one it reported, and prints something only when something is new or
 [less is checked](schedule.md#when-less-is-checked): the output above, with the sites that could not
-be scanned and a warning when the data is old at the top. Run it by hand
+be scanned and a warning when the data is old at the top. You can also ask
+for a mail about [copy warnings alone](schedule.md#copy-warnings). Run it by hand
 whenever you like, or [schedule it](schedule.md) and get a mail:
 
 <!-- docs-check: skip (your own sites) -->

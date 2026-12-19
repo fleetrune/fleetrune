@@ -157,3 +157,120 @@ func localSftpServer() bool {
 	}
 	return false
 }
+
+// A copy can succeed and still leave a site or a plugin out. Say which
+// copy, without putting names from the server in a mail or a webhook.
+func TestNightlyCopyWarnings(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	shop, plain := t.TempDir(), t.TempDir()
+	emptySite(t, plain)
+	emptySite(t, shop)
+	emptySite(t, filepath.Join(shop, "private-folder"))
+	writeFile(t, filepath.Join(shop, "wp-content/plugins/old/wp-config.php"), canary)
+	link(t, filepath.Join(shop, "wp-content/mu-plugins"))
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), "shop rsync "+shop+"\nplain rsync "+plain+"\n")
+	want := []string{"COPY WARNINGS:", "shop:", "nested WordPress", "wp-config.php", "symbolic links", "last-run.log"}
+	not := []string{"private-folder", "plain:", canary, "--min-severity", "--new-only", "--fail-on"}
+	n.check("also a partial scan", nil, 4, want, not)
+	n.check("quiet by default", nil, 0, nil, nil)
+	opt := []string{"ALERT_COPY_WARNINGS=1"}
+	n.check("warnings alone", opt, 4, want, not)
+	raw, err := os.ReadFile(filepath.Join(n.base, "last-run.log"))
+	if err != nil || !strings.Contains(string(raw), "private-folder") {
+		t.Errorf("no detail in the log: %v\n%s", err, raw)
+	}
+	writeFile(t, filepath.Join(shop, "wp-content/plugins/acme-premium/acme-premium.php"), pluginHeader("3.1.0"))
+	n.check("also a new finding", opt, 5, append(want, "NEW FINDINGS"), not)
+	writeFile(t, filepath.Join(n.base, "accepted.json"), "{")
+	n.check("scan stopped", nil, 2, append(want, "accepted file"), not)
+}
+
+func TestNightlyWarningLimit(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	shop := t.TempDir()
+	emptySite(t, shop)
+	// A repeated message, a long line and a server banner.
+	env := fakeProgram(t, "rsync", `printf 'banner\033[31m\nsnapshot-rsync.sh: warning: %0900d\n' 0 >&2
+exec "$REAL" "$@"`)
+	env = append(env, "FLEETRUNE="+scanBin, "ALERT_COPY_WARNINGS=1")
+	var list strings.Builder
+	for i := 0; i < 22; i++ {
+		list.WriteString("site-" + string(rune('a'+i)) + " rsync " + shop + "\n")
+	}
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), list.String())
+	out, code := n.run(env, n.base)
+	if code != 4 || strings.Count(out, "site-") != 20 || strings.Count(out, "site-a:") != 1 ||
+		!strings.Contains(out, "2 more") || strings.Contains(out, "banner") || strings.ContainsAny(out, "\x1b\r") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(line, "site-") && len(line) > 256 {
+			t.Errorf("long warning: %q", line)
+		}
+	}
+}
+
+// The collector and scanner run as separate users. A warning from the
+// collector must reach the scan with this list only.
+func TestNightlyCollectorWarning(t *testing.T) {
+	copyOnly := exampleScript(t, "check-sites.sh")
+	n := newNightly(t)
+	base, src := t.TempDir(), t.TempDir()
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	emptySite(t, src)
+	emptySite(t, filepath.Join(src, "private-folder"))
+	writeFile(t, filepath.Join(base, "hosting.txt"), "shop rsync "+src+"\r\n")
+	if err := os.Symlink(filepath.Join(base, "snapshots/.sites.txt"), filepath.Join(n.base, "sites.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{4, 0} {
+		if out, code := copyOnly([]string{"FLEETRUNE=/missing"}, "--copy-only", base); code != 0 || strings.Contains(out, "COPY FAILED") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		var has []string
+		if want == 4 {
+			has = []string{"COPY WARNINGS:", "shop:", "nested WordPress"}
+		}
+		n.check("separate scan", []string{"ALERT_COPY_WARNINGS=1"}, want, has, []string{"private-folder"})
+		if err := os.RemoveAll(filepath.Join(src, "private-folder")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestNightlySFTPWarnings(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	jail, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop := filepath.Join(jail, "site")
+	emptySite(t, shop)
+	writeFile(t, filepath.Join(shop, "wp-content/themes/extra/Style.css"), themeHeader("1.0"))
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), "shared sftp example.org:site\r\n")
+	env := append(jailedSFTP(t, jail, ""), "FLEETRUNE="+scanBin, "ALERT_COPY_WARNINGS=1")
+	n.check("names left out", env, 4, []string{"COPY WARNINGS:", "shared: names with other capitals"}, []string{"Style.css", "NOT CHECKED"})
+}
+
+// A missing content directory makes the copy fail. Fix the list once
+// for both steps. Never scan yesterday's copy in the meantime.
+func TestNightlyMovedContent(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	shop := t.TempDir()
+	emptySite(t, shop)
+	list := filepath.Join(n.base, "hosting.txt")
+	writeFile(t, list, "shop rsync "+shop+"\n")
+	n.check("standard", nil, 0, nil, nil)
+	if err := os.Rename(filepath.Join(shop, "wp-content"), filepath.Join(shop, "app")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(shop, "app/plugins/acme-premium/acme-premium.php"), pluginHeader("3.1.0"))
+	n.check("moved", nil, 4, []string{"shop: COPY FAILED", "--content-dir", "hosting.txt"}, nil)
+	writeFile(t, list, "shop rsync --content-dir=app "+shop+"\n")
+	n.check("custom", nil, 5, []string{"acme-premium"}, []string{"COPY FAILED"})
+}
