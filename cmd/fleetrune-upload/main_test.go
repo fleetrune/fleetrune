@@ -813,6 +813,13 @@ func checkedReport(t *testing.T, path, how string, nodev bool) {
 	switch how {
 	case "clean":
 		c.Status, c.Reason, inv.CoreChecksums = "ok", nil, core
+	case "excluded":
+		core.Files, core.Compared, core.NotCompared = 2, 1, 1
+		c.Status, c.Reason, inv.CoreChecksums = "ok", nil, core
+	case "limits":
+		core.Files, core.NotCompared, core.TooLarge, core.NotRead, core.AllExamined = 7, 2, 1, 1, false
+		core.TooLargePaths, core.NotReadPaths = []string{"wp-mail.php"}, []string{"wp-login.php"}
+		c.Status, c.Reason, inv.CoreChecksums, inv.Status = "partial", model.Str("limit_reached"), core, model.StatusPartial
 	case "changed":
 		core.Files, core.Compared, core.Different, core.Missing, core.NotRead, core.AllExamined = 4, 2, 1, 1, 1, false
 		core.DifferentPaths, core.MissingPaths, core.NotReadPaths = []string{"wp-includes/plugin.php"}, []string{"wp-admin/about.php"}, []string{"wp-login.php"}
@@ -853,6 +860,17 @@ func TestPreviewOfCoreComparison(t *testing.T) {
 	inventory(t, f, "Acme", 0)
 	if o := exec(t, args...); strings.Contains(o.stdout, "core files") {
 		t.Errorf("speaks of core files without a comparison: %s", o)
+	}
+}
+
+func TestPreviewOfFilesNotCompared(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "site.json")
+	for how, line := range map[string]string{
+		"excluded": "  core files: compared 1, 0 different, 0 missing, 1 not compared (outside the read rules)\n",
+		"limits":   "  core files: compared 3, 0 different, 0 missing, 2 not compared (outside the read rules), 1 too large, 1 not read\n",
+	} {
+		checkedReport(t, f, how, false)
+		want(t, exec(t, f, "--url=https://example.com", "--site="+idA), 0, line)
 	}
 }
 

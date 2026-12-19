@@ -114,6 +114,7 @@ In the repository, not in a release yet:
 - [Upload preview](../guides/upload-to-cloud.md#available-updates) with
   update counts for core, plugins and themes. It shows the age of the
   release data, marks stale data and names a missing optional lockfile.
+  It counts core files outside the read rules, too large or not read.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

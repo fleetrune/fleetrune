@@ -717,6 +717,10 @@ tried, the good ones are written, the others keep their old file, and the exit c
 A report marked `rematched: true` is refused (exit 1). Upload the original
 scan. Cloud does not yet store rematched reports.
 
+A complete scan can list core files outside the read rules. Files that
+were too large or not read before a limit make the comparison partial.
+See [core checksums](guides/core-checksums.md).
+
 If the preview marks release data as stale, the file was already old
 at scan time. [Fetch a new file](guides/find-updates.md) and scan again
 for current comparisons. A missing optional `composer.lock` needs no

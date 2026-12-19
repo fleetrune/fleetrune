@@ -262,7 +262,13 @@ func coreFiles(inv *model.Inventory) string {
 	}
 	if x := inv.CoreChecksums; x != nil {
 		s := fmt.Sprintf("compared %s, %s different, %s missing", report.FormatInt(x.Compared), report.FormatInt(x.Different), report.FormatInt(x.Missing))
-		if n := x.TooLarge + x.NotRead; n > 0 {
+		if n := x.NotCompared; n > 0 {
+			s += fmt.Sprintf(", %s not compared (outside the read rules)", report.FormatInt(n))
+		}
+		if n := x.TooLarge; n > 0 {
+			s += fmt.Sprintf(", %s too large", report.FormatInt(n))
+		}
+		if n := x.NotRead; n > 0 {
 			s += fmt.Sprintf(", %s not read", report.FormatInt(n))
 		}
 		if x.Reason != nil && *x.Reason == model.ReasonReleaseMismatch {

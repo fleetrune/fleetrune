@@ -194,6 +194,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The `fleetrune-upload` preview counts core files outside the read rules.
+  It lists files that were too large separately from those not read.
+
 - `fleet diff` names the sites that used different advisory data. A rescan
   with different data no longer counts a missing finding for an unchanged
   version as resolved. A finding threshold gives exit 1 for this gap,

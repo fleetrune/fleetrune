@@ -310,8 +310,10 @@ was not checked. To keep it here, scan without `--core-checksums`, or mark the r
 The preview sums it up in one line:
 
 ```text
-  core files: compared 228, 1 different, 0 missing
+  core files: compared 228, 1 different, 0 missing, 1 not compared (outside the read rules), 2 too large, 3 not read
 ```
+
+The last three counts appear only when they are not zero.
 
 When nothing was compared, it says why, such as
 `core files: not compared: the checksum file is for WordPress 6.6.2`.
