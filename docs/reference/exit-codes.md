@@ -134,8 +134,9 @@ The sections below add the exact conditions.
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
 [Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
-Stale release data and an incomplete directory with at least 99% coverage
-give warnings. A file that cannot be used gives 2.
+Stale release data gives a warning. Directory coverage of 99% or more
+appears in the report without a warning. Lower coverage in either
+directory or any other unusable release file gives 2.
 Only the example nightly script can alert on updates, with `ALERT_ON=updates`
 (exit 5 for a newly available release).
 
@@ -233,7 +234,9 @@ stdout fails.
 A [release fetch](cli/fleetrune-advisories.md#release-data) with a gap
 of at most 1% in each directory succeeds (0). A larger gap in either
 directory or more than 10% invalid rows on one page gives 5. The previous
-file stays in place. `inspect --fail-if-stale` tests age independently.
+file stays in place. A timeout gives 4. The default is 30 minutes for
+releases and 5 minutes for each other source. `inspect --fail-if-stale`
+tests age independently.
 
 ## fleetrune-upload
 

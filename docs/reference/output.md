@@ -19,7 +19,8 @@ What a scan prints and where, and what it means when a scan is not complete.
 - With [`--releases`](../guides/find-updates.md), Updates shows installed
   and latest versions for up to 20 entries and counts the rest. The
   requirements beside them apply to the latest release. The coverage line
-  includes unchecked components. Stale data also produces a warning on stderr.
+  counts unchecked components and gives the percentage of each directory
+  saved. Stale data also produces a warning on stderr.
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
   files; a shell redirect does. Write output **outside** the site directory.
   (`scan-all` is the one command that writes files, and only into `--out`.)

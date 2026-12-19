@@ -36,8 +36,9 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
 
 For [release comparisons](../guides/find-updates.md), fetch the public
 directories on machine A without a key. Check the counts there with
-`fleetrune-advisories inspect releases.json`. A file marked incomplete
-can miss updates. Mount `releases.json` read-only
+`fleetrune-advisories inspect releases.json`. Review the coverage and
+reasons for skipped rows. Even a file that passes the 99% limit can
+miss updates. Mount `releases.json` read-only
 outside the snapshot on machine B. Add `--releases=/releases.json` when
 mounted there. Keep networking disabled. Allow room for the parsed indexes
 as well as the site inventory.

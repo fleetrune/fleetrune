@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/feed"
+	"github.com/fleetrune/fleetrune/internal/releases"
 )
 
 type releaseTransport func(*http.Request) (*http.Response, error)
@@ -130,7 +132,7 @@ func testReleaseCoverage(t *testing.T) {
 					`{"slug":"DEMO1","version":"2.10","requires_php":"8.1"}`,
 					`{"slug":"demo1","version":"2.2","requires_php":"7"}`,
 					`{"slug":"demo2","version":"2.9.0"}`,
-					`{"slug":"bad","version":"bad version"}`,
+					`{"slug":"bad","version":"1 SECRET\u001b"}`,
 				}
 				for i := 3; i <= 8; i++ {
 					rows = append(rows, fmt.Sprintf(`{"slug":"demo%d","version":"2"}`, i))
@@ -141,22 +143,49 @@ func testReleaseCoverage(t *testing.T) {
 			}
 			body = fmt.Sprintf(`{"info":{"page":%s,"pages":2,"results":%d},"plugins":[%s]}`, page, results, strings.Join(rows, ","))
 		case "/themes/info/1.2/":
-			body = `{"info":{"page":1,"pages":1,"results":1},"themes":[{"slug":"base","version":"1","last_updated":"2026-12-08 2:29pm GMT"}]}`
+			rows := []string{
+				`{"slug":"base","version":"1","last_updated":"2026-12-08 2:29pm GMT"}`,
+				`{"slug":"SECRET/1","version":"2"}`,
+				`{"slug":"SECRET/2","version":"3"}`,
+				`{"slug":"demo","version":"beta"}`,
+				`{"slug":"demo","version":false}`,
+				`{"slug":"demo","version":""}`,
+				`{"slug":"-demo","version":"1"}`,
+			}
+			for i := 1; i < 99; i++ {
+				rows = append(rows, fmt.Sprintf(`{"slug":"%d-theme","version":"2024.11.3"}`, i))
+			}
+			body = `{"info":{"page":1,"pages":1,"results":100},"themes":[` + strings.Join(rows, ",") + "]}"
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}}
 	fetch := func() result { return runCLI(t, client, "", "fetch", "--source=releases", "--out-dir="+dir) }
-	for _, r := range []result{fetch(), runCLI(t, nil, "", "inspect", path, "--fail-if-stale")} {
-		if r.code != 0 || !strings.Contains(r.stdout, "198 of 200 (incomplete)") || !strings.Contains(r.stdout, "9 duplicates") || !strings.Contains(r.stdout, "1 invalid") || !strings.Contains(r.stdout, "1 of 1 (complete)") {
+	fetched := fetch()
+	inspection := runCLI(t, nil, "", "inspect", path, "--fail-if-stale")
+	for _, r := range []result{fetched, inspection} {
+		if r.code != 0 || strings.Contains(r.stdout+r.stderr, "SECRET") || strings.Contains(r.stdout, "incomplete") {
 			t.Fatalf("%+v", r)
+		}
+		for _, want := range []string{"198 of 200 (99.0%), 9 duplicates, 1 invalid", "99 of 100 (99.0%), 0 duplicates, 6 invalid"} {
+			if !strings.Contains(r.stdout, want) {
+				t.Errorf("missing %q in %s", want, r.stdout)
+			}
+		}
+	}
+	for _, reason := range []string{"version has invalid characters", "slug has invalid characters", "version has no digit", "version is not a string", "version missing or empty", "invalid slug prefix"} {
+		if strings.Count(inspection.stdout, reason) != 1 {
+			t.Errorf("wanted one %q in %s", reason, inspection.stdout)
 		}
 	}
 	before, err := os.ReadFile(path)
+	if strings.Contains(string(before), "SECRET") {
+		t.Error("saved rejected text")
+	}
 	if err != nil || !strings.Contains(string(before), `"demo1":{"latest":"2.10","requires_wp":null,"requires_php":"8.1"`) || !strings.Contains(string(before), `"demo2":{"latest":"2.9"`) || !strings.Contains(string(before), "2026-12-08T14:29:00Z") {
 		t.Fatal("wrong release retained", err)
 	}
 	moreMissing = true
-	if r := fetch(); r.code != exitInvalid || !strings.Contains(r.stderr, "198 of 201") || !strings.Contains(r.stderr, "99%") {
+	if r := fetch(); r.code != exitInvalid || !strings.Contains(r.stderr, "incomplete") || !strings.Contains(r.stderr, "198 of 201") || !strings.Contains(r.stderr, "99%") {
 		t.Fatal(r)
 	}
 	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
@@ -171,4 +200,70 @@ func TestInspectReleaseSample(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
+}
+
+func TestReleaseCounts(t *testing.T) {
+	var w bytes.Buffer
+	releaseCounts(&w, &releases.File{Sources: []releases.Source{
+		{Name: "plugins", Records: 83409, Directory: &releases.DirectoryCounts{Results: 83524, Duplicates: 13, Invalid: 102}},
+		{Name: "themes", Records: 15639, Directory: &releases.DirectoryCounts{Results: 15648, Invalid: 9}},
+	}})
+	for _, want := range []string{"83,409 of 83,524 (99.9%)", "15,639 of 15,648 (99.9%)"} {
+		if !strings.Contains(w.String(), want) {
+			t.Error(w.String())
+		}
+	}
+}
+
+func TestReleaseProgressAndTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		want := 5 * time.Minute
+		client := &feed.Client{HTTPClient: &http.Client{Transport: releaseTransport(func(r *http.Request) (*http.Response, error) {
+			var body string
+			switch r.URL.Path {
+			case "/core/version-check/1.7/":
+				body = `{"offers":[{"version":"7.2"}]}`
+			case "/plugins/info/1.2/", "/themes/info/1.2/":
+				kind := strings.Split(r.URL.Path, "/")[1]
+				page := r.URL.Query().Get("request[page]")
+				pages := 50
+				if kind == "themes" {
+					pages = 25
+				}
+				time.Sleep(23 * time.Second)
+				body = fmt.Sprintf(`{"info":{"page":%s,"pages":%d,"results":%d},"%s":[{"slug":"7-demo-%s","version":"1.0.0-beta"}]}`, page, pages, pages, kind, page)
+			default:
+				end, ok := r.Context().Deadline()
+				if !ok || time.Until(end) != want {
+					t.Errorf("other source has %v left, want %v", time.Until(end), want)
+				}
+				return &http.Response{StatusCode: 400, Body: http.NoBody}, nil
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}}
+		args := []string{"fetch", "--source=releases,osv-packagist", "--out-dir=" + dir}
+		r := runCLI(t, client, "", args...)
+		if !strings.Contains(r.stdout, "releases.json") || strings.Contains(r.stdout, "page ") || strings.Count(r.stderr, "page ") != 3 {
+			t.Error(r)
+		}
+		for _, line := range []string{"plugins: page 25 of 50", "plugins: page 50 of 50", "themes: page 25 of 25"} {
+			if !strings.Contains(r.stderr, line+"\n") {
+				t.Error(line, r.stderr)
+			}
+		}
+		file := filepath.Join(dir, "releases.json")
+		before, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = 2 * time.Minute
+		r = runCLI(t, client, "", append(args, "--timeout=2m")...)
+		if r.code != exitNetwork || !strings.Contains(r.stderr, "timed out") || strings.Contains(r.stdout, "Wrote") {
+			t.Error(r)
+		}
+		if after, err := os.ReadFile(file); err != nil || !bytes.Equal(before, after) {
+			t.Error("timeout replaced the previous file", err)
+		}
+	})
 }

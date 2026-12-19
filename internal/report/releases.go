@@ -22,11 +22,30 @@ type ReleaseCoverage struct {
 	NotComparable int `json:"not_comparable"`
 	Updates       int `json:"updates"`
 	StaleSites    int `json:"stale_sites"`
+
+	plugins, themes model.DirectoryCoverage
+	mixed           bool
 }
 
 func (c *ReleaseCoverage) Add(inv *model.Inventory) {
-	if inv.ReleaseData != nil && inv.ReleaseData.Stale {
-		c.StaleSites++
+	if m := inv.ReleaseData; m != nil {
+		if m.Stale {
+			c.StaleSites++
+		}
+		// Different sites may have been scanned with different files.
+		keepLowest := func(low *model.DirectoryCoverage, d model.DirectoryCoverage) {
+			if low.Results == 0 {
+				*low = d
+				return
+			}
+			a, b := int64(d.Records)*int64(low.Results), int64(low.Records)*int64(d.Results)
+			c.mixed = c.mixed || a != b
+			if a < b {
+				*low = d
+			}
+		}
+		keepLowest(&c.plugins, m.Plugins)
+		keepLowest(&c.themes, m.Themes)
 	}
 	for item := range inv.Installations() {
 		c.Total++
@@ -55,11 +74,18 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 
 func (c ReleaseCoverage) Text() string {
 	s := fmt.Sprintf("Release data known for %d of %d components (%d could not be checked: own update source or outside the directories; %d not listed).", c.Known, c.Total, c.OwnSource, c.NotListed)
+	if c.plugins.Results > 0 {
+		label := "Release data"
+		if c.mixed {
+			label = "Lowest coverage"
+		}
+		s += fmt.Sprintf(" %s: %s of the plugin directory, %s of the theme directory.", label, c.plugins.Percent(), c.themes.Percent())
+	}
 	if c.NoData > 0 {
 		s += fmt.Sprintf(" %d without a release file.", c.NoData)
 	}
 	if c.NotListed > 0 {
-		s += " A missing slug may have been closed or never listed."
+		s += " A missing slug may be private, closed or missed by the fetch."
 	}
 	if c.Unknown+c.NotComparable > 0 {
 		s += fmt.Sprintf(" %d versions unknown or not comparable.", c.Unknown+c.NotComparable)

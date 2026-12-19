@@ -24,8 +24,9 @@ or file changes them. Eight flags decide what they are applied to:
   all sites. Only `fleetrune-advisories fetch --source=releases` contacts
   WordPress.org. It requests core offers and pages from both whole public
   directories. No site parameter, installed list or key goes with them.
-  Directory counts and public update times stay in the release file.
-  A scan warns about gaps on stderr.
+  The inventory keeps the saved and reported counts for each directory.
+  Public update times, duplicate and invalid row counts and reasons for
+  skipped rows stay in the release file.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
@@ -165,7 +166,7 @@ Only these headers are parsed, with WordPress's own header grammar
 | `version.php` | `$wp_local_package` | literal package locale for choosing checksums | never |
 | core checksums | release, paths and MD5 sums | version, counts, outcome, exception paths, coverage and [one digest of eligible paths](../reference/inventory-schema.md#what-12-adds) | `core_checksums`, `mismatched_checksum_version` |
 | datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
-| release file | time, offers, directories | versions and requirements for installed components only | `release_data`, `release` |
+| release file | time, offers, directories | directory counts, versions and requirements for installed components only | `release_data`, `release` |
 | list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
 | accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
 
@@ -234,7 +235,7 @@ Where the values come from:
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
-| `release_data`, component `release` | timestamp and file name, age, staleness and public release comparisons. Private file names can identify a site |
+| `release_data`, component `release` | timestamp and file name, age, staleness, directory counts and public release comparisons. Private file names can identify a site |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
 | `accepted_file`; `findings[].accepted`, `expired_acceptance`, `suspended_acceptance` (only with `--accepted`) | you: `reason`, `expires` and `accept_exploited` in the accepted file |
@@ -285,6 +286,24 @@ release_data.stale  (boolean)
 
 release_data.file  (string)
     File name alone, without directories.
+
+release_data.plugins  (object)
+    Plugin directory coverage.
+
+release_data.plugins.records  (integer)
+    Different plugin slugs saved.
+
+release_data.plugins.results  (integer)
+    Largest plugin total reported during the fetch.
+
+release_data.themes  (object)
+    Theme directory coverage.
+
+release_data.themes.records  (integer)
+    Different theme slugs saved.
+
+release_data.themes.results  (integer)
+    Largest theme total reported during the fetch.
 
 wordpress  (object)
     WordPress core.
@@ -981,8 +1000,9 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept. With --releases, the file name, age, latest
-   versions, requirements and comparison for each component.
+   for the findings you accept. With --releases, the file name, age,
+   directory counts, latest versions, requirements and comparison for each
+   component.
    With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest

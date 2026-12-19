@@ -116,6 +116,22 @@ Fields of `release_data`. Snapshot used with `--releases`. Age is in seconds at 
 | `release_data.age` | integer | yes |  |  |
 | `release_data.stale` | boolean | yes |  |  |
 | `release_data.file` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `release_data.plugins` | object | yes |  |  |
+| `release_data.themes` | object | yes |  |  |
+
+Fields of `release_data.plugins`. Different slugs saved and largest reported total. At least 99% of each directory must be present. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `release_data.plugins.records` | integer | yes | 1 to 150000 | Different slugs saved. |
+| `release_data.plugins.results` | integer | yes | 1 to 150000 | Largest total reported during the fetch. |
+
+Fields of `release_data.themes`. Different slugs saved and largest reported total. At least 99% of each directory must be present. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `release_data.themes.records` | integer | yes | 1 to 150000 | Different slugs saved. |
+| `release_data.themes.results` | integer | yes | 1 to 150000 | Largest total reported during the fetch. |
 
 Fields of `wordpress`. No other fields are allowed.
 
@@ -477,6 +493,12 @@ additional check ID. Without the option they are absent even in 1.2.
   to `collected_at` and is negative for a future date. `stale` is decided
   at scan time. `file` holds just the file name, or `withheld` if it does
   not fit the identifier grammar. Use a neutral name.
+- `release_data.plugins` and `release_data.themes` each hold `records`
+  (distinct slugs saved) and `results` (largest reported total). For an
+  older complete file without totals, both equal the saved count. Each
+  directory must have 99% to 100% of its total before rounding. The two
+  totals together cannot exceed 150,000. These counts became required
+  during development of 1.2. Scan again for older release comparisons.
 - `release.latest` is the listed version or null. `requires_wp` and
   `requires_php` are the listed release's requirements or null. The outer
   fields come from the installed headers. No PHP version is detected.
@@ -489,10 +511,10 @@ additional check ID. Without the option they are absent even in 1.2.
 | `update_available` | Latest is strictly newer than installed |
 | `up_to_date` | Same release |
 | `newer_than_listed` | Installed is newer |
-| `not_listed` | No matching slug in a complete directory. It may have been closed or never listed |
+| `not_listed` | No matching slug in this copy of the directory. It may be premium, custom, closed or missed by the fetch |
 | `not_checked_source` | Own update source, must-use plugin or Composer package |
 | `version_unknown` | No installed version available |
-| `not_comparable` | Malformed installed version, no usable listed version or a slug missing from an incomplete directory |
+| `not_comparable` | Malformed installed version or no usable version for a listed slug |
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required

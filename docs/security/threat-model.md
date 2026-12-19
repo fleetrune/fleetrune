@@ -223,8 +223,12 @@ change during paging. Duplicate slugs keep the higher version. More than
 10% invalid rows on a page or less than 99% of either directory stops
 the fetch. The scanner checks the saved counts and coverage. It cannot
 verify the publisher's total or detect one slug replacing another.
-A gap gives a warning. A slug missing from an incomplete directory gives
-`not_comparable`. See `TestReleaseRows`, `TestReleaseCoverage` and
+Reports show coverage. A missing slug gives `not_listed` even if the
+fetch missed it. Progress on stderr uses only the directory name and
+checked page counts. For skipped rows the fetcher saves up to five fixed
+descriptions per directory. The reader rejects other text. Rejected
+values never appear in the file or in `inspect`. See `TestReleaseRows`,
+`TestReleaseCoverage`, `TestReleaseInvalidReasons` and
 `TestIncompleteReleaseDirectory`.
 
 The scanner streams the local file through the same safe opener and location

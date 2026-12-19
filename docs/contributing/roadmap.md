@@ -86,8 +86,9 @@ In the repository, not in a release yet:
 - [Find updates](../guides/find-updates.md). Compare installed versions with
   a local copy of the public plugin and theme directories and core releases.
   `fleet updates` lists the sites behind. Fetch separately without sending
-  any site information. The fetcher reports duplicate and invalid rows
-  and how much of each directory it saved.
+  any site information. The fetcher shows progress. `inspect` shows why
+  rows were skipped. Reports show the share of each directory saved.
+  A missing slug counts as `not_listed`.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

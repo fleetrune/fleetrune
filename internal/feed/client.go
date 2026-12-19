@@ -58,12 +58,13 @@ func (e *HTTPError) Unwrap() error { return e.Kind }
 // endpoint would be a way to send the API key somewhere else. An endpoint must
 // be https, except plain http to a loopback address.
 type Client struct {
-	Endpoint   string              // Wordfence; "" = WordfenceProductionURL
-	Endpoints  map[string][]string // by source name, in place of Source.URLs
-	HTTPClient *http.Client        // nil = NewHTTPClient()
-	UserAgent  string              // "fleetrune-advisories/<version>"
-	MaxBytes   int64               // 0 = the source's limit
-	Now        func() time.Time
+	Endpoint        string              // Wordfence; "" = WordfenceProductionURL
+	Endpoints       map[string][]string // by source name, in place of Source.URLs
+	HTTPClient      *http.Client        // nil = NewHTTPClient()
+	UserAgent       string              // "fleetrune-advisories/<version>"
+	MaxBytes        int64               // 0 = the source's limit
+	Now             func() time.Time
+	ReleaseProgress func(kind string, page, pages int) // after a directory page, if set
 }
 
 // NewHTTPClient returns the client used for real downloads: TLS 1.2+,

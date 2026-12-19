@@ -88,3 +88,33 @@ func TestReleaseSourceCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseInvalidReasons(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/advisories/sample-releases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(data), `"duplicates":0,"invalid":0`, `"duplicates":5,"invalid":1`, 1)
+	with := func(value string) string {
+		return strings.Replace(s, `"records":4`, `"records":4,"invalid_reasons":`+value, 1)
+	}
+	for _, valid := range []string{s, with(`["slug has invalid characters"]`)} {
+		if _, err := Read(strings.NewReader(valid)); err != nil {
+			t.Error(err)
+		}
+	}
+	many := func(value string) string {
+		return strings.Replace(with(value), `"duplicates":5,"invalid":1`, `"duplicates":50,"invalid":6`, 1)
+	}
+	for _, bad := range []string{
+		many(`["slug too long","slug too long"]`),
+		many(`["slug too long","version too long","version has no digit","slug missing or empty","invalid slug prefix","version missing or empty"]`),
+		with(`["SECRET\u001b"]`), with(`null`), with(`[]`),
+		with(`["slug has invalid characters","version has no digit"]`),
+		strings.Replace(with(`["version has no digit"]`), `"invalid":1`, `"invalid":0`, 1),
+	} {
+		if _, err := Read(strings.NewReader(bad)); err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Error("unsafe reason accepted or echoed")
+		}
+	}
+}

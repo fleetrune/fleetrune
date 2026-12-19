@@ -15,8 +15,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   an offline comparison in inventory 1.2. See sites behind with
   `fleet updates`. Nightly alerts for updates are opt-in.
   The fetcher saves update times in UTC and waits between pages. It keeps
-  the higher release for repeated slugs. `fetch` and `inspect` show gaps,
-  duplicates and invalid rows. Each directory must reach 99% coverage.
+  the higher release for repeated slugs. The default timeout for releases
+  is 30 minutes. Progress goes to stderr every 25 pages. `fetch` and
+  `inspect` show coverage, duplicates and invalid rows. `inspect` also
+  shows reasons for skipped rows. Each directory must reach 99% coverage.
+  Reports show the percentages without warnings for small gaps. A missing
+  slug gives `not_listed`. Scan again for the new directory counts in 1.2.
 
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for

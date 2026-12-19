@@ -321,6 +321,8 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/finding/properties/also_reported/maxItems":            policy.MaxOtherReports,
 		"$defs/acceptance/properties/reason/maxLength":               policy.MaxReasonLen,
 		"$defs/advisories/properties/attribution/maxLength":          maxAttributionLen,
+		"$defs/directoryCoverage/properties/records/maximum":         policy.MaxReleaseEntries,
+		"$defs/directoryCoverage/properties/results/maximum":         policy.MaxReleaseEntries,
 		"$defs/advisories/properties/records/maximum":                policy.MaxAdvisoryRecords,
 		"$defs/advisories/properties/undetermined/maxItems":          maxUndetermined,
 		"properties/plugins/maxItems":                                policy.MaxComponents,

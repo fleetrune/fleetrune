@@ -63,7 +63,7 @@ func FuzzReleaseResponses(f *testing.F) {
 	f.Add([]byte(`[{"slug":"demo","version":"2.1"}]`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = coreOffers(b)
-		_ = directoryEntries(b, map[string]releases.Entry{}, &releases.DirectoryCounts{})
+		_ = directoryEntries(b, map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}})
 	})
 }
 
@@ -87,7 +87,7 @@ func TestReleaseExamples(t *testing.T) {
 			t.Fatal(err)
 		}
 		entries := map[string]releases.Entry{}
-		if err := directoryEntries(page[kind], entries, &releases.DirectoryCounts{}); err != nil {
+		if err := directoryEntries(page[kind], entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
 			t.Fatal(err)
 		}
 		if kind == "plugins" {
@@ -114,7 +114,7 @@ func TestReleaseDates(t *testing.T) {
 		{`"2026-12-08 2:29 pm GMT"`, ""}, {`"2026-12-08 2:29pm UTC"`, ""}, {`"2026-02-29 2:29pm GMT"`, ""},
 	} {
 		entries := map[string]releases.Entry{}
-		if err := directoryEntries([]byte(`[{"slug":"demo","version":"2","last_updated":`+tc.raw+`}]`), entries, &releases.DirectoryCounts{}); err != nil {
+		if err := directoryEntries([]byte(`[{"slug":"demo","version":"2","last_updated":`+tc.raw+`}]`), entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
 			t.Fatal(err)
 		}
 		got := entries["demo"].LastUpdated
@@ -130,14 +130,14 @@ func TestReleaseRows(t *testing.T) {
 		for _, n := range []int{9, 10} {
 			data := "[" + strings.Repeat(row+",", n-1) + bad + "]"
 			entries := map[string]releases.Entry{}
-			err := directoryEntries([]byte(data), entries, &releases.DirectoryCounts{})
+			err := directoryEntries([]byte(data), entries, &releases.Source{Directory: &releases.DirectoryCounts{}})
 			if n == 9 && (!errors.Is(err, ErrFeedInvalid) || !strings.Contains(err.Error(), "1 of 9")) || n == 10 && (err != nil || len(entries) != 1) {
 				t.Errorf("%s in %d rows: %v, %d entries", bad, n, err, len(entries))
 			}
 		}
 	}
 	for _, bad := range []string{"", "null", "[]", "{}", "[{}"} {
-		if err := directoryEntries([]byte(bad), map[string]releases.Entry{}, &releases.DirectoryCounts{}); !errors.Is(err, ErrFeedInvalid) {
+		if err := directoryEntries([]byte(bad), map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}}); !errors.Is(err, ErrFeedInvalid) {
 			t.Errorf("accepted %q", bad)
 		}
 	}

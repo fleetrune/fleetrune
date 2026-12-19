@@ -60,12 +60,14 @@
       "description": "Snapshot used with --releases. Age is in seconds at scan time.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["generated_at", "age", "stale", "file"],
+      "required": ["generated_at", "age", "stale", "file", "plugins", "themes"],
       "properties": {
         "generated_at": { "$ref": "#/$defs/timestamp" },
         "age": { "type": "integer" },
         "stale": { "type": "boolean" },
-        "file": { "$ref": "#/$defs/identifier" }
+        "file": { "$ref": "#/$defs/identifier" },
+        "plugins": { "$ref": "#/$defs/directoryCoverage" },
+        "themes": { "$ref": "#/$defs/directoryCoverage" }
       }
     },
     "wordpress": {
@@ -381,6 +383,16 @@
     }
   ],
   "$defs": {
+    "directoryCoverage": {
+      "description": "Different slugs saved and largest reported total. At least 99% of each directory must be present.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["records", "results"],
+      "properties": {
+        "records": { "type": "integer", "minimum": 1, "maximum": 150000, "description": "Different slugs saved." },
+        "results": { "type": "integer", "minimum": 1, "maximum": 150000, "description": "Largest total reported during the fetch." }
+      }
+    },
     "ownSource": {
       "properties": { "release": { "properties": { "state": { "const": "not_checked_source" } } } }
     },

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,6 +86,7 @@ func (c Client) fetchReleases(ctx context.Context) (Document, Stats, error) {
 func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int64, budget int) (map[string]releases.Entry, releases.Source, error) {
 	entries := map[string]releases.Entry{}
 	var counts releases.DirectoryCounts
+	source := releases.Source{Name: kind, Directory: &counts}
 	for page := 1; ; page++ {
 		select {
 		case <-ctx.Done():
@@ -116,11 +118,14 @@ func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int
 		if kind == "themes" {
 			rows = response.Themes
 		}
-		if err := directoryEntries(rows, entries, &counts); err != nil {
+		if err := directoryEntries(rows, entries, &source); err != nil {
 			return nil, releases.Source{}, fmt.Errorf("%s page %d: %w", kind, page, err)
 		}
 		if len(entries) > budget {
 			return nil, releases.Source{}, ErrFeedTooLarge
+		}
+		if c.ReleaseProgress != nil {
+			c.ReleaseProgress(kind, page, info.Pages)
 		}
 		if page == info.Pages {
 			break
@@ -129,11 +134,13 @@ func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int
 	if len(entries) > counts.Results {
 		return nil, releases.Source{}, ErrFeedInvalid
 	}
-	if !counts.Covered(len(entries)) {
-		return nil, releases.Source{}, fmt.Errorf("%w: %s has %d of %d slugs (below 99%%), %d duplicates, %d invalid",
+	source.Records = len(entries)
+	source.Complete = source.Records == counts.Results
+	if !source.Coverage().Covered() {
+		return nil, releases.Source{}, fmt.Errorf("%w: %s directory incomplete, %d of %d slugs (below 99%%), %d duplicates, %d invalid",
 			ErrFeedInvalid, kind, len(entries), counts.Results, counts.Duplicates, counts.Invalid)
 	}
-	return entries, releases.Source{Name: kind, Records: len(entries), Complete: len(entries) == counts.Results, Directory: &counts}, nil
+	return entries, source, nil
 }
 
 // releasePage uses the feed client's transport, status and error handling.
@@ -248,12 +255,44 @@ func eachRelease(data []byte, limit int, read func(*json.Decoder) bool) error {
 	return nil
 }
 
-func directoryEntries(data []byte, entries map[string]releases.Entry, counts *releases.DirectoryCounts) error {
+func invalidReason(slug, version string, typeErr *json.UnmarshalTypeError) string {
+	if typeErr != nil {
+		switch typeErr.Field {
+		case "slug":
+			return releases.SlugType
+		case "version":
+			return releases.VersionType
+		}
+		return releases.RowType
+	}
+	switch {
+	case slug == "":
+		return releases.SlugEmpty
+	case len(slug) > policy.MaxIdentifierLen:
+		return releases.SlugLong
+	case slug[0] == '.' || slug[0] == '-':
+		return releases.SlugPrefix
+	case !advisory.ValidIdentifier(slug):
+		return releases.SlugCharacters
+	case version == "":
+		return releases.VersionEmpty
+	case len(version) > policy.MaxVersionLen:
+		return releases.VersionLong
+	case !strings.ContainsAny(version, "0123456789"):
+		return releases.VersionDigit
+	default:
+		return releases.VersionCharacters
+	}
+}
+
+func directoryEntries(data []byte, entries map[string]releases.Entry, source *releases.Source) error {
+	counts := source.Directory
 	rows, invalid := 0, 0
 	err := eachRelease(data, policy.ReleasePageSize, func(d *json.Decoder) bool {
 		rows++
 		var row struct {
-			Slug, Version    string
+			Slug             string `json:"slug"`
+			Version          string `json:"version"`
 			Requires, Tested json.RawMessage
 			PHP              json.RawMessage `json:"requires_php"`
 			Updated          json.RawMessage `json:"last_updated"`
@@ -265,6 +304,12 @@ func directoryEntries(data []byte, entries map[string]releases.Entry, counts *re
 		}
 		if err != nil || !advisory.ValidIdentifier(row.Slug) || !advisory.ValidVersion(row.Version) {
 			invalid++
+			if len(source.InvalidReasons) < releases.MaxInvalidReasons {
+				reason := invalidReason(row.Slug, row.Version, typeErr)
+				if !slices.Contains(source.InvalidReasons, reason) {
+					source.InvalidReasons = append(source.InvalidReasons, reason)
+				}
+			}
 			return true
 		}
 		slug := model.LowerASCII(row.Slug)

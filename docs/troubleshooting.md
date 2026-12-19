@@ -150,13 +150,16 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   for the whole fleet. An old inventory needs a fresh scan.
 - **Exit 2.** Check that the release file is outside every site and run
   `fleetrune-advisories inspect FILE`. Check the counts and the file format.
-- **Incomplete directory.** A scan uses the entries it has and warns.
-  A missing slug there gives `not_comparable`. Check the publisher for
-  updates. A fresh file can still have gaps.
+- **Coverage below 100%.** A fresh file can have gaps. Run
+  `fleetrune-advisories inspect FILE` for counts and examples of why rows
+  were skipped. Older files may lack examples. A missing slug gives
+  `not_listed`. Check the publisher for updates. A malformed version or
+  a listed entry without a usable release can give `not_comparable`.
 - **Fetch exits 5.** More than 10% invalid rows on a page or less than 99%
   of either directory stops the fetch. Keep the old file and try later.
 - **Old file after a fetch.** Check the fetch exit code. The directories
-  can change during paging. Try later or allow more time with `--timeout=30m`.
+  can change during paging. Progress goes to stderr every 25 pages.
+  After a timeout, check the connection or try `--timeout=45m`.
   `--source=all` does not refresh releases. Check both clocks for future dates.
 - **Release could not be checked.** Ask the publisher of a custom or premium
   component. A slug may have been closed or never listed. Check for renamed
@@ -602,7 +605,7 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `WORDFENCE_API_KEY is not a valid key (expected printable characters without spaces)` | 3 | stray space, newline or quote when pasting | paste again |
 | `the feed rejected the API key` | 3 | wrong, revoked or expired key (HTTP 401/403) | create a new key under Integrations |
 | `the feed rate limit was reached` | 4 | HTTP 429; "The server asked to retry after ..." if the server said so | wait; once a day is enough |
-| `the download timed out` | 4 | slow connection; default limit 5 minutes | `--timeout=15m`; check `HTTPS_PROXY` |
+| `the download timed out` | 4 | slow connection. Default 30 minutes for releases, 5 for each other source | Check `HTTPS_PROXY` or increase `--timeout` up to 1h |
 | `the feed redirected to another location; refused` | 4 | proxy or captive portal | fix the network path |
 | `the feed server reported an error` / `the feed answered with an unexpected HTTP status` | 4 | 5xx or another status | try later |
 | `network error while downloading the feed` | 4 | no connection, DNS, TLS failure, proxy | check connection, DNS, `HTTPS_PROXY`/`NO_PROXY`, and on Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`: if set, they replace the system's CA certificates |

@@ -68,7 +68,9 @@ Available releases:
                                 Use releases.json from fleetrune-advisories fetch
                                 --source=releases --out-dir=DIR. Keep it outside
                                 every site. No API key or site data is sent.
-                                An incomplete directory gives a warning.
+                                Each directory needs 99% coverage. The report
+                                shows the percentages. A missing slug gives
+                                not_listed. The fetch may have missed it.
                                 Updates do not count for --fail-on.
   --max-release-age=AGE         warn on old data (default 7d) or a date over 24h
                                 ahead. The report still uses it.
@@ -622,8 +624,9 @@ Composer packages (Bedrock and other sites with a composer.lock)
    says that something went wrong.
    Fetch releases separately with --source=releases --out-dir=DIR. This reads
    both public directories and core offers, without a list of installed plugins.
-   Schedule at most one fetch a day. Allow several minutes (--timeout=30m).
-   Use fleetrune-advisories inspect DIR/releases.json to check coverage.
+   Schedule at most one fetch a day. The default timeout is 30 minutes.
+   Progress goes to stderr every 25 pages. Use fleetrune-advisories inspect
+   DIR/releases.json to see coverage and why rows were skipped.
    Use scan --releases=DIR/releases.json without or alongside advisories.
    Either dataset can be used alone; the report then says what was not checked.
    Only packages in composer.lock are checked, at the version locked there.
@@ -1239,8 +1242,9 @@ opens a network connection and never asks a question.
    possible known vulnerabilities and components that could not be checked
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
-   for the findings you accept. With --releases, the file name, age, latest
-   versions, requirements and comparison for each component.
+   for the findings you accept. With --releases, the file name, age,
+   directory counts, latest versions, requirements and comparison for each
+   component.
    With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest

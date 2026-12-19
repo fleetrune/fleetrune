@@ -25,7 +25,7 @@ website files and sends a source only the request and, to Wordfence, the API
 key.
 
 Usage:
-  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
+  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=DURATION]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
   fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
   fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
@@ -43,9 +43,9 @@ Sources:
 
   releases       All public WordPress.org plugins and themes and core offers.
                  No key or site data. Fetch separately from all. No convert.
-                 Schedule at most once a day. Allow several minutes for
-                 paging, e.g. --timeout=30m. Each directory needs at least
-                 99% of its reported entries. A shortfall is marked incomplete.
+                 Schedule at most once a day. Allow several minutes. Progress
+                 goes to stderr every 25 pages. Each directory needs at least
+                 99% of its reported entries.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -71,8 +71,9 @@ Commands:
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
             more than 30 days ago. For releases, fetch and inspect show
-            unique slugs, reported totals, duplicates and invalid rows.
-            Age is from generated_at.
+            unique slugs, totals, coverage, duplicates and invalid rows.
+            inspect also shows up to five reasons per directory for skipping
+            rows. Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -83,8 +84,9 @@ Flags:
                        must exist.
   --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
-  --timeout=DURATION   Download limit for each source (fetch only; default 5m,
-                       max 1h).
+  --timeout=DURATION   Time per source, up to 1h. Default 30m for releases
+                       across all pages, 5m for each other source. A value
+                       you give applies to each source separately.
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
   --fail-if-stale      inspect ends with exit code 1 when the file is valid but
                        stale, so that a script need not read the Status line.
@@ -184,22 +186,29 @@ Older complete files may lack the `directory` object.
 | `directory.results` | Largest `info.results` seen while following the reported page count |
 | `directory.duplicates` | Repeated valid slugs. Keep the whole row with the higher [release](../matching.md#two-spellings-of-one-release), the first on a tie |
 | `directory.invalid` | Rows skipped for an invalid slug or version |
+| `invalid_reasons` | Optional list of up to five different reasons for skipping rows, in the order first seen. Only fixed descriptions of the row, slug or version are saved |
 | `complete` | True when the saved and reported counts agree |
 
 A malformed page, more than 10% invalid rows on any page or a count
 outside 99% to 100% of either directory's reported total stops the fetch.
 The previous file stays in place. For a smaller gap the file is written
 with `complete` false for that directory. `fetch` and `inspect` show these
-counts. `inspect --fail-if-stale` checks the generation time alone.
+counts and the share saved, for example `83,409 of 83,524 (99.9%)`.
+Only the exact counts decide acceptance. A gap that would round to 100%
+reads `over 99.9%`. `inspect` gives the reasons when present.
+`inspect --fail-if-stale` checks the generation time alone.
 
-Schedule at most one fetch a day. Allow several minutes for about 355
-directory pages plus core. The fetcher waits 200 ms before each directory
+Schedule at most one fetch a day. Allow several minutes for hundreds of
+pages. Every 25 pages the fetcher writes a line such as
+`plugins: page 50 of 334` to stderr, also when redirected.
+The fetcher waits 200 ms before each directory
 request. The limits are 1,000 pages per directory, 4 MiB per reply,
 512 MiB in total after decompression and 60 seconds per attempt. A temporary
 failure gets at most two retries after one and two seconds. A longer
 `Retry-After` on HTTP 429 or a server error takes precedence, in seconds
 or as an HTTP date. Above one minute the fetch stops. The overall
-`--timeout` applies across all pages.
+`--timeout` covers core, both directories, waits, retries and the write.
+The default for releases is 30 minutes.
 
 ### Network requests
 
@@ -220,8 +229,11 @@ or as an HTTP date. Above one minute the fetch stops. The overall
   another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured, and on
   Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`
   ([environment variables](_index.md#environment-variables)).
-- Default overall timeout 5 minutes (`--timeout`, 1s to 1h); 30 s to
-  connect, 2 minutes to the first response byte.
+- Each source gets its own timeout. The default is 30 minutes for
+  `releases` and 5 minutes for each other source. An explicit `--timeout`
+  (1s to 1h) applies afresh to each source in a comma-separated list or
+  `--source=all`. The latter excludes releases. Allow 30 seconds to connect
+  and up to 2 minutes for the response headers, within the attempt limit.
 
 What it does with the answer:
 

@@ -1,6 +1,11 @@
 package model
 
-import "iter"
+import (
+	"fmt"
+	"iter"
+
+	"github.com/fleetrune/fleetrune/internal/policy"
+)
 
 // ReleaseHints keeps only the facts needed during a scan. A malformed
 // header and a missing one both give a null installed version in JSON.
@@ -13,10 +18,35 @@ type ReleaseHints struct {
 
 // ReleaseMeta describes the directory snapshot at scan time.
 type ReleaseMeta struct {
-	GeneratedAt string `json:"generated_at"`
-	Age         int    `json:"age"` // signed seconds
-	Stale       bool   `json:"stale"`
-	File        string `json:"file"`
+	GeneratedAt string            `json:"generated_at"`
+	Age         int               `json:"age"` // signed seconds
+	Stale       bool              `json:"stale"`
+	File        string            `json:"file"`
+	Plugins     DirectoryCoverage `json:"plugins"`
+	Themes      DirectoryCoverage `json:"themes"`
+}
+
+// DirectoryCoverage compares distinct slugs with the highest reported total.
+type DirectoryCoverage struct {
+	Records int `json:"records"`
+	Results int `json:"results"`
+}
+
+// Covered uses the exact counts, before rounding for display.
+func (d DirectoryCoverage) Covered() bool {
+	return d.Records > 0 && d.Records <= d.Results && d.Results <= policy.MaxReleaseEntries &&
+		d.Records*100 >= d.Results*99
+}
+
+func (d DirectoryCoverage) Percent() string {
+	if d.Records == d.Results {
+		return "100%"
+	}
+	// Do not round a small gap away.
+	if d.Records*2000 >= d.Results*1999 {
+		return "over 99.9%"
+	}
+	return fmt.Sprintf("%.1f%%", 100*float64(d.Records)/float64(d.Results))
 }
 
 // Release describes a listed version, independently of any advisory.

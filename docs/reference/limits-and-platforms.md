@@ -39,6 +39,8 @@ The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 51
 unpacked, for OSV; 32 MiB for CISA. [Release requests](cli/fleetrune-advisories.md#release-data) allow 4 MiB per page and 512 MiB in total.
 Each directory is limited to 1,000 pages of up to 250 rows. At most 10% of
 a page may be invalid. Each directory must reach at least 99% coverage.
+The timeout defaults to 30 minutes for releases and 5 minutes for each
+other source. The maximum is one hour per source.
 
 When a limit is hit the affected check becomes `partial` with reason
 `limit_reached`, or the run stops with an error; results are never silently cut

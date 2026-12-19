@@ -54,7 +54,7 @@ website files and sends a source only the request and, to Wordfence, the API
 key.
 
 Usage:
-  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
+  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=DURATION]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
   fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
   fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
@@ -72,9 +72,9 @@ Sources:
 
   releases       All public WordPress.org plugins and themes and core offers.
                  No key or site data. Fetch separately from all. No convert.
-                 Schedule at most once a day. Allow several minutes for
-                 paging, e.g. --timeout=30m. Each directory needs at least
-                 99% of its reported entries. A shortfall is marked incomplete.
+                 Schedule at most once a day. Allow several minutes. Progress
+                 goes to stderr every 25 pages. Each directory needs at least
+                 99% of its reported entries.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -100,8 +100,9 @@ Commands:
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
             more than 30 days ago. For releases, fetch and inspect show
-            unique slugs, reported totals, duplicates and invalid rows.
-            Age is from generated_at.
+            unique slugs, totals, coverage, duplicates and invalid rows.
+            inspect also shows up to five reasons per directory for skipping
+            rows. Age is from generated_at.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -112,8 +113,9 @@ Flags:
                        must exist.
   --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
-  --timeout=DURATION   Download limit for each source (fetch only; default 5m,
-                       max 1h).
+  --timeout=DURATION   Time per source, up to 1h. Default 30m for releases
+                       across all pages, 5m for each other source. A value
+                       you give applies to each source separately.
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
   --fail-if-stale      inspect ends with exit code 1 when the file is valid but
                        stale, so that a script need not read the Status line.
@@ -354,7 +356,7 @@ func cmdFetch(args []string, e env) int {
 	src := fs.String("source", "", "")
 	out := fs.String("out", "", "")
 	dir := fs.String("out-dir", "", "")
-	timeout := fs.Duration("timeout", 5*time.Minute, "")
+	timeout := fs.Duration("timeout", 0, "")
 	if ok, code := parse(fs, args, e); !ok {
 		return code
 	}
@@ -362,7 +364,13 @@ func cmdFetch(args []string, e env) int {
 	if srcs == nil {
 		return code
 	}
-	if *timeout <= 0 || *timeout > time.Hour {
+	var timeoutSet bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "timeout" {
+			timeoutSet = true
+		}
+	})
+	if timeoutSet && (*timeout <= 0 || *timeout > time.Hour) {
 		return usageErr(e, "--timeout must be between 1s and 1h")
 	}
 	switch {
@@ -424,6 +432,21 @@ func fetchOne(e env, src feed.Source, out string, timeout time.Duration) int {
 	c.UserAgent = "fleetrune-advisories/" + buildinfo.Version
 	if c.Now == nil {
 		c.Now = e.now
+	}
+	if timeout == 0 {
+		timeout = 5 * time.Minute
+		if src.Name == feed.SourceReleases {
+			timeout = 30 * time.Minute
+		}
+	}
+	if src.Name == feed.SourceReleases {
+		client := *c
+		client.ReleaseProgress = func(kind string, page, pages int) {
+			if page%25 == 0 {
+				fmt.Fprintf(e.stderr, "%s: page %d of %d\n", kind, page, pages)
+			}
+		}
+		c = &client
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, timeout)
 	defer cancel()
@@ -510,7 +533,7 @@ func writeOut(e env, out string, doc feed.Document, st feed.Stats) int {
 	}
 	if f := doc.Releases; f != nil {
 		var w bytes.Buffer
-		fmt.Fprintf(&w, "Wrote %s: WordPress %s, %d plugins and %d themes, generated %s\n", displayName(out), f.Core.Latest, len(f.Plugins), len(f.Themes), f.GeneratedAt)
+		fmt.Fprintf(&w, "Wrote %s: WordPress %s, %s plugins and %s themes, generated %s\n", displayName(out), f.Core.Latest, directoryCount(len(f.Plugins)), directoryCount(len(f.Themes)), f.GeneratedAt)
 		releaseCounts(&w, f)
 		return e.write(w.String())
 	}
@@ -582,6 +605,14 @@ func fetchFail(e env, err error) int {
 	return fail(e, exitNetwork, "download failed", "")
 }
 
+// Directory counts are bounded to six digits.
+func directoryCount(n int) string {
+	if n < 1000 {
+		return strconv.Itoa(n)
+	}
+	return fmt.Sprintf("%d,%03d", n/1000, n%1000)
+}
+
 func releaseCounts(w *bytes.Buffer, f *releases.File) {
 	for _, s := range f.Sources {
 		d := s.Directory
@@ -591,9 +622,9 @@ func releaseCounts(w *bytes.Buffer, f *releases.File) {
 		}
 		status := "complete"
 		if !s.Complete {
-			status = "incomplete"
+			status = s.Coverage().Percent()
 		}
-		fmt.Fprintf(w, "  %-14s %d of %d (%s), %d duplicates, %d invalid\n", s.Name, s.Records, d.Results, status, d.Duplicates, d.Invalid)
+		fmt.Fprintf(w, "  %-14s %s of %s (%s), %s duplicates, %s invalid\n", s.Name, directoryCount(s.Records), directoryCount(d.Results), status, directoryCount(d.Duplicates), directoryCount(d.Invalid))
 	}
 }
 
@@ -649,6 +680,11 @@ func cmdInspect(args []string, e env) int {
 		var w bytes.Buffer
 		fmt.Fprintf(&w, "File:          %s\nFormat:        %s %s\nGenerated:     %s (age %s)\nStatus:        %s\nWordPress:     %s\n", displayName(path), f.Format, f.Version, f.GeneratedAt, humanAge(now.Sub(generated)), status, f.Core.Latest)
 		releaseCounts(&w, f)
+		for _, s := range f.Sources {
+			if len(s.InvalidReasons) > 0 {
+				fmt.Fprintf(&w, "  %s skipped rows: %s\n", s.Name, strings.Join(s.InvalidReasons, ", "))
+			}
+		}
 		fmt.Fprintln(&w, "Valid:         yes")
 		return staleCode(e.write(w.String()), stale, *failIfStale)
 	}

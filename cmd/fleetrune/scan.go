@@ -218,7 +218,6 @@ func cmdScan(args []string, e env) int {
 		if req.opts.Releases, err = releases.Load(path, []string{req.dir}); err != nil {
 			return releaseFailure(e, err)
 		}
-		warnReleaseCoverage(e, req.opts.Releases)
 	}
 	if req.opts.AcceptedPath != "" {
 		if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, []string{req.dir}, req.opts.Now); err != nil {
@@ -669,12 +668,4 @@ func releaseOptions(path, age string) (time.Duration, error) {
 
 func releaseFailure(e env, err error) int {
 	return fail(e, exitUsage, "--releases: "+err.Error(), "Keep the file outside every site. Check it with fleetrune-advisories inspect FILE.")
-}
-
-func warnReleaseCoverage(e env, f *releases.File) {
-	for _, s := range f.Sources {
-		if !s.Complete {
-			warn(e, "release data", fmt.Sprintf("%s directory incomplete (%d of %d). Some updates may be missing.", s.Name, s.Records, s.Directory.Results))
-		}
-	}
 }

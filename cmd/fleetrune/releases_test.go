@@ -147,29 +147,62 @@ func TestIncompleteReleaseDirectory(t *testing.T) {
 	}
 	s := strings.Replace(string(data), `"complete":true,"records":4,"directory":{"results":4`,
 		`"complete":false,"records":99,"directory":{"results":100`, 1)
-	var rows strings.Builder
-	for i := 0; i < 95; i++ {
-		fmt.Fprintf(&rows, `"extra%d":{"latest":"1","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null},`, i)
+
+	s = strings.Replace(s, `"complete":true,"records":1,"directory":{"results":1`,
+		`"complete":false,"records":999,"directory":{"results":1000`, 1)
+	for kind, n := range map[string]int{"plugins": 95, "themes": 998} {
+		var rows strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&rows, `"extra%d":{"latest":"1","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null},`, i)
+		}
+		key := `"` + kind + `":{`
+		s = strings.Replace(s, key, key+rows.String(), 1)
 	}
-	path := writeFile(t, "releases.json", strings.Replace(s, `"plugins":{`, `"plugins":{`+rows.String(), 1))
-	r := runCmd("scan", sites+"/standard", "--releases="+path, "--format=json")
+	path := writeFile(t, "releases.json", s)
+	run := func(args ...string) result { return runAt(at("2026-12-16", "00:00:00"), nil, false, args...) }
+	r := run("scan", sites+"/standard", "--releases="+path, "--format=json")
 	inv, err := report.Decode(strings.NewReader(r.stdout))
-	if err != nil || r.code != 0 || !strings.Contains(r.stderr, "99 of 100") {
+	if err != nil || r.code != 0 {
 		t.Fatal(r.code, err, r.stderr)
 	}
-	var missing, matched bool
+	if r.stderr != "" {
+		t.Error(r.stderr)
+	}
+	var missing, matched, theme bool
 	for _, p := range inv.Plugins {
-		if p.Release.State == "not_listed" {
-			t.Fatal("claimed missing from an incomplete directory")
+		if p.Release.State == "not_comparable" {
+			t.Error("unlisted plugin counted as not comparable")
 		}
-		missing = missing || p.Release.State == "not_comparable" && p.Release.Latest == nil
+		missing = missing || p.Release.State == "not_listed" && p.Release.Latest == nil
 		matched = matched || p.Release.State == "update_available"
 	}
-	if !missing || !matched || !strings.Contains(r.stdout, "not_listed") {
-		t.Fatal("wrong coverage for plugins or themes")
+	for _, th := range inv.Themes {
+		theme = theme || th.Release.State == "not_listed" && th.Release.Latest == nil
 	}
-	r = runCmd("scan-all", "--out="+filepath.Join(t.TempDir(), "out"), "--releases="+path, sites+"/standard", sites+"/bedrock")
-	if r.code != 0 || strings.Count(r.stderr, "99 of 100") != 1 {
-		t.Fatal(r.code, r.stderr)
+	if !missing || !matched || !theme {
+		t.Error("wrong coverage for plugins or themes")
+	}
+	for _, bad := range []string{
+		strings.Replace(r.stdout, `"records": 99,`, `"records": 98,`, 1),
+		strings.Replace(r.stdout, `"results": 1000`, `"results": 998`, 1),
+		strings.Replace(r.stdout, `"results": 1000`, `"results": 150001`, 1),
+		strings.NewReplacer(`"records": 999`, `"records": 150000`, `"results": 1000`, `"results": 150000`).Replace(r.stdout),
+	} {
+		if _, err := report.Decode(strings.NewReader(bad)); err == nil {
+			t.Error("accepted invalid directory counts")
+		}
+	}
+	saved := writeFile(t, "inventory.json", r.stdout)
+	dir := filepath.Join(t.TempDir(), "out")
+	for _, out := range []result{
+		run("scan", sites+"/standard", "--releases="+path),
+		run("report", saved, "--format=markdown"),
+		run("scan-all", "--out="+dir, "--releases="+path, sites+"/standard", sites+"/bedrock"),
+		run("fleet", "updates", dir),
+	} {
+		flat := strings.Join(strings.Fields(out.stdout), " ")
+		if out.code != 0 || out.stderr != "" || strings.Count(flat, "99.0% of the plugin directory") != 1 || strings.Count(flat, "99.9% of the theme directory") != 1 {
+			t.Errorf("%d: %s: %s", out.code, out.stderr, flat)
+		}
 	}
 }

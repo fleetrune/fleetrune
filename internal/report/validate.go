@@ -1101,6 +1101,9 @@ func validateReleases(inv *model.Inventory) error {
 		if !inv.Advised() || !validTimestamp(m.GeneratedAt) || !advisory.ValidIdentifier(m.File) {
 			return bad("release_data", "invalid release metadata or schema version")
 		}
+		if !m.Plugins.Covered() || !m.Themes.Covered() || m.Plugins.Results+m.Themes.Results > policy.MaxReleaseEntries {
+			return bad("release_data", "invalid directory counts")
+		}
 		now, _ := time.Parse(time.RFC3339, inv.CollectedAt)
 		generated, _ := time.Parse(time.RFC3339, m.GeneratedAt)
 		if int64(m.Age) != now.Unix()-generated.Unix() || !m.Stale && generated.Sub(now) > policy.MaxClockSkew {

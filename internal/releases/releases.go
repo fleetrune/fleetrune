@@ -1,5 +1,4 @@
-// Package releases reads a local snapshot of the public directories. Only
-// complete snapshots can say that a slug is missing.
+// Package releases reads a local snapshot of the public directories.
 package releases
 
 import (
@@ -9,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
@@ -35,10 +35,50 @@ type File struct {
 }
 
 type Source struct {
-	Name      string           `json:"name"`
-	Complete  bool             `json:"complete"`
-	Records   int              `json:"records"`
-	Directory *DirectoryCounts `json:"directory,omitempty" optional:"true"`
+	Name           string           `json:"name"`
+	Complete       bool             `json:"complete"`
+	Records        int              `json:"records"`
+	Directory      *DirectoryCounts `json:"directory,omitempty" optional:"true"`
+	InvalidReasons []string         `json:"invalid_reasons,omitempty" optional:"true"`
+}
+
+// Only these fixed descriptions may reach inspect. Keep them beside
+// directory, so the file stays within the same JSON depth limit.
+const (
+	MaxInvalidReasons = 5
+	RowType           = "row is not an object"
+	SlugType          = "slug is not a string"
+	SlugEmpty         = "slug missing or empty"
+	SlugLong          = "slug too long"
+	SlugPrefix        = "invalid slug prefix"
+	SlugCharacters    = "slug has invalid characters"
+	VersionType       = "version is not a string"
+	VersionEmpty      = "version missing or empty"
+	VersionLong       = "version too long"
+	VersionDigit      = "version has no digit"
+	VersionCharacters = "version has invalid characters"
+)
+
+func (s Source) validReasons() bool {
+	if s.InvalidReasons == nil {
+		return true // older files have only the invalid count
+	}
+	n := len(s.InvalidReasons)
+	if s.Directory == nil || n == 0 || n > MaxInvalidReasons || n > s.Directory.Invalid {
+		return false
+	}
+	for i, reason := range s.InvalidReasons {
+		switch reason {
+		case RowType, SlugType, SlugEmpty, SlugLong, SlugPrefix, SlugCharacters,
+			VersionType, VersionEmpty, VersionLong, VersionDigit, VersionCharacters:
+		default:
+			return false
+		}
+		if slices.Contains(s.InvalidReasons[:i], reason) {
+			return false
+		}
+	}
+	return true
 }
 
 // DirectoryCounts records the largest total seen while paging and the
@@ -51,7 +91,7 @@ type DirectoryCounts struct {
 
 func (s Source) valid() bool {
 	d := s.Directory
-	if s.Records < 1 || s.Records > policy.MaxReleaseEntries {
+	if s.Records < 1 || s.Records > policy.MaxReleaseEntries || !s.validReasons() {
 		return false
 	}
 	if d == nil {
@@ -63,12 +103,16 @@ func (s Source) valid() bool {
 		return false
 	}
 	rows := s.Records + d.Duplicates + d.Invalid
-	return rows <= limit && d.Invalid*10 <= rows && s.Complete == (s.Records == d.Results) && d.Covered(s.Records)
+	return rows <= limit && d.Invalid*10 <= rows && s.Complete == (s.Records == d.Results) && s.Coverage().Covered()
 }
 
-// Covered requires at least 99% of the reported directory.
-func (d DirectoryCounts) Covered(records int) bool {
-	return records*100 >= d.Results*99
+// Coverage also handles older complete files without directory counts.
+func (s Source) Coverage() model.DirectoryCoverage {
+	total := s.Records
+	if s.Directory != nil {
+		total = s.Directory.Results
+	}
+	return model.DirectoryCoverage{Records: s.Records, Results: total}
 }
 
 type Core struct {
@@ -300,24 +344,20 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 	}
 	latest := f.Core.Latest
 	inv.WordPress.Release = &model.Release{Latest: &latest, State: state(inv.WordPress.Version, &latest, hints.InvalidCore)}
-	var pluginsIncomplete, themesIncomplete bool
 	for _, s := range f.Sources {
 		switch s.Name {
 		case "plugins":
-			pluginsIncomplete = !s.Complete
+			inv.ReleaseData.Plugins = s.Coverage()
 		case "themes":
-			themesIncomplete = !s.Complete
+			inv.ReleaseData.Themes = s.Coverage()
 		}
 	}
-	lookup := func(entries map[string]Entry, incomplete bool, slug string, v *string, custom, invalid bool) *model.Release {
+	lookup := func(entries map[string]Entry, slug string, v *string, custom, invalid bool) *model.Release {
 		if custom {
 			return &model.Release{State: model.ReleaseOwnSource}
 		}
 		e, ok := entries[slug]
 		if !ok {
-			if incomplete {
-				return &model.Release{State: model.ReleaseNotComparable}
-			}
 			return &model.Release{State: model.ReleaseNotListed}
 		}
 		return &model.Release{Latest: e.Latest, State: state(v, e.Latest, invalid), RequiresWP: e.RequiresWP, RequiresPHP: e.RequiresPHP}
@@ -326,11 +366,11 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 		p := &inv.Plugins[i]
 		slug := model.SoftwareSlug(model.ComponentPlugin, p.Slug, &p.EntryID)
 		custom := p.Kind != model.PluginStandard || p.OriginHint == model.OriginCustomUpdateSource
-		p.Release = lookup(f.Plugins, pluginsIncomplete, slug, p.Version, custom, hints.InvalidPlugins[p.EntryID])
+		p.Release = lookup(f.Plugins, slug, p.Version, custom, hints.InvalidPlugins[p.EntryID])
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]
-		t.Release = lookup(f.Themes, themesIncomplete, model.MatchSlug(model.ComponentTheme, t.Slug), t.Version, hints.CustomThemes[t.Slug], hints.InvalidThemes[t.Slug])
+		t.Release = lookup(f.Themes, model.MatchSlug(model.ComponentTheme, t.Slug), t.Version, hints.CustomThemes[t.Slug], hints.InvalidThemes[t.Slug])
 	}
 	for i := range inv.Composer {
 		inv.Composer[i].Release = &model.Release{State: model.ReleaseOwnSource}

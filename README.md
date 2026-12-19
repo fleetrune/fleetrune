@@ -98,6 +98,9 @@ fleetrune scan testdata/sites/bedrock --include-composer \
 To [find updates](docs/guides/find-updates.md) without an advisory, compare
 against a local release file. Only `fleetrune-advisories fetch --source=releases`
 downloads the public directories. It sends no installed plugin list.
+Allow several minutes. The fetcher shows progress every 25 pages and
+allows 30 minutes by default. The report shows how much of each directory
+was saved.
 
 ```sh
 fleetrune scan testdata/sites/standard --releases=testdata/advisories/sample-releases.json

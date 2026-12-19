@@ -14,13 +14,14 @@ nothing.
 
 Schedule one fetch for the whole fleet, at most once a day. The command
 does not limit how often you run it. Keep the directory outside all sites.
-Allow several minutes. At 318 plugin pages and 37 theme pages, a fetch
-takes 356 requests including core. The waits alone take 71 seconds.
+Allow several minutes. The fetcher writes a line such as
+`plugins: page 50 of 334` to stderr every 25 pages. The default timeout
+is 30 minutes for the whole release file.
 
 <!-- docs-check: skip (downloads the public directories) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
-fleetrune-advisories fetch --source=releases --out-dir="$HOME/fleetrune/data" --timeout=30m
+fleetrune-advisories fetch --source=releases --out-dir="$HOME/fleetrune/data"
 fleetrune-advisories inspect "$HOME/fleetrune/data/releases.json" --fail-if-stale
 ```
 
@@ -43,8 +44,13 @@ many the directory reported, and how many rows were duplicates or invalid.
 Entries can move between pages during a fetch. For a repeated slug the
 higher version wins.
 
-For example, `79470 of 79481 (incomplete)` means the file is usable but
-some updates may be missing. Each directory must reach 99%. Below that,
+For example, `83,409 of 83,524 (99.9%)` means the file has 115 fewer
+slugs than the largest total reported. Some updates may be missing.
+`inspect` shows up to five different reasons per directory for skipped
+rows, such as a missing version or a slug with invalid characters. It
+never prints the rejected values. Older files may have only the counts.
+
+Each directory must reach 99% before rounding. Below that,
 or if a page fails or has more than 10% invalid rows, the fetch leaves
 the previous file in place. See the [limits](../reference/cli/fleetrune-advisories.md#release-data).
 
@@ -85,10 +91,13 @@ Change this with `--max-release-age=36h`.
 
 Premium and custom software may have its own update source. Check with
 its publisher. Must-use plugins and Composer packages have no directory
-comparison. Drop-ins are not inventoried. A scan warns about an incomplete
-directory. A slug missing from it gives `not_comparable`. In a complete
-directory a missing slug gives `not_listed`. It may have been closed or
-never listed. Renamed folders can hide a match. A fork that uses
+comparison. Drop-ins are not inventoried. The coverage line shows the
+share of each directory saved. A gap within the limit gives no warning.
+
+`not_listed` means the slug is missing from this copy of the WordPress.org
+directory. The component may be premium, custom, closed or missed by the
+fetch. `not_comparable` means a version could not be compared.
+Renamed folders can hide a match. A fork that uses
 a public slug without declaring its own source can look like the public
 component. Neither the files nor the directory prove identity.
 

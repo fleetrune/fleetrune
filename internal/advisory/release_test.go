@@ -287,3 +287,19 @@ func TestPublishedRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectorySpellings(t *testing.T) {
+	for _, tc := range []struct {
+		slug, version string
+		valid         bool
+	}{
+		{"7-demo-2", "1.0.0-beta", true}, {"123", "2024.11.3", true},
+		{"-demo", "beta", false}, {"../demo", "1/2", false},
+		{"demo\x1b", "1\x1b", false}, {"demo\u202e", "1\n2", false},
+		{strings.Repeat("a", 201), strings.Repeat("1", 65), false},
+	} {
+		if ValidIdentifier(tc.slug) != tc.valid || ValidVersion(tc.version) != tc.valid {
+			t.Errorf("slug %q, version %q, want valid %v", tc.slug, tc.version, tc.valid)
+		}
+	}
+}
