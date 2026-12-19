@@ -20,7 +20,7 @@ and `--releases`. It never reads a site. How to get the API key and what to do f
 fleetrune-advisories downloads public vulnerability and release data and writes it as files
 that "fleetrune scan" reads offline.
 
-It is the only FleetRune program that uses the network. It never reads
+It uses the network; the scanner, fleetrune, cannot. It never reads
 website files and sends a source only the request and, to Wordfence, the API
 key.
 

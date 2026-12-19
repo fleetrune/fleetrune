@@ -7,7 +7,8 @@ weight: 10
 # Install
 
 `fleetrune` scans and reports without network access. `fleetrune-advisories`
-downloads vulnerability and release data.
+downloads vulnerability and release data. The optional
+[`fleetrune-upload`](#the-program-for-fleetrune-cloud) sends reports to FleetRune Cloud.
 Each is one static binary with no background process.
 
 | You have | Use |
@@ -60,8 +61,10 @@ on. Then unpack the archive and install the programs you need.
 
 <!-- docs-check: skip (installs into system directories) -->
 ```sh
-tar -xzf "fleetrune_${VERSION}_$PLATFORM.tar.gz" fleetrune fleetrune-advisories
+tar -xzf "fleetrune_${VERSION}_$PLATFORM.tar.gz" fleetrune fleetrune-advisories fleetrune-upload
 sudo install -m 0755 fleetrune fleetrune-advisories /usr/local/bin/
+# Only on the machine that uploads reports
+sudo install -m 0755 fleetrune-upload /usr/local/bin/
 fleetrune --version
 ```
 
@@ -74,6 +77,8 @@ Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
 ```sh
 go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.4.0
 go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.4.0
+# Only on the machine that uploads reports
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-upload@v0.4.0
 ```
 
 This builds the programs from source into `$(go env GOPATH)/bin`. Go checks
@@ -116,9 +121,11 @@ $ fleetrune --version
 fleetrune 0.4.0-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
 fleetrune-advisories 0.4.0-dev
+$ fleetrune-upload --version
+fleetrune-upload 0.4.0-dev
 ```
 
-The build puts both programs in `bin/`. Keep the trailing slash.
+The build puts all three programs in `bin/`. Keep the trailing slash.
 Use the scripts from the same tag.
 See [what changed since 0.3](upgrade.md#from-03-to-04). A plain source build says
 `0.4.0-dev`. `make build` adds the version from Git.
@@ -133,15 +140,15 @@ building and scanning work offline.
 
 The scripts are in `examples/` in a clone, outside the release archives.
 Use the same revision as the programs. Without a clone, download
-the scripts for [scheduled scans](../guides/schedule.md) and
-[restricted copies](../guides/collect.md).
+the scripts for [scheduled scans](../guides/schedule.md),
+[restricted copies](../guides/collect.md) and uploads.
 
 <!-- docs-check: skip (downloads from GitHub) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
 url="https://raw.githubusercontent.com/fleetrune/fleetrune/v0.4.0/examples"
-curl -fL --remote-name-all "$url"/{check-sites,nightly,snapshot-rsync,snapshot-sftp,fetch-data,setup-collector}.sh "$url/collector.inc"
+curl -fL --remote-name-all "$url"/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly,fetch-data,setup-collector}.sh "$url/collector.inc"
 chmod +x ./*.sh
 ```
 
@@ -153,6 +160,7 @@ Read them before you run them. Keep `collector.inc` beside the scripts.
 | [nightly.sh](../../examples/nightly.sh) | runs `check-sites.sh` and prints only what is new and serious, or is checked less than before |
 | [snapshot-rsync.sh](../../examples/snapshot-rsync.sh) | copies what a scan needs from one site, with `rsync` |
 | [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
+| [upload-nightly.sh](../../examples/upload-nightly.sh) | runs `nightly.sh` and sends its results to [FleetRune Cloud](../guides/upload-to-cloud.md#6-run-it-every-night), which is not publicly available yet |
 | [fetch-data.sh](../../examples/fetch-data.sh) | fetches vulnerability data and public releases before the scan |
 | [setup-collector.sh](../../examples/setup-collector.sh) | prepares and checks a restricted SSH login |
 | [collector.inc](../../examples/collector.inc) | shared checks for the scripts that use the restricted login |
@@ -173,6 +181,7 @@ in it:
 | `inventories/DATE/` | the results of each day, one file for each site |
 | `reported/` | what [nightly.sh](../guides/schedule.md#what-it-compares-with) compares with the next time |
 | `last-report.txt`, `last-run.log` | the last thing `nightly.sh` printed, and the complete output of its last run |
+| `upload-list.txt`, `last-upload.txt` | which report goes to which site of [FleetRune Cloud](../guides/upload-to-cloud.md), and what the last upload said |
 | `snapshots/` | the copies of the sites in `hosting.txt` |
 | `scripts/` | the scripts above, if you downloaded them |
 
@@ -255,6 +264,13 @@ to the clone. Use your own paths and a fresh dataset. For
 
 [Windows limits](../reference/limits-and-platforms.md#windows) and
 [build checks](../contributing/build.md#windows).
+
+## The program for FleetRune Cloud
+
+Use `fleetrune-upload` from the same release as the scanner.
+It sends reports to FleetRune Cloud, a hosted service that is not
+publicly available yet. Nothing else needs it. See
+[upload to FleetRune Cloud](../guides/upload-to-cloud.md).
 
 ## Next
 

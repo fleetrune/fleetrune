@@ -496,8 +496,7 @@ missing_software  (integer|null)
     (1.1) How many plugins and themes composer.lock names for the live site (packages
     wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or
     themes. They were not compared with the advisories for plugins and themes. null when plugins,
-    themes or composer.lock was not read. The number stays in a copy of the report without the list
-    of packages.
+    themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number.
 
 advisories  (object|null)
     The dataset that core, plugins and themes were matched against; null when --advisories gave
@@ -703,8 +702,8 @@ findings[].cvss  (number|null)
 
 findings[].severity_source  (string|null)
     (1.1) The source that severity and cvss are from when that is not source: the other dataset
-    rates the same vulnerability higher. Else null. It stays in a copy of the report without
-    also_reported.
+    rates the same vulnerability higher. Else null. It stays when also_reported is left out, as
+    fleetrune-upload --remove-composer does.
 
 findings[].fixed_version  (string|null)
     Lowest listed fix above installed_version (for software with several maintained branches, the
@@ -825,8 +824,8 @@ findings[].accepted  (object|null)
     accepted finding does not count for --fail-on.
 
 findings[].accepted.reason  (string|null)
-    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
-    escape before display.
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].accepted.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
@@ -840,8 +839,8 @@ findings[].expired_acceptance  (object|null)
     else null. The finding counts.
 
 findings[].expired_acceptance.reason  (string|null)
-    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
-    escape before display.
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].expired_acceptance.expires  (string)
     Last day the entry counted, YYYY-MM-DD in UTC.
@@ -854,8 +853,8 @@ findings[].suspended_acceptance  (object|null)
     exploited and the entry does not say accept_exploited, else null. The finding counts.
 
 findings[].suspended_acceptance.reason  (string|null)
-    The entry's reason; null when it was left out of this copy of the report. Untrusted free text:
-    escape before display.
+    The entry's reason; null when it was left out, as fleetrune-upload --remove-reasons does.
+    Untrusted free text: escape before display.
 
 findings[].suspended_acceptance.expires  (string)
     Last day the entry counts, YYYY-MM-DD in UTC.
@@ -982,6 +981,35 @@ information about a client's site:
 - **Advisory titles and links** in findings come from the dataset and are
   covered by its licence; see [licence and attribution](../guides/vulnerability-data.md#licence-and-attribution).
 
+## What fleetrune-upload sends
+
+The scanner sends nothing. `fleetrune-upload`, a separate program for a hosted
+service that is not publicly available yet, sends nothing either until you add
+`--send`. Then each request holds:
+
+- one inventory, with the fields [listed above](#output-field-by-field) and
+  nothing else. That includes the label, which can be the name of a client or an
+  account. The label, the Composer packages with the findings about them, and the
+  reasons of accepted findings can be left out. The last two are not sent before you
+  decide. The titles and links of findings come from the vulnerability data that you
+  scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
+  The release comparison, requirements and release file name go with an inventory
+  made with `--releases`. Use a neutral file name. A missing optional
+  `composer.lock` is visible as `optional_not_found` even with `--remove-composer`.
+  The versions to update to (`update_to`, and `update_advice` in format 1.2) hold only
+  version numbers and a state, and are sent as the scanner wrote them. So is the core comparison
+  of format 1.2: counts, one digest, and the paths that your checksum file lists under
+  `wp-admin/`, `wp-includes/` or at the core root, for the files that differ, are missing or were
+  not read. `--remove-composer` sets `composer_development_left_out` to `false` with the Composer
+  check, as in a scan without `--include-composer`;
+- the site id that your sites file gives for it, in the address;
+- your token, and the program's name and version.
+
+The service also sees the IP address of the connection. File names, the sites file,
+other reports, the host name and the user name are not sent. To see the exact
+bytes, use `--print-body`
+([upload to FleetRune Cloud](../guides/upload-to-cloud.md)).
+
 ## Reviewing a report before sharing it
 
 1. Decide the format. Markdown reports are written for clients; JSON is for
@@ -999,8 +1027,7 @@ information about a client's site:
    `jq 'del(.plugins[] | select(.slug=="x"))'` makes the file invalid until
    its findings and `undetermined` entries are removed too. A scan without
    `--include-composer` is the clean way to leave Composer data out.
-4. Read the reasons of accepted findings as the recipient will. To leave one out of a
-   JSON file, set it to `null`; the finding stays accepted.
+4. Read the reasons of accepted findings as the recipient will.
 5. Keep the attribution paragraph when findings are included.
 6. Never attach snapshots: they contain whole plugin files.
 

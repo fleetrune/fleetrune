@@ -809,7 +809,7 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 }
 
 // validateSeveritySource checks whose severity a finding has. The report it is
-// from is in also_reported, unless that was left out of this copy.
+// from is in also_reported, unless an upload left that out.
 func validateSeveritySource(f *model.Finding, path string) error {
 	s := f.SeveritySource
 	for _, r := range f.AlsoReported {

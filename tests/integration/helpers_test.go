@@ -1,8 +1,8 @@
-// Package integration runs the built fleetrune and fleetrune-advisories
-// binaries as black boxes (acceptance tests A-01 to A-23, defined in
+// Package integration runs the built fleetrune, fleetrune-advisories and
+// fleetrune-upload binaries as black boxes (acceptance tests A-01 to A-23, defined in
 // tests/README.md).
 //
-// TestMain builds both binaries into a temporary directory with `go build`;
+// TestMain builds the binaries into a temporary directory with `go build`;
 // every test then runs them with os/exec against the fixtures in
 // testdata/sites or against modified copies of them in t.TempDir(). Tests that
 // rely on file permissions skip when run as root.
@@ -34,6 +34,7 @@ var (
 	repoRoot  string // absolute path of the module root
 	scanBin   string // built fleetrune
 	fetchBin  string // built fleetrune-advisories
+	uploadBin string // built fleetrune-upload
 	goBin     string
 	sitesDir  string
 	sampleDS  string
@@ -78,7 +79,8 @@ func TestMain(m *testing.M) {
 		}
 		scanBin = filepath.Join(bin, "fleetrune"+exe)
 		fetchBin = filepath.Join(bin, "fleetrune-advisories"+exe)
-		for out, pkg := range map[string]string{scanBin: "./cmd/fleetrune", fetchBin: "./cmd/fleetrune-advisories"} {
+		uploadBin = filepath.Join(bin, "fleetrune-upload"+exe)
+		for out, pkg := range map[string]string{scanBin: "./cmd/fleetrune", fetchBin: "./cmd/fleetrune-advisories", uploadBin: "./cmd/fleetrune-upload"} {
 			cmd := exec.Command(goBin, "build", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=999.0.0-test", "-o", out, pkg)
 			cmd.Dir = root
 			if b, err := cmd.CombinedOutput(); err != nil {
@@ -156,7 +158,7 @@ func cleanEnv() []string {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "COLUMNS", "NO_COLOR", "TERM", "WORDFENCE_API_KEY", "GODEBUG", "SSL_CERT_FILE", "SSL_CERT_DIR",
+		case "COLUMNS", "NO_COLOR", "TERM", "WORDFENCE_API_KEY", "FLEETRUNE_CLOUD_TOKEN", "GODEBUG", "SSL_CERT_FILE", "SSL_CERT_DIR",
 			"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy":
 			continue
 		}

@@ -11,7 +11,7 @@
 # 4. Add a schedule (Build > Pipeline schedules), daily, to catch newly
 #    published advisories.
 #
-# To try both programs locally from a checkout of FLEETRUNE_REF, run
+# To try all three programs locally from a checkout of FLEETRUNE_REF, run
 # CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 #
 # What the jobs do, every setting and every case in which they fail:

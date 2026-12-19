@@ -60,6 +60,7 @@ Use the scripts and scanner from the same checkout. When the data directory
 includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-present`.
 A refused or broken lockfile still counts. An absent one leaves no gap
 and gives inventory 1.2. Reading those files needs FleetRune 0.4.0 or later.
+Update FleetRune and `fleetrune-upload` together.
 
 If the coverage step fails, the report includes a warning and the other
 results. The next run uses the last successful list of gaps for this

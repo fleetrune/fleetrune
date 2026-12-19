@@ -251,6 +251,7 @@ entry files match. The inventory keeps every matching file.
   --include-composer=if-present check Composer where there is a composer.lock.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
+                                Update FleetRune and fleetrune-upload together.
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -618,7 +619,7 @@ checks and entry details are from collected_at. So are release_data and
 every release object: a rematch does not compare releases again. Scan with
 --releases for newer release data. matched_at dates the new comparison. scanner_version names the build that collected the components.
 matched_by names the build that compared them. A rematch always writes
-rematched: true.
+rematched: true. For Cloud, upload the original scan.
 
 Full text and Markdown reports name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
@@ -726,9 +727,8 @@ var topics = map[string]string{
 	"advisories": `Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download it with the separate
-fleetrune-advisories program (the only FleetRune program that uses the
-network; it never reads website files), then scans match against that file
-offline.
+fleetrune-advisories program (it uses the network and never reads website
+files), then scans match against that file offline.
 
 1. Get a Wordfence Intelligence API key (free)
    Sign in at wordfence.com, open your account's Integrations section and

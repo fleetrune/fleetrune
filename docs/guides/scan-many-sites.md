@@ -285,6 +285,7 @@ No result in this folder for 1 of 3 sites on the list:
   release as the scripts. They pass `--include-composer=if-present`
   so a missing lockfile leaves no gap. This automatic check writes inventory 1.2
   for sites without `composer.lock`. Reading those files needs FleetRune 0.4.0 or later.
+  Update FleetRune and `fleetrune-upload` together.
   `sftp` supports the standard WordPress layout only,
   so use `rsync` for Bedrock.
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day

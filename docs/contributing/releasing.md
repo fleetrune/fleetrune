@@ -26,8 +26,8 @@ It checks that:
   (linux and macOS, amd64 and arm64), an SPDX SBOM for each,
   `checksums.txt`, the Homebrew cask and the images;
 - every file matches `checksums.txt`;
-- each archive holds exactly `LICENSE`, `NOTICE`, `README.md`, `fleetrune`
-  and `fleetrune-advisories`;
+- each archive holds exactly `LICENSE`, `NOTICE`, `README.md`, `fleetrune`,
+  `fleetrune-advisories` and `fleetrune-upload`;
 - the binaries for this machine run and print the version in the archive
   name, and so do both images, without network and read-only;
 - a second build from a copy of the source, elsewhere and with an empty
@@ -192,7 +192,8 @@ scripts/verify-release.sh v0.1.0-rc.1 --image ghcr.io/fleetrune/advisories@sha25
 - [ ] Tag `v0.1.0` on the verified commit and repeat steps 4 and 5. Then:
       `latest` and `0.1` image tags exist, and the cask was pushed to the tap.
 - [ ] On a Mac without FleetRune: `brew install fleetrune/tap/fleetrune`,
-      then `fleetrune --version` and `fleetrune-advisories --version`.
+      then `fleetrune --version`, `fleetrune-advisories --version` and
+      `fleetrune-upload --version`.
 - [ ] `go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.1.0` works,
       and the CI examples run with `FLEETRUNE_REF: v0.1.0`.
 - [ ] Merge the documentation change of step 3.

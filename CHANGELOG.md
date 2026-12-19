@@ -16,6 +16,10 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
 
 ### Added
 
+- **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
+  service that is **not publicly available yet**. It sends nothing without `--send`
+  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
+  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
 - Briefs and nightly alerts count informational notices separately.
   `fleet findings --work-list` shows counts. With `--advisory`, site
   lists omit repeated pointers to the advisory. Fleet warnings skip
@@ -81,6 +85,10 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   leaves out the details. A filtered work list, including the first
   nightly alert and JSON `by_site[].components[].update`, keeps the update
   checked against all open findings on that component.
+- `fleetrune-upload` previews each report in one or two lines. Use
+  `--details` for the full preview. Both count findings as above. The full
+  preview gives the record count too when it differs. Uploads and
+  `--print-body` stay the same. No inventory format or exit code changed.
 - Identical entry files' findings share a row in the site report.
   Site reports link a lower fix to the latest release and explain extra
   plugin entries. Site reports and `fleet updates` split release coverage
@@ -91,18 +99,20 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   1.1 keep byte-identical JSON. If the dataset is dated over a day
   after collection and only these details would need 1.2, the scan
   keeps its older format and clock warning without the details. Text and Markdown give the ID, severity, affected
-  versions and fixes.
+  versions and fixes. Full upload previews count the records to be sent.
 - `fleetrune-advisories convert --fetched-at=RFC3339` sets the download
   time. Without it, `convert` labels the file date. `inspect` and site
   reports explain the default. Dataset formats and default bytes stay
   the same.
-- Brief help explains why showing client names requires a terminal.
+- `fleetrune-upload` can preview without `--url` and warns for each
+  `SITE-ID` in a template. `--send` still needs an address and valid IDs. Brief help
+  explains why showing client names requires a terminal.
 
 - [First night](docs/start/first-night.md) shows how to run the nightly
   job on local folders, change one site and read the next report.
   Set `FLEETRUNE_WORDFENCE` to use another path for the WordPress dataset.
   If the file is missing, `check-sites.sh` gives the path and exits 2.
-- One build command for both programs. The documentation checks
+- One build command for all three programs. The documentation checks
   compare report excerpts with fixture runs. `docsgen` also checks the
   SHA-256 checksums in the [AI guide](docs/guides/ai-assistant.md).
 - Reports show [coverage gaps](docs/start/read-a-report.md#coverage).
@@ -120,7 +130,7 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   file still fails the check. With the Composer dataset, `check-sites.sh`
   and `nightly.sh` check Composer automatically and write inventory 1.2
   for sites without `composer.lock`. Earlier releases cannot read those
-  files.
+  files. Update FleetRune and `fleetrune-upload` together.
 - The work list puts exploited findings first, then the highest severity.
   It says when the worst has no fix.
   Fleet summaries and briefs show coverage counts only for a fleet with gaps.
@@ -132,9 +142,13 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   default give partial results (exit 1). A collection more than 24 hours
   ahead is skipped (exit 4). An output limit leaves earlier reports intact.
   `fleet diff` lists findings missing from the new data separately when
-  comparing the same collection. Rematched reports show coverage and
+  comparing the same collection. `fleetrune-upload` refuses rematched
+  reports. Upload the original scan. Rematched reports show coverage and
   the work list as a scan would, with data ages at `matched_at`, and keep
   `optional_not_found`.
+- `fleetrune-upload` shows available updates by component type, the age
+  of the release data and whether it was stale at scan time. It shows a
+  missing optional `composer.lock` even with `--remove-composer`.
 - [Find updates](docs/guides/find-updates.md) for WordPress core, plugins
   and themes. Fetch the public directories separately with
   `fleetrune-advisories fetch --source=releases`. Use `--releases=FILE` for
@@ -226,6 +240,7 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
 
 ### Changed
 
+- The release archives and the Homebrew cask hold three programs instead of two.
 - Text and Markdown reports say “1 check is partial”. The coverage
   threshold `--fail-on=incomplete` also counts gaps in complete scans.
 - The cron, launchd and systemd examples fetch public releases separately
@@ -277,6 +292,19 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   0.3 and earlier name the first unknown field, such as `matched_at`,
   `release_data` or `composer_development_left_out`. `validate` and `report`
   refuse the file and `fleet` skips it with a warning.
+- `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. Every field
+  of 1.2 is sent as the scanner wrote it, and a report with a field that the format does not have
+  is invalid, as before. The full preview counts the components that have `update_advice` (version
+  numbers and a state, nothing else), sums up the core comparison in one line ("core files:
+  compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
+  while the report says it, and says why the report has format 1.2, including `--core-checksums`
+  and `--no-composer-dev`. No option changes the advice or the core comparison:
+  `--remove-composer` takes a package's findings away with their advice, and a finding about a
+  plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
+  `false` together with the Composer check, as in a scan without `--include-composer`; a check
+  that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
+  1.3, is refused as one ("the report has a newer format than this version of fleetrune-upload
+  can describe"), not as an invalid report because of its first unknown field.
 - The JSON of `fleet findings` and `fleet diff` has `update_advice` in each finding, `null` for
   files of format 1.0 and 1.1. In `fleet summary`, `top_components[].update_to` can now be a later
   version than `fixed_in`, when every site's file of 1.2 names that version as clean ("6.7.2, not
@@ -293,6 +321,9 @@ scanners for [inventory 1.2](docs/start/upgrade.md#from-03-to-04).
   `inspect --fail-if-stale` on both advisory datasets.
 - The documentation site keeps the released inventory schema at its 1.1
   address and publishes 1.2 separately.
+- The full `fleetrune-upload` preview counts core files outside the read rules.
+  It lists files that were too large separately from those not read.
+
 - `fleet diff` names the sites that used different advisory data. A rescan
   with different data no longer counts a missing finding for an unchanged
   version as resolved. A finding threshold gives exit 1 for this gap,

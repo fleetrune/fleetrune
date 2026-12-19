@@ -37,7 +37,7 @@ development build was checked by cross-compiling.
 make build
 ```
 
-builds both binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
+builds the three binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
 with the version from `git describe`, or `0.4.0-dev` outside a Git clone. Without make:
 
 ```sh
@@ -56,17 +56,17 @@ and `fleetrune-advisories --version` prints `fleetrune-advisories 0.4.0-dev`.
 ```text
 FleetRune make targets (VERSION=0.4.0-dev):
   help              Show this list of targets
-  build             Build both binaries into ./bin (static, -trimpath, stripped)
+  build             Build the binaries into ./bin (static, -trimpath, stripped)
   test              Run all tests (unit and integration) once, without the race detector
   test-race         Run all tests with the race detector
-  test-integration  Run the black-box tests in tests/integration (builds both binaries)
+  test-integration  Run the black-box tests in tests/integration (builds the binaries)
   fuzz              Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
   vet               go vet for the host and for every release OS plus windows
   fmt-check         Fail if any Go file is not gofmt-formatted
   lint              staticcheck for linux and darwin (pinned; downloads on first run)
   vuln              govulncheck (pinned; needs network for the vulnerability database)
-  guard             Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
-  cross             Build both binaries for every release platform into ./bin/cross
+  guard             Fail if the scanner links net, os/exec, plugin, internal/feed, internal/upload or raw socket/exec calls, or writes outside internal/outdir
+  cross             Build the binaries for every release platform into ./bin/cross
   docker            Build the scanner and fetcher images locally (fleetrune:dev, fleetrune-advisories:dev)
   docker-test       Run the isolated container scan and assert its results
   strace            Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
@@ -88,7 +88,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds both binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds the binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
@@ -141,6 +141,7 @@ fuzz: ./internal/fleet FuzzCompareDisplay (3s)
 fuzz: ./internal/fsread FuzzOpenRel (3s)
 fuzz: ./internal/report FuzzSanitize (3s)
 fuzz: ./internal/report FuzzDecode (3s)
+fuzz: ./internal/upload FuzzRedact (3s)
 fuzz: ./internal/wordpress FuzzCoreVersion (3s)
 fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
@@ -204,7 +205,7 @@ names, unreadable folders and randomly made sites (`tests/integration/snapshots_
 make cross
 ```
 
-builds both binaries for linux/amd64, linux/arm64, darwin/amd64 and
+builds the binaries for linux/amd64, linux/arm64, darwin/amd64 and
 darwin/arm64 into `bin/cross/<os>_<arch>/`. Any `GOOS`/`GOARCH` works with
 plain `go build`:
 
@@ -270,9 +271,9 @@ byte-identical binaries, whatever the source directory or build cache:
 `-trimpath` removes paths, `CGO_ENABLED=0` removes the C toolchain, and Go
 embeds no timestamps.
 
-`make repro` builds both binaries twice: once from the working tree with
+`make repro` builds the binaries twice: once from the working tree with
 the normal cache, once from a copy in another directory with an empty
-`GOCACHE`. Output for 0.1.0 (macOS host, version string `repro`):
+`GOCACHE`. Output for 0.1.0, which had two programs (macOS host, version string `repro`):
 
 <!-- docs-check: skip (historical build hashes) -->
 ```text
@@ -392,7 +393,7 @@ fixtures under `testdata/`. Give it file names to check only those:
   order. `[...]` stands for anything. Line breaks, dates, ages and the version of a source build
   are not compared. So quote output in `console` blocks whenever the command can run.
 - The sample data is dated today for the check, so it is never too old there.
-- `fleetrune` and `fleetrune-advisories` may exit 0 or 1; anything else must
+- `fleetrune`, `fleetrune-advisories` and `fleetrune-upload` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.
 - A block that cannot run in a sandbox (needs root, the network, Docker, a

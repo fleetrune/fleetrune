@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// Every message quoted in the tables of this page must be in the programs.
+// Every message quoted in the tables of these pages must be in the programs.
 // The first column of a table with the heading Message or Warning holds
 // messages in backticks. A value that a program fills in can be anything; the
 // words around it must be those of string literals in the source, so a message
@@ -22,15 +22,16 @@ func TestQuotedMessagesExist(t *testing.T) {
 	root := filepath.Join("..", "..")
 	pieces := messagePieces(t, root)
 	total := 0
-	page := "docs/troubleshooting.md"
-	data, err := os.ReadFile(filepath.Join(root, page))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range quotedMessages(string(data)) {
-		total++
-		if share := covered(q.text, pieces); share < 0.7 {
-			t.Errorf("%s:%d: no program prints %q (%.0f%% of it is in the source)", page, q.line, q.text, share*100)
+	for _, page := range []string{"docs/troubleshooting.md", "docs/guides/upload-to-cloud.md"} {
+		data, err := os.ReadFile(filepath.Join(root, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range quotedMessages(string(data)) {
+			total++
+			if share := covered(q.text, pieces); share < 0.7 {
+				t.Errorf("%s:%d: no program prints %q (%.0f%% of it is in the source)", page, q.line, q.text, share*100)
+			}
 		}
 	}
 	if total < 100 {
