@@ -18,8 +18,8 @@
 # Output. What a console block shows after a command must be in what the command
 # printed, in that order, on either stream. "[...]" stands for anything, also in
 # the middle of a line. Not compared: how lines are wrapped, dates, times,
-# ages, and the version and platform of a source build. The sample data in the sandbox is
-# dated today, so that it does not become too old.
+# ages, and the version and platform of a source build. Keep the sample files as shipped.
+# Commands that use fixed dates must set an explicit age limit.
 #
 # Commands run with HOME and TMPDIR inside the sandbox, stdin from /dev/null,
 # COLUMNS=100, and the freshly built programs first on PATH. "/tmp/fleetrune-" in a command is rewritten into the sandbox.
@@ -158,12 +158,6 @@ tar -c -f "$TMP/repo.tar" --null -T "$TMP/files.lst" || {
 	echo "docs-check: could not archive the working tree" >&2
 	exit 2
 }
-
-# The dates of the sample data, moved to today in every sandbox, and those of the
-# example of accepted findings, which would run out.
-TODAY=$(date -u +%F)
-day() { "$PYTHON" -c 'import datetime as d, sys; print((d.datetime.now(d.timezone.utc) + d.timedelta(days=int(sys.argv[1]))).date())' "$1"; }
-YESTERDAY=$(day -1) NEXTYEAR=$(day 300)
 
 # extract.py prints one record per statement:
 # kind<TAB>expected<TAB>line<TAB>command<TAB>output,
@@ -310,6 +304,14 @@ while i < len(lines):
             continue
         if mk and mk[1] == "skip":
             out("SKIP", "-", ln, s)
+        elif "--accepted=examples/accepted.json" in s or "fleetrune validate examples/accepted.json" in s:
+            out("BAD", "-", ln, "use a copy of the sample with a relative expiry date")
+        elif re.search(r"--(?:advisories|exploited)=testdata/advisories/sample-", s) and "--max-advisory-age=" not in s and "--dry-run" not in s:
+            out("BAD", "-", ln, "fixed sample date: give --max-advisory-age")
+        elif "--releases=testdata/advisories/sample-" in s and "--max-release-age=" not in s:
+            out("BAD", "-", ln, "fixed sample date: give --max-release-age")
+        elif "inspect testdata/advisories/sample-" in s and "--max-age=" not in s:
+            out("BAD", "-", ln, "fixed sample date: give --max-age")
         elif deny.search(s):
             out("DENY", "-", ln, s)
         else:
@@ -365,10 +367,6 @@ for doc in "${DOCS[@]}"; do
 		problems+=("$doc: could not unpack the repository copy")
 		continue
 	}
-	for f in "$work"/repo/testdata/advisories/*.json; do
-		sed -e "s/2026-12-14T/${YESTERDAY}T/g" -e "s/2026-12-15T/${TODAY}T/g" "$f" >"$TMP/dated" && cat "$TMP/dated" >"$f"
-	done
-	sed "s/\"expires\": \"[^\"]*\"/\"expires\": \"$NEXTYEAR\"/" examples/accepted.json >"$work/repo/examples/accepted.json"
 	"$PYTHON" "$TMP/extract.py" "$doc" >"$work/stmts.tsv" || {
 		problems+=("$doc: could not read the file")
 		continue

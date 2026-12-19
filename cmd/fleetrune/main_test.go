@@ -843,3 +843,78 @@ func TestMovedContent(t *testing.T) {
 		t.Errorf("with --content-dir: exit %d\n%s", r.code, r.stderr)
 	}
 }
+
+func TestStaleStatus(t *testing.T) {
+	scanSupported(t)
+	now := at("2026-12-24", "00:00:00")
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		args           []string
+		status, source string
+		code           int
+	}{
+		{[]string{"scan", sites + "/bedrock", "--advisories=" + sample}, "Status: complete (advisory data stale: 9 days)", "wordfence", 0},
+		{[]string{"scan", sites + "/standard", "--advisories=" + sample}, "PARTIAL SCAN (advisory data stale: 9 days)", "wordfence", 1},
+		{[]string{"scan", sites + "/bedrock", "--include-composer", "--advisories=" + packageData}, "PARTIAL SCAN (Composer advisory data stale: 9 days)", "osv-packagist", 1},
+		{[]string{"scan", sites + "/bedrock", "--releases=" + releaseSample}, "Status: complete (release data stale: 9 days)", "releases", 0},
+		{[]string{"scan-all", sites + "/bedrock", "--out=" + dir, "--advisories=" + sample}, "bedrock: complete (advisory data stale: 9 days)", "wordfence", 0},
+		{[]string{"rematch", storedScan(t, now, sites+"/bedrock"), "--advisories=" + sample}, "Status: complete (advisory data stale: 9 days)", "wordfence", 0},
+		{[]string{"report", filepath.Join(dir, "bedrock.json")}, "Status: complete (advisory data stale: 9 days)", "wordfence", 0},
+	} {
+		r := runAt(now, nil, false, tc.args...)
+		hint := "fetch --source=" + tc.source + " --out-dir="
+		if r.code != tc.code || !strings.Contains(r.stdout, tc.status) || strings.Count(r.stderr, hint) != 1 {
+			t.Errorf("%v: exit %d, want %q and %q, got %.250s and %q", tc.args, r.code, tc.status, hint, r.stdout, r.stderr)
+		}
+		command := hint + "../../testdata/advisories"
+		if (tc.args[0] == "scan" || tc.args[0] == "rematch") && (!strings.Contains(r.stderr, command) || !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), command)) {
+			t.Errorf("missing refresh command for %v: %s", tc.args, r.stderr)
+		}
+	}
+}
+
+// Keep the quick start useful after the sample files pass the default age.
+func TestSampleAges(t *testing.T) {
+	scanSupported(t)
+	now := at("2027-12-20", "00:00:00")
+	args := []string{"scan", sites + "/bedrock", "--advisories=" + sample, "--exploited=" + exploitedData, "--releases=" + releaseSample}
+	r := runAt(now, nil, false, append(args, "--max-advisory-age=3650d", "--max-release-age=3650d")...)
+	if r.code != 0 || strings.Contains(r.stdout, "stale") || r.stderr != "" {
+		t.Errorf("wide limits: exit %d, %.150s, %q", r.code, r.stdout, r.stderr)
+	}
+	r = runAt(now, nil, false, append(args, "--max-advisory-age=1h", "--max-release-age=1h")...)
+	if r.code != 0 || strings.Count(r.stderr, "To refresh:") != 3 || !strings.Contains(r.stdout, "exploited list stale") || !strings.Contains(r.stderr, "fetch --source=cisa-kev --out-dir=../../testdata/advisories") {
+		t.Errorf("short limits: exit %d, %.150s, %q", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestScanPathErrors(t *testing.T) {
+	scanSupported(t)
+	for _, args := range [][]string{
+		{"scan", "missing/site"}, {"scan", sample},
+		{"scan", sites + "/standard", "--advisories=missing/data.json"},
+		{"scan", sites + "/standard", "--releases=missing/data.json"},
+		{"scan", sites + "/standard", "--core-checksums=missing/data.json"},
+		{"scan", sites + "/standard", "--advisories=" + sample, "--accepted=missing/data.json"},
+		{"scan", sites + "/standard", "--advisories=" + sample, "--exploited=missing/data.json"},
+		{"scan-all", "--out=" + t.TempDir(), "--sites-file=missing/sites.txt"},
+	} {
+		_, path, ok := strings.Cut(args[len(args)-1], "=")
+		if !ok {
+			path = args[len(args)-1]
+		}
+		if r := runCmd(args...); r.code != exitUsage || !strings.Contains(r.stderr, path) {
+			t.Errorf("%v: %d %q", args, r.code, r.stderr)
+		}
+	}
+	dir := t.TempDir()
+	r := runCmd("scan", filepath.Join(dir, "gone\x1b[31m\n"))
+	if !strings.Contains(r.stderr, "gone") || strings.Contains(r.stderr, dir) || strings.Contains(r.stderr, "\x1b") {
+		t.Errorf("unsafe path: %q", r.stderr)
+	}
+	long := "start/" + strings.Repeat("x", 100000) + "/end"
+	r = runCmd("scan", sites+"/bedrock", "--releases="+long)
+	if !strings.Contains(r.stderr, "start/") || !strings.Contains(r.stderr, "/end") || len(r.stderr) > 2000 {
+		t.Errorf("long path: %d bytes, %.80s", len(r.stderr), r.stderr)
+	}
+}

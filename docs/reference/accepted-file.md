@@ -71,10 +71,17 @@ one entry can cover more than one installed component: a plugin folder with two
 plugin files, a plugin folder `dup` and a must-use plugin `dup.php`, which have
 the same type and slug, a Composer package in two versions, or a plugin and a theme that the
 Composer package in the entry provides. They cannot be accepted separately. A warning lists
-them, so that you can check that the reason is true for each:
+them, so that you can check that the reason is true for each.
+
+Give the sample entries 90 days from today in a temporary copy.
+
+```sh
+accepted=$(mktemp -d)/accepted.json
+jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/accepted.json > "$accepted"
+```
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --format=json > /dev/null
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json > /dev/null
 [...]
 fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
 ```

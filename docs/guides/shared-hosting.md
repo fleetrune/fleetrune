@@ -137,12 +137,13 @@ From now on this is the whole check:
 ```
 
 To see what it does before you have a login, try it with the sample sites from
-a clone of the repository. The last site does not exist:
+a clone of the repository. Use `jq` to give only the made-up data today's date.
+The last site does not exist.
 
 ```sh
 demo="$HOME/fleetrune-hosting-demo"
 mkdir -p -m 700 "$demo" "$demo/data"
-cp testdata/advisories/sample-advisories.json "$demo/data/wordfence.json"
+jq '.fetched_at = (now | todate) | .feed_updated_at = .fetched_at' testdata/advisories/sample-advisories.json > "$demo/data/wordfence.json"
 printf '%s\n' 'bakery.example rsync testdata/sites/standard' 'shop.example rsync testdata/sites/bedrock' 'old.example rsync testdata/sites/moved-away' > "$demo/hosting.txt"
 ```
 
@@ -229,7 +230,7 @@ Or try it with the sample sites from above:
 
 <!-- docs-check: exit 4 (one site cannot be copied on purpose) -->
 ```sh
-dir="$demo" && cp testdata/advisories/sample-no-fix.json "$dir/data/wordfence.json" && examples/check-sites.sh "$dir"
+dir="$demo" && jq '.fetched_at = (now | todate) | .feed_updated_at = .fetched_at' testdata/advisories/sample-no-fix.json > "$dir/data/wordfence.json" && examples/check-sites.sh "$dir"
 ```
 
 ```sh

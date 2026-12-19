@@ -41,11 +41,12 @@ What a scan prints and where, and what it means when a scan is not complete.
   hints. SITE is the `--label`. Without a label, `scan` names no site and the
   warning is `fleetrune: warning: MESSAGE`; `scan-all` uses the directory's base
   name (never a full path).
-- For `json` and `markdown`, and always in `scan-all`, a warning is printed for
-  each check that is `partial`, `failed` or `stale`, even when stderr is not a
-  terminal, so CI logs show them. A partial check's warning says how many
-  entries were refused and why. The text report says it in the report itself,
-  and no such warning is printed.
+- A scan warns on stderr for each stale dataset in every format. The status
+  line also names stale data, even on a complete scan. A saved report
+  shows the decision made at scan time.
+- For `json` and `markdown`, and always in `scan-all`, stderr also lists
+  partial and failed checks. A partial check's warning says how many
+  entries were refused and why. Text gives those details in the report.
 - With `--accepted`, an entry of the file that matched nothing is a warning on
   stderr in every format, also `text`
   ([why](../guides/accept-findings.md#when-an-entry-expires-or-is-no-longer-needed)).
@@ -106,7 +107,7 @@ real, the lists may just be missing items.
 
 When the advisories check is both stale and partial, the status is
 `partial` and the reason `multiple`. Staleness is not lost: the report, and
-the stderr warning where there is one, still say the data is stale, and the JSON has
+the stderr warning, still say the data is stale, and the JSON has
 `advisories.stale: true` whatever the check status.
 
 Each check also has a `skipped` array: how many entries it refused, by

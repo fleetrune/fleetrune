@@ -158,6 +158,12 @@ version 1.1.
 
 ## In development
 
+- [Reports](../start/read-a-report.md) flag stale data beside the scan
+  status. Work lists include unconfirmed advisories to check by hand.
+  [Nightly alerts](../guides/schedule.md) separate updates from stale
+  data and label local and UTC dates. The sample commands use explicit
+  age limits or dated copies.
+
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.

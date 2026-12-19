@@ -201,16 +201,16 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 		case errors.Is(err, safeopen.ErrTooLarge):
 			return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
 		case errors.Is(err, safeopen.ErrNotExist):
-			return nil, errors.New(name + " not found")
+			return nil, errors.New(name + " not found: " + displayPath(path))
 		case errors.Is(err, safeopen.ErrNotRegular):
-			return nil, errors.New(name + " is not a regular file")
+			return nil, errors.New(name + " is not a regular file: " + displayPath(path))
 		}
-		return nil, errors.New(name + " could not be read")
+		return nil, errors.New(name + " could not be read: " + displayPath(path))
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, policy.MaxSitesFileBytes+1))
 	if err != nil {
-		return nil, errors.New(name + " could not be read")
+		return nil, errors.New(name + " could not be read: " + displayPath(path))
 	}
 	if len(data) > policy.MaxSitesFileBytes {
 		return nil, fmt.Errorf("%s is larger than %d MiB", name, policy.MaxSitesFileBytes>>20)
@@ -274,7 +274,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return nil, errors.New(name + " could not be read")
+		return nil, errors.New(name + " could not be read: " + displayPath(path))
 	}
 	if len(copied) > 0 && len(copied) == len(out) {
 		return copied, nil
@@ -374,19 +374,19 @@ func outDirFailure(e env, out string, err error) int {
 				missing = up + " " + missing
 			}
 		}
-		return fail(e, exitUsage, "--out: "+err.Error(),
+		return fail(e, exitUsage, "--out: "+err.Error()+": "+displayPath(out),
 			"Create every missing folder above it first, so that only you can read them: mkdir -p -m 700 "+missing)
 	case errors.Is(err, outdir.ErrInsideRoot):
 		return fail(e, exitUsage, "--out is inside a site directory that would be scanned",
 			"scan-all never writes into a site. Pick a directory outside every site, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\"")
 	case errors.Is(err, outdir.ErrNotDir), errors.Is(err, outdir.ErrEmpty):
-		return usageErr(e, "--out: "+err.Error(), "scan-all")
+		return usageErr(e, "--out: "+err.Error()+": "+displayPath(out), "scan-all")
 	case errors.Is(err, outdir.ErrNotOwned), errors.Is(err, outdir.ErrWritableByOthers), errors.Is(err, outdir.ErrAncestorUnsafe):
-		return fail(e, exitUsage, "--out: "+err.Error(),
+		return fail(e, exitUsage, "--out: "+err.Error()+": "+displayPath(out),
 			"Other users on this computer could then change or replace the inventories.",
 			"Use a directory only you can write to, e.g. --out=\"$HOME/fleetrune/inventories/$(date +%F)\", or fix the permissions (chmod go-w).")
 	}
-	return fail(e, exitFatal, "--out: "+err.Error(), "Check the directory's permissions, or choose another --out.")
+	return fail(e, exitFatal, "--out: "+err.Error()+": "+displayPath(out), "Check the directory's permissions, or choose another --out.")
 }
 
 func insideSite(s siteArg, what string) string {
@@ -452,7 +452,7 @@ func cmdScanAll(args []string, e env) int {
 		if req.dryRun {
 			for i, r := range roots {
 				if in, ok := pathid.Inside(req.opts.AcceptedPath, r); ok && in {
-					return acceptedFailure(e, &accepted.InsideError{Root: i}, insideSite(req.sites[i], "the accepted file"))
+					return acceptedFailure(e, &accepted.InsideError{Root: i}, req.opts.AcceptedPath, insideSite(req.sites[i], "the accepted file"))
 				}
 			}
 		} else if req.opts.Accepted, err = accepted.Load(req.opts.AcceptedPath, roots, e.now()); err != nil {
@@ -461,7 +461,7 @@ func cmdScanAll(args []string, e env) int {
 			if errors.As(err, &ie) {
 				inside = insideSite(req.sites[ie.Root], "the accepted file")
 			}
-			return acceptedFailure(e, err, inside)
+			return acceptedFailure(e, err, req.opts.AcceptedPath, inside)
 		}
 	}
 	if path := req.opts.ReleasesPath; path != "" {
@@ -471,7 +471,7 @@ func cmdScanAll(args []string, e env) int {
 			req.opts.Releases, err = releases.Load(path, roots, e.now())
 		}
 		if err != nil {
-			return releaseFailure(e, err)
+			return releaseFailure(e, err, path)
 		}
 	}
 	if path := req.opts.ExploitedPath; path != "" {
@@ -486,7 +486,7 @@ func cmdScanAll(args []string, e env) int {
 			if errors.As(err, &ie) {
 				inside = insideSite(req.sites[ie.Root], "the list of known exploited vulnerabilities")
 			}
-			return exploitedFailure(e, err, inside)
+			return exploitedFailure(e, err, req.opts.ExploitedPath, inside)
 		}
 	}
 	// Validate each distinct checksum file once, before creating --out.
@@ -509,7 +509,7 @@ func cmdScanAll(args []string, e env) int {
 			files[path], err = budget.Load(path, roots)
 		}
 		if err != nil {
-			return checksumFailure(e, err, s.where)
+			return checksumFailure(e, err, s.where, path)
 		}
 	}
 	names, labelWarnings, problem := nameSites(req.sites)
@@ -646,7 +646,7 @@ func cmdScanAll(args []string, e env) int {
 			continue
 		}
 		written[j.file] = true
-		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject)
+		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject, refreshDirs(opts))
 		if opts.Accepted != nil {
 			warnSeveral(e, subject, opts.Accepted)
 		}
@@ -704,7 +704,7 @@ func siteLine(inv *model.Inventory) string {
 	if inv.WordPress.Version != nil {
 		wp = report.Sanitize(*inv.WordPress.Version)
 	}
-	s := inv.Status + ", WordPress " + wp + ", " + countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins") +
+	s := inv.Status + report.StaleStatus(inv) + ", WordPress " + wp + ", " + countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins") +
 		", " + countText(len(inv.Themes), inv.Themes == nil, "theme", "themes")
 	if x := inv.CoreChecksums; x != nil {
 		s += fmt.Sprintf(", core checksums %s (%d compared, %d different, %d missing)", inv.Checks[len(inv.Checks)-1].Status, x.Compared, x.Different, x.Missing)

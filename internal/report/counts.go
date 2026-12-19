@@ -2,6 +2,7 @@ package report
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -11,17 +12,21 @@ import (
 // A finding for one entry ID and version can cover both plugin directories.
 type component struct{ typ, slug, kind, file string }
 
+func pluginComponent(p *model.Plugin) component {
+	k := component{typ: model.ComponentPlugin, slug: p.Slug, kind: p.Kind}
+	if !strings.Contains(p.EntryID, "/") {
+		k.file = p.EntryID
+	}
+	return k
+}
+
 func (n ComponentNames) components(typ, slug string, id *string, version string) []component {
 	var keys []component
 	for _, p := range n.plugins[deref(id)] {
 		if deref(p.Version) != version {
 			continue
 		}
-		k := component{typ: typ, slug: slug, kind: p.Kind}
-		if !strings.Contains(p.EntryID, "/") {
-			k.file = p.EntryID
-		}
-		keys = append(keys, k)
+		keys = append(keys, pluginComponent(p))
 	}
 	if len(keys) == 0 {
 		return []component{{typ: typ, slug: slug}}
@@ -115,4 +120,56 @@ func (n ComponentNames) Distinct(fs []model.Finding) []model.Finding {
 // CountedFindings separates open and accepted counts for one inventory.
 func CountedFindings(inv *model.Inventory) (open, accepted []model.Finding) {
 	return SplitAccepted(NamesOf(inv.Plugins).Distinct(inv.Findings))
+}
+
+// ManualCheck is an advisory to compare by hand, never a finding. Older
+// inventories may name only the component, without an ID or severity.
+type ManualCheck struct {
+	Name, ID, Severity string
+}
+
+// ManualChecks counts the same advisory once per component, as Groups does.
+// An entry ID may name both an ordinary and a must-use plugin.
+func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity string) []ManualCheck {
+	type key struct {
+		component
+		id string
+	}
+	seen := map[key]int{}
+	var out []ManualCheck
+	for _, r := range refs {
+		add := func(c component, name string) {
+			record := func(d model.UncheckedAdvisory) {
+				if id != "" && d.AdvisoryID != id || model.SeverityRank(d.Severity) < model.SeverityRank(minSeverity) {
+					return
+				}
+				k := key{c, d.AdvisoryID}
+				if i, ok := seen[k]; ok {
+					if model.SeverityRank(d.Severity) > model.SeverityRank(out[i].Severity) {
+						out[i].Severity = d.Severity
+					}
+					return
+				}
+				seen[k] = len(out)
+				out = append(out, ManualCheck{name, d.AdvisoryID, d.Severity})
+			}
+			if len(r.Details) == 0 {
+				record(model.UncheckedAdvisory{})
+			}
+			for _, d := range r.Details {
+				record(d)
+			}
+		}
+		ps := n.plugins[deref(r.EntryID)]
+		if len(ps) == 0 {
+			add(component{typ: r.ComponentType, slug: r.Slug}, n.undeterminedLabel(r))
+			continue
+		}
+		for _, p := range ps {
+			if unusableVersion(p) || !slices.ContainsFunc(ps, unusableVersion) {
+				add(pluginComponent(p), pluginName(*p, false))
+			}
+		}
+	}
+	return out
 }

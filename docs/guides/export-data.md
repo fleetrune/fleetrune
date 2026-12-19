@@ -13,10 +13,10 @@ so you can export without a new scan.
 
 The JSON output is one document per scan, stable in shape
 ([inventory schema](../reference/inventory-schema.md)). A dozen tested one-liners are in
-[examples/jq-cheatsheet.md](../../examples/jq-cheatsheet.md). Three to start:
+[examples/jq-cheatsheet.md](../../examples/jq-cheatsheet.md). The long age limit below is only for the fixed dates in the sample files.
 
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -r '.findings[]? | "\(.severity)\t\(.slug)\t\(.installed_version) -> \(.fixed_version // "no fix")"'
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json 2>/dev/null | jq -r '.findings[]? | "\(.severity)\t\(.slug)\t\(.installed_version) -> \(.fixed_version // "no fix")"'
 medium	wordpress	6.7.1 -> 6.7.2
 medium	wordpress	6.7.1 -> 6.7.2
 critical	acme-premium	3.1.0 -> 3.2.0

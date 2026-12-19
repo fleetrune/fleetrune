@@ -82,7 +82,7 @@ with fewer words: `~/fleetrune/scripts/check-sites.sh`.
 
 To see what it looks like, try it in a clone of the repository with the sample sites, which
 [examples/sites-fixtures.txt](../../examples/sites-fixtures.txt) lists. The results go to
-a folder of their own:
+a folder of their own. Use the long age limits only for these fixed samples.
 
 ```sh
 demo="$HOME/fleetrune-demo"
@@ -91,7 +91,7 @@ mkdir -p -m 700 "$demo" "$demo/inventories"
 
 <!-- docs-check: exit 4 (one site in the list is deliberately ambiguous) -->
 ```console
-$ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --sites-file=examples/sites-fixtures.txt
+$ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --sites-file=examples/sites-fixtures.txt
 fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
 standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 5 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
@@ -136,11 +136,16 @@ $ fleetrune fleet findings "$demo/inventories/2026-12-15" --by=site --min-severi
 FINDINGS
   2 possible known vulnerabilities at high or above on 1 site: 1 critical, 1 high.
   4 other open findings are not shown because of --min-severity=high.
+  To check by hand: 1 unconfirmed advisory, highest high.
 
   standard
   - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
     origin first (its Update URI points elsewhere, so the name may match another plugin)
   - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 entry files
+[...]
+
+  hostile
+  - Check by hand WordPress core (unconfirmed, high): 00000000-0000-4000-8000-000000000005
 [...]
 ```
 
@@ -156,8 +161,8 @@ The last command compares two saved scans of another sample site.
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/fleet" \
-  --releases=testdata/advisories/sample-releases.json \
-  --advisories=testdata/advisories/sample-advisories.json \
+  --releases=testdata/advisories/sample-releases.json --max-release-age=3650d \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   testdata/sites/standard testdata/sites/bedrock testdata/sites/hostile
 fleetrune fleet findings "$HOME/fleetrune-demo/fleet" --min-severity=high
 fleetrune fleet updates "$HOME/fleetrune-demo/fleet"
@@ -177,7 +182,7 @@ spaces; `printf` writes a real one with `\t`:
 
 ```sh
 printf 'subdir\ttestdata/sites/subdir\t--core-dir=wp --content-dir=content\n' > "$demo/sites-layout.txt"
-fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json \
+fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --sites-file="$demo/sites-layout.txt"
 ```
 
@@ -239,14 +244,14 @@ news               rsync   --identity=/keys/read --ssh-config=/keys/collector.co
 "$HOME/fleetrune/scripts/check-sites.sh"
 ```
 
-To try it without a server, use local directories in a clone. Here the last one does not
-exist:
+To try it without a server, use local directories in a clone. The last
+one is missing. Give only the sample copies today's date with `jq`.
 
 ```sh
 mkdir -p -m 700 "$demo/data"
-cp testdata/advisories/sample-advisories.json "$demo/data/wordfence.json"
-cp testdata/advisories/sample-composer-advisories.json "$demo/data/osv-packagist.json"
-cp testdata/advisories/sample-exploited.json "$demo/data/cisa-kev.json"
+jq '.fetched_at = (now | todate) | .feed_updated_at = .fetched_at' testdata/advisories/sample-advisories.json > "$demo/data/wordfence.json"
+jq '.fetched_at = (now | todate) | .feed_updated_at = .fetched_at' testdata/advisories/sample-composer-advisories.json > "$demo/data/osv-packagist.json"
+jq '.fetched_at = (now | todate) | .released_at = .fetched_at' testdata/advisories/sample-exploited.json > "$demo/data/cisa-kev.json"
 printf '%s\n' 'www.example.com rsync testdata/sites/standard' 'shop.example.com rsync testdata/sites/bedrock' 'old.example.com rsync testdata/sites/moved-away' > "$demo/hosting.txt"
 ```
 
@@ -329,17 +334,21 @@ neither is newer.
 
 `fleet diff` compares two dates, site by site. Give it two directories, the older one first. To
 try it, scan the sample sites again as if a day had passed. One site is off the list, one is new,
-and the list of known exploited vulnerabilities is used for the first time:
+and the list of known exploited vulnerabilities is used for the first time.
+The dates in the heading are the actual scan dates in UTC. Both can be
+the same even when the folder names differ.
 
 ```sh
 printf '%s\n' 'standard testdata/sites/standard' 'bedrock testdata/sites/bedrock' 'new-shop testdata/sites/bedrock' > "$demo/sites.txt"
-fleetrune scan-all --out="$demo/inventories/2026-12-16" --advisories="$demo/data/wordfence.json" --exploited="$demo/data/cisa-kev.json" --sites-file="$demo/sites.txt"
+fleetrune scan-all --out="$demo/inventories/2026-12-16" \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
+  --exploited=testdata/advisories/sample-exploited.json --sites-file="$demo/sites.txt"
 ```
 
 <!-- docs-check: exit 5 -->
 ```console
 $ fleetrune fleet diff "$demo/inventories/2026-12-15" "$demo/inventories/2026-12-16" --new-only --min-severity=high,exploited --fail-on=high,exploited
-FLEET CHANGES: 2026-12-15 -> 2026-12-16
+FLEET CHANGES: 2026-12-19 -> 2026-12-19 (UTC)
   2 sites compared. 1 new finding (1 medium), 4 now known to be exploited; shown is only what is at
   high or above, or known to be exploited.
   ! Not scanned now: hostile, subdir.

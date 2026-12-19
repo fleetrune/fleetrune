@@ -25,10 +25,11 @@ type textReport struct {
 
 	allFindings bool
 	updates     []advisory.UpdateTarget
+	dirs        RefreshDirs
 }
 
 func renderText(inv *model.Inventory, opts Options) string {
-	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
+	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv), dirs: opts.RefreshDirs}
 	r.header(opts.AsOf)
 	if lines := coverageLines(inv); len(lines) > 0 {
 		r.heading("COVERAGE")
@@ -47,7 +48,7 @@ func renderText(inv *model.Inventory, opts Options) string {
 	if inv.ReleaseData != nil {
 		r.heading("UPDATES")
 		if inv.ReleaseData.Stale {
-			r.para(textReleaseStale, "  ! ", "    ", tf.Yellow)
+			r.para(textReleaseStale+r.dirs.Fetch("releases"), "  ! ", "    ", tf.Yellow)
 		}
 		for _, line := range releaseLines(inv) {
 			r.para(line, "  ", "    ", tf.Plain)
@@ -102,14 +103,14 @@ func (r *textReport) header(asOf time.Time) {
 
 	incomplete := IncompleteChecks(inv)
 	if len(incomplete) == 0 {
-		r.b.WriteString("Status: complete\n")
+		r.para("Status: complete"+StaleStatus(inv), "", "  ", tf.Plain)
 	} else {
 		r.b.WriteString("\n")
 		what := "SCAN"
 		if inv.Rematched {
 			what = "COMPARISON"
 		}
-		msg := fmt.Sprintf("PARTIAL %s: %s. Results below may be missing items; do not treat them as complete.", what,
+		msg := fmt.Sprintf("PARTIAL %s: %s. Results below may be missing items; do not treat them as complete.", what+StaleStatus(inv),
 			incompleteText(incomplete))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
@@ -146,10 +147,11 @@ func (r *textReport) vulnerabilities() {
 	names := NamesOf(inv.Plugins)
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
+	rated, info := SplitInformational(fs)
+	work, manual := siteWork(inv, names, fs, r.updates)
 	if len(all) == 0 {
 		r.para(textNoFindings, "  ", "  ", tf.Plain)
 	} else {
-		rated, info := SplitInformational(fs)
 		style := SeverityStyle(CountFindings(rated).Worst())
 		if len(rated) == 0 {
 			style = tf.Plain
@@ -168,18 +170,21 @@ func (r *textReport) vulnerabilities() {
 		}
 		r.counted(WithSuspended(fs), names, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
 		r.counted(WithExpired(fs), names, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
-		if len(rated) > 0 {
-			updates := componentUpdates(fs, inv.Extended(), r.updates)
-			var work WorkList
-			work.add("", inv, fs, updates)
-			fs = names.rows(fs)
-			updates = componentUpdates(fs, inv.Extended(), r.updates)
-			r.b.WriteString("\n  Work list\n")
-			for _, line := range work.Lines() {
-				r.para(line, "  - ", "    ", tf.Plain)
-			}
-			r.updateTable(updates, names)
+	}
+	if s := manual.Text(); s != "" {
+		r.para(s, "  ", "  ", tf.Yellow)
+	}
+	if lines := work.Lines(); len(lines) > 0 {
+		r.b.WriteString("\n  Work list\n")
+		for _, line := range lines {
+			r.para(line, "  - ", "    ", tf.Plain)
 		}
+	}
+	if len(rated) > 0 {
+		fs = names.rows(fs)
+		r.updateTable(componentUpdates(fs, inv.Extended(), r.updates), names)
+	}
+	if len(all) > 0 {
 		r.findings(fs, names)
 		if hasLowConfidence(fs) || len(info) > 0 {
 			r.b.WriteString("\n")
@@ -231,9 +236,9 @@ func (r *textReport) vulnerabilities() {
 	}
 	r.para(fileDateNote, "  ", "  ", tf.Dim)
 	for _, d := range StaleDatasets(inv) {
-		r.para(StaleText(inv, d), "  ! ", "    ", tf.Yellow)
+		r.para(r.dirs.StaleText(inv, d), "  ! ", "    ", tf.Yellow)
 	}
-	if s := ExploitedStaleText(inv); s != "" {
+	if s := r.dirs.ExploitedStaleText(inv); s != "" {
 		r.para(s, "  ! ", "    ", tf.Yellow)
 	}
 }

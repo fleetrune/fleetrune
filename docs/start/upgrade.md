@@ -201,10 +201,11 @@ The [changelog](../../CHANGELOG.md) has the complete list of changes.
 [examples/accepted-gate.jq](../../examples/accepted-gate.jq), did it after the scan, with a list of its
 own. With 0.2 use [`--accepted`](../guides/accept-findings.md), which also marks the findings in
 the report. Its file names the component as well. `jq` takes that from a saved inventory of the
-site. Here a list in the old format for the sample site:
+site. The long age limit is only for the fixed dates in the sample.
+Here is a list in the old format for that site.
 
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-inventory.json"
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json > "$HOME/fleetrune-inventory.json"
 echo '[{"advisory_id": "00000000-0000-4000-8000-000000000010", "reason": "Patched in our fork", "until": "2099-12-31"}]' > "$HOME/fleetrune-old-list.json"
 ```
 
@@ -267,7 +268,7 @@ jq '(.records[]) |= (.fixed_version = .fixed_versions[0] | del(.fixed_versions))
 <!-- docs-check: exit 2 -->
 ```console
 $ fleetrune scan testdata/sites/standard --advisories="$HOME/fleetrune-old-format.json"
-fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 1)
+fleetrune: error: the advisory dataset is not a valid FleetRune dataset (record 1): fleetrune-old-format.json
   Copy the whole file again, or recreate it with fleetrune-advisories fetch (or convert).
   FleetRune does not fall back to a scan without the vulnerability check.
   Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)

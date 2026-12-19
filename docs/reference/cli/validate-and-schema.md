@@ -67,11 +67,16 @@ version`).
 Absolute paths are shown by base name only.
 
 An [accepted vulnerabilities file](../accepted-file.md) is checked too, with the rules
-of a scan:
+of a scan. Give the sample entries 90 days from today in a temporary copy.
+
+```sh
+accepted=$(mktemp -d)/accepted.json
+jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/accepted.json > "$accepted"
+```
 
 ```console
-$ fleetrune validate examples/accepted.json
-examples/accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
+$ fleetrune validate "$accepted"
+accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
 ```
 
 The line also says how many entries expire within 30 days and how many have expired,

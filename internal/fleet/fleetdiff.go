@@ -1064,7 +1064,7 @@ func (d FleetDiff) period() string {
 		}
 		return a + " to " + b
 	}
-	return span(old) + " -> " + span(now)
+	return span(old) + " -> " + span(now) + " (UTC)"
 }
 
 // groupedChange is a change with the sites that have it.

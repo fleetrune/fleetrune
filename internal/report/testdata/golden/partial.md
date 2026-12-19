@@ -8,7 +8,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Plugins:** 3, list may be incomplete
 - **Themes:** not available
 - **Possible known vulnerabilities:** none matched
-- **Scan status:** partial
+- **Scan status:** partial (advisory data stale: 15 days)
 
 > **Partial scan.** 3 checks are partial and 2 checks failed, so the results below may be missing items.
 >
@@ -29,13 +29,20 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 No known vulnerabilities matched. This is not proof the site is secure.
 
+To check by hand: 2 components without advisory details.
+
+**Work list**
+
+- Check by hand WordPress core (unconfirmed, severity unknown)
+- Check by hand hello-dolly (plugin) (unconfirmed, severity unknown)
+
 **Could not be checked (2):** WordPress core, hello-dolly (plugin, hello-dolly/hello-dolly.php). Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-11-30 08:00 UTC (15 days before this scan).
 
 For data converted without --fetched-at, the fetch time is the modification time (file date).
 
-> **Warning:** The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch
+> **Warning:** The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch --source=wordfence --out-dir="$HOME/fleetrune/data"
 
 ### Plugins
 

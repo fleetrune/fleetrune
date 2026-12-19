@@ -737,12 +737,12 @@ const (
 	textNoFindings       = "No known vulnerabilities matched. This is not proof the site is secure."
 	textLowConfidence    = "Low confidence: the plugin declares its own update source (Update URI), so it may be a premium or forked plugin that only shares its slug with the one the advisory covers."
 	textInformational    = "Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are listed last, are not counted as vulnerabilities and never trigger --fail-on."
-	textStale            = "The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch"
+	textStale            = "The advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: "
 	textComposerOnly     = "No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages were checked."
 	textDevelopment      = "Development packages (composer, development) count like any other: they reach a server unless Composer installs with --no-dev."
 	textComposerUpdate   = "Update Composer packages with Composer, so that composer.lock changes too."
 	textComposerCoverage = "Composer packages: only those in composer.lock are checked, at the version locked there. WordPress core is never checked as a package, only by its installed version, and code bundled inside plugins is not checked."
-	textStaleFuture      = "The advisory data is dated more than 24 hours after this scan's time, so its age is unknown and it counts as stale. Check the clock of this computer and of the one that fetched it, or recreate the dataset with: fleetrune-advisories fetch"
+	textStaleFuture      = "The advisory data is dated more than 24 hours after this scan's time, so its age is unknown and it counts as stale. Check the clock of this computer and of the one that fetched it, or recreate the dataset with: "
 )
 
 var textLimits = []string{

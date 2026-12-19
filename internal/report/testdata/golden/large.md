@@ -21,6 +21,8 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 13 possible known vulnerabilities in 13 components: 3 critical, 3 high, 3 medium, 4 low.
 
+To check by hand: 6 components without advisory details.
+
 **Work list**
 
 - Update plugin-092 (plugin) 2.2.2 → at least 9.9.9: 1 advisory, highest critical
@@ -36,6 +38,12 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - Update plugin-115 (plugin) 4.5.1 → at least 9.9.9: 1 advisory, highest low
 - Update plugin-207 (plugin) 5.7.0 → at least 9.9.9: 1 advisory, highest low
 - Update plugin-299 (plugin) 6.9.2 → at least 9.9.9: 1 advisory, highest low
+- Check by hand plugin-000 (plugin) (unconfirmed, severity unknown)
+- Check by hand plugin-050 (plugin) (unconfirmed, severity unknown)
+- Check by hand plugin-100 (plugin) (unconfirmed, severity unknown)
+- Check by hand plugin-150 (plugin) (unconfirmed, severity unknown)
+- Check by hand plugin-200 (plugin) (unconfirmed, severity unknown)
+- Check by hand plugin-250 (plugin) (unconfirmed, severity unknown)
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

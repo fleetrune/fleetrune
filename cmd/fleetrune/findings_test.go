@@ -195,3 +195,31 @@ func TestFindingsWorkList(t *testing.T) {
 		}
 	}
 }
+
+func TestUnconfirmedWork(t *testing.T) {
+	scanSupported(t)
+	args := []string{"scan", sites + "/bedrock", "--include-composer", "--advisories=" + packageData, "--advisories=" + sample, "--fail-on=critical"}
+	js := runCmd(append(args, "--format=json")...)
+	if js.code != exitPartial {
+		t.Fatal(js.stderr)
+	}
+	saved := writeFile(t, "shop.json", js.stdout)
+	for _, format := range []string{"text", "markdown"} {
+		for _, cmd := range [][]string{args, {"report", saved}, {"fleet", "findings", saved, "--work-list"}, {"fleet", "findings", saved, "--by=site"}} {
+			r := runCmd(append(cmd, "--format="+format)...)
+			s := strings.Join(strings.Fields(strings.ReplaceAll(r.stdout, "\\", "")), " ")
+			i := strings.Index(s, "Check by hand")
+			if !strings.Contains(s, "3 possible known vulnerabilities") || !strings.Contains(s, "1 unconfirmed advisory") ||
+				i < 0 || i > strings.Index(s, "Update ") || !strings.Contains(s[i:], "acme/private-toolkit dev-main") || !strings.Contains(s[i:], "unconfirmed, critical") {
+				t.Errorf("%v %s: %.650s %s", cmd, format, s, r.stderr)
+			}
+		}
+	}
+	r := runCmd("fleet", "findings", saved, "--min-severity=critical", "--work-list")
+	if !strings.Contains(r.stdout, "Check by hand") || strings.Contains(r.stdout, "No work listed") {
+		t.Error(r.stdout)
+	}
+	if r := runCmd("fleet", "findings", saved, "--by=site", "--format=json"); strings.Contains(r.stdout, "Check by hand") {
+		t.Error("manual checks in JSON work list")
+	}
+}

@@ -55,7 +55,7 @@ All exit 2.
 
 | Message | Exit | Cause | Fix |
 | --- | --- | --- | --- |
-| `the scan directory does not exist` | 2 | wrong path | check the path |
+| `the scan directory does not exist` | 2 | wrong path | check the path after the message. An absolute path shows only its last name |
 | `the scan path is not a directory` | 2 | a file, e.g. a backup `.zip` | extract archives first; FleetRune does not read archives |
 | `refusing to scan the filesystem root, your home directory or a directory above it` | 4 | `/`, `/System/Volumes/Data` (macOS), `~`, `/home`, `/Users`, `/root`, your own directory under `/home` or `/Users` | scan one site directory. If a site really lives in your home directory root (some shared hosts), see [below](#scanning-a-site-that-is-your-home-directory) |
 | `the scan directory path is longer than the operating system accepts` | 4 | a path component over 255 bytes or a path over the OS limit; usually a pasted value or a missing quote | check the path |
@@ -213,7 +213,7 @@ vulnerability check you asked for.
 <!-- docs-check: exit 2 -->
 ```console
 $ fleetrune scan testdata/sites/standard --advisories=/missing/wordfence.json
-fleetrune: error: the advisory dataset could not be read (missing, not a regular file, or no permission)
+fleetrune: error: the advisory dataset could not be read (missing, not a regular file, or no permission): wordfence.json
   Check the --advisories path (ls -lL it); it must name a regular file, directly or through a symbolic link, not a directory or FIFO.
   FleetRune does not fall back to a scan without the vulnerability check.
   Fetch a fresh dataset: fleetrune-advisories fetch --source=wordfence --out-dir=DIR (it writes DIR/wordfence.json)
@@ -255,7 +255,7 @@ jq '.accepted[1].expires = "2099-12-31"' examples/accepted.json > "$bad"
 
 <!-- docs-check: exit 2 -->
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --accepted="$bad"
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$bad"
 fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): expires: is more than 12 months ahead; today the latest date is 2027-12-16
   FleetRune does not fall back to a scan without it. Its format: fleetrune help accepted
 ```
@@ -362,12 +362,13 @@ Look up the directory in `wp-config.php` yourself and scan with `--content-dir=P
 (in a sites file, after the directory and a tab).
 
 An old dataset on a site that also has an undetermined version gives `partial`
-with reason `multiple`. The text and Markdown reports, the stderr warning (where
-there is one) and the JSON still say the data is stale. (`false` here: the sample dataset is current until
-21 December 2026.)
+with reason `multiple`. The status line, stderr and the JSON still say the data
+is stale. Run the suggested fetch on the machine that gets the data.
+Check the output directory and scan again. The example below gives
+`false` because it uses a long limit for the fixed sample dates.
 
 ```console
-$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --format=json | jq -c '.advisories | {fetched_at, stale}'
+$ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json | jq -c '.advisories | {fetched_at, stale}'
 {"fetched_at":"2026-12-15T00:00:00Z","stale":false}
 ```
 

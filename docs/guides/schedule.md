@@ -22,6 +22,10 @@ Without a folder it uses `$HOME/fleetrune`. Try the [first night](../start/first
 by hand with two local sites. It shows the file names, the first report
 and what changes on the second run.
 
+The heading and the `inventories/DATE` folder use local time.
+`FLEET CHANGES` labels the scan dates in UTC. Near midnight the dates
+can differ by a day.
+
 If a new advisory arrives between nightly runs, use `fleetrune rematch` to
 [check the saved inventories](vulnerability-data.md#between-nightly-runs)
 with fresh data. It does not read the sites again.
@@ -114,7 +118,9 @@ To see the other entries, run `fleetrune fleet updates DIR --all`.
 Replace `DIR` with the folder of inventories for that run.
 With `ALERT_ON=updates`, a missing release file gives 2. The script uses
 `fleet updates --since`. It lists stale sites and their updates separately
-with the date and age of the release file. Stale data alone gives 3.
+with the date and age of the release file. The headline separates
+confirmed updates from updates seen only in stale data.
+Stale data alone gives 3.
 A new update on a site with fresh data still gives 5. Scans have no
 update threshold.
 

@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -179,6 +180,24 @@ func displayOrder(v any) any {
 		sortFleetFindings(x.Findings, nat)
 		x.Accepted = slices.Clone(x.Accepted)
 		sortFleetFindings(x.Accepted, nat)
+		if x.MinSeverity != MinExploited {
+			x.manual = make(map[string][]report.ManualCheck)
+			x.Attribution = slices.Clone(x.Attribution)
+			for _, site := range slices.Sorted(maps.Keys(x.sites)) {
+				inv := x.sites[site]
+				for _, d := range report.Datasets(inv) {
+					if len(d.Undetermined) == 0 {
+						continue
+					}
+					checks := report.NamesOf(inv.Plugins).ManualChecks(d.Undetermined, x.Advisory, x.MinSeverity)
+					if len(checks) != 0 {
+						x.manual[site] = append(x.manual[site], checks...)
+						x.manualSummary.Add(checks)
+						x.Attribution = addTexts(x.Attribution, []string{d.Attribution})
+					}
+				}
+			}
+		}
 		if x.BySite != nil {
 			x.groupBySite(nat)
 		}

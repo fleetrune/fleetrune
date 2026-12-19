@@ -34,7 +34,8 @@ See [what changed in 0.4](docs/start/upgrade.md#from-03-to-04).
 ## Scan one site
 
 From the clone, try an inventory and then a vulnerability check with
-15 made-up advisories.
+15 made-up advisories. The sample has fixed dates. Use the long age limit
+only for the sample. Leave it out for real sites.
 
 ```sh
 fleetrune scan testdata/sites/bedrock
@@ -42,7 +43,8 @@ fleetrune scan testdata/sites/bedrock
 
 <!-- docs-check: exit 1 (one plugin has no version header) -->
 ```sh
-fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json
+fleetrune scan testdata/sites/standard \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 ```
 
 <a id="what-a-report-looks-like"></a>

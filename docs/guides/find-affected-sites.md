@@ -137,7 +137,7 @@ Run this from the repository with FleetRune 0.4.0 or later.
 work=$(mktemp -d)
 mkdir -m 700 "$work/before"
 cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/before/"
-fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
+fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json --max-advisory-age=3650d \
   --max-collection-age=3650d --out-dir="$work/after"
 fleetrune fleet diff "$work/before" "$work/after" --new-only
 ```
@@ -175,7 +175,7 @@ Even after a fresh scan, check the dataset note for each site. A finding
 can disappear because the data changed while the installed version stayed
 the same. Compare both collections with the same data to check.
 
-The example raises the collection age limit because the samples have
+The example raises both age limits because the samples have
 fixed dates. For your own sites, set `--max-collection-age` to how long
 you trust the list. Use `--max-advisory-age` for the data.
 

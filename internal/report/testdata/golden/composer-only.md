@@ -9,7 +9,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Themes:** 1
 - **Composer packages:** 6
 - **Possible known vulnerabilities:** 1 in 1 component (1 high)
-- **Scan status:** partial
+- **Scan status:** partial (Composer advisory data stale: 44 days)
 
 > **Partial scan.** 1 check is partial, so the results below may be missing items.
 >
@@ -45,7 +45,7 @@ Composer advisory data: osv-packagist, 7,376 records, fetched 2026-11-01 05:30 U
 
 For data converted without --fetched-at, the fetch time is the modification time (file date).
 
-> **Warning:** The Composer advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch
+> **Warning:** The Composer advisory data was older than the allowed age when this scan ran. Advisories published since it was fetched are missing. Refresh it with: fleetrune-advisories fetch --source=osv-packagist --out-dir="$HOME/fleetrune/data"
 
 ### Plugins
 

@@ -599,11 +599,11 @@ func TestUpdatesFreshness(t *testing.T) {
 		warn bool
 	}{
 		{"fresh", []string{fresh}, empty, 5, "1 update on 1 site", false},
-		{"stale", []string{stale}, empty, 3, "0 updates on 0 sites", true},
+		{"stale", []string{stale}, empty, 3, "0 confirmed updates (release data stale). 1 update from stale data not counted.", true},
 		{"mixed", []string{fresh, stale}, scan("other", "10d"), 5, "shop*", true},
 		{"unchanged", []string{fresh}, fresh, 0, "1 update on 1 site", false},
 		{"confirmed after stale", []string{fresh}, scan("shop", "7d"), 5, "shop*", false},
-		{"unchanged and stale", []string{fresh, stale}, fresh, 3, "1 update on 1 site", true},
+		{"unchanged and stale", []string{fresh, stale}, fresh, 3, "1 confirmed update on 1 site. 1 update from stale data not counted.", true},
 	} {
 		for _, format := range []string{"text", "markdown"} {
 			args := append([]string{"fleet", "updates", "--since=" + tc.old, "--format=" + format}, tc.dirs...)

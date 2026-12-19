@@ -226,8 +226,11 @@ undetermined` (exit 1). Core is always listed when its version is unknown,
 advisories or not. When the plugin or theme list is `null` (directory
 unreadable), the check is also `partial undetermined`, with nothing to list.
 
+The work list counts these checks separately from findings. This example
+uses a long age limit for the fixed sample dates.
+
 ```console
-$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --format=json 2>/dev/null | jq -c '.advisories.undetermined[0].details[0]'
+$ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --format=json 2>/dev/null | jq -c '.advisories.undetermined[0].details[0]'
 {"advisory_id":"00000000-0000-4000-8000-000000000013","severity":"medium","affected":[{"from":"","from_inclusive":false,"to":"2.4.0","to_inclusive":true}],"affected_versions":[],"incomplete":false,"fixed_versions":["2.4.1"]}
 ```
 

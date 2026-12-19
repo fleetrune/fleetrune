@@ -47,6 +47,19 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
 
+### Fixed
+
+- Scan status lines name stale data. Text scans warn on stderr too.
+  Refresh hints give the source and output directory. Path errors name
+  the input, with only the last name of an absolute path.
+- Site and fleet work lists rank advisories to check by hand by severity
+  and count them separately. Inventory formats and exit codes stay the same.
+- Nightly alerts separate updates from stale data from confirmed updates.
+  Run times stay local. Fleet comparisons label UTC dates.
+- The sample commands account for fixed dates. The install guide says
+  where to get the samples. The CI guide covers existing GitLab pipelines
+  and says which tests ran locally.
+
 ## [0.4.0] - 2026-12-19
 
 FleetRune can check saved inventories against new advisories, list available

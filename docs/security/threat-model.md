@@ -172,6 +172,13 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
 
+A scan error can name the supplied path. The CLI sanitizes it and shows
+only the last name for an absolute path. It shortens long arguments
+before printing them. A refresh command uses a
+supported source name and only a shell-safe relative directory from
+the arguments. It never uses a path from the inventory. See
+`TestScanPathErrors` and `TestStaleStatus`.
+
 When neither layout matches, the scanner can check types at
 [fixed paths](../reference/layouts.md) under the same confined handle.
 No listing or file contents are needed for hints. A planted directory

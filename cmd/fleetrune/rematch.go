@@ -96,7 +96,7 @@ func cmdRematch(args []string, e env) int {
 	const labelHint = "Give each site a distinct label when collecting the inventories."
 	if opts.AcceptedPath != "" {
 		if opts.Accepted, err = accepted.Load(opts.AcceptedPath, nil, opts.Now); err != nil {
-			return acceptedFailure(e, err, "")
+			return acceptedFailure(e, err, opts.AcceptedPath, "")
 		}
 		if code := checkGivenLabels(e, opts.Accepted, sites, labelHint); code != exitOK {
 			return code
@@ -104,7 +104,7 @@ func cmdRematch(args []string, e env) int {
 	}
 	if opts.ExploitedPath != "" {
 		if opts.Exploited, err = exploited.Load(opts.ExploitedPath, nil); err != nil {
-			return exploitedFailure(e, err, "")
+			return exploitedFailure(e, err, opts.ExploitedPath, "")
 		}
 	}
 	names, warnings, problem := nameSitesWithHint(sites, labelHint)
@@ -114,6 +114,7 @@ func cmdRematch(args []string, e env) int {
 	for _, msg := range warnings {
 		warn(e, "", msg)
 	}
+	dirs := refreshDirs(opts)
 	var dest *outdir.Dir
 	for i, path := range usable {
 		s := single
@@ -131,7 +132,7 @@ func cmdRematch(args []string, e env) int {
 		if err != nil {
 			var se *scanner.Error
 			if errors.As(err, &se) && se.Kind == scanner.KindDataset && se.Dataset == 2 {
-				return fail(e, exitUsage, "--composer-advisories: "+se.Reason, se.Hints...)
+				return fail(e, exitUsage, "--composer-advisories: "+se.Reason+": "+displayPath(opts.AdvisoryPaths[1]), se.Hints...)
 			}
 			return scanFailure(e, scanRequest{opts: opts}, err)
 		}
@@ -142,20 +143,22 @@ func cmdRematch(args []string, e env) int {
 				case errors.Is(err, errors.ErrUnsupported):
 					return fail(e, exitFatal, "--out-dir is unavailable on this platform")
 				case errors.Is(err, outdir.ErrNotWritable):
-					return fail(e, exitFatal, "--out-dir: "+err.Error())
+					return fail(e, exitFatal, "--out-dir: "+err.Error()+": "+displayPath(*out))
 				case errors.Is(err, outdir.ErrNotEmpty):
 					return fail(e, exitUsage, "--out-dir must be new or empty")
 				}
-				return fail(e, exitUsage, "--out-dir: "+err.Error())
+				return fail(e, exitUsage, "--out-dir: "+err.Error()+": "+displayPath(*out))
 			}
 			defer dest.Close()
 		}
-		if rc := writeRematch(e, inv, f, dest, names[i].file, sites[i].where, dir, i, len(usable)); rc != exitOK {
+		if rc := writeRematch(e, inv, f, dirs, dest, names[i].file, sites[i].where, dir, i, len(usable)); rc != exitOK {
 			return rc
 		}
 		subject := siteSubject(s.Name, "")
 		if f != report.FormatText || dest != nil {
-			scanNotes(e, inv, time.Since(start), subject)
+			scanNotes(e, inv, time.Since(start), subject, dirs)
+		} else {
+			staleWarnings(e, inv, subject, dirs)
 		}
 		if inv.CollectionStale {
 			warn(e, subject, report.CollectionWarning(inv))
@@ -225,7 +228,7 @@ func collectionName(s fleet.Site) string {
 
 // Finish rendering before saving the file or starting the next array element.
 // A later inventory can exceed the limit even when its input was small.
-func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir, name, input string, dir bool, i, n int) int {
+func writeRematch(e env, inv *model.Inventory, f report.Format, dirs report.RefreshDirs, dest *outdir.Dir, name, input string, dir bool, i, n int) int {
 	data, err := report.MarshalJSON(inv) // already validated by scanner.Rematch
 	if err != nil {
 		if dir && f == report.FormatJSON && i > 0 {
@@ -249,7 +252,7 @@ func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir
 		output = []byte(name + ": " + siteLine(inv) + "\n")
 	} else if f != report.FormatJSON {
 		var rc int
-		output, rc = renderScan(e, inv, f, report.Options{Color: useColor(e.stdoutTTY, false, e.getenv)})
+		output, rc = renderScan(e, inv, f, report.Options{RefreshDirs: dirs, Color: useColor(e.stdoutTTY, false, e.getenv)})
 		if rc != exitOK {
 			return rc
 		}

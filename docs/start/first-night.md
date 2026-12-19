@@ -67,7 +67,7 @@ lines left out.
 <!-- docs-check: exit 5 -->
 ```console
 $ examples/nightly.sh "$dir"
-FleetRune: 2026-12-19 18:34, the first run for high,exploited
+FleetRune: 2026-12-19 18:34 local, the first run for high,exploited
 
 FINDINGS
   4 possible known vulnerabilities at high or above, or known to be exploited, on 2 sites: 1
@@ -86,8 +86,9 @@ printf 'Plugin Name: Sample\nVersion: 1.2.0\n' > "$dir/shop/web/app/plugins/acme
 <!-- docs-check: exit 5 -->
 ```console
 $ examples/nightly.sh "$dir"
-FleetRune: 2026-12-19 18:35, compared with the run of 2026-12-19 18:34
+FleetRune: 2026-12-19 18:35 local, compared with the run of 2026-12-19 18:34 local
 [...]
+FLEET CHANGES: 2026-12-19 -> 2026-12-19 (UTC)
   2 sites compared. 1 new finding (1 critical)
 [...]
 NEW FINDINGS (1)
@@ -149,7 +150,7 @@ jq '.generated_at = (now - 9 * 86400 | todate)' testdata/advisories/sample-relea
 ```console
 $ ALERT_ON=updates examples/nightly.sh "$dir"
 [...]
-  0 updates on 0 sites. To list the rest, run fleetrune fleet updates DIR --all.
+  0 confirmed updates (release data stale). 3 updates from stale data not counted. To list the rest, run fleetrune fleet updates DIR --all.
 [...]
   news: not counted: release data is stale (2026-12-10, 9 days)
   shop: not counted: release data is stale (2026-12-10, 9 days)
@@ -191,7 +192,7 @@ check-sites.sh: [...]/data/wordfence.json is missing. Fetch it with fleetrune-ad
 
 <!-- docs-check: exit 0 -->
 ```console
-$ FLEETRUNE_WORDFENCE=testdata/advisories/sample-advisories.json examples/check-sites.sh "$trial"
+$ FLEETRUNE_WORDFENCE="$dir/data/wordfence.json" examples/check-sites.sh "$trial"
 shop: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> shop.json
 [...]
 ```
@@ -201,7 +202,7 @@ stops the job before the scan.
 
 ```sh
 mkdir "$trial/data"
-cp testdata/advisories/sample-advisories.json "$trial/data/wordfence.json"
+cp "$dir/data/wordfence.json" "$trial/data/wordfence.json"
 ```
 
 <!-- docs-check: exit 2 -->

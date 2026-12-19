@@ -281,15 +281,17 @@ default for every dataset because they cannot tell how the time was set.
 
 ## inspect
 
+Use the long age limit only for the fixed sample dates.
+
 ```console
-$ fleetrune-advisories inspect testdata/advisories/sample-advisories.json
+$ fleetrune-advisories inspect testdata/advisories/sample-advisories.json --max-age=3650d
 File:          sample-advisories.json
 Format:        fleetrune-advisories 1.0
 Source:        wordfence
 Feed updated:  2026-12-14T06:00:00Z
-Fetched:       2026-12-15T00:00:00Z (age 7h 16m)
+Fetched:       2026-12-15T00:00:00Z (age [...])
                convert without --fetched-at uses the modification time (file date).
-Status:        current (fetched and feed updated within 7 days)
+Status:        current (fetched and feed updated within 3650 days)
 Records:       15 (10 with CVE, 14 with a fixed version)
 By type:
   core           3

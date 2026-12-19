@@ -2,6 +2,8 @@
 
 9 possible known vulnerabilities, plus 1 informational notice.
 
+To check by hand: 1 component without advisory details.
+
 ### Work list
 
 - acme-shop: Update contact-form-7 (plugin) 5.3.1 → at least 5.3.2: 1 advisory, highest critical
@@ -12,6 +14,7 @@
 - events: Update WordPress core 6.5.0 → at least 6.5.5: 1 advisory, highest medium
 - events: Update astra (theme) 4.1.0 → at least 4.1.1: 1 advisory, highest medium
 - events: Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
+- clinic: Check by hand legacy-booking (plugin) (unconfirmed, severity unknown)
 
 | Severity | Site | Component | Installed | Fixed in | Update to | Advisory | Confidence | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

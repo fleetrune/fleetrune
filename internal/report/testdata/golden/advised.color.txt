@@ -11,6 +11,7 @@ Status: complete
 [1mVULNERABILITIES[0m
   [1;31m6 possible known vulnerabilities in 5 components: 1 critical, 2 high, 2 medium, 1 low (1 without a[0m
   [1;31mfix), plus 1 informational notice (no severity rating).[0m
+  [33mTo check by hand: 1 component without advisory details.[0m
 
   Work list
   - Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
@@ -20,6 +21,7 @@ Status: complete
   - Update gravityforms (plugin) 2.7.3 → 2.7.5, not 2.7.4: 1 advisory, highest medium — check the
     plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
   - Update wordpress-seo (plugin) 21.5 → at least 21.7, not 21.6: 1 advisory, highest medium
+  - Check by hand legacy-gallery (plugin) (unconfirmed, severity unknown)
 
   [1mCOMPONENT[0m                [1mINSTALLED[0m  [1mCRIT[0m  [1mHIGH[0m  [1mMED[0m  [1mLOW[0m  [1mNO FIX[0m  [1mUPDATE TO[0m
   contact-form-7 (plugin)  5.3.1         [1;31m1[0m     [2m0[0m    [2m0[0m    [2m0[0m       [2m0[0m  5.3.2

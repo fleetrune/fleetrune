@@ -15,12 +15,13 @@ type ReleaseList struct {
 	Components   []ComponentRelease     `json:"components"`
 	PartialSites int                    `json:"partial_sites"`
 
-	all        bool
-	hasNew     bool
-	markNew    bool
-	staleSites []string
-	excluded   []ComponentRelease
-	warnings   []string
+	all             bool
+	hasNew          bool
+	markNew         bool
+	staleSites      []string
+	excluded        []ComponentRelease
+	excludedUpdates int
+	warnings        []string
 }
 
 type ComponentRelease struct {
@@ -62,6 +63,7 @@ func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 	if len(stale) > 0 {
 		excluded := releaseList(stale, nil, all)
 		list.excluded = excluded.Components
+		list.excludedUpdates, _ = excluded.Coverage.UpdateCounts()
 		list.PartialSites += excluded.PartialSites
 		for _, site := range stale {
 			m := site.Inv.ReleaseData
@@ -211,7 +213,7 @@ func sortReleases(rows []ComponentRelease, name nameCmp) {
 func (s FleetSummary) updateCount() string {
 	c := *s.ReleaseCoverage
 	c.StaleSites = 0 // Name the sites instead of giving just the count.
-	return "Updates: " + updateHeadline(c) + " " + c.Text() + staleReleaseText(s.staleReleases)
+	return "Updates: " + updateHeadline(c, false, 0) + " " + c.Text() + staleReleaseText(s.staleReleases)
 }
 
 func staleReleaseText(names []string) string {
@@ -221,9 +223,18 @@ func staleReleaseText(names []string) string {
 	return " Sites with stale release data: " + strings.Join(sortedNames(names), ", ") + "."
 }
 
-func updateHeadline(c report.ReleaseCoverage) string {
+func updateHeadline(c report.ReleaseCoverage, stale bool, excluded int) string {
 	n, sites := c.UpdateCounts()
 	s := plural(n, "update", "updates") + " on " + plural(sites, "site", "sites") + "."
+	if stale {
+		s = plural(n, "confirmed update", "confirmed updates")
+		if n == 0 {
+			s += " (release data stale)"
+		} else {
+			s += " on " + plural(sites, "site", "sites")
+		}
+		s += ". " + plural(excluded, "update", "updates") + " from stale data not counted."
+	}
 	if c.CoreBehind+c.CoreNewerMajor > 0 {
 		s += fmt.Sprintf(" Core sites: %d behind on their own branch, %d current on their branch with a newer major available.", c.CoreBehind, c.CoreNewerMajor)
 	}
@@ -232,7 +243,7 @@ func updateHeadline(c report.ReleaseCoverage) string {
 
 func (l ReleaseList) overview() string {
 	c := l.Coverage
-	s := updateHeadline(c)
+	s := updateHeadline(c, l.HasStale(), l.excludedUpdates)
 	if l.hasNew && l.markNew {
 		s += " * new since the previous run."
 	}

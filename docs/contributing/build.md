@@ -395,7 +395,9 @@ fixtures under `testdata/`. Give it file names to check only those:
 - The other lines of a `console` block must be in what the command prints, in that
   order. `[...]` stands for anything. Line breaks, dates, ages and the version of a source build
   are not compared. So quote output in `console` blocks whenever the command can run.
-- The sample data is dated today for the check, so it is never too old there.
+- The check uses the sample files as shipped. Set an explicit age limit for
+  fixed dates. Use `jq` to give copies of sample data a relative date when
+  testing nightly jobs or expiry. Never change the dates of real data.
 - `fleetrune`, `fleetrune-advisories` and `fleetrune-upload` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.

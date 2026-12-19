@@ -23,10 +23,13 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.2.1. The scan reads files only; it
 
 1 finding counts again, as its acceptance has expired. Fix it, or review it again and set a new date.
 
+To check by hand: 1 component without advisory details.
+
 **Work list**
 
 - Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
 - Update gravityforms (plugin) 2.7.3 → at least 2.7.4: 1 advisory, highest medium — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)
+- Check by hand legacy-gallery (plugin) (unconfirmed, severity unknown)
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |

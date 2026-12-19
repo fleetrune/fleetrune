@@ -862,6 +862,9 @@ func (l FindingList) workList() []string {
 			work.AddSite(name, inv, bySite[name])
 		}
 	}
+	for site, checks := range l.manual {
+		work.AddManual(site, checks)
+	}
 	return work.Lines()
 }
 
@@ -869,6 +872,9 @@ func (o *textOut) findings(l FindingList) {
 	o.coreFiles(l.CoreFiles)
 	names := l.findingNames()
 	o.findingsHeadline(l, names)
+	if s := l.manualSummary.Text(); s != "" {
+		o.para(s, "  ", "  ", tf.Yellow)
+	}
 	for _, section := range l.workSections() {
 		if o.b.Len() > 0 {
 			o.b.WriteString("\n")
@@ -888,7 +894,7 @@ func (o *textOut) findings(l FindingList) {
 	}
 	switch {
 	case l.WorkOnly:
-		if len(l.Findings) == 0 && l.BySite == nil {
+		if len(l.Findings) == 0 && l.BySite == nil && len(l.manual) == 0 {
 			o.para("No work listed.", "  ", "  ", plain)
 		}
 	case l.BySite != nil:
@@ -1687,6 +1693,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				p("%s.\n\n", report.CountAgain(n))
 			}
 		}
+		if s := x.manualSummary.Text(); s != "" {
+			p("%s\n\n", md(s))
+		}
 		for _, section := range x.workSections() {
 			p("### %s\n\n", md(section.heading))
 			for _, line := range section.lines {
@@ -1699,7 +1708,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		switch {
 		case x.WorkOnly:
-			if len(x.Findings) == 0 && x.BySite == nil {
+			if len(x.Findings) == 0 && x.BySite == nil && len(x.manual) == 0 {
 				p("No work listed.\n\n")
 			}
 		case x.BySite != nil:

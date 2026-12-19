@@ -41,11 +41,23 @@ func (l *FindingList) groupBySite(name nameCmp) {
 	for _, f := range l.Findings {
 		bySite[f.Site] = append(bySite[f.Site], f.Finding)
 	}
+	for site := range l.manual {
+		if _, ok := bySite[site]; !ok {
+			bySite[site] = nil
+		}
+	}
 	l.BySite = make([]SiteWork, 0, len(bySite))
 	for site, fs := range bySite {
 		var work report.WorkList
 		work.AddSite("", l.sites[site], fs)
-		l.BySite = append(l.BySite, SiteWork{Site: site, Severity: report.CountFindings(fs).Worst(), Exploited: len(report.WithExploited(fs)) > 0, Components: work.Components()})
+		work.AddManual("", l.manual[site])
+		worst := report.CountFindings(fs).Worst()
+		for _, c := range l.manual[site] {
+			if model.SeverityRank(c.Severity) > model.SeverityRank(worst) {
+				worst = c.Severity
+			}
+		}
+		l.BySite = append(l.BySite, SiteWork{Site: site, Severity: worst, Exploited: len(report.WithExploited(fs)) > 0, Components: work.Components()})
 	}
 	slices.SortFunc(l.BySite, func(a, b SiteWork) int {
 		if a.Exploited != b.Exploited {
@@ -108,7 +120,7 @@ func (l FindingList) workSections() []workSection {
 		for _, c := range site.Components {
 			section.lines = append(section.lines, c.Line())
 		}
-		if !l.WorkOnly && l.Advisory == "" {
+		if !l.WorkOnly && l.Advisory == "" && len(refs[site.Site]) > 0 {
 			section.lines = append(section.lines, "See "+strings.Join(refs[site.Site], ", "))
 		}
 		if len(section.lines) > 0 {
