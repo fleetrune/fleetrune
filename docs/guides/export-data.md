@@ -46,9 +46,9 @@ formula-like cells defused with a leading `'`.
 
 ```console
 $ fleetrune fleet summary testdata/inventories --format=csv | head -3
-site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix,accepted_critical,accepted_high,accepted_medium,accepted_low,accepted_informational,expired_acceptances,composer_dataset_fetched_at,known_exploited,suspended_acceptances,exploited_list_fetched_at,exploited_list_stale,composer_listed_not_checked,missing_software,rematched,matched_at
-acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,
-gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,
+site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix,accepted_critical,accepted_high,accepted_medium,accepted_low,accepted_informational,expired_acceptances,composer_dataset_fetched_at,known_exploited,suspended_acceptances,exploited_list_fetched_at,exploited_list_stale,composer_listed_not_checked,missing_software,core_differences,sites_with_core_differences,rematched,matched_at,updates,core_behind,core_newer_major
+acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,,,,,,
+gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,,,,,,
 ```
 
 ```sh
@@ -63,7 +63,12 @@ in CSV for a scan. In JSON they are `false` and `null`. A rematch has `true`
 and the comparison time. Keep `collected_at` for the age of the site data.
 
 `components` has one row per component and version, with the site names in
-the last column separated by `; `. The `informational` column counts
+`site_names` separated by `; `. The last column, `also_written`, gives
+other spellings. See [all CSV columns and JSON fields](../reference/cli/fleet.md#csv-columns-and-json-fields).
+
+In the 38 columns of `summary`, `updates` is blank for a site scanned
+without release data. The last two columns count sites across the fleet.
+They are blank when no inventory has release data. The `informational` column counts
 advisories with no severity rating; they are not counted as
 vulnerabilities. `scan_age_days` and the "(0h)" ages in text output are
 relative to when you run the command, not to the scan.

@@ -554,6 +554,7 @@ fleetrune fleet summary "$HOME/fleetrune/collected/$day"/*
 
 ## Next
 
+- [Between nightly runs](vulnerability-data.md#between-nightly-runs), check saved inventories against a new advisory.
 - [Accept a finding](accept-findings.md) you cannot fix: `accepted.json` in the same folder.
 - [Export the results](export-data.md) to a spreadsheet or another tool.
 - [Uninstall](../start/upgrade.md#uninstalling): removing the jobs, the key and the data.

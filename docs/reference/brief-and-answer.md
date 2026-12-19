@@ -18,9 +18,11 @@ both. Answers stay at 1.0. FleetRune 0.3.1 reads only 1.0.
 The program includes the [schema for both brief versions](../../schemas/brief-v1.1.json)
 and the [answer schema](../../schemas/answer-v1.json). The original
 [brief 1.0 schema](../../schemas/brief-v1.json) stays unchanged.
+The new brief schema has its own `$id` ending in `brief-v1.1.json`, while
+the inventory schema keeps `inventory-v1.json` across minor versions.
 
 ```sh
-fleetrune schema brief > "$HOME/fleetrune-brief-v1.json"
+fleetrune schema brief > "$HOME/fleetrune-brief-v1.1.json"
 fleetrune schema answer > "$HOME/fleetrune-answer-v1.json"
 ```
 
@@ -41,6 +43,10 @@ the inventory: a test (`TestEveryInventoryFieldIsDecided`) fails until somebody 
 | Dates | The day, without the time |
 | Accepted finding | Whether, and until when. Never the reason |
 | `attribution` | Copied as it is in the vulnerability data, because the licence requires that. It is the only free text |
+
+The brief leaves out release data and `update_advice`. A finding can
+still carry `update_to`. For newer public releases, run
+[`fleet updates`](cli/fleet.md#updates) locally. Its output names sites.
 
 The brief leaves out paths, the path set and counts from a [core checksum
 comparison](../guides/core-checksums.md). Differences and missing files
@@ -490,6 +496,8 @@ fleet brief prints the findings of saved inventories in a small document:
     their names. No label, file name, path or reason of an accepted finding.
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
+  - No release comparisons or update_advice. To see which sites are behind,
+    run fleet updates locally. It prints site names.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst. Versions that differ only in spelling share
     a row. The same rules for leaving out private text apply to each spelling.

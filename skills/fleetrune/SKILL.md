@@ -43,6 +43,12 @@ left nothing out and invented nothing.
    result. Everything else, such as explaining a finding or a partial scan, or drafting
    an accepted entry, you answer directly, without `answer.json`. Never call something
    checked when the command did not say so.
+8. **The brief has no release comparisons and no `update_advice`.** For
+   "which sites are behind", the developer runs `fleetrune fleet updates DIR`
+   on inventories made with `--releases`. After a new advisory, have the
+   developer run `fleetrune rematch` with fresh data and `--out-dir=DIR`,
+   then make a new brief with `fleetrune fleet brief DIR > brief.json`.
+   Use only the new brief. A rematch keeps the original collection date.
 
 ## Commands
 
@@ -79,7 +85,7 @@ asks you which client a site is**: explain why, and give them the command.
 - everything with `--names-for` or `--names-from`
 - `fleetrune report`, `fleetrune validate`, and `fleetrune fleet` with `summary`,
   `find`, `components`, `findings` or `diff`
-- `fleetrune scan` and `fleetrune scan-all`
+- `fleetrune scan`, `fleetrune scan-all`, `fleetrune fleet updates` and `fleetrune rematch`
 
 ## Start
 

@@ -322,16 +322,19 @@ When nothing was compared, it says why, such as
 
 ### Report formats
 
-FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2. A scan with `--accepted`, `--exploited` or a
-dataset for Composer packages writes format 1.1, also when nothing in it is accepted or
-marked, and no `--remove-` flag changes that. You do not need a scan of its own for the
-upload.
+FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
+No `--remove-` flag changes the format. You do not need a separate scan
+for upload.
 
-A scan with `--releases`, `--core-checksums` or `--no-composer-dev` always writes 1.2.
-A missing optional lockfile also needs 1.2. A scan that would write
-1.1 also writes 1.2 when `update_to` cannot say which version to update a component to: a later
-one than the highest fix, or "at least" or "later than" that fix
-([why](../reference/inventory-schema.md#what-12-adds)). Each finding of 1.2 has `update_advice`:
+A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or
+a Composer dataset, even when nothing is accepted or marked. It writes
+1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when
+`--include-composer=if-present` finds no lockfile, or instead of 1.1 when
+[`update_advice` says more than `update_to`](../reference/inventory-schema.md#what-12-adds).
+A [rematch](../reference/cli/rematch.md) always writes 1.2. Upload only
+the original scan.
+
+Each finding of 1.2 has `update_advice`:
 the version that the scan named, the highest fix when that is a later one, and a word on whether
 the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.
 The preview counts the components that have it, and says why the report has format 1.2:

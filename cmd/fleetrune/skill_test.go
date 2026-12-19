@@ -225,7 +225,12 @@ func TestSkillKnowsTheCodes(t *testing.T) {
 		}
 	}
 	_, reasons, _ := strings.Cut(list, "Reason codes")
-	for _, m := range regexp.MustCompile(`(?m)^  ([a-z_]+)  `).FindAllStringSubmatch(reasons, -1) {
+	for _, code := range []string{"stale_collection", "optional_not_found"} {
+		if !strings.Contains(reasons, "\n  "+code+" ") {
+			t.Errorf("missing reason code %s", code)
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?m)^  ([a-z_]+) +`).FindAllStringSubmatch(reasons, -1) {
 		// These two are not problems of a check: it was not asked for.
 		if m[1] != "not_enabled" && m[1] != "no_dataset" && !strings.Contains(partial, "| `"+m[1]+"` |") {
 			t.Errorf("partial-scans.md does not explain %s", m[1])

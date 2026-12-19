@@ -20,9 +20,9 @@ type ComponentRelease struct {
 	ComponentType string         `json:"component_type"`
 	Slug          string         `json:"slug"`
 	Latest        *string        `json:"latest"`
-	BranchLatest  *string        `json:"branch_latest,omitempty"`
-	BranchStatus  string         `json:"branch_status,omitempty"`
-	Note          *string        `json:"note,omitempty"`
+	BranchLatest  *string        `json:"branch_latest"`
+	BranchStatus  *string        `json:"branch_status"`
+	Note          *string        `json:"note"`
 	Coverage      string         `json:"coverage"`
 	Versions      []VersionCount `json:"versions"`
 	SitesBehind   []string       `json:"sites_behind"`
@@ -67,10 +67,13 @@ func Updates(sites []Site) ReleaseList {
 				g = &group{
 					ComponentRelease: ComponentRelease{
 						ComponentType: item.Type, Slug: item.Slug, Latest: latest,
-						BranchLatest: branch, BranchStatus: status, Note: note,
+						BranchLatest: branch, Note: note,
 						Coverage: coverage, SitesBehind: []string{},
 					},
 					behind: map[string]bool{},
+				}
+				if status != "" {
+					g.BranchStatus = &status
 				}
 				groups[key] = g
 			}
@@ -99,7 +102,7 @@ func sortReleases(rows []ComponentRelease, name nameCmp) {
 			strings.Compare(optStr(a.Latest), optStr(b.Latest)),
 			strings.Compare(a.Coverage, b.Coverage),
 			strings.Compare(optStr(a.BranchLatest), optStr(b.BranchLatest)),
-			strings.Compare(a.BranchStatus, b.BranchStatus),
+			strings.Compare(optStr(a.BranchStatus), optStr(b.BranchStatus)),
 			strings.Compare(optStr(a.Note), optStr(b.Note)),
 		)
 	})
@@ -128,7 +131,7 @@ func (c ComponentRelease) latestText() string {
 	}
 	if c.BranchLatest != nil {
 		s += " (branch " + *c.BranchLatest + ")"
-		switch c.BranchStatus {
+		switch optStr(c.BranchStatus) {
 		case report.BranchBehind:
 			s += " behind on own branch"
 		case report.BranchNewerMajor:

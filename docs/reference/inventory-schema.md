@@ -14,13 +14,15 @@ the repository as [schemas/inventory-v1.json](../../schemas/inventory-v1.json):
 fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
-There are three versions. A scan writes **1.0**, and **1.1** when it is given
-`--accepted`, `--exploited` or a dataset about Composer packages. 1.1 has all fields of 1.0
+A scan writes **1.0** by default or **1.1** with `--accepted`, `--exploited`
+or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
+or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
+or instead of 1.1 when `update_advice` says more than `update_to`.
+A [rematch](cli/rematch.md) always writes 1.2.
+
+1.1 has all fields of 1.0
 with the same meaning, and adds four at the top and eleven in each finding
-([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
-1.1 writes **1.2** instead when `update_to` cannot say what the scan found, and every scan with
-`--releases`, `--core-checksums` or `--no-composer-dev` writes 1.2. So does
-`--include-composer=if-present` when the lockfile is missing.
+([below](#what-11-adds)). They are always there in 1.1 and never in 1.0.
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
@@ -28,11 +30,15 @@ finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
 is the schema shipped with 0.3.1. That release cannot read 1.2.
 
+A custom [WordPress dataset](advisory-dataset.md) can also give a finding
+extra CVE numbers (`other_cves`) or mark it as `malicious`. Either needs
+at least 1.1.
+
 Two consequences for anything that reads the JSON:
 
-- **`scan --advisories=FILE` alone writes 1.0, without `update_to`.** The findings have
+- **With the Wordfence dataset alone, `scan --advisories=FILE` writes 1.0.** The findings have
   `fixed_version`, but not the version to update to. Add `--exploited` (or `--accepted`, or a
-  Composer dataset) to get 1.1 or 1.2 with `update_to` and `update_advice`.
+  Composer dataset) to get 1.1 or 1.2 with `update_to`. Only 1.2 has `update_advice`.
 - **The version can change from night to night with the same options.** Whether a scan writes 1.1
   or 1.2 depends on what it finds in that night's data. Read `schema_version` and handle both; do
   not compare it with a fixed string.
@@ -88,7 +94,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when `--include-composer`=if-present finds no lockfile, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |

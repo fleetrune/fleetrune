@@ -32,8 +32,14 @@ you do not read.
 | `unknown_version` | a version is missing or unusual | look up the version by hand |
 | `undetermined` | a version could not be compared with the vulnerability data | compare it by hand with the advisory |
 | `deadline_exceeded` | the scan took longer than its time limit | scan again, or scan a local copy; slow network drives cause this |
+| `stale_collection` | the saved list was too old at rematch | scan a fresh copy of the site |
+| `optional_not_found` | no lockfile with `--include-composer=if-present` | no gap. If a lockfile is required, use `--include-composer` |
 | `stale_dataset` | the vulnerability data was old | get new data with `fleetrune-advisories`, then scan again |
 | `multiple` | several of these | see the other codes next to it |
+
+With `--fail-on=incomplete`, a coverage gap gives exit 6 in `scan`,
+`scan-all` and `fleet findings`. A finding or core difference that gives
+exit 5 takes precedence. A missing optional lockfile alone is no gap.
 
 Other gaps are in `coverage.warnings`, and each has a text. The usual remedies:
 

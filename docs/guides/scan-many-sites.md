@@ -353,7 +353,10 @@ whenever you like, or [schedule it](schedule.md) and get a mail:
 ## Next
 
 - [Schedule nightly scans](schedule.md) with cron or systemd.
-- [Find affected sites](find-affected-sites.md) from the saved inventories.
+- [Find updates](find-updates.md) with a release file for the whole fleet.
+- [Find affected sites](find-affected-sites.md) by plugin and version.
+- [Rematch the inventories](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+  when a new advisory arrives.
 - [Show or send one site's report](client-report.md).
 - [`fleetrune scan-all`](../reference/cli/scan-all.md) and [`fleetrune fleet`](../reference/cli/fleet.md) in the reference.
 

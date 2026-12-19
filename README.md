@@ -10,10 +10,15 @@ in a directory you name outside every site.
 It is built for agencies that maintain tens to hundreds of WordPress sites
 and want one inventory format for all of them.
 
-It is not a malware scanner, a firewall, an update tool or a proof that a
-site is secure. It cannot tell whether a plugin is active (that is in the
-database, which it never reads), and it only knows about vulnerabilities that
-are in the dataset you give it.
+FleetRune [finds updates](docs/guides/find-updates.md) but does not apply them.
+It can [compare core files](docs/guides/core-checksums.md) with local checksums.
+Separate tools can [collect copies with a restricted key](docs/guides/collect.md)
+and [upload approved reports to FleetRune Cloud](docs/guides/upload-to-cloud.md)
+(the service is not publicly available yet).
+
+It is not a malware scanner, a firewall or proof that a site is secure.
+It cannot tell whether a plugin is active. That is in the database, which
+it never reads. It only knows about vulnerabilities in the dataset you give it.
 
 **Status:** early software (0.3). It has had no
 external security audit. An internal adversarial test pass found one medium
@@ -48,13 +53,16 @@ Then [scan a real site](#scan-a-real-site), or try it first with the sample site
 
 ## Try it with sample sites
 
+Build from `next` for the examples below. The 0.3.1 release lacks `--releases`,
+`--core-checksums`, `--fail-on=incomplete` and `rematch`.
+
 The made-up sites and data are in the repository, so you need a clone. This builds the
 programs from source with Go 1.26 or newer. If you have installed them, leave out the three
 lines with `go build` and `export`.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.3.1 https://github.com/fleetrune/fleetrune.git
+git clone --branch next https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -125,15 +133,19 @@ mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/data"
 read -rs WORDFENCE_API_KEY && export WORDFENCE_API_KEY
 fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data"
 unset WORDFENCE_API_KEY
+fleetrune-advisories fetch --source=releases --out-dir="$HOME/fleetrune/data"
 fleetrune scan /var/www/example.com --include-composer \
+  --releases="$HOME/fleetrune/data/releases.json" \
   --advisories="$HOME/fleetrune/data/wordfence.json" \
   --advisories="$HOME/fleetrune/data/osv-packagist.json" \
   --exploited="$HOME/fleetrune/data/cisa-kev.json"
 ```
 
-The three files are the vulnerabilities of WordPress, plugins and themes, those of
+The three files from `--source=all` are the vulnerabilities of WordPress, plugins and themes, those of
 [Composer packages](docs/guides/check-composer-packages.md), and the list of vulnerabilities that
 attackers are [known to use](docs/guides/known-exploited.md). Only the first needs the key.
+The separate release fetch can take several minutes. Leave out that fetch
+and `--releases` if you only want the vulnerability check.
 
 How to get the key and what the data may be used for:
 [get vulnerability data](docs/guides/vulnerability-data.md). Keep the dataset and
@@ -146,7 +158,7 @@ and [every night](docs/guides/schedule.md), with a mail only when something is n
 With `FAIL_ON_INCOMPLETE=1`, the nightly job also reports gaps that appear or go away.
 It checks Composer where there is a lockfile. Use `--include-composer` on a
 site that should always have one.
-For scheduled copies, [collect with a restricted key](docs/guides/collect.md) (in development).
+For scheduled copies, [collect with a restricted key](docs/guides/collect.md).
 
 ## What a report looks like
 
@@ -157,7 +169,7 @@ For scheduled copies, [collect with a restricted key](docs/guides/collect.md) (i
 FleetRune report
 WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 0.3.1
 
-! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
+! PARTIAL SCAN: 1 check is partial. Results below may be missing items; do not treat them as
   complete.
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
     data.
@@ -296,19 +308,22 @@ opening anything in it.
    keep it when you pass findings on. Licence summary, limits and
    false-positive cases: [vulnerability data](docs/guides/vulnerability-data.md)
    and [how matching works](docs/reference/matching.md).
-6. Two more sources need no key: advisories for Composer packages (GitHub Advisory
-   Database and OpenSSF, through OSV), and CISA's list of vulnerabilities that are
-   known to be exploited. A finding without that mark is not on the list, which does not
-   mean that nobody exploits it.
+6. Three sources need no key. OSV provides Composer advisories from the
+   GitHub Advisory Database and OpenSSF. CISA lists vulnerabilities known
+   to be exploited. An unmarked finding can still be exploited.
+   Fetch [public releases](docs/guides/find-updates.md) separately with
+   `--source=releases`.
 
 ## Fleet workflow in six lines
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/inventories" \
+  --releases=testdata/advisories/sample-releases.json \
   --advisories=testdata/advisories/sample-advisories.json \
   testdata/sites/standard testdata/sites/bedrock testdata/sites/hostile
 fleetrune fleet findings "$HOME/fleetrune-demo/inventories" --min-severity=high
+fleetrune fleet updates "$HOME/fleetrune-demo/inventories"
 fleetrune fleet find akismet "$HOME/fleetrune-demo/inventories" --version='<5.4'
 fleetrune fleet diff testdata/inventories/gallery-before.json testdata/inventories/gallery-after.json
 ```
@@ -321,7 +336,7 @@ site directories, or list them in a file with `--sites-file=FILE`
 searches for installations: only the directories you name are scanned.
 
 When a new advisory arrives, [check the saved inventories](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
-with `fleetrune rematch` (in development). You need the new data and the
+with `fleetrune rematch`. You need the new data and the
 inventories. You do not need the sites. The reports keep the collection dates.
 A rematch cannot confirm a fix. Use the original scans for upload.
 
@@ -333,7 +348,7 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 
 - **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage,
   or a release file, dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 a finding or core file meets your threshold,
-  6 incomplete coverage with `--fail-on=incomplete` (in development).
+  6 incomplete coverage with `--fail-on=incomplete`.
   Use `--fail-on=high,incomplete` to [stop a job on either](docs/guides/ci.md#require-complete-coverage).
   Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an
   invalid file, also an accepted file. [All commands and scripts](docs/reference/exit-codes.md).
@@ -341,7 +356,7 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
   [accepted](docs/guides/accept-findings.md) with a reason and an end date: they stay
   in every report but do not trigger `--fail-on`, unless they are known to be exploited.
 - **Platforms:** Linux and macOS, amd64 and arm64. On [Windows](docs/start/install.md#windows)
-  build from the development source with `go build ./cmd/fleetrune`. Use
+  build from `next` with `go build ./cmd/fleetrune`. Use
   `scan` on local NTFS. There is no Windows download or `scan-all`.
   [What was tested](docs/reference/limits-and-platforms.md#supported-platforms).
 - **Limits** are fixed when the program is built. When one is hit the result
@@ -380,7 +395,7 @@ The full index is [docs/README.md](docs/README.md).
 | Section | What is in it |
 | --- | --- |
 | Start | [Install](docs/start/install.md), [tutorial](docs/start/tutorial.md), [read a report](docs/start/read-a-report.md), [upgrade](docs/start/upgrade.md) |
-| [Guides](docs/README.md#guides) | One task each: vulnerability data, many sites, affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, snapshots, servers |
+| [Guides](docs/README.md#guides) | Vulnerability data, many sites, [find updates](docs/guides/find-updates.md), [compare core files](docs/guides/core-checksums.md), affected sites, shared hosting, schedules, Composer packages, known exploited vulnerabilities, accepted findings, client reports, [AI assistants](docs/guides/ai-assistant.md), export, CI, [restricted collection](docs/guides/collect.md), snapshots, servers, [Cloud upload](docs/guides/upload-to-cloud.md) |
 | [Reference](docs/README.md#reference) | [Cheat sheet](docs/reference/cheat-sheet.md), [commands](docs/reference/cli/_index.md), layouts, output, [exit codes](docs/reference/exit-codes.md), limits, formats, matching, [glossary](docs/reference/glossary.md) |
 | [Security](docs/security/_index.md) | What is read and written, permissions, isolation, threat model |
 | Help | [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |

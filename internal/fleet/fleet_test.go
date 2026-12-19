@@ -8,6 +8,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -723,6 +724,53 @@ func TestFindLongNames(t *testing.T) {
 		}
 		if !strings.Contains(out, "\n  acme  ") {
 			t.Errorf("width %d: a short name left its row:\n%s", width, out)
+		}
+	}
+}
+
+func TestSummaryCSVColumns(t *testing.T) {
+	one := 1
+	var header string
+	for _, checksums := range []*int{nil, &one} {
+		for _, releases := range []*report.ReleaseCoverage{nil, {CoreBehind: 1}} {
+			site := SiteSummary{CoreDifferences: checksums}
+			if releases != nil {
+				site.Updates = &one
+			}
+			s := FleetSummary{Sites: []SiteSummary{site}, Totals: Totals{SitesWithCoreDifferences: checksums}, ReleaseCoverage: releases}
+			rows, err := csv.NewReader(strings.NewReader(rendered(t, s, FormatCSV))).ReadAll()
+			if err != nil || len(rows) != 2 {
+				t.Fatal(rows, err)
+			}
+			got := strings.Join(rows[0], ",")
+			if header == "" {
+				header = got
+			}
+			if got != header || len(rows[0]) != 38 {
+				t.Errorf("unexpected header %s", got)
+			}
+			want := []string{"", "", "", "", "", "", ""}
+			if checksums != nil {
+				want[0], want[1] = "1", "1"
+			}
+			if releases != nil {
+				want[4], want[5], want[6] = "1", "1", "0"
+			}
+			if got := rows[1][31:]; !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+	}
+}
+
+func TestDiffMarkdownLabels(t *testing.T) {
+	pair := loadFleet(t, "gallery-before.json", "gallery-after.json")
+	for _, d := range []any{Diff(pair[0], pair[1]), DiffFleets(pair[:1], pair[1:], false, nil)} {
+		out := rendered(t, d, FormatMarkdown)
+		for _, label := range []string{"akismet (plugin)", "storefront (theme)", "redirection (plugin)"} {
+			if !strings.Contains(out, "| "+label+" |") || strings.Contains(out, "| plugin redirection |") {
+				t.Errorf("want %s in %s", label, out)
+			}
 		}
 	}
 }

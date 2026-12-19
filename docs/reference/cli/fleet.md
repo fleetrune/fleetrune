@@ -1,6 +1,6 @@
 ---
 title: "fleetrune fleet"
-description: "Questions across saved inventories: summary, find, components, findings and diff, and a brief without names of sites for an AI assistant."
+description: "Questions across saved inventories: summary, updates, find, components, findings and diff, and a brief without names of sites for an AI assistant."
 weight: 30
 ---
 
@@ -70,8 +70,9 @@ Commands:
                                       OLD. Prints one line when there is nothing
                                       of the kind
                --min-severity=LEVEL   as for findings
-               --fail-on=LEVEL        exit code 5 when something of this kind is
-                                      new; the levels are those of findings.
+               --fail-on=low|medium|high|critical|exploited|checksums
+                                      exit code 5 when something of this kind is
+                                      new. diff does not accept incomplete.
                                       Counts also what the flags above leave out.
                                       Exit code 1 when less was checked than in
                                       OLD: a site was not scanned now or could
@@ -94,6 +95,10 @@ Common flags: --format=text|markdown|csv|json  --no-color
 In text and Markdown, summary shows coverage counts when any site has a gap.
 summary includes rematched and matched_at in JSON and CSV. Both CSV cells
 are empty for scans. The collection date stays in collected_at.
+The summary CSV always has the core file and update columns. Without
+those checks the cells are empty. In updates JSON, branch_latest,
+branch_status and note are null when they do not apply.
+Without --releases, updates says "no data" and exits 0 for valid inputs.
 The work list in findings uses only the open findings shown. Exploited ones
 come first, then the worst severity, then action and name. Each advisory
 counts once per component and site, even for a plugin with several main files.
@@ -431,7 +436,10 @@ For sites with an update, `behind` means a newer release exists on the
 installed branch. `newer_major` means the site has the newest release on
 its branch and a newer major exists. The counts in `coverage` and in
 `summary` are `core_behind` and `core_newer_major`. The summary CSV repeats both fleet counts on each site row.
-Other sites count towards neither. Missing values are blank in CSV and absent in JSON.
+Other sites count towards neither. Missing values of `branch_latest`,
+`branch_status` and `note` are blank in CSV and `null` in JSON.
+Without release data, the view says "no data" and exits 0 for valid inputs.
+[Show only components with sites behind](../../guides/find-updates.md#which-sites-to-update-first).
 Without a listed branch, neither branch field is available.
 
 Installed versions count [releases](../matching.md#version-comparison), as
@@ -472,7 +480,7 @@ A change between distinct tags that tie in release order has no direction.
 `--new-only` view leaves out all three along with the other component rows.
 
 A plugin with several main files has a row for each file, as in `scan`: text and Markdown name the
-file (`plugin agency-tools (agency-tools/agency-tools.php)`), and the counts are of these rows. CSV and
+file (`agency-tools (plugin) (agency-tools/agency-tools.php)` in a Markdown comparison of two files), and the counts are of these rows. CSV and
 JSON have `entry_id`.
 
 For a [rematch](rematch.md) of the same collection, new findings include
@@ -542,8 +550,8 @@ scanned after NEW (arguments swapped); the diff is still printed.
 In `summary` JSON, `totals.sites_with_core_differences` is `null` when no
 scan requested [core checksums](../../guides/core-checksums.md). Each site's
 `core_differences` is the number different or missing, or `null` without a
-result. When a comparison was requested, CSV adds both columns and
-repeats the total on each row. A blank site count means no comparison.
+result. The CSV always has both columns. It repeats the total on each
+row and leaves it blank when no scan requested the check.
 `summary` and `findings` name sites where a requested comparison was incomplete,
 even without advisory data. A new gap gives 1 with `diff --fail-on=checksums`.
 
@@ -703,7 +711,7 @@ required by the advisory data source ...`.
 
 ## JSON for scripts
 
-`--format=json` of `summary`, `find`, `components`, `findings` and `diff` writes one JSON object to
+`--format=json` of `summary`, `updates`, `find`, `components`, `findings` and `diff` writes one JSON object to
 stdout and nothing else; notes and warnings go to stderr. What a script can rely on:
 
 - A field keeps its name and its meaning. New fields can be added in any release: read fields by
@@ -711,9 +719,10 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
 - A change to an existing field is a breaking change. It is named in the
   [changelog](../../../CHANGELOG.md) and in [upgrading](../../start/upgrade.md), as the changes of
   0.3 to `fleet diff` were.
-- Every field is always there. As in the inventory, `null` means not known or not checked (a
-  count of `null` is not 0), and `[]` checked and none found. Each finding has the fields of a
-  finding of its inventory, so `update_advice` is `null` for one of schema 1.0 or 1.1.
+- Each object has the fields listed [below](#csv-columns-and-json-fields).
+  A count of `null` means unknown or unchecked. A count of `0` means none.
+  The views include `update_advice` on each finding, with `null` for a
+  finding from inventory 1.0 or 1.1.
 - The order is the byte order of [sorting](#order-csv-and-attribution), so two runs on the same
   inputs give the same bytes.
 
@@ -742,7 +751,679 @@ stdout and nothing else; notes and warnings go to stderr. What a script can rely
   1.0 unless an installed row has `spellings`, which needs 1.1.
   `check-answer` reads both. Answers stay at 1.0.
 
-The five views above have no `format` or `version` field and no JSON Schema, unlike the inventory and the
+The six views above have no top-level `format` or `version` field and no JSON Schema, unlike the inventory and the
 [brief and answer](../brief-and-answer.md). They are made from inventories for one run of a script
 and are not read back by FleetRune; a version number without a schema to check it against would
 promise more than is tested. If you keep the output, keep `fleetrune --version` with it.
+
+## CSV columns and JSON fields
+
+Each table gives the CSV columns in header order or the fields of one JSON
+object. `[]` after a name marks a list. Follow the links for the fields of
+each item. A finding on a site has `site` alongside the finding fields.
+A finding with a raised severity has `previous_severity` alongside them.
+
+The summary CSV has 38 columns. The site counts for updates and core files
+are blank without those results. Fleet counts repeat on each row and are
+blank if no site supplied the data. In `updates`, CSV has one row per
+installed release. JSON groups those releases under `versions`.
+
+<!-- BEGIN GENERATED: fleet-fields -->
+
+### Fields of summary
+
+| CSV column | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `file` | Inventory file. An absolute path is shortened to the file name. |
+| `wordpress` | Installed WordPress version. |
+| `plugins` | Plugin entries, including must-use plugins. |
+| `themes` | Theme entries. |
+| `critical` | Critical findings. |
+| `high` | High findings. |
+| `medium` | Medium findings. |
+| `low` | Low findings. |
+| `informational` | Open informational notices. |
+| `status` | Inventory status, complete or partial. |
+| `incomplete_checks` | Checks that were partial or failed. |
+| `collected_at` | When the scanner read the site. |
+| `scan_age_days` | Whole days since collection when the view ran. |
+| `dataset_fetched_at` | When the WordPress advisory data was fetched. |
+| `dataset_stale` | Whether either advisory dataset was stale at comparison time. |
+| `undetermined` | Components the advisory check could not compare. |
+| `findings_without_fix` | Open rated findings without a listed fix above the installed version. |
+| `accepted_critical` | Accepted critical findings. |
+| `accepted_high` | Accepted high findings. |
+| `accepted_medium` | Accepted medium findings. |
+| `accepted_low` | Accepted low findings. |
+| `accepted_informational` | Accepted informational notices. |
+| `expired_acceptances` | Findings open again because acceptance expired. |
+| `composer_dataset_fetched_at` | When the Composer advisory data was fetched. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `suspended_acceptances` | Findings open because the acceptance does not cover known exploitation. |
+| `exploited_list_fetched_at` | When the list of known exploited vulnerabilities was fetched. |
+| `exploited_list_stale` | Whether that list was stale at comparison time. |
+| `composer_listed_not_checked` | Whether packages were listed without a check for vulnerabilities. |
+| `missing_software` | Plugins and themes found only in the lockfile. |
+| `core_differences` | Listed core files that differed or were missing on this site. |
+| `sites_with_core_differences` | Sites with at least one different or missing core file. |
+| `rematched` | Whether saved versions were checked again. |
+| `matched_at` | When the rematch ran. |
+| `updates` | Installed entries with a newer release. |
+| `core_behind` | Sites behind on their installed WordPress branch. |
+| `core_newer_major` | Sites current on their branch with a newer major available. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `release_coverage` | Fleet counts, null without release data. [Release coverage](#release-coverage) |
+| `sites[]` | One row per inventory. [Site summary](#site-summary) |
+| `totals` | Counts across the fleet. [Summary totals](#summary-totals) |
+| `top_components[]` | Components with open rated findings. [Vulnerable component](#vulnerable-component) |
+| `core_versions[]` | WordPress releases in use. [Installed release](#installed-release) |
+| `attribution[]` | Source notices to keep with the results. |
+| `acceptances_expiring[]` | Acceptances ending soon, earliest first. [Expiring acceptance](#expiring-acceptance) |
+
+### Fields of updates
+
+| CSV column | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `latest` | Newest release in the supplied file. |
+| `coverage` | Compared, a reason comparison was unavailable, or no_data. |
+| `installed_version` | Installed version of the component. |
+| `version_sites` | Distinct sites with this installed release. |
+| `site_names` | Names of those sites, separated by `; `. |
+| `sites_behind` | Sites behind for this installed release only. |
+| `known` | Installed entries with a known public release, across the fleet. |
+| `total` | All installed entries across the fleet, including core on each site. |
+| `stale_sites` | Sites whose release file was stale at collection. |
+| `branch_latest` | Newest listed WordPress release on the installed branch. |
+| `branch_status` | For a core update, behind on this branch or newer_major when current on it. |
+| `note` | Warning when several entries could be the main plugin file. |
+| `also_written` | Other spellings of the installed release, separated by `; `. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `coverage` | Counts across all sites. [Release coverage](#release-coverage) |
+| `components[]` | Entries grouped by component, release data and coverage. [Release comparison](#release-comparison) |
+| `partial_sites` | Sites with partial inventories. Components may be missing. |
+
+### Fields of find
+
+| CSV column | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `version` | Installed version. |
+| `kind` | Plugin kind or Composer group, otherwise empty. |
+| `findings` | Open finding count, blank if unchecked. |
+| `worst_severity` | Highest severity among open findings. |
+| `undetermined` | Whether the advisory check could not compare this entry. |
+| `version_unknown` | Whether the version filter could not be applied. |
+| `accepted_findings` | Accepted finding count, blank if unchecked. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `query` | Component and version filters. [Search terms](#search-terms) |
+| `hits[]` | Matches, including entries whose version could not be tested. [Search result](#search-result) |
+| `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
+| `attribution[]` | Source notices to keep with the results. |
+| `inventories_searched` | Inventories with at least one requested list or a search for core. |
+| `sites_with_other_versions` | Sites with the component only in versions excluded by the filter. |
+| `incomplete_lists[]` | Lists that were searched but may lack entries. [Incomplete list](#incomplete-list) |
+
+### Fields of components
+
+| CSV column | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `sites` | Distinct sites with the component, across all versions. |
+| `distinct_versions` | Installed releases, counting unknown once. |
+| `version` | Installed version. |
+| `version_sites` | Distinct sites with this installed release. |
+| `site_names` | Names of those sites, separated by `; `. |
+| `also_written` | Other spellings of the installed release, separated by `; `. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `drift_only` | Whether only components with more than one release were requested. |
+| `site_count` | Inventories included in the view. |
+| `components[]` | Plugins and themes grouped by type and slug. [Component in use](#component-in-use) |
+| `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
+| `incomplete_lists[]` | Lists that were searched but may lack entries. [Incomplete list](#incomplete-list) |
+
+### Fields of findings
+
+| CSV column | Meaning |
+| --- | --- |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `site` | Site name. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `installed_version` | Installed version of the component. |
+| `fixed_version` | Lowest listed fix above the installed version, if any. |
+| `cve` | CVE number, if assigned. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `cvss` | CVSS base score when available. |
+| `title` | Advisory title or, on a core file row, a summary of the paths. |
+| `confidence` | Low for a plugin with its own update source. |
+| `source` | Source of the advisory. |
+| `reference` | Advisory link, or an empty string. |
+| `fixed_version_branch_dependent` | Whether the listed fix is specific to one release branch. |
+| `acceptance` | Accepted, expired, suspended or blank. |
+| `acceptance_expires` | Last day the acceptance counts, in UTC. |
+| `acceptance_reason` | Reason given for the acceptance, if available. |
+| `composer_group` | Runtime or development for a Composer package. |
+| `malicious` | Whether the package itself is malicious. |
+| `other_cves` | Further CVE numbers for this vulnerability. |
+| `also_reported` | Reports of the same vulnerability in the Composer data. |
+| `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
+| `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
+| `exploited_date_added` | Day the publisher added that CVE to the list. |
+| `exploited_ransomware` | Whether the list reports use in ransomware campaigns. |
+| `update_to` | Highest listed fix for the component when the scan could confirm it. |
+| `severity_source` | Other dataset that supplied the higher rating. |
+| `accept_exploited` | Whether the acceptance explicitly covers known exploitation. |
+| `attribution` | Source notices to keep with the results. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
+| `min_severity` | Filter applied to findings. |
+| `findings[]` | Open findings shown, most urgent first. [Finding on a site](#finding-on-a-site) |
+| `not_checked[]` | Sites without a usable WordPress advisory check. |
+| `composer_not_checked[]` | Sites without a usable Composer advisory check. |
+| `exploited_not_checked[]` | Sites scanned without the list of known exploited vulnerabilities. |
+| `composer_listed_not_checked[]` | Sites with packages listed but no vulnerability check for them. |
+| `attribution[]` | Source notices to keep with the results. |
+| `accepted_findings[]` | Accepted findings that pass the same filter. [Finding on a site](#finding-on-a-site) |
+| `findings_left_out` | Open findings omitted by the severity filter. |
+| `findings_repeated` | Extra rated open findings for the same advisory on other main files of one plugin on one site. |
+| `partly_checked[]` | Sites where a check may have missed something. [Partial check](#partial-check) |
+| `missing_software[]` | Sites with plugins or themes found only in the lockfile. [Missing software](#missing-software) |
+
+### Fields of diff for two files
+
+| CSV column | Meaning |
+| --- | --- |
+| `change` | Kind of change on this row. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `old_version` | Previous version. On finding rows, the affected version. |
+| `new_version` | Version in the later inventory. |
+| `direction` | Upgrade or downgrade where the versions have an order. |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `cve` | CVE number, if assigned. |
+| `title` | Advisory title or, on a core file row, a summary of the paths. |
+| `acceptance_expires` | Last day the acceptance counts, in UTC. |
+| `acceptance_reason` | Reason given for the acceptance, if available. |
+| `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
+| `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
+| `exploited_date_added` | Day the publisher added that CVE to the list. |
+| `exploited_ransomware` | Whether the list reports use in ransomware campaigns. |
+| `update_to` | Highest listed fix for the component when the scan could confirm it. |
+| `severity_source` | Other dataset that supplied the higher rating. |
+| `accept_exploited` | Whether the acceptance explicitly covers known exploitation. |
+| `attribution` | Source notices to keep with the results. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
+| `site` | Site name. |
+| `before_collected_at` | Collection time of the earlier inventory. |
+| `after_collected_at` | Collection time of the later inventory. |
+| `core` | Change of WordPress version, if any. [Component change](#component-change) |
+| `added[]` | Components confirmed added. [Component change](#component-change) |
+| `removed[]` | Components confirmed removed. [Component change](#component-change) |
+| `updated[]` | Components whose versions changed. [Component change](#component-change) |
+| `spellings[]` | Changes of spelling alone. [Component change](#component-change) |
+| `not_seen_now[]` | Components missing from a later list that may be incomplete. [Component change](#component-change) |
+| `not_known_before[]` | Components missing from an earlier list that may be incomplete. [Component change](#component-change) |
+| `findings_compared` | Whether findings could be compared. |
+| `same_collection` | Whether the reports compare the same collection after a rematch. |
+| `findings_no_longer_in_data[]` | Findings missing from the new data with no proof of a fix. [Finding details](#finding-details) |
+| `findings_resolved[]` | Findings confirmed gone. [Finding details](#finding-details) |
+| `findings_new[]` | Findings appearing for the first time in this comparison. [Finding details](#finding-details) |
+| `notes[]` | Limits of the comparison and differences between scans. |
+| `warnings[]` | Warnings about reversed dates or differing labels, also on stderr. |
+| `attribution[]` | Source notices to keep with the results. |
+| `findings_accepted[]` | Previously open findings now accepted. [Finding details](#finding-details) |
+| `acceptances_expired[]` | Findings whose acceptance expired between comparisons. [Finding details](#finding-details) |
+| `acceptances_withdrawn[]` | Findings whose previous acceptance was removed. [Finding details](#finding-details) |
+| `findings_now_exploited[]` | Findings newly marked as exploited, apart from suspended acceptances. [Finding details](#finding-details) |
+| `acceptances_suspended[]` | Findings whose acceptance stopped counting because of known exploitation. [Finding details](#finding-details) |
+| `findings_unconfirmed[]` | Earlier findings that could not be checked again. [Finding details](#finding-details) |
+
+### Fields of diff for two directories
+
+| CSV column | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `change` | Kind of change on this row. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `old_version` | Previous version. On finding rows, the affected version. |
+| `new_version` | Version in the later inventory. |
+| `direction` | Upgrade or downgrade where the versions have an order. |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `previous_severity` | Rating before the increase. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `cve` | CVE number, if assigned. |
+| `title` | Advisory title or, on a core file row, a summary of the paths. |
+| `acceptance_expires` | Last day the acceptance counts, in UTC. |
+| `acceptance_reason` | Reason given for the acceptance, if available. |
+| `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
+| `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
+| `exploited_date_added` | Day the publisher added that CVE to the list. |
+| `exploited_ransomware` | Whether the list reports use in ransomware campaigns. |
+| `problem` | Problem code or name of a file that could not be loaded. |
+| `findings_not_compared` | Open findings in the new scan without a comparable earlier check. |
+| `update_to` | Highest listed fix for the component when the scan could confirm it. |
+| `severity_source` | Other dataset that supplied the higher rating. |
+| `accept_exploited` | Whether the acceptance explicitly covers known exploitation. |
+| `attribution` | Source notices to keep with the results. |
+
+| JSON field | Meaning |
+| --- | --- |
+| `min_severity` | Filter applied to findings. |
+| `new_only` | Whether the view was limited to changes needing attention. |
+| `totals` | Counts across the fleet before filtering. [Comparison totals](#comparison-totals) |
+| `findings_left_out` | Open findings omitted by the severity filter. |
+| `sites[]` | Comparison results by site. [Changes on a site](#changes-on-a-site) |
+| `files_not_loaded[]` | Files that could not be used. |
+| `attribution[]` | Source notices to keep with the results. |
+
+### Release coverage
+
+| JSON field | Meaning |
+| --- | --- |
+| `total` | All installed entries across the fleet, including core on each site. |
+| `known` | Installed entries with a known public release, across the fleet. |
+| `not_checked_source` | Entries outside the public comparison or with uncertain identity. |
+| `not_listed` | Entries missing from the release file. |
+| `no_data` | Entries from scans without release data. |
+| `version_unknown` | Entries with an unknown installed version. |
+| `not_comparable` | Entries whose versions cannot be ordered. |
+| `updates` | Installed entries with a newer release. |
+| `core_behind` | Sites behind on their installed WordPress branch. |
+| `core_newer_major` | Sites current on their branch with a newer major available. |
+| `stale_sites` | Sites whose release file was stale at collection. |
+
+### Site summary
+
+| JSON field | Meaning |
+| --- | --- |
+| `updates` | Installed entries with a newer release. |
+| `core_differences` | Listed core files that differed or were missing on this site. |
+| `name` | Site name as shown in the fleet. |
+| `file` | Inventory file. An absolute path is shortened to the file name. |
+| `wordpress` | Installed WordPress version. |
+| `plugins` | Plugin entries, including must-use plugins. |
+| `themes` | Theme entries. |
+| `findings` | Open findings by severity. [Counts by severity](#counts-by-severity) |
+| `undetermined` | Components the advisory check could not compare. |
+| `status` | Inventory status, complete or partial. |
+| `findings_without_fix` | Open rated findings without a listed fix above the installed version. |
+| `incomplete_checks[]` | Checks that were partial or failed. |
+| `collected_at` | When the scanner read the site. |
+| `rematched` | Whether saved versions were checked again. |
+| `matched_at` | When the rematch ran. |
+| `dataset_fetched_at` | When the WordPress advisory data was fetched. |
+| `dataset_stale` | Whether either advisory dataset was stale at comparison time. |
+| `accepted_findings` | Accepted findings by severity, counted separately. [Counts by severity](#counts-by-severity) |
+| `expired_acceptances` | Findings open again because acceptance expired. |
+| `composer_dataset_fetched_at` | When the Composer advisory data was fetched. |
+| `composer_listed_not_checked` | Whether packages were listed without a check for vulnerabilities. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `suspended_acceptances` | Findings open because the acceptance does not cover known exploitation. |
+| `exploited_list_fetched_at` | When the list of known exploited vulnerabilities was fetched. |
+| `exploited_list_stale` | Whether that list was stale at comparison time. |
+| `missing_software` | Plugins and themes found only in the lockfile. |
+
+### Summary totals
+
+| JSON field | Meaning |
+| --- | --- |
+| `sites_with_core_differences` | Sites with at least one different or missing core file. |
+| `sites` | Inventories loaded. |
+| `partial` | Sites with partial inventories. |
+| `no_dataset` | Sites without an advisory dataset. |
+| `sites_with_findings` | Sites with an open rated finding. |
+| `plugins` | Plugin entries, including must-use plugins. |
+| `themes` | Theme entries. |
+| `findings` | Open findings by severity. [Counts by severity](#counts-by-severity) |
+| `findings_without_fix` | Open rated findings without a listed fix above the installed version. |
+| `accepted_findings` | Accepted findings by severity, counted separately. [Counts by severity](#counts-by-severity) |
+| `expired_acceptances` | Findings open again because acceptance expired. |
+| `composer_checked` | Sites with a list of packages and Composer advisory data. |
+| `composer_only` | Sites checked only for Composer vulnerabilities. |
+| `exploited_checked` | Sites checked against the list of known exploited vulnerabilities. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `suspended_acceptances` | Findings open because the acceptance does not cover known exploitation. |
+| `sites_with_critical_or_high` | Sites with an open critical or high finding. |
+| `findings_repeated` | Extra rated open findings for the same advisory on other main files of one plugin on one site. |
+
+### Vulnerable component
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `sites[]` | Site names for this entry. |
+| `findings` | Open rated findings on the listed sites. |
+| `worst_severity` | Highest severity among open findings. |
+| `fixed_in` | Highest fix listed by the matched advisories. |
+| `fixed_in_spellings[]` | All spellings of that fix when there are several. |
+| `fixed_in_branch_dependent` | Whether the fix applies only to its own branch. |
+| `some_unfixed` | Whether any matched advisory lacks a fix. |
+| `malicious` | Whether the package itself is malicious. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `update_to` | Common update target across the listed sites, when known. |
+| `update_to_spellings[]` | All spellings of the common target when there are several. |
+
+### Installed release
+
+| JSON field | Meaning |
+| --- | --- |
+| `version` | Spelling chosen for this release. |
+| `spellings[]` | All spellings and their sites when a release has more than one spelling. [Version spelling](#version-spelling) |
+| `count` | Number of distinct sites with this release. |
+| `sites[]` | Site names for this entry. |
+
+### Expiring acceptance
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `cve` | CVE number, if assigned. |
+| `expires` | Last day the acceptance counts, in UTC. |
+| `sites[]` | Site names for this entry. |
+
+### Release comparison
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `latest` | Newest release in the supplied file. |
+| `branch_latest` | Newest listed WordPress release on the installed branch. |
+| `branch_status` | For a core update, behind on this branch or newer_major when current on it. |
+| `note` | Warning when several entries could be the main plugin file. |
+| `coverage` | Compared, a reason comparison was unavailable, or no_data. |
+| `versions[]` | Installed releases with their sites. [Installed release](#installed-release) |
+| `sites_behind[]` | Sites with an older installed version than latest. |
+
+### Search terms
+
+| JSON field | Meaning |
+| --- | --- |
+| `type` | Requested component type or any. |
+| `slug` | Slug or pattern to match. |
+| `constraint` | Version filter. [Version comparison](#version-comparison) |
+
+### Search result
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `version` | Installed version. |
+| `kind` | Plugin kind or Composer group, otherwise empty. |
+| `findings` | Open finding count, null if unchecked. |
+| `worst_severity` | Highest severity among open findings. |
+| `undetermined` | Whether the advisory check could not compare this entry. |
+| `version_unknown` | Whether the version filter could not be applied. |
+| `accepted_findings` | Accepted finding count, null if unchecked. |
+| `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+
+### Missing list
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `list` | Which list of components was affected. |
+
+### Incomplete list
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `list` | Which list of components was affected. |
+| `cause` | Check and reason for the gap. |
+
+### Component in use
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `sites` | Distinct sites with the component, across all versions. |
+| `versions[]` | Installed releases with their sites. [Installed release](#installed-release) |
+
+### Core file change
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `change` | Different, missing or resolved. |
+| `count` | Full number of paths in this group. |
+| `paths[]` | Sample of up to 20 paths. |
+
+### Finding on a site
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| All fields of [Finding details](#finding-details) | In this same object |
+
+### Partial check
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `cause` | Check and reason for the gap. |
+
+### Missing software
+
+| JSON field | Meaning |
+| --- | --- |
+| `site` | Site name. |
+| `count` | Number of plugins and themes found only in the lockfile. |
+
+### Component change
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `old_version` | Version in the earlier inventory. |
+| `new_version` | Version in the later inventory. |
+| `direction` | Upgrade or downgrade where the versions have an order. |
+| `not_comparable` | Whether a version lacked an order. |
+
+### Finding details
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Plugin file relative to its plugin directory. |
+| `installed_version` | Installed version of the component. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `title` | Advisory title. |
+| `cve` | CVE number, if assigned. |
+| `other_cves[]` | Further CVE numbers for this vulnerability. |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `cvss` | CVSS base score when available. |
+| `severity_source` | Other dataset that supplied the higher rating. |
+| `fixed_version` | Lowest listed fix above the installed version, if any. |
+| `fixed_version_branch_dependent` | Whether the listed fix is specific to one release branch. |
+| `update_to` | Highest listed fix for the component when the scan could confirm it. |
+| `update_advice` | Advice from inventory 1.2, including later targets than the listed fixes. [Update advice](#update-advice) |
+| `source` | Source of the advisory. |
+| `reference` | Advisory link, or an empty string. |
+| `confidence` | Low for a plugin with its own update source. |
+| `composer_group` | Runtime or development for a Composer package. |
+| `malicious` | Whether the package itself is malicious. |
+| `installed_as` | Plugin or theme also installed under the package name. [Related component](#related-component) |
+| `also_reported[]` | Reports of the same vulnerability in the Composer data. [Related advisory](#related-advisory) |
+| `known_exploited` | Matching list entry, null when no match was established. [Exploited vulnerability](#exploited-vulnerability) |
+| `accepted` | Acceptance that still counts. [Acceptance details](#acceptance-details) |
+| `expired_acceptance` | Acceptance whose last day has passed. [Acceptance details](#acceptance-details) |
+| `suspended_acceptance` | Acceptance set aside because of known exploitation. [Acceptance details](#acceptance-details) |
+
+### Comparison totals
+
+| JSON field | Meaning |
+| --- | --- |
+| `compared` | Sites compared. |
+| `not_compared` | Sites that could not be compared. |
+| `not_scanned_now` | Sites only in the earlier directory. |
+| `new_sites` | Sites only in the later directory. |
+| `sites_with_problems` | Sites with at least one comparison problem. |
+| `sites_checked_less` | Sites missing now, with new gaps or with findings no longer checked. |
+| `findings_new` | New open findings across the fleet. |
+| `findings_new_accepted` | New findings already accepted. |
+| `findings_now_exploited` | Findings newly marked as exploited, including suspended acceptances. |
+| `severity_raised` | Open findings rated higher now. |
+| `no_longer_accepted` | Acceptances that expired or were withdrawn. |
+| `findings_accepted` | Previously open findings now accepted. |
+| `findings_no_longer_in_data` | Findings missing from the new data with no proof of a fix. |
+| `findings_resolved` | Findings confirmed gone. |
+| `component_changes` | Confirmed changes, excluding changes of spelling alone. |
+| `components_not_seen_now` | Components that may have been removed. |
+| `components_not_known_before` | Components that may have been added. |
+| `findings_not_compared` | Open findings in the new scan without a comparable earlier check. |
+| `findings_not_checked_now` | Number of earlier findings that could not be checked again. |
+
+### Changes on a site
+
+| JSON field | Meaning |
+| --- | --- |
+| `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
+| `site` | Site name. |
+| `state` | Whether compared, not compared, new or missing now. |
+| `problems[]` | Codes for gaps in this comparison. |
+| `problems_new[]` | Problems absent from the earlier scan. |
+| `partial_cause` | What the later partial scan could not check. |
+| `partial_cause_new` | Parts of that gap the earlier scan could check. |
+| `before_collected_at` | Collection time of the earlier inventory. |
+| `after_collected_at` | Collection time of the later inventory. |
+| `dataset_stale` | Whether the later scan had stale advisory data or a stale exploited list. |
+| `different_advisory_data` | Whether the recorded details of the advisory data differed. |
+| `core` | Change of WordPress version, if any. [Component change](#component-change) |
+| `added[]` | Components confirmed added. [Component change](#component-change) |
+| `removed[]` | Components confirmed removed. [Component change](#component-change) |
+| `updated[]` | Components whose versions changed. [Component change](#component-change) |
+| `spellings[]` | Changes of spelling alone. [Component change](#component-change) |
+| `not_seen_now[]` | Components missing from a later list that may be incomplete. [Component change](#component-change) |
+| `not_known_before[]` | Components missing from an earlier list that may be incomplete. [Component change](#component-change) |
+| `findings_new[]` | Findings appearing for the first time in this comparison. [Finding details](#finding-details) |
+| `findings_now_exploited[]` | Findings newly marked as exploited, apart from suspended acceptances. [Finding details](#finding-details) |
+| `acceptances_suspended[]` | Findings whose acceptance stopped counting because of known exploitation. [Finding details](#finding-details) |
+| `severity_raised[]` | Open findings rated higher now. [Raised severity](#raised-severity) |
+| `acceptances_expired[]` | Findings whose acceptance expired between comparisons. [Finding details](#finding-details) |
+| `acceptances_withdrawn[]` | Findings whose previous acceptance was removed. [Finding details](#finding-details) |
+| `findings_accepted[]` | Previously open findings now accepted. [Finding details](#finding-details) |
+| `same_collection` | Whether the reports compare the same collection after a rematch. |
+| `findings_no_longer_in_data[]` | Findings missing from the new data with no proof of a fix. [Finding details](#finding-details) |
+| `findings_resolved[]` | Findings confirmed gone. [Finding details](#finding-details) |
+| `findings_unconfirmed[]` | Earlier findings that could not be checked again. [Finding details](#finding-details) |
+| `findings_not_compared` | Open findings in the new scan without a comparable earlier check. |
+| `findings_not_checked_now` | Number of earlier findings that could not be checked again. |
+| `exploited_not_compared` | Whether the older scan lacked the list needed to compare exploitation marks. |
+
+### Counts by severity
+
+| JSON field | Meaning |
+| --- | --- |
+| `critical` | Critical findings. |
+| `high` | High findings. |
+| `medium` | Medium findings. |
+| `low` | Low findings. |
+| `unknown` | Informational notices. |
+
+### Version spelling
+
+| JSON field | Meaning |
+| --- | --- |
+| `version` | Installed version. |
+| `sites[]` | Site names for this entry. |
+
+### Version comparison
+
+| JSON field | Meaning |
+| --- | --- |
+| `op` | Comparison operator, empty without a filter. |
+| `version` | Version to compare against. |
+| `and` | Next comparison that must also hold, or null. [Version comparison](#version-comparison) |
+
+### Update advice
+
+| JSON field | Meaning |
+| --- | --- |
+| `version` | Suggested target, or the insufficient highest fix for none_known. |
+| `instead_of` | Highest listed fix passed over for a later version. |
+| `state` | How well the data supports the target (clean, unfixed, uncertain or none_known). |
+
+### Related component
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Plugin or theme. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `entry_id` | Always null for this link to a plugin or theme. |
+
+### Related advisory
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `composer_group` | Runtime or development for a Composer package. |
+| `installed_version` | Installed version of the component. |
+| `advisory_id` | Identifier assigned by the advisory source. |
+| `severity` | Severity rating, or unknown for an informational notice. |
+| `cvss` | CVSS base score when available. |
+| `fixed_version` | Lowest listed fix above the installed version, if any. |
+| `source` | Source of the advisory. |
+| `reference` | Advisory link, or an empty string. |
+
+### Exploited vulnerability
+
+| JSON field | Meaning |
+| --- | --- |
+| `cve` | CVE number, if assigned. |
+| `date_added` | Day the publisher added this CVE to the list. |
+| `ransomware` | Whether the list reports use in ransomware campaigns. |
+
+### Acceptance details
+
+| JSON field | Meaning |
+| --- | --- |
+| `reason` | Why the finding was accepted, if supplied. |
+| `expires` | Last day the acceptance counts, in UTC. |
+| `accept_exploited` | Whether the acceptance explicitly covers known exploitation. |
+
+### Raised severity
+
+| JSON field | Meaning |
+| --- | --- |
+| `previous_severity` | Rating before the increase. |
+| All fields of [Finding details](#finding-details) | In this same object |
+
+<!-- END GENERATED -->

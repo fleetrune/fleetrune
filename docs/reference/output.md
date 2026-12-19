@@ -219,6 +219,7 @@ Reason codes (checks[].reason):
   no_dataset         No advisory dataset was given, so no vulnerability check was run.
   stale_dataset      The advisory dataset is older than the allowed age; advisories published since
                      it was fetched are missing.
+  stale_collection   The collection is older than the allowed age. Scan the site again.
   optional_not_found The site has no composer.lock. The Composer check was optional.
   not_found          An expected file or directory was not found.
   unreadable         A file or directory could not be read (permissions or an I/O error).

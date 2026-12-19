@@ -47,10 +47,13 @@ the other inventories are still compared. If a report exceeds the output
 limit, the run stops and names the input and how many reports were written.
 
 Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory,
-a collection more than 24 hours ahead or output failure. Findings alone do not change the code.
+a collection more than 24 hours ahead or output failure. Findings alone do
+not change the code.
+rematch has no --fail-on. Use --fail-on with fleet findings on the saved results.
 
   fleetrune rematch before --advisories=data.json --out-dir=after
   fleetrune fleet diff before after
+  fleetrune fleet findings after --fail-on=high,incomplete
 ```
 
 <!-- END GENERATED -->

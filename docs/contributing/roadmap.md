@@ -110,6 +110,10 @@ yet. The scanner gains no network access.
   name, the scan keeps each public comparison and flags the entries.
   Fleet reports count sites behind on their core branch separately from
   those current on it with a newer major available.
+  The [fleet reference](../reference/cli/fleet.md#csv-columns-and-json-fields)
+  lists every CSV column and JSON field. The summary header stays the same
+  with or without core checks and release data. Markdown comparisons name
+  components as the site report does.
 - [Upload preview](../guides/upload-to-cloud.md#available-updates) with
   update counts for core, plugins and themes. It shows the age of the
   release data, marks stale data and names a missing optional lockfile.

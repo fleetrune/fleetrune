@@ -1,0 +1,38 @@
+{
+  "coverage": {
+    "total": 1,
+    "known": 0,
+    "not_checked_source": 0,
+    "not_listed": 0,
+    "no_data": 1,
+    "version_unknown": 0,
+    "not_comparable": 0,
+    "updates": 0,
+    "core_behind": 0,
+    "core_newer_major": 0,
+    "stale_sites": 0
+  },
+  "components": [
+    {
+      "component_type": "core",
+      "slug": "wordpress",
+      "latest": null,
+      "branch_latest": null,
+      "branch_status": null,
+      "note": null,
+      "coverage": "no_data",
+      "versions": [
+        {
+          "version": null,
+          "spellings": [],
+          "count": 1,
+          "sites": [
+            "demo"
+          ]
+        }
+      ],
+      "sites_behind": []
+    }
+  ],
+  "partial_sites": 0
+}

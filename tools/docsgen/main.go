@@ -12,6 +12,7 @@
 //	advisories-help                                      fleetrune-advisories --help
 //	upload-help                                          fleetrune-upload --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
+//	fleet-fields                                         tables from the fleet views
 //	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
@@ -107,10 +108,11 @@ func buildBinaries(root, dir string) error {
 	if goTool == "" {
 		goTool = "go"
 	}
-	for _, name := range []string{"fleetrune", "fleetrune-advisories", "fleetrune-upload"} {
+	for _, pkg := range []string{"./cmd/fleetrune", "./cmd/fleetrune-advisories", "./cmd/fleetrune-upload", "./tools/docsgen/fleetfields"} {
+		name := filepath.Base(pkg)
 		cmd := exec.Command(goTool, "build", "-trimpath", "-buildvcs=false",
 			"-ldflags", "-X "+modulePath+"/internal/buildinfo.Version="+docsVersion,
-			"-o", filepath.Join(dir, name), "./cmd/"+name)
+			"-o", filepath.Join(dir, name), pkg)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {

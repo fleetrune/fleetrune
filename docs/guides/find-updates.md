@@ -1,7 +1,7 @@
 ---
 title: "Find updates"
 description: "Compare WordPress core, plugins and themes with a local copy of the public release list."
-weight: 64
+weight: 25
 ---
 
 # Find updates
@@ -68,13 +68,17 @@ fleetrune-advisories inspect "$file"
 fleetrune scan testdata/sites/standard --releases="$file"
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 out="$HOME/fleetrune-demo/updates"
-fleetrune scan-all --out="$out" --releases="$file" testdata/sites/standard testdata/sites/bedrock
+fleetrune scan-all --out="$out" --releases="$file" \
+  --advisories=testdata/advisories/sample-advisories.json \
+  testdata/sites/standard testdata/sites/bedrock
 fleetrune fleet updates "$out"
 fleetrune fleet updates "$out" --format=csv
 ```
 
-For your sites replace the file with the one you fetched and the directories
-with yours. Use `--advisories` too if you want to check vulnerabilities.
+The sample scan ends with 1. One plugin has an advisory but no usable
+version. Both sites still have inventories. For your sites use your
+directories and the files you fetched. Leave out `--advisories` to check
+only releases.
 A new file takes effect at the next scan. Saved reports keep the comparison
 as it was. Updates gives the time the file was made and its age at the scan.
 After seven days the scan warns and still uses the file. Newer releases
@@ -106,9 +110,43 @@ its publisher. Must-use plugins and Composer packages have no directory
 comparison. Drop-ins are not inventoried. The coverage line shows the
 share of each directory saved. A gap within the limit gives no warning.
 
-`not_listed` means the slug is missing from this copy of the WordPress.org
-directory. The component may be premium, custom, closed or missed by the
-fetch. `not_comparable` means a version could not be compared.
+## Which sites to update first
+
+**1. Start with the work list.** Run `fleetrune fleet findings DIR` on
+the inventories. Check known exploitation first, then severity. Read
+"Update to" for each site. In a 1.2 inventory, read `update_advice.state`
+with `update_advice.version` when present. A fix can be older than
+`latest`. In the sample, core has a fix in 6.7.2 and the release file
+lists 6.9. With `none_known`, even the version named needs a later fix.
+See [which version to update to](../reference/cli/fleet.md#which-version-to-update-to).
+
+```sh
+fleetrune fleet findings "$out"
+```
+
+**2. List the sites behind.** Use the same directory. To keep only
+components with a newer release, pipe the JSON to `jq`.
+
+```sh
+fleetrune fleet updates "$out" --format=json | jq '.components[] | select((.sites_behind | length) > 0) | {component_type, slug, latest, sites_behind}'
+```
+
+The sample gives two rows. WordPress is behind on both sites and
+`agency-tools` on `standard`. That makes three updates.
+
+**3. Check what the list left out.** Read the full `fleet updates`
+report too. With valid inventories all made without `--releases`, it
+says "no data" and exits 0. Scan with a release file before drawing
+conclusions from an empty list.
+
+| Latest in `fleet updates` | `components[].coverage` | What it means |
+| --- | --- | --- |
+| A version | `compared` | The inventory's `release.state` is `update_available`, `up_to_date` or `newer_than_listed`. Only the first puts a site in `sites_behind`. |
+| release could not be checked | `not_checked_source` | Check the source or identity below. |
+| not listed | `not_listed` | This copy lacks the slug. It may be private, closed or missed by the fetch. |
+| A version and "installed unknown" | `version_unknown` | Check the installed version by hand. |
+| A version and "not comparable" | `not_comparable` | The versions have no reliable order. |
+| no data | `no_data` | The scan had no release file. There is no `release` object. |
 
 ## Check the source
 
@@ -116,6 +154,9 @@ For `not_checked_source`, read the reason in the inventory. When the report
 says "identity uncertain", check where the component came from before
 choosing an update. FleetRune skips the public comparison for these entries.
 
+- A plugin or theme with a custom update source. Ask its publisher.
+- A must-use plugin. Check with whoever supplies it.
+- A Composer package. Check the package with Composer.
 - A plugin file directly in `plugins/`, except `hello.php`, which matches
   `hello-dolly`.
 - Extra plugin entries when exactly one file matches `folder/folder.php`,

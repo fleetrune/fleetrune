@@ -12,7 +12,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about Composer packages was given, and "1.2" instead when update_advice says more than update_to, with --releases, --core-checksums or --no-composer-dev, or when --include-composer=if-present finds no lockfile. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
+	{"schema_version", "string", `A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --include-composer=if-present finds no lockfile, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.`},
 	{"scanner_version", "string", "FleetRune version that collected the components. A rematch keeps it, even for an older scan."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"matched_at", "string", "(1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC."},

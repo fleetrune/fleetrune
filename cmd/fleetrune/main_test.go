@@ -340,6 +340,7 @@ func TestHelpOptions(t *testing.T) {
 		{"scan-all", "--no-color"},
 		{"fleet", "diff does not accept incomplete"},
 		{"rematch", "4 invalid inventory, a collection more than 24 hours ahead"},
+		{"rematch", "rematch has no --fail-on. Use --fail-on with fleet findings"},
 	} {
 		if !strings.Contains(flatten(runCmd("help", tc.topic).stdout), tc.want) {
 			t.Errorf("help %s lacks %q", tc.topic, tc.want)
@@ -383,6 +384,17 @@ func TestInfoPages(t *testing.T) {
 	for _, want := range []string{"findings[].advisory_id", "plugins[].origin_hint", "checks[].reason"} {
 		if !strings.Contains(fields, want) {
 			t.Errorf("--list-data-fields lacks %q", want)
+		}
+	}
+}
+
+func TestListDataFieldsVersions(t *testing.T) {
+	fields := runCmd("scan", "--list-data-fields").stdout
+	_, fields, _ = strings.Cut(fields, "schema_version")
+	version, _, _ := strings.Cut(fields, "scanner_version")
+	for _, trigger := range []string{"--releases", "--core-checksums", "--no-composer-dev", "--include-composer=if-present", "update_advice", "rematch"} {
+		if !strings.Contains(version, trigger) {
+			t.Errorf("missing %s in %s", trigger, version)
 		}
 	}
 }

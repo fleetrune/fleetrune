@@ -29,7 +29,7 @@ brief. [Brief and answer](brief-and-answer.md#the-fields-of-an-answer).
 
 Said in "Update to": less than this version is not enough, but FleetRune cannot confirm that this
 one is enough: another advisory may cover it, or FleetRune cannot tell, because the result has
-schema 1.0 (a scan without `--accepted`, `--exploited` or Composer data), is from 0.2.0 or earlier,
+schema 1.0, is from 0.2.0 or earlier,
 or the sites in a `fleet` view need different versions.
 Read the advisory and take the newest version without a known vulnerability.
 [What to update](matching.md#what-to-update-the-action-table).
@@ -53,9 +53,14 @@ package and its version. Sites built with Bedrock have one; most others do not.
 
 ## Coverage
 
-The part of a [brief](#brief) that says what it cannot answer for, and on how many sites: checks that
-did not finish, old data, results too old to trust. An [answer](#answer) must repeat each of its
-warnings. [What was not checked](brief-and-answer.md#what-was-not-checked).
+The [COVERAGE block](../start/read-a-report.md#coverage) shows whether
+the inventory is complete, how many versions are known and which
+vulnerability data the scan used. A complete inventory can still have
+[incomplete coverage](#incomplete).
+
+In a [brief](#brief), coverage lists unfinished checks, old data and old results,
+with the number of sites affected. An [answer](#answer) must repeat each warning.
+[What was not checked](brief-and-answer.md#what-was-not-checked).
 
 ## CVE
 
@@ -83,7 +88,9 @@ takes the place of a part of WordPress. FleetRune neither reads nor lists drop-i
 
 A number a program ends with. Scripts, cron and CI systems act on it, and take every number except
 `0` as a failure. In FleetRune `0` means that the command did its work, not that there are no
-findings. `1` means [partial](#partial) and `5` means that `--fail-on` found something.
+findings. A scan gives `1` for a [partial](#partial) result, `5` for a finding
+or core file that meets a threshold, and `6` for [incomplete](#incomplete)
+coverage with `--fail-on=incomplete`. Exit 5 takes precedence over 6.
 [All exit codes](exit-codes.md).
 
 ## Finding
@@ -96,6 +103,14 @@ by version: no proof that the site can be attacked.
 
 All the sites you look after. The commands `fleetrune fleet ...` answer questions about many
 saved [inventories](#inventory) at once.
+
+## Incomplete
+
+Coverage has a gap. For example, a scan can list every plugin but have
+no advisory data to check it against. With `--fail-on=incomplete`, a gap
+can give exit 6 in `scan`, `scan-all` or `fleet findings`. A missing
+optional lockfile alone is no gap.
+[Which gaps count](exit-codes.md#incomplete-coverage).
 
 ## Informational notice
 
@@ -156,6 +171,20 @@ A scan that could not check everything: a file could not be read, a plugin has n
 was not followed. The report says what is missing. "Not listed" then does not mean "not there".
 [Reason codes](output.md#partial-results-and-reason-codes).
 
+## Release data / update available
+
+A local file of public releases for WordPress core, plugins and themes.
+With `--releases`, a scan reports `update_available` when the file lists
+a newer release. This says nothing about whether it fixes a vulnerability.
+[Find updates](../guides/find-updates.md).
+
+## Rematch
+
+[`fleetrune rematch`](cli/rematch.md) checks saved versions against fresh
+advisory data. `collected_at` says when the site was read. `matched_at`
+says when the comparison ran. A rematch keeps the release comparisons
+from the scan. Scan again to confirm a fix.
+
 ## Slug
 
 The folder name of a plugin or theme: `akismet`, `contact-form-7`. WordPress.org uses the same name
@@ -167,11 +196,21 @@ folder cannot be matched.
 A copy of the few files a scan needs, made so that the live site need not be touched. It holds no
 passwords, uploads or database. [Scan a snapshot](../guides/scan-a-snapshot.md).
 
+## Spelling
+
+How a version was written. For example, `v1.5` and `1.5` name one release.
+The fleet views count it once. A change of spelling alone appears under
+"Spelling only" in `fleet diff`.
+[Version comparison](matching.md#version-comparison).
+
 ## Stale
 
-Vulnerability data that is too old: more than 7 days, unless you choose another limit. It is still
-used, but newer vulnerabilities are missing, and every report says so.
-[Staleness](../guides/vulnerability-data.md#staleness).
+Older than the allowed age, seven days by default for advisory data,
+release data and the collection used by a rematch. The limits are
+`--max-advisory-age`, `--max-release-age` and `--max-collection-age`.
+[Stale advisory data](../guides/vulnerability-data.md#staleness) can give
+exit 6 with `--fail-on=incomplete`. Stale release data gives a warning
+only. A stale collection makes a rematch partial (exit 1).
 
 ## Undetermined
 
@@ -185,7 +224,12 @@ makes a finding [low confidence](#low-confidence).
 
 ## Work list
 
-An [answer](#answer) as a plain list of work: the action, the components with their versions, and
+In `scan` and `fleet findings`, the [work list](../start/read-a-report.md#the-work-list)
+groups the open findings shown into one job per component and site.
+Known exploitation comes first, then severity. Several main files of one
+plugin can share a job.
+
+For an AI [answer](#answer), the list gives the action, the components with their versions, and
 the sites. FleetRune puts it together from the answer and the brief, so the versions and links are
 FleetRune's. `fleet check-answer --work-list` prints it with site numbers.
 [What the work list says](brief-and-answer.md#what-the-work-list-says).

@@ -11,12 +11,14 @@ saved results, and `$D` the data folder, `"$HOME/fleetrune/data"` in the guides.
 the page with the details. For `jq` over saved results, see the
 [jq cheat sheet](../../examples/jq-cheatsheet.md).
 
-## Vulnerability data
+## Vulnerability and release data
 
 | Task | Command |
 | --- | --- |
 | [Fetch all three files](../guides/vulnerability-data.md#fetch-the-data) (the key in `WORDFENCE_API_KEY`) | `fleetrune-advisories fetch --source=all --out-dir="$D"` |
 | Fetch the two files that need no key | `fleetrune-advisories fetch --source=osv-packagist,cisa-kev --out-dir="$D"` |
+| [Fetch releases](../guides/find-updates.md) separately | `fleetrune-advisories fetch --source=releases --out-dir="$D"` |
+| Stop on stale data (exit 1) | `fleetrune-advisories inspect "$D/wordfence.json" --fail-if-stale` |
 | [How old is a file?](../guides/vulnerability-data.md#staleness) | `fleetrune-advisories inspect "$D/wordfence.json" --max-age=7d` |
 
 ## One site
@@ -26,6 +28,9 @@ the page with the details. For `jq` over saved results, see the
 | What is installed | `fleetrune scan DIR` |
 | Which paths a scan would read, without reading them | `fleetrune scan DIR --dry-run` |
 | [Known vulnerabilities](../start/tutorial.md) | `fleetrune scan DIR --advisories="$D/wordfence.json"` |
+| [Find updates](../guides/find-updates.md) | `fleetrune scan DIR --releases="$D/releases.json"` |
+| List packages if there is a lockfile | `fleetrune scan DIR --include-composer=if-present` |
+| [Leave out development packages](../guides/check-composer-packages.md) | `fleetrune scan DIR --include-composer --no-composer-dev` |
 | [Also Composer packages](../guides/check-composer-packages.md) and [exploited](../guides/known-exploited.md) | `fleetrune scan DIR --include-composer --advisories="$D/wordfence.json" --advisories="$D/osv-packagist.json" --exploited="$D/cisa-kev.json"` |
 | Save the result | `fleetrune scan DIR --label=NAME --advisories="$D/wordfence.json" --format=json > NAME.json` |
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
@@ -54,6 +59,8 @@ the page with the details. For `jq` over saved results, see the
 | Task | Command |
 | --- | --- |
 | [Every site at a glance](cli/fleet.md) | `fleetrune fleet summary INV` |
+| [Which sites are behind](../guides/find-updates.md#which-sites-to-update-first) | `fleetrune fleet updates INV` |
+| [Stop on serious findings or gaps](../guides/ci.md#require-complete-coverage) | `fleetrune fleet findings INV --fail-on=high,incomplete` |
 | Serious findings on all sites | `fleetrune fleet findings INV --min-severity=high,exploited` |
 | [For a spreadsheet](../guides/export-data.md) | `fleetrune fleet findings INV --format=csv > findings.csv` |
 | [Which sites run a plugin](../guides/find-affected-sites.md), at which version | `fleetrune fleet find akismet INV --version='<5.4'` |
@@ -61,6 +68,16 @@ the page with the details. For `jq` over saved results, see the
 | What changed on one site | `fleetrune fleet diff OLD.json NEW.json` |
 | [What is new](../guides/scan-many-sites.md#see-what-is-new) on all sites, and fail for it | `fleetrune fleet diff OLD-INV NEW-INV --new-only --min-severity=high,exploited --fail-on=high,exploited` |
 | Is a file valid? | `fleetrune validate FILE` (inventories and accepted files) |
+
+## Upload to FleetRune Cloud
+
+Use original scans and your [site list](../guides/upload-to-cloud.md).
+Set `URL` to the service address. Review the preview before sending.
+
+| Task | Command |
+| --- | --- |
+| Preview | `fleetrune-upload INV --url="$URL" --sites=upload-list.txt` |
+| Send approved reports | `fleetrune-upload INV --url="$URL" --sites=upload-list.txt --token-file="$HOME/.config/fleetrune/cloud-token" --send` |
 
 ## Work with an AI assistant
 
@@ -77,6 +94,6 @@ the page with the details. For `jq` over saved results, see the
 | --- | --- |
 | Commands and topics | `fleetrune help` |
 | One command or topic | `fleetrune help scan`, `fleetrune help accepted`, `fleetrune help exit-codes` |
-| The JSON Schema of a format | `fleetrune schema inventory` (also `accepted`, `brief`, `answer`) |
+| The JSON Schema of a format | `fleetrune schema inventory` (also `advisories`, `exploited`, `accepted`, `brief`, `answer`) |
 | What an exit code means | [exit codes](exit-codes.md) |
 | An error message | [troubleshooting](../troubleshooting.md) |

@@ -257,17 +257,16 @@ Where the values come from:
 <!-- BEGIN GENERATED: scan --list-data-fields -->
 
 ```text {class=flow}
-Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
-Composer dataset, and 1.2 with --releases, --core-checksums, --no-composer-dev, an absent optional
-composer.lock or when update_advice says more than update_to; full schema: fleetrune schema
-inventory)
+Fields of 'fleetrune scan --format=json' and 'fleetrune rematch --format=json' (full schema:
+fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
-    Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given, and "1.2" instead when update_advice says more than update_to, with
-    --releases, --core-checksums or --no-composer-dev, or when --include-composer=if-present finds
-    no lockfile. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
+    A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It
+    writes 1.2 with --releases, --core-checksums or --no-composer-dev, when
+    --include-composer=if-present finds no lockfile, or instead of 1.1 when update_advice says more
+    than update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2,
+    fields marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.

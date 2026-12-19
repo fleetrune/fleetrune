@@ -116,10 +116,13 @@ The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
 valid inventory in format 1.0, 1.1 or 1.2, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
-preview. Format 1.1 comes from scans with `--accepted`, `--exploited` or a dataset for
-Composer packages, and 1.2 from scans with `--releases`, `--core-checksums` or
-`--no-composer-dev`, from scans with a missing optional lockfile, and from
-the others when `update_to` cannot say which version to update a component to. A report that has reasons of accepted findings needs
+preview. A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited`
+or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
+`--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
+or instead of 1.1 when `update_advice` says more than `update_to`.
+A rematch always writes 1.2.
+
+A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
 needs `--include-composer` or `--remove-composer`. It keeps its format whatever is removed:
 1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
