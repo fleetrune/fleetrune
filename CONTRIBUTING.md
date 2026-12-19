@@ -68,8 +68,8 @@ be merged, however useful the feature.
    open special files, never open for writing. Files outside the root (the
    dataset, inventories, `--sites-file`) are opened with
    `internal/safeopen`. The only scanner code that writes files is
-   `internal/outdir`, used by `scan-all` for its `--out` directory, which
-   must be outside every root; `TestScannerLinkGraph` (tests/security)
+   `internal/outdir`, used by `scan-all --out` and `rematch --out-dir`
+   outside all sites. `TestScannerLinkGraph` (tests/security)
    fails if anything else can reach a file-writing call.
 3. **Fixed policy.** Paths and limits are compile-time constants in
    `internal/policy`. No flag, environment variable or config file may add

@@ -483,7 +483,7 @@ func (f *File) Names(label string) string {
 func (f *File) UsedLabel(label string) bool { return f.byLabel[label] }
 
 // Apply marks the findings of inv that an entry covers: accepted through the
-// entry's last day, judged by the day of the scan in UTC, and as expired
+// entry's last day, judged by the day of the comparison in UTC, and as expired
 // after it. The acceptance of a finding marked as known to be exploited is
 // suspended unless the entry says accept_exploited, so package exploited has
 // to run first. It sets the schema version that carries the marks, also when
@@ -495,7 +495,7 @@ func (f *File) Apply(inv *model.Inventory) {
 		f.partial = true
 	}
 	f.packages = f.packages || inv.ComposerAdvisories != nil
-	day := report.FormatDate(inv.CollectedAt)
+	day := report.FormatDate(inv.ComparisonTime())
 	if inv.Label != nil {
 		f.labels[*inv.Label] = true
 	}

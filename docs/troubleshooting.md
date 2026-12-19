@@ -313,6 +313,18 @@ $ fleetrune scan testdata/sites/bedrock --advisories=testdata/advisories/sample-
 
 Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 
+## fleetrune rematch
+
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `This comparison used a stale collection` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
+| `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
+| `--composer-advisories must cover Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
+| `collection time is in the future` | 4 | Check both clocks and the original file |
+| `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
+
+See [rematch](reference/cli/rematch.md) for directory inputs and limits.
+
 ## fleetrune scan-all
 
 | Message | Exit | Cause | Fix |
@@ -556,7 +568,7 @@ These exit 4.
 | `schema takes one name: inventory, advisories, accepted, exploited, brief or answer` | 2 | |
 | `unknown schema "x" (use inventory, advisories, accepted, exploited, brief or answer)` | 2 | |
 | `help takes one command or topic` | 2 | |
-| `no help for "bogus"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
+| `no help for "bogus"; commands: scan, scan-all, rematch, report, fleet, validate, schema, version; topics: accepted, advisories, brief, ci, exit-codes, exploited, security, snapshots` | 2 | |
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 

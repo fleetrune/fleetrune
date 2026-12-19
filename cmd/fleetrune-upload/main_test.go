@@ -1575,3 +1575,15 @@ func TestHelpAndVersion(t *testing.T) {
 func TestPluginsCannotBeRemoved(t *testing.T) {
 	want(t, exec(t, "x.json", "--remove-plugins"), 2, "cannot be left out")
 }
+
+func TestPreviewOfRematch(t *testing.T) {
+	inv := &model.Inventory{SchemaVersion: "1.2", ScannerVersion: "0.3.1-dev", CollectedAt: "2026-12-01T10:00:00Z",
+		MatchedAt: "2026-12-15T10:00:00Z", Rematched: true, CollectionStale: true, Status: model.StatusPartial}
+	var b strings.Builder
+	describe(&b, &item{inv: inv, because: whyExtended(inv, 0)})
+	for _, want := range []string{"collected 2026-12-01", "rematched 2026-12-15", "stale collection"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("lacks %s: %s", want, b.String())
+		}
+	}
+}

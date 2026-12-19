@@ -362,22 +362,25 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	x := Diff(before, after)
 	d.CoreFiles = x.CoreFiles
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
+	same := sameCollection(b, a)
 	switch {
 	case !checked(a):
 		d.State = StateNotCompared
 		return d
-	case !checked(b) || !x.FindingsCompared:
+	case !x.FindingsCompared || !checked(b) && !same:
 		d.State, d.Problems, d.NotCompared = StateNotCompared, append([]string{ProblemOldNotChecked}, d.Problems...), len(open)
 		return d
 	}
 	// More is checked now than before: worth a word only when something open was
 	// found that way.
 	packages := 0
-	for _, f := range open {
-		if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
-			packages++
-		} else if f.ComponentType != TypeComposer && b.Advisories == nil {
-			d.NotCompared++
+	if !same {
+		for _, f := range open {
+			if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
+				packages++
+			} else if f.ComponentType != TypeComposer && b.Advisories == nil {
+				d.NotCompared++
+			}
 		}
 	}
 	if d.NotCompared > 0 {

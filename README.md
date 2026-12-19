@@ -5,8 +5,8 @@ site (core version, plugins, must-use plugins, themes and, if you ask,
 Composer packages) by reading a small, fixed set of files, and matches that
 list against a vulnerability dataset you downloaded beforehand. It runs
 offline, executes nothing, never writes to the site and has no network code.
-The only files it ever writes are the inventories `fleetrune scan-all`
-saves into the output directory you name, which must be outside every site.
+Only `scan-all --out` and `rematch --out-dir` write files. Both save inventories
+in a directory you name outside every site.
 It is built for agencies that maintain tens to hundreds of WordPress sites
 and want one inventory format for all of them.
 
@@ -292,6 +292,10 @@ site directories, or list them in a file with `--sites-file=FILE`
 ([examples/sites-fixtures.txt](examples/sites-fixtures.txt)). FleetRune never
 searches for installations: only the directories you name are scanned.
 
+When a new advisory arrives, [check the saved inventories](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+with `fleetrune rematch` (in development). You need the new data and the
+inventories. You do not need the sites. The reports keep the collection dates.
+
 Want an AI assistant to sort the findings? `fleetrune fleet brief` writes them without the names of
 your sites, and `fleetrune fleet check-answer` checks what comes back. FleetRune itself has no AI in it and
 sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
@@ -324,8 +328,9 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
   build if `net`, `os/exec`, the feed client or the uploader become dependencies, or if a
   raw socket or exec system call becomes reachable in the linked program.
 - It never writes to a site. `scan-all` writes only into its `--out`
-  directory, which must be outside every site (checked by device and inode,
-  not by spelling); a link-graph test proves no other code can create,
+  directory, checked against each site by device and inode. For `rematch`,
+  keep the new or empty `--out-dir` outside all sites. The command has no
+  site paths to check. A link-graph test proves no other code can create,
   rename or remove files.
 - File names, headers and dataset text are treated as hostile: bounded
   grammars, control characters removed, nothing raw in errors.
@@ -352,13 +357,13 @@ The full index is [docs/README.md](docs/README.md).
 | Project | [Examples](examples/), [jq cheat sheet](examples/jq-cheatsheet.md), [changelog](CHANGELOG.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
 The binary documents itself too: `fleetrune help`, `fleetrune help
-<scan|scan-all|report|fleet|validate|schema|advisories|accepted|exploited|brief|exit-codes|security|snapshots|ci>`,
+<scan|scan-all|rematch|report|fleet|validate|schema|advisories|accepted|exploited|brief|exit-codes|security|snapshots|ci>`,
 `fleetrune scan --explain`, `--list-checks` and `--list-data-fields`.
 
 ## Licence
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The only
 third-party dependency is `golang.org/x/sys` (BSD-3-Clause), used by the
-confined file reader and the writer of `scan-all`'s output directory. This
+confined file reader and the output writer for `scan-all` and `rematch`. This
 licence covers the code only: vulnerability data you download is licensed by its
 provider; see [licence and attribution](docs/guides/vulnerability-data.md#licence-and-attribution).

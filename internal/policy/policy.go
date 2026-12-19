@@ -38,6 +38,9 @@ const (
 	MaxReasonLen          = 500       // reason of an accepted finding
 	ScanDeadline          = 30 * time.Second
 	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
+	// DefaultMaxCollectionAge applies to saved component lists only.
+	DefaultMaxCollectionAge = 7 * 24 * time.Hour
+
 	// MaxExploitedReleaseAge: a list of known exploited vulnerabilities whose
 	// publisher released it longer ago than this is stale, however recently
 	// it was fetched. CISA's gaps since 2022 were 18 days at most.

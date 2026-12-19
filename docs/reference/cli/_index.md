@@ -19,6 +19,7 @@ page in the [cheat sheet](../cheat-sheet.md).
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, the exploited list, the accepted file, the sites file; writes only into `OUT` |
+| [`fleetrune rematch DIR --advisories=FILE`](rematch.md) | Compare saved versions with new data | inventories and local data files, writes only into an optional `--out-dir` |
 | [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
 | [`fleetrune fleet summary\|find\|components\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
@@ -57,8 +58,8 @@ Quick start: the second line waits for the key. Paste it and press Enter.
     --advisories=osv-packagist.json --exploited=cisa-kev.json
   fleetrune help advisories       how to get the free key, and what findings mean
 
-Commands: scan, scan-all, report, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | report | fleet | validate | schema
+Commands: scan, scan-all, rematch, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | rematch | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes | security |
           snapshots | ci
 ```
@@ -353,7 +354,8 @@ The boundary
     and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
-    directory, which must be outside every site.
+    directory, which must be outside every site. rematch reads saved inventories
+    and local data. Give it a new or empty --out-dir outside every site.
   - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
     contains no network or subprocess code (checked in its tests).
   - Treats every file name, header and dataset string as hostile: bounded

@@ -112,7 +112,14 @@ func describe(b *strings.Builder, it *item) {
 	default:
 		line("label: none")
 	}
-	line("scanned %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+	if inv.Rematched {
+		line("collected %s, rematched %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.FormatTime(inv.MatchedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+		if inv.CollectionStale {
+			line("%s", report.CollectionWarning(inv))
+		}
+	} else {
+		line("scanned %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.Sanitize(inv.ScannerVersion), inv.Status)
+	}
 	wp := "version unknown"
 	if inv.WordPress.Version != nil {
 		wp = *inv.WordPress.Version

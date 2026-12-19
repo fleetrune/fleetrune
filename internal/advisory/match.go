@@ -46,6 +46,9 @@ type compKey struct{ typ, slug string }
 // Merging them is not possible: each says by omission what it does not know.
 var ErrSameCoverage = errors.New("advisory: two datasets cover the same components")
 
+// ErrWrongCoverage means a rematch option named the other kind of dataset.
+var ErrWrongCoverage = errors.New("advisory: wrong coverage for this option")
+
 // Match streams the datasets at paths, at most one for each thing a dataset
 // covers, and matches them against inv.
 //
@@ -138,6 +141,9 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
+			if inv.Rematched && (i == 0) != (h.Covers == model.CoversWordPress) {
+				return ErrWrongCoverage
+			}
 			m.source = h.Source
 			if metas[h.Covers] != nil {
 				return ErrSameCoverage
@@ -161,6 +167,11 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			return failedCheck(reason), &FileError{Index: i, Err: err}
 		}
 		budget = m.budget
+		if inv.Rematched && hdr.Covers == model.CoversComposer && len(inv.Composer) == 0 {
+			// Validate the whole supplied file even when there is no
+			// package to check. Leave composer_advisories null.
+			continue
+		}
 		if hdr.Covers == model.CoversWordPress {
 			// An unknown core version is undetermined whether or not the
 			// dataset has core records: core is always installed, so "no
@@ -219,6 +230,9 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	}
 
 	var reasons []string
+	if inv.CollectionStale {
+		reasons = append(reasons, model.ReasonStaleCollection)
+	}
 	if stale {
 		reasons = append(reasons, model.ReasonStaleDataset)
 	}

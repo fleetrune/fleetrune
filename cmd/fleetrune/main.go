@@ -83,6 +83,8 @@ func run(args []string, e env) int {
 		return cmdScan(args[1:], e)
 	case "scan-all":
 		return cmdScanAll(args[1:], e)
+	case "rematch":
+		return cmdRematch(args[1:], e)
 	case "report":
 		return cmdReport(args[1:], e)
 	case "fleet":

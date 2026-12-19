@@ -32,8 +32,8 @@ Quick start: the second line waits for the key. Paste it and press Enter.
     --advisories=osv-packagist.json --exploited=cisa-kev.json
   fleetrune help advisories       how to get the free key, and what findings mean
 
-Commands: scan, scan-all, report, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | report | fleet | validate | schema
+Commands: scan, scan-all, rematch, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | rematch | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes | security | snapshots | ci
 `
 
@@ -473,6 +473,36 @@ The format of the answer: fleetrune schema answer. A skill that tells Claude Cod
 and Codex how to do this: https://docs.fleetrune.com/guides/ai-assistant/
 `
 
+const helpRematch = `Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
+
+Compare the components in a saved inventory with local advisory data. No site
+files are read. DIR contributes its visible .json files, one level only.
+Every inventory is validated first. Keep the originals for fleet diff.
+
+  --advisories=FILE           local dataset for core, plugins and themes
+  --composer-advisories=FILE  local dataset for the saved Composer packages
+  --exploited=FILE            mark findings on this list
+  --accepted=FILE             apply these rules as of the comparison date
+  --max-collection-age=AGE    older collections count as partial (default 7d,
+                              also 36h or 90m). A future collection is refused.
+  --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
+                              Use a new or empty directory outside every site.
+                              Same permissions as scan-all. Unavailable on Windows.
+  --format=text|json|markdown report on stdout (default text). JSON is one
+                              inventory for a file, an array for a directory.
+
+Give the files for every check you want. Earlier findings, marks and advisory
+data are replaced. Without stored packages Composer is not checked. File
+checks and entry details are from collected_at. matched_at dates the new
+comparison. A rematch always writes rematched: true.
+
+Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
+or output failure. Findings alone do not change the code.
+
+  fleetrune rematch before --advisories=data.json --out-dir=after
+  fleetrune fleet diff before after
+`
+
 const helpReport = `Usage: fleetrune report FILE [flags]
 
 Shows one saved inventory (fleetrune scan --format=json, or a file that
@@ -831,6 +861,12 @@ fleetrune scan-all
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  --fail-on hit on at least one site. Precedence: 5, then 4, then 1.
 
+fleetrune rematch
+  0  All comparisons complete.
+  1  A partial result, including a collection older than --max-collection-age.
+  2  Invalid flags, data files or output directory.
+  4  Invalid or unreadable inventory, no inputs or output failure.
+
 fleetrune fleet ...
   0  All inputs loaded.
   1  Some files or directories skipped (listed on stderr). With fleet findings
@@ -887,7 +923,8 @@ The boundary
     and alternate data streams are refused everywhere. No scan-all.
   - scan opens files read-only; it never creates, writes, renames or deletes
     anything. scan-all writes only the inventories, only into its --out
-    directory, which must be outside every site.
+    directory, which must be outside every site. rematch reads saved inventories
+    and local data. Give it a new or empty --out-dir outside every site.
   - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
     contains no network or subprocess code (checked in its tests).
   - Treats every file name, header and dataset string as hostile: bounded
@@ -1099,6 +1136,8 @@ func cmdHelp(args []string, e env) int {
 		return e.text(helpScan)
 	case "scan-all":
 		return e.text(helpScanAll)
+	case "rematch":
+		return e.text(helpRematch)
 	case "report":
 		return e.text(helpReport)
 	case "fleet":
@@ -1119,7 +1158,7 @@ func cmdHelp(args []string, e env) int {
 				names = append(names, k)
 			}
 			sort.Strings(names)
-			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, report, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
+			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, rematch, report, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
 		}
 		return e.text(t)
 	}

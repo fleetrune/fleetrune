@@ -198,26 +198,35 @@ func minimalInventory() *model.Inventory {
 // for reproducible output). Tests shorten it.
 var deadline = func() time.Time { return time.Now().Add(policy.ScanDeadline) }
 
+// checkMarkFiles refuses to skip a requested list. For a scan we also
+// know the site root and can check the location of each file.
+func checkMarkFiles(opts Options, root string) error {
+	if (opts.AcceptedPath != "") != (opts.Accepted != nil) {
+		return &Error{Kind: KindFatal, Reason: "internal error: the accepted file was not read; please report this"}
+	}
+	if root != "" && opts.Accepted != nil {
+		if err := opts.Accepted.CheckOutside(root); err != nil {
+			return &Error{Kind: KindUsage, Field: FieldAccepted, Reason: err.Error(), Cause: err}
+		}
+	}
+	if (opts.ExploitedPath != "") != (opts.Exploited != nil) {
+		return &Error{Kind: KindFatal, Reason: "internal error: the list of known exploited vulnerabilities was not read; please report this"}
+	}
+	if root != "" && opts.Exploited != nil {
+		if err := opts.Exploited.CheckOutside(root); err != nil {
+			return &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
+		}
+	}
+	return nil
+}
+
 // Run performs one scan. Every error is a *Error.
 func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
-	if (opts.AcceptedPath != "") != (opts.Accepted != nil) {
-		return nil, &Error{Kind: KindFatal, Reason: "internal error: the accepted file was not read; please report this"}
-	}
-	if opts.Accepted != nil {
-		if err := opts.Accepted.CheckOutside(opts.Root); err != nil {
-			return nil, &Error{Kind: KindUsage, Field: FieldAccepted, Reason: err.Error(), Cause: err}
-		}
-	}
-	if (opts.ExploitedPath != "") != (opts.Exploited != nil) {
-		return nil, &Error{Kind: KindFatal, Reason: "internal error: the list of known exploited vulnerabilities was not read; please report this"}
-	}
-	if opts.Exploited != nil {
-		if err := opts.Exploited.CheckOutside(opts.Root); err != nil {
-			return nil, &Error{Kind: KindUsage, Field: FieldExploited, Reason: "the list of known exploited vulnerabilities must be outside the scan directory", Cause: err}
-		}
+	if err := checkMarkFiles(opts, opts.Root); err != nil {
+		return nil, err
 	}
 	if (opts.CoreChecksumsPath != "") != (opts.CoreChecksums != nil) {
 		return nil, &Error{Kind: KindFatal, Reason: "internal error: the core checksums file was not read"}
@@ -296,23 +305,11 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
 
-	var updates []advisory.UpdateTarget
-	if len(opts.AdvisoryPaths) == 0 {
-		inv.Checks = append(inv.Checks, model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}})
-	} else {
-		// Matching shares the scan's deadline: a hostile site and
-		// dataset cannot make it run unbounded after the reads finished.
-		c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates})
-		if err != nil {
-			i := 0
-			var fe *advisory.FileError
-			if errors.As(err, &fe) {
-				i = fe.Index
-			}
-			return nil, datasetErrorOf(opts, i, err)
-		}
-		inv.Checks = append(inv.Checks, c)
+	check, updates, err := matchAdvisories(inv, opts, now, dl)
+	if err != nil {
+		return nil, err
 	}
+	inv.Checks = append(inv.Checks, check)
 
 	if opts.CoreChecksums != nil {
 		inv.Extend12()
@@ -322,6 +319,38 @@ func Run(opts Options) (*model.Inventory, error) {
 			inv.MismatchedChecksumVersion = model.Str(opts.CoreChecksums.Files[0].Version)
 		}
 	}
+	return finish(inv, opts, now, updates)
+}
+
+func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (model.Check, []advisory.UpdateTarget, error) {
+	var updates []advisory.UpdateTarget
+	if len(opts.AdvisoryPaths) == 0 {
+		return model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}}, nil, nil
+	}
+	// Matching shares the scan's deadline: a hostile site and
+	// dataset cannot make it run unbounded after the reads finished.
+	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates})
+	if err != nil {
+		i := 0
+		var fe *advisory.FileError
+		if errors.As(err, &fe) {
+			i = fe.Index
+		}
+		if errors.Is(err, advisory.ErrWrongCoverage) {
+			reason := "--advisories must cover core, plugins and themes"
+			if i == 1 {
+				reason = "--composer-advisories must cover Composer packages"
+			}
+			return model.Check{}, nil, &Error{Kind: KindDatasets, Reason: reason}
+		}
+		return model.Check{}, nil, datasetErrorOf(opts, i, err)
+	}
+	return c, updates, nil
+}
+
+// finish applies marks and update advice in the same order for scans and
+// comparisons of saved inventories.
+func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisory.UpdateTarget) (*model.Inventory, error) {
 	inv.Status = statusOf(inv.Checks)
 	if opts.Exploited != nil {
 		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)

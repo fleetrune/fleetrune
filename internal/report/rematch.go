@@ -1,0 +1,46 @@
+package report
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
+)
+
+// comparisonLines separates the age of the collection from the dates of
+// the datasets. A saved report can be read long after either.
+func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
+	collected, _ := ParseTime(inv.CollectedAt)
+	matched, _ := ParseTime(inv.MatchedAt)
+	if matched.After(asOf) {
+		asOf = matched
+	}
+	days := (asOf.Unix() - collected.Unix()) / 86400
+	date := FormatDate(inv.CollectedAt)
+	line := fmt.Sprintf("Collected %s (%s ago)", date, plural(int(days), "day", "days"))
+	if inv.Advisories == nil {
+		line += ". The advisory comparison failed."
+	} else {
+		line += "; compared with advisory data from " + FormatDate(inv.Advisories.FetchedAt) + "."
+	}
+	lines := []string{line, "Component versions, plugin entry details and any Composer and core checksum results are from the collection on " + date + ". No site files were read again."}
+	if inv.ComposerAdvisories == nil {
+		lines = append(lines, "Composer packages were not checked against advisory data.")
+	} else {
+		lines = append(lines, "Composer advisory data from "+FormatDate(inv.ComposerAdvisories.FetchedAt)+".")
+	}
+	return lines
+}
+
+// CollectionWarning says when a comparison used a list older than allowed.
+func CollectionWarning(inv *model.Inventory) string {
+	return "This comparison used a stale collection from " + FormatDate(inv.CollectedAt) + ". Scan the site again."
+}
+
+func comparisonWording(inv *model.Inventory, s string) string {
+	if inv.Rematched {
+		return strings.Replace(s, "this scan", "this comparison", 1)
+	}
+	return s
+}

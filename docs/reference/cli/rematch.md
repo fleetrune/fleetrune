@@ -1,0 +1,92 @@
+---
+title: "fleetrune rematch"
+description: "Check saved inventories against local advisory data. Keep the date of the collection and record the time of the comparison."
+weight: 24
+---
+
+# fleetrune rematch
+
+In development. Use the same matcher as [scan](scan.md) on a saved
+component list. The site can be offline. For a fleet, see
+[find affected sites](../../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit).
+
+<!-- BEGIN GENERATED: help rematch -->
+
+```text {class=flow}
+Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
+
+Compare the components in a saved inventory with local advisory data. No site
+files are read. DIR contributes its visible .json files, one level only.
+Every inventory is validated first. Keep the originals for fleet diff.
+
+  --advisories=FILE           local dataset for core, plugins and themes
+  --composer-advisories=FILE  local dataset for the saved Composer packages
+  --exploited=FILE            mark findings on this list
+  --accepted=FILE             apply these rules as of the comparison date
+  --max-collection-age=AGE    older collections count as partial (default 7d,
+                              also 36h or 90m). A future collection is refused.
+  --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
+                              Use a new or empty directory outside every site.
+                              Same permissions as scan-all. Unavailable on Windows.
+  --format=text|json|markdown report on stdout (default text). JSON is one
+                              inventory for a file, an array for a directory.
+
+Give the files for every check you want. Earlier findings, marks and advisory
+data are replaced. Without stored packages Composer is not checked. File
+checks and entry details are from collected_at. matched_at dates the new
+comparison. A rematch always writes rematched: true.
+
+Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
+or output failure. Findings alone do not change the code.
+
+  fleetrune rematch before --advisories=data.json --out-dir=after
+  fleetrune fleet diff before after
+```
+
+<!-- END GENERATED -->
+
+## One site
+
+```sh
+fleetrune rematch testdata/inventories/florist.json \
+  --advisories=testdata/advisories/sample-update-advice.json \
+  --max-collection-age=14d --format=markdown
+```
+
+The report gives the collection date, its age in whole days and the fetch
+date of the WordPress dataset. Each source has its own dates and attribution.
+The age limit is a positive duration up to 3,650 days. Exactly seven days
+is within the default limit. A stale collection makes the advisory check
+partial even with fresh data. Old advisory data on its own still gives a
+warning without changing the exit code.
+
+The comparison replaces the findings, update advice, dataset details and
+marks. An acceptance is judged on the UTC day of the comparison. A check
+that needed site files keeps its original result, including skipped entries,
+core differences and failures. With no saved packages, or no dataset for
+them, `composer_advisories` is null. A supplied file must still be valid.
+
+## Inputs and output
+
+- Give one inventory of format 1.0, 1.1 or 1.2, or a directory with up
+  to 5,000 of them. The limit is 8 MiB per inventory on input and output.
+  Newer formats are refused. Each file passes [validation](validate-and-schema.md).
+  The program cannot prove who made an inventory. Protect the originals.
+- Directory entries are read in name order. Hidden files, subdirectories
+  and `.json.old` files are left out. A link or special file named
+  `*.json`, a wrong-case suffix such as `.JSON`, or an invalid inventory
+  stops the run before output.
+- Text and Markdown show one report after another. Use `--out-dir` to
+  save individual [1.2 inventories](../inventory-schema.md#what-12-adds)
+  alongside any stdout format. An array on stdout is for a JSON reader.
+  Give the individual files to `report`, `validate` and `fleet`.
+- The parent must exist. Use the [permissions of scan-all](scan-all.md)
+  and keep the directory outside all sites. A rematch has no site paths
+  to check that location against. The final directory cannot be a link.
+  File names follow the [scan-all rules](scan-all.md#labels-and-file-names).
+  Without a label the input file name supplies the stem. Give each site a
+  distinct label when collecting so `fleet diff` can pair the results.
+- Keep the inputs and datasets unchanged during the run. Each site has
+  the usual [limits](../limits-and-platforms.md#limits). On exit 2 or 4
+  discard the run. A later error can leave earlier files and part of the
+  output on stdout. [Exit codes](../exit-codes.md).

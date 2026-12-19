@@ -233,6 +233,9 @@ func advisoriesWithoutComposer(inv *model.Inventory, c model.Check) model.Check 
 		return c
 	}
 	var reasons []string
+	if inv.CollectionStale {
+		reasons = append(reasons, model.ReasonStaleCollection)
+	}
 	if inv.Advisories.Stale {
 		reasons = append(reasons, model.ReasonStaleDataset)
 	}

@@ -155,7 +155,11 @@ func datasetAge(s SiteSummary) string {
 		return "none"
 	}
 	ft, ok1 := report.ParseTime(*oldest)
-	ct, ok2 := report.ParseTime(s.CollectedAt)
+	when := s.CollectedAt
+	if s.matchedAt != "" {
+		when = s.matchedAt
+	}
+	ct, ok2 := report.ParseTime(when)
 	if !ok1 || !ok2 {
 		return ""
 	}

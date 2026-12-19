@@ -31,7 +31,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | JSON output | 8 MiB |
 | Scan deadline | 30 seconds (checked between reads) |
 | `--label` | 100 characters |
-| Inventories per `fleet` command | 5,000 files |
+| Inventories per `fleet` or `rematch` command | 5,000 files |
 | `scan-all --sites-file` | 1 MiB, 5,000 lines |
 
 The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 512 MiB

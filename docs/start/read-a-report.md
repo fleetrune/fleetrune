@@ -15,6 +15,11 @@ log in to the site, test it from the outside or change it. A report is a
 to-do list of updates plus the gaps it could not check. It is not a verdict
 that a site is safe or hacked.
 
+If the report starts with "Collected", someone [checked the saved versions
+again](../reference/cli/rematch.md). The first date is when the site was read.
+A new advisory can match an old list even after you have installed the fix.
+Ask for a fresh scan to confirm.
+
 This is the report of a made-up site in this repository, checked against a
 small made-up vulnerability list. The plugin names and the CVE numbers are
 invented; the layout is what you get for a real site. Parts are cut

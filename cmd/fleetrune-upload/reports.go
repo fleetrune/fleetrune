@@ -183,6 +183,9 @@ func uncheckedPackages(inv *model.Inventory) []string {
 // and for 1.2 that update_to cannot say which version to update more
 // components to. --core-checksums and --no-composer-dev always give 1.2.
 func whyExtended(inv *model.Inventory, more int) string {
+	if inv.Rematched {
+		return "it records a new comparison of a saved inventory"
+	}
 	var with []string
 	if inv.AcceptedFile {
 		with = append(with, "--accepted")

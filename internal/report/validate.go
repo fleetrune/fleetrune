@@ -99,7 +99,7 @@ var (
 	enumLayoutValues     = []string{model.LayoutStandard, model.LayoutBedrock, model.LayoutCustom}
 	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories, model.CheckCoreChecksums}
 	enumCheckStatuses    = []string{model.CheckOK, model.CheckPartial, model.CheckSkipped, model.CheckFailed, model.CheckStale}
-	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
+	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleCollection, model.ReasonStaleDataset, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	enumPluginKinds      = []string{model.PluginStandard, model.PluginMustUse}
 	enumOriginHints      = []string{model.OriginUnknown, model.OriginCustomUpdateSource}
 	enumComposerGroups   = []string{model.ComposerRuntime, model.ComposerDevelopment}
@@ -251,6 +251,19 @@ func Validate(inv *model.Inventory) error {
 	}
 	if !validTimestamp(inv.CollectedAt) {
 		return bad("collected_at", "invalid timestamp (RFC 3339 UTC required)")
+	}
+	if inv.Rematched || inv.MatchedAt != "" || inv.CollectionStale {
+		if !inv.Advised() || !inv.Rematched || !validTimestamp(inv.MatchedAt) {
+			return bad("matched_at", "requires format 1.2, rematched true and a UTC timestamp")
+		}
+		collected, _ := ParseTime(inv.CollectedAt)
+		matched, _ := ParseTime(inv.MatchedAt)
+		if matched.Before(collected) {
+			return bad("matched_at", "must not be before collected_at")
+		}
+		if inv.ComposerAdvisories != nil && len(inv.Composer) == 0 {
+			return bad("composer_advisories", "requires stored packages for a rematch")
+		}
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")
@@ -867,8 +880,8 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 	case s != nil && f.KnownExploited == nil:
 		return bad(path+".suspended_acceptance", "must be null when known_exploited is null")
 	}
-	day, latest := FormatDate(inv.CollectedAt), ""
-	if t, ok := ParseTime(inv.CollectedAt); ok {
+	day, latest := FormatDate(inv.ComparisonTime()), ""
+	if t, ok := ParseTime(inv.ComparisonTime()); ok {
 		latest = LatestExpiry(t)
 	}
 	for _, x := range []struct {
@@ -931,6 +944,18 @@ func validateChecks(inv *model.Inventory) error {
 			return bad(p+".reason", `must be null when status is "ok"`)
 		case c.Status != model.CheckOK && c.Reason == nil:
 			return bad(p+".reason", `required when status is not "ok"`)
+		}
+		if deref(c.Reason) == model.ReasonStaleCollection && (c.ID != model.CheckAdvisories || !inv.CollectionStale || c.Status != model.CheckPartial) {
+			return bad(p+".reason", "only for a partial comparison of a stale collection")
+		}
+		if c.ID == model.CheckAdvisories && inv.Rematched {
+			if c.Status == model.CheckSkipped || (inv.Advisories == nil) != (c.Status == model.CheckFailed) {
+				return bad(p+".status", "a rematch needs a WordPress dataset or a failed comparison")
+			}
+			if inv.CollectionStale && c.Status != model.CheckFailed && (c.Status != model.CheckPartial ||
+				deref(c.Reason) != model.ReasonStaleCollection && deref(c.Reason) != model.ReasonMultipleReasons) {
+				return bad(p+".status", "a stale collection makes the comparison partial")
+			}
 		}
 		if err := validateSkipped(c.Skipped, p+".skipped"); err != nil {
 			return err
@@ -1088,4 +1113,34 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 		return nil
 	}
 	return bad(path, "check status or reason does not agree with the comparison")
+}
+
+// ValidateCollection checks a decoded inventory before using its components
+// for a new comparison. The schema allows more entry IDs than a scan writes.
+// This checks the spelling and identity of entries, not who wrote the file.
+func ValidateCollection(inv *model.Inventory, now time.Time) error {
+	collected, ok := ParseTime(inv.CollectedAt)
+	if !ok || collected.After(now) {
+		return bad("collected_at", "collection time is in the future, check the clocks")
+	}
+	plugins := map[[2]string]bool{}
+	for i, p := range inv.Plugins {
+		slug, _, nested := strings.Cut(p.EntryID, "/")
+		if !nested {
+			slug = strings.TrimSuffix(slug, ".php")
+		}
+		key := [2]string{p.Kind, p.EntryID}
+		if !strings.HasSuffix(p.EntryID, ".php") || slug != p.Slug || plugins[key] {
+			return bad(fmt.Sprintf("plugins[%d].entry_id", i), "expected a distinct PHP entry for this slug and kind")
+		}
+		plugins[key] = true
+	}
+	themes := map[string]bool{}
+	for i, t := range inv.Themes {
+		if themes[t.Slug] {
+			return bad(fmt.Sprintf("themes[%d].slug", i), "duplicate theme")
+		}
+		themes[t.Slug] = true
+	}
+	return nil
 }

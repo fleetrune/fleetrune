@@ -79,8 +79,10 @@ things can differ:
 A file that FleetRune 0.2.0 or earlier made about a WordPress version with two numbers, such as 6.9, [misses
 findings](../matching.md#two-spellings-of-one-release). The report says so above them.
 
-It never knows about vulnerabilities published after the scan. The line with the age of the advisory
-data says how old the answer is; scan again for a new one.
+`report` uses only the findings already saved. Use [rematch](rematch.md)
+to compare the same versions with newer data. When you open that result,
+the collection age is shown as of today. Its status and the age of the
+data are those at the time of the comparison.
 
 ## What is refused
 

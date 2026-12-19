@@ -10,7 +10,7 @@
 # `fleetrune-advisories convert` writes for every source, and a brief of these
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
-# Format 1.2 with update advice, with core checksums, with both, with
+# Format 1.2 after a rematch, with update advice, with core checksums, with both, with
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
 # and what fleetrune-upload sends of them.
 #
@@ -112,6 +112,7 @@ done
 advice=testdata/advisories/sample-update-advice.json
 sums=testdata/checksums/checksums-6.7.1-en_US.json
 scan checksums 0 testdata/sites/standard --core-checksums="$sums"
+"$work/fleetrune" rematch "$work/docs/checksums.json" --advisories="$ds" --format=json >"$work/docs/rematched.json" || [[ $? == 1 ]]
 printf '%s\n' '{"checksums":{"wp-includes/version.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
 scan release-mismatch 5 testdata/sites/standard --core-checksums="$work/checksums-6.7.1.json" --fail-on=checksums
 mkdir -p "$work/large/wp-includes" "$work/large/wp-content/plugins" "$work/large/wp-content/themes"
@@ -287,6 +288,16 @@ control(inv, "1.1 finding without update_to", marked, lambda d: d["findings"][0]
 control(inv, "1.1 finding without severity_source", marked, lambda d: d["findings"][0].pop("severity_source"))
 control(inv, "1.1 inventory without missing_software", marked, lambda d: d.pop("missing_software"))
 control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0].update(update_advice=None))
+
+rematched = load(pathlib.Path(sys.argv[2]) / "rematched.json")
+if rematched.get("rematched") is not True or not rematched.get("matched_at"):
+    sys.exit("schema-check: expected a rematched inventory")
+control(inv, "missing comparison time", rematched, lambda d: d.pop("matched_at"))
+control(inv, "missing rematch mark", rematched, lambda d: d.pop("rematched"))
+control(inv, "false rematch mark", rematched, lambda d: d.update(rematched=False))
+control(inv, "invalid comparison time", rematched, lambda d: d.update(matched_at="today"))
+control(inv, "rematch in 1.1", marked, lambda d: d.update(rematched=True, matched_at=d["collected_at"]))
+control(inv, "stale collection in 1.0", doc, lambda d: d.update(collection_stale=True))
 
 advised = load(pathlib.Path(sys.argv[2]) / "advised.json")
 if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in advised["findings"]):

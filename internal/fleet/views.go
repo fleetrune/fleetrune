@@ -63,9 +63,10 @@ type SiteSummary struct {
 	// for it is not available.
 	MissingSoftware *int `json:"missing_software"`
 
-	composerListed bool // the site has a list of Composer packages
-	noComposerLock bool // it was asked for, and the site has no composer.lock
-	notFound       bool // to be named for MissingSoftware
+	matchedAt      string // time to measure dataset age against for a rematch
+	composerListed bool   // the site has a list of Composer packages
+	noComposerLock bool   // it was asked for, and the site has no composer.lock
+	notFound       bool   // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -266,6 +267,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			Status:           inv.Status,
 			IncompleteChecks: []string{},
 			CollectedAt:      inv.CollectedAt,
+			matchedAt:        inv.MatchedAt,
 			DatasetStale:     report.IsStale(inv),
 
 			ComposerUnchecked: ComposerUnchecked(inv),
@@ -1054,6 +1056,24 @@ func findingKeys(f model.Finding, compared func(typ string) bool) []string {
 	return out
 }
 
+// sameCollection limits the first comparison of a stored list to that
+// list. A new scan without a common dataset is still not comparable.
+func sameCollection(b, a *model.Inventory) bool {
+	return a.Rematched && b.CollectedAt == a.CollectedAt &&
+		deref(b.Label) == deref(a.Label) && b.WordPress.Layout == a.WordPress.Layout &&
+		deref(b.WordPress.Version) == deref(a.WordPress.Version) &&
+		(b.Plugins == nil) == (a.Plugins == nil) && slices.EqualFunc(b.Plugins, a.Plugins, func(x, y model.Plugin) bool {
+		return x.Slug == y.Slug && x.EntryID == y.EntryID && x.Kind == y.Kind && x.OriginHint == y.OriginHint &&
+			deref(x.Version) == deref(y.Version) && deref(x.RequiresPHP) == deref(y.RequiresPHP) &&
+			deref(x.RequiresWordPress) == deref(y.RequiresWordPress)
+	}) &&
+		(b.Themes == nil) == (a.Themes == nil) && slices.EqualFunc(b.Themes, a.Themes, func(x, y model.Theme) bool {
+		return x.Slug == y.Slug && deref(x.Version) == deref(y.Version) && deref(x.Parent) == deref(y.Parent) &&
+			deref(x.RequiresPHP) == deref(y.RequiresPHP) && deref(x.RequiresWordPress) == deref(y.RequiresWordPress)
+	}) &&
+		(b.Composer == nil) == (a.Composer == nil) && slices.Equal(b.Composer, a.Composer)
+}
+
 // Diff compares two scans of the same site, typically before and after a
 // maintenance window.
 func Diff(before, after Site) DiffResult {
@@ -1111,6 +1131,11 @@ func Diff(before, after Site) DiffResult {
 	}
 
 	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
+	if sameCollection(b, a) && checked(a) {
+		// Every hit for a newly supplied dataset is new to this list.
+		wp, packages = a.Advisories != nil, a.ComposerAdvisories != nil
+		d.Notes = append(d.Notes, "The same collection was compared again. New findings are new to the report. The site was not read again.")
+	}
 	if wp || packages {
 		d.FindingsCompared = true
 		compared := func(typ string) bool {
@@ -1202,7 +1227,7 @@ func Diff(before, after Site) DiffResult {
 		case b.KnownExploited != nil && a.KnownExploited == nil:
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --exploited, so it does not say which findings are known to be exploited.")
 		}
-		if wp && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt {
+		if wp && b.Advisories != nil && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories != nil && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
 		}
 		switch {

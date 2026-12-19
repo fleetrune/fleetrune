@@ -49,7 +49,7 @@ The inventories on this page were checked against the schema with Python's
 ## Rules that hold for every inventory
 
 - One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
-  present (no optional keys); absent data is `null`.
+  present apart from the [rematch fields](#what-12-adds). Absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown
   fields.
 - `status` is `partial` if and only if at least one check is `partial` or
@@ -77,13 +77,16 @@ value comes from is in [data collection](../security/data-collection.md#output-f
 
 <!-- BEGIN GENERATED: schema-fields inventory -->
 
-One WordPress site inventory emitted by fleetrune scan. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive. No other fields are allowed.
+One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
+| `rematched` | boolean | no | always `true` | Format 1.2, rematch only. The site was last read at collected\_at. |
+| `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
 | `wordpress` | object | yes |  |  |
@@ -100,6 +103,10 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Format 1.2 only. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
+
+Only a rematch has matched\_at and rematched. It always writes 1.2. A stale collection makes the result partial.
+
+A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale\_collection.
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
@@ -323,8 +330,10 @@ Fields of `checks[]`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_collection`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
+
+When `checks[].reason` is `stale_collection`, `checks[].id` is `advisories` and `checks[].status` is `partial`.
 
 Only core\_checksums can have a release or locale mismatch or no\_checksums\_for\_version.
 
@@ -407,6 +416,23 @@ that are there are still correct observations.
 or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
+
+[`rematch`](cli/rematch.md) always writes 1.2, including for a 1.0 or 1.1
+input. Only a rematch has the following fields. A scan leaves them out.
+
+- `rematched` is true and `matched_at` is the UTC time of the comparison.
+  They appear together. `matched_at` cannot be earlier than `collected_at`.
+  `scanner_version` identifies the build that made the comparison.
+- `collection_stale` is present and true only when the collection exceeded
+  the age limit. The result is partial. The advisory check says
+  `stale_collection`, `multiple` with another reason, or keeps the reason
+  for a failed comparison. Each dataset's `stale` still describes the data.
+
+`collected_at`, the component lists and file checks stay as collected.
+A 1.0 or 1.1 input gets a skipped `core_checksums` check. The count in
+`missing_software` can be derived from the saved lists. An empty or
+absent package list gives `composer_advisories: null`. A further rematch
+keeps the original collection time and replaces the comparison.
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required
@@ -602,9 +628,10 @@ From scans with [`--accepted`](../guides/accept-findings.md):
 | `null` | `null` | `{"reason": "...", "expires": "2027-06-30", "accept_exploited": false}` | is open: it is known to be exploited, and the entry does not [cover that](../guides/known-exploited.md#accepted-findings) |
 
 At most one of them is set. `expires` is the last day the acceptance counts, compared
-with the UTC day of `collected_at`; `validate` and `fleet` refuse an inventory in
+with the UTC day of `matched_at` when present, otherwise `collected_at`.
+`validate` and `fleet` refuse an inventory in
 which the two disagree, or in which `expires` is more than 12 months after the
-scan. A file
+comparison. A file
 that was current when the site was scanned can have run out since, so compare
 `expires` with today before you act on an old inventory. The fleet views do.
 

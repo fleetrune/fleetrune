@@ -81,6 +81,9 @@ client's server; Wordfence's terms forbid sharing it
 - `fleetrune scan-all`: one JSON file per site, only into the directory you
   name with `--out`, which must be outside every site, belong to you and not
   be writable by others. New files are created with mode 0600.
+- [`fleetrune rematch`](../reference/cli/rematch.md) saves one inventory per
+  site only with `--out-dir`. Use a new or empty directory outside all sites
+  with the same permissions as for `--out`.
 - `fleetrune fleet`, `validate` and `schema`: nothing.
 
 ## How that is enforced and tested
@@ -96,7 +99,7 @@ client's server; Wordfence's terms forbid sharing it
 
 The Windows job checks the reader and scanner fixtures on local NTFS.
 The reader was cross-compiled on macOS. A Windows run has yet to be verified.
-`scan-all` refuses to run on Windows.
+Windows refuses `scan-all` and `rematch --out-dir`.
 
 The black-box tests are in [tests/integration](../../tests/integration), the
 adversarial ones in [tests/security](../../tests/security/README.md), the rest

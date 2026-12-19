@@ -355,6 +355,11 @@ A plugin with several main files has a row for each file, as in `scan`: text and
 file (`plugin agency-tools (agency-tools/agency-tools.php)`), and the counts are of these rows. CSV and
 JSON have `entry_id`.
 
+For a [rematch](rematch.md) of the same collection, new findings include
+matches from a dataset the original lacked. The label, collection time,
+WordPress details and component lists must agree. Both collection dates
+stay the same. A change in the findings does not prove a site changed.
+
 ### Two inventories
 
 Shows updated, added and removed components, and resolved and new findings.
@@ -417,7 +422,7 @@ be compared, then lists the new findings by advisory, each with its sites, then 
 | --- | --- |
 | Not scanned now | The site is only in OLD |
 | New, with nothing to compare with | The site is only in NEW. All its findings count as new |
-| Not compared | A scan without advisory data, two inventories with one label in a folder, or an old scan that is newer than the new one |
+| Not compared | A scan without advisory data (except the original of a rematch), two inventories with one label in a folder, or an old scan that is newer than the new one |
 | Only partly checked now | The new scan was partial, and the old one was not or for another component or reason; what is new is in brackets |
 | composer.lock names plugins or themes that were not found | Those in brackets are new among them. They were [not checked](../../guides/check-composer-packages.md#what-the-report-means) |
 | Scanned now with FleetRune 0.2.0 or earlier | The new scan [misses vulnerabilities](../matching.md#two-spellings-of-one-release) of this WordPress version. Scan again with a later FleetRune. In JSON: `core_findings_missing` in `problems` |

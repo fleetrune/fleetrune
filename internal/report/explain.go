@@ -21,6 +21,7 @@ var reasonText = map[string]string{
 	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version. Fetch it and scan again.",
 	model.ReasonNotEnabled:      "This optional check was not requested.",
 	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
+	model.ReasonStaleCollection: "The collection is older than the allowed age. Scan the site again.",
 	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
 	model.ReasonNotFound:        "An expected file or directory was not found.",
 	model.ReasonUnreadable:      "A file or directory could not be read (permissions or an I/O error).",
@@ -49,6 +50,9 @@ func CheckExplanation(inv *model.Inventory, c model.Check) string {
 		v := *inv.WordPress.Version
 		switch deref(c.Reason) {
 		case model.ReasonVersionMismatch:
+			if inv.Rematched {
+				return fmt.Sprintf("WordPress was %s at collection. The checksum file was for %s.", v, deref(inv.MismatchedChecksumVersion))
+			}
 			return fmt.Sprintf("WordPress is %s now. The supplied checksum file is for %s. Fetch the file for %s.", v, deref(inv.MismatchedChecksumVersion), v)
 		case model.ReasonNoChecksums:
 			return fmt.Sprintf("The directory has no checksum file for WordPress %s. Fetch the file for %s and the installed locale.", v, v)
@@ -226,12 +230,18 @@ func causeOf(inv *model.Inventory, r model.ComponentRef) (what, version string) 
 // without a usable version, else the checks that are incomplete.
 func PartialCause(inv *model.Inventory) string {
 	var causes, checks []string
+	if inv.CollectionStale {
+		checks = append(checks, "stale collection")
+	}
 	for _, c := range IncompleteChecks(inv) {
 		found := checkCauses(inv, c)
 		for _, s := range found {
 			if !slices.Contains(causes, s) {
 				causes = append(causes, s)
 			}
+		}
+		if deref(c.Reason) == model.ReasonStaleCollection {
+			continue
 		}
 		if len(found) == 0 || deref(c.Reason) == model.ReasonMultipleReasons {
 			checks = append(checks, c.ID+" check: "+deref(c.Reason))
@@ -413,10 +423,10 @@ func StaleDatasets(inv *model.Inventory) []Dataset {
 
 // DatasetAhead reports whether a dataset timestamp (fetched_at or
 // feed_updated_at) is more than policy.MaxClockSkew after the scan's
-// collected_at: the rule that makes such a dataset stale
+// the comparison time: the rule that makes such a dataset stale
 // (advisory.Staleness).
 func DatasetAhead(inv *model.Inventory, a Dataset) bool {
-	st, ok := ParseTime(inv.CollectedAt)
+	st, ok := ParseTime(inv.ComparisonTime())
 	if !ok {
 		return false
 	}
@@ -440,7 +450,7 @@ func StaleText(inv *model.Inventory, d Dataset) string {
 	if DatasetAhead(inv, d) {
 		s = textStaleFuture
 	}
-	return strings.Replace(s, "advisory data", d.Name(), 1)
+	return strings.Replace(comparisonWording(inv, s), "advisory data", d.Name(), 1)
 }
 
 // IsStale reports whether any advisory data was stale at scan time, whether

@@ -80,6 +80,7 @@ const (
 const (
 	ReasonNotEnabled      = "not_enabled"       // optional check not requested
 	ReasonNoDataset       = "no_dataset"        // --advisories not given
+	ReasonStaleCollection = "stale_collection"  // rematch: the component list is too old
 	ReasonStaleDataset    = "stale_dataset"     // dataset older than max age
 	ReasonNotFound        = "not_found"         // expected file or directory missing
 	ReasonUnreadable      = "unreadable"        // permission denied or I/O error
@@ -149,15 +150,20 @@ const (
 
 // Inventory is the single JSON document a scan emits.
 type Inventory struct {
-	SchemaVersion  string            `json:"schema_version"`
-	ScannerVersion string            `json:"scanner_version"`
-	CollectedAt    string            `json:"collected_at"` // RFC 3339 UTC
-	Label          *string           `json:"label"`        // opaque, user-supplied via --label; null if not given
-	Status         string            `json:"status"`
-	WordPress      WordPress         `json:"wordpress"`
-	Plugins        []Plugin          `json:"plugins"`
-	Themes         []Theme           `json:"themes"`
-	Composer       []ComposerPackage `json:"composer"`
+	SchemaVersion  string `json:"schema_version"`
+	ScannerVersion string `json:"scanner_version"`
+	CollectedAt    string `json:"collected_at"` // RFC 3339 UTC
+	// Only a comparison of a saved inventory has these fields. A scan
+	// still writes exactly the same document, including in format 1.2.
+	MatchedAt       string            `json:"matched_at,omitempty" since:"1.2" optional:"true"`
+	Rematched       bool              `json:"rematched,omitempty" since:"1.2" optional:"true"`
+	CollectionStale bool              `json:"collection_stale,omitempty" since:"1.2" optional:"true"`
+	Label           *string           `json:"label"` // opaque, user-supplied via --label; null if not given
+	Status          string            `json:"status"`
+	WordPress       WordPress         `json:"wordpress"`
+	Plugins         []Plugin          `json:"plugins"`
+	Themes          []Theme           `json:"themes"`
+	Composer        []ComposerPackage `json:"composer"`
 	// ComposerDevelopmentLeftOut: the scan was told to leave the development
 	// packages of composer.lock out (--no-composer-dev), so Composer and the
 	// findings have none of them. Only in schema 1.2, which the option makes
@@ -184,6 +190,14 @@ type Inventory struct {
 	MismatchedChecksumVersion *string        `json:"mismatched_checksum_version" since:"1.2"`
 	CoreChecksums             *CoreChecksums `json:"core_checksums" since:"1.2"`
 	Checks                    []Check        `json:"checks"`
+}
+
+// ComparisonTime is the UTC timestamp for data age and acceptance expiry.
+func (inv *Inventory) ComparisonTime() string {
+	if inv.Rematched {
+		return inv.MatchedAt
+	}
+	return inv.CollectedAt
 }
 
 // CoreChecksums counts all listed files. Compared includes Different.

@@ -29,7 +29,7 @@ type textReport struct {
 
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv)}
-	r.header()
+	r.header(opts.AsOf)
 	if showChecksums(inv) {
 		r.heading("CORE FILES")
 		for _, line := range checksumLines(inv) {
@@ -59,7 +59,7 @@ func (r *textReport) heading(s string) {
 	r.b.WriteString("\n" + r.paint(s, tf.Bold) + "\n")
 }
 
-func (r *textReport) header() {
+func (r *textReport) header(asOf time.Time) {
 	inv := r.inv
 	title := "FleetRune report"
 	if inv.Label != nil {
@@ -71,14 +71,28 @@ func (r *textReport) header() {
 	if inv.WordPress.Version != nil {
 		wp = "WordPress " + *inv.WordPress.Version
 	}
-	r.para(wp+" · "+inv.WordPress.Layout+" layout · scanned "+FormatTime(inv.CollectedAt)+" · FleetRune "+inv.ScannerVersion, "", "", tf.Plain)
+	when := "scanned " + FormatTime(inv.CollectedAt)
+	if inv.Rematched {
+		for _, line := range comparisonLines(inv, asOf) {
+			r.para(line, "", "", tf.Plain)
+		}
+		if inv.CollectionStale {
+			r.para(CollectionWarning(inv), "! ", "  ", tf.BoldYellow)
+		}
+		when = "rematched " + FormatTime(inv.MatchedAt)
+	}
+	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · FleetRune "+inv.ScannerVersion, "", "", tf.Plain)
 
 	incomplete := IncompleteChecks(inv)
 	if len(incomplete) == 0 {
 		r.b.WriteString("Status: complete\n")
 	} else {
 		r.b.WriteString("\n")
-		msg := fmt.Sprintf("PARTIAL SCAN: %s incomplete. Results below may be missing items; do not treat them as complete.",
+		what := "SCAN"
+		if inv.Rematched {
+			what = "COMPARISON"
+		}
+		msg := fmt.Sprintf("PARTIAL %s: %s incomplete. Results below may be missing items; do not treat them as complete.", what,
 			plural(len(incomplete), "check is", "checks are"))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
@@ -416,7 +430,7 @@ func (r *textReport) finding(f model.Finding, dups map[string]bool) {
 func datasetLine(inv *model.Inventory, a Dataset) string {
 	s := fmt.Sprintf("%s: %s, %s, fetched %s", tf.Capitalize(a.Name()), a.Source, plural(a.Records, "record", "records"), FormatTime(a.FetchedAt))
 	if ft, ok := ParseTime(a.FetchedAt); ok {
-		if st, ok := ParseTime(inv.CollectedAt); ok {
+		if st, ok := ParseTime(inv.ComparisonTime()); ok {
 			switch {
 			case DatasetAhead(inv, a):
 				s += " (more than 24 hours after this scan's time)"
@@ -432,7 +446,7 @@ func datasetLine(inv *model.Inventory, a Dataset) string {
 	if a.FeedUpdatedAt != nil {
 		s += ", feed updated " + FormatTime(*a.FeedUpdatedAt)
 	}
-	return s + "."
+	return comparisonWording(inv, s) + "."
 }
 
 // skipped writes a section's note about refused entries, if any.
