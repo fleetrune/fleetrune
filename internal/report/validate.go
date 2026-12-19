@@ -54,6 +54,9 @@ const (
 	patternComposerVersion = `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$`
 	// Scanner version: release versions and development builds ("dev").
 	patternScannerVersion = `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$`
+	// The first builds that write 1.2 are on the 0.3.1 line, including
+	// 0.3.1-dev. A local build without a release number has no known age.
+	patternBefore12 = `^v?0+\.0*([0-2](\.[0-9]+)?|3(\.0+)?)([-+].*)?$`
 	// RFC 3339 in UTC with a literal Z; calendar validity is checked in code.
 	patternTimestamp = `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`
 	patternCVE       = `^CVE-[0-9]{4}-[0-9]{4,}$`
@@ -85,6 +88,7 @@ var (
 	reVersion         = regexp.MustCompile(patternVersion)
 	reComposerVersion = regexp.MustCompile(patternComposerVersion)
 	reScannerVersion  = regexp.MustCompile(patternScannerVersion)
+	reBefore12        = regexp.MustCompile(patternBefore12)
 	reTimestamp       = regexp.MustCompile(patternTimestamp)
 	reCVE             = regexp.MustCompile(patternCVE)
 	reDate            = regexp.MustCompile(patternDate)
@@ -267,6 +271,9 @@ func Validate(inv *model.Inventory) error {
 		if inv.ComposerAdvisories != nil && len(inv.Composer) == 0 {
 			return bad("composer_advisories", "requires stored packages for a rematch")
 		}
+	}
+	if inv.Advised() && reBefore12.MatchString(inv.MatcherVersion()) {
+		return bad(pick(inv.Rematched, "matched_by", "scanner_version"), "inconsistent with format 1.2: this FleetRune version predates 0.3.1")
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")
@@ -537,6 +544,16 @@ func validateAdvisories(inv *model.Inventory) error {
 	}
 	if err := validateMeta(inv.ComposerAdvisories, "composer_advisories", true); err != nil {
 		return err
+	}
+	if inv.Advised() && !inv.Rematched {
+		collected, _ := ParseTime(inv.CollectedAt)
+		for _, d := range Datasets(inv) {
+			fetched, _ := ParseTime(d.FetchedAt)
+			if fetched.Sub(collected) > policy.MaxClockSkew {
+				path := pick(d.Composer, "composer_advisories", "advisories")
+				return bad(path+".fetched_at", "inconsistent with a scan: more than 24 hours after collected_at without a rematch")
+			}
+		}
 	}
 	if len(inv.Findings) > policy.MaxFindings {
 		return bad("findings", fmt.Sprintf("too many findings (limit %d)", policy.MaxFindings))

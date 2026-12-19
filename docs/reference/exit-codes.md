@@ -93,8 +93,9 @@ fleetrune fleet ...
      scanned without --exploited. With fleet diff --fail-on also: any of these
      that the old scan did not have, a site that was not scanned now or could
      not be compared, a finding that could not be checked again, or another
-     plugin or theme that composer.lock names and the scan did not find. Nothing
-     that counts was found, but not everything was checked.
+     plugin or theme that composer.lock names and the scan did not find.
+     Also 1 when a rescan with different advisory data loses findings for
+     unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
@@ -200,7 +201,10 @@ at the level that the old scan did not have, that was accepted then, or that had
 `exploited`, a finding that became known to be exploited. Code 1 means that less was checked than in the old
 scan: a site was not scanned now or could not be compared, has a gap from the list above that the old scan did
 not have, has a finding that could not be checked again, or has another plugin or theme that only
-`composer.lock` names. A gap that both scans have is named on stderr
+`composer.lock` names. A rescan with different advisory data also gives 1
+when a finding disappears for an unchanged version. This applies with
+`--fail-on` for findings, even with `--new-only`. A comparison of the same
+collection alone does not trigger it. A gap that both scans have is named on stderr
 and does not change the code. Details: [two directories](cli/fleet.md#two-directories).
 
 `fleet brief` ends with 0 also when sites were not or only partly checked: the brief itself says so. 1 means that

@@ -15,11 +15,11 @@ from a file you already have.
 ```text {class=flow}
 Usage: fleetrune report FILE [flags]
 
-Shows one saved inventory (fleetrune scan --format=json, or a file that
-scan-all wrote) as the report scan prints. It reads that file only, never the
-site, and checks nothing again: the report is as old as the scan, whose date it
-gives. As in scan, each list of core paths shows up to 20 names and the
-number left out. The JSON inventory keeps the full lists.
+Shows one saved inventory from scan, scan-all or rematch. It reads that file
+only and checks nothing again. For a rematch it gives both dates and names
+the builds that collected and compared the versions. As in scan, each list
+of core paths shows up to 20 names and the number left out. The JSON
+inventory keeps the full lists.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:

@@ -55,7 +55,7 @@ func (r *mdReport) header(asOf time.Time) {
 		if inv.CollectionStale {
 			r.p("> **Warning:** %s\n\n", md(CollectionWarning(inv)))
 		}
-		r.p("Rematched %s with FleetRune %s.\n\n", FormatTime(inv.MatchedAt), md(inv.MatchedBy))
+		r.p("Rematched %s · %s.\n\n", FormatTime(inv.MatchedAt), md(comparisonBuilds(inv)))
 	} else {
 		r.p("Scanned %s with FleetRune %s. The scan reads files only; it does not log in to the site or run its code.\n\n",
 			FormatTime(inv.CollectedAt), md(inv.ScannerVersion))

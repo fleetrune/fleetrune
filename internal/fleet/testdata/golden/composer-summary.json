@@ -20,6 +20,8 @@
         "advisories"
       ],
       "collected_at": "2026-12-15T09:00:00Z",
+      "rematched": false,
+      "matched_at": null,
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
       "dataset_stale": false,
       "accepted_findings": {
@@ -56,6 +58,8 @@
       "findings_without_fix": 1,
       "incomplete_checks": [],
       "collected_at": "2026-12-15T09:00:00Z",
+      "rematched": false,
+      "matched_at": null,
       "dataset_fetched_at": "2026-12-14T09:30:00Z",
       "dataset_stale": false,
       "accepted_findings": {
@@ -94,6 +98,8 @@
         "advisories"
       ],
       "collected_at": "2026-12-15T09:00:00Z",
+      "rematched": false,
+      "matched_at": null,
       "dataset_fetched_at": null,
       "dataset_stale": false,
       "accepted_findings": {
@@ -124,6 +130,8 @@
       "findings_without_fix": null,
       "incomplete_checks": [],
       "collected_at": "2026-12-10T15:30:00Z",
+      "rematched": false,
+      "matched_at": null,
       "dataset_fetched_at": null,
       "dataset_stale": false,
       "accepted_findings": null,

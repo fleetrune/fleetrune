@@ -23,6 +23,10 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
+In 1.2 the build that wrote the inventory must be from the 0.3.1 line or
+later if it gives a version. On a rematch that is matched_by. A 1.2 scan
+cannot have advisory data fetched more than 24 hours after collected_at.
+
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
 current, expire within 30 days or have expired; an expired entry is no error.

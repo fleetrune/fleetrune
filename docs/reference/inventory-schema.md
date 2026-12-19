@@ -82,10 +82,10 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
-| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. |
+| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
-| `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Format 1.2, rematch only. FleetRune build that made the latest comparison. |
+| `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Format 1.2, rematch only. FleetRune build that made the latest comparison and wrote the 1.2 inventory. |
 | `rematched` | boolean | no | always `true` | Format 1.2, rematch only. The site was last read at collected\_at. |
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -104,6 +104,8 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Format 1.2 only. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
+
+The build that wrote format 1.2 cannot predate the 0.3.1 line. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected\_at.
 
 Only a rematch has matched\_at, matched\_by and rematched. It always writes 1.2. A stale collection makes the result partial.
 
@@ -437,6 +439,16 @@ A 1.0 or 1.1 input gets a skipped `core_checksums` check. The count in
 `missing_software` can be derived from the saved lists. An empty or
 absent package list gives `composer_advisories: null`. A further rematch
 keeps the original collection time and replaces the comparison.
+
+The first development build that writes 1.2 is on the 0.3.1 line.
+A numbered build older than that cannot have written the file. Check
+`scanner_version` on a scan and `matched_by` on a rematch. The original
+collector can be older. A local build name such as `dev` gives no date.
+
+On a 1.2 scan, `advisories.fetched_at` and `composer_advisories.fetched_at`
+can be at most 24 hours after `collected_at`. A rematch can use data
+fetched much later. All readers check this time limit in Go. JSON Schema
+cannot compare two dates. These checks cannot authenticate the file.
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required

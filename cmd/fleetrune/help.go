@@ -112,7 +112,9 @@ Vulnerability check:
                                 or the feed was last updated, longer than this before
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
                                 more than 24 hours after the scan counts as stale too.
-                                Applies to each dataset and to the --exploited list
+                                This applies to each dataset and the --exploited list.
+                                A 1.2 scan refuses WordPress or Composer data fetched
+                                more than 24 hours after the scan
 
 What to read:
   --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `). Off by default:
@@ -336,6 +338,9 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+summary includes rematched and matched_at in JSON and CSV. Both CSV cells
+are empty for scans. The collection date stays in collected_at.
+
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
 --new-only omits resolved files.
@@ -355,12 +360,15 @@ diff on two directories: a site only in OLD is "not scanned now". A site only in
 NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
-When both reports use the same collection, diff says so. A finding that
-disappears on rematch is "no longer in the advisory data". Only a new scan
-can show it as resolved, and only if it could check the component. Otherwise
-diff says that it could not be checked now. A component is "removed" or
-"added" only when the list of the other scan is complete, and else "not seen
-now" or "not known before".
+diff says when both reports use the same collection and names the sites that
+used different advisory data. A finding that disappears on rematch is "no
+longer in the advisory data". The same applies when a new scan checks the
+same version with different data and loses the finding. On a new scan this
+gives 1 with --fail-on for findings, also with --new-only. A changed version
+or a removal can still resolve a finding. If the component could not be
+checked, diff says so. A component is "removed" or "added" only when the
+list of the other scan is complete, and else "not seen now" or "not known
+before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
@@ -501,9 +509,10 @@ comparison. scanner_version names the build that collected the components.
 matched_by names the build that compared them. A rematch always writes
 rematched: true. For Cloud, upload the original scan.
 
-A collection more than 24 hours ahead is refused. In a directory the other
-inventories are still compared. If a report exceeds the output limit, the
-run stops and names the input and how many reports were written.
+Text and Markdown name both builds. A collection up to 24 hours ahead
+gets a clock warning. A collection further ahead is refused. In a directory
+the other inventories are still compared. If a report exceeds the output
+limit, the run stops and names the input and how many reports were written.
 
 Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
 or output failure. Findings alone do not change the code.
@@ -514,11 +523,11 @@ or output failure. Findings alone do not change the code.
 
 const helpReport = `Usage: fleetrune report FILE [flags]
 
-Shows one saved inventory (fleetrune scan --format=json, or a file that
-scan-all wrote) as the report scan prints. It reads that file only, never the
-site, and checks nothing again: the report is as old as the scan, whose date it
-gives. As in scan, each list of core paths shows up to 20 names and the
-number left out. The JSON inventory keeps the full lists.
+Shows one saved inventory from scan, scan-all or rematch. It reads that file
+only and checks nothing again. For a rematch it gives both dates and names
+the builds that collected and compared the versions. As in scan, each list
+of core paths shows up to 20 names and the number left out. The JSON
+inventory keeps the full lists.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:
@@ -559,6 +568,10 @@ the cross-field rules (status matches the checks, findings present exactly
 when a dataset was given). A directory stands for the *.json files directly in it,
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
+
+In 1.2 the build that wrote the inventory must be from the 0.3.1 line or
+later if it gives a version. On a rematch that is matched_by. A 1.2 scan
+cannot have advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
@@ -667,7 +680,8 @@ dataset is still used, but the report warns and the JSON says
 or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
-dataset. Up to 24 hours is reported as a clock difference only.
+dataset. Up to 24 hours is reported as a clock difference only. A scan
+that writes format 1.2 refuses a fetch date more than 24 hours ahead.
 
 What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known
@@ -887,8 +901,9 @@ fleetrune fleet ...
      scanned without --exploited. With fleet diff --fail-on also: any of these
      that the old scan did not have, a site that was not scanned now or could
      not be compared, a finding that could not be checked again, or another
-     plugin or theme that composer.lock names and the scan did not find. Nothing
-     that counts was found, but not everything was checked.
+     plugin or theme that composer.lock names and the scan did not find.
+     Also 1 when a rescan with different advisory data loses findings for
+     unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
   4  No inventory could be loaded.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with

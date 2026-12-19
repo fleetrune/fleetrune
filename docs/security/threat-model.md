@@ -186,8 +186,16 @@ Inventories are unsigned. Someone able to edit one can change a version,
 a label or the collection date. Protect the originals and the input data.
 A valid report can still be out of date. When both reports use the same
 collection, `fleet diff` cannot establish a fix. It lists findings missing
-from the new data separately (`TestRematchDiffMissingAdvisories`). Confirm
-the result on a fresh copy.
+from the new data separately (`TestRematchDiffMissingAdvisories`). This
+also holds when a fresh scan checks unchanged versions with different data
+(`TestRescanNarrowerDataset`). The source, dates and record count can
+all be copied. No digest of the records is stored.
+
+All readers of 1.2 check the age of a numbered writer and refuse a scan
+with an advisory fetch more than 24 hours after collection
+(`TestInventoryWriter`, `TestInventoryFetchTime`). This can catch a removed
+rematch mark. It cannot prove the site was read. A writer can change the
+dates or use an unnumbered build name. Confirm the result on a fresh copy.
 
 `--out-dir` uses the same held directory and permission checks as `--out`.
 It must be new or empty. The command has no site roots to check against.

@@ -292,6 +292,9 @@ control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0
 rematched = load(pathlib.Path(sys.argv[2]) / "rematched.json")
 if rematched.get("rematched") is not True or not rematched.get("matched_at") or not rematched.get("matched_by"):
     sys.exit("schema-check: expected a rematched inventory")
+control(inv, "old matcher in 1.2", rematched, lambda d: d.update(matched_by="0.2.0"))
+if errors(inv, dict(rematched, scanner_version="0.1.0")):
+    sys.exit("schema-check: a rematch may keep an older collector")
 control(inv, "missing matcher version", rematched, lambda d: d.pop("matched_by"))
 control(inv, "invalid matcher version", rematched, lambda d: d.update(matched_by="bad build"))
 control(inv, "matcher without rematch", rematched, lambda d: (d.pop("matched_at"), d.pop("rematched")))
@@ -348,6 +351,7 @@ control(inv, "sixth check in 1.0", doc, lambda d: d["checks"].append(sums["check
 control(inv, "too many comparisons", sums, lambda d: d["core_checksums"].update(compared=10001))
 control(inv, "too many paths", sums, lambda d: d["core_checksums"].update(missing_paths=["index.php"] * 10001))
 control(inv, "non-core path", sums, lambda d: d["core_checksums"].update(different_paths=["wp-config.php"]))
+control(inv, "old scanner in 1.2", advised, lambda d: d.update(scanner_version="0.3.0"))
 control(inv, "1.2 finding without update_advice", advised, lambda d: d["findings"][0].pop("update_advice"))
 control(inv, "1.2 inventory that says 1.1", advised, lambda d: d.update(schema_version="1.1"))
 control(inv, "update_advice with an unknown state", advised, lambda d: d["findings"][0]["update_advice"].update(state="safe"))

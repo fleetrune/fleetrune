@@ -40,3 +40,55 @@ func TestRematchSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryWriter(t *testing.T) {
+	root := loadSchema(t)
+	for _, version := range []string{"0.1.0", "v0.2.9-dev", "0.3.0", "0.3.1-dev", "0.3.1", "0.10.0", "dev"} {
+		old := version == "0.1.0" || version == "v0.2.9-dev" || version == "0.3.0"
+		for _, rematch := range []bool{false, true} {
+			inv := advisedSite()
+			inv.ScannerVersion = version
+			field := "scanner_version"
+			if rematch {
+				inv.ScannerVersion = "0.1.0"
+				inv.Rematched, inv.MatchedBy, inv.MatchedAt = true, version, inv.CollectedAt
+				field = "matched_by"
+			}
+			err := Validate(inv)
+			if old && (err == nil || !strings.Contains(err.Error(), field) || !strings.Contains(err.Error(), "1.2")) || !old && err != nil {
+				t.Errorf("%s %s: %v", field, version, err)
+			}
+			doc, err := MarshalJSON(inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schemaValidate(t, root, doc); (err != nil) != old {
+				t.Errorf("schema: %s %s: %v", field, version, err)
+			}
+		}
+	}
+}
+
+func TestInventoryFetchTime(t *testing.T) {
+	for _, composer := range []bool{false, true} {
+		inv := composerSite()
+		inv.Extend12()
+		inv.ScannerVersion = "0.3.1-dev"
+		m, path := inv.Advisories, "advisories.fetched_at"
+		if composer {
+			m, path = inv.ComposerAdvisories, "composer_advisories.fetched_at"
+		}
+		m.FetchedAt = "2026-12-16T10:00:00Z"
+		if err := Validate(inv); err != nil {
+			t.Fatal(err)
+		}
+		m.FetchedAt = "2026-12-16T10:00:00.000000001Z"
+		if err := Validate(inv); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "24 hours") {
+			t.Errorf("%s: %v", path, err)
+		}
+		inv.Rematched, inv.MatchedBy, inv.MatchedAt = true, inv.ScannerVersion, "2026-12-17T10:00:00Z"
+		if err := Validate(inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

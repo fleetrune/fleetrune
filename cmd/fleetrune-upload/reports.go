@@ -118,7 +118,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 
 // updateAdvice counts the components that have update_advice in a valid report, and
 // those of them whose update_to is null. It reads the bytes: report.Decode
-// leaves the advice out of a file that says it is from FleetRune 0.2.0 or older,
+// leaves the advice out of a file from a build without a version,
 // and the preview describes what is sent.
 func updateAdvice(body []byte) (all, more int) {
 	var doc struct {

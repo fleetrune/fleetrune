@@ -206,7 +206,8 @@ dataset is still used, but the report warns and the JSON says
 or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
-dataset. Up to 24 hours is reported as a clock difference only.
+dataset. Up to 24 hours is reported as a clock difference only. A scan
+that writes format 1.2 refuses a fetch date more than 24 hours ahead.
 
 What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known

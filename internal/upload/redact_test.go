@@ -845,3 +845,16 @@ func TestRedactRematch(t *testing.T) {
 		t.Fatalf("lost age or comparison: %+v %v", got, err)
 	}
 }
+
+func TestRedactInconsistentScan(t *testing.T) {
+	good := advisedSample(t, nil)
+	for _, tc := range []struct{ from, to, field string }{
+		{"0.4.0", "0.1.0", "scanner_version"},
+		{"2026-12-15T00:00:00Z", "2026-12-17T06:00:00Z", "advisories.fetched_at"},
+	} {
+		doc := bytes.Replace(good, []byte(tc.from), []byte(tc.to), 1)
+		if out, _, err := Redact(doc, Removal{Composer: true}); err == nil || !strings.Contains(err.Error(), tc.field) || out != nil {
+			t.Errorf("%s: %v", tc.field, err)
+		}
+	}
+}

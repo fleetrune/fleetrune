@@ -760,9 +760,9 @@ func TestPreviewOfUpdateAdvice(t *testing.T) {
 	if body := exec(t, append(args, "--remove-composer", "--print-body")...).stdout; strings.Contains(body, "1.2.5") || !strings.Contains(body, `"9.4.4"`) {
 		t.Errorf("sends %s", body)
 	}
-	// fleetrune reads no advice in a file that says it is from 0.2.0, but the
-	// bytes that are sent hold it, so the preview counts it.
-	advisedReport(t, f, "0.2.0", false)
+	// A build without a version gets no advice in the views. The bytes
+	// that are sent hold it, so the preview counts it.
+	advisedReport(t, f, "dev", false)
 	want(t, exec(t, args...), 0, fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
 	// Format 1.1 has none.
 	acceptedReport(t, f)
@@ -1606,4 +1606,17 @@ func TestRefuseRematch(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].problem != msg {
 		t.Errorf("send check: %+v %v", items, err)
 	}
+}
+
+func TestRefuseInconsistentScan(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "shop.json")
+	advisedReport(t, f, "0.2.0", false)
+	want(t, exec(t, f, "--print-body"), exitNotSent, "scanner_version", "inconsistent with format 1.2")
+	advisedReport(t, f, "0.3.1-dev", false)
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, f, strings.Replace(string(b), "2026-12-15T00:00:00Z", "2026-12-17T00:00:00Z", 1))
+	want(t, exec(t, f, "--print-body"), exitNotSent, "advisories.fetched_at", "24 hours")
 }

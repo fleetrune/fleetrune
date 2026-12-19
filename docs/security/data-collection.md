@@ -254,7 +254,7 @@ schema_version  (string)
     marked (1.2) only in 1.2.
 
 scanner_version  (string)
-    FleetRune version that collected the components.
+    FleetRune version that collected the components. A rematch keeps it, even for an older scan.
 
 collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
@@ -263,7 +263,8 @@ matched_at  (string)
     (1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC.
 
 matched_by  (string)
-    (1.2, rematch only) FleetRune version that made the latest comparison.
+    (1.2, rematch only) FleetRune version that made the latest comparison and wrote the 1.2
+    inventory.
 
 rematched  (boolean)
     (1.2, rematch only) Always true. The site was last read at collected_at.

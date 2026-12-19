@@ -102,6 +102,9 @@ versions the sites had. A new finding means the earlier report lacked it.
 If the old inventory had no advisory data, every match is new. Leave off
 `--new-only` to see which findings are "no longer in the advisory data".
 The second dataset may cover less. The same collection cannot show a fix.
+Even after a fresh scan, check the dataset note for each site. A finding
+can disappear because the data changed while the installed version stayed
+the same. Compare both collections with the same data to check.
 
 The example raises the collection age limit because the samples have
 fixed dates. For your own sites, set `--max-collection-age` to how long

@@ -16,9 +16,13 @@ func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
 	if matched.After(asOf) {
 		asOf = matched
 	}
-	days := max(0, (asOf.Unix()-collected.Unix())/86400)
+	days := (asOf.Unix() - collected.Unix()) / 86400
+	age := plural(int(days), "day", "days") + " ago"
+	if ahead := collected.Sub(asOf); ahead > 0 {
+		age = fmt.Sprintf("in the future by %d h; check the clock", (ahead+time.Hour-1)/time.Hour)
+	}
 	date := FormatDate(inv.CollectedAt)
-	line := fmt.Sprintf("Collected %s (%s ago)", date, plural(int(days), "day", "days"))
+	line := fmt.Sprintf("Collected %s (%s)", date, age)
 	if inv.Advisories == nil {
 		line += ". The advisory comparison failed."
 	} else {
@@ -31,6 +35,10 @@ func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
 		lines = append(lines, "Composer advisory data from "+FormatDate(inv.ComposerAdvisories.FetchedAt)+".")
 	}
 	return lines
+}
+
+func comparisonBuilds(inv *model.Inventory) string {
+	return "collected by FleetRune " + inv.ScannerVersion + ", compared by FleetRune " + inv.MatchedBy
 }
 
 // CollectionWarning says when a comparison used a list older than allowed.

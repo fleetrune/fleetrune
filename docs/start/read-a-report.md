@@ -17,6 +17,8 @@ that a site is safe or hacked.
 
 If the report starts with "Collected", someone [checked the saved versions
 again](../reference/cli/rematch.md). The first date is when the site was read.
+The header names the builds that collected and compared the versions.
+If that date is in the future, check the clocks before relying on the age.
 A new advisory can match an old list even after you have installed the fix.
 Ask for a fresh scan to confirm.
 

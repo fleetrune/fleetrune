@@ -30,6 +30,8 @@ type SiteSummary struct {
 	WithoutFix       *int     `json:"findings_without_fix"`
 	IncompleteChecks []string `json:"incomplete_checks"`
 	CollectedAt      string   `json:"collected_at"`
+	Rematched        bool     `json:"rematched"`
+	MatchedAt        *string  `json:"matched_at"`
 	DatasetFetchedAt *string  `json:"dataset_fetched_at"`
 	DatasetStale     bool     `json:"dataset_stale"`
 	// AcceptedFindings counts the accepted findings, which Findings and
@@ -63,10 +65,9 @@ type SiteSummary struct {
 	// for it is not available.
 	MissingSoftware *int `json:"missing_software"`
 
-	matchedAt      string // time to measure dataset age against for a rematch
-	composerListed bool   // the site has a list of Composer packages
-	noComposerLock bool   // it was asked for, and the site has no composer.lock
-	notFound       bool   // to be named for MissingSoftware
+	composerListed bool // the site has a list of Composer packages
+	noComposerLock bool // it was asked for, and the site has no composer.lock
+	notFound       bool // to be named for MissingSoftware
 }
 
 // Totals sums the summary rows.
@@ -267,7 +268,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			Status:           inv.Status,
 			IncompleteChecks: []string{},
 			CollectedAt:      inv.CollectedAt,
-			matchedAt:        inv.MatchedAt,
+			Rematched:        inv.Rematched,
 			DatasetStale:     report.IsStale(inv),
 
 			ComposerUnchecked: ComposerUnchecked(inv),
@@ -275,6 +276,9 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			noComposerLock:    noLockfile(inv),
 			MissingSoftware:   missingSoftware(inv),
 			notFound:          hasMissing(inv),
+		}
+		if inv.Rematched {
+			row.MatchedAt = &inv.MatchedAt
 		}
 		if inv.ChecksumsRequested() && s.Totals.SitesWithCoreDifferences == nil {
 			s.Totals.SitesWithCoreDifferences = intp(0)
@@ -1058,6 +1062,13 @@ func findingKeys(f model.Finding, compared func(typ string) bool) []string {
 	return out
 }
 
+// differentData compares what the inventory records about the dataset.
+// Staleness and undetermined components depend on the scan itself.
+func differentData(b, a *model.AdvisoryMeta) bool {
+	return b != nil && a != nil && (b.Source != a.Source || b.Records != a.Records ||
+		b.FetchedAt != a.FetchedAt || deref(b.FeedUpdatedAt) != deref(a.FeedUpdatedAt))
+}
+
 // sameCollection limits the first comparison of a stored list to that
 // list. A new scan without a common dataset is still not comparable.
 func sameCollection(b, a *model.Inventory) bool {
@@ -1143,6 +1154,8 @@ func Diff(before, after Site) DiffResult {
 	}
 	if wp || packages {
 		d.FindingsCompared = true
+		wpChanged := differentData(b.Advisories, a.Advisories)
+		packagesChanged := differentData(b.ComposerAdvisories, a.ComposerAdvisories)
 		compared := func(typ string) bool {
 			if typ == TypeComposer {
 				return packages
@@ -1196,18 +1209,26 @@ func Diff(before, after Site) DiffResult {
 		}
 		for _, f := range b.Findings {
 			keys := findingKeys(f, compared)
-			there, unsure := false, len(keys) == 0
+			there, unsure, unchanged := false, len(keys) == 0, false
 			for _, kind := range pair.kinds(b, f) {
 				if _, ok := af.find(keys, kind); ok {
 					there = true
-				} else if !checkedNow(b, a, f, kind) {
-					unsure = true
+				} else {
+					checked, same := checkedNow(b, a, f, kind)
+					unsure = unsure || !checked
+					unchanged = unchanged || same
 				}
+			}
+			changedData := wpChanged
+			if f.ComponentType == TypeComposer {
+				changedData = packagesChanged
+			} else if len(f.AlsoReported) > 0 {
+				changedData = wpChanged || packagesChanged
 			}
 			switch {
 			case unsure:
 				d.Unconfirmed = append(d.Unconfirmed, complete(f))
-			case !there && d.SameCollection:
+			case !there && (d.SameCollection || changedData && unchanged):
 				d.NoLongerInData = append(d.NoLongerInData, complete(f))
 			case !there:
 				d.Resolved = append(d.Resolved, complete(f))
@@ -1225,7 +1246,7 @@ func Diff(before, after Site) DiffResult {
 		if len(d.Withdrawn) > 0 && !a.AcceptedFile {
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --accepted, so findings that were accepted before count again.")
 		}
-		if text := oldProgramText(b, a, d.New, d.Resolved); text != "" {
+		if text := oldProgramText(b, a, d.New, d.Resolved, d.NoLongerInData); text != "" {
 			d.Notes = append(d.Notes, "The \"before\" scan is from "+text)
 		}
 		switch {
@@ -1234,7 +1255,7 @@ func Diff(before, after Site) DiffResult {
 		case b.KnownExploited != nil && a.KnownExploited == nil:
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --exploited, so it does not say which findings are known to be exploited.")
 		}
-		if !d.SameCollection && (wp && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt) {
+		if wpChanged || packagesChanged {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
 		}
 		switch {

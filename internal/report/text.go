@@ -72,6 +72,7 @@ func (r *textReport) header(asOf time.Time) {
 		wp = "WordPress " + *inv.WordPress.Version
 	}
 	when := "scanned " + FormatTime(inv.CollectedAt)
+	build := "FleetRune " + inv.ScannerVersion
 	if inv.Rematched {
 		for _, line := range comparisonLines(inv, asOf) {
 			r.para(line, "", "", tf.Plain)
@@ -80,8 +81,9 @@ func (r *textReport) header(asOf time.Time) {
 			r.para(CollectionWarning(inv), "! ", "  ", tf.BoldYellow)
 		}
 		when = "rematched " + FormatTime(inv.MatchedAt)
+		build = comparisonBuilds(inv)
 	}
-	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · FleetRune "+inv.MatcherVersion(), "", "", tf.Plain)
+	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · "+build, "", "", tf.Plain)
 
 	incomplete := IncompleteChecks(inv)
 	if len(incomplete) == 0 {

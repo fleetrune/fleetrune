@@ -113,8 +113,11 @@ const (
 // something did.
 func diffHeadline(d DiffResult) string {
 	s := fmt.Sprintf("%s resolved, %s new", report.FormatInt(len(d.Resolved)), report.FormatInt(len(d.New)))
-	if d.SameCollection {
+	if d.SameCollection || len(d.NoLongerInData) > 0 {
 		s = fmt.Sprintf("%s %s, %s new", report.FormatInt(len(d.NoLongerInData)), noLongerInData, report.FormatInt(len(d.New)))
+		if len(d.Resolved) > 0 {
+			s = report.FormatInt(len(d.Resolved)) + " resolved, " + s
+		}
 	}
 	_, newAccepted := report.SplitAccepted(d.New)
 	var of []string

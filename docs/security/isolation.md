@@ -145,6 +145,8 @@ above and use `--out-dir=/out/after`. Choose a new or empty directory
 outside every site. Without the option, stdout and stderr are enough.
 On Windows use stdout only. Keep the results separate from the directory
 of original scans for upload. The uploader refuses rematched reports.
+Mount the originals read-only when comparing or uploading. The checks
+on build versions and dates cannot detect every edit to an unsigned file.
 
 Do not mount the Docker socket, your home directory, SSH keys or anything
 else. Older Docker versions do not know `bind-recursive`; drop it there and

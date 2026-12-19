@@ -39,9 +39,10 @@ comparison. scanner_version names the build that collected the components.
 matched_by names the build that compared them. A rematch always writes
 rematched: true. For Cloud, upload the original scan.
 
-A collection more than 24 hours ahead is refused. In a directory the other
-inventories are still compared. If a report exceeds the output limit, the
-run stops and names the input and how many reports were written.
+Text and Markdown name both builds. A collection up to 24 hours ahead
+gets a clock warning. A collection further ahead is refused. In a directory
+the other inventories are still compared. If a report exceeds the output
+limit, the run stops and names the input and how many reports were written.
 
 Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
 or output failure. Findings alone do not change the code.
@@ -61,7 +62,10 @@ fleetrune rematch testdata/inventories/florist.json \
 ```
 
 The report gives the collection date, its age in whole days and the fetch
-date of the WordPress dataset. Each source has its own dates and attribution.
+date of the WordPress dataset. If the collection is ahead of the clock,
+the report gives the difference in hours, rounded up. Both builds appear
+in the header, even when they are the same. Each source has its own dates
+and attribution.
 The example uses a long limit for the dated fixture. Both age limits take
 a positive duration up to 3,650 days. Exactly seven days
 is within the default limit. A stale collection makes the advisory check

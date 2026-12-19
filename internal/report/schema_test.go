@@ -267,6 +267,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 	root := loadSchema(t)
 	for path, want := range map[string]string{
 		"$defs/identifier":                           patternIdentifier,
+		"$defs/before12":                             patternBefore12,
 		"$defs/excludedPath":                         policy.ExcludedPathPattern,
 		"$defs/coreChecksums/properties/path_set":    patternPathSet,
 		"$defs/corePath":                             policy.CorePathPattern,

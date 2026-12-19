@@ -46,9 +46,9 @@ formula-like cells defused with a leading `'`.
 
 ```console
 $ fleetrune fleet summary testdata/inventories --format=csv | head -3
-site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix,accepted_critical,accepted_high,accepted_medium,accepted_low,accepted_informational,expired_acceptances,composer_dataset_fetched_at,known_exploited,suspended_acceptances,exploited_list_fetched_at,exploited_list_stale,composer_listed_not_checked,missing_software
-acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,
-gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,
+site,file,wordpress,plugins,themes,critical,high,medium,low,informational,status,incomplete_checks,collected_at,scan_age_days,dataset_fetched_at,dataset_stale,undetermined,findings_without_fix,accepted_critical,accepted_high,accepted_medium,accepted_low,accepted_informational,expired_acceptances,composer_dataset_fetched_at,known_exploited,suspended_acceptances,exploited_list_fetched_at,exploited_list_stale,composer_listed_not_checked,missing_software,rematched,matched_at
+acme-shop,testdata/inventories/acme-shop.json,6.7.1,4,1,1,1,0,1,0,complete,,2026-12-15T09:00:00Z,0,2026-12-14T09:30:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,
+gallery (2),testdata/inventories/gallery-before.json,6.6.2,4,1,1,1,0,1,0,complete,,2026-11-15T10:00:00Z,29,2026-11-14T09:00:00Z,false,0,1,0,0,0,0,0,0,,,0,,false,false,,,
 ```
 
 ```sh
@@ -56,6 +56,11 @@ fleetrune fleet components testdata/inventories --format=csv > "$HOME/fleetrune-
 fleetrune fleet findings testdata/inventories --format=csv > "$HOME/fleetrune-findings.csv"
 fleetrune fleet find 'woo*' testdata/inventories --format=csv > "$HOME/fleetrune-woo.csv"
 ```
+
+In [`summary`](../reference/cli/fleet.md#summary), use `rematched` to tell
+a scan from a later comparison. Both `rematched` and `matched_at` are empty
+in CSV for a scan. In JSON they are `false` and `null`. A rematch has `true`
+and the comparison time. Keep `collected_at` for the age of the site data.
 
 `components` has one row per component and version, with the site names in
 the last column separated by `; `. The `informational` column counts

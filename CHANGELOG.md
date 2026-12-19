@@ -86,6 +86,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- `fleet summary` includes `rematched` and `matched_at` in JSON and CSV.
+  A rematch names both builds in text and Markdown and warns when the
+  collection time is ahead of the clock.
+- Readers of inventory 1.2 check which build wrote it. They refuse a scan
+  with advisory data fetched more than 24 hours after collection. A rematch
+  keeps the original build and can use later data.
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
@@ -114,6 +120,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- `fleet diff` names the sites that used different advisory data. A rescan
+  with different data no longer counts a missing finding for an unchanged
+  version as resolved. A finding threshold gives exit 1 for this gap,
+  also with `--new-only`. Exit 5 still wins.
 - `nightly.sh` includes copy warnings in alerts. Set `ALERT_COPY_WARNINGS=1`
   for a mail about those alone. Alerts describe the alert level without
   naming the internal severity flag. Both site lists accept Windows line endings.

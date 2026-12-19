@@ -87,7 +87,9 @@ Vulnerability check:
                                 or the feed was last updated, longer than this before
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
                                 more than 24 hours after the scan counts as stale too.
-                                Applies to each dataset and to the --exploited list
+                                This applies to each dataset and the --exploited list.
+                                A 1.2 scan refuses WordPress or Composer data fetched
+                                more than 24 hours after the scan
 
 What to read:
   --include-composer            also read DIR/composer.lock (up to 16 MiB). Off by default:

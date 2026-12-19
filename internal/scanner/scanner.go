@@ -372,6 +372,10 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		*opts.Updates = updates
 	}
 	if err := report.Validate(inv); err != nil {
+		var ve *report.ValidationError
+		if errors.As(err, &ve) && (ve.Path == "advisories.fetched_at" || ve.Path == "composer_advisories.fetched_at") {
+			return nil, &Error{Kind: KindDatasets, Reason: ve.Error(), Hints: []string{"Check the clocks and fetch the data again."}, Cause: err}
+		}
 		// Every part above produces schema-valid data; reaching this is a
 		// bug, and an invalid inventory is no usable result.
 		return nil, &Error{Kind: KindFatal, Reason: "internal error: the inventory failed validation (" + err.Error() + "); please report this", Cause: err}

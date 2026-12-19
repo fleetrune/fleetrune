@@ -156,8 +156,8 @@ func datasetAge(s SiteSummary) string {
 	}
 	ft, ok1 := report.ParseTime(*oldest)
 	when := s.CollectedAt
-	if s.matchedAt != "" {
-		when = s.matchedAt
+	if s.MatchedAt != nil {
+		when = *s.MatchedAt
 	}
 	ct, ok2 := report.ParseTime(when)
 	if !ok1 || !ok2 {
@@ -449,7 +449,7 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 		scannedNote = ""
 	}
 	dataNote := " DATA is the advisory data's age when the site was scanned."
-	if slices.ContainsFunc(s.Sites, func(r SiteSummary) bool { return r.matchedAt != "" }) {
+	if slices.ContainsFunc(s.Sites, func(r SiteSummary) bool { return r.Rematched }) {
 		dataNote = " DATA is the advisory data's age when the comparison ran."
 		if scannedNote != "" {
 			scannedNote = " SCANNED shows the collection date and its age."
@@ -1697,7 +1697,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		if x.Totals.SitesWithCoreDifferences != nil {
 			header = append(header, "core_differences", "sites_with_core_differences")
 		}
-		row(header...)
+		row(append(header, "rematched", "matched_at")...)
 		for _, r := range x.Sites {
 			count := func(c *report.SeverityCounts, s string) string {
 				if c == nil {
@@ -1721,7 +1721,11 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 			if x.Totals.SitesWithCoreDifferences != nil {
 				cells = append(cells, optInt(r.CoreDifferences), optInt(x.Totals.SitesWithCoreDifferences))
 			}
-			row(cells...)
+			mark := ""
+			if r.Rematched {
+				mark = "true"
+			}
+			row(append(cells, mark, optStr(r.MatchedAt))...)
 		}
 	case FindResult:
 		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")

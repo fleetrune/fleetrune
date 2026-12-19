@@ -474,6 +474,12 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+When a rescan says "no longer in the advisory data", the affected version
+is still installed. Compare the source, dates and record counts of the
+datasets for that site. Check both inventories with the same data.
+`fleet diff --new-only` hides the rows. A finding threshold still gives
+exit 1 for the gap unless a new finding gives 5.
+
 Usage errors (exit 2):
 
 | Message | Fix |
@@ -561,6 +567,13 @@ These exit 4.
 
 ## fleetrune validate, schema, help, version
 
+In format 1.2, "inconsistent with format 1.2" means the named build is
+too old to have written the inventory. On a rematch check `matched_by`.
+"More than 24 hours after collected_at" means the file claims a scan
+with later advisory data. Check both clocks and use the original file.
+Run `rematch` on that file to use newer data. An invalid inventory gives
+exit 4 with `validate` and is held back by the uploader (exit 1).
+
 | Message | Exit | Cause |
 | --- | --- | --- |
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
@@ -630,7 +643,10 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
 
 - **"check the clocks"** next to the dataset date: the dataset's
   `fetched_at` is later than the scan time, by at most 24 hours: one of the
-  clocks is wrong. Beyond 24 hours the dataset counts as stale.
+  clocks is wrong. Beyond 24 hours the dataset counts as stale in formats
+  1.0 and 1.1. A 1.2 scan refuses that fetch time (exit 2).
+- **"in the future by"** next to the collection date on a rematch means
+  the collection clock was ahead. The difference is rounded up to whole hours.
 - **The sample dataset is stale** from 21 December 2026, 7 days after its
   fixed `feed_updated_at`. Use `--max-advisory-age=3650d` with the samples.
 - **`--include-composer` on a site without `composer.lock`** gives composer

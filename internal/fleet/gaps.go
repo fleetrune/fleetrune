@@ -183,7 +183,7 @@ func Messages(v any, failOn bool) []Message {
 			}
 		}
 	case FleetDiff:
-		add(false, x.collectionNote(), x.filterText())
+		add(false, x.collectionNote(), x.datasetNote(), x.filterText())
 		unanswered, notes := x.notices()
 		if !failOn {
 			add(true, unanswered...)

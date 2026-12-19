@@ -31,7 +31,7 @@
       ]
     },
     "scanner_version": {
-      "description": "FleetRune build that collected the components.",
+      "description": "FleetRune build that collected the components. A rematch keeps it, even for an older scan.",
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
@@ -45,7 +45,7 @@
       "$ref": "#/$defs/timestamp"
     },
     "matched_by": {
-      "description": "Format 1.2, rematch only. FleetRune build that made the latest comparison.",
+      "description": "Format 1.2, rematch only. FleetRune build that made the latest comparison and wrote the 1.2 inventory.",
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
@@ -205,6 +205,15 @@
     }
   },
   "allOf": [
+    {
+      "description": "The build that wrote format 1.2 cannot predate the 0.3.1 line. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected_at.",
+      "if": { "properties": { "schema_version": { "const": "1.2" } } },
+      "then": {
+        "if": { "required": ["rematched"] },
+        "then": { "properties": { "matched_by": { "not": { "$ref": "#/$defs/before12" } } } },
+        "else": { "properties": { "scanner_version": { "not": { "$ref": "#/$defs/before12" } } } }
+      }
+    },
     {
       "description": "Only a rematch has matched_at, matched_by and rematched. It always writes 1.2. A stale collection makes the result partial.",
       "if": { "required": ["rematched"] },
@@ -382,6 +391,10 @@
     }
   ],
   "$defs": {
+    "before12": {
+      "type": "string",
+      "pattern": "^v?0+\\.0*([0-2](\\.[0-9]+)?|3(\\.0+)?)([-+].*)?$"
+    },
     "identifier": {
       "type": "string",
       "minLength": 1,
