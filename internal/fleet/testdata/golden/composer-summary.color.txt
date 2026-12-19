@@ -3,8 +3,8 @@
   sites, 1 without a fix. Partial scans: 2. Sites not checked for vulnerabilities: 1. Composer
   packages were checked on 2 of 4 sites; on 1 of them nothing else was, so plugins, themes and core
   are unknown there.
-  Coverage: 4 of 4 inventories complete, 24 of 24 versions known, vulnerability data used on 3
-    sites, stale on 0, 3 sites with gaps.
+  Coverage: 2 of 4 scans complete, 24 of 24 versions known, vulnerability data used on 3 sites,
+    stale on 0, 3 sites with gaps.
 
 [1mTOP VULNERABLE COMPONENTS[0m
   [1mCOMPONENT[0m                         [1mSITES[0m  [1mWORST[0m     [1mFINDINGS[0m  [1mUPDATE TO[0m

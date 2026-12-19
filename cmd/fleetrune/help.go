@@ -204,7 +204,8 @@ Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
 named on the command line or in --sites-file. One status line per site and a
 fleet summary go to stdout; warnings and errors go to stderr, each naming the
-site.
+site. Each advisory counts once per component and site, even when several
+entry files match. The inventory keeps every matching file.
 
   --out=DIR                     where the inventories are written. Must be outside
                                 every site directory (checked by file identity, so
@@ -347,6 +348,8 @@ Commands:
                                       known to be exploited first, then the worst
                --by=site              group work by site, exploited first, then
                                       highest severity and site name
+               --work-list            only the work list, with warnings and sources
+                                      (text or Markdown, also with --by=site)
                --advisory=ID          show only this advisory ID or CVE number,
                                       including other reports of the same issue
                --min-severity=low|medium|high|critical|exploited
@@ -398,16 +401,19 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-In text and Markdown, summary shows coverage counts when any site has a gap.
+In text and Markdown, summary shows coverage when any site has a gap.
+Scans complete counts the sites with STATUS complete. They can still have gaps.
 summary includes rematched and matched_at in JSON and CSV. Both CSV cells
 are empty for scans. The collection date stays in collected_at.
 The summary CSV always has the core file and update columns. Without
 those checks the cells are empty. In updates JSON, branch_latest,
 branch_status and note are null when they do not apply.
 Without --releases, updates says "no data" and exits 0 for valid inputs.
-The work list in findings uses only the open findings shown. Exploited ones
-come first, then the worst severity, then action and name. Each advisory
-counts once per component and site, even for a plugin with several main files.
+Each advisory counts once per component and site, even for a plugin with
+several main files. The work list starts with exploited findings, then goes
+by worst severity, action and name. Filters leave out jobs but keep the
+update needed for all open findings. With --by=site, text and Markdown
+refer to shared advisory details and list sites without matches.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -1460,7 +1466,7 @@ func listChecksText(width int) string {
 			". Shares the component limit.", "ok, partial, failed; skipped when not requested"},
 		{model.CheckAdvisories, "The --advisories datasets, outside DIR; each refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
 			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
-			"ok, partial, stale; skipped without --advisories"},
+			"ok, partial, failed, stale; skipped without --advisories"},
 		{model.CheckCoreChecksums, "In format 1.2. Listed core files under CORE, only with --core-checksums. Up to " + mibText(policy.MaxChecksumTotalBytes) + " in total.", "ok, partial, skipped when not requested"},
 	}
 	for _, r := range rows {

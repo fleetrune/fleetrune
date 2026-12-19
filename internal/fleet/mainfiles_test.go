@@ -205,3 +205,38 @@ func TestSitePriority(t *testing.T) {
 		}
 	}
 }
+
+func TestBySiteSharedDetails(t *testing.T) {
+	a, b := twoMainFiles(oldScan, "2.0.0"), twoMainFiles(oldScan, "2.0.0")
+	clean := twoMainFiles(oldScan, "2.0.1")
+	unchecked := inv("unknown", oldScan, "6.7.1")
+	all := []Site{{Name: "shop", Inv: a}, {Name: "news", Inv: b}, {Name: "delta", Inv: clean}, {Name: "unknown", Inv: unchecked}}
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := flat(rendered(t, SelectFindings(all, "", "", true), format))
+		if strings.Count(out, "Missing Authorization") != 1 || !strings.Contains(out, "No findings: delta.") || strings.Count(out, "CVE-2026-90010") < 3 || !strings.Contains(out, "tools/tools-cli.php") {
+			t.Error(out)
+		}
+		filtered := flat(rendered(t, SelectFindings(all, "critical", "", true), format))
+		if !strings.Contains(filtered, "No matching findings: delta, news, shop.") || strings.Contains(filtered, "shop, unknown") {
+			t.Error(filtered)
+		}
+	}
+}
+
+func TestSummaryEntryDetails(t *testing.T) {
+	in := twoMainFiles(oldScan, "2.0.0")
+	withList(in)
+	in.Findings[1].FixedVersion = nil
+	in.Findings[1].KnownExploited = &model.Exploited{}
+	s := Summary(sites(in), testNow)
+	if s.Totals.Findings.High != 1 || s.Totals.KnownExploited != 1 || s.Totals.WithoutFix != 1 || !s.TopComponents[0].SomeUnfixed || s.TopComponents[0].FixedIn == nil {
+		t.Errorf("%+v", s)
+	}
+	for i := range in.Findings {
+		in.Findings[i].Accepted = &model.Acceptance{Expires: "2027-01-01"}
+	}
+	s = Summary(sites(in), testNow)
+	if s.Totals.AcceptedFindings.High != 1 || s.Totals.Findings.Total() != 0 {
+		t.Errorf("%+v", s.Totals)
+	}
+}

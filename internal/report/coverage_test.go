@@ -281,3 +281,37 @@ func TestSharedAdvisories(t *testing.T) {
 		t.Errorf("got %d rows, first %s", len(rows), names.Finding(rows[0]))
 	}
 }
+
+func TestCoverageStatusAndGaps(t *testing.T) {
+	var totals CoverageTotals
+	for _, reason := range []string{model.ReasonNotFound, model.ReasonOptionalNotFound} {
+		inv := emptySite()
+		inv.Checks[3].Status, inv.Checks[3].Reason = model.CheckSkipped, &reason
+		totals.Add(inv)
+	}
+	if s := totals.String(); !strings.Contains(s, "2 of 2 scans complete") || !strings.Contains(s, "1 site with gaps") {
+		t.Error(s)
+	}
+	for _, f := range []Format{FormatText, FormatMarkdown} {
+		out := squash(string(render(t, baseInventory(), f, Options{})))
+		if !strings.Contains(out, "Vulnerability data: not used.") || strings.Contains(out, "not used —") {
+			t.Error(out)
+		}
+		out = squash(string(render(t, partialSeveral(), f, Options{})))
+		if !strings.Contains(out, "3 checks are partial and 2 checks failed") {
+			t.Errorf("%s: %.400s", f, out)
+		}
+	}
+}
+
+func TestFailedAdvisoryCheck(t *testing.T) {
+	inv := baseInventory()
+	inv.Status = model.StatusPartial
+	inv.Checks[4].Status, inv.Checks[4].Reason = model.CheckFailed, ptr(model.ReasonDeadline)
+	for _, f := range []Format{FormatText, FormatMarkdown} {
+		out := squash(string(render(t, inv, f, Options{})))
+		if !strings.Contains(out, "Vulnerability check failed") || strings.Contains(out, "no advisory dataset") || strings.Contains(out, "check not run") {
+			t.Errorf("%s: %.650s", f, out)
+		}
+	}
+}

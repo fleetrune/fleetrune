@@ -22,8 +22,8 @@ sent, and where. It never reads website files. The scanner, fleetrune, has no
 network access and does not need this program.
 
 Usage:
-  fleetrune-upload DIR         [--url=URL] --sites=FILE [--send]
-  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--send]
+  fleetrune-upload DIR         [--url=URL] --sites=FILE [--details | --send]
+  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--details | --send]
   fleetrune-upload DIR --sites-template
   fleetrune-upload REPORT.json --print-body
   fleetrune-upload --version | --help
@@ -74,9 +74,14 @@ What to send:
   format cannot say that something was removed, so the site would look safer
   than it is.
 
-  With --core-checksums the preview counts files outside the read rules,
+Preview:
+  --details            Show the full preview for each report, including reasons
+                       and package details. Without it, one or two lines per
+                       report. Only for a preview.
+
+  With --core-checksums the full preview counts files outside the read rules,
   files too large to compare and files not read before a limit.
-  With --releases the preview counts available updates and shows the age of
+  With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
 
@@ -128,7 +133,12 @@ A rematch always writes 1.2.
 
 Preview works without `--url`. It warns for each `SITE-ID` left in
 the template. `--send` requires the address and a completed list.
-The preview counts advisory records to check by hand, including the
+By default each report takes one or two lines. Use `--details` for the
+full preview, including reasons and package details. It cannot be combined
+with `--send`, `--print-body` or `--sites-template`.
+A finding counts once per advisory, component and site. When several
+entry files match, the full preview also gives the number of records
+in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
 
 A report that has reasons of accepted findings needs
@@ -140,16 +150,16 @@ with `rematched: true` (exit 1). The message gives the comparison date and
 the collection date. Upload the original scan.
 
 `update_advice` (format 1.2) holds version numbers and a state, and nothing that names
-anything else, so it needs no decision. The preview counts the components that have it. No
+anything else, so it needs no decision. The full preview counts the components that have it. No
 option changes it: `--remove-composer` takes a package's findings away with their advice, and a
 finding about a plugin or theme keeps its own. The core comparison of 1.2 (`core_checksums`,
 `mismatched_checksum_version` and the sixth check) holds counts, a digest and paths of WordPress
 core that the checksum file lists, and no option changes it either
-([what that sends](../../guides/upload-to-cloud.md#core-files)). The preview sums it up in one
+([what that sends](../../guides/upload-to-cloud.md#core-files)). The full preview sums it up in one
 line, and names `--no-composer-dev` while `composer_development_left_out` is true. Nothing that
 the format does not have is sent: a report with an unknown field is invalid.
 
-The preview counts [available updates](../../guides/upload-to-cloud.md#available-updates)
+The full preview counts [available updates](../../guides/upload-to-cloud.md#available-updates)
 by component type and shows when the data was generated and its age at scan time.
 It marks stale data. The service gets `release_data` and each component's
 `release` unchanged, except for entries removed with their Composer packages.
@@ -200,7 +210,7 @@ What the service can and cannot know from such a report:
 | That some packages could not be checked, how many and which | no |
 | That the report was partial because of them | no: it is sent as `complete` when nothing else was partial |
 
-The format has no field for the last three. The preview tells you about the findings, the
+The format has no field for the last three. The full preview tells you about the findings, the
 packages that could not be checked and the change to complete.
 
 ### Labels that are held back

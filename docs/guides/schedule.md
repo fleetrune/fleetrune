@@ -66,6 +66,11 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
+The first alert counts one advisory on one component on one site once,
+even if several plugin files match. The work list gives the version
+checked against all open findings when the scan saved one. A finding
+below the alert level can call for a later version.
+
 ## Fetch releases once a day
 
 `--source=all` fetches the three vulnerability files. For

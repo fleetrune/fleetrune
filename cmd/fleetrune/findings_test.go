@@ -175,3 +175,23 @@ func TestFindingsBySite(t *testing.T) {
 func TestBriefHelpTerminal(t *testing.T) {
 	has(t, "brief", runCmd("help", "brief").stdout, "--names-for", "--names-from", "client names", "terminal")
 }
+
+func TestFindingsWorkList(t *testing.T) {
+	scanSupported(t)
+	raw := runCmd("scan", sites+"/standard", "--advisories="+sample, "--format=json", "--label=shop")
+	path := writeFile(t, "shop.json", raw.stdout)
+	for _, format := range []string{"text", "markdown"} {
+		for _, by := range [][]string{nil, {"--by=site"}} {
+			args := []string{"fleet", "findings", path, "--format=" + format, "--work-list", "--fail-on=critical", "--min-severity=high"}
+			r := runCmd(append(args, by...)...)
+			if r.code != exitThreshold || !strings.Contains(r.stdout, "Update agency-tools") || !strings.Contains(r.stdout, "shop") || strings.Contains(r.stdout, "Missing Authorization") || strings.Contains(r.stdout, "Update WordPress") {
+				t.Error(r)
+			}
+		}
+	}
+	for _, format := range []string{"csv", "json"} {
+		if r := runCmd("fleet", "findings", path, "--format="+format, "--work-list"); r.code != exitUsage {
+			t.Error(r)
+		}
+	}
+}

@@ -91,7 +91,7 @@ Status: complete
 COVERAGE
   Inventory: complete
   Versions: 7 of 8 known, unknown: register-theme-directory (must-use plugin). 1 must-use plugin has no version header.
-  Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
+  Vulnerability data: not used.
 
 VULNERABILITIES
   Vulnerability check not run (no advisory dataset). See: fleetrune help advisories
@@ -366,16 +366,15 @@ A directory argument means the `*.json` files directly in it.
 ```console
 $ fleetrune fleet summary "$HOME/fleetrune-tutorial/inventories"
 FLEET SUMMARY
-  3 sites: 1 critical and 2 high findings on 1 site. 8 possible known vulnerabilities in all on 3
-  sites, 0 without a fix. 1 of them is a repeat: a plugin with several main files has each finding
-  once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
-  Coverage: 3 of 3 inventories complete, 23 of 25 versions known, vulnerability data used on 3
+  3 sites: 1 critical and 1 high findings on 1 site. 7 possible known vulnerabilities in all on 3
+  sites, 0 without a fix. 1 repeat from another plugin entry file is excluded. Partial scans: 1. Sites not checked for vulnerabilities: 0.
+  Coverage: 2 of 3 scans complete, 23 of 25 versions known, vulnerability data used on 3
     sites, stale on 0, 1 site with gaps.
 
 TOP VULNERABLE COMPONENTS
   COMPONENT            SITES  WORST     FINDINGS  UPDATE TO
   plugin acme-premium      1  critical         1  3.2.0
-  plugin agency-tools      1  high             2  2.0.1
+  plugin agency-tools      1  high             1  2.0.1
   WordPress core           3  medium           4  at least 6.7.2
   theme agency-base        1  low              1  4.2.1
   "At least" means that a later version can be needed: the one named may still have a known
@@ -383,11 +382,11 @@ TOP VULNERABLE COMPONENTS
 
 SITES
   SITE           WP     PLUGINS  THEMES  CRIT  HIGH  MED  LOW  STATUS    SCANNED          DATA
-  standard-site  6.7.1        9       3     1     2    2    1  partial   2026-12-15 (0h)  0h
+  standard-site  6.7.1        9       3     1     1    2    1  partial   2026-12-15 (0h)  0h
   bedrock-site   6.6.2        6       1     0     0    1    0  complete  2026-12-15 (0h)  0h
   subdir-site    6.5.5        2       1     0     0    1    0  complete  2026-12-15 (0h)  0h
   --------------------------------------------------------------------------------------------
-  TOTAL                      17       5     1     2    4    1
+  TOTAL                      17       5     1     1    4    1
 [...]
 ```
 
@@ -426,7 +425,7 @@ $ fleetrune scan-all --out="$HOME/fleetrune-tutorial/nightly" \
   --advisories="$HOME/fleetrune-tutorial/advisories.json" \
   testdata/sites/standard testdata/sites/bedrock
 [...]
-standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> standard.json
+standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 5 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
 
 Wrote 2 inventories to the output directory.

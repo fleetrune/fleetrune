@@ -91,7 +91,11 @@ func (r *mdReport) header(asOf time.Time) {
 	}
 	switch {
 	case inv.Findings == nil:
-		r.p("- **Possible known vulnerabilities:** not checked (no advisory dataset)\n")
+		why := "not checked (no advisory dataset)"
+		if c := findCheck(inv, model.CheckAdvisories); c != nil && c.Status == model.CheckFailed {
+			why = "check failed"
+		}
+		r.p("- **Possible known vulnerabilities:** %s\n", why)
 	case len(inv.Findings) == 0:
 		r.p("- **Possible known vulnerabilities:** none matched\n")
 	default:
@@ -123,7 +127,7 @@ func (r *mdReport) header(asOf time.Time) {
 	if len(inc) == 0 {
 		return
 	}
-	r.p("> **Partial %s.** %s partial, so the results below may be missing items.\n>\n", what, tf.Capitalize(plural(len(inc), "check is", "checks are")))
+	r.p("> **Partial %s.** %s, so the results below may be missing items.\n>\n", what, tf.Capitalize(incompleteText(inc)))
 	for _, c := range inc {
 		r.p("> - %s (%s): %s\n", CheckName(c.ID), c.Status, md(CheckExplanation(inv, c)))
 		if sk := SkippedText(c); sk != "" {
@@ -164,7 +168,7 @@ func (r *mdReport) vulnerabilities() {
 	inv := r.inv
 	r.p("### Possible known vulnerabilities\n\n")
 	if inv.Findings == nil {
-		r.p("%s\n\n", md(textNoDataset))
+		r.p("%s\n\n", md(noFindingsReason(inv)))
 		return
 	}
 	if inv.Advisories == nil {

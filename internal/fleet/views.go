@@ -250,22 +250,12 @@ func rated(c *report.SeverityCounts) int {
 	return c.Total() - c.Unknown
 }
 
-// repeated counts the rated findings that repeat another one of the same site:
-// a plugin folder with two main files has every finding twice.
-func repeated(site string, fs []model.Finding) int {
-	seen := map[string]string{} // the first main file with the finding
+// repeated counts extra records for rated open findings, excluded from totals.
+func repeated(names report.ComponentNames, fs []model.Finding) int {
 	n := 0
-	for _, f := range fs {
-		// A must-use plugin can share the slug of a folder; it is another plugin.
-		// So is one with the same main file in the other folder.
-		if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") || f.Severity == model.SeverityUnknown {
-			continue
-		}
-		k := site + "\x00" + f.Slug + "\x00" + f.AdvisoryID
-		if first, ok := seen[k]; !ok {
-			seen[k] = *f.EntryID
-		} else if first != *f.EntryID {
-			n++
+	for _, g := range names.Groups(fs) {
+		if f := g.Counted(fs); f.Accepted == nil && !report.IsInformational(f) {
+			n += len(g.Entries) - 1
 		}
 	}
 	return n
@@ -326,7 +316,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			row.IncompleteChecks = append(row.IncompleteChecks, c.ID)
 		}
 		if inv.Findings != nil {
-			open, accepted := report.SplitAccepted(inv.Findings)
+			open, accepted := report.CountedFindings(inv)
 			c, ac := report.CountFindings(open), report.CountFindings(accepted)
 			row.Findings, row.AcceptedFindings = &c, &ac
 			row.WithoutFix = intp(report.WithoutFix(open))
@@ -364,7 +354,7 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			if c.Critical+c.High > 0 {
 				s.Totals.SitesWithUrgent++
 			}
-			s.Totals.Repeated += repeated(site.Name, open)
+			s.Totals.Repeated += repeated(report.NamesOf(inv.Plugins), inv.Findings)
 		} else {
 			s.Totals.NoDataset++
 		}
@@ -408,7 +398,8 @@ func exposures(sites []Site) []ComponentExposure {
 	var keys []string
 	for _, site := range sites {
 		seen, to := map[string]bool{}, updatesOf(site.Inv)
-		for _, f := range site.Inv.Findings {
+		for _, group := range report.NamesOf(site.Inv.Plugins).Groups(site.Inv.Findings) {
+			f := group.Counted(site.Inv.Findings)
 			if f.Severity == model.SeverityUnknown || f.Accepted != nil {
 				continue // neither an informational notice nor an accepted finding is open
 			}
@@ -431,20 +422,24 @@ func exposures(sites []Site) []ComponentExposure {
 			if f.KnownExploited != nil {
 				e.KnownExploited++
 			}
-			if u := to(f); u.version != "" {
-				u.site = site.Name
-				e.updates = append(e.updates, u)
-			}
-			switch {
-			case f.FixedVersion == nil:
-				e.SomeUnfixed = true
-			case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
-				fixes[k].Add(*f.FixedVersion, site.Name)
-				e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
-			case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
-				v := *f.FixedVersion
-				fixes[k] = Spellings{v: {site.Name}}
-				e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
+			// Compare every entry's fix, even when it did not add to the count.
+			for _, i := range group.Entries {
+				f := site.Inv.Findings[i]
+				if u := to(f); u.version != "" {
+					u.site = site.Name
+					e.updates = append(e.updates, u)
+				}
+				switch {
+				case f.FixedVersion == nil:
+					e.SomeUnfixed = true
+				case e.FixedIn != nil && advisory.SameRelease(f.ComponentType, *f.FixedVersion, *e.FixedIn):
+					fixes[k].Add(*f.FixedVersion, site.Name)
+					e.FixedInBranchDependent = e.FixedInBranchDependent && f.FixedVersionBranchDependent
+				case e.FixedIn == nil || advisory.HigherVersion(f.ComponentType, *e.FixedIn, *f.FixedVersion) != *e.FixedIn:
+					v := *f.FixedVersion
+					fixes[k] = Spellings{v: {site.Name}}
+					e.FixedIn, e.FixedInBranchDependent = &v, f.FixedVersionBranchDependent
+				}
 			}
 		}
 	}
@@ -889,9 +884,8 @@ type FindingList struct {
 	Accepted []FleetFinding `json:"accepted_findings"`
 	// LeftOut is how many open findings the filters keep out of Findings.
 	// Repeated: see Totals.
-	leftOutRepeats int // entries already counted in text and Markdown
-	LeftOut        int `json:"findings_left_out"`
-	Repeated       int `json:"findings_repeated"`
+	LeftOut  int `json:"findings_left_out"`
+	Repeated int `json:"findings_repeated"`
 	// PartlyChecked are the sites whose scan was partial. Includes incomplete core
 	// comparisons even on sites without advisory data.
 	PartlyChecked []PartlyChecked `json:"partly_checked"`
@@ -901,7 +895,8 @@ type FindingList struct {
 
 	// Given is the --min-severity value to name in messages when it says more
 	// than MinSeverity: "high,exploited" shows what "high" does.
-	Given string `json:"-"`
+	Given    string `json:"-"`
+	WorkOnly bool   `json:"-"`
 
 	sites map[string]*model.Inventory // by name, for the attribution of CSV rows
 }
@@ -974,8 +969,6 @@ func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingLi
 			l.MissingSoftware = append(l.MissingSoftware, MissingSoftware{s.Name, *missingSoftware(s.Inv), missingCause(s.Inv, missingNames(s.Inv))})
 		}
 		var open []model.Finding
-		var names report.ComponentNames
-		var hidden map[string]bool
 		to := updatesOf(s.Inv)
 		for _, f := range s.Inv.Findings {
 			switch {
@@ -984,23 +977,20 @@ func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingLi
 			case shown(f):
 				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
 				open = append(open, f)
-			case f.Accepted == nil:
-				l.LeftOut++
-				if f.EntryID != nil {
-					if hidden == nil {
-						names = report.NamesOf(s.Inv.Plugins)
-						hidden = map[string]bool{}
-					}
-					if k := names.FolderAdvisory(f); k != "" {
-						if hidden[k] {
-							l.leftOutRepeats++
-						}
-						hidden[k] = true
-					}
+			}
+		}
+		names := report.NamesOf(s.Inv.Plugins)
+		// If any entry made it through the filters, the finding is shown.
+		if id != "" || minSeverity != "" {
+			for _, group := range names.Groups(s.Inv.Findings) {
+				if s.Inv.Findings[group.Entries[0]].Accepted == nil && !slices.ContainsFunc(group.Entries, func(i int) bool {
+					return shown(s.Inv.Findings[i])
+				}) {
+					l.LeftOut++
 				}
 			}
 		}
-		l.Repeated += repeated(s.Name, open)
+		l.Repeated += repeated(names, open)
 	}
 	slices.Sort(l.NotChecked)
 	slices.Sort(l.ComposerNotChecked)

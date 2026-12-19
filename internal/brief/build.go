@@ -401,21 +401,41 @@ type group struct {
 // finding that minSeverity leaves out.
 func (b *Brief) addFindings(sites []fleet.Site, minSeverity string) []string {
 	var groups []*group
-	index := map[string]*group{}
+	// A brief row has only one severity and exploitation mark. Do not
+	// apply one site's mark to every other site with the advisory.
+	type variant struct {
+		key, severity string
+		exploited     bool
+	}
+	index := map[variant]*group{}
+	variants := map[string]int{}
 	for i, s := range sites {
 		listed := s.Inv.KnownExploited != nil
-		for _, f := range s.Inv.Findings {
+		for _, entries := range report.NamesOf(s.Inv.Plugins).Groups(s.Inv.Findings) {
+			f := entries.Counted(s.Inv.Findings)
 			typ := oneOf(f.ComponentType, componentTypes)
 			slug := safeSlug(typ, f.Slug)
 			key := typ + "\x00" + slug + "\x00" + f.AdvisoryID
-			g := index[key]
+			if kind := entries.PluginKind(); kind != "" {
+				key += "\x00" + kind
+			}
+			v := variant{key, oneOf(f.Severity, severities), f.KnownExploited != nil}
+			g := index[v]
 			if g == nil {
+				variants[key]++
 				g = &group{key: key, allListed: true, covers: coversOf(typ), source: oneOf(f.Source, sources), reference: linkTemplate(f.Reference, f.AdvisoryID)}
 				g.ComponentType, g.Slug, g.AdvisoryID, g.Severity = typ, slug, safeAdvisoryID(f.AdvisoryID), model.SeverityUnknown
-				index[key] = g
+				index[v] = g
 				groups = append(groups, g)
 			}
-			g.add(f, b.Sites[i].ID, listed)
+			for _, j := range entries.Entries {
+				g.add(s.Inv.Findings[j], b.Sites[i].ID, listed)
+			}
+		}
+	}
+	for v, g := range index {
+		if variants[v.key] > 1 {
+			g.key += fmt.Sprintf("\x00%s/%t", v.severity, v.exploited)
 		}
 	}
 	setIDs(groups)

@@ -10,7 +10,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Possible known vulnerabilities:** none matched
 - **Scan status:** partial
 
-> **Partial scan.** 5 checks are partial, so the results below may be missing items.
+> **Partial scan.** 3 checks are partial and 2 checks failed, so the results below may be missing items.
 >
 > - WordPress core (partial): One or more versions are missing or not in a recognised format.
 > - Plugins (partial): More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.

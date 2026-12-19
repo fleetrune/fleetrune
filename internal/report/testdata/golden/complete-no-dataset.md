@@ -15,7 +15,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 - Inventory: complete
 - Versions: 15 of 16 known, unknown: legacy-gallery (plugin)
-- Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
+- Vulnerability data: not used.
 
 ### Possible known vulnerabilities
 

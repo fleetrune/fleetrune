@@ -196,9 +196,12 @@ fit the JSON limit before the command writes it or its array separator.
 - JSON and CSV are sorted byte-wise; text and Markdown use natural order
   (`textfmt.NaturalCompare`), applied when rendering. Core path lists use natural order in all formats.
 - `internal/report` derives coverage from checks, component versions and
-  dataset metadata for both new and saved inventories. The work list
-  joins main files of one plugin and uses the action table's update advice
-  for the findings shown. A missing optional lockfile uses the 1.2 reason
+  dataset metadata for both new and saved inventories. The complete count
+  uses the scan status. `ComponentNames.Groups` in `internal/report`
+  groups one advisory on one installed component of one site. It keeps
+  the entry indexes for the details. Work lists use all open findings
+  on the component to choose the checked update, even with a filter.
+  A missing optional lockfile uses the 1.2 reason
   `optional_not_found`. The nightly job saves the sorted set of coverage
   warnings with the last reported inventories.
 

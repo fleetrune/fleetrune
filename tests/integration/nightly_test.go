@@ -723,3 +723,29 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.next()
 	n.check("stale release data without opt-in", nil, 0, nil, nil)
 }
+
+func TestNightlyWorkListVersions(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	root := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("standard"), root)
+	writeFile(t, filepath.Join(root, "wp-content/plugins/acme-forms.php"), "<?php\nPlugin Name: Forms\nVersion: 1.4.0\n")
+	n.list("shop " + root)
+	n.check("first run", nil, 5, []string{"4 possible known vulnerabilities", "2 findings are known to be exploited", "Update acme-forms (plugin) 1.4.0 → 2.3.2"}, []string{"→ at least 1.5.0"})
+}
+
+func TestNightlyFleetCounts(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	var sites []string
+	for i, name := range []string{"shop", "news", "library", "bakery"} {
+		root := filepath.Join(t.TempDir(), name)
+		copyTree(t, site("standard"), root)
+		for _, file := range []string{"one.php", "two.php", "three.php"}[:i] {
+			writeFile(t, filepath.Join(root, "wp-content/plugins/agency-tools", file), "<?php\nPlugin Name: Tools\nVersion: 2.0.0\n")
+		}
+		sites = append(sites, name+" "+root)
+	}
+	n.list(sites...)
+	n.check("first run", []string{"ALERT_ON=low"}, 5, []string{"20 possible known vulnerabilities", "8 findings are known to be exploited"}, nil)
+}

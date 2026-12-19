@@ -300,13 +300,13 @@ With `--fail-on=incomplete` the lack of advisory data gives 6:
 fleetrune scan testdata/sites/bedrock --fail-on=incomplete
 ```
 
-`--fail-on` (exit code 5 here: the standard fixture has three findings at
+`--fail-on` (exit code 5 here: the standard fixture has two findings at
 high or above):
 
 <!-- docs-check: exit 5 -->
 ```console
 $ fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --fail-on=high > /dev/null
-fleetrune: --fail-on=high: 3 possible known vulnerabilities at or above high
+fleetrune: --fail-on=high: 2 possible known vulnerabilities at or above high
 ```
 
 Two datasets, and the list of known exploited vulnerabilities:
@@ -317,12 +317,12 @@ $ fleetrune scan testdata/sites/bedrock --include-composer --advisories=testdata
 fleetrune: --fail-on=high,exploited: 2 findings at or above high or known to be exploited
 ```
 
-`--accepted` with the same limit. The three findings are accepted until a date in
+`--accepted` with the same limit. The two findings are accepted until a date in
 2027 (after it, the exit code is 5 again):
 
 ```console
 $ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --fail-on=high > /dev/null
-fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counted
+fleetrune: --fail-on=high: none open at or above high; 2 accepted and not counted
 ```
 
 Error and warning messages never print the exit code; the shell's `$?`

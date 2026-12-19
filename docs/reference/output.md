@@ -16,9 +16,9 @@ What a scan prints and where, and what it means when a scan is not complete.
 | `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
-- Text and Markdown count each advisory once per component. When two
+- A finding is one advisory on one component on one site. When two
   entry files of a plugin have identical findings, the row says
-  "2 entry files". JSON keeps both findings. Advisories to check by
+  "2 entry files". Inventory JSON keeps both records. Advisories to check by
   hand have their own list and stay out of the totals.
 - With [`--releases`](../guides/find-updates.md), Updates shows installed
   and latest versions for up to 20 entries and counts the rest. It also
@@ -206,7 +206,7 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
 
   advisories  The --advisories datasets, outside DIR; each refused above 256 MiB or 500,000 records.
               At most 20,000 findings.
-              status: ok, partial, stale; skipped without --advisories
+              status: ok, partial, failed, stale; skipped without --advisories
 
   core_checksums In format 1.2. Listed core files under CORE, only with --core-checksums. Up to
               128 MiB in total.

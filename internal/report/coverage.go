@@ -178,7 +178,12 @@ func coverageLines(inv *model.Inventory) []string {
 			wp = s
 		}
 	}
-	data += " — core/plugins/themes: " + wp + ", Composer: " + composer
+	if len(datasets) > 0 {
+		data += " — core/plugins/themes: " + wp + ", Composer: " + composer
+	}
+	if check := findCheck(inv, model.CheckAdvisories); check != nil && check.Status == model.CheckFailed {
+		data += " (check failed)"
+	}
 	if l := inv.KnownExploited; l != nil {
 		data += ", exploited list: " + source(l.Source, l.FetchedAt, l.ReleasedAt, l.Stale)
 	}
@@ -198,7 +203,7 @@ func (t *CoverageTotals) Add(inv *model.Inventory) {
 	if len(c.gaps) > 0 {
 		t.gaps++
 	}
-	if len(c.inventory) == 0 {
+	if inv.Status == model.StatusComplete {
 		t.complete++
 	}
 	if c.used {
@@ -215,6 +220,6 @@ func (t CoverageTotals) String() string {
 	if t.gaps == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Coverage: %s of %s inventories complete, %s of %s versions known, vulnerability data used on %s, stale on %s, %s with gaps.",
+	return fmt.Sprintf("Coverage: %s of %s scans complete, %s of %s versions known, vulnerability data used on %s, stale on %s, %s with gaps.",
 		FormatInt(t.complete), FormatInt(t.sites), FormatInt(t.known), FormatInt(t.total), plural(t.used, "site", "sites"), FormatInt(t.stale), plural(t.gaps, "site", "sites"))
 }

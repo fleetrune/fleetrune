@@ -370,7 +370,7 @@ func failOnExit(e env, inv *model.Inventory, failOn threshold, code int, subject
 	if failOn.warnIncomplete(e, inv, subject) {
 		code = exitIncomplete
 	}
-	open, accepted := report.SplitAccepted(inv.Findings)
+	open, accepted := report.CountedFindings(inv)
 	n := failOn.count(open)
 	if msg := failOn.text(n, failOn.count(accepted), "possible known vulnerability", "possible known vulnerabilities"); msg != "" {
 		if subject != "" {
@@ -414,6 +414,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	if subject == "" {
 		subject = siteSubject(deref(inv.Label), "")
 	}
+	open, acc := report.CountedFindings(inv)
 	if e.stderrTTY {
 		wp := "unknown"
 		if inv.WordPress.Version != nil {
@@ -422,8 +423,8 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		s := fmt.Sprintf("fleetrune: WordPress %s, %s, %s", wp, countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins"),
 			countText(len(inv.Themes), inv.Themes == nil, "theme", "themes"))
 		if inv.Findings != nil {
-			open, acc := report.SplitAccepted(inv.Findings)
-			s += ", " + plural(len(open), "possible known vulnerability", "possible known vulnerabilities")
+			rated, _ := report.SplitInformational(open)
+			s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
 			s += exploitedCount(inv, open)
 			if len(acc) > 0 {
 				s += ", " + report.FormatInt(len(acc)) + " accepted"
@@ -458,7 +459,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	if s := report.MovedContentHint(inv); s != "" {
 		warn(e, subject, s)
 	}
-	if sus := report.WithSuspended(inv.Findings); len(sus) > 0 {
+	if sus := report.WithSuspended(open); len(sus) > 0 {
 		names := findingNames(sus, func(f model.Finding) string { return f.KnownExploited.CVE })
 		what := "an accepted finding is known to be exploited, so it counts"
 		if n := len(sus); n > 1 {
@@ -466,7 +467,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		}
 		warn(e, subject, what+": "+strings.Join(names, "; "))
 	}
-	if ex := report.WithExpired(inv.Findings); len(ex) > 0 {
+	if ex := report.WithExpired(open); len(ex) > 0 {
 		names := findingNames(ex, func(f model.Finding) string { return f.ExpiredAcceptance.Expires })
 		warn(e, subject, report.CountAgain(len(ex))+": "+strings.Join(names, "; "))
 	}

@@ -266,15 +266,12 @@ func headline(t Totals) string {
 	return s + strings.Join(urgent, " and ") + " " + map[bool]string{true: "finding", false: "findings"}[one] + " on " + plural(t.SitesWithUrgent, "site", "sites") + "."
 }
 
-// repeatedText explains a count that is higher than people expect.
+// repeatedText accounts for the extra records in per-entry output.
 func repeatedText(n int) string {
-	switch n {
-	case 0:
+	if n == 0 {
 		return ""
-	case 1:
-		return " 1 of them is a repeat: a plugin with several main files has each finding once per file."
 	}
-	return " " + report.FormatInt(n) + " of them are repeats: a plugin with several main files has each finding once per file."
+	return " " + plural(n, "repeat from another plugin entry file is", "repeats from other plugin entry files are") + " excluded."
 }
 
 func hasInformational(s FleetSummary) bool {
@@ -854,11 +851,63 @@ func (l FindingList) workList() []string {
 
 func (o *textOut) findings(l FindingList) {
 	o.coreFiles(l.CoreFiles)
+	names := l.findingNames()
+	if !l.WorkOnly {
+		o.findingsHeadline(l, names)
+	}
+	for _, section := range l.workSections() {
+		if o.b.Len() > 0 {
+			o.b.WriteString("\n")
+		}
+		style := plain
+		if l.BySite != nil {
+			style = tf.Bold
+		}
+		o.para(section.heading, "  ", "  ", style)
+		for _, line := range section.lines {
+			o.para(line, "  - ", "    ", plain)
+		}
+	}
+	if line := l.noFindings(); line != "" {
+		o.para(line, "  ", "  ", plain)
+	}
+	switch {
+	case l.WorkOnly:
+		if len(l.Findings) == 0 && l.BySite == nil {
+			o.para("No work listed.", "  ", "  ", plain)
+		}
+	case l.BySite != nil:
+		for _, d := range l.details(names) {
+			o.b.WriteString("\n")
+			o.para(d.heading(), "  ", "    ", tf.Bold)
+			if d.first.Reference != "" {
+				o.b.WriteString("    " + tf.Sanitize(d.first.Reference) + "\n")
+			}
+			for _, line := range d.lines {
+				o.para(joinNames(d.sites[line])+": "+line, "  - ", "    ", plain)
+			}
+		}
+	default:
+		o.findingBlocks(l.Findings, names)
+		if len(l.Accepted) > 0 {
+			o.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", report.FormatInt(len(distinct(l.Accepted, names)))))
+			o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
+			o.findingBlocks(l.Accepted, names)
+		}
+	}
+	gaps, other := notCheckedText(l, joinNames)
+	for _, s := range append(gaps, other...) {
+		o.b.WriteString("\n")
+		o.para(s, "  ", "  ", tf.Yellow)
+	}
+	o.attribution(l.Attribution)
+}
+
+func (o *textOut) findingsHeadline(l FindingList, names map[string]report.ComponentNames) {
 	o.heading("FINDINGS")
 	if l.Advisory != "" {
 		o.para("Advisory: "+l.Advisory, "  ", "  ", plain)
 	}
-	names := l.findingNames()
 	counted := distinct(l.Findings, names)
 	sites := map[string]bool{}
 	var c report.SeverityCounts
@@ -910,43 +959,6 @@ func (o *textOut) findings(l FindingList) {
 	if n := expiredIn(counted); n > 0 {
 		o.para(report.CountAgain(n)+".", "  ! ", "    ", tf.Yellow)
 	}
-	if l.BySite != nil {
-		for _, site := range l.BySite {
-			o.b.WriteString("\n")
-			o.para(site.Site, "  ", "  ", tf.Bold)
-			for _, c := range site.Components {
-				o.para(c.Line(), "  - ", "    ", plain)
-			}
-		}
-	} else if lines := l.workList(); len(lines) > 0 {
-		o.b.WriteString("\n  Work list\n")
-		for _, line := range lines {
-			o.para(line, "  - ", "    ", plain)
-		}
-	}
-	if l.BySite == nil {
-		o.findingBlocks(l.Findings, names)
-	} else {
-		for fs := l.Findings; len(fs) > 0; {
-			n := 1
-			for n < len(fs) && fs[n].Site == fs[0].Site {
-				n++
-			}
-			o.findingBlocks(fs[:n], names)
-			fs = fs[n:]
-		}
-	}
-	if len(l.Accepted) > 0 {
-		o.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", report.FormatInt(len(distinct(l.Accepted, names)))))
-		o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
-		o.findingBlocks(l.Accepted, names)
-	}
-	gaps, other := notCheckedText(l, joinNames)
-	for _, s := range append(gaps, other...) {
-		o.b.WriteString("\n")
-		o.para(s, "  ", "  ", tf.Yellow)
-	}
-	o.attribution(l.Attribution)
 }
 
 // scopeText says which findings --min-severity lets through.
@@ -1610,62 +1622,74 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case FindingList:
 		names := x.findingNames()
 		mdCoreFiles(&b, x.CoreFiles)
-		p("## Possible known vulnerabilities across the fleet\n\n")
-		if x.Advisory != "" {
-			p("Advisory: %s\n\n", md(x.Advisory))
-		}
-		if len(x.Findings) == 0 {
-			none := "None matched"
-			if _, r := ratedFindings(x.Accepted); r > 0 {
-				none = "None open"
-			}
+		if !x.WorkOnly {
+			p("## Possible known vulnerabilities across the fleet\n\n")
 			if x.Advisory != "" {
-				none = "No open vulnerability matches this advisory"
+				p("Advisory: %s\n\n", md(x.Advisory))
 			}
-			if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
-				none += " " + scopeText(x)
-			}
-			if x.nothingChecked() {
-				p("%s\n\n", nothingCheckedText)
-			} else {
-				p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
-			}
-		} else {
-			counted := distinct(x.Findings, names)
-			if _, rated := ratedFindings(counted); rated > 0 {
-				p("%s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"))
-			}
-			if s := exploitedFindings(counted); s != "" {
-				p("> **Known to be exploited:** %s\n\n", md(s))
-			}
-			if n := suspendedIn(counted); n > 0 {
-				p("%s.\n\n", suspendedCount(n))
-			}
-			if n := expiredIn(counted); n > 0 {
-				p("%s.\n\n", report.CountAgain(n))
-			}
-			if x.BySite != nil {
-				for _, site := range x.BySite {
-					p("### %s\n\n", md(site.Site))
-					for _, c := range site.Components {
-						p("- %s\n", md(c.Line()))
-					}
-					p("\n")
+			if len(x.Findings) == 0 {
+				none := "None matched"
+				if _, r := ratedFindings(x.Accepted); r > 0 {
+					none = "None open"
 				}
-			} else if lines := x.workList(); len(lines) > 0 {
-				p("### Work list\n\n")
-				for _, line := range lines {
-					p("- %s\n", md(line))
+				if x.Advisory != "" {
+					none = "No open vulnerability matches this advisory"
+				}
+				if x.MinSeverity != "" && x.MinSeverity != model.SeverityUnknown {
+					none += " " + scopeText(x)
+				}
+				if x.nothingChecked() {
+					p("%s\n\n", nothingCheckedText)
+				} else {
+					p("%s %s. This is not proof they are secure.\n\n", none, checkedSites(x))
+				}
+			} else {
+				counted := distinct(x.Findings, names)
+				if _, rated := ratedFindings(counted); rated > 0 {
+					p("%s.\n\n", plural(rated, "possible known vulnerability", "possible known vulnerabilities"))
+				}
+				if s := exploitedFindings(counted); s != "" {
+					p("> **Known to be exploited:** %s\n\n", md(s))
+				}
+				if n := suspendedIn(counted); n > 0 {
+					p("%s.\n\n", suspendedCount(n))
+				}
+				if n := expiredIn(counted); n > 0 {
+					p("%s.\n\n", report.CountAgain(n))
+				}
+			}
+		}
+		for _, section := range x.workSections() {
+			p("### %s\n\n", md(section.heading))
+			for _, line := range section.lines {
+				p("- %s\n", md(line))
+			}
+			p("\n")
+		}
+		if line := x.noFindings(); line != "" {
+			p("%s\n\n", md(line))
+		}
+		switch {
+		case x.WorkOnly:
+			if len(x.Findings) == 0 && x.BySite == nil {
+				p("No work listed.\n\n")
+			}
+		case x.BySite != nil:
+			for _, d := range x.details(names) {
+				p("### %s\n\n", tf.MarkdownLink(d.heading(), d.first.Reference))
+				for _, line := range d.lines {
+					p("- %s: %s\n", md(joinNames(d.sites[line])), md(line))
 				}
 				p("\n")
 			}
+		case len(x.Findings) > 0:
 			mdFindings(&b, names, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 		}
-		if s := leftOutText(x); s != "" {
+		if s := leftOutText(x); !x.WorkOnly && s != "" {
 			p("%s\n\n", md(s))
 		}
-		if len(x.Accepted) > 0 {
+		if !x.WorkOnly && x.BySite == nil && len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
 			mdFindings(&b, names, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string {

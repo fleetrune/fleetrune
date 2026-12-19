@@ -154,9 +154,11 @@ FINDINGS
 
   acme-shop
   - Update woocommerce (plugin) 8.2.0 → 9.4.4, not 9.4.3: 1 advisory, highest high
+  - See 00000000-0000-4000-8000-000000000021
 
   florist
   - Update woocommerce (plugin) 8.2.1 → 9.4.4, not 9.4.3: 1 advisory, highest high
+  - See 00000000-0000-4000-8000-000000000021
 [...]
 ```
 

@@ -717,7 +717,7 @@ func siteLine(inv *model.Inventory) string {
 	if inv.Findings == nil {
 		return s + ", no vulnerability check"
 	}
-	open, acc := report.SplitAccepted(inv.Findings)
+	open, acc := report.CountedFindings(inv)
 	rated, info := report.SplitInformational(open)
 	s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
 	if len(info) > 0 {

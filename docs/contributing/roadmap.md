@@ -77,11 +77,14 @@ version 1.1.
 
 ## In development
 
-- Reports count each advisory once per component, give ranges to check
+- Scans, reports, fleet summaries, briefs and first nightly alerts count
+  each advisory once per component and site. Reports give ranges to check
   by hand and show which fixes are below the latest release.
   [Fleet findings](../reference/cli/fleet.md#findings) can list work by
-  site or select an advisory or CVE. Give the download time to `convert`
-  and preview an upload before filling in the site IDs or address.
+  site with shared advisory details, show just the work list or select an
+  advisory or CVE. Filters keep the checked update for all open findings.
+  Give the download time to `convert` and preview an upload before filling
+  in the site IDs or address. Use `--details` for a full preview.
 
 `fleetrune-upload`, a separate program that sends approved reports to FleetRune Cloud, is in the
 repository ([guide](../guides/upload-to-cloud.md)). The hosted service is not publicly available
@@ -91,8 +94,8 @@ yet. The scanner gains no network access.
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
   for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
   findings first. A nightly job can report gaps that appear or go away.
-  It lists sites without a new inventory separately. Reports say “1 check
-  is partial” when one check cannot finish. A complete scan can still have gaps.
+  It lists sites without a new inventory separately. Reports count failed and
+  partial checks separately. A complete scan can still have gaps.
   `--include-composer=if-present` makes the lockfile optional in a mixed fleet.
 - [Check saved inventories against new advisory data](../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
   with `fleetrune rematch`. Keep the collection date and scanner version.
@@ -120,7 +123,7 @@ yet. The scanner gains no network access.
   lists every CSV column and JSON field. The summary header stays the same
   with or without core checks and release data. Markdown comparisons name
   components as the site report does.
-- [Upload preview](../guides/upload-to-cloud.md#available-updates) with
+- [Full upload preview](../guides/upload-to-cloud.md#available-updates) with
   update counts for core, plugins and themes. It shows the age of the
   release data, marks stale data and names a missing optional lockfile.
   It counts core files outside the read rules, too large or not read.

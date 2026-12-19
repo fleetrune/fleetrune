@@ -280,6 +280,17 @@ func CheckName(id string) string {
 	return "Unknown check"
 }
 
+func noFindingsReason(inv *model.Inventory) string {
+	c := findCheck(inv, model.CheckAdvisories)
+	if c == nil || c.Reason == nil || *c.Reason == model.ReasonNoDataset {
+		return textNoDataset
+	}
+	if c.Status == model.CheckFailed {
+		return "Vulnerability check failed. " + ReasonText(*c.Reason)
+	}
+	return "Vulnerability check not run. " + ReasonText(*c.Reason)
+}
+
 // IncompleteChecks returns the checks that are partial or failed, in
 // inventory order.
 func IncompleteChecks(inv *model.Inventory) []model.Check {
@@ -290,6 +301,23 @@ func IncompleteChecks(inv *model.Inventory) []model.Check {
 		}
 	}
 	return out
+}
+
+func incompleteText(checks []model.Check) string {
+	failed := 0
+	for _, c := range checks {
+		if c.Status == model.CheckFailed {
+			failed++
+		}
+	}
+	var parts []string
+	if n := len(checks) - failed; n > 0 {
+		parts = append(parts, plural(n, "check is partial", "checks are partial"))
+	}
+	if failed > 0 {
+		parts = append(parts, plural(failed, "check failed", "checks failed"))
+	}
+	return strings.Join(parts, " and ")
 }
 
 func findCheck(inv *model.Inventory, id string) *model.Check {

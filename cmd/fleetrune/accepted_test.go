@@ -362,19 +362,19 @@ func TestExampleFile(t *testing.T) {
 	scanSupported(t)
 	args := []string{"scan", sites + "/standard", "--advisories=" + sample, "--accepted=../../examples/accepted.json", "--fail-on=high"}
 	for _, label := range []string{"--label=acme", "--label=some-repository", "--no-color"} {
-		if r := runCmd(append(args, label)...); r.code != exitPartial || !strings.Contains(r.stderr, "none open at or above high; 3 accepted and not counted") {
+		if r := runCmd(append(args, label)...); r.code != exitPartial || !strings.Contains(r.stderr, "none open at or above high; 2 accepted and not counted") {
 			t.Errorf("%s: %+v", label, r)
 		}
 	}
 }
 
 // TestExpiredNamedOnce: agency-tools has two entry files in the standard
-// fixture, so one entry covers two findings.
+// fixture. Both records count as one finding.
 func TestExpiredNamedOnce(t *testing.T) {
 	scanSupported(t)
 	file := acceptedFile(t, entry("00000000-0000-4000-8000-000000000010", "plugin", "agency-tools", "2026-12-14", ""))
 	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file, "--format=json")
-	want := "2 findings count again, as their acceptance has expired: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (2026-12-14)\n"
+	want := "1 finding counts again, as its acceptance has expired: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (2026-12-14)\n"
 	if r.code != exitPartial || !strings.Contains(r.stderr, want) {
 		t.Errorf("%+v", r)
 	}

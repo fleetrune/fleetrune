@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/fleetrune/fleetrune/internal/model"
+	"github.com/fleetrune/fleetrune/internal/report"
 )
 
 // twinSite has the plugin foo.php in the normal folder, the must-use one or
@@ -95,7 +96,15 @@ func TestTwinNotRepeated(t *testing.T) {
 		{[]model.Finding{f("foo/a.php", "1.0"), f("foo/b.php", "1.0")}, 1},
 		{[]model.Finding{f("foo/a.php", "1.0"), f("foo/a.php", "3.0"), f("foo/b.php", "1.0")}, 1},
 	} {
-		if n := repeated("acme", tc.fs); n != tc.want {
+		var plugins []model.Plugin
+		for _, f := range tc.fs {
+			kind := model.PluginStandard
+			if f.InstalledVersion == "3.0" {
+				kind = model.PluginMustUse
+			}
+			plugins = append(plugins, model.Plugin{Kind: kind, Slug: f.Slug, EntryID: *f.EntryID, Version: &f.InstalledVersion})
+		}
+		if n := repeated(report.NamesOf(plugins), tc.fs); n != tc.want {
 			t.Errorf("%d findings: %d repeated, want %d", len(tc.fs), n, tc.want)
 		}
 	}

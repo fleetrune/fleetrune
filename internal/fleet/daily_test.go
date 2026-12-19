@@ -63,7 +63,7 @@ func TestSummaryManySites(t *testing.T) {
 	}
 	f := flat(out)
 	for _, want := range []string{
-		"300 sites: 600 critical findings on 300 sites. 600 possible known vulnerabilities in all on 300 sites, 0 without a fix. 300 of them are repeats: a plugin with several main files",
+		"300 sites: 300 critical findings on 300 sites. 300 possible known vulnerabilities in all on 300 sites, 0 without a fix. 300 repeats from other plugin entry files are excluded",
 		"300 findings are known to be exploited by attackers. Deal with them first:", "workshop-009.client-site.example and 290 more.",
 	} {
 		if !strings.Contains(f, want) {
@@ -162,7 +162,8 @@ func TestFindingsNameFilesOnce(t *testing.T) {
 func TestFindingsExploitedOnly(t *testing.T) {
 	sites := manySites(2, "2027-06-30")
 	l := Findings(sites, MinExploited)
-	if len(l.Findings) != 2 || l.LeftOut != 2 || l.MinSeverity != "exploited" {
+	// One file matches the filter on each site. Neither advisory is hidden.
+	if len(l.Findings) != 2 || l.LeftOut != 0 || l.MinSeverity != "exploited" {
 		t.Errorf("%d findings, %d left out, %q", len(l.Findings), l.LeftOut, l.MinSeverity)
 	}
 	for _, s := range sites {
@@ -171,10 +172,9 @@ func TestFindingsExploitedOnly(t *testing.T) {
 			s.Inv.Findings[i].KnownExploited = nil
 		}
 	}
-	// The data counts both files on each site. Text and Markdown
-	// count the one advisory that the two files share.
-	if got := Findings(sites, MinExploited).LeftOut; got != 4 {
-		t.Errorf("%d findings left out, want 4", got)
+	// Both files on each site share one advisory in every count.
+	if got := Findings(sites, MinExploited).LeftOut; got != 2 {
+		t.Errorf("%d findings left out, want 2", got)
 	}
 	for _, f := range []Format{FormatText, FormatMarkdown} {
 		for min, wants := range map[string][]string{

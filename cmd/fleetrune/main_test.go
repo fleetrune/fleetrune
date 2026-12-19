@@ -656,7 +656,7 @@ func TestCountAtOrAbove(t *testing.T) {
 	// Unrated findings never trigger --fail-on (checked through the
 	// severity ranking the command uses).
 	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--fail-on=low", "--format=json")
-	if r.code != exitThreshold || !strings.Contains(r.stderr, "6 possible known vulnerabilities at or above low") {
+	if r.code != exitThreshold || !strings.Contains(r.stderr, "5 possible known vulnerabilities at or above low") {
 		t.Errorf("code %d stderr %q", r.code, r.stderr)
 	}
 }

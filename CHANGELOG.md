@@ -15,11 +15,38 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   an advisory or CVE in all four formats and adds `advisory` to JSON.
   Default fleet JSON and CSV keep their fields and order.
   Neither option changes `--fail-on`.
-- Text and Markdown reports from `scan`, `report` and `rematch` and
-  the `fleet findings` headlines and work lists count each advisory
-  once per component and site. Identical entry files' findings share
-  a row in the site report. Inventory findings, `scan-all` status lines,
-  `fleet summary`, diffs and threshold messages still count each file.
+- One finding is one advisory on one component on one site. Several
+  matching entry files of one plugin count once. The files remain in
+  the details and in inventory JSON. This applies to the text and
+  Markdown counts in `scan`, `report`, `fleet summary` and `fleet findings`,
+  the `scan-all` status lines and summary, first nightly alerts, scan
+  notices on stderr and finding counts in `--fail-on` messages.
+  Informational notices stay out of open vulnerability counts.
+- In `fleet summary` CSV this changes `critical`, `high`, `medium`, `low`,
+  `informational`, their `accepted_` columns, `findings_without_fix`,
+  `known_exploited`, `expired_acceptances` and `suspended_acceptances`.
+  In JSON the same counts change in `sites[]` and `totals`, with severities
+  in `findings` and `accepted_findings`, and in `top_components[].findings`
+  and `top_components[].known_exploited`. In summary and findings JSON
+  `findings_repeated` counts extra rated open records excluded from totals.
+  In findings JSON `findings_left_out` counts filtered findings once per
+  component and site. The per-entry JSON and CSV rows stay the same.
+- In brief JSON, distinct installations and differences between sites in
+  severity or known exploitation can split a row. This can change finding
+  IDs, site counts, totals and `brief_id`. The coverage line in briefs and
+  fleet summaries counts scans with STATUS complete. Sites with gaps are
+  counted separately. Site reports distinguish failed checks from partial
+  ones and say once when no vulnerability data was used.
+- In text and Markdown, `fleet findings --by=site` points each site to
+  shared advisory details and lists sites without matches. `--work-list`
+  leaves out the details. A filtered work list, including the first
+  nightly alert and JSON `by_site[].components[].update`, keeps the update
+  checked against all open findings on that component.
+- `fleetrune-upload` previews each report in one or two lines. Use
+  `--details` for the full preview. Both count findings as above. The full
+  preview gives the record count too when it differs. Uploads and
+  `--print-body` stay the same. No inventory format or exit code changed.
+- Identical entry files' findings share a row in the site report.
   Site reports link a lower fix to the latest release and explain extra
   plugin entries. Site reports and `fleet updates` split release coverage
   into directory comparisons, missing entries and skipped checks.
@@ -29,7 +56,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   1.1 keep byte-identical JSON. If the dataset is dated over a day
   after collection and only these details would need 1.2, the scan
   keeps its older format and clock warning without the details. Text and Markdown give the ID, severity, affected
-  versions and fixes. Upload previews count the records to be sent.
+  versions and fixes. Full upload previews count the records to be sent.
 - `fleetrune-advisories convert --fetched-at=RFC3339` sets the download
   time. Without it, `convert` labels the file date. `inspect` and site
   reports explain the default. Dataset formats and default bytes stay
@@ -62,7 +89,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   for sites without `composer.lock`. Earlier releases cannot read those
   files. Update FleetRune and `fleetrune-upload` together.
 - The work list puts exploited findings first, then the highest severity.
-  It uses only the findings shown and says when the worst has no fix.
+  It says when the worst has no fix.
   Fleet summaries and briefs show coverage counts only for a fleet with gaps.
 - [Check saved inventories](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
   with `fleetrune rematch`. It reads local advisory data and no site files.
@@ -223,7 +250,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   refuse the file and `fleet` skips it with a warning.
 - `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. Every field
   of 1.2 is sent as the scanner wrote it, and a report with a field that the format does not have
-  is invalid, as before. The preview counts the components that have `update_advice` (version
+  is invalid, as before. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
   compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
   while the report says it, and says why the report has format 1.2, including `--core-checksums`
@@ -245,7 +272,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   fetcher, which does not accept `--fail-if-stale`.
 - The documentation site keeps the released inventory schema at its 1.1
   address and publishes 1.2 separately.
-- The `fleetrune-upload` preview counts core files outside the read rules.
+- The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
 
 - `fleet diff` names the sites that used different advisory data. A rescan

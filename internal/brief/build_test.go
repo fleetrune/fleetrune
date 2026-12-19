@@ -444,3 +444,27 @@ func TestMainSpelling(t *testing.T) {
 		}
 	}
 }
+
+func TestBriefCountsInstalledPlugins(t *testing.T) {
+	f := finding("forms", "1.0", "forms-1", "high", "2.0")
+	single := f
+	single.EntryID = ptr("forms.php")
+	a := site("a", f, single)
+	for _, kind := range []string{model.PluginStandard, model.PluginMustUse} {
+		p := plugin("forms", "1.0")
+		p.EntryID, p.Kind = "forms.php", kind
+		a.Inv.Plugins = append(a.Inv.Plugins, p)
+	}
+	f.KnownExploited = &model.Exploited{CVE: *f.CVE, DateAdded: "2026-12-01"}
+	b := build(a, site("b", f))
+	if b.Totals.Open != 4 || b.Totals.OpenBySeverity.High != 4 || b.Totals.KnownExploited != 1 {
+		t.Errorf("%+v", b.Totals)
+	}
+	data, err := b.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(data); err != nil {
+		t.Fatal(err)
+	}
+}

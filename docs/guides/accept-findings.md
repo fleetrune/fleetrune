@@ -139,12 +139,12 @@ ACCEPTED VULNERABILITIES (2)
                 accepted until 2027-03-31: Our licensed copy has the vendor's patch under the old
                 version number.
 [...]
-fleetrune: --fail-on=high: none open at or above high; 3 accepted and not counted
+fleetrune: --fail-on=high: none open at or above high; 2 accepted and not counted
 ```
 
-The two entries cover three findings, because `agency-tools` has two plugin files
-here and each has the finding. The headline counts that advisory once.
-The JSON and the `--fail-on` message count both files. An entry names a type and a slug, so it covers every
+The two entries cover two findings. The headline and `--fail-on` message
+count the advisory on `agency-tools` once. The inventory JSON keeps a record
+for each of the two plugin files. An entry names a type and a slug, so it covers every
 installed component that has both, and a warning lists them. Check that your reason
 is true for each:
 
@@ -208,7 +208,7 @@ say so:
 ```console
 $ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted=examples/accepted.json --exploited=testdata/advisories/sample-exploited.json --format=json > /dev/null
 [...]
-fleetrune: warning: acme: 2 accepted findings are known to be exploited, so they count: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (CVE-2026-90010)
+fleetrune: warning: acme: an accepted finding is known to be exploited, so it counts: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (CVE-2026-90010)
 ```
 
 Look at it again. If you knew about the attacks and accept the finding all the same, add

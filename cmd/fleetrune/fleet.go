@@ -55,6 +55,7 @@ func cmdFleet(args []string, e env) int {
 	noColor := fs.Bool("no-color", false, "")
 	var typ, minSev, failOn *string
 	var constraint, givenSev, by, advisoryID string
+	var workList bool
 	versions := 0 // how often --version was given
 	var drift *bool
 	switch sub {
@@ -69,6 +70,7 @@ func cmdFleet(args []string, e env) int {
 		drift = fs.Bool("drift", false, "")
 	case "findings":
 		fs.StringVar(&by, "by", "", "")
+		fs.BoolVar(&workList, "work-list", false, "")
 		fs.StringVar(&advisoryID, "advisory", "", "")
 		minSev = fs.String("min-severity", "", "")
 		failOn = fs.String("fail-on", "", "")
@@ -110,6 +112,9 @@ func cmdFleet(args []string, e env) int {
 		}
 		pos = pos[1:]
 	case "findings":
+		if workList && f != fleet.FormatText && f != fleet.FormatMarkdown {
+			return usageErr(e, "--work-list needs text or markdown", "fleet")
+		}
 		if flagSet(fs, "by") && by != "site" {
 			return usageErr(e, "--by must be site", "fleet")
 		}
@@ -169,6 +174,7 @@ func cmdFleet(args []string, e env) int {
 	case "findings":
 		l := fleet.SelectFindings(sites, *minSev, advisoryID, by == "site")
 		l.Given = givenSev
+		l.WorkOnly = workList
 		if limit.checksums {
 			l.CoreFiles = fleet.CoreFiles(sites)
 		}
@@ -199,19 +205,14 @@ func cmdFleet(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", what)
 	}
 	if sub == "findings" && limit != (threshold{}) {
-		count := func(fs []fleet.FleetFinding) int {
-			n := 0
-			for _, ff := range fs {
-				if limit.met(ff.Finding) {
-					n++
-				}
-			}
-			return n
+		// The display filters never narrow the threshold.
+		n, acceptedCount := 0, 0
+		for _, site := range sites {
+			open, accepted := report.CountedFindings(site.Inv)
+			n += limit.count(open)
+			acceptedCount += limit.count(accepted)
 		}
-		// Everything counts, also what --min-severity leaves out of the view.
-		l := fleet.Findings(sites, "")
-		n := count(l.Findings)
-		if s := limit.text(n, count(l.Accepted), "finding", "findings"); s != "" {
+		if s := limit.text(n, acceptedCount, "finding", "findings"); s != "" {
 			fmt.Fprintf(e.stderr, "fleetrune: %s\n", s)
 		}
 		if limit.checksums {

@@ -566,11 +566,18 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
-**Different numbers of findings.** A plugin with two main files can
-give two JSON findings for one advisory. The report and `fleet findings`
-count it once per component and site. `fleet summary` counts both files.
-Use `fleet findings DIR --advisory=ID --by=site` to see where to update.
-Leave off the filter to check for other fixes.
+**Different numbers of findings.** A plugin can have several entry files. Inventory JSON keeps a record for
+each match. The report, `scan-all` and the fleet totals count an advisory
+once per component and site. Accepted findings and informational notices
+stay out of the open vulnerability count. Use `fleet findings --by=site`
+to see which sites share an advisory. Drop `--work-list` to see its details.
+
+A complete scan can still have [gaps](reference/exit-codes.md#incomplete-coverage).
+For example, a requested `composer.lock` may be missing. If the file is
+optional, use `--include-composer=if-present`. Run `fleetrune report` on
+the inventory to see what the scan missed.
+
+For the full upload preview add `--details`. Leave it off when sending.
 
 **Cannot show client names.** Run `fleet brief --names-for` or
 `fleet check-answer --names-from` in your terminal. You can redirect

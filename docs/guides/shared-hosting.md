@@ -152,7 +152,7 @@ $ examples/check-sites.sh "$demo"
 [...]
 old.example: COPY FAILED
 [...]
-bakery.example: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> bakery.example.json
+bakery.example: partial, WordPress 6.7.1, 9 plugins, 3 themes, 5 possible known vulnerabilities -> bakery.example.json
 shop.example: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> shop.example.json
 [...]
 old.example: not scanned (see the error above)

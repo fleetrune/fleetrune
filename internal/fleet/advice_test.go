@@ -115,3 +115,12 @@ func TestUpdateAdviceOwnFix(t *testing.T) {
 		t.Errorf("summary has %q", got)
 	}
 }
+
+func TestFilteredWorkListAdvice(t *testing.T) {
+	i := advisedSite("shop", model.UpdateAdvice{Version: "1.7", InsteadOf: ptr("1.5"), State: model.AdviceClean}, "1.2", "1.5")
+	i.Findings[1].Severity = "low"
+	l := SelectFindings(sites(i), "high", "", true)
+	if len(l.Findings) != 1 || l.BySite[0].Components[0].Update != "1.7, not 1.5" {
+		t.Error(l.BySite)
+	}
+}

@@ -44,8 +44,8 @@ sent, and where. It never reads website files. The scanner, fleetrune, has no
 network access and does not need this program.
 
 Usage:
-  fleetrune-upload DIR         [--url=URL] --sites=FILE [--send]
-  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--send]
+  fleetrune-upload DIR         [--url=URL] --sites=FILE [--details | --send]
+  fleetrune-upload REPORT.json [--url=URL] --site=ID    [--details | --send]
   fleetrune-upload DIR --sites-template
   fleetrune-upload REPORT.json --print-body
   fleetrune-upload --version | --help
@@ -96,9 +96,14 @@ What to send:
   format cannot say that something was removed, so the site would look safer
   than it is.
 
-  With --core-checksums the preview counts files outside the read rules,
+Preview:
+  --details            Show the full preview for each report, including reasons
+                       and package details. Without it, one or two lines per
+                       report. Only for a preview.
+
+  With --core-checksums the full preview counts files outside the read rules,
   files too large to compare and files not read before a limit.
-  With --releases the preview counts available updates and shows the age of
+  With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
 
@@ -166,6 +171,7 @@ type request struct {
 	composer    bool // --include-composer
 	reasons     bool // --include-reasons
 	send        bool
+	details     bool
 	printBody   bool
 	template    bool
 	tokenFile   string
@@ -229,7 +235,7 @@ func parse(args []string) (request, error) {
 	var noPlugins, noThemes, noFindings bool
 	for name, p := range map[string]*bool{"remove-label": &req.remove.Label, "remove-composer": &req.remove.Composer, "include-composer": &req.composer,
 		"remove-reasons": &req.remove.Reasons, "include-reasons": &req.reasons,
-		"send": &req.send, "print-body": &req.printBody, "sites-template": &req.template, "version": &req.showVersion,
+		"details": &req.details, "send": &req.send, "print-body": &req.printBody, "sites-template": &req.template, "version": &req.showVersion,
 		"remove-plugins": &noPlugins, "remove-themes": &noThemes, "remove-findings": &noFindings} {
 		fs.BoolVar(p, name, false, "")
 	}
@@ -276,6 +282,9 @@ func parse(args []string) (request, error) {
 		if m {
 			modes++
 		}
+	}
+	if modes > 0 && req.details {
+		return req, errors.New("--details is for the preview only")
 	}
 	if modes > 1 {
 		return req, errors.New("--send, --print-body and --sites-template cannot be combined")

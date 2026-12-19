@@ -705,7 +705,7 @@ func TestA16DatasetFindings(t *testing.T) {
 	if st, rs := check(inv, "advisories"); st != "partial" || rs != "undetermined" {
 		t.Errorf("advisories check %s/%s", st, rs)
 	}
-	if r := scan(t, site("standard"), "--advisories="+sampleDS, "--fail-on=high"); r.code != 5 || !strings.Contains(r.stderr, "--fail-on=high: 3 possible known vulnerabilities") {
+	if r := scan(t, site("standard"), "--advisories="+sampleDS, "--fail-on=high"); r.code != 5 || !strings.Contains(r.stderr, "--fail-on=high: 2 possible known vulnerabilities") {
 		t.Errorf("--fail-on=high: exit %d stderr %q", r.code, r.stderr)
 	}
 	// Bedrock's only finding is medium (core 6.6.2): below the threshold.

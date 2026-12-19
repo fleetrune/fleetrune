@@ -25,7 +25,8 @@ Scans each site directory in turn, exactly like 'fleetrune scan', and saves
 each inventory as DIR/LABEL.json. It never searches for sites: every site is
 named on the command line or in --sites-file. One status line per site and a
 fleet summary go to stdout; warnings and errors go to stderr, each naming the
-site.
+site. Each advisory counts once per component and site, even when several
+entry files match. The inventory keeps every matching file.
 
   --out=DIR                     where the inventories are written. Must be outside
                                 every site directory (checked by file identity, so
@@ -286,6 +287,10 @@ Output: one status line per site on stdout as soon as it is done
 vulnerabilities -> FILE`), then `Wrote N inventories ...` and the fleet
 summary (`fleetrune fleet summary` of the sites just scanned). Warnings and
 errors go to stderr, each prefixed with the site's label.
+
+Both counts use one finding per advisory, component and site. The inventory
+keeps one record per matching file. Informational notices and accepted
+findings stay out of the open vulnerability count.
 
 Each site has its own 30-second deadline. A site that cannot be scanned is
 reported and the run continues; an invalid advisory dataset stops the run

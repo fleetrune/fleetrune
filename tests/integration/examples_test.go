@@ -277,7 +277,7 @@ func TestCheckSitesExampleOptionalFiles(t *testing.T) {
 		out, _ := cmd.CombinedOutput()
 		return string(out), cmd.ProcessState.ExitCode()
 	}
-	if out, code := run(); code != 1 || !strings.Contains(out, "6 possible known vulnerabilities") || strings.Contains(out, "accepted") || strings.Contains(out, "exploited") {
+	if out, code := run(); code != 1 || !strings.Contains(out, "5 possible known vulnerabilities") || strings.Contains(out, "accepted") || strings.Contains(out, "exploited") {
 		t.Errorf("with neither file: exit %d\n%s", code, out)
 	}
 	list, err := os.ReadFile(filepath.Join(repoRoot, "testdata", "advisories", "sample-exploited.json"))
@@ -342,8 +342,8 @@ func TestCheckSitesExampleDataFolder(t *testing.T) {
 		not   []string
 	}{
 		{"data folder", map[string]string{"data/wordfence.json": good, "data/cisa-kev.json": list, "data/osv-packagist.json": read("sample-composer-advisories.json")},
-			1, []string{"6 possible known vulnerabilities", marked}, []string{older}},
-		{"old places", map[string]string{"advisories.json": good, "cisa-kev.json": list}, 1, []string{"6 possible known vulnerabilities", marked}, []string{older}},
+			1, []string{"5 possible known vulnerabilities", marked}, []string{older}},
+		{"old places", map[string]string{"advisories.json": good, "cisa-kev.json": list}, 1, []string{"5 possible known vulnerabilities", marked}, []string{older}},
 		{"one of each", map[string]string{"data/wordfence.json": good, "cisa-kev.json": list}, 1, []string{marked}, []string{older}},
 		{"both: the new place", map[string]string{"data/wordfence.json": good, "advisories.json": "{", "data/cisa-kev.json": list, "cisa-kev.json": "{"},
 			1, []string{"using data/wordfence.json, not the older place advisories.json", "using data/cisa-kev.json, not the older place cisa-kev.json", marked}, nil},

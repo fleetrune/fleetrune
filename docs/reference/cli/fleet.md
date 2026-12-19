@@ -44,6 +44,8 @@ Commands:
                                       known to be exploited first, then the worst
                --by=site              group work by site, exploited first, then
                                       highest severity and site name
+               --work-list            only the work list, with warnings and sources
+                                      (text or Markdown, also with --by=site)
                --advisory=ID          show only this advisory ID or CVE number,
                                       including other reports of the same issue
                --min-severity=low|medium|high|critical|exploited
@@ -95,16 +97,19 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-In text and Markdown, summary shows coverage counts when any site has a gap.
+In text and Markdown, summary shows coverage when any site has a gap.
+Scans complete counts the sites with STATUS complete. They can still have gaps.
 summary includes rematched and matched_at in JSON and CSV. Both CSV cells
 are empty for scans. The collection date stays in collected_at.
 The summary CSV always has the core file and update columns. Without
 those checks the cells are empty. In updates JSON, branch_latest,
 branch_status and note are null when they do not apply.
 Without --releases, updates says "no data" and exits 0 for valid inputs.
-The work list in findings uses only the open findings shown. Exploited ones
-come first, then the worst severity, then action and name. Each advisory
-counts once per component and site, even for a plugin with several main files.
+Each advisory counts once per component and site, even for a plugin with
+several main files. The work list starts with exploited findings, then goes
+by worst severity, action and name. Filters leave out jobs but keep the
+update needed for all open findings. With --by=site, text and Markdown
+refer to shared advisory details and list sites without matches.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -258,11 +263,13 @@ counts, findings by severity, status, scan date and age, dataset age), and the W
 in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
 of them.
 
-When a site has a gap, the coverage line counts complete inventories, known
+When a site has a gap, the coverage line counts scans with STATUS complete, known
 versions, sites that used vulnerability data and sites with stale data.
 The last count is how many sites would give 6 with
 [`--fail-on=incomplete`](../exit-codes.md#incomplete-coverage) alone.
-It covers only the inventories that were read.
+It covers only the inventories that were read. A scan can be complete and
+still have a gap. For example, a missing `composer.lock` with
+`--include-composer` leaves a gap. With `--include-composer=if-present` it does not.
 
 After a [rematch](rematch.md), SCANNED still gives the collection date
 and its age. DATA measures the age of the advisory data at `matched_at`.
@@ -280,9 +287,10 @@ The CSV always has the corresponding columns.
 Both times use the inventory's RFC 3339 spelling. The CSV column
 `scan_age_days` still measures time since collection.
 
-A plugin with several main files has one finding for each file. The summary says how many findings
-are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
-file and names it.
+In all four formats a finding is one advisory on one component on one site.
+The inventory keeps a record for each matching entry file of a plugin.
+The summary says how many extra records it left out of the open vulnerability
+count. In JSON this number is `totals.findings_repeated`.
 
 When an [acceptance](../../guides/accept-findings.md) runs out within 30 days, a line names the
 finding, the date and the number of sites. `scan-all` ends with the same summary. In JSON it
@@ -386,18 +394,24 @@ findings and malicious packages first.
 
 - `--by=site` lists work for each site. A site with an open exploited
   finding comes first. Within each group the highest severity comes
-  first, then site name. JSON adds `by_site`. CSV keeps a row per
-  finding and adds `site_severity`, `site_exploited` and `update`.
-  Accepted findings stay separate and do not set the order.
+  first, then site name. In text and Markdown, each site refers to the
+  advisory details below. Sites checked without matches have a line of
+  their own. JSON adds `by_site`. CSV keeps a row per
+  matching entry file and adds `site_severity`, `site_exploited` and `update`.
+  Accepted findings are marked and do not set the order.
+- `--work-list` prints just the jobs, warnings and sources in text or
+  Markdown. Add `--by=site` to see them site by site.
 - `--advisory=ID` selects open and accepted findings by advisory ID
   (including `also_reported`) or CVE number (including `other_cves`).
   Use it alone or together with `--min-severity` and `--by=site`.
   `--fail-on` still tests the full fleet.
-- The work list uses only the findings shown. A hidden finding can need
-  a later fix. Read the full report before updating.
+- Filters select the jobs to show. The version to install takes account of
+  all open findings for the component, including those hidden by a filter.
+  “At least” gives a lower bound when the inventory has no checked target.
 
 ```sh
 fleetrune fleet findings testdata/inventories --by=site
+fleetrune fleet findings testdata/inventories --by=site --work-list
 fleetrune fleet findings testdata/inventories --advisory=CVE-2026-90010 --by=site --format=csv
 ```
 
@@ -405,7 +419,9 @@ fleetrune fleet findings testdata/inventories --advisory=CVE-2026-90010 --by=sit
 even on sites without a finding. `--min-severity` takes a severity,
 `exploited`, both together, or `informational`. It never hides
 what is known to be exploited, so `high` and `high,exploited` show the same findings; `exploited` alone
-shows only that. A value with `exploited` also says when no site was compared with the list of them. Every format says which filter was used and how many open findings it leaves out.
+shows only that. A value with `exploited` also says when no site was compared with the list of them. Except with
+`--work-list`, every format says which filter was used and how many open
+findings it leaves out. A finding is shown if any of its entry files matches.
 
 The sites that were not, or only partly, checked are named after the list, with the reason. "No possible
 known vulnerabilities on the sites that were checked (1 of them only partly)" is no answer for those; when no
@@ -423,8 +439,8 @@ counted as vulnerabilities: the summary and findings totals leave them out
 and say how many there are, `TOP VULNERABLE COMPONENTS` skips them, and
 `--fail-on` ignores them. The CSV summary has an `informational` column.
 
-Accepted findings ([`--accepted`](../../guides/accept-findings.md)) have a list of
-their own after the open ones, with reason and expiry date. `summary` counts them in
+Accepted findings ([`--accepted`](../../guides/accept-findings.md)) have a reason and expiry date.
+By default they follow the open findings. `summary` counts them in
 an ACCEPTED column, `find` next to the open count. The three views compare the
 expiry date with today, so an acceptance that has run out since the scan no longer
 counts.
@@ -966,8 +982,8 @@ installed release. JSON groups those releases under `versions`.
 | `composer_listed_not_checked[]` | Sites with packages listed but no vulnerability check for them. |
 | `attribution[]` | Source notices to keep with the results. |
 | `accepted_findings[]` | Accepted findings that pass the same filter. [Finding on a site](#finding-on-a-site) |
-| `findings_left_out` | Open findings omitted by the severity or advisory filter, counting each entry file. |
-| `findings_repeated` | Extra rated open findings for the same advisory on other main files of one plugin on one site. |
+| `findings_left_out` | Open findings omitted by the filters, once per component and site. |
+| `findings_repeated` | Extra entry files excluded from the count of rated open findings on each site. |
 | `partly_checked[]` | Sites where a check may have missed something. [Partial check](#partial-check) |
 | `missing_software[]` | Sites with plugins or themes found only in the lockfile. [Missing software](#missing-software) |
 
@@ -1171,7 +1187,7 @@ installed release. JSON groups those releases under `versions`.
 | `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
 | `suspended_acceptances` | Findings open because the acceptance does not cover known exploitation. |
 | `sites_with_critical_or_high` | Sites with an open critical or high finding. |
-| `findings_repeated` | Extra rated open findings for the same advisory on other main files of one plugin on one site. |
+| `findings_repeated` | Extra entry files excluded from the count of rated open findings on each site. |
 
 ### Vulnerable component
 

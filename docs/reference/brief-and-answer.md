@@ -56,8 +56,11 @@ alone do not reduce coverage unless `version.php` differs. A partial comparison 
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as
 `Acme (acme-new.json)`, then by their paths, and at last by a number. No name is there twice. The other fleet commands number them in the order in which the files were given.
 
-A plugin with several main files counts once for each site, so the totals can be lower than
-those of `fleet summary`, which counts a finding for each file.
+As in `fleet summary`, an advisory counts once per component on each site.
+`totals.findings` counts rows shared across sites. For the number open
+across the fleet, use `totals.open`. It includes informational notices
+under `unknown`. Different severities or exploitation marks on different
+sites get separate rows so each site's counts keep its own assessment.
 
 Two [spellings of one release](matching.md#version-comparison) share an
 `installed` row when the fix, update and other details agree. The optional
@@ -125,14 +128,14 @@ The findings of many sites for an AI assistant or another tool, without names of
 | `min_severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical`, `exploited` | Open and accepted findings below it are left out, except those known to be exploited. unknown: nothing is left out. exploited: only those known to be exploited are in the brief. |
 | `totals` | object | yes |  | Counts over the whole brief. |
 | `coverage` | object | yes |  | What the brief cannot answer for. Read it before anything else. |
-| `findings` | array of object | yes |  | One entry for each advisory about a component: open ones first, then those known to be exploited and malicious packages, then by severity, score and number of sites. |
+| `findings` | array of object | yes |  | One entry per advisory and component with the same severity and exploitation mark. Open ones first, then those known to be exploited and malicious packages, then by severity, score and number of sites. |
 | `sites` | array of object | yes |  | One entry for each inventory. The numbers say nothing about the names. |
 | `data` | array of object | yes |  | The vulnerability data behind the scans. |
 | `attribution` | array of string | yes |  | Copyright and licence text that the sources require in every copy. The only free text in a brief. |
 
 If any installed row has spellings, the brief must have version 1.1.
 
-Fields of `totals`. A finding that three sites have counts three times in open, accepted, known\_exploited and open\_by\_severity, and once in findings. No other fields are allowed.
+Fields of `totals`. Open, accepted, known\_exploited and open\_by\_severity count each advisory once per component and site. The findings count is the number of rows shared across sites. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -187,7 +190,7 @@ Fields of `findings[]`. One advisory about one component. No other fields are al
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].id` | string | yes | pattern `^f-[0-9a-f]{8}([0-9a-f]{8})?$` | The same for this component and advisory in every brief. |
+| `findings[].id` | string | yes | pattern `^f-[0-9a-f]{8}([0-9a-f]{8})?$` | Identifies the component and advisory. The ID can change when sites disagree on severity or known exploitation. |
 | `findings[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer`, `other` | What it is about. |
 | `findings[].slug` | string | yes |  | Name of the component in the vulnerability data, in lower case; wordpress for core, vendor/package for a Composer package. |
 | `findings[].advisory_id` | string | yes, nullable |  | The source's identifier: a UUID, or a GHSA, PKSA, MAL, OSV or CVE number. null when it has another form. |

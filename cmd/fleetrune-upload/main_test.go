@@ -185,11 +185,18 @@ func fleet(t *testing.T) (dir, sites string) {
 
 // ------------------------------------------------------------- the preview
 
+func details(t *testing.T, args ...string) out {
+	t.Helper()
+	return exec(t, append([]string{"--details"}, args...)...)
+}
+
 func TestPreviewIsTheDefaultAndSendsNothing(t *testing.T) {
 	s := newService(t)
 	dir, sites := fleet(t)
 	inventory(t, filepath.Join(dir, "acme.json"), "Acme", 2)
 	o := execEnv(t, context.Background(), nil, dir, "--url="+s.URL, "--sites="+sites, "--include-composer") // no token needed
+	want(t, o, 0, "Nothing has been sent", s.URL, "acme.json", idA, "label: Acme", "WordPress 6.7.1", "2 Composer packages", "not checked for vulnerabilities", "--details")
+	o = execEnv(t, context.Background(), nil, dir, "--url="+s.URL, "--sites="+sites, "--include-composer", "--details")
 	want(t, o, 0, "Nothing has been sent", s.URL, "acme.json", idA, "label: Acme", "WordPress 6.7.1", "2 plugins", "example-booking", "2 Composer packages",
 		"not checked for vulnerabilities", "2026-12-15 09:00 UTC", "--send")
 	if s.requests() != 0 {
@@ -554,7 +561,7 @@ func TestPreviewShowsAcceptedReasons(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "acme.json")
 	acceptedReport(t, f)
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
-	want(t, exec(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "these reasons from your accepted file are sent:\n",
+	want(t, details(t, args...), 0, "4 findings from the advisory source wordfence, 2 of them accepted\n", "these reasons from your accepted file are sent:\n",
 		"    Blocked at the <web> server (2 findings, accepted until 2027-03-31)\n",
 		"    Waiting for the vendor (1 finding, acceptance expired 2026-11-30)\n", "  report format 1.1, because it was scanned with --accepted\n")
 	// What was shown is in the body, also after a removal.
@@ -565,7 +572,7 @@ func TestPreviewShowsAcceptedReasons(t *testing.T) {
 		t.Error("sent something else than --print-body shows")
 	}
 	inventory(t, f, "Acme", 0)
-	if o := exec(t, args...); strings.Contains(o.stdout, "format 1.1") || strings.Contains(o.stdout, "are sent:") {
+	if o := details(t, args...); strings.Contains(o.stdout, "format 1.1") || strings.Contains(o.stdout, "are sent:") {
 		t.Errorf("speaks of reasons without any: %s", o)
 	}
 }
@@ -582,7 +589,7 @@ func TestReasonsNeedADecision(t *testing.T) {
 	inventory(t, filepath.Join(dir, "clinic.json"), "Clinic", 1)
 	const problem = "acme.json: not sent: has reasons of accepted findings, and nobody has decided whether to send them"
 	want(t, exec(t, append(nightly, "--include-composer")...), 1, problem, "Add --include-reasons or --remove-reasons.", "1 already there, 1 not sent")
-	want(t, exec(t, append(nightly[:3:3], "--include-composer")...), 1, "WOULD NOT BE SENT: has reasons", "reasons from your accepted file are in the report:\n", "    Waiting for the vendor (1 finding")
+	want(t, details(t, append(nightly[:3:3], "--include-composer")...), 1, "WOULD NOT BE SENT: has reasons", "reasons from your accepted file are in the report:\n", "    Waiting for the vendor (1 finding")
 	if len(s.got[idA]) != 1 {
 		t.Fatal("sent reasons that nobody agreed to")
 	}
@@ -602,7 +609,7 @@ func TestReasonsNeedADecision(t *testing.T) {
 	}
 	one := []string{acme, "--url=" + s.URL, "--site=" + idA}
 	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[2:] })
-	want(t, exec(t, one...), 1, "2 findings from", "has reasons of accepted findings")
+	want(t, details(t, one...), 1, "2 findings from", "has reasons of accepted findings")
 	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[:1] })
 	want(t, exec(t, one...), 1, "has reasons of accepted findings")
 	// One that was left out before is none. Somebody's own text is one, also the
@@ -618,12 +625,12 @@ func TestReasonsNeedADecision(t *testing.T) {
 		}
 	}
 	edit(leave(""))
-	o := exec(t, one...)
+	o := details(t, one...)
 	if want(t, o, 0, "1 report ready", "2 of them accepted"); strings.Contains(o.stdout, "reasons") {
 		t.Errorf("speaks of reasons without any: %s", o)
 	}
 	edit(leave("The reason was left out of this upload."))
-	want(t, exec(t, one...), 1, "has reasons of accepted findings", "    The reason was left out of this upload. (2 findings")
+	want(t, details(t, one...), 1, "has reasons of accepted findings", "    The reason was left out of this upload. (2 findings")
 	// Without any acceptance there is nothing to decide.
 	edit(func(inv *model.Inventory) { inv.Findings = inv.Findings[3:] })
 	want(t, exec(t, one...), 0, "1 report ready")
@@ -657,7 +664,7 @@ func TestReasonsIncludedOrRemoved(t *testing.T) {
 	} {
 		s := newService(t)
 		args := []string{dir, "--url=" + s.URL, "--sites=" + sites, flag}
-		o := exec(t, args...)
+		o := details(t, args...)
 		want(t, o, 0, "3 reports ready", "2 of them accepted")
 		if removed := flag == "--remove-reasons"; removed != strings.Contains(o.stdout, "reasons of accepted findings: removed; the service will not know of them\n") || removed == strings.Contains(o.stdout, "Waiting") {
 			t.Errorf("%s: preview: %s", flag, o)
@@ -750,7 +757,7 @@ func TestPreviewOfUpdateAdvice(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "acme.json")
 	advisedReport(t, f, "0.4.0", false)
 	args := []string{f, "--url=" + s.URL, "--site=" + idA}
-	want(t, exec(t, args...), 0, "1 report ready", "  1 finding from the advisory source wordfence\n",
+	want(t, details(t, args...), 0, "1 report ready", "  1 finding from the advisory source wordfence\n",
 		fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
 	body := exec(t, append(args, "--print-body")...).stdout
 	want(t, exec(t, append(args, "--send")...), 0, "1 stored")
@@ -761,8 +768,8 @@ func TestPreviewOfUpdateAdvice(t *testing.T) {
 	// as it was.
 	advisedReport(t, f, "0.4.0", true)
 	both := fmt.Sprintf(why, "--accepted and a dataset for Composer packages", "2 components")
-	want(t, exec(t, append(args, "--include-composer")...), 0, fmt.Sprintf(advice, "2 components"), both)
-	o := exec(t, append(args, "--remove-composer")...)
+	want(t, details(t, append(args, "--include-composer")...), 0, fmt.Sprintf(advice, "2 components"), both)
+	o := details(t, append(args, "--remove-composer")...)
 	want(t, o, 0, fmt.Sprintf(advice, "1 component"), both, "  1 finding about Composer packages: removed; the service will not know of them\n")
 	if body := exec(t, append(args, "--remove-composer", "--print-body")...).stdout; strings.Contains(body, "1.2.5") || !strings.Contains(body, `"9.4.4"`) {
 		t.Errorf("sends %s", body)
@@ -770,10 +777,10 @@ func TestPreviewOfUpdateAdvice(t *testing.T) {
 	// A build without a version gets no advice in the views. The bytes
 	// that are sent hold it, so the preview counts it.
 	advisedReport(t, f, "dev", false)
-	want(t, exec(t, args...), 0, fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
+	want(t, details(t, args...), 0, fmt.Sprintf(advice, "1 component"), fmt.Sprintf(why, "--accepted", "1 component"))
 	// Format 1.1 has none.
 	acceptedReport(t, f)
-	if o := exec(t, append(args, "--include-reasons")...); strings.Contains(o.stdout, "versions to update") || strings.Contains(o.stdout, "update_to") {
+	if o := details(t, append(args, "--include-reasons")...); strings.Contains(o.stdout, "versions to update") || strings.Contains(o.stdout, "update_to") {
 		t.Errorf("speaks of advice without any: %s", o)
 	}
 }
@@ -852,7 +859,7 @@ func TestPreviewOfCoreComparison(t *testing.T) {
 		"mismatch": "  core files: not compared: the checksum file is for WordPress 6.6.2\n",
 	} {
 		checkedReport(t, f, how, false)
-		o := exec(t, args...)
+		o := details(t, args...)
 		want(t, o, 0, "1 report ready", "  WordPress 6.7.1 (standard layout), 2 plugins, 0 themes\n  plugins with an update source of their own: example-booking\n"+line, why)
 		if strings.Count(o.stdout, "core files") != 1 || strings.Contains(o.stdout, "development packages") {
 			t.Errorf("%s: %s", how, o)
@@ -864,7 +871,7 @@ func TestPreviewOfCoreComparison(t *testing.T) {
 	}
 	// Without a comparison there is no line.
 	inventory(t, f, "Acme", 0)
-	if o := exec(t, args...); strings.Contains(o.stdout, "core files") {
+	if o := details(t, args...); strings.Contains(o.stdout, "core files") {
 		t.Errorf("speaks of core files without a comparison: %s", o)
 	}
 }
@@ -876,7 +883,7 @@ func TestPreviewOfFilesNotCompared(t *testing.T) {
 		"limits":   "  core files: compared 3, 0 different, 0 missing, 2 not compared (outside the read rules), 1 too large, 1 not read\n",
 	} {
 		checkedReport(t, f, how, false)
-		want(t, exec(t, f, "--url=https://example.com", "--site="+idA), 0, line)
+		want(t, details(t, f, "--url=https://example.com", "--site="+idA), 0, line)
 	}
 }
 
@@ -892,8 +899,8 @@ func TestPreviewOfDevelopmentLeftOut(t *testing.T) {
 		why = "  report format 1.2, because it was scanned with %s\n"
 	)
 	checkedReport(t, f, "", true)
-	want(t, exec(t, append(args, "--include-composer")...), 0, dev, fmt.Sprintf(why, "--no-composer-dev"))
-	o := exec(t, append(args, "--remove-composer")...)
+	want(t, details(t, append(args, "--include-composer")...), 0, dev, fmt.Sprintf(why, "--no-composer-dev"))
+	o := details(t, append(args, "--remove-composer")...)
 	want(t, o, 0, "  Composer packages: removed", fmt.Sprintf(why, "--no-composer-dev"))
 	if strings.Contains(o.stdout, "development packages") || strings.Contains(o.stdout, "core files") {
 		t.Errorf("%s", o)
@@ -907,7 +914,7 @@ func TestPreviewOfDevelopmentLeftOut(t *testing.T) {
 	}
 	// Both options.
 	checkedReport(t, f, "clean", true)
-	want(t, exec(t, append(args, "--include-composer")...), 0, dev, "  core files: compared 3, 0 different, 0 missing\n",
+	want(t, details(t, append(args, "--include-composer")...), 0, dev, "  core files: compared 3, 0 different, 0 missing\n",
 		fmt.Sprintf(why, "--core-checksums and --no-composer-dev"))
 }
 
@@ -996,8 +1003,8 @@ func TestPreviewOfFindingsAndRemovals(t *testing.T) {
 	}
 	write(t, f, string(b))
 	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
-	want(t, exec(t, append(args, "--include-composer")...), 0, "label: Acme (sent with the report)\n", "--remove-label", "  4 Composer packages\n", "  3 findings from the advisory source wordfence\n")
-	o := exec(t, append(args, "--remove-composer", "--remove-label")...)
+	want(t, details(t, append(args, "--include-composer")...), 0, "label: Acme (sent with the report)\n", "--remove-label", "  4 Composer packages\n", "  3 findings from the advisory source wordfence\n")
+	o := details(t, append(args, "--remove-composer", "--remove-label")...)
 	want(t, o, 0, "label: removed, not sent\n", "Composer packages: removed", "  3 findings from the advisory source wordfence\n")
 	if strings.Contains(o.stdout, "Acme") || strings.Contains(o.stdout, "directory names") || strings.Contains(o.stdout, "4 Composer") {
 		t.Errorf("shows what is left out as sent: %s", o)
@@ -1066,11 +1073,11 @@ func TestPreviewOfPackageFindings(t *testing.T) {
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
 	want(t, exec(t, args...), 1, "nobody has decided", "Add --include-composer or --remove-composer.")
 	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages\n"
-	want(t, exec(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
+	want(t, details(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
 		"  2 findings about Composer packages: included\n", "  names of Composer packages in 1 finding about plugins and themes: included\n",
 		"  2 findings marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10001, CVE-2026-10002\n",
 		"    Not reachable from outside (1 finding, acceptance until 2027-03-31 suspended: known to be exploited)\n", why)
-	o := exec(t, append(args, "--remove-composer")...)
+	o := details(t, append(args, "--remove-composer")...)
 	want(t, o, 0, "Composer packages: removed; the report does not claim to have checked them\n", "  2 findings about Composer packages: removed; the service will not know of them\n",
 		"  names of Composer packages in 1 finding about plugins and themes: removed\n", "  4 findings from the advisory source wordfence, 2 of them accepted\n",
 		"  composer.lock names 1 plugin or theme that the scan did not find: the number is sent, without the names\n",
@@ -1103,9 +1110,9 @@ func TestPreviewOnlyPackagesChecked(t *testing.T) {
 		inv.Checks[4].Status, inv.Checks[4].Reason, inv.Status = "partial", model.Str("no_dataset"), "partial"
 	})
 	args := []string{f, "--url=https://cloud.example.com", "--site=" + idA}
-	want(t, exec(t, append(args, "--include-composer")...), 0, "  1 finding from the advisory source osv-packagist\n", "  WordPress, plugins and themes were not checked for vulnerabilities\n",
+	want(t, details(t, append(args, "--include-composer")...), 0, "  1 finding from the advisory source osv-packagist\n", "  WordPress, plugins and themes were not checked for vulnerabilities\n",
 		"because it was scanned with a dataset for Composer packages\n")
-	o := exec(t, append(args, "--remove-composer")...)
+	o := details(t, append(args, "--remove-composer")...)
 	want(t, o, 0, "  1 finding about Composer packages: removed", "  not checked for vulnerabilities\n")
 	if strings.Contains(o.stdout, "0 findings") {
 		t.Errorf("looks clear: %s", o)
@@ -1172,14 +1179,14 @@ func TestPreviewOfUncheckedPackages(t *testing.T) {
 			f := filepath.Join(t.TempDir(), "acme.json")
 			packageReport(t, f, c.edit)
 			args := []string{f, "--url=https://cloud.example.com", "--site=" + idA, "--include-reasons"}
-			o := exec(t, append(args, "--remove-composer")...)
+			o := details(t, append(args, "--remove-composer")...)
 			want(t, o, 0, c.has...)
 			for _, not := range c.not {
 				if strings.Contains(o.stdout, not) {
 					t.Errorf("says %q: %s", not, o)
 				}
 			}
-			o = exec(t, append(args, "--include-composer")...)
+			o = details(t, append(args, "--include-composer")...)
 			want(t, o, 0)
 			if name == "details" {
 				want(t, o, 0, "1 advisory to check by hand")
@@ -1195,14 +1202,14 @@ func TestPreviewOfUncheckedPackages(t *testing.T) {
 	// Format 1.0 has no number of missing plugins and themes.
 	f := filepath.Join(t.TempDir(), "acme.json")
 	inventory(t, f, "Acme", 3)
-	want(t, exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer"), 0, unseen)
+	want(t, details(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer"), 0, unseen)
 }
 
 // No mark means that a finding is not on the list, and the preview says so.
 func TestPreviewWithoutMarks(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "acme.json")
 	packageReport(t, f, func(inv *model.Inventory) { inv.Findings = inv.Findings[3:] })
-	want(t, exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer", "--remove-reasons"), 0,
+	want(t, details(t, f, "--url=https://cloud.example.com", "--site="+idA, "--remove-composer", "--remove-reasons"), 0,
 		"  no finding is on the public list cisa-kev of 2026-12-14 of known exploited vulnerabilities\n")
 }
 
@@ -1214,7 +1221,7 @@ func TestPreviewOfNothing(t *testing.T) {
 		inv.Findings[0].SuspendedAcceptance.Reason = ""
 		inv.Composer = inv.Composer[:2]
 	})
-	o := exec(t, f, "--url=https://cloud.example.com", "--site="+idA, "--include-composer", "--include-reasons")
+	o := details(t, f, "--url=https://cloud.example.com", "--site="+idA, "--include-composer", "--include-reasons")
 	want(t, o, 0, "    Blocked at the <web> server (")
 	if strings.Contains(o.stdout, "2027-03-31 suspended") || strings.Contains(o.stdout, "composer.lock names") {
 		t.Errorf("mentions what is not there: %s", o)
@@ -1626,7 +1633,7 @@ func TestRefuseRematch(t *testing.T) {
 	dir, sites := fleet(t)
 	path := filepath.Join(dir, "acme.json")
 	advisedReport(t, path, "0.3.1", false)
-	want(t, exec(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report")
+	want(t, details(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -1687,7 +1694,7 @@ func TestReleasesAndRematch(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, path, string(b))
-	want(t, exec(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report", "release comparisons", "sample-releases.json")
+	want(t, details(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report", "release comparisons", "sample-releases.json")
 	want(t, exec(t, path, "--print-body"), 0, `"release_data"`, `"update_available"`)
 	write(t, path, `{"rematched":true,"matched_at":"2026-12-16T10:00:00Z","matched_by":"0.3.1-dev",`+string(b[1:]))
 	const msg = "this report was rematched locally on 2026-12-16 from a collection made on 2026-12-15; upload the original scan instead (Cloud does not yet store rematched reports)"
@@ -1745,7 +1752,7 @@ func TestUploadReleases(t *testing.T) {
 				}
 			}
 			args := []string{path, "--url=https://cloud.example.com", "--site=" + idA}
-			want(t, exec(t, args...), 0, "  updates: 3 available (core 1, plugins 1, themes 1); release data from 2026-12-15 (9 hours old)"+tc.mark+"\n")
+			want(t, details(t, args...), 0, "  updates: 3 available (core 1, plugins 1, themes 1); release data from 2026-12-15 (9 hours old)"+tc.mark+"\n")
 			printed := exec(t, append(args, "--print-body")...)
 			want(t, printed, 0)
 			if printed.stdout != string(b) {
@@ -1772,7 +1779,7 @@ func TestUploadOptionalLock(t *testing.T) {
 		write(t, path, raw)
 		for _, flags := range [][]string{nil, {"--remove-composer"}} {
 			args := append([]string{path, "--url=https://cloud.example.com", "--site=" + idA}, flags...)
-			o := exec(t, args...)
+			o := details(t, args...)
 			want(t, o, 0)
 			if reason == "optional_not_found" {
 				want(t, o, 0, "  composer: no composer.lock (optional)\n", "because it was scanned with --include-composer=if-present\n")
@@ -1829,5 +1836,40 @@ func TestUploadValidation(t *testing.T) {
 			}
 			want(t, exec(t, path, "--print-body"), code)
 		})
+	}
+}
+
+func TestCompactPreview(t *testing.T) {
+	dir, sites := fleet(t)
+	for _, path := range []string{dir, filepath.Join(dir, "acme.json")} {
+		args := []string{path, "--sites=" + sites, "--url=https://cloud.example.com"}
+		o := exec(t, args...)
+		want(t, o, 0, "--details", idA, "label: Acme", "not checked for vulnerabilities")
+		rows, _, _ := strings.Cut(o.stdout, "Every report")
+		_, rows, _ = strings.Cut(rows, "Address:")
+		n := 1
+		if path == dir {
+			n = 3
+		}
+		if lines := strings.Count(strings.TrimSpace(rows), "\n"); lines > 2*n+1 {
+			t.Errorf("long preview: %s", rows)
+		}
+		want(t, exec(t, append(args, "--details")...), 0, "example-booking", "WordPress 6.7.1", "2026-12-15 09:00 UTC", "bytes", "replace --details with --send")
+	}
+	for _, flag := range []string{"--send", "--sites-template", "--print-body"} {
+		want(t, exec(t, dir, "--details", flag), 2, "--details")
+	}
+}
+
+func TestCompactPreviewDecisions(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "shop.json")
+	packageReport(t, f, nil)
+	args := []string{f, "--site=" + idA}
+	want(t, exec(t, args...), 1, "WOULD NOT BE SENT", "--include-composer", "--include-reasons")
+	want(t, exec(t, append(args, "--include-composer", "--include-reasons")...), 0, "3 Composer packages", "reasons included", "--details")
+	removed := exec(t, append(args, "--remove-label", "--remove-composer", "--remove-reasons")...)
+	want(t, removed, 0, "label: removed", "Composer removed", "reasons removed")
+	if strings.Contains(removed.stdout, "Blocked at") {
+		t.Error(removed)
 	}
 }

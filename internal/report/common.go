@@ -431,14 +431,6 @@ func missingSoftware(inv *model.Inventory) string {
 	return fmt.Sprintf(text, ": "+strings.Join(names, ", ")) + " The folder may be missing, have another name or be in a place that the scan does not read."
 }
 
-func (n ComponentNames) distinctComponents(fs []model.Finding) int {
-	seen := map[string]bool{}
-	for _, f := range fs {
-		seen[n.component(f)] = true
-	}
-	return len(seen)
-}
-
 type entryVersion struct{ file, version string }
 
 // ComponentNames identifies a plugin by entry file and version. The same
@@ -447,52 +439,6 @@ type ComponentNames struct {
 	plugins map[string][]*model.Plugin
 	shared  map[string]bool
 	entries map[entryVersion]int
-}
-
-// component distinguishes a plugin folder from a single file or a
-// must-use folder of the same name.
-func (n ComponentNames) component(f model.Finding) string {
-	if f.EntryID == nil {
-		return componentKey(f.ComponentType, f.Slug, nil, "")
-	}
-	if strings.Contains(*f.EntryID, "/") {
-		return n.Group(f)
-	}
-	return n.Finding(f) + " " + *f.EntryID
-}
-
-// FolderAdvisory identifies an advisory that can repeat across main files.
-// Keep open and accepted findings apart. An empty key never repeats.
-func (n ComponentNames) FolderAdvisory(f model.Finding) string {
-	if f.EntryID == nil || !strings.Contains(*f.EntryID, "/") {
-		return ""
-	}
-	return n.Group(f) + "\x00" + f.AdvisoryID + pick(f.Accepted == nil, "+", "-")
-}
-
-// Distinct counts a folder advisory once, even with different versions
-// in the headers.
-func (n ComponentNames) Distinct(fs []model.Finding) []model.Finding {
-	seen := map[string]bool{}
-	var out []model.Finding
-	for i, f := range fs {
-		if key := n.FolderAdvisory(f); key != "" {
-			if seen[key] {
-				if out == nil {
-					out = slices.Clone(fs[:i])
-				}
-				continue
-			}
-			seen[key] = true
-		}
-		if out != nil {
-			out = append(out, f)
-		}
-	}
-	if out == nil {
-		return fs
-	}
-	return out
 }
 
 // rows joins identical findings from different entry files for display.

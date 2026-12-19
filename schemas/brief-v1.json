@@ -68,7 +68,7 @@
       "$ref": "#/$defs/coverage"
     },
     "findings": {
-      "description": "One entry for each advisory about a component: open ones first, then those known to be exploited and malicious packages, then by severity, score and number of sites.",
+      "description": "One entry per advisory and component with the same severity and exploitation mark. Open ones first, then those known to be exploited and malicious packages, then by severity, score and number of sites.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/finding"
@@ -98,7 +98,7 @@
   },
   "$defs": {
     "totals": {
-      "description": "A finding that three sites have counts three times in open, accepted, known_exploited and open_by_severity, and once in findings.",
+      "description": "Open, accepted, known_exploited and open_by_severity count each advisory once per component and site. The findings count is the number of rows shared across sites.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -359,7 +359,7 @@
       ],
       "properties": {
         "id": {
-          "description": "The same for this component and advisory in every brief.",
+          "description": "Identifies the component and advisory. The ID can change when sites disagree on severity or known exploitation.",
           "type": "string",
           "pattern": "^f-[0-9a-f]{8}([0-9a-f]{8})?$"
         },

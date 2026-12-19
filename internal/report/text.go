@@ -109,8 +109,8 @@ func (r *textReport) header(asOf time.Time) {
 		if inv.Rematched {
 			what = "COMPARISON"
 		}
-		msg := fmt.Sprintf("PARTIAL %s: %s partial. Results below may be missing items; do not treat them as complete.", what,
-			plural(len(incomplete), "check is", "checks are"))
+		msg := fmt.Sprintf("PARTIAL %s: %s. Results below may be missing items; do not treat them as complete.", what,
+			incompleteText(incomplete))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {
 			r.para(fmt.Sprintf("%s (%s): %s", CheckName(c.ID), c.Status, CheckExplanation(inv, c)), "  - ", "    ", tf.Plain)
@@ -132,11 +132,7 @@ func (r *textReport) vulnerabilities() {
 	inv := r.inv
 	r.heading("VULNERABILITIES")
 	if inv.Findings == nil {
-		msg := textNoDataset
-		if c := findCheck(inv, model.CheckAdvisories); c != nil && c.Reason != nil && *c.Reason != model.ReasonNoDataset {
-			msg = "Vulnerability check not run. " + ReasonText(*c.Reason)
-		}
-		r.para(msg, "  ", "  ", tf.Plain)
+		r.para(noFindingsReason(inv), "  ", "  ", tf.Plain)
 		return
 	}
 	if inv.Advisories == nil {

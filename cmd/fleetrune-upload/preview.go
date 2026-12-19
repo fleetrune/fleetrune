@@ -27,39 +27,67 @@ func plural(n int, one string) string {
 func preview(e env, req request, items []*item) int {
 	var b strings.Builder
 	b.WriteString("Preview. Nothing has been sent.\n\n")
+	if !req.details {
+		b.WriteString("Use --details to review each report before sending.\n")
+	}
 	if req.dest != nil {
 		fmt.Fprintf(&b, "Address: %s\n", req.dest)
 	} else {
 		b.WriteString("Address: no address given (--url=URL)\n")
 	}
+
 	ready, skipped, placeholders, named := 0, 0, 0, false
 	for _, it := range items {
 		to := "no site id"
 		if it.siteID != "" {
 			to = "site " + it.siteID
 		}
+		if req.details {
+			b.WriteString("\n")
+		}
 		if it.skip {
 			skipped++
-			fmt.Fprintf(&b, "\n%s: skip, stays here\n", it.name)
+			fmt.Fprintf(&b, "%s: skip, stays here\n", it.name)
 			continue
 		}
-		fmt.Fprintf(&b, "\n%s -> %s\n", it.name, to)
-		if it.placeholder {
-			b.WriteString("  Warning: replace SITE-ID with the site id or skip before sending.\n")
-		}
-		if it.problem != "" {
-			fmt.Fprintf(&b, "  WOULD NOT BE SENT: %s\n", it.problem)
-			if it.hint != "" {
-				fmt.Fprintf(&b, "    %s\n", it.hint)
+		fmt.Fprintf(&b, "%s -> %s", it.name, to)
+		if it.inv != nil {
+			named = named || it.inv.Label != nil
+			if !req.details {
+				fmt.Fprintf(&b, " · %s", previewLabel(it))
 			}
+		}
+		if it.placeholder {
+			if req.details {
+				b.WriteString("\n  ")
+			} else {
+				b.WriteString(" · ")
+			}
+			b.WriteString("Warning: replace SITE-ID with the site id or skip before sending.")
+		}
+		b.WriteString("\n")
+		if it.problem != "" {
+			fmt.Fprintf(&b, "  WOULD NOT BE SENT: %s", it.problem)
+			if it.hint != "" {
+				if req.details {
+					b.WriteString("\n    ")
+				} else {
+					b.WriteString(". ")
+				}
+				b.WriteString(it.hint)
+			}
+			b.WriteString("\n")
 		} else if it.placeholder {
 			placeholders++
 		} else {
 			ready++
 		}
 		if it.inv != nil {
-			describe(&b, it)
-			named = named || it.inv.Label != nil
+			if req.details {
+				describe(&b, it)
+			} else if it.problem == "" {
+				fmt.Fprintf(&b, "  %s\n", shortPreview(it))
+			}
 		}
 	}
 	b.WriteString(`
@@ -98,6 +126,8 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 		b.WriteString("Next: fill in the sites file and preview again.\n")
 	case req.dest == nil:
 		b.WriteString("Next: give the address of the service with --url=URL.\n")
+	case ready > 0 && req.details:
+		b.WriteString("To send, replace --details with --send.\n")
 	case ready > 0:
 		b.WriteString("To send, run the same command with --send.\n")
 	}
@@ -110,18 +140,70 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 	return exitOK
 }
 
+func previewLabel(it *item) string {
+	switch {
+	case it.inv.Label != nil:
+		return "label: " + report.Sanitize(*it.inv.Label) + " (sent with the report)"
+	case it.label != "":
+		return "label: removed, not sent"
+	}
+	return "label: none"
+}
+
+// shortPreview uses the redacted inventory. Keep decisions and any change
+// of scan status visible even without the full description.
+func shortPreview(it *item) string {
+	inv := it.inv
+	status := inv.Status
+	if it.wasPartial && inv.Status == model.StatusComplete {
+		status = "partial, sent as complete"
+	}
+	wp := "version unknown"
+	if inv.WordPress.Version != nil {
+		wp = report.Sanitize(*inv.WordPress.Version)
+	}
+	parts := []string{report.FormatDate(inv.CollectedAt), status, "WordPress " + wp}
+	if inv.Findings == nil {
+		parts = append(parts, "not checked for vulnerabilities")
+	} else {
+		open, accepted := report.CountedFindings(inv)
+		rated, info := report.SplitInformational(open)
+		parts = append(parts, plural(len(rated), "open finding"))
+		if len(info) > 0 {
+			parts = append(parts, plural(len(info), "notice"))
+		}
+		if len(accepted) > 0 {
+			parts = append(parts, report.FormatInt(len(accepted))+" accepted")
+		}
+		if inv.Advisories == nil {
+			parts = append(parts, "only Composer checked")
+		}
+	}
+	switch {
+	case inv.Composer != nil:
+		parts = append(parts, plural(len(inv.Composer), "Composer package"))
+	case it.hadList:
+		parts = append(parts, "Composer removed ("+plural(it.aboutPackages, "finding")+")")
+	case optionalLockMissing(inv):
+		parts = append(parts, "no composer.lock (optional)")
+	}
+	switch it.reasons {
+	case reasonsSent:
+		parts = append(parts, "reasons included")
+	case reasonsRemoved:
+		parts = append(parts, "reasons removed")
+	}
+	if it.note != "" {
+		parts = append(parts, it.note)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // describe says in plain words what is in a report.
 func describe(b *strings.Builder, it *item) {
 	inv := it.inv
 	line := func(format string, args ...any) { fmt.Fprintf(b, "  "+format+"\n", args...) }
-	switch {
-	case inv.Label != nil:
-		line("label: %s (sent with the report)", report.Sanitize(*inv.Label))
-	case it.label != "":
-		line("label: removed, not sent")
-	default:
-		line("label: none")
-	}
+	line("%s", previewLabel(it))
 	if inv.Rematched {
 		line("collected %s, rematched %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.FormatTime(inv.MatchedAt), report.Sanitize(inv.MatchedBy), inv.Status)
 		if inv.CollectionStale {
@@ -184,7 +266,8 @@ func describe(b *strings.Builder, it *item) {
 	if inv.Findings == nil {
 		line("not checked for vulnerabilities")
 	} else {
-		accepted, reasons := acceptances(inv)
+		groups := report.NamesOf(inv.Plugins).Groups(inv.Findings)
+		accepted, reasons := acceptances(inv, groups)
 		more := ""
 		if accepted > 0 {
 			more = fmt.Sprintf(", %s of them accepted", report.FormatInt(accepted))
@@ -198,7 +281,10 @@ func describe(b *strings.Builder, it *item) {
 		default:
 			from = "sources " + report.Sanitize(wp.Source) + " and " + report.Sanitize(packages.Source)
 		}
-		line("%s from the advisory %s%s", plural(len(inv.Findings), "finding"), from, more)
+		line("%s from the advisory %s%s", plural(len(groups), "finding"), from, more)
+		if len(groups) != len(inv.Findings) {
+			line("%s in the report, one per matching entry file and advisory", plural(len(inv.Findings), "finding record"))
+		}
 		if n := uncheckedRecords(inv); n > 0 {
 			what := "advisories"
 			if n == 1 {
@@ -212,7 +298,7 @@ func describe(b *strings.Builder, it *item) {
 		if inv.Composer != nil {
 			describePackages(line, it, "included", "included")
 		}
-		describeExploited(line, inv)
+		describeExploited(line, inv, groups)
 		if it.advised > 0 {
 			line("versions to update to, as listed in the report, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else", plural(it.advised, "component"))
 		}
@@ -381,7 +467,7 @@ func describeRatings(line func(string, ...any), inv *model.Inventory) {
 }
 
 // describeExploited says which findings are marked as known to be exploited.
-func describeExploited(line func(string, ...any), inv *model.Inventory) {
+func describeExploited(line func(string, ...any), inv *model.Inventory, groups []report.FindingGroup) {
 	m := inv.KnownExploited
 	if m == nil {
 		return
@@ -389,11 +475,13 @@ func describeExploited(line func(string, ...any), inv *model.Inventory) {
 	list := fmt.Sprintf("the public list %s of %s", report.Sanitize(m.Source), report.FormatDate(m.ReleasedAt))
 	n := 0
 	var cves []string
-	for _, f := range inv.Findings {
-		if f.KnownExploited != nil {
+	for _, group := range groups {
+		if group.Counted(inv.Findings).KnownExploited != nil {
 			n++
-			if !slices.Contains(cves, f.KnownExploited.CVE) {
-				cves = append(cves, f.KnownExploited.CVE)
+		}
+		for _, i := range group.Entries {
+			if mark := inv.Findings[i].KnownExploited; mark != nil && !slices.Contains(cves, mark.CVE) {
+				cves = append(cves, mark.CVE)
 			}
 		}
 	}
@@ -410,7 +498,7 @@ func describeExploited(line func(string, ...any), inv *model.Inventory) {
 
 // acceptances counts the accepted findings and lists every reason in the
 // report once, in the order of the findings.
-func acceptances(inv *model.Inventory) (accepted int, reasons []string) {
+func acceptances(inv *model.Inventory, groups []report.FindingGroup) (accepted int, reasons []string) {
 	const until, expired, suspended = "accepted until %s", "acceptance expired %s", "acceptance until %s suspended: known to be exploited"
 	type key struct {
 		model.Acceptance
@@ -418,21 +506,32 @@ func acceptances(inv *model.Inventory) (accepted int, reasons []string) {
 	}
 	count := map[key]int{}
 	var order []key
-	for _, f := range inv.Findings {
-		var k key
-		switch {
-		case f.Accepted != nil:
-			k = key{*f.Accepted, until}
+	for _, group := range groups {
+		if inv.Findings[group.Entries[0]].Accepted != nil {
 			accepted++
-		case f.ExpiredAcceptance != nil:
-			k = key{*f.ExpiredAcceptance, expired}
-		case f.SuspendedAcceptance != nil:
-			k = key{*f.SuspendedAcceptance, suspended}
-		default:
-			continue
 		}
-		if count[k]++; count[k] == 1 {
-			order = append(order, k)
+		// Different entries can have different reasons. Show each one.
+		seen := map[key]bool{}
+		for _, i := range group.Entries {
+			f := inv.Findings[i]
+			var k key
+			switch {
+			case f.Accepted != nil:
+				k = key{*f.Accepted, until}
+			case f.ExpiredAcceptance != nil:
+				k = key{*f.ExpiredAcceptance, expired}
+			case f.SuspendedAcceptance != nil:
+				k = key{*f.SuspendedAcceptance, suspended}
+			default:
+				continue
+			}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			if count[k]++; count[k] == 1 {
+				order = append(order, k)
+			}
 		}
 	}
 	for _, k := range order {

@@ -206,13 +206,16 @@ func TestUploadAcceptedReasons(t *testing.T) {
 	up := func(args ...string) result {
 		return runBin(t, uploadBin, runOpts{env: cleanEnv()}, append([]string{f, "--url=https://cloud.example.com", "--site=01jfz3k8r2x9q4m7v6c5b1n0ta"}, args...)...)
 	}
-	if r := up(); r.code != 1 || !strings.Contains(r.stdout, "--include-reasons or --remove-reasons") || !strings.Contains(r.stdout, reason) {
+	if r := up("--include-reasons"); r.code != 0 || !strings.Contains(r.stdout, "3 open findings, 2 accepted") || strings.Contains(r.stdout, reason) {
+		t.Errorf("compact: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	if r := up("--details"); r.code != 1 || !strings.Contains(r.stdout, "--include-reasons or --remove-reasons") || !strings.Contains(r.stdout, reason) {
 		t.Errorf("no decision: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
-	if r := up("--include-reasons"); r.code != 0 || !strings.Contains(r.stdout, "3 of them accepted") || !strings.Contains(r.stdout, reason+" (2 findings, accepted until 2027-06-30)") {
+	if r := up("--details", "--include-reasons"); r.code != 0 || !strings.Contains(r.stdout, "2 of them accepted") || !strings.Contains(r.stdout, reason+" (1 finding, accepted until 2027-06-30)") {
 		t.Errorf("included: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
-	if r := up("--remove-reasons"); r.code != 0 || !strings.Contains(r.stdout, "3 of them accepted") || strings.Contains(r.stdout, reason) {
+	if r := up("--details", "--remove-reasons"); r.code != 0 || !strings.Contains(r.stdout, "2 of them accepted") || strings.Contains(r.stdout, reason) {
 		t.Errorf("removed: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	body := up("--remove-reasons", "--print-body").stdout

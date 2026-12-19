@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -16,7 +15,7 @@ import (
 type workItem struct {
 	site, name, installed, target        string
 	severity, unfixedSeverity            string
-	advisories                           map[string]bool // true if at least one entry has no fix
+	advisories, unfixed                  int
 	entries                              int
 	low, exploited, malicious, different bool
 	advice                               componentUpdate // of the last entry, for comparing spellings
@@ -37,13 +36,8 @@ func (w workItem) line() string {
 	if w.site != "" {
 		name = w.site + ": " + name
 	}
-	unfixed := 0
-	for _, noFix := range w.advisories {
-		if noFix {
-			unfixed++
-		}
-	}
-	detail := fmt.Sprintf("%s, highest %s", plural(len(w.advisories), "advisory", "advisories"), w.severity)
+	unfixed := w.unfixed
+	detail := fmt.Sprintf("%s, highest %s", plural(w.advisories, "advisory", "advisories"), w.severity)
 	switch {
 	case w.malicious:
 		name += " (malicious package)"
@@ -59,7 +53,7 @@ func (w workItem) line() string {
 		if unfixed > 1 {
 			detail += " (" + FormatInt(unfixed) + " without a fix)"
 		}
-		if n := len(w.advisories) - unfixed; n > 0 {
+		if n := w.advisories - unfixed; n > 0 {
 			detail += ". For " + pick(n == 1, "the other", "the "+FormatInt(n)+" others") + ", update to " + w.target
 		}
 	default:
@@ -86,63 +80,69 @@ type WorkList struct {
 	items []*workItem
 }
 
-// AddSite uses only the open findings shown at the chosen severity.
+// AddSite ranks and counts only the findings shown. A filter must not
+// lower the update target checked against all the open findings.
 func (l *WorkList) AddSite(site string, inv *model.Inventory, shown []model.Finding) {
 	open, _ := SplitAccepted(shown)
-	l.add(site, inv, open, componentUpdates(open, inv.Extended(), Options{}.updates(inv)))
+	targets := Options{}.updates(inv)
+	updates := componentUpdates(open, inv.Extended(), targets)
+	if len(open) < len(inv.Findings) && inv.Extended() {
+		all, _ := SplitAccepted(inv.Findings)
+		byEntry := map[string]componentUpdate{}
+		key := func(u componentUpdate) string {
+			return componentKey(u.typ, u.slug, u.entry, u.installed) + "\x00" + u.group
+		}
+		for _, u := range componentUpdates(all, true, targets) {
+			if u.confirmed || u.found != nil {
+				byEntry[key(u)] = u
+			}
+		}
+		for i, u := range updates {
+			if full, ok := byEntry[key(u)]; ok && u.target != "" {
+				updates[i] = full
+			}
+		}
+	}
+	l.add(site, inv, open, updates)
 }
 
 func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding, updates []componentUpdate) {
-	// A single file, a folder and a must-use plugin can share a slug.
-	type component struct{ typ, slug, kind, file string }
 	names := NamesOf(inv.Plugins)
-	keys := func(typ, slug string, id *string, version string) []component {
-		var keys []component
-		for _, p := range names.plugins[deref(id)] {
-			if deref(p.Version) != version {
-				continue
-			}
-			k := component{typ: typ, slug: slug, kind: p.Kind}
-			if !strings.Contains(p.EntryID, "/") {
-				k.file = p.EntryID
-			}
-			keys = append(keys, k)
-		}
-		if len(keys) == 0 {
-			return []component{{typ: typ, slug: slug}}
-		}
-		return keys
-	}
 	items := map[component]*workItem{}
-	for _, f := range shown {
+	for _, group := range names.Groups(shown) {
+		f := group.Counted(shown)
 		if IsInformational(f) || f.Accepted != nil {
 			continue
 		}
-		for _, k := range keys(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion) {
-			w := items[k]
-			if w == nil {
-				name := names.Finding(f)
-				if k.kind != "" {
-					name = names.plugin(model.Plugin{Slug: k.slug, Kind: k.kind, EntryID: deref(f.EntryID)})
-				}
-				w = &workItem{site: site, name: name, installed: f.InstalledVersion, advisories: map[string]bool{}}
-				items[k] = w
-				l.items = append(l.items, w)
+		k := group.component
+		w := items[k]
+		if w == nil {
+			name := names.Finding(f)
+			if k.kind != "" {
+				name = names.plugin(model.Plugin{Slug: k.slug, Kind: k.kind, EntryID: deref(f.EntryID)})
 			}
-			noFix := f.FixedVersion == nil && !f.Malicious
-			w.advisories[f.AdvisoryID] = w.advisories[f.AdvisoryID] || noFix
-			if noFix && model.SeverityRank(f.Severity) > model.SeverityRank(w.unfixedSeverity) {
-				w.unfixedSeverity = f.Severity
+			w = &workItem{site: site, name: name, installed: f.InstalledVersion}
+			items[k] = w
+			l.items = append(l.items, w)
+		}
+		w.advisories++
+		if f.FixedVersion == nil && !f.Malicious {
+			w.unfixed++
+		}
+		if model.SeverityRank(f.Severity) > model.SeverityRank(w.severity) {
+			w.severity = f.Severity
+		}
+		w.exploited = w.exploited || f.KnownExploited != nil
+		for _, i := range group.Entries {
+			entry := shown[i]
+			if entry.FixedVersion == nil && !entry.Malicious && model.SeverityRank(entry.Severity) > model.SeverityRank(w.unfixedSeverity) {
+				w.unfixedSeverity = entry.Severity
 			}
-			if model.SeverityRank(f.Severity) > model.SeverityRank(w.severity) {
-				w.severity = f.Severity
-			}
-			w.low = w.low || f.ComponentType == model.ComponentPlugin && f.Confidence == model.ConfidenceLow
-			w.exploited = w.exploited || f.KnownExploited != nil
+			w.low = w.low || entry.ComponentType == model.ComponentPlugin && entry.Confidence == model.ConfidenceLow
 		}
 	}
 	for _, u := range updates {
-		for _, k := range keys(u.typ, u.slug, u.entry, u.installed) {
+		for _, k := range names.components(u.typ, u.slug, u.entry, u.installed) {
 			w := items[k]
 			if w == nil {
 				continue
@@ -224,7 +224,7 @@ func (l WorkList) Components() []ComponentWork {
 		out = append(out, ComponentWork{
 			ComponentType: w.advice.typ, Slug: w.advice.slug, Component: w.name, Installed: w.installed,
 			Action: w.action(), Update: update, Severity: w.severity, Exploited: w.exploited,
-			Advisories: len(w.advisories), line: w.line(),
+			Advisories: w.advisories, line: w.line(),
 		})
 	}
 	return out

@@ -202,6 +202,11 @@ plugin with a deduplication tag makes the scan partial (1).
 
 ### Incomplete coverage
 
+The complete count in `fleet summary` follows STATUS. A complete scan can
+still have gaps. Filtering or asking for `--work-list` leaves the exit code
+unchanged. Using `--work-list` with JSON or CSV gives 2. So does using
+`fleetrune-upload --details` outside a preview.
+
 `scan`, `scan-all` and `fleet findings` take `--fail-on=incomplete`. Use it
 alone or add it once to the other values, as in
 `--fail-on=high,exploited,checksums,incomplete`. It gives **6** when any of

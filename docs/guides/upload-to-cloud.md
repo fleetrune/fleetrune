@@ -152,21 +152,24 @@ counts that vary by build.
 $ fleetrune-upload "$HOME/fleetrune-demo/reports" --sites="$HOME/fleetrune-demo/template.txt"
 Preview. Nothing has been sent.
 
+Use --details to review each report before sending.
 Address: no address given (--url=URL)
-
-bakery.json -> no site id
-  Warning: replace SITE-ID with the site id or skip before sending.
+bakery.json -> no site id · label: bakery (sent with the report) · Warning: replace SITE-ID with the site id or skip before sending.
 [...]
 0 reports ready to be sent, 1 awaiting site ids, 1 not ready.
 Next: fill in the sites file and preview again.
 ```
+
+The short preview keeps the label, warnings and any reason a report
+cannot be sent. Use `--details` to check the contents, including private
+names and reasons. Leave that flag off when you send.
 
 Now use the filled-in list from the example above. Give the address
 to check it too.
 
 <!-- docs-check: exit 1 (no decision on Composer packages) -->
 ```console
-$ fleetrune-upload "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
+$ fleetrune-upload --details "$HOME/fleetrune-demo/reports" --url=https://cloud.example.com \
   --sites="$HOME/fleetrune-demo/upload-list.txt"
 Preview. Nothing has been sent.
 
@@ -190,7 +193,7 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 --remove-label leaves it out.
 
 1 report ready to be sent, 1 not ready.
-To send, run the same command with --send.
+To send, replace --details with --send.
 ```
 
 The preview needs no token and opens no connection. To read every byte that
@@ -212,7 +215,7 @@ not changed. If `composer.lock` could not be read completely, the report still s
 stays partial.
 
 With `--remove-composer` the service does not learn that there were findings about
-packages, or that some packages could not be checked. The preview says how many, and
+packages, or that some packages could not be checked. The full preview says how many, and
 names the second kind:
 
 ```sh
@@ -224,7 +227,7 @@ fleetrune scan testdata/sites/bedrock --include-composer --format=json \
 ```
 
 ```console
-$ fleetrune-upload "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
+$ fleetrune-upload --details "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
 [...]
   Composer packages: removed; the report does not claim to have checked them
   2 findings about Composer packages: removed; the service will not know of them
@@ -267,7 +270,7 @@ is not sent until you choose:
 
 This also holds for an acceptance that has expired, or that is
 [suspended](known-exploited.md#accepted-findings) because the vulnerability is known to be exploited: the
-report keeps its reason. The preview shows every reason once:
+report keeps its reason. The full preview shows each reason once.
 
 ```sh
 fleetrune scan testdata/sites/standard --label=bakery --format=json \
@@ -277,17 +280,18 @@ fleetrune scan testdata/sites/standard --label=bakery --format=json \
 
 <!-- docs-check: exit 1 (no decision on reasons) -->
 ```console
-$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com
+$ fleetrune-upload --details "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com
 [...]
 bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
   WOULD NOT BE SENT: has reasons of accepted findings, and nobody has decided whether to send them
     Add --include-reasons or --remove-reasons.
 [...]
-  6 findings from the advisory source wordfence, 3 of them accepted
+  5 findings from the advisory source wordfence, 2 of them accepted
+  6 finding records in the report, one per matching entry file and advisory
 [...]
   these reasons from your accepted file are in the report:
 [...]
-    The settings page is blocked at the web server. Reviewed by the web team. (2 findings, accepted until 2027-06-30)
+    The settings page is blocked at the web server. Reviewed by the web team. (1 finding, accepted until 2027-06-30)
 ```
 
 `--include-reasons` in a nightly job also covers the reasons you write later.
@@ -296,22 +300,22 @@ bakery.json -> site 01jfz3k8r2x9q4m7v6c5b1n0ta
 
 After a scan with [`--exploited`](known-exploited.md) the report says which findings are on
 the public list, and when the list was released. Those are public facts, so there is
-nothing to decide. The preview names the CVE numbers:
+nothing to decide. The full preview names the CVE numbers.
 
 ```console
-$ fleetrune-upload "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
+$ fleetrune-upload --details "$preview/shop.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --remove-composer
 [...]
   1 finding marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-90009
 ```
 
 ### Available updates
 
-After a [scan with `--releases`](find-updates.md), the preview counts each
+After a [scan with `--releases`](find-updates.md), the full preview counts each
 entry with `state` set to `update_available`. Core counts once even when
 there is also an update on the installed branch.
 
 ```console
-$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
+$ fleetrune-upload --details "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
 [...]
   updates: 2 available (core 1, plugins 1, themes 0); release data from 2026-12-15 (9 hours old)
 ```
@@ -355,7 +359,7 @@ for another release, the report holds that release number instead.
 
 No option leaves the comparison out: a site with changed core files would look like one that
 was not checked. To keep it here, scan without `--core-checksums`, or mark the report `skip`.
-The preview sums it up in one line:
+The full preview sums it up in one line.
 
 <!-- docs-check: skip (illustrative counts for a full core tree with unreadable files) -->
 ```text
@@ -382,17 +386,17 @@ to check by hand, or instead of 1.1 when
 A [rematch](../reference/cli/rematch.md) always writes 1.2. Upload only
 the original scan.
 
-The preview counts advisories to check by hand. The report sends their
+The full preview counts advisories to check by hand. The report sends their
 IDs, severity, affected versions and fixes. `--remove-composer` removes
 those about Composer packages.
 
 Each finding of 1.2 has `update_advice`:
 the version that the scan named, the highest fix when that is a later one, and a word on whether
 the version is known to be free of vulnerabilities. Nothing else, so there is nothing to decide.
-The preview counts the components that have it, and says why the report has format 1.2:
+The full preview counts the components that have it, and says why the report has format 1.2:
 
 ```console
-$ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
+$ fleetrune-upload --details "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --url=https://cloud.example.com --remove-reasons
 [...]
   1 advisory to check by hand: IDs, severity, affected versions and listed fixes
   versions to update to, as listed in the report, for 5 components: version numbers and whether each is known to be free of vulnerabilities, nothing else
@@ -400,14 +404,14 @@ $ fleetrune-upload "$preview/bakery.json" --site=01jfz3k8r2x9q4m7v6c5b1n0ta --ur
   report format 1.2, because it lists advisories to check by hand
 ```
 
-After `--no-composer-dev` the preview says so below the Composer packages:
+After `--no-composer-dev` the full preview says so below the Composer packages:
 
 ```sh
 fleetrune scan testdata/sites/bedrock --include-composer --no-composer-dev --format=json > "$preview/runtime.json"
 ```
 
 ```console
-$ fleetrune-upload "$preview/runtime.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --include-composer
+$ fleetrune-upload --details "$preview/runtime.json" --site=01jfz3k8r2x9q4m7v6c5b1n0tb --url=https://cloud.example.com --include-composer
 [...]
   development packages of composer.lock: left out by the scan (--no-composer-dev)
 ```

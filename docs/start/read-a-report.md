@@ -124,7 +124,9 @@ In the example the vulnerability check is partial because one plugin,
 
 Look here even when the status is complete. This block appears when
 something was missed, a check could not finish or the data was stale.
-It also notes missing version headers on must-use plugins.
+It also notes missing version headers on must-use plugins. In a fleet,
+“scans complete” counts the sites with STATUS complete. “With gaps”
+counts the sites that would trip `--fail-on=incomplete`. A site can be in both.
 
 - **Inventory** says whether the scanner could list the software. In the
   example the lists are complete. The vulnerability check is partial.
@@ -174,14 +176,15 @@ has no fix. An update named for the others leaves that finding open.
 For an update, read the version after the arrow. Several main files
 can report different installed versions but need the same update.
 If they need different updates, check each entry in the table.
-In `fleet findings`, the work list uses only the findings shown.
-Check the full list before choosing a version to install.
+In `fleet findings`, a filter chooses which jobs appear. The checked
+update still covers the open findings hidden by the filter. Use
+`--by=site --work-list` for the jobs without the advisory details.
 
 In the example, `agency-tools` has two main files. Both match the same
 advisory. The headline counts it once. The row says "2 entry files".
 Different versions or fixes still get separate rows. The JSON keeps
-both findings. That is why `scan-all` status lines and `fleet summary`
-count six findings here.
+both records. The `scan-all` status line and `fleet summary` count
+five findings here, just like the report.
 
 The two advisories for WordPress core also make one job. One lists fixes
 on several branches. For 6.7.1 the first fix above the installed version

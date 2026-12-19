@@ -5,7 +5,7 @@ Status: complete
 [1mCOVERAGE[0m
   Inventory: complete
   Versions: 15 of 16 known, unknown: legacy-gallery (plugin)
-  Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
+  Vulnerability data: not used.
 
 [1mVULNERABILITIES[0m
   Vulnerability check not run (no advisory dataset). See: fleetrune help advisories
