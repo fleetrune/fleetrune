@@ -63,6 +63,9 @@ func (d FleetDiff) oldProgramNotices() []string {
 
 // newMeans says what can make a finding new in a comparison.
 func (d FleetDiff) newMeans() string {
+	if slices.ContainsFunc(d.Sites, func(s SiteDiff) bool { return s.SameCollection }) {
+		return "New means absent from the earlier report. A rematch cannot show whether the site changed."
+	}
 	if slices.ContainsFunc(d.Sites, func(s SiteDiff) bool {
 		return s.State == StateCompared && oldProgramText(s.before, s.after, s.New, nil) != ""
 	}) {

@@ -29,7 +29,8 @@ Usage:
   fleetrune-upload --version | --help
 
 DIR is a directory written by "fleetrune scan-all --out=DIR"; REPORT.json is
-the output of "fleetrune scan --format=json".
+the output of "fleetrune scan --format=json". Upload the original scan.
+Cloud does not yet store reports from fleetrune rematch.
 
 Where to:
   --url=URL            Address of the service, without a path. https only;
@@ -115,7 +116,9 @@ the others when `update_to` cannot say which version to update a component to. A
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
 needs `--include-composer` or `--remove-composer`. It keeps its format whatever is removed:
 1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
-takes all three formats.
+takes original scans in all three formats. The uploader refuses a report
+with `rematched: true` (exit 1). The message gives the comparison date and
+the collection date. Upload the original scan.
 
 `update_advice` (format 1.2) holds version numbers and a state, and nothing that names
 anything else, so it needs no decision. The preview counts the components that have it. No

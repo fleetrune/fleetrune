@@ -46,6 +46,9 @@ func ReasonText(reason string) string {
 
 // CheckExplanation includes the installed and supplied releases when known.
 func CheckExplanation(inv *model.Inventory, c model.Check) string {
+	if c.ID == model.CheckAdvisories && inv.CollectionStale && deref(c.Reason) == model.ReasonMultipleReasons {
+		return "A stale collection and other problems left the comparison incomplete."
+	}
 	if c.ID == model.CheckCoreChecksums && inv.WordPress.Version != nil {
 		v := *inv.WordPress.Version
 		switch deref(c.Reason) {

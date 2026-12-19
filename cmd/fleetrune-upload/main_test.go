@@ -736,7 +736,7 @@ func advisedReport(t *testing.T, path, scanner string, composer bool) {
 // why the report has format 1.2.
 func TestPreviewOfUpdateAdvice(t *testing.T) {
 	const (
-		advice = "  versions to update to, as the scan named them, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else\n"
+		advice = "  versions to update to, as listed in the report, for %s: version numbers and whether each is known to be free of vulnerabilities, nothing else\n"
 		why    = "  report format 1.2, because it was scanned with %s, and update_to cannot say which version to update %s to\n"
 	)
 	s := newService(t)
@@ -1578,12 +1578,32 @@ func TestPluginsCannotBeRemoved(t *testing.T) {
 
 func TestPreviewOfRematch(t *testing.T) {
 	inv := &model.Inventory{SchemaVersion: "1.2", ScannerVersion: "0.3.1-dev", CollectedAt: "2026-12-01T10:00:00Z",
-		MatchedAt: "2026-12-15T10:00:00Z", Rematched: true, CollectionStale: true, Status: model.StatusPartial}
+		MatchedAt: "2026-12-15T10:00:00Z", MatchedBy: "0.3.2-dev", Rematched: true, CollectionStale: true, Status: model.StatusPartial}
 	var b strings.Builder
 	describe(&b, &item{inv: inv, because: whyExtended(inv, 0)})
-	for _, want := range []string{"collected 2026-12-01", "rematched 2026-12-15", "stale collection"} {
+	for _, want := range []string{"collected 2026-12-01", "rematched 2026-12-15", "by fleetrune 0.3.2-dev", "stale collection"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %s: %s", want, b.String())
 		}
+	}
+}
+
+func TestRefuseRematch(t *testing.T) {
+	dir, sites := fleet(t)
+	path := filepath.Join(dir, "acme.json")
+	advisedReport(t, path, "0.3.1", false)
+	want(t, exec(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, `{"rematched":true,"matched_at":"2026-12-16T10:00:00Z","matched_by":"0.3.1-dev",`+string(b[1:]))
+	const msg = "this report was rematched locally on 2026-12-16 from a collection made on 2026-12-15; upload the original scan instead (Cloud does not yet store rematched reports)"
+	want(t, exec(t, path, "--url=https://cloud.example.com", "--site="+idA), exitNotSent, msg)
+	want(t, exec(t, path, "--print-body", "--remove-label"), exitNotSent, msg)
+	want(t, exec(t, dir, "--url=https://cloud.example.com", "--sites="+sites), exitNotSent, msg, "2 reports ready")
+	items, err := prepare(request{path: path, site: idA})
+	if err != nil || len(items) != 1 || items[0].problem != msg {
+		t.Errorf("send check: %+v %v", items, err)
 	}
 }

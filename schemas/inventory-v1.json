@@ -31,6 +31,7 @@
       ]
     },
     "scanner_version": {
+      "description": "FleetRune build that collected the components.",
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
@@ -42,6 +43,13 @@
     "matched_at": {
       "description": "Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry.",
       "$ref": "#/$defs/timestamp"
+    },
+    "matched_by": {
+      "description": "Format 1.2, rematch only. FleetRune build that made the latest comparison.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_~-]*$"
     },
     "rematched": {
       "description": "Format 1.2, rematch only. The site was last read at collected_at.",
@@ -198,15 +206,15 @@
   },
   "allOf": [
     {
-      "description": "Only a rematch has matched_at and rematched. It always writes 1.2. A stale collection makes the result partial.",
+      "description": "Only a rematch has matched_at, matched_by and rematched. It always writes 1.2. A stale collection makes the result partial.",
       "if": { "required": ["rematched"] },
       "then": {
-        "required": ["matched_at"],
+        "required": ["matched_at", "matched_by"],
         "properties": { "schema_version": { "const": "1.2" } },
         "if": { "properties": { "composer": { "type": "array", "minItems": 1 } } },
         "else": { "properties": { "composer_advisories": { "type": "null" } } }
       },
-      "else": { "properties": { "matched_at": false, "collection_stale": false } }
+      "else": { "properties": { "matched_at": false, "matched_by": false, "collection_stale": false } }
     },
     {
       "description": "A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale_collection.",

@@ -962,6 +962,8 @@ type DiffResult struct {
 	// FindingsCompared is false when no advisory dataset covers the same
 	// components in both scans.
 	FindingsCompared bool            `json:"findings_compared"`
+	SameCollection   bool            `json:"same_collection,omitempty"`
+	NoLongerInData   []model.Finding `json:"findings_no_longer_in_data,omitempty"`
 	Resolved         []model.Finding `json:"findings_resolved"`
 	New              []model.Finding `json:"findings_new"`
 	Notes            []string        `json:"notes"`
@@ -969,7 +971,7 @@ type DiffResult struct {
 	// "before" scan is newer than the "after" scan, or the labels differ.
 	Warnings []string `json:"warnings"`
 	// Attribution: see FleetSummary. Covers the findings listed: the
-	// "before" dataset for resolved and unconfirmed ones, the "after" dataset for the others.
+	// "before" dataset for findings absent now, the "after" dataset for the others.
 	Attribution []string `json:"attribution"`
 	// Findings in both scans whose acceptance changed, as each scan judged
 	// them on its own day: Accepted did not count as accepted before; Expired
@@ -1059,7 +1061,7 @@ func findingKeys(f model.Finding, compared func(typ string) bool) []string {
 // sameCollection limits the first comparison of a stored list to that
 // list. A new scan without a common dataset is still not comparable.
 func sameCollection(b, a *model.Inventory) bool {
-	return a.Rematched && b.CollectedAt == a.CollectedAt &&
+	return (a.Rematched || b.Rematched) && b.CollectedAt == a.CollectedAt &&
 		deref(b.Label) == deref(a.Label) && b.WordPress.Layout == a.WordPress.Layout &&
 		deref(b.WordPress.Version) == deref(a.WordPress.Version) &&
 		(b.Plugins == nil) == (a.Plugins == nil) && slices.EqualFunc(b.Plugins, a.Plugins, func(x, y model.Plugin) bool {
@@ -1124,6 +1126,10 @@ func Diff(before, after Site) DiffResult {
 	for _, l := range [][]Change{d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown} {
 		sortChanges(l, strings.Compare)
 	}
+	d.SameCollection = sameCollection(b, a)
+	if d.SameCollection {
+		d.Notes = append(d.Notes, "Both reports use the same collection. Nothing changed on the site in this comparison. The site was not read again.")
+	}
 	d.Notes = append(d.Notes, seenNotes(d.components())...)
 	if incompleteCore(a) {
 		c := a.Checks[len(a.Checks)-1]
@@ -1131,10 +1137,9 @@ func Diff(before, after Site) DiffResult {
 	}
 
 	wp, packages := b.Advisories != nil && a.Advisories != nil, b.ComposerAdvisories != nil && a.ComposerAdvisories != nil
-	if sameCollection(b, a) && checked(a) {
+	if d.SameCollection && checked(a) {
 		// Every hit for a newly supplied dataset is new to this list.
 		wp, packages = a.Advisories != nil, a.ComposerAdvisories != nil
-		d.Notes = append(d.Notes, "The same collection was compared again. New findings are new to the report. The site was not read again.")
 	}
 	if wp || packages {
 		d.FindingsCompared = true
@@ -1202,11 +1207,13 @@ func Diff(before, after Site) DiffResult {
 			switch {
 			case unsure:
 				d.Unconfirmed = append(d.Unconfirmed, complete(f))
+			case !there && d.SameCollection:
+				d.NoLongerInData = append(d.NoLongerInData, complete(f))
 			case !there:
 				d.Resolved = append(d.Resolved, complete(f))
 			}
 		}
-		for _, l := range []*[]model.Finding{&d.Resolved, &d.Unconfirmed, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
+		for _, l := range []*[]model.Finding{&d.Resolved, &d.NoLongerInData, &d.Unconfirmed, &d.New, &d.Exploited, &d.Suspended, &d.Accepted, &d.Expired, &d.Withdrawn} {
 			*l = report.SortFindings(*l)
 		}
 		switch n := len(d.Unconfirmed); {
@@ -1227,7 +1234,7 @@ func Diff(before, after Site) DiffResult {
 		case b.KnownExploited != nil && a.KnownExploited == nil:
 			d.Notes = append(d.Notes, "The \"after\" scan ran without --exploited, so it does not say which findings are known to be exploited.")
 		}
-		if wp && b.Advisories != nil && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories != nil && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt {
+		if !d.SameCollection && (wp && b.Advisories.FetchedAt != a.Advisories.FetchedAt || packages && b.ComposerAdvisories.FetchedAt != a.ComposerAdvisories.FetchedAt) {
 			d.Notes = append(d.Notes, "The two scans used different advisory data, so some changes in findings may come from the data rather than from the site.")
 		}
 		switch {

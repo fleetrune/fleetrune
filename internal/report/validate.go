@@ -252,14 +252,17 @@ func Validate(inv *model.Inventory) error {
 	if !validTimestamp(inv.CollectedAt) {
 		return bad("collected_at", "invalid timestamp (RFC 3339 UTC required)")
 	}
-	if inv.Rematched || inv.MatchedAt != "" || inv.CollectionStale {
+	if inv.Rematched || inv.MatchedAt != "" || inv.MatchedBy != "" || inv.CollectionStale {
 		if !inv.Advised() || !inv.Rematched || !validTimestamp(inv.MatchedAt) {
 			return bad("matched_at", "requires format 1.2, rematched true and a UTC timestamp")
 		}
 		collected, _ := ParseTime(inv.CollectedAt)
 		matched, _ := ParseTime(inv.MatchedAt)
-		if matched.Before(collected) {
-			return bad("matched_at", "must not be before collected_at")
+		if !matchLen(reScannerVersion, inv.MatchedBy, policy.MaxVersionLen) {
+			return bad("matched_by", "expected a FleetRune version")
+		}
+		if collected.Sub(matched) > policy.MaxClockSkew {
+			return bad("matched_at", "more than 24 hours before collected_at")
 		}
 		if inv.ComposerAdvisories != nil && len(inv.Composer) == 0 {
 			return bad("composer_advisories", "requires stored packages for a rematch")
@@ -1115,14 +1118,13 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 	return bad(path, "check status or reason does not agree with the comparison")
 }
 
+// ErrFutureCollection is a clock error in an otherwise usable inventory.
+var ErrFutureCollection = bad("collected_at", "collection time is more than 24 hours in the future, check the clocks")
+
 // ValidateCollection checks a decoded inventory before using its components
 // for a new comparison. The schema allows more entry IDs than a scan writes.
 // This checks the spelling and identity of entries, not who wrote the file.
 func ValidateCollection(inv *model.Inventory, now time.Time) error {
-	collected, ok := ParseTime(inv.CollectedAt)
-	if !ok || collected.After(now) {
-		return bad("collected_at", "collection time is in the future, check the clocks")
-	}
 	plugins := map[[2]string]bool{}
 	for i, p := range inv.Plugins {
 		slug, _, nested := strings.Cut(p.EntryID, "/")
@@ -1141,6 +1143,13 @@ func ValidateCollection(inv *model.Inventory, now time.Time) error {
 			return bad(fmt.Sprintf("themes[%d].slug", i), "duplicate theme")
 		}
 		themes[t.Slug] = true
+	}
+	collected, ok := ParseTime(inv.CollectedAt)
+	if !ok {
+		return bad("collected_at", "invalid collection time")
+	}
+	if collected.Sub(now) > policy.MaxClockSkew {
+		return ErrFutureCollection
 	}
 	return nil
 }

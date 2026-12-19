@@ -16,7 +16,7 @@ func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
 	if matched.After(asOf) {
 		asOf = matched
 	}
-	days := (asOf.Unix() - collected.Unix()) / 86400
+	days := max(0, (asOf.Unix()-collected.Unix())/86400)
 	date := FormatDate(inv.CollectedAt)
 	line := fmt.Sprintf("Collected %s (%s ago)", date, plural(int(days), "day", "days"))
 	if inv.Advisories == nil {

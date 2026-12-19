@@ -492,8 +492,12 @@ func validateOne(e env, path string) (valid, wrote bool) {
 		return false, true
 	}
 	inv := sites[0].Inv
-	return true, e.write([]byte(fmt.Sprintf("%s: valid FleetRune inventory (schema %s, %s, scanned %s)\n",
-		displayPath(path), inv.SchemaVersion, inv.Status, report.FormatTime(inv.CollectedAt)))) == exitOK
+	when := "scanned " + report.FormatTime(inv.CollectedAt)
+	if inv.Rematched {
+		when = "collected " + report.FormatTime(inv.CollectedAt) + ", rematched " + report.FormatTime(inv.MatchedAt)
+	}
+	return true, e.write([]byte(fmt.Sprintf("%s: valid FleetRune inventory (schema %s, %s, %s)\n",
+		displayPath(path), inv.SchemaVersion, inv.Status, when))) == exitOK
 }
 
 // validateAccepted is validateOne for an accepted vulnerabilities file. It

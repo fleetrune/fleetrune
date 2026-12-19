@@ -143,7 +143,8 @@ Mount just the inventories and data files read-only. Keep networking off.
 For individual JSON files, give the container one writable directory as
 above and use `--out-dir=/out/after`. Choose a new or empty directory
 outside every site. Without the option, stdout and stderr are enough.
-On Windows use stdout only.
+On Windows use stdout only. Keep the results separate from the directory
+of original scans for upload. The uploader refuses rematched reports.
 
 Do not mount the Docker socket, your home directory, SSH keys or anything
 else. Older Docker versions do not know `bind-recursive`; drop it there and

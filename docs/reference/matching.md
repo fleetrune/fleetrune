@@ -13,7 +13,9 @@ answer.
 
 [`rematch`](cli/rematch.md) uses these same rules and limits on saved
 versions. Dataset age and acceptance expiry are measured at `matched_at`.
-The original collection date stays in `collected_at`.
+The original collection date stays in `collected_at`. The two age limits
+are independent. `--max-advisory-age` marks old data stale.
+`--max-collection-age` makes an old collection partial.
 
 ## Matching rules
 

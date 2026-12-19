@@ -177,11 +177,17 @@ What the code must hold to. Comments in the code and tests use these IDs.
 each at most 8 MiB. It checks the format, component identities and dates.
 It never opens an entry ID, checksum path or other path in a report. A
 label can supply a file name only after the same checks as in `scan-all`.
-See `TestRematchRefusals` and `TestRematchOutput` in `cmd/fleetrune`.
+It skips a collection more than 24 hours ahead and reports the file.
+The output limit applies before each write. See `TestRematchRefusals`,
+`TestRematchOutput`, `TestRematchClockSkew` and `TestRematchOutputLimit`
+in `cmd/fleetrune`.
 
 Inventories are unsigned. Someone able to edit one can change a version,
 a label or the collection date. Protect the originals and the input data.
-A valid report can still be out of date. Confirm the result on a fresh copy.
+A valid report can still be out of date. When both reports use the same
+collection, `fleet diff` cannot establish a fix. It lists findings missing
+from the new data separately (`TestRematchDiffMissingAdvisories`). Confirm
+the result on a fresh copy.
 
 `--out-dir` uses the same held directory and permission checks as `--out`.
 It must be new or empty. The command has no site roots to check against.
@@ -289,6 +295,11 @@ mounts and concurrent changes have the same risks as above.
 ### Uploading reports
 
 A7, and your own mistakes. `fleetrune-upload` only.
+
+The uploader refuses reports marked `rematched: true` before sending
+(`TestRefuseRematch`). Cloud does not yet store them. The mark and the two
+dates are part of an unsigned file. Keep original scans separate and control
+who can write to the upload directory.
 
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |

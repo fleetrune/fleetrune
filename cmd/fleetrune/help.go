@@ -355,10 +355,12 @@ diff on two directories: a site only in OLD is "not scanned now". A site only in
 NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
-A finding that is gone is resolved only when the new scan could check the
-component. Otherwise diff says that it could not be checked now. In the same way
-a component is "removed" or "added" only when the list of the other scan is
-complete, and else "not seen now" or "not known before".
+When both reports use the same collection, diff says so. A finding that
+disappears on rematch is "no longer in the advisory data". Only a new scan
+can show it as resolved, and only if it could check the component. Otherwise
+diff says that it could not be checked now. A component is "removed" or
+"added" only when the list of the other scan is complete, and else "not seen
+now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
@@ -483,8 +485,9 @@ Every inventory is validated first. Keep the originals for fleet diff.
   --composer-advisories=FILE  local dataset for the saved Composer packages
   --exploited=FILE            mark findings on this list
   --accepted=FILE             apply these rules as of the comparison date
+  --max-advisory-age=AGE      mark old data stale as for scan (default 7d)
   --max-collection-age=AGE    older collections count as partial (default 7d,
-                              also 36h or 90m). A future collection is refused.
+                              also 36h or 90m).
   --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
                               Use a new or empty directory outside every site.
                               Same permissions as scan-all. Unavailable on Windows.
@@ -494,7 +497,13 @@ Every inventory is validated first. Keep the originals for fleet diff.
 Give the files for every check you want. Earlier findings, marks and advisory
 data are replaced. Without stored packages Composer is not checked. File
 checks and entry details are from collected_at. matched_at dates the new
-comparison. A rematch always writes rematched: true.
+comparison. scanner_version names the build that collected the components.
+matched_by names the build that compared them. A rematch always writes
+rematched: true. For Cloud, upload the original scan.
+
+A collection more than 24 hours ahead is refused. In a directory the other
+inventories are still compared. If a report exceeds the output limit, the
+run stops and names the input and how many reports were written.
 
 Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
 or output failure. Findings alone do not change the code.
@@ -548,7 +557,8 @@ Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
 when a dataset was given). A directory stands for the *.json files directly in it,
-as in the fleet views.
+as in the fleet views. For a rematch the line gives both dates, when the site
+was read and when the saved versions were compared.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
@@ -866,6 +876,8 @@ fleetrune rematch
   1  A partial result, including a collection older than --max-collection-age.
   2  Invalid flags, data files or output directory.
   4  Invalid or unreadable inventory, no inputs or output failure.
+     A collection more than 24 hours ahead is skipped. The rest of the
+     directory is still compared. The run ends with 4.
 
 fleetrune fleet ...
   0  All inputs loaded.

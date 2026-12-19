@@ -100,10 +100,12 @@ diff on two directories: a site only in OLD is "not scanned now". A site only in
 NEW has nothing to compare with, so all its findings count as new. The flags
 --new-only and --min-severity on two files show the same view for one site.
 
-A finding that is gone is resolved only when the new scan could check the
-component. Otherwise diff says that it could not be checked now. In the same way
-a component is "removed" or "added" only when the list of the other scan is
-complete, and else "not seen now" or "not known before".
+When both reports use the same collection, diff says so. A finding that
+disappears on rematch is "no longer in the advisory data". Only a new scan
+can show it as resolved, and only if it could check the component. Otherwise
+diff says that it could not be checked now. A component is "removed" or
+"added" only when the list of the other scan is complete, and else "not seen
+now" or "not known before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
@@ -216,6 +218,10 @@ counts, findings by severity, status, scan date and age, dataset age), and the W
 in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
 of them.
 
+After a [rematch](rematch.md), SCANNED still gives the collection date
+and its age. DATA measures the age of the advisory data at `matched_at`.
+A lower count can mean the new dataset covers fewer components.
+
 A plugin with several main files has one finding for each file. The headline says how many findings
 are such repeats, and text lists name a site once. The Markdown table of `findings` has a row for each
 file and names it.
@@ -242,7 +248,7 @@ not reveal your home directory.
 ### Which version to update to
 
 UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
-have a fix, on every site that has it, and that brings no other known vulnerability. Only a scan can check that. An
+have a fix, on every site that has it, and that brings no other known vulnerability. A scan or rematch checks that. An
 inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer when it is the highest
 fixed version, and one of schema 1.2 also when it is not. The view then names the version as the scan did, and
 explains it below the table:
@@ -357,8 +363,16 @@ JSON have `entry_id`.
 
 For a [rematch](rematch.md) of the same collection, new findings include
 matches from a dataset the original lacked. The label, collection time,
-WordPress details and component lists must agree. Both collection dates
-stay the same. A change in the findings does not prove a site changed.
+WordPress details and component lists must agree. Either or both reports
+can be rematches. The rule applies to each site separately.
+
+If a finding disappears and the component was checked again, the change
+is "no longer in the advisory data". It never counts as resolved. JSON
+marks the pair with `same_collection: true` and lists these findings in
+`findings_no_longer_in_data`. The fleet totals use the same field for the
+count. Empty fields are omitted. CSV uses `finding_no_longer_in_data`.
+`--new-only` leaves those rows out. With a fresh collection the usual
+rules below apply, even when the data changed too.
 
 ### Two inventories
 

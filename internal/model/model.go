@@ -156,6 +156,7 @@ type Inventory struct {
 	// Only a comparison of a saved inventory has these fields. A scan
 	// still writes exactly the same document, including in format 1.2.
 	MatchedAt       string            `json:"matched_at,omitempty" since:"1.2" optional:"true"`
+	MatchedBy       string            `json:"matched_by,omitempty" since:"1.2" optional:"true"`
 	Rematched       bool              `json:"rematched,omitempty" since:"1.2" optional:"true"`
 	CollectionStale bool              `json:"collection_stale,omitempty" since:"1.2" optional:"true"`
 	Label           *string           `json:"label"` // opaque, user-supplied via --label; null if not given
@@ -190,6 +191,14 @@ type Inventory struct {
 	MismatchedChecksumVersion *string        `json:"mismatched_checksum_version" since:"1.2"`
 	CoreChecksums             *CoreChecksums `json:"core_checksums" since:"1.2"`
 	Checks                    []Check        `json:"checks"`
+}
+
+// MatcherVersion identifies the build responsible for the findings.
+func (inv *Inventory) MatcherVersion() string {
+	if inv.Rematched {
+		return inv.MatchedBy
+	}
+	return inv.ScannerVersion
 }
 
 // ComparisonTime is the UTC timestamp for data age and acceptance expiry.

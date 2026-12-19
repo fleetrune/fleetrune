@@ -99,14 +99,16 @@ type SiteDiff struct {
 	NotSeen      []Change `json:"not_seen_now"`
 	NotKnown     []Change `json:"not_known_before"`
 
-	New       []model.Finding `json:"findings_new"`
-	Exploited []model.Finding `json:"findings_now_exploited"`
-	Suspended []model.Finding `json:"acceptances_suspended"`
-	Raised    []RaisedFinding `json:"severity_raised"`
-	Expired   []model.Finding `json:"acceptances_expired"`
-	Withdrawn []model.Finding `json:"acceptances_withdrawn"`
-	Accepted  []model.Finding `json:"findings_accepted"`
-	Resolved  []model.Finding `json:"findings_resolved"`
+	New            []model.Finding `json:"findings_new"`
+	Exploited      []model.Finding `json:"findings_now_exploited"`
+	Suspended      []model.Finding `json:"acceptances_suspended"`
+	Raised         []RaisedFinding `json:"severity_raised"`
+	Expired        []model.Finding `json:"acceptances_expired"`
+	Withdrawn      []model.Finding `json:"acceptances_withdrawn"`
+	Accepted       []model.Finding `json:"findings_accepted"`
+	SameCollection bool            `json:"same_collection,omitempty"`
+	NoLongerInData []model.Finding `json:"findings_no_longer_in_data,omitempty"`
+	Resolved       []model.Finding `json:"findings_resolved"`
 	// Unconfirmed are the findings of the old scan that are gone only because
 	// the new scan could not check the component, as in DiffResult. Unsure
 	// counts them all; this list keeps only those that the filters let
@@ -143,6 +145,7 @@ type FleetDiffTotals struct {
 	Raised           int `json:"severity_raised"`
 	NoLongerAccepted int `json:"no_longer_accepted"`
 	Accepted         int `json:"findings_accepted"`
+	NoLongerInData   int `json:"findings_no_longer_in_data,omitempty"`
 	Resolved         int `json:"findings_resolved"`
 	ComponentChanges int `json:"component_changes"`           // proven ones
 	NotSeen          int `json:"components_not_seen_now"`     // may have been removed, or not
@@ -362,19 +365,19 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	x := Diff(before, after)
 	d.CoreFiles = x.CoreFiles
 	d.Core, d.Added, d.Removed, d.Updated, d.NotSeen, d.NotKnown = x.Core, x.Added, x.Removed, x.Updated, x.NotSeen, x.NotKnown
-	same := sameCollection(b, a)
+	d.SameCollection = x.SameCollection
 	switch {
 	case !checked(a):
 		d.State = StateNotCompared
 		return d
-	case !x.FindingsCompared || !checked(b) && !same:
+	case !x.FindingsCompared || !checked(b) && !d.SameCollection:
 		d.State, d.Problems, d.NotCompared = StateNotCompared, append([]string{ProblemOldNotChecked}, d.Problems...), len(open)
 		return d
 	}
 	// More is checked now than before: worth a word only when something open was
 	// found that way.
 	packages := 0
-	if !same {
+	if !d.SameCollection {
 		for _, f := range open {
 			if f.ComponentType == TypeComposer && b.ComposerAdvisories == nil {
 				packages++
@@ -392,7 +395,8 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 	}
 	d.New, d.Exploited, d.Suspended, d.Raised = x.New, x.Exploited, x.Suspended, x.raised
 	d.Expired, d.Withdrawn, d.Accepted = x.Expired, x.Withdrawn, x.Accepted
-	d.Resolved, d.Unsure = x.Resolved, len(x.Unconfirmed)
+	d.Resolved, d.NoLongerInData = x.Resolved, x.NoLongerInData
+	d.Unsure = len(x.Unconfirmed)
 	d.unsure = x.Unconfirmed
 	d.Unconfirmed = append([]model.Finding{}, x.Unconfirmed...)
 	d.ExploitedUnsure = b.KnownExploited == nil && len(d.Exploited)+len(d.Suspended) > 0
@@ -504,6 +508,7 @@ func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
 		t.NoLongerAccepted += len(s.Expired) + len(s.Withdrawn)
 		t.Accepted += len(s.Accepted)
 		t.Resolved += len(s.Resolved)
+		t.NoLongerInData += len(s.NoLongerInData)
 		t.ComponentChanges += len(s.Added) + len(s.Removed) + len(s.Updated)
 		t.NotSeen += len(s.NotSeen)
 		t.NotKnown += len(s.NotKnown)
@@ -546,6 +551,7 @@ func (d FleetDiff) Filter(min string, newOnly bool) FleetDiff {
 		}
 		keep(&s.Accepted, false)
 		keep(&s.Resolved, false)
+		keep(&s.NoLongerInData, false)
 		keep(&s.Unconfirmed, false)
 		raised := []RaisedFinding{}
 		for _, r := range s.Raised {
@@ -621,10 +627,11 @@ func (d FleetDiff) changes() []siteChange {
 		add("withdrawn", "acceptance_withdrawn", s.after, s.Withdrawn)
 		add("accepted", "finding_accepted", s.after, s.Accepted)
 		add("resolved", "finding_resolved", s.before, s.Resolved)
+		add(noLongerInData, findingNoLongerInData, s.before, s.NoLongerInData)
 		add("not checked now", "finding_unconfirmed", s.before, s.Unconfirmed)
 	}
 	rank := map[string]int{}
-	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", "not checked now"} {
+	for i, k := range []string{"new", "now exploited", "suspended", "raised", "expired", "withdrawn", "new, accepted", "accepted", "resolved", noLongerInData, "not checked now"} {
 		rank[k] = i
 	}
 	slices.SortStableFunc(out, func(a, b siteChange) int { return cmp.Compare(rank[a.what], rank[b.what]) })
@@ -775,6 +782,23 @@ type SitesWithProblem struct {
 }
 
 // ---------------------------------------------------------------- rendering
+
+// collectionNote names just the sites compared without a new scan.
+func (d FleetDiff) collectionNote() string {
+	var names []string
+	for _, s := range d.Sites {
+		if s.SameCollection {
+			names = append(names, s.Site)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	if len(names) == len(d.Sites) {
+		return "Both reports for each site use the same collection. Nothing changed on the sites in this comparison. No site was read again."
+	}
+	return "Both reports use the same collection for " + someNames(names) + ". The comparison shows no site changes for these sites."
+}
 
 // empty reports whether there is nothing to tell but that nothing happened.
 func (d FleetDiff) empty() bool {
@@ -940,7 +964,7 @@ func (d FleetDiff) headline() string {
 		n    int
 		text string
 	}{{n["now exploited"] + n["suspended"], "now known to be exploited"}, {n["raised"], "with a higher severity"},
-		{n["expired"] + n["withdrawn"], "no longer accepted"}, {n["accepted"] + n["new, accepted"], "now accepted"}, {n["resolved"], "resolved"}} {
+		{n["expired"] + n["withdrawn"], "no longer accepted"}, {n["accepted"] + n["new, accepted"], "now accepted"}, {n["resolved"], "resolved"}, {n[noLongerInData], noLongerInData}} {
 		if x.n > 0 {
 			parts = append(parts, report.FormatInt(x.n)+" "+x.text)
 		}
@@ -1042,7 +1066,7 @@ func (c groupedChange) severity() string {
 }
 
 func (c groupedChange) whatText() string {
-	if a := acceptanceText(c.Finding); a != "" && c.what != "resolved" && a != c.what {
+	if a := acceptanceText(c.Finding); a != "" && c.what != "resolved" && c.what != noLongerInData && a != c.what {
 		return c.what + " (" + a + ")"
 	}
 	return c.what
@@ -1118,6 +1142,9 @@ func siteList(names []string) string {
 }
 
 func (o *textOut) fleetDiff(d FleetDiff) {
+	if note := d.collectionNote(); note != "" {
+		o.para(note, "", "", plain)
+	}
 	if d.empty() {
 		o.para(d.nothing(), "", "", plain)
 		return
@@ -1184,11 +1211,21 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 
 func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 	p := func(f string, a ...any) { fmt.Fprintf(b, f, a...) }
+	note := d.collectionNote()
+	if note != "" {
+		p("%s\n\n", md(note))
+	}
 	if d.empty() {
 		p("%s\n", md(d.nothing()))
 		return
 	}
-	p("## Changes across the fleet\n\nCompared scans from %s.\n\n%s\n\n", strings.Replace(d.period(), "->", "and", 1), md(d.headline()))
+	p("## Changes across the fleet\n\n")
+	if note == "" {
+		p("Compared scans from %s.\n\n", strings.Replace(d.period(), "->", "and", 1))
+	} else {
+		p("Collection dates before and after: %s.\n\n", strings.Replace(d.period(), "->", "and", 1))
+	}
+	p("%s\n\n", md(d.headline()))
 	notices := append(d.allNotices(), d.knownNotices()...)
 	for _, n := range notices {
 		p("- %s\n", md(n))

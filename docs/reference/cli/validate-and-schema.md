@@ -20,7 +20,8 @@ Checks that each file is a valid FleetRune inventory: strict JSON (no unknown
 or duplicate keys), every limit and grammar of schemas/inventory-v1.json, and
 the cross-field rules (status matches the checks, findings present exactly
 when a dataset was given). A directory stands for the *.json files directly in it,
-as in the fleet views.
+as in the fleet views. For a rematch the line gives both dates, when the site
+was read and when the saved versions were compared.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are

@@ -320,7 +320,8 @@ Check a dataset before scanning with `fleetrune-advisories inspect FILE`.
 | `This comparison used a stale collection` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
 | `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
 | `--composer-advisories must cover Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
-| `collection time is in the future` | 4 | Check both clocks and the original file |
+| `collection time is more than 24 hours in the future` | 4 | Check both clocks and the named file. The rest of the directory is still compared |
+| `output limit` | 4 | The named inventory was too large. Earlier reports remain. Check the count before using them |
 | `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
 
 See [rematch](reference/cli/rematch.md) for directory inputs and limits.
@@ -617,6 +618,9 @@ A failed `fetch` never replaces an existing dataset at `--out`. With several sou
 tried, the good ones are written, the others keep their old file, and the exit code is not 0.
 
 ## fleetrune-upload
+
+A report marked `rematched: true` is refused (exit 1). Upload the original
+scan. Cloud does not yet store rematched reports.
 
 Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
 After `--send`, the message starts with the name of the report. The common ones are

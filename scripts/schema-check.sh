@@ -290,13 +290,16 @@ control(inv, "1.1 inventory without missing_software", marked, lambda d: d.pop("
 control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0].update(update_advice=None))
 
 rematched = load(pathlib.Path(sys.argv[2]) / "rematched.json")
-if rematched.get("rematched") is not True or not rematched.get("matched_at"):
+if rematched.get("rematched") is not True or not rematched.get("matched_at") or not rematched.get("matched_by"):
     sys.exit("schema-check: expected a rematched inventory")
+control(inv, "missing matcher version", rematched, lambda d: d.pop("matched_by"))
+control(inv, "invalid matcher version", rematched, lambda d: d.update(matched_by="bad build"))
+control(inv, "matcher without rematch", rematched, lambda d: (d.pop("matched_at"), d.pop("rematched")))
 control(inv, "missing comparison time", rematched, lambda d: d.pop("matched_at"))
 control(inv, "missing rematch mark", rematched, lambda d: d.pop("rematched"))
 control(inv, "false rematch mark", rematched, lambda d: d.update(rematched=False))
 control(inv, "invalid comparison time", rematched, lambda d: d.update(matched_at="today"))
-control(inv, "rematch in 1.1", marked, lambda d: d.update(rematched=True, matched_at=d["collected_at"]))
+control(inv, "rematch in 1.1", marked, lambda d: d.update(rematched=True, matched_at=d["collected_at"], matched_by=d["scanner_version"]))
 control(inv, "stale collection in 1.0", doc, lambda d: d.update(collection_stale=True))
 
 advised = load(pathlib.Path(sys.argv[2]) / "advised.json")

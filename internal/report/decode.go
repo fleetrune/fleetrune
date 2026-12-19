@@ -72,7 +72,7 @@ func Decode(r io.Reader) (*model.Inventory, error) {
 	if err := Validate(&inv); err != nil {
 		return nil, err
 	}
-	if oldProgram(inv.ScannerVersion) {
+	if oldProgram(inv.MatcherVersion()) {
 		for i := range inv.Findings {
 			inv.Findings[i].UpdateTo, inv.Findings[i].UpdateAdvice = nil, nil
 		}

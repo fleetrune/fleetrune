@@ -81,7 +81,7 @@ func (r *textReport) header(asOf time.Time) {
 		}
 		when = "rematched " + FormatTime(inv.MatchedAt)
 	}
-	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · FleetRune "+inv.ScannerVersion, "", "", tf.Plain)
+	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · FleetRune "+inv.MatcherVersion(), "", "", tf.Plain)
 
 	incomplete := IncompleteChecks(inv)
 	if len(incomplete) == 0 {

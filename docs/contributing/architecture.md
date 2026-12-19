@@ -136,7 +136,11 @@ names between passes, then reads and checks one inventory at a time.
 `scanner.Rematch` keeps the file checks and drops earlier findings and marks.
 It shares `matchAdvisories` and `finish` with `scanner.Run`. Dataset age
 and acceptance use the comparison time. Collection age uses `collected_at`.
-`outdir.OpenEmpty` requires a new or empty destination.
+A clock more than 24 hours ahead rules out that input only. `matched_by`
+identifies the matcher for version checks. `scanner_version` stays with
+the collection. The uploader checks the rematch mark before redaction.
+`outdir.OpenEmpty` requires a new or empty destination. Each report must
+fit the JSON limit before the command writes it or its array separator.
 
 ## Rules and how they are enforced
 

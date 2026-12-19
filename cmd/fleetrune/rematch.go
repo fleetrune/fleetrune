@@ -31,6 +31,7 @@ func cmdRematch(args []string, e env) int {
 	out := fs.String("out-dir", "", "")
 	format := fs.String("format", "text", "")
 	age := fs.String("max-collection-age", "", "")
+	advisoryAge := fs.String("max-advisory-age", "7d", "")
 	pos, err := parseArgs(fs, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return e.text(helpRematch)
@@ -54,6 +55,9 @@ func cmdRematch(args []string, e env) int {
 			return usageErr(e, "--"+name+" needs a path", "rematch")
 		}
 	}
+	if opts.MaxAdvisoryAge, err = parseAge(*advisoryAge); err != nil {
+		return usageErr(e, "--max-advisory-age must be a positive duration such as 7d, 36h or 90m", "rematch")
+	}
 	maxAge := policy.DefaultMaxCollectionAge
 	if flagSet(fs, "max-collection-age") {
 		if maxAge, err = parseAge(*age); err != nil {
@@ -68,22 +72,33 @@ func cmdRematch(args []string, e env) int {
 	// passes. At the fleet limit even the inputs can add up to 40 GiB.
 	opts.Now = e.now()
 	var single fleet.Site
-	sites := make([]siteArg, len(paths))
-	for i, path := range paths {
+	code := exitOK
+	sites := make([]siteArg, 0, len(paths))
+	usable := paths[:0]
+	for _, path := range paths {
 		s, err := loadCollection(path, opts.Now)
+		if dir && errors.Is(err, report.ErrFutureCollection) {
+			code = fail(e, exitFatal, displayPath(path)+": skipped: "+err.Error())
+			continue
+		}
 		if err != nil {
 			return fail(e, exitFatal, displayPath(path)+": "+loadReason(err))
 		}
 		if len(paths) == 1 {
 			single = s
 		}
-		sites[i] = siteArg{label: collectionName(s), where: displayPath(path)}
+		usable = append(usable, path)
+		sites = append(sites, siteArg{label: collectionName(s), where: displayPath(path)})
 	}
+	if len(usable) == 0 {
+		return code
+	}
+	const labelHint = "Give each site a distinct label when collecting the inventories."
 	if opts.AcceptedPath != "" {
 		if opts.Accepted, err = accepted.Load(opts.AcceptedPath, nil, opts.Now); err != nil {
 			return acceptedFailure(e, err, "")
 		}
-		if code := checkGivenLabels(e, opts.Accepted, sites); code != exitOK {
+		if code := checkGivenLabels(e, opts.Accepted, sites, labelHint); code != exitOK {
 			return code
 		}
 	}
@@ -92,7 +107,7 @@ func cmdRematch(args []string, e env) int {
 			return exploitedFailure(e, err, "")
 		}
 	}
-	names, warnings, problem := nameSites(sites)
+	names, warnings, problem := nameSitesWithHint(sites, labelHint)
 	if problem != "" {
 		return fail(e, exitFatal, problem)
 	}
@@ -100,8 +115,7 @@ func cmdRematch(args []string, e env) int {
 		warn(e, "", msg)
 	}
 	var dest *outdir.Dir
-	code := exitOK
-	for i, path := range paths {
+	for i, path := range usable {
 		s := single
 		if len(paths) > 1 {
 			s, err = loadCollection(path, opts.Now)
@@ -136,7 +150,7 @@ func cmdRematch(args []string, e env) int {
 			}
 			defer dest.Close()
 		}
-		if rc := writeRematch(e, inv, f, dest, names[i].file, dir, i, len(paths)); rc != exitOK {
+		if rc := writeRematch(e, inv, f, dest, names[i].file, sites[i].where, dir, i, len(usable)); rc != exitOK {
 			return rc
 		}
 		subject := siteSubject(s.Name, "")
@@ -155,6 +169,9 @@ func cmdRematch(args []string, e env) int {
 		code = max(code, scanExit(inv))
 	}
 	if opts.Accepted != nil {
+		if code == exitFatal {
+			opts.Accepted.Incomplete()
+		}
 		for _, w := range opts.Accepted.Warnings(len(paths) == 1) {
 			warn(e, "", w)
 		}
@@ -209,33 +226,54 @@ func collectionName(s fleet.Site) string {
 	return s.Name
 }
 
-func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir, name string, dir bool, i, n int) int {
-	data, rc := renderScan(e, inv, report.FormatJSON, report.Options{})
-	if rc != exitOK {
-		return rc
+// Finish rendering before saving the file or starting the next array element.
+// A later inventory can exceed the limit even when its input was small.
+func writeRematch(e env, inv *model.Inventory, f report.Format, dest *outdir.Dir, name, input string, dir bool, i, n int) int {
+	data, err := report.MarshalJSON(inv) // already validated by scanner.Rematch
+	if err != nil {
+		if dir && f == report.FormatJSON && i > 0 {
+			if e.write([]byte("\n]\n")) != exitOK {
+				return exitFatal
+			}
+		}
+		problem := "could not render the report"
+		if errors.Is(err, report.ErrOutputTooLarge) {
+			problem = fmt.Sprintf("the inventory is larger than the %d MiB output limit", policy.MaxOutputBytes>>20)
+		}
+		written := plural(i, "inventory", "inventories") + " written to stdout"
+		if dest != nil {
+			written += " and --out-dir"
+		}
+		return fail(e, exitFatal, input+": "+problem+". Stopped after "+written+".")
+	}
+	output := data
+	if f != report.FormatJSON {
+		var rc int
+		output, rc = renderScan(e, inv, f, report.Options{Color: useColor(e.stdoutTTY, false, e.getenv)})
+		if rc != exitOK {
+			return rc
+		}
 	}
 	if dest != nil {
 		if err := dest.Write(name, data); err != nil {
 			return fail(e, exitFatal, fmt.Sprintf("could not write %s into --out-dir", name))
 		}
 	}
-	if f != report.FormatJSON {
-		data, rc = renderScan(e, inv, f, report.Options{Color: useColor(e.stdoutTTY, false, e.getenv)})
-		if rc != exitOK {
-			return rc
+	if f == report.FormatJSON && dir {
+		separator := ",\n"
+		if i == 0 {
+			separator = "[\n"
 		}
-		if i > 0 && e.write([]byte("\n")) != exitOK {
-			return exitFatal
-		}
-	} else if dir {
-		if i == 0 && e.write([]byte("[\n")) != exitOK {
+		if e.write([]byte(separator)) != exitOK {
 			return exitFatal
 		}
 		if i+1 < n {
-			data = append(bytes.TrimSuffix(data, []byte("\n")), ',', '\n')
+			output = bytes.TrimSuffix(data, []byte("\n"))
 		} else {
-			data = append(data, ']', '\n')
+			output = append(data, ']', '\n')
 		}
+	} else if i > 0 && e.write([]byte("\n")) != exitOK {
+		return exitFatal
 	}
-	return e.write(data)
+	return e.write(output)
 }

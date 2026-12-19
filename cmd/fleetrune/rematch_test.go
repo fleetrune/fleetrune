@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -197,7 +198,7 @@ func TestRematchRefusals(t *testing.T) {
 		code int
 	}{
 		{[]string{old}, 2},
-		{[]string{writeFile(t, "future.json", strings.Replace(string(b), "2026-11-15", "2026-12-16", 1)), "--advisories=" + sample}, 4},
+		{[]string{writeFile(t, "future.json", strings.Replace(string(b), "2026-11-15", "2026-12-17", 1)), "--advisories=" + sample}, 4},
 		{[]string{old, "--advisories=" + packageData}, 2},
 		{[]string{old, "--advisories=" + sample, "--composer-advisories=" + sample}, 2},
 		{[]string{old, "--advisories=" + sample, "--max-collection-age=0d"}, 2},
@@ -288,6 +289,10 @@ func TestRematchStaleAndPartial(t *testing.T) {
 	if !got.CollectionStale || len(got.Advisories.Undetermined) == 0 || deref(got.Checks[4].Reason) != "multiple" {
 		t.Errorf("lost gap: %+v", got.Checks)
 	}
+	if !strings.Contains(report.CheckExplanation(got, got.Checks[4]), "stale collection") ||
+		!strings.Contains(strings.Split(r.stderr, "\n")[0], "stale collection") {
+		t.Errorf("missing reason in partial check: %s", r.stderr)
+	}
 	p := writeFile(t, "again.json", r.stdout)
 	r = runCmd("fleet", "findings", p, "--fail-on=critical")
 	if r.code != 5 || !strings.Contains(r.stdout+r.stderr, "stale collection") {
@@ -323,5 +328,176 @@ func TestRematchRefusesDirectoryLinks(t *testing.T) {
 		if r := runCmd(args...); r.code < 2 || r.stdout != "" {
 			t.Errorf("used directory link, exit %d", r.code)
 		}
+	}
+}
+
+func TestRematchDiffMissingAdvisories(t *testing.T) {
+	scanSupported(t)
+	before, after := t.TempDir(), t.TempDir()
+	for _, name := range []string{"florist.json", "acme-shop.json"} {
+		b, err := os.ReadFile(filepath.Join(fleetDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(before, name), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const data = "--advisories=../../testdata/advisories/sample-update-advice.json"
+	if r := runCmd("rematch", before, data, "--out-dir="+after); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	old, fresh := filepath.Join(before, "acme-shop.json"), filepath.Join(after, "acme-shop.json")
+	for _, pair := range [][2]string{{before, after}, {old, fresh}} {
+		for _, format := range []string{"text", "markdown", "csv", "json"} {
+			r := runCmd("fleet", "diff", pair[0], pair[1], "--format="+format)
+			out := strings.ToLower(strings.Join(strings.Fields(r.stdout), " "))
+			ok := r.code == 0
+			switch format {
+			case "json":
+				var d struct {
+					Resolved []model.Finding `json:"findings_resolved"`
+					Gone     []model.Finding `json:"findings_no_longer_in_data"`
+					Totals   struct {
+						Resolved int `json:"findings_resolved"`
+						Gone     int `json:"findings_no_longer_in_data"`
+					} `json:"totals"`
+				}
+				ok = ok && json.Unmarshal([]byte(r.stdout), &d) == nil && len(d.Resolved)+d.Totals.Resolved == 0 && len(d.Gone)+d.Totals.Gone == 3 && strings.Contains(out, "wf-cf7-0001")
+			case "csv":
+				ok = ok && strings.Count(out, "finding_no_longer_in_data") == 3 && !strings.Contains(out, "finding_resolved")
+			default:
+				ok = ok && strings.Contains(out, "same collection") && strings.Contains(out, "no longer in the advisory data") && !strings.Contains(out, "resolved") && !strings.Contains(out, "the site has changed") && !strings.Contains(out, "compared scans")
+			}
+			if !ok {
+				t.Errorf("%s: %s %.450s", format, r.stderr, r.stdout)
+			}
+		}
+	}
+	r := runCmd("fleet", "diff", before, after, "--new-only", "--format=json")
+	if strings.Contains(r.stdout, "wf-cf7-0001") || !strings.Contains(strings.Join(strings.Fields(r.stdout), ""), `"findings_no_longer_in_data":3`) {
+		t.Error("new-only must filter rows but keep totals")
+	}
+	r = runWith(map[string]string{"COLUMNS": "160"}, false, "fleet", "summary", after)
+	if !strings.Contains(r.stdout, "2026-12-12 (2d)") || !strings.Contains(r.stdout, "10h") || !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), "when the comparison ran") {
+		t.Errorf("summary ages: %s", r.stdout)
+	}
+}
+
+func TestRematchDiffByCollection(t *testing.T) {
+	old := storedScan(t, bedrockNow, sites+"/bedrock", "--label=store")
+	match := func(path string, n int) string {
+		r := runCmd("rematch", path, "--advisories="+manyFindings(t, n), "--format=json")
+		rematchJSON(t, r, 0)
+		return writeFile(t, "store.json", r.stdout)
+	}
+	first, second := match(old, 1), match(old, 0)
+	other := storedScan(t, bedrockNow.Add(time.Minute), sites+"/bedrock", "--label=store", "--advisories="+sample)
+	for _, tc := range []struct{ before, after, want string }{
+		{first, second, "finding_no_longer_in_data"},
+		{first, other, "finding_resolved"},
+	} {
+		r := runCmd("fleet", "diff", tc.before, tc.after, "--format=csv")
+		if r.code != 0 || !strings.Contains(r.stdout, tc.want) {
+			t.Errorf("want %s: %s %s", tc.want, r.stderr, r.stdout)
+		}
+	}
+}
+
+func TestRematchVersions(t *testing.T) {
+	old := fleetDir + "/acme-shop.json"
+	for range 2 {
+		r := runCmd("rematch", old, "--advisories=../../testdata/advisories/sample-update-advice.json", "--format=json")
+		inv := rematchJSON(t, r, 0)
+		if inv.ScannerVersion != "0.1.0" || !strings.Contains(r.stdout, `"matched_by": "`+buildinfo.Version+`"`) || len(inv.Findings) == 0 || inv.Findings[0].UpdateAdvice == nil {
+			t.Errorf("lost provenance or advice: %.310s", r.stdout)
+		}
+		old = writeFile(t, "again.json", r.stdout)
+	}
+	if r := runCmd("validate", old); r.code != 0 || !strings.Contains(r.stdout, "collected 2026-12-15 09:00 UTC, rematched 2026-12-15 10:00 UTC") {
+		t.Errorf("validate: %+v", r)
+	}
+}
+
+func TestRematchClockSkew(t *testing.T) {
+	scanSupported(t)
+	dir, out := t.TempDir(), t.TempDir()
+	data := "--advisories=" + manyFindings(t, 1)
+	for name, skew := range map[string]time.Duration{"a": 24*time.Hour + time.Second, "b": 20 * time.Second, "c": 24 * time.Hour} {
+		r := runAt(bedrockNow.Add(skew), nil, false, "scan", sites+"/bedrock", "--label="+name, "--format=json")
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte(r.stdout), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runCmd("rematch", dir, data, "--out-dir="+out, "--format=json")
+	var invs []model.Inventory
+	files, err := os.ReadDir(out)
+	if err != nil || r.code != 4 || !strings.Contains(r.stderr, "a.json") || !strings.Contains(r.stderr, "24 hours") ||
+		json.Unmarshal([]byte(r.stdout), &invs) != nil || len(invs) != 2 || len(files) != 2 || files[0].Name() != "b.json" || files[1].Name() != "c.json" {
+		t.Fatalf("skew: %d %v %v %s", r.code, err, files, r.stderr)
+	}
+	for i := range invs {
+		if invs[i].MatchedAt != "2026-12-15T10:00:00Z" || invs[i].CollectionStale || report.Validate(&invs[i]) != nil {
+			t.Errorf("invalid rematch: %+v", invs[i])
+		}
+	}
+}
+
+func TestRematchMaxAdvisoryAge(t *testing.T) {
+	for _, age := range []string{"1h", "10h", "0d", "3651d"} {
+		r := runCmd("rematch", fleetDir+"/florist.json", "--advisories="+manyFindings(t, 1), "--max-advisory-age="+age, "--format=json")
+		switch age {
+		case "1h", "10h":
+			got := rematchJSON(t, r, 0)
+			if got.CollectionStale || got.Advisories.Stale != (age == "1h") {
+				t.Errorf("wrong ages: %+v", got)
+			}
+		default:
+			if r.code != 2 || r.stdout != "" {
+				t.Errorf("accepted %s", age)
+			}
+		}
+	}
+}
+
+func TestRematchLabels(t *testing.T) {
+	data := "--advisories=" + manyFindings(t, 1)
+	rules := "--accepted=" + acceptedFile(t, entry("id-00", "core", "wordpress", "2027-01-01", `,"labels":["store"]`))
+	r := runCmd("rematch", storedScan(t, bedrockNow, sites+"/bedrock"), data, rules)
+	if r.code != 0 || !strings.Contains(r.stderr, "inventory has no label") || strings.Contains(r.stderr, "--label") {
+		t.Error(r.stderr)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"a.json", "b.json"} {
+		r := runCmd("scan", sites+"/bedrock", "--label=store", "--format=json")
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(r.stdout), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []result{runCmd("rematch", dir, data, "--out-dir="+t.TempDir()), runCmd("rematch", dir, data, rules)} {
+		if r.stderr == "" || strings.Contains(r.stderr, "--sites-file") {
+			t.Error(r.stderr)
+		}
+	}
+}
+
+func TestRematchOutputLimit(t *testing.T) {
+	scanSupported(t)
+	dir, out := t.TempDir(), t.TempDir()
+	for _, name := range []string{"a", "b"} {
+		r := runCmd("scan", sites+"/bedrock", "--label="+name, "--format=json")
+		if name == "a" {
+			r.stdout = strings.Replace(r.stdout, "6.6.2", "100.0", 1)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte(r.stdout), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runCmd("rematch", dir, "--advisories="+manyFindings(t, 15000), "--format=json", "--out-dir="+out)
+	files, err := os.ReadDir(out)
+	var docs []json.RawMessage
+	if err != nil || r.code != 4 || !strings.Contains(r.stderr, "b.json") || !strings.Contains(r.stderr, "output limit") || !strings.Contains(r.stderr, "1 inventory") ||
+		strings.Contains(r.stderr, "nothing was written") || json.Unmarshal([]byte(r.stdout), &docs) != nil || len(docs) != 1 || len(files) != 1 || files[0].Name() != "a.json" {
+		t.Errorf("limit: %d %v %v %s %.50s", r.code, err, files, r.stderr, r.stdout)
 	}
 }

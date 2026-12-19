@@ -319,3 +319,30 @@ func TestByCause(t *testing.T) {
 		t.Errorf("%d of %d sites named", n, len(names))
 	}
 }
+
+func TestFleetDiffMixedCollections(t *testing.T) {
+	f := cf7Crit("5.3.1")
+	before := sites(scanOf("saved", oldScan, f), scanOf("fresh", oldScan, f))
+	saved, fresh := scanOf("saved", oldScan, f), scanOf("fresh", newScan, f)
+	for _, inv := range []*model.Inventory{saved, fresh} {
+		inv.Findings = []model.Finding{}
+		inv.Advisories = meta(newScan)
+	}
+	saved.Rematched, saved.MatchedAt, saved.MatchedBy = true, newScan, "0.3.1-dev"
+	saved.Extend12()
+	d := DiffFleets(before, sites(saved, fresh), false, nil)
+	if d.Totals.Resolved != 1 || d.Totals.NoLongerInData != 1 || d.Sites[0].SameCollection || !d.Sites[1].SameCollection {
+		t.Errorf("mixed collections: %+v", d)
+	}
+	if got := rendered(t, d, FormatCSV); !strings.Contains(got, "fresh,finding_resolved,") || !strings.Contains(got, "saved,finding_no_longer_in_data,") {
+		t.Errorf("mixed CSV: %s", got)
+	}
+	if got := rendered(t, d.Filter("", true), FormatText); !strings.Contains(got, "same collection for saved") || strings.Contains(got, "for fresh") {
+		t.Errorf("mixed notice: %s", got)
+	}
+	saved.Advisories.Undetermined = []model.ComponentRef{{ComponentType: f.ComponentType, Slug: f.Slug, EntryID: f.EntryID}}
+	d = DiffFleets(before, sites(saved, fresh), false, nil)
+	if d.Totals.Unsure != 1 || d.Totals.NoLongerInData != 0 || d.Totals.Resolved != 1 {
+		t.Errorf("unchecked finding: %+v", d.Totals)
+	}
+}

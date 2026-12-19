@@ -182,7 +182,7 @@ func displayOrder(v any) any {
 			*l = slices.Clone(*l)
 			sortChanges(*l, nat)
 		}
-		for _, l := range []*[]model.Finding{&x.Resolved, &x.Unconfirmed, &x.New, &x.Exploited, &x.Suspended, &x.Accepted, &x.Expired, &x.Withdrawn} {
+		for _, l := range []*[]model.Finding{&x.Resolved, &x.NoLongerInData, &x.Unconfirmed, &x.New, &x.Exploited, &x.Suspended, &x.Accepted, &x.Expired, &x.Withdrawn} {
 			*l = report.SortFindingsDisplay(*l)
 		}
 		return x

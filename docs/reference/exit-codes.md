@@ -19,7 +19,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fleetrune scan` | complete | partial | usage, or a dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | `--fail-on` hit | |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | `--fail-on` hit on a site | |
-| [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory or output failure | | |
+| [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | `--fail-on` hit | |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
@@ -82,6 +82,8 @@ fleetrune rematch
   1  A partial result, including a collection older than --max-collection-age.
   2  Invalid flags, data files or output directory.
   4  Invalid or unreadable inventory, no inputs or output failure.
+     A collection more than 24 hours ahead is skipped. The rest of the
+     directory is still compared. The run ends with 4.
 
 fleetrune fleet ...
   0  All inputs loaded.
@@ -235,7 +237,7 @@ stdout fails.
 | Code | Meaning |
 | --- | --- |
 | 0 | Every report was stored, was already there or is marked `skip`. In a preview: every report is ready to be sent |
-| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, invalid, or refused by the service. The other reports were handled |
+| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, rematched locally, invalid, or refused by the service. The other reports were handled |
 | 2 | Invalid usage, or the argument or the sites file cannot be used. Nothing was sent |
 | 3 | The token is missing, malformed or not accepted, or others can read the token file |
 | 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |

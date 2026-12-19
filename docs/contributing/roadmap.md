@@ -84,8 +84,10 @@ yet. The scanner gains no network access.
 In the repository, not in a release yet:
 
 - [Check saved inventories against new advisory data](../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
-  with `fleetrune rematch`. Keep the collection date, show its age and use
-  `fleet diff` to see which sites the new advisories affect.
+  with `fleetrune rematch`. Keep the collection date and scanner version.
+  Record when and with which build the list was compared. `fleet diff`
+  separates findings missing from the new data from fixes on a site.
+  Upload only original scans.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

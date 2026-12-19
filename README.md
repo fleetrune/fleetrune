@@ -295,6 +295,7 @@ searches for installations: only the directories you name are scanned.
 When a new advisory arrives, [check the saved inventories](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
 with `fleetrune rematch` (in development). You need the new data and the
 inventories. You do not need the sites. The reports keep the collection dates.
+A rematch cannot confirm a fix. Use the original scans for upload.
 
 Want an AI assistant to sort the findings? `fleetrune fleet brief` writes them without the names of
 your sites, and `fleetrune fleet check-answer` checks what comes back. FleetRune itself has no AI in it and

@@ -219,7 +219,9 @@ Where the values come from:
 
 | Fields | Source |
 | --- | --- |
-| `schema_version`, `scanner_version`, every `active` | constants of the program |
+| `schema_version`, every `active` | constants of the program |
+| `scanner_version` | build that collected the components. Kept on rematch |
+| `matched_by` | build that rematched the inventory. Absent on scans |
 | `collected_at` | the local clock at collection. Kept on rematch |
 | `matched_at`, `rematched`, `collection_stale` | on rematch only, the local clock, the command and the age test |
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
@@ -252,13 +254,16 @@ schema_version  (string)
     marked (1.2) only in 1.2.
 
 scanner_version  (string)
-    FleetRune version that produced the file.
+    FleetRune version that collected the components.
 
 collected_at  (string)
     When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation.
 
 matched_at  (string)
     (1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC.
+
+matched_by  (string)
+    (1.2, rematch only) FleetRune version that made the latest comparison.
 
 rematched  (boolean)
     (1.2, rematch only) Always true. The site was last read at collected_at.

@@ -92,25 +92,31 @@ work=$(mktemp -d)
 mkdir -m 700 "$work/before"
 cp testdata/inventories/florist.json testdata/inventories/acme-shop.json "$work/before/"
 fleetrune rematch "$work/before" --advisories=testdata/advisories/sample-update-advice.json \
-  --out-dir="$work/after"
+  --max-collection-age=3650d --out-dir="$work/after"
 fleetrune fleet diff "$work/before" "$work/after" --new-only
 fleetrune fleet find woocommerce "$work/after" --version='<=9.4.2'
 ```
 
 Look for the advisory ID in the new findings. `fleet find` shows which
 versions the sites had. A new finding means the earlier report lacked it.
-If the old inventory had no advisory data, every match is new. A finding
-can disappear because the second dataset covers less. No site has been
-updated by this comparison.
+If the old inventory had no advisory data, every match is new. Leave off
+`--new-only` to see which findings are "no longer in the advisory data".
+The second dataset may cover less. The same collection cannot show a fix.
+
+The example raises the collection age limit because the samples have
+fixed dates. For your own sites, set `--max-collection-age` to how long
+you trust the list. Use `--max-advisory-age` for the data.
 
 Read the collection date at the top of each report. A list older than
-seven days gives a warning and exit 1. A site may have changed even this
+seven days gives a warning and exit 1 by default. A site may have changed even this
 morning. Scan a fresh copy to confirm what is installed now.
 
 For a real run give the full datasets. Include `--composer-advisories=FILE`
 if you saved Composer packages. Give `--exploited=FILE` and `--accepted=FILE`
 again if you use them. A failed copy still needs attention. Keep this
 comparison separate from the results of [the nightly scan](schedule.md).
+For [Cloud](upload-to-cloud.md), upload the original scan. The uploader
+refuses rematched reports (exit 1).
 
 ## Next
 

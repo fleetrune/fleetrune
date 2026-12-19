@@ -836,11 +836,12 @@ func FuzzRedact(f *testing.F) {
 func TestRedactRematch(t *testing.T) {
 	in := composerSample(t, func(inv *model.Inventory) {
 		inv.Extend12()
+		inv.MatchedBy = "0.3.1-dev"
 		inv.Rematched, inv.MatchedAt, inv.CollectionStale = true, "2026-12-25T10:00:00Z", true
 		inv.Checks[4].Reason = model.Str(model.ReasonMultipleReasons)
 	})
 	_, got, err := Redact(in, Removal{Composer: true})
-	if err != nil || !got.Rematched || got.MatchedAt != "2026-12-25T10:00:00Z" || !got.CollectionStale || got.Status != model.StatusPartial || *got.Checks[4].Reason != model.ReasonStaleCollection {
+	if err != nil || !got.Rematched || got.MatchedBy != "0.3.1-dev" || got.MatchedAt != "2026-12-25T10:00:00Z" || !got.CollectionStale || got.Status != model.StatusPartial || *got.Checks[4].Reason != model.ReasonStaleCollection {
 		t.Fatalf("lost age or comparison: %+v %v", got, err)
 	}
 }

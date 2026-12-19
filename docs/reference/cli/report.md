@@ -82,7 +82,8 @@ findings](../matching.md#two-spellings-of-one-release). The report says so above
 `report` uses only the findings already saved. Use [rematch](rematch.md)
 to compare the same versions with newer data. When you open that result,
 the collection age is shown as of today. Its status and the age of the
-data are those at the time of the comparison.
+data are those at the time of the comparison. The version checks above
+use `matched_by` for a rematch. The original build is in `scanner_version`.
 
 ## What is refused
 

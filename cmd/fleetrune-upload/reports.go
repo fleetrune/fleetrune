@@ -100,6 +100,12 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if before.Label != nil {
 		l.label = *before.Label
 	}
+	if before.Rematched {
+		// Keep the identity for the duplicate label checks, even for a skipped report.
+		l.inv = before
+		return l, fmt.Errorf("this report was rematched locally on %s from a collection made on %s; upload the original scan instead (Cloud does not yet store rematched reports)",
+			report.FormatDate(before.MatchedAt), report.FormatDate(before.CollectedAt))
+	}
 	l.aboutPackages, l.namePackages = packageFindings(before)
 	l.unchecked, l.wasPartial = uncheckedPackages(before), before.Status == model.StatusPartial
 	_, more := updateAdvice(data)
@@ -289,7 +295,7 @@ func prepare(req request) ([]*item, error) {
 		items = append(items, it)
 		if it.skip {
 			// Only its label matters, for the two checks below.
-			if l, err := load(it.path, upload.Removal{}); err == nil {
+			if l, _ := load(it.path, upload.Removal{}); l.inv != nil {
 				it.label, it.scanner = l.label, l.inv.ScannerVersion
 			}
 			continue
@@ -417,11 +423,14 @@ var (
 // read fills in what would be sent.
 func (it *item) read(req request) {
 	l, err := load(it.path, req.remove)
+	if l.inv != nil {
+		it.label, it.scanner = l.label, l.inv.ScannerVersion
+	}
 	if err != nil {
 		it.refuse(loadError(err), "")
 		return
 	}
-	it.inv, it.label, it.scanner, it.hadList = l.inv, l.label, l.inv.ScannerVersion, l.composer
+	it.inv, it.hadList = l.inv, l.composer
 	it.aboutPackages, it.namePackages, it.because, it.advised = l.aboutPackages, l.namePackages, l.because, l.advised
 	it.unchecked, it.wasPartial = l.unchecked, l.wasPartial
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)

@@ -11,9 +11,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - [Check saved inventories](docs/guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
   with `fleetrune rematch`. It reads local advisory data and no site files.
-  Inventory 1.2 keeps `collected_at` and adds `matched_at` and `rematched`.
-  Collections older than seven days by default give partial results (exit 1).
-  Use `--out-dir` and `fleet diff` to see which sites have new findings.
+  Inventory 1.2 keeps `collected_at` and `scanner_version` and adds
+  `matched_at`, `matched_by` and `rematched`. Set `--max-advisory-age` and
+  `--max-collection-age` separately. Collections older than seven days by
+  default give partial results (exit 1). A collection more than 24 hours
+  ahead is skipped (exit 4). An output limit leaves earlier reports intact.
+  `fleet diff` lists findings missing from the new data separately when
+  comparing the same collection. `fleetrune-upload` refuses rematched
+  reports. Upload the original scan.
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for
   the new `examples/fetch-data.sh` job in cron and launchd.

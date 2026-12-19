@@ -49,7 +49,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	inv.Checks = slices.Clone(stored.Checks)
 	inv.Findings, inv.Advisories, inv.ComposerAdvisories = nil, nil, nil
 	inv.AcceptedFile, inv.KnownExploited = false, nil
-	inv.ScannerVersion = buildinfo.Version
+	inv.MatchedBy = buildinfo.Version
 	inv.Rematched, inv.MatchedAt = true, now.UTC().Format(time.RFC3339Nano)
 	inv.CollectionStale = now.Sub(collected) > maxAge
 	check, updates, err := matchAdvisories(&inv, opts, now, deadline())

@@ -82,9 +82,10 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
-| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` |  |
+| `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
+| `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Format 1.2, rematch only. FleetRune build that made the latest comparison. |
 | `rematched` | boolean | no | always `true` | Format 1.2, rematch only. The site was last read at collected\_at. |
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
@@ -104,7 +105,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
-Only a rematch has matched\_at and rematched. It always writes 1.2. A stale collection makes the result partial.
+Only a rematch has matched\_at, matched\_by and rematched. It always writes 1.2. A stale collection makes the result partial.
 
 A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale\_collection.
 
@@ -421,8 +422,11 @@ or `[]`. `component_type` can also be `composer` in 1.1.
 input. Only a rematch has the following fields. A scan leaves them out.
 
 - `rematched` is true and `matched_at` is the UTC time of the comparison.
-  They appear together. `matched_at` cannot be earlier than `collected_at`.
-  `scanner_version` identifies the build that made the comparison.
+  The comparison time can be up to 24 hours before `collected_at` to
+  allow for different clocks.
+- `matched_by` names the build that made the comparison. It is required
+  with `rematched` and `matched_at`. The original `scanner_version` stays
+  with the collected components.
 - `collection_stale` is present and true only when the collection exceeded
   the age limit. The result is partial. The advisory check says
   `stale_collection`, `multiple` with another reason, or keeps the reason
@@ -564,7 +568,7 @@ on one that says that the package is malicious. Another finding about the same p
 it: when one finding of a package has `malicious: true`, the package has to be removed.
 
 **Files written by 0.2.0** can have an `update_to` that has a known vulnerability: that version compared it only with
-the findings. `scanner_version` says who wrote a file. FleetRune itself reads `update_to` as `null` in files from
+the findings. Check `matched_by` on a rematch and `scanner_version` on a scan. FleetRune itself reads `update_to` as `null` in files from
 0.2.0 and [builds that count as old](matching.md#two-spellings-of-one-release). Scan again for a checked answer.
 
 They can also have too few findings. 0.2.0 and earlier missed vulnerabilities of a WordPress version with two numbers,
@@ -680,7 +684,7 @@ reports and fleet views show the same rows in natural order instead
 As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 
 - **`schema_version` changes only when the format changes**, not with every
-  FleetRune release. `scanner_version` tells you which build wrote it.
+  FleetRune release. `scanner_version` identifies the build that collected the components.
 - **Minor version (1.0 to 1.1, 1.1 to 1.2)**: additions only. New fields, new
   `checks[].reason` values. No field removed, renamed, retyped or given a
   different meaning; `null` stays allowed where it was.
