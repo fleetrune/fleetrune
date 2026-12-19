@@ -1,22 +1,23 @@
 ---
 title: "fleetrune-advisories"
-description: "Fetch, convert and inspect advisory datasets and the list of known exploited vulnerabilities: every flag, how the program connects, and what it sends."
+description: "Fetch and inspect vulnerability and release data. See what the program sends."
 weight: 50
 ---
 
 # fleetrune-advisories
 
-Downloads vulnerability data, which needs the network; the scanner has no network
-code. It writes the files that `fleetrune scan --advisories` and `--exploited` read, and never
-reads a site. How to get the API key and what to do first:
+Downloads vulnerability and [release data](#release-data). It writes the
+files that `fleetrune scan` reads offline with `--advisories`, `--exploited`
+and `--releases`. It never reads a site. How to get the API key and what to do first:
 [get vulnerability data](../../guides/vulnerability-data.md). The sources
 [`osv-packagist`](../../guides/check-composer-packages.md) and
-[`cisa-kev`](../../guides/known-exploited.md) need no key.
+[`cisa-kev`](../../guides/known-exploited.md) each work without a key. So does
+[`releases`](../../guides/find-updates.md).
 
 <!-- BEGIN GENERATED: advisories-help -->
 
 ```text {class=flow}
-fleetrune-advisories downloads public vulnerability data and writes it as files
+fleetrune-advisories downloads public vulnerability and release data and writes it as files
 that "fleetrune scan" reads offline.
 
 It uses the network; the scanner, fleetrune, cannot. It never reads
@@ -24,7 +25,7 @@ website files and sends a source only the request and, to Wordfence, the API
 key.
 
 Usage:
-  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=5m]
+  fleetrune-advisories fetch   --source=NAME --out=FILE [--timeout=DURATION]
   fleetrune-advisories fetch   --source=NAME,NAME|all --out-dir=DIR
   fleetrune-advisories convert --source=NAME --in=FILE --out=FILE
   fleetrune-advisories inspect FILE [--max-age=7d] [--fail-if-stale]
@@ -39,6 +40,13 @@ Sources:
                  catalogue that CISA, a US government agency, publishes. No
                  key. Not a dataset of its own: scan --exploited marks findings
                  with it.
+
+  releases       All public WordPress.org plugins and themes and core offers.
+                 No key or site data. Fetch separately from all. No convert.
+                 Schedule at most once a day. Allow several minutes. Progress
+                 goes to stderr every 25 pages. Each directory needs at least
+                 99% of its reported entries. After both downloads the fetcher
+                 checks up to ten plugin pages and the first theme page again.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -63,26 +71,33 @@ Commands:
             is still valid: the exit code is 0, or 1 with --fail-if-stale.
             FILE may be a symbolic link to the dataset. A list from cisa-kev
             is stale when it was fetched more than --max-age ago or released
-            more than 30 days ago.
+            more than 30 days ago. For releases, fetch and inspect show
+            unique slugs, totals, coverage, duplicates and invalid rows.
+            inspect also shows up to five reasons per directory for skipping
+            rows. Age is from generated_at. A release file dated before
+            2003-01-01 or more than 24 hours ahead is invalid.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
-                       commas, or "all".
+                       commas, or "all" (the three vulnerability sources).
   --out=FILE           Dataset to write. Written atomically with mode 0600;
                        an existing directory, symlink or device is refused.
   --out-dir=DIR        Directory for one dataset per source (fetch only). It
                        must exist.
   --in=FILE            File to convert (convert only). Must be a regular
                        file; a FIFO, device or symlink is refused.
-  --timeout=DURATION   Download limit for each source (fetch only; default 5m,
-                       max 1h).
+  --timeout=DURATION   Time per source, up to 1h. Default 30m for releases
+                       across all pages, 5m for each other source. A value
+                       you give applies to each source separately.
   --max-age=AGE        Staleness threshold for inspect (default 7d; e.g. 36h).
   --fail-if-stale      inspect ends with exit code 1 when the file is valid but
                        stale, so that a script need not read the Status line.
 
 A download is limited in size: 1 GiB after decompression for wordfence, 64 MiB
-for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev. Ctrl-C
-(or SIGTERM) stops cleanly: no partial dataset or temporary file is left behind.
+for osv-packagist, which may unpack to 512 MiB, and 32 MiB for cisa-kev.
+For releases the limit is 4 MiB per page and 512 MiB in total. The fetcher
+waits 200 ms between pages. Over 10% invalid rows on one page stops the fetch.
+Ctrl-C (or SIGTERM) stops cleanly. No partial dataset or temporary file is left behind.
 
 Getting a Wordfence API key (free):
   Sign in at wordfence.com, open your account's Integrations section and
@@ -146,30 +161,96 @@ The files are `wordfence.json`, `osv-packagist.json` and `cisa-kev.json`. Every 
 also after one has failed; a failed one keeps its old file. The exit code is then that of a
 failure, and stderr names the source.
 
-What it does on the network:
+### Release data
+
+`fetch --source=releases --out-dir=DIR` writes `DIR/releases.json`.
+It is separate from `all`. There is no single upstream file for `convert`.
+[Find updates](../../guides/find-updates.md) shows the workflow.
+
+The file has format `fleetrune-releases`, version `1.0`, a UTC `generated_at`
+and a `sources` array with `name`, `complete` and `records` for core, plugins
+and themes. Fields can be in any order. Both `inspect` and the scanner
+refuse `generated_at` before 2003-01-01 UTC or more than 24 hours ahead.
+`core.latest` is the newest numbered offer. Two offers of
+the same version count as one release. `core.branches` maps each reported major.minor to its
+highest release. The `plugins` and `themes` objects use lower-case slugs as
+keys. Their values have `latest`, `requires_wp`, `requires_php`, `tested`
+and `last_updated`. A false requirement or tested version becomes null.
+Both queries ask for the update time. Only dates like `2026-12-08 2:29pm GMT`
+are kept, in UTC as `2026-12-08T14:29:00Z`. Missing or invalid dates become null.
+
+Requests ask for 250 entries per page and set `request[browse]=updated`
+to use the same order on every page. New updates can still move entries
+to the front. After reading both directories the fetcher starts at page
+one again in each. It stops at the first page without a usable update time
+later than the start of the fetch, at the last page or after ten pages.
+Theme rows lack `last_updated`, so the second pass reads only page one
+for themes. It merges all valid rows from those pages, keeping the higher release.
+Duplicate and invalid counts describe the first pass. The same row checks,
+byte limits and timeout apply to both passes.
+
+Each plugin and theme source records the following counts.
+Older complete files may lack the `directory` object.
+
+| Field | Meaning |
+| --- | --- |
+| `records` | Distinct lower-case slugs saved |
+| `directory.results` | Largest `info.results` seen while following the reported page count |
+| `directory.duplicates` | Repeated valid slugs. Keep the whole row with the higher [release](../matching.md#two-spellings-of-one-release), the first on a tie |
+| `directory.invalid` | Rows skipped for an invalid slug or version |
+| `invalid_reasons` | Optional list of up to five different reasons for skipping rows, in the order first seen. Only fixed descriptions of the row, slug or version are saved |
+| `complete` | True when the saved and reported counts agree |
+
+A malformed page, more than 10% invalid rows on any page or a count
+outside 99% to 100% of either directory's reported total stops the fetch.
+The previous file stays in place. For a smaller gap the file is written
+with `complete` false for that directory. `fetch` and `inspect` show these
+counts and the share saved, for example `83,409 of 83,524 (99.9%)`.
+Only the exact counts decide acceptance. A gap that would round to 100%
+reads `over 99.9%`. `inspect` gives the reasons when present.
+`inspect --fail-if-stale` checks the generation time alone.
+
+Schedule at most one fetch a day. Allow several minutes for hundreds of
+pages. Every 25 pages the fetcher writes a line such as
+`plugins: page 50 of 334` to stderr, also when redirected.
+The fetcher waits 200 ms before each directory
+request. The limits are 1,000 pages per directory, 4 MiB per reply,
+512 MiB in total after decompression and 60 seconds per attempt. A temporary
+failure gets at most two retries after one and two seconds. A longer
+`Retry-After` on HTTP 429 or a server error takes precedence, in seconds
+or as an HTTP date. Above one minute the fetch stops. The overall
+`--timeout` covers core, both directories, waits, retries and the write.
+The default for releases is 30 minutes.
+
+### Network requests
 
 | Source | Downloads | Sends |
 | --- | --- | --- |
 | `wordfence` | `https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production` | your key |
 | `osv-packagist` | `https://storage.googleapis.com/osv-vulnerabilities/Packagist/all.zip` | no key |
+| `releases` | Public core version check 1.7 and the plugin and theme query APIs 1.2 at WordPress.org | directory fields and paging only, no key |
 | `cisa-kev` | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, and when that fails CISA's copy on `raw.githubusercontent.com` | no key |
 
 - For Wordfence it downloads the v3 **production** feed
   (`https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production`)
   with `Authorization: Bearer <key>`, `Accept` and `User-Agent` headers and
-  nothing else: no site names, no inventory. The other sources get the same request without
-  `Authorization`.
+  nothing else: no site names, no inventory. The other sources get no
+  `Authorization`. Release requests use
+  `FleetRune-advisories/VERSION (+https://fleetrune.com)` as the user agent.
 - HTTPS only, TLS 1.2 or newer, system certificate roots. Redirects to
   another host are refused. `HTTPS_PROXY`/`NO_PROXY` are honoured, and on
   Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`
   ([environment variables](_index.md#environment-variables)).
-- Default overall timeout 5 minutes (`--timeout`, 1s to 1h); 30 s to
-  connect, 2 minutes to the first response byte.
+- Each source gets its own timeout. The default is 30 minutes for
+  `releases` and 5 minutes for each other source. An explicit `--timeout`
+  (1s to 1h) applies afresh to each source in a comma-separated list or
+  `--source=all`. The latter excludes releases. Allow 30 seconds to connect
+  and up to 2 minutes for the response headers, within the attempt limit.
 
 What it does with the answer:
 
 - The Wordfence feed is streamed and converted on the fly; at most 1 GiB is
-  accepted. The other two are read into memory, at most 64 MiB (512 MiB unpacked) and 32 MiB. The output is written to a temporary file next to `--out` with
+  accepted. OSV and CISA are read into memory, at most 64 MiB (512 MiB unpacked) and 32 MiB. The output is written to a temporary file next to `--out` with
   mode 0600, validated, then renamed into place, so a failed fetch leaves
   the previous dataset intact.
 - The key comes only from `WORDFENCE_API_KEY`. A `--key` flag is rejected,

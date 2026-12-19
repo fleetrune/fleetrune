@@ -1,0 +1,20 @@
+{
+  "format":"fleetrune-releases",
+  "version":"1.0",
+  "generated_at":"2026-12-15T00:00:00Z",
+  "sources":[
+    {"name":"core","complete":true,"records":1},
+    {"name":"plugins","complete":true,"records":4,"directory":{"results":4,"duplicates":0,"invalid":0}},
+    {"name":"themes","complete":true,"records":1,"directory":{"results":1,"duplicates":0,"invalid":0}}
+  ],
+  "core":{"latest":"6.9","branches":{"6.9":"6.9"}},
+  "plugins":{
+    "agency-tools":{"latest":"2.1","requires_wp":"6.8","requires_php":"8.1","tested":"6.9","last_updated":"2026-12-01T00:00:00Z"},
+    "agency-loader":{"latest":"2","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null},
+    "acme-premium":{"latest":"9","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null},
+    "hello-dolly":{"latest":"1.7","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null}
+  },
+  "themes":{
+    "agency-base":{"latest":"v4.2.0","requires_wp":null,"requires_php":null,"tested":null,"last_updated":null}
+  }
+}

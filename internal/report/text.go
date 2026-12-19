@@ -44,6 +44,15 @@ func renderText(inv *model.Inventory, opts Options) string {
 	}
 	r.vulnerabilities()
 	r.accepted()
+	if inv.ReleaseData != nil {
+		r.heading("UPDATES")
+		if inv.ReleaseData.Stale {
+			r.para(textReleaseStale, "  ! ", "    ", tf.Yellow)
+		}
+		for _, line := range releaseLines(inv) {
+			r.para(line, "  ", "    ", tf.Plain)
+		}
+	}
 	r.plugins()
 	r.themes()
 	r.composer()

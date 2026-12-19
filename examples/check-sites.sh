@@ -34,6 +34,7 @@
 # --out-dir=DIR/data` writes it:
 #   DIR/data/wordfence.json       needed
 #   DIR/data/osv-packagist.json   if it is there, Composer packages are checked
+#   DIR/data/releases.json        if present, compare public releases offline
 #   DIR/data/cisa-kev.json        if it is there, findings on this list of known
 #                                 exploited vulnerabilities are marked
 # DIR/advisories.json and DIR/cisa-kev.json, where earlier versions of this
@@ -145,6 +146,7 @@ if [ -n "$packages" ]; then
   composer=(--composer)
 fi
 if [ -n "$exploited" ]; then options+=(--exploited="$exploited"); fi
+if there "$base/data/releases.json"; then options+=(--releases="$base/data/releases.json"); fi
 if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
 
 # Check the programs of this job only. In particular, the collector can

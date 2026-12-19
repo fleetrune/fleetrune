@@ -1,6 +1,8 @@
 {
+  "release_coverage": null,
   "sites": [
     {
+      "updates": null,
       "core_differences": null,
       "name": "clinic",
       "file": "clinic.json",
@@ -43,6 +45,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "events",
       "file": "events.json",
@@ -82,6 +85,7 @@
       "missing_software": 0
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "acme-shop",
       "file": "acme-shop.json",
@@ -121,6 +125,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "dental",
       "file": "dental.json",
@@ -148,6 +153,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "bakery",
       "file": "bakery.json",
@@ -187,6 +193,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "florist",
       "file": "florist.json",

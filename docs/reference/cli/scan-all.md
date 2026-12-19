@@ -54,6 +54,8 @@ site.
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
                                 Nothing else is accepted there.
+  --releases=FILE               as for scan. Read once for all sites, outside them.
+  --max-release-age=AGE         as for scan (default 7d). Both flags are global.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
@@ -107,7 +109,7 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file, --core-checksums file or --exploited list stops it
+invalid accepted file, --releases file, --core-checksums file or --exploited list stops it
 before the first scan.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
@@ -138,6 +140,12 @@ result, 4 if DIR cannot be read.
 mkdir -p -m 700 "$HOME/fleetrune-demo"
 fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/advisories/sample-advisories.json testdata/sites/standard testdata/sites/bedrock
 ```
+
+[Release data](scan.md#release-data) is global. Put `--releases=FILE` and
+`--max-release-age=AGE` on the command line. Neither goes in the sites file.
+The scanner checks the file outside every site and loads it once before
+creating any inventories. Old data gives a warning on stderr for each site.
+The summary shows coverage for both directories.
 
 ## The sites
 

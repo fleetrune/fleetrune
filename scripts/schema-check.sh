@@ -106,6 +106,14 @@ for dir in testdata/sites/*/; do
 		--exploited="$list" --accepted="$work/accepted/scan.json" --max-advisory-age=3650d
 done
 
+scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
+sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
+scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
+cp -R testdata/sites/standard "$work/multiple"
+mv "$work/multiple/wp-content/plugins/agency-tools/agency-tools.php" "$work/multiple/wp-content/plugins/agency-tools/start.php"
+scan multiple 0,1 "$work/multiple" --releases=testdata/advisories/sample-releases.json
+scan releases-packages 0,1 testdata/sites/bedrock --releases=testdata/advisories/sample-releases.json --include-composer
+
 # Format 1.2: the highest fix of woocommerce in this dataset is vulnerable itself,
 # so the scan names a later version in update_advice. The list of exploited ones
 # makes it 1.1 first.
@@ -114,6 +122,9 @@ sums=testdata/checksums/checksums-6.7.1-en_US.json
 scan optional 0 testdata/sites/standard --include-composer=if-present
 scan checksums 0 testdata/sites/standard --core-checksums="$sums"
 "$work/fleetrune" rematch "$work/docs/checksums.json" --advisories="$ds" --format=json >"$work/docs/rematched.json" || [[ $? == 1 ]]
+# A rematch keeps the release comparison of the collection.
+scan releases-advisories 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --advisories="$ds" --max-advisory-age=3650d
+"$work/fleetrune" rematch "$work/docs/releases-advisories.json" --advisories="$ds" --max-advisory-age=3650d --format=json >"$work/docs/releases-rematched.json" || [[ $? == 1 ]]
 printf '%s\n' '{"checksums":{"wp-includes/version.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
 scan release-mismatch 5 testdata/sites/standard --core-checksums="$work/checksums-6.7.1.json" --fail-on=checksums
 mkdir -p "$work/large/wp-includes" "$work/large/wp-content/plugins" "$work/large/wp-content/themes"
@@ -185,7 +196,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
-for name in core-differences wrong-release nodev; do
+for name in core-differences wrong-release nodev branches; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
 	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
 		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
@@ -313,6 +324,47 @@ control(inv, "invalid comparison time", rematched, lambda d: d.update(matched_at
 control(inv, "rematch in 1.1", marked, lambda d: d.update(rematched=True, matched_at=d["collected_at"], matched_by=d["scanner_version"]))
 control(inv, "stale collection in 1.0", doc, lambda d: d.update(collection_stale=True))
 
+releases = load(pathlib.Path(sys.argv[2]) / "releases.json")
+if releases["schema_version"] != "1.2" or releases["wordpress"]["release"]["state"] != "update_available":
+    sys.exit("schema-check: expected a core update")
+branches = load(pathlib.Path(sys.argv[2]) / "branches.json")
+if branches["wordpress"]["release"].get("branch_latest") != "6.7.13":
+    sys.exit("schema-check: expected the newest release on the installed branch")
+extra = next(i for i, p in enumerate(releases["plugins"]) if p["entry_id"].endswith("-cli.php"))
+if releases["plugins"][extra]["release"].get("reason") != "identity uncertain: extra plugin entry":
+    sys.exit("schema-check: expected an extra plugin entry")
+multiple = load(pathlib.Path(sys.argv[2]) / "multiple.json")
+note = "main file unknown: several plugin entries in this folder"
+if sum(p["release"].get("note") == note for p in multiple["plugins"]) != 2:
+    sys.exit("schema-check: expected two entries without a main file")
+control(inv, "unknown release note", multiple, lambda d: d["plugins"][extra]["release"].update(note="unknown"))
+control(inv, "note on extra entry", releases, lambda d: d["plugins"][extra]["release"].update(note=note))
+control(inv, "note on theme", releases, lambda d: d["themes"][0]["release"].update(note=note))
+control(inv, "bad branch release", branches, lambda d: d["wordpress"]["release"].update(branch_latest="6.7-RC"))
+control(inv, "branch on plugin", releases, lambda d: d["plugins"][extra]["release"].update(branch_latest="6.7.13"))
+control(inv, "missing source reason", releases, lambda d: d["plugins"][extra]["release"].pop("reason"))
+control(inv, "unknown source reason", releases, lambda d: d["plugins"][extra]["release"].update(reason="unknown"))
+control(inv, "theme reason on plugin", releases, lambda d: d["plugins"][extra]["release"].update(reason="identity uncertain: child theme"))
+control(inv, "early release date", releases, lambda d: d["release_data"].update(generated_at="0001-01-01T00:00:00Z"))
+control(inv, "release date too far ahead", releases, lambda d: d["release_data"].update(age=-86401))
+control(inv, "missing release data", releases, lambda d: d.pop("release_data"))
+control(inv, "release path", releases, lambda d: d["release_data"].update(file="../secret"))
+control(inv, "missing plugin counts", releases, lambda d: d["release_data"].pop("plugins"))
+control(inv, "missing theme total", releases, lambda d: d["release_data"]["themes"].pop("results"))
+control(inv, "empty plugin directory", releases, lambda d: d["release_data"]["plugins"].update(records=0))
+control(inv, "theme directory too large", releases, lambda d: d["release_data"]["themes"].update(results=150001))
+control(inv, "missing plugin release", releases, lambda d: d["plugins"][0].pop("release"))
+control(inv, "custom source", releases, lambda d: d["plugins"][0].update(release=d["wordpress"]["release"]))
+control(inv, "release state", releases, lambda d: d["wordpress"]["release"].update(state="wrong"))
+control(inv, "release in 1.0", doc, lambda d: d["wordpress"].update(release=releases["wordpress"]["release"]))
+control(inv, "release data in 1.1", marked, lambda d: d.update(release_data=releases["release_data"]))
+collected = load(pathlib.Path(sys.argv[2]) / "releases-advisories.json")
+again = load(pathlib.Path(sys.argv[2]) / "releases-rematched.json")
+release_parts = lambda d: (d["release_data"], d["wordpress"]["release"], [p["release"] for p in d["plugins"]], [t["release"] for t in d["themes"]])
+if again.get("rematched") is not True or release_parts(again) != release_parts(collected):
+    sys.exit("schema-check: a rematch changed the release comparison")
+control(inv, "release data from an old collector", again, lambda d: d.update(scanner_version="0.2.0"))
+control(inv, "rematched release data in 1.2 by an old matcher", again, lambda d: d.update(matched_by="0.3.0"))
 advised = load(pathlib.Path(sys.argv[2]) / "advised.json")
 if advised["schema_version"] != "1.2" or not any(f["update_advice"] for f in advised["findings"]):
     sys.exit("schema-check: the control document of format 1.2 has no advice")

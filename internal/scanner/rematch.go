@@ -68,5 +68,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	} else {
 		inv.Extend12()
 	}
-	return finish(&inv, opts, now, updates)
+	// release_data and every release object describe the release file
+	// at collection time. They stay as collected, like the components.
+	return finish(&inv, opts, now, updates, nil)
 }

@@ -22,12 +22,13 @@ type Options struct{ CoreDir, ContentDir string }
 
 // Result is the WordPress part of an inventory.
 type Result struct {
-	Locale    string // literal package locale, used only to select checksums
-	CoreDir   string // selected root-relative directory, never exported in the inventory
-	WordPress model.WordPress
-	Plugins   []model.Plugin // nil if the check could not run at all
-	Themes    []model.Theme  // nil if the check could not run at all
-	Checks    []model.Check  // exactly three, in order: core, plugins, themes
+	ReleaseHints model.ReleaseHints
+	Locale       string // literal package locale, used only to select checksums
+	CoreDir      string // selected root-relative directory, never exported in the inventory
+	WordPress    model.WordPress
+	Plugins      []model.Plugin // nil if the check could not run at all
+	Themes       []model.Theme  // nil if the check could not run at all
+	Checks       []model.Check  // exactly three, in order: core, plugins, themes
 }
 
 // Layout errors. Scan returns no other errors; everything else is reported
@@ -53,6 +54,7 @@ type scanner struct {
 	// policy.MaxComponents. Composer packages are counted separately by the
 	// composer package; the caller combines both if it needs a global total.
 	components int
+	hints      model.ReleaseHints
 }
 
 func (s *scanner) full() bool { return s.components >= policy.MaxComponents }
@@ -71,12 +73,13 @@ func Scan(fs fsread.FS, opts Options) (Result, error) {
 	plugins, pluginCheck := s.scanPlugins(content)
 	themes, themeCheck := s.scanThemes(content)
 	return Result{
-		Locale:    s.locale,
-		CoreDir:   core,
-		WordPress: model.WordPress{Layout: layout, Version: version},
-		Plugins:   plugins,
-		Themes:    themes,
-		Checks:    []model.Check{coreCheck, pluginCheck, themeCheck},
+		Locale:       s.locale,
+		ReleaseHints: s.hints,
+		CoreDir:      core,
+		WordPress:    model.WordPress{Layout: layout, Version: version},
+		Plugins:      plugins,
+		Themes:       themes,
+		Checks:       []model.Check{coreCheck, pluginCheck, themeCheck},
 	}, nil
 }
 

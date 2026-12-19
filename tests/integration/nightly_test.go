@@ -660,3 +660,27 @@ func TestNightlyMissingSoftwareCoverage(t *testing.T) {
 	n.next()
 	n.check("same plugin", env, 0, nil, nil)
 }
+
+func TestNightlyReleaseAlerts(t *testing.T) {
+	n := newNightly(t)
+	n.list("shop " + site("bedrock"))
+	data := filepath.Join(n.base, "data")
+	sampleData(t, data, time.Hour)
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "testdata/advisories/sample-releases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	writeFile(t, filepath.Join(data, "releases.json"), current)
+	n.check("findings only", nil, 5, nil, []string{"6.9"})
+	n.next()
+	alert := []string{"ALERT_ON=updates"}
+	n.check("updates", alert, 5, []string{"6.9", "shop"}, nil)
+	n.next()
+	n.check("same release", alert, 0, nil, nil)
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(current, `:"6.9"`, `:"6.9.1"`))
+	n.check("later release", alert, 5, []string{"6.9.1", "shop"}, nil)
+	n.next()
+	n.check("later release without opt-in", nil, 0, nil, nil)
+}

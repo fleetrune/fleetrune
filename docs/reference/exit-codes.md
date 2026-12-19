@@ -18,7 +18,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 
 | Program | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fleetrune scan` | complete | partial | usage, or a dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
+| `fleetrune scan` | complete | partial | usage, or a release file, dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | finding or checksum threshold hit | `findings --fail-on=incomplete` hit |
@@ -44,14 +44,15 @@ Exit codes
 
 fleetrune scan
   0  Scan complete for every selected check. Findings do not change this
-     unless --fail-on is given.
+     unless --fail-on is given. Available releases and stale release data
+     do not change scan exit codes.
   1  Partial: an inventory was written, but a check could not finish (an
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why. Also when a requested core comparison
      has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --exploited list, accepted file
+     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file
      or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
@@ -80,7 +81,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list, accepted file or --core-checksums file.
+     --exploited list, --releases file, accepted file or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  Finding or checksum threshold hit on at least one site.
@@ -149,11 +150,23 @@ The sections below add the exact conditions.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`; a release file, dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 6 and 1. | report |
 | 6 | `--fail-on=incomplete` found a gap. Wins over 1. | report |
+
+[Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
+Old release data gives a warning on stderr in every format. An uncertain
+identity skips that comparison without changing the exit code.
+A "main file unknown" note keeps the comparison. Neither that note nor
+the core branch counts change the exit code.
+A file dated before 2003-01-01 UTC or more than 24 hours ahead gives 2.
+Directory coverage of 99% or more
+appears in the report without a warning. Lower coverage in either
+directory or any other unusable release file gives 2.
+Only the example nightly script can alert on updates, with `ALERT_ON=updates`
+(exit 5 for a newly available release).
 
 [Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
 when any listed core file differs or is missing, including `release_mismatch`.
@@ -194,6 +207,11 @@ these holds for a result:
   A partial vulnerability check still counts.
 - Any supplied dataset or exploited list was stale **at scan time**.
   Reading a saved inventory does not age its data again.
+
+[Release comparisons](../guides/find-updates.md) are not a vulnerability
+check and never count. A scan without `--releases`, stale release data or
+a state such as `not_listed`, `not_checked_source` or `not_comparable`
+gives no 6.
 
 Optional checks left off do not count. A severity still needs
 `--advisories` on a scan. The requirements for `exploited` and `checksums`
@@ -292,6 +310,14 @@ stdout fails.
 | 4 | Network or feed server error, including rate limiting (HTTP 429) and timeouts; interrupted by Ctrl-C or SIGTERM; writing to stdout failed |
 | 5 | Invalid or oversized feed or dataset |
 | 6 | Writing the dataset to disk failed (full disk, I/O error); the previous dataset, if any, is unchanged |
+
+A [release fetch](cli/fleetrune-advisories.md#release-data) with a gap
+of at most 1% in each directory succeeds (0). A larger gap in either
+directory or more than 10% invalid rows on one page gives 5. The previous
+file stays in place. A timeout gives 4. The default is 30 minutes for
+releases and 5 minutes for each other source. `inspect --fail-if-stale`
+gives 1 for an old release file. A generation time outside the allowed
+dates above gives 5 with or without that flag.
 
 ## fleetrune-upload
 

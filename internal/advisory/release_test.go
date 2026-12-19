@@ -1,6 +1,8 @@
 package advisory
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -274,6 +276,83 @@ func TestSpellingMatters(t *testing.T) {
 		"6.9.1": false, "2.1.3": false, "2.10.30.4": false, "dev": false, "": false} {
 		if SpellingMatters(v) != want {
 			t.Errorf("SpellingMatters(%q) is %v", v, !want)
+		}
+	}
+}
+
+func TestPublishedRelease(t *testing.T) {
+	for _, c := range []struct{ typ, installed, latest, state string }{
+		{"core", "6.9", "6.9.0", "up_to_date"}, {"plugin", "v3.4", "3.4", "up_to_date"}, {"theme", "V7.2", "7.2", "up_to_date"},
+		{"plugin", "3.4-RC1", "3.4", "update_available"}, {"plugin", "4", "3", "newer_than_listed"}, {"plugin", "bad", "4", "not_comparable"},
+		// Different releases that tie in order: neither is the listed one.
+		{"plugin", "6.9", "6.9.0", "not_comparable"}, {"theme", "2.1-ce", "2.1-ee", "not_comparable"}, {"plugin", "1.0-p1", "1.0-patch1", "not_comparable"},
+		{"core", "6.9-beta1", "6.9-bogus1", "not_comparable"},
+	} {
+		if got := ReleaseState(c.typ, &c.installed, &c.latest); got != c.state {
+			t.Errorf("%v: %s", c, got)
+		}
+	}
+	v := "1.0"
+	if ReleaseState("plugin", nil, &v) != "version_unknown" || ReleaseState("plugin", &v, nil) != "not_comparable" {
+		t.Error("missing versions")
+	}
+}
+
+// TestReleaseStateCases derives the release state from the shared contract:
+// the same release is up to date in any spelling, and a tie between two
+// different releases is not comparable.
+func TestReleaseStateCases(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/versions/compare-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Type, A, B string
+		Same       bool `json:"same_release"`
+		Order      int
+		Comparable bool
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	ties := 0
+	for _, tc := range cases {
+		for _, pair := range [][3]any{{tc.A, tc.B, tc.Order}, {tc.B, tc.A, -tc.Order}} {
+			installed, latest, order := pair[0].(string), pair[1].(string), pair[2].(int)
+			want := model.ReleaseNotComparable
+			switch {
+			case !tc.Comparable:
+			case order < 0:
+				want = model.ReleaseAvailable
+			case order > 0:
+				want = model.ReleaseAhead
+			case tc.Same:
+				want = model.ReleaseCurrent
+			default:
+				ties++
+			}
+			if got := ReleaseState(tc.Type, &installed, &latest); got != want {
+				t.Errorf("%s %q installed, %q listed: %s, want %s", tc.Type, installed, latest, got, want)
+			}
+		}
+	}
+	if ties == 0 {
+		t.Error("the contract has no tie between different releases")
+	}
+}
+
+func TestDirectorySpellings(t *testing.T) {
+	for _, tc := range []struct {
+		slug, version string
+		valid         bool
+	}{
+		{"7-demo-2", "1.0.0-beta", true}, {"123", "2024.11.3", true},
+		{"-demo", "beta", false}, {"../demo", "1/2", false},
+		{"demo\x1b", "1\x1b", false}, {"demo\u202e", "1\n2", false},
+		{strings.Repeat("a", 201), strings.Repeat("1", 65), false},
+	} {
+		if ValidIdentifier(tc.slug) != tc.valid || ValidVersion(tc.version) != tc.valid {
+			t.Errorf("slug %q, version %q, want valid %v", tc.slug, tc.version, tc.valid)
 		}
 	}
 }

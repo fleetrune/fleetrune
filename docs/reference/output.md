@@ -16,6 +16,14 @@ What a scan prints and where, and what it means when a scan is not complete.
 | `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. Plain `--advisories` writes 1.0, without `update_to` | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
+- With [`--releases`](../guides/find-updates.md), Updates shows installed
+  and latest versions for up to 20 entries and counts the rest. The
+  requirements beside them apply to the latest release. The coverage line
+  counts unchecked components and gives the percentage of each directory
+  saved. The section gives the generation time and age at the scan,
+  the newest release on the installed core branch when listed and any
+  uncertain identities. Old data gives a warning in the report and on
+  stderr in every scan format. The comparison stays in the report.
 - `fleetrune scan` writes nothing but stdout and stderr. It creates no
   files; a shell redirect does. Write output **outside** the site directory.
   `scan-all` writes into `--out`. [Rematch](cli/rematch.md) can write into `--out-dir`.

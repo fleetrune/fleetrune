@@ -61,6 +61,8 @@
 #              a severity and "exploited". Add checksums for differing or missing
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
+#              Use updates alone for newly available releases. Needs
+#              DIR/data/releases.json. The default ignores updates.
 #   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
 #              on the first run. Sites without a new inventory are listed
 #              separately. Skipped entries have counts only. Default: 0.
@@ -351,12 +353,55 @@ severity="${severity#,}"
 severity="${severity%,}"
 # Keep the lines of the mail the same when started from a narrow terminal.
 export COLUMNS=100
-if [ -n "$since" ]; then
+# Compare only scanner-written fields with fixed grammars. A site can have
+# two entries under the same plugin slug. Never compare their versions as one.
+new_updates() {
+  local file previous
+  for file in "$new"/*.json; do
+    previous="$work/old/${file##*/}"
+    if [ ! -f "$previous" ]; then previous=/dev/null; fi
+    LC_ALL=C awk -F '"' '
+      /^  "release_data": [{]/ && FILENAME == ARGV[2] { have = 1 }
+      /^  "wordpress": [{]/ { section = "core"; id = "wordpress"; changed = 0 }
+      /^  "(plugins|themes)": / { section = $2 }
+      /^  "(composer|composer_development_left_out)": / { section = "" }
+      /^    [{]$/ { id = ""; changed = 0 }
+      /^      "(slug|entry_id)": / { id = $4 }
+      /^ +"latest": / { latest = $4 }
+      /^ +"state": "update_available"/ { changed = 1 }
+      section && changed && (/^  [}]/ || /^    [}]/ && section != "core") {
+        key = section SUBSEP id SUBSEP latest
+        if (FILENAME == ARGV[1]) old[key] = 1
+        else if (!(key in old)) found = 1
+        changed = 0
+      }
+      END { if (!have) exit 2; if (found) exit 5 }
+    ' "$previous" "$file"
+    case $? in
+      0) ;;
+      5) found_updates=1 ;;
+      *) return 2 ;;
+    esac
+  done
+}
+
+if [ "$alert_on" = updates ]; then
+  found_updates=0
+  if ! new_updates; then
+    news="ALERT_ON=updates needs data/releases.json and a readable inventory for every result."
+    compare=2
+  else
+    news="$("$scanner" fleet updates "$new" 2>&1)"
+    compare=$?
+    if [ "$compare" -eq 0 ] && [ "$found_updates" -eq 1 ]; then compare=5; fi
+  fi
+elif [ -n "$since" ]; then
   news="$("$scanner" fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
+  compare=$?
 else
   news="$("$scanner" fleet findings "$new" ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"
+  compare=$?
 fi
-compare=$?
 # The reader chose an alert level, not the flags used to get this view.
 # Leave the attribution and the links to the advisories intact.
 level="the alert level"
@@ -386,7 +431,7 @@ if [ -z "$since" ] && [ "$status" -eq 0 ] && cat "$new"/*.json | grep -E '^  "mi
 # text in them can look like one. Data counts as stale too when its date is more
 # than 24 hours after the scan.
 dates() {
-  cat "$new"/*.json | LC_ALL=C awk -v want="$1" '
+  cat "$new"/*.json | LC_ALL=C awk -v want="$1" -v level="$alert_on" '
     function seconds(t,   y, m) {
       y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0
       if (m < 3) { y--; m += 12 }
@@ -401,10 +446,11 @@ dates() {
       name = fetched = second = ""; stale = 0
       if ($1 == "\"advisories\":") name = "advisory dataset"
       if ($1 == "\"composer_advisories\":") name = "Composer advisory dataset"
+      if ($1 == "\"release_data\":" && level == "updates") name = "release data"
       if ($1 == "\"known_exploited\":") name = "list of known exploited vulnerabilities"
     }
     name == "" { next }
-    /^    "fetched_at": "/ { fetched = value() }
+    /^    "(fetched_at|generated_at)": "/ { fetched = value() }
     /^    "feed_updated_at": "/ { second = value(); what = "feed updated" }
     /^    "released_at": "/ { second = value(); what = "released" }
     /^    "stale": true/ { stale = 1 }
@@ -509,12 +555,14 @@ report() {
   fi
   if [ -n "$old" ]; then
     echo
-    echo "THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:"
+    if [ "$alert_on" = updates ]; then echo "OLD DATA. Check the dates before acting on updates."
+    else echo "THE VULNERABILITY DATA IS OLD. Newer vulnerabilities were not checked:"; fi
     printf '%s\n' "$old" | sed 's/^/  /'
   fi
   if [ -n "$future" ]; then
     echo
-    echo "THE VULNERABILITY DATA HAS A DATE IN THE FUTURE, so nobody can tell how old it is."
+    if [ "$alert_on" = updates ]; then echo "DATA DATED IN THE FUTURE."
+    else echo "THE VULNERABILITY DATA HAS A DATE IN THE FUTURE, so nobody can tell how old it is."; fi
     echo "Check the clock of this computer and of the one that fetched it, then fetch it again:"
     printf '%s\n' "$future" | sed 's/^/  /'
   fi

@@ -19,7 +19,7 @@ There are three versions. A scan writes **1.0**, and **1.1** when it is given
 with the same meaning, and adds four at the top and eleven in each finding
 ([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
 1.1 writes **1.2** instead when `update_to` cannot say what the scan found, and every scan with
-`--core-checksums` or `--no-composer-dev` writes 1.2. So does
+`--releases`, `--core-checksums` or `--no-composer-dev` writes 1.2. So does
 `--include-composer=if-present` when the lockfile is missing.
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
@@ -87,7 +87,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | 1.1 when the scan was given an accepted vulnerabilities file (`--accepted`), a list of known exploited vulnerabilities (`--exploited`) or a dataset about Composer packages, otherwise 1.0. 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, or instead of 1.1 when update\_advice says more than update\_to: when update\_to is null on a finding that an update clears. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
@@ -96,6 +96,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
+| `release_data` | object | no |  |  |
 | `wordpress` | object | yes |  |  |
 | `plugins` | array of object | yes, nullable | at most 5000 items |  |
 | `themes` | array of object | yes, nullable | at most 5000 items |  |
@@ -119,21 +120,60 @@ Only a rematch has matched\_at, matched\_by and rematched. It always writes 1.2.
 
 A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale\_collection.
 
+Release data and comparisons appear together, only in 1.2. A rematch keeps them as collected, so the collector cannot predate the 0.3.1 line either.
+
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
 In format 1.2 each finding has update\_advice and the inventory has composer\_development\_left\_out, mismatched\_checksum\_version, core\_checksums and six checks. In 1.0 and 1.1 these fields are absent and there are five checks.
+
+Fields of `release_data`. Snapshot used with `--releases`. Age is in seconds at scan time. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `release_data.generated_at` | string | yes | format `date-time`; a long pattern, see the schema file | Time of generation in UTC, from 2003-01-01 through 24 hours after the scan. |
+| `release_data.age` | integer | yes | at least -86400 |  |
+| `release_data.stale` | boolean | yes |  |  |
+| `release_data.file` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `release_data.plugins` | object | yes |  |  |
+| `release_data.themes` | object | yes |  |  |
+
+Fields of `release_data.plugins`. Different slugs saved and largest reported total. At least 99% of each directory must be present. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `release_data.plugins.records` | integer | yes | 1 to 150000 | Different slugs saved. |
+| `release_data.plugins.results` | integer | yes | 1 to 150000 | Largest total reported during the fetch. |
+
+Fields of `release_data.themes`. Different slugs saved and largest reported total. At least 99% of each directory must be present. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `release_data.themes.records` | integer | yes | 1 to 150000 | Different slugs saved. |
+| `release_data.themes.results` | integer | yes | 1 to 150000 | Largest total reported during the fetch. |
 
 Fields of `wordpress`. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `wordpress.release` | object | no |  |  |
 | `wordpress.layout` | string | yes | one of `standard`, `bedrock`, `custom` |  |
 | `wordpress.version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Parsed core version; null when unknown. |
+
+Fields of `wordpress.release`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `wordpress.release.latest` | string | yes | at most 64 characters; pattern `^[0-9]+[.][0-9]+([.][0-9]+)?$` | Newest release across all branches. |
+| `wordpress.release.branch_latest` | string | no | at most 64 characters; pattern `^[0-9]+[.][0-9]+([.][0-9]+)?$` | Newest release on the installed major.minor branch, when listed. |
+| `wordpress.release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `version_unknown`, `not_comparable` |  |
+| `wordpress.release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `wordpress.release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
 
 Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `plugins[].release` | object | no |  |  |
 | `plugins[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `plugins[].entry_id` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Path relative to the plugins or mu-plugins directory. |
 | `plugins[].kind` | string | yes | one of `standard`, `must_use` |  |
@@ -143,10 +183,26 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
 | `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2: activation is not determined. |
 
+Fields of `plugins[].release`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `plugins[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `plugins[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `plugins[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
+| `plugins[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
+| `plugins[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `plugins[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+
+A reason is required exactly when the state is not\_checked\_source.
+
+Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.
+
 Fields of `themes[]`. One theme directory with a style.css header. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `themes[].release` | object | no |  |  |
 | `themes[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Theme directory name, or \<group\>/\<theme\> for nested themes. |
 | `themes[].version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
@@ -154,13 +210,44 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2. |
 
+Fields of `themes[].release`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `themes[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `themes[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `themes[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
+| `themes[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
+| `themes[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `themes[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+
+A reason is required exactly when the state is not\_checked\_source.
+
+Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.
+
 Fields of `composer[]`. One package from composer.lock. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `composer[].release` | object | no |  |  |
 | `composer[].name` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
 | `composer[].version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar, or a branch version dev-\<branch\> whose branch may lack a digit and may contain '/' (dev-main, dev-feature/login). |
 | `composer[].group` | string | yes | one of `runtime`, `development` |  |
+
+Fields of `composer[].release`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `composer[].release.latest` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `composer[].release.state` | string | yes | one of `update_available`, `up_to_date`, `newer_than_listed`, `not_listed`, `not_checked_source`, `version_unknown`, `not_comparable` |  |
+| `composer[].release.note` | string | no | always `main file unknown: several plugin entries in this folder` | Only for plugin folders with several entries and no unique main file. |
+| `composer[].release.reason` | string | no | one of `identity uncertain: single-file plugin`, `identity uncertain: extra plugin entry`, `identity uncertain: nested theme`, `identity uncertain: child theme`, `custom update source`, `must-use plugin`, `Composer package` | Only for not\_checked\_source. |
+| `composer[].release.requires_wp` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+| `composer[].release.requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Version grammar: 1 to 64 bytes of \[A-Za-z0-9.+\_\~-\] containing at least one digit. |
+
+A reason is required exactly when the state is not\_checked\_source.
+
+Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.
 
 Fields of `advisories`. The advisory dataset the scan was matched against. No other fields are allowed.
 
@@ -480,6 +567,63 @@ On a 1.2 scan, `advisories.fetched_at` and `composer_advisories.fetched_at`
 can be at most 24 hours after `collected_at`. A rematch can use data
 fetched much later. All readers check this time limit in Go. JSON Schema
 cannot compare two dates. These checks cannot authenticate the file.
+
+Only a scan with [`--releases`](../guides/find-updates.md) adds
+`release_data` and a `release` object to `wordpress` and every entry of
+`plugins`, `themes` and `composer`. They appear together. There is no
+additional check ID. Without the option they are absent even in 1.2.
+
+- `release_data.generated_at` is the UTC fetch time. `age` counts seconds
+  to `collected_at` and is negative for a future date. `stale` is decided
+  at scan time against `--max-release-age`. Dates before 2003-01-01 UTC or
+  more than 24 hours after the scan are invalid. `file` holds just the file
+  name, or `withheld` if it does not fit the identifier grammar. Use a
+  neutral name.
+- `release_data.plugins` and `release_data.themes` each hold `records`
+  (distinct slugs saved) and `results` (largest reported total). For an
+  older complete file without totals, both equal the saved count. Each
+  directory must have 99% to 100% of its total before rounding. The two
+  totals together cannot exceed 150,000. These counts became required
+  during development of 1.2. Scan again for older release comparisons.
+- `release.latest` is the listed version or null. `requires_wp` and
+  `requires_php` are the listed release's requirements or null. The outer
+  fields come from the installed headers. No PHP version is detected.
+- `wordpress.release.latest` is the newest core release across all branches.
+  `branch_latest` is present only when the file lists the installed numbered
+  major.minor branch. A leading `v` or `V` and a suffix such as `-RC1` do
+  not change the branch. The branch release cannot exceed `latest`.
+  Both requirements are null.
+- `release.reason` is present only for `not_checked_source`. It names the
+  source or says why the [identity is uncertain](../guides/find-updates.md#check-the-source).
+  The listed version and requirements are null. Scan again if an older
+  development inventory lacks these reasons.
+- `plugins[].release.note` says "main file unknown: several plugin entries in this folder"
+  when several standard entries share a folder and no single file matches
+  the folder name ignoring case. Each gets the usual comparison unless
+  it has a custom update source. With one matching file, the others get
+  `not_checked_source` and the extra entry reason. Scan again if an older
+  development inventory used the previous rule.
+- `release.state` is independent of `fixed_version`, `update_to` and
+  `update_advice`. The comparison uses the [version key](matching.md#version-comparison)
+  of the component type, as the fleet views do: `v7.2` and `7.2` are one
+  release. A trailing zero alone does not count as an update. For a plugin
+  or theme, two different tags that tie in release order, such as `2.0`
+  and `2.0.0` or `1.0-p1` and `1.0-patch1`, give `not_comparable`, not
+  `up_to_date`.
+- A [`rematch`](cli/rematch.md) keeps `release_data` and every `release`
+  object exactly as collected. They describe the release file used at scan
+  time, and `release_data.age` still counts to `collected_at`. Scan again
+  with a newer release file to compare with newer releases.
+
+| State | Meaning |
+| --- | --- |
+| `update_available` | A listed release is newer than installed, on the installed core branch or overall |
+| `up_to_date` | Same release, in any spelling of it |
+| `newer_than_listed` | Installed is newer |
+| `not_listed` | No matching slug in this copy of the directory. It may be premium, custom, closed or missed by the fetch |
+| `not_checked_source` | Uncertain identity, own update source, must-use plugin or Composer package |
+| `version_unknown` | No installed version available |
+| `not_comparable` | Malformed installed version, no usable version for a listed slug, or a different plugin or theme tag that ties in release order |
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required

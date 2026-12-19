@@ -18,19 +18,19 @@ import (
 	"github.com/fleetrune/fleetrune/schemas"
 )
 
-var fleetCommands = []string{"summary", "find", "components", "findings", "diff", "brief", "check-answer"}
+var fleetCommands = []string{"summary", "find", "components", "updates", "findings", "diff", "brief", "check-answer"}
 
 func cmdFleet(args []string, e env) int {
 	if len(args) == 0 {
 		// A missing subcommand is a usage error: help goes to stderr so a
 		// script that captures stdout gets nothing it could mistake for a view.
 		io.WriteString(e.stderr, reflow(helpFleet, termWidth(e.getenv)))
-		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: summary, find, components, findings, diff, brief or check-answer")
+		fmt.Fprintln(e.stderr, "fleetrune: error: fleet needs a subcommand: summary, find, components, updates, findings, diff, brief or check-answer")
 		return exitUsage
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
-	case "summary", "find", "components", "findings":
+	case "summary", "find", "components", "updates", "findings":
 	case "diff":
 		return cmdFleetDiff(rest, e)
 	case "brief":
@@ -41,9 +41,9 @@ func cmdFleet(args []string, e env) int {
 		return e.text(helpFleet)
 	default:
 		if strings.HasPrefix(sub, "-") {
-			return usageErr(e, "fleet needs a subcommand before flags: summary, find, components, findings, diff, brief or check-answer", "fleet")
+			return usageErr(e, "fleet needs a subcommand before flags: summary, find, components, updates, findings, diff, brief or check-answer", "fleet")
 		}
-		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use summary, find, components, findings, diff, brief or check-answer)"
+		msg := "unknown fleet subcommand " + quoteArg(sub) + " (use summary, find, components, updates, findings, diff, brief or check-answer)"
 		if s := closest(sub, fleetCommands); s != "" {
 			msg = "unknown fleet subcommand " + quoteArg(sub) + "; did you mean: fleetrune fleet " + s + "?"
 		}
@@ -150,6 +150,8 @@ func cmdFleet(args []string, e env) int {
 	sites = fleet.AsOf(sites, e.now())
 	var view any
 	switch sub {
+	case "updates":
+		view = fleet.Updates(sites)
 	case "summary":
 		view = fleet.Summary(sites, e.now())
 	case "find":

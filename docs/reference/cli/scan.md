@@ -41,6 +41,26 @@ Output:
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
 
+Available releases:
+  --releases=FILE               compare core and public plugins and themes offline.
+                                Use releases.json from fleetrune-advisories fetch
+                                --source=releases --out-dir=DIR. Keep it outside
+                                every site. No API key or site data is sent.
+                                Each directory needs 99% coverage. The report
+                                shows the percentages. A missing slug gives
+                                not_listed. The fetch may have missed it.
+                                See the newest core release overall and on the
+                                installed branch. Verify the origin of entries
+                                marked "identity uncertain". With several
+                                entries, one file named after the folder
+                                (ignoring case) takes precedence. Without
+                                a unique match, check each "main file unknown"
+                                row before updating.
+                                Updates do not count for --fail-on.
+  --max-release-age=AGE         warn on old data (default 7d). The report shows
+                                its age and still uses it. Dates before 2003-01-01
+                                or more than 24h ahead stop the scan.
+
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
                                 Keep them outside every site. Links are resolved
@@ -182,13 +202,31 @@ See 'fleetrune help exit-codes'.
 - **`--include-composer=if-present`** makes an absent lockfile optional.
   Use `--include-composer` to count its absence as a coverage gap.
   Both use the same read rules. A refused file still fails the check.
-- With `--core-checksums` or an absent optional lockfile the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
+- With `--releases`, `--no-composer-dev`, `--core-checksums` or an absent optional lockfile the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
   without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
   names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1", so the same options can
   give 1.1 one night and 1.2 the next. `--no-composer-dev` always gives 1.2. Plain `--advisories`
   gives 1.0, which has no `update_to`.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
+
+## Release data
+
+`--releases=FILE` takes one [local snapshot](../../guides/find-updates.md)
+outside every site. The limit is 32 MiB and 150,000 plugins and themes.
+A broken file or less than 99% coverage in either directory stops the run
+before scanning. The report shows the share of each directory saved.
+A smaller gap gives no warning. A missing slug gives `not_listed`.
+The fetch may have missed it. For core, the report shows the newest
+release across branches and on the installed branch if listed. For an
+[uncertain identity](../../guides/find-updates.md#check-the-source) it
+gives a reason and skips the public comparison. Use `--max-release-age=AGE` to change the seven-day
+limit independently of advisory age. Give whole days or a duration such
+as `36h`. The limit must be positive and at most 3,650 days.
+Old data still gives a comparison. The report gives the generation time
+and age at the scan. Every format warns on stderr when the data is old.
+A generation time before 2003-01-01 UTC or more than 24 hours ahead
+stops the scan with exit 2.
 
 ## Core checksums
 

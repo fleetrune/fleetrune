@@ -142,7 +142,19 @@ func (s *scanner) tryTheme(themeDir, slug string, out *[]model.Theme, t *tally) 
 		return true, true
 	}
 	th, _, reasons := parseTheme(data, slug)
+	if originHint(fileData(data, []string{hdrUpdateURI})[0]) == model.OriginCustomUpdateSource {
+		if s.hints.CustomThemes == nil {
+			s.hints.CustomThemes = map[string]bool{}
+		}
+		s.hints.CustomThemes[slug] = true
+	}
 	for _, r := range reasons {
+		if r == model.ReasonUnknownVersion {
+			if s.hints.InvalidThemes == nil {
+				s.hints.InvalidThemes = map[string]bool{}
+			}
+			s.hints.InvalidThemes[slug] = true
+		}
 		t.add(r)
 	}
 	*out = append(*out, th)

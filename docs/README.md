@@ -27,6 +27,7 @@ This is the index for readers on GitHub. Start with
 | Page | The task |
 | --- | --- |
 | [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the data, keep it current |
+| [Find updates](guides/find-updates.md) | Compare installed versions with public releases offline |
 | [Compare core files](guides/core-checksums.md) | Check listed core files with a local file or a directory of responses |
 | [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |

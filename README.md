@@ -95,6 +95,18 @@ fleetrune scan testdata/sites/bedrock --include-composer \
   --exploited=testdata/advisories/sample-exploited.json
 ```
 
+To [find updates](docs/guides/find-updates.md) without an advisory, compare
+against a local release file. Only `fleetrune-advisories fetch --source=releases`
+downloads the public directories. It sends no installed plugin list.
+Allow several minutes. The fetcher shows progress every 25 pages and
+allows 30 minutes by default. The report shows the age and coverage of
+the file. For core it also gives the newest release on the installed
+branch when the file lists it.
+
+```sh
+fleetrune scan testdata/sites/standard --releases=testdata/advisories/sample-releases.json
+```
+
 To [compare core files](docs/guides/core-checksums.md), supply a local file for the installed release and locale, or a directory of files for a fleet.
 Add `--fail-on=checksums` for exit 5 when a listed core file differs or is missing. A requested comparison with no matching file gives a partial scan (exit 1).
 A different `version.php` also makes the scan partial. Exit 5 wins over 1.
@@ -245,6 +257,7 @@ maintenance reports).
 | `themes/*/style.css` (and `themes/*/*/style.css` where the first level has none) | first 8 KiB of each |
 | `composer.lock` at the scan root, only with `--include-composer` | whole file, refused above 16 MiB |
 | the `--advisories` dataset files, at most two, which must be outside the site | each refused above 256 MiB or 500,000 records |
+| the `--releases` file outside every site | 32 MiB and 150,000 plugins and themes together |
 | the `--exploited` list, which must be outside the site | refused above 8 MiB or 50,000 entries |
 | the `--accepted` file, which must be outside the site | refused above 1 MiB or 5,000 entries |
 | `--core-checksums` file or directory outside every site | 1,024 directory entries, 256 files and 32 MiB per run, each file up to 2 MiB and 10,000 entries |
@@ -256,7 +269,7 @@ maintenance reports).
 | the site's `wp-config.php`, `.env`, `auth.json`, `composer.json`, `vendor/`, `node_modules/` |
 | the database, uploads, logs, caches, Git data |
 | any other PHP file, or anything deeper than the patterns above |
-| anything outside the scan directory (except the files named with `--advisories`, `--exploited`, `--accepted` and `--core-checksums`) |
+| anything outside the scan directory (except the files named with `--releases`, `--advisories`, `--exploited`, `--accepted` and `--core-checksums`) |
 | anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices |
 
 From plugin and theme headers only `Version`, `Requires PHP`,
@@ -319,7 +332,7 @@ sends nothing: [work with an AI assistant](docs/guides/ai-assistant.md).
 ## Exit codes, platforms and limits
 
 - **Exit codes of `scan`:** 0 complete, 1 partial, 2 invalid usage,
-  or a dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 a finding or core file meets your threshold,
+  or a release file, dataset, exploited list, checksums or accepted file that cannot be used, 3 no WordPress layout found, 4 cannot scan, 5 a finding or core file meets your threshold,
   6 incomplete coverage with `--fail-on=incomplete` (in development).
   Use `--fail-on=high,incomplete` to [stop a job on either](docs/guides/ci.md#require-complete-coverage).
   Findings alone do not change the code. Other commands differ: `validate` ends with 4 for an

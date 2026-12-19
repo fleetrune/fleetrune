@@ -99,6 +99,18 @@ In the repository, not in a release yet:
   views and advisory checks. Two spellings of one release count once.
   Different words such as `p` and `patch` can tie and still count separately.
   [Briefs](../reference/brief-and-answer.md) list each spelling with its sites.
+- [Find updates](../guides/find-updates.md). Compare installed versions with
+  a local copy of the public plugin and theme directories and core releases.
+  `fleet updates` lists the sites behind. Fetch separately without sending
+  any site information. The fetcher shows progress. `inspect` shows why
+  rows were skipped. Reports show the share of each directory saved.
+  The fetcher checks the first pages again for updates. Reports show
+  the age of the data and the newest core release on the installed branch.
+  A missing slug counts as `not_listed`. Uncertain matches get a reason
+  instead of a public version. When no unique file matches the folder
+  name, the scan keeps each public comparison and flags the entries.
+  Fleet reports count sites behind on their core branch separately from
+  those current on it with a newer major available.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

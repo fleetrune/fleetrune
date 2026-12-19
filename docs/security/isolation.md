@@ -33,6 +33,17 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
 3. The fetcher elsewhere: it needs the network and the API key; it never
    needs site files.
 
+For [release comparisons](../guides/find-updates.md), fetch the public
+directories on machine A without a key. Check the counts there with
+`fleetrune-advisories inspect releases.json`. Check the generation time
+and the clocks on both machines. The scanner refuses a date before
+2003-01-01 UTC or more than 24 hours ahead. Review the coverage and
+reasons for skipped rows. Even a file that passes the 99% limit can
+miss updates. Mount `releases.json` read-only
+outside the snapshot on machine B. Add `--releases=/releases.json` when
+mounted there. Keep networking disabled. Allow room for the parsed indexes
+as well as the site inventory.
+
 For [core checksums](../guides/core-checksums.md), use a sanitized copy with
 the listed core files. The script below leaves most out. Mount the JSON file
 separately with `--mount type=bind,src="$T/checksums-6.9-en_US.json",dst=/checksums-6.9-en_US.json,readonly`

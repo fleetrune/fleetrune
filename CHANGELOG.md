@@ -40,6 +40,30 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   reports. Upload the original scan. Rematched reports show coverage and
   the work list as a scan would, with data ages at `matched_at`, and keep
   `optional_not_found`.
+- [Find updates](docs/guides/find-updates.md) for WordPress core, plugins
+  and themes. Fetch the public directories separately with
+  `fleetrune-advisories fetch --source=releases`. Use `--releases=FILE` for
+  an offline comparison in inventory 1.2. See sites behind with
+  `fleet updates`. Nightly alerts for updates are opt-in.
+  The fetcher saves update times in UTC and waits between pages. It keeps
+  the higher release for repeated slugs. The default timeout for releases
+  is 30 minutes. Progress goes to stderr every 25 pages. `fetch` and
+  `inspect` show coverage, duplicates and invalid rows. `inspect` also
+  shows reasons for skipped rows. Each directory must reach 99% coverage.
+  Reports show the percentages without warnings for small gaps. A missing
+  slug gives `not_listed`. The fetcher checks the first pages again for
+  entries that moved. `inspect` accepts fields in any order. Release dates
+  before 2003-01-01 or more than 24 hours ahead stop the scan.
+  Updates shows the age of the data and warns when it is old. It gives
+  the newest core release overall and on the installed branch, when listed.
+  `fleet updates` separates sites behind on their branch from those current
+  on it with a newer major available. Plugin file names match the folder
+  regardless of case. Without a unique match among several entries,
+  the scan keeps the public comparisons with a note. Excluded entries get
+  `not_checked_source` with a reason. Scan again for the new fields in 1.2.
+  A rematch keeps the release comparison and `release_data` as collected.
+  Release comparisons are not coverage: `--fail-on=incomplete` ignores them.
+
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for
   the new `examples/fetch-data.sh` job in cron and launchd.

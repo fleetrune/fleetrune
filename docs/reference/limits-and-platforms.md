@@ -24,6 +24,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
 | Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |
+| [Release file](../guides/find-updates.md) | 32 MiB and 150,000 plugin and theme entries together |
 | List of known exploited vulnerabilities | 8 MiB, 50,000 entries |
 | Accepted vulnerabilities file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
 | Version comparisons per scan | 50,000,000 |
@@ -35,7 +36,12 @@ Fixed when the program is built; no flag or environment variable raises them.
 | `scan-all --sites-file` | 1 MiB, 5,000 lines |
 
 The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 512 MiB
-unpacked, for OSV; 32 MiB for CISA.
+unpacked, for OSV; 32 MiB for CISA. [Release requests](cli/fleetrune-advisories.md#release-data) allow 4 MiB per page and 512 MiB in total.
+Each directory is limited to 1,000 pages of up to 250 rows. The fetcher
+reads up to ten of those pages again, within the same byte limit. At most 10% of
+a page may be invalid. Each directory must reach at least 99% coverage.
+The timeout defaults to 30 minutes for releases and 5 minutes for each
+other source. The maximum is one hour per source.
 
 When a limit is hit the affected check becomes `partial` with reason
 `limit_reached`, or the run stops with an error; results are never silently cut

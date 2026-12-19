@@ -34,10 +34,11 @@ Every inventory is validated first. Keep the originals for fleet diff.
 
 Give the files for every check you want. Earlier findings, marks and advisory
 data are replaced. Without stored packages Composer is not checked. File
-checks and entry details are from collected_at. matched_at dates the new
-comparison. scanner_version names the build that collected the components.
-matched_by names the build that compared them. A rematch always writes
-rematched: true. For Cloud, upload the original scan.
+checks and entry details are from collected_at. So are release_data and
+every release object: a rematch does not compare releases again. Scan with
+--releases for newer release data. matched_at dates the new comparison. scanner_version names the
+build that collected the components. matched_by names the build that compared them. A rematch always
+writes rematched: true. For Cloud, upload the original scan.
 
 Text and Markdown name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
@@ -83,6 +84,12 @@ marks. An acceptance is judged on the UTC day of the comparison. A check
 that needed site files keeps its original result, including skipped entries,
 core differences and failures. With no saved packages, or no dataset for
 them, `composer_advisories` is null. A supplied file must still be valid.
+
+A rematch compares advisories only. It keeps `release_data` and every
+`release` object exactly as collected: they describe the
+[release file](../../guides/find-updates.md) at scan time, and
+`release_data.age` still counts to `collected_at`. To compare with newer
+releases, scan again with `--releases`.
 
 ## Inputs and output
 

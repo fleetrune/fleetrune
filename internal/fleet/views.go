@@ -16,6 +16,7 @@ import (
 
 // SiteSummary is one row of the fleet summary.
 type SiteSummary struct {
+	Updates         *int                   `json:"updates"`
 	CoreDifferences *int                   `json:"core_differences"`
 	Name            string                 `json:"name"`
 	File            string                 `json:"file"`
@@ -169,10 +170,11 @@ func CoverageLine(sites []Site) string {
 
 // FleetSummary is the overview of all loaded sites.
 type FleetSummary struct {
-	Sites         []SiteSummary       `json:"sites"`
-	Totals        Totals              `json:"totals"`
-	TopComponents []ComponentExposure `json:"top_components"`
-	CoreVersions  []VersionCount      `json:"core_versions"`
+	ReleaseCoverage *report.ReleaseCoverage `json:"release_coverage"`
+	Sites           []SiteSummary           `json:"sites"`
+	Totals          Totals                  `json:"totals"`
+	TopComponents   []ComponentExposure     `json:"top_components"`
+	CoreVersions    []VersionCount          `json:"core_versions"`
 	// TopComponents leaves out informational notices (no severity rating)
 	// and accepted findings.
 	// Attribution lists the distinct attribution texts of the advisory data
@@ -278,6 +280,9 @@ func intp(n int) *int { return &n }
 // acceptances end soon; AsOf has to take care of those that have ended.
 func Summary(sites []Site, now time.Time) FleetSummary {
 	s := FleetSummary{missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+	if slices.ContainsFunc(sites, func(s Site) bool { return s.Inv.ReleaseData != nil }) {
+		s.ReleaseCoverage = &report.ReleaseCoverage{}
+	}
 	for _, site := range sites {
 		inv := site.Inv
 		s.coverage.Add(inv)
@@ -365,6 +370,14 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 		}
 		if inv.Status == model.StatusPartial {
 			s.Totals.Partial++
+		}
+		if s.ReleaseCoverage != nil {
+			before := s.ReleaseCoverage.Updates
+			s.ReleaseCoverage.Add(inv)
+			if inv.ReleaseData != nil {
+				count := s.ReleaseCoverage.Updates - before
+				row.Updates = &count
+			}
 		}
 		s.Sites = append(s.Sites, row)
 	}

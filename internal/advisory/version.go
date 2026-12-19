@@ -431,3 +431,32 @@ func SpellingMatters(v string) bool {
 // Misread reports whether v is written in a way that FleetRune 0.2.0 and earlier
 // took for a much older version, such as v3.4: they reported what it does not have.
 func Misread(v string) bool { return plainSpelling(v) != v }
+
+// ReleaseState compares an installed version with a listed one using the
+// version key of the component type, as the fleet views do. A different
+// spelling of the same release, such as v7.2 for 7.2, is up to date. Two
+// different releases that tie in release order, such as the plugin tags
+// 2.0 and 2.0.0 or 1.0-p1 and 1.0-patch1, are not comparable: neither
+// is known to be the listed release.
+func ReleaseState(typ string, installed, latest *string) string {
+	if installed == nil {
+		return model.ReleaseUnknown
+	}
+	if latest == nil {
+		return model.ReleaseNotComparable
+	}
+	x, y := Key(typ, *installed), Key(typ, *latest)
+	cmp, ok := x.Compare(y)
+	switch {
+	case !ok:
+		return model.ReleaseNotComparable
+	case cmp < 0:
+		return model.ReleaseAvailable
+	case cmp > 0:
+		return model.ReleaseAhead
+	case x == y:
+		return model.ReleaseCurrent
+	default:
+		return model.ReleaseNotComparable
+	}
+}

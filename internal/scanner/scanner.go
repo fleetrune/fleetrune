@@ -7,12 +7,12 @@
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
 // accepted vulnerabilities file, the list of known exploited ones and
-// the core checksums file
+// the release and core checksums files
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
 // what it is (rawFeedHint).
-// The caller reads the last three (internal/accepted, internal/exploited,
-// internal/checksums). The scanner never writes and has no network or
+// The caller reads the last four (internal/accepted, internal/exploited,
+// internal/releases, internal/checksums). The scanner never writes and has no network or
 // subprocess code.
 package scanner
 
@@ -37,6 +37,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 	"github.com/fleetrune/fleetrune/internal/wordpress"
@@ -54,6 +55,9 @@ type Options struct {
 	// AdvisoryPaths are the datasets to match against, at most one for
 	// WordPress and one for Composer packages; none = no vulnerability check.
 	AdvisoryPaths  []string
+	ReleasesPath   string
+	Releases       *releases.File
+	MaxReleaseAge  time.Duration
 	MaxAdvisoryAge time.Duration // 0 = policy default
 	Label          string        // "" = no label
 	Version        string        // scanner version; "" = buildinfo.Version
@@ -150,6 +154,9 @@ func ValidateOptions(opts Options) error {
 			return usage(o.field, "must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')")
 		}
 	}
+	if opts.MaxReleaseAge < 0 {
+		return usage("max-release-age", "must not be negative")
+	}
 	if opts.MaxAdvisoryAge < 0 {
 		return usage(FieldMaxAge, "must not be negative")
 	}
@@ -225,6 +232,12 @@ func checkMarkFiles(opts Options, root string) error {
 func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
+	}
+	if (opts.ReleasesPath != "") != (opts.Releases != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the release file was not read"}
+	}
+	if opts.Releases != nil && opts.Releases.CheckOutside(opts.Root) != nil {
+		return nil, usage("releases", "must be outside the scan directory")
 	}
 	if err := checkMarkFiles(opts, opts.Root); err != nil {
 		return nil, err
@@ -325,7 +338,7 @@ func Run(opts Options) (*model.Inventory, error) {
 			inv.MismatchedChecksumVersion = model.Str(opts.CoreChecksums.Files[0].Version)
 		}
 	}
-	return finish(inv, opts, now, updates)
+	return finish(inv, opts, now, updates, &wp.ReleaseHints)
 }
 
 func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (model.Check, []advisory.UpdateTarget, error) {
@@ -355,8 +368,9 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 }
 
 // finish applies marks and update advice in the same order for scans and
-// comparisons of saved inventories.
-func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisory.UpdateTarget) (*model.Inventory, error) {
+// comparisons of saved inventories. Only a scan has release hints: a
+// rematch keeps the release comparison of the collection unchanged.
+func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisory.UpdateTarget, hints *model.ReleaseHints) (*model.Inventory, error) {
 	inv.Status = statusOf(inv.Checks)
 	if opts.Exploited != nil {
 		opts.Exploited.Apply(inv, now, opts.MaxAdvisoryAge)
@@ -370,6 +384,9 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		// Only 1.2 can say what was left out. Without --core-checksums
 		// its sixth check is skipped. A rematch keeps the stored reason.
 		inv.Extend12()
+	}
+	if opts.Releases != nil && hints != nil {
+		opts.Releases.Apply(inv, *hints, opts.MaxReleaseAge)
 	}
 	if inv.Extended() {
 		advisory.SetUpdates(inv, updates)
@@ -519,7 +536,9 @@ var recreateHint = []string{
 func datasetErrorOf(opts Options, i int, err error) *Error {
 	e := datasetError(err)
 	if errors.Is(err, advisory.ErrDatasetInvalid) && !advisory.IsTruncated(err) {
-		if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
+		if releases.Recognise(opts.AdvisoryPaths[i]) {
+			e.Hints = []string{"Use --releases=FILE for a release file."}
+		} else if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
 			e.Hints = []string{hint}
 		}
 	}

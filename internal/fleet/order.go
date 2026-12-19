@@ -128,6 +128,14 @@ func versionSites(v []VersionCount) []VersionCount {
 func displayOrder(v any) any {
 	nat := tf.NaturalCompare
 	switch x := v.(type) {
+	case ReleaseList:
+		x.Components = slices.Clone(x.Components)
+		for i, c := range x.Components {
+			x.Components[i].Versions = versionSites(c.Versions)
+			x.Components[i].SitesBehind = sortedNames(c.SitesBehind)
+		}
+		sortReleases(x.Components, nat)
+		return x
 	case FleetSummary:
 		x.missed = sortedMissed(x.missed)
 		x.Sites = slices.Clone(x.Sites)

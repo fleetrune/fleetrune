@@ -60,6 +60,21 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
+For [available releases](find-updates.md), schedule a separate fetch into
+`DIR/data` at most once a day. Allow several minutes. Check the counts
+in the fetch log for gaps. `check-sites.sh` picks up `releases.json` for every scan, including those
+run by `nightly.sh`. The usual alert ignores updates. `ALERT_ON=updates`
+alone selects release alerts **instead of finding alerts**. Use a separate
+job directory if you want both schedules. Keep the usual vulnerability
+files in place.
+
+On the first run, any newer release triggers a report (exit 5).
+Later runs alert when a site and component have a newer release that
+was not already reported for that entry. The report lists the current
+fleet. The same release stays quiet while the site remains behind.
+A missing release file gives 2 and stale release data gives 3 unless
+a higher code applies. The scanner itself has no update threshold.
+
 To include [core files](core-checksums.md), add `--core-checksums=DIR` after
 a tab on each local site's line in `sites.txt`. Use a copy with the full core.
 When any site asks for core checksums, the default `ALERT_ON` becomes

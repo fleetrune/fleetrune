@@ -44,6 +44,7 @@ func (s *scanner) scanCore(core string) (*string, model.Check) {
 	case coreMissing:
 		t.add(model.ReasonMalformed)
 	default:
+		s.hints.InvalidCore = true
 		t.add(model.ReasonUnknownVersion)
 	}
 	return nil, t.check(model.CheckCore)

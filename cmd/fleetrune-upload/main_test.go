@@ -24,6 +24,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
+	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
@@ -1619,4 +1620,44 @@ func TestRefuseInconsistentScan(t *testing.T) {
 	}
 	write(t, f, strings.Replace(string(b), "2026-12-15T00:00:00Z", "2026-12-17T00:00:00Z", 1))
 	want(t, exec(t, f, "--print-body"), exitNotSent, "advisories.fetched_at", "24 hours")
+}
+
+func TestReleasePreview(t *testing.T) {
+	inv := &model.Inventory{SchemaVersion: model.SchemaVersionAdvice, ReleaseData: &model.ReleaseMeta{File: "updates.json"}}
+	var b strings.Builder
+	describe(&b, &item{inv: inv, because: whyExtended(inv, 0)})
+	if !strings.Contains(b.String(), "core branch") || !strings.Contains(b.String(), "source reasons") || !strings.Contains(b.String(), "directory counts") || !strings.Contains(b.String(), "updates.json") || !strings.Contains(b.String(), "--releases") {
+		t.Fatal(b.String())
+	}
+}
+
+// An original scan with release data goes through. Its rematch keeps the
+// release data and is still refused.
+func TestReleasesAndRematch(t *testing.T) {
+	dir, sites := fleet(t)
+	path := filepath.Join(dir, "acme.json")
+	advisedReport(t, path, "0.3.1", false)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := report.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := releases.Load("../../testdata/advisories/sample-releases.json", nil, time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(inv, model.ReleaseHints{}, 0)
+	if b, err = report.MarshalJSON(inv); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+	want(t, exec(t, path, "--url=https://cloud.example.com", "--site="+idA), 0, "as listed in the report", "release comparisons", "sample-releases.json")
+	want(t, exec(t, path, "--print-body"), 0, `"release_data"`, `"update_available"`)
+	write(t, path, `{"rematched":true,"matched_at":"2026-12-16T10:00:00Z","matched_by":"0.3.1-dev",`+string(b[1:]))
+	const msg = "this report was rematched locally on 2026-12-16 from a collection made on 2026-12-15; upload the original scan instead (Cloud does not yet store rematched reports)"
+	want(t, exec(t, path, "--print-body"), exitNotSent, msg)
+	want(t, exec(t, dir, "--url=https://cloud.example.com", "--sites="+sites), exitNotSent, msg)
 }

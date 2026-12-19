@@ -330,6 +330,15 @@ warning.)
 A report that says "Vulnerability check not run" is only a list of what is
 installed. It says nothing about vulnerabilities.
 
+## Updates
+
+With [release data](../guides/find-updates.md), check its date and age first.
+An old file can miss newer releases. For WordPress the report can show both
+a newer release on your branch and the newest release overall. Neither says
+which vulnerabilities are fixed. See the findings for that.
+If an entry says "identity uncertain", check its origin with the person
+who installed it.
+
 ## What the report does not cover
 
 Every report ends with its limits. In plain words, and with one more that the

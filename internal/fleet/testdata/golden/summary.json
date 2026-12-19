@@ -1,6 +1,8 @@
 {
+  "release_coverage": null,
   "sites": [
     {
+      "updates": null,
       "core_differences": null,
       "name": "acme-shop",
       "file": "../../testdata/inventories/acme-shop.json",
@@ -40,6 +42,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "clinic",
       "file": "../../testdata/inventories/clinic.json",
@@ -82,6 +85,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "events",
       "file": "../../testdata/inventories/events.json",
@@ -121,6 +125,7 @@
       "missing_software": 0
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "Bäckerei Müller",
       "file": "../../testdata/inventories/bakery.json",
@@ -160,6 +165,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "dental",
       "file": "../../testdata/inventories/dental.json",
@@ -187,6 +193,7 @@
       "missing_software": null
     },
     {
+      "updates": null,
       "core_differences": null,
       "name": "florist",
       "file": "../../testdata/inventories/florist.json",

@@ -31,6 +31,13 @@ Commands:
                                       which also finds 8.2.0.
                                       Give it once; for a range, join comparisons
                                       with commas: --version='>=4.0,<5.3.2'
+  updates    FILES...                 latest public releases, installed versions,
+                                      sites behind and coverage. Uses only results
+                                      saved by scan with --releases. Core rows
+                                      show the newest release on the installed
+                                      branch when listed. Counts separate sites
+                                      behind on that branch from those current
+                                      there with a newer major available.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
@@ -400,6 +407,47 @@ counts.
 checked for vulnerabilities. Inventories made by an earlier version with
 `--include-composer` are such sites: scan them again with the
 [Composer dataset](../../guides/check-composer-packages.md).
+
+## updates
+
+Run `fleetrune fleet updates DIR` on [saved comparisons](../../guides/find-updates.md).
+Text, Markdown, JSON and CSV show the latest listed version, installed versions
+with site counts and the sites behind. A site counts once per installed version
+even if two plugin entries share it. Entries with different latest versions
+or coverage have separate rows. This keeps private updates separate from
+public releases for the same slug. A plugin with no clear main file keeps
+its `note` on a separate row. See the site report for entry paths and
+reasons why a source could not be checked. A scan without the file says `no_data`.
+The summary counts components without a file, including core on each site.
+A missing slug counts as `not_listed`, even when the fetch missed some
+entries. Text and Markdown show coverage once. If files differ in coverage,
+the report gives the lowest percentage for each directory.
+Scan again with the same file for a common comparison date.
+
+Core rows also separate different `branch_latest` versions and
+`branch_status` values. Both are columns in CSV and fields in JSON.
+`latest` and `sites_behind` still refer to the newest release overall.
+For sites with an update, `behind` means a newer release exists on the
+installed branch. `newer_major` means the site has the newest release on
+its branch and a newer major exists. The counts in `coverage` and in
+`summary` are `core_behind` and `core_newer_major`. The summary CSV repeats both fleet counts on each site row.
+Other sites count towards neither. Missing values are blank in CSV and absent in JSON.
+Without a listed branch, neither branch field is available.
+
+Installed versions count [releases](../matching.md#version-comparison), as
+in `components`: `v7.2` and `7.2` share a row, and `spellings[]` in JSON or
+`also_written` at the end of the CSV row lists the others. The state of each
+site uses the same version key. A plugin or theme tag that only ties with the
+latest release, such as `2.0.0` for `2.0`, is `not_comparable`.
+
+JSON holds `components`, `partial_sites` and `coverage`. CSV has one row per
+installed version. Its `sites_behind` lists only sites behind on that version.
+The coverage counts installed entries, including core and unchecked entries.
+`known` counts those with a latest version. A missing installed version can
+still prevent comparison. `summary` adds `release_coverage` and a count of
+`updates` for each site scanned with release data. Both are `null` without
+release data. No update changes an exit code, and release data never counts
+towards `--fail-on=incomplete`.
 
 ## components
 

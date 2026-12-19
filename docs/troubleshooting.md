@@ -144,6 +144,39 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Preview the paths a scan would read: fleetrune scan testdata/sites/standard --core-dir=web/wp --dry-run
 ```
 
+## Release data
+
+- **No Updates section.** Give `--releases=FILE` to the scan. Use it once
+  for the whole fleet. An old inventory needs a fresh scan.
+- **Exit 2.** Check that the release file is outside every site and run
+  `fleetrune-advisories inspect FILE`. Give release data with `--releases=FILE`.
+  Use `--advisories` for vulnerability data. Both programs refuse a release
+  file dated before 2003-01-01 UTC or more than 24 hours ahead.
+- **Older than the allowed age.** The comparison still uses that file.
+  Fetch again and scan again. Check the generation time shown in Updates.
+- **Identity uncertain.** Check the path and the publisher before updating.
+  Single files, extra plugin entries, grouped themes and child themes can
+  share a public slug. See [check the source](guides/find-updates.md#check-the-source).
+- **Main file unknown.** Check which entry belongs to the public plugin.
+  A header in a comment in `uninstall.php` can give an extra line.
+- **Core listed even after a branch update.** Check `branch_latest` in
+  `fleet updates`. If it matches the installed version, only a newer major
+  remains. If the branch is missing, check the release file.
+- **Coverage below 100%.** A fresh file can have gaps. Run
+  `fleetrune-advisories inspect FILE` for counts and examples of why rows
+  were skipped. Older files may lack examples. A missing slug gives
+  `not_listed`. Check the publisher for updates. A malformed version or
+  a listed entry without a usable release can give `not_comparable`.
+- **Fetch exits 5.** More than 10% invalid rows on a page or less than 99%
+  of either directory stops the fetch. Keep the old file and try later.
+- **Old file after a fetch.** Check the fetch exit code. The directories
+  can change during paging. Progress goes to stderr every 25 pages.
+  After a timeout, check the connection or try `--timeout=45m`.
+  `--source=all` does not refresh releases. Check both clocks for future dates.
+- **Release could not be checked.** Ask the publisher of a custom or premium
+  component. A slug may have been closed or never listed. Check for renamed
+  folders. See [Find updates](guides/find-updates.md).
+
 ## Core checksum errors
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
@@ -531,13 +564,13 @@ Usage errors (exit 2):
 
 | Message | Fix |
 | --- | --- |
-| `unknown fleet subcommand "bogus" (use summary, find, components, findings, diff, brief or check-answer)` | |
-| `fleet needs a subcommand before flags: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
+| `unknown fleet subcommand "bogus" (use summary, find, components, updates, findings, diff, brief or check-answer)` | |
+| `fleet needs a subcommand before flags: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
 | `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
 | `fleet diff compares two inventory files, or two directories, not one of each` | |
 | `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
-| `fleet needs a subcommand: summary, find, components, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
+| `fleet needs a subcommand: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
 | `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
@@ -659,7 +692,7 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `WORDFENCE_API_KEY is not a valid key (expected printable characters without spaces)` | 3 | stray space, newline or quote when pasting | paste again |
 | `the feed rejected the API key` | 3 | wrong, revoked or expired key (HTTP 401/403) | create a new key under Integrations |
 | `the feed rate limit was reached` | 4 | HTTP 429; "The server asked to retry after ..." if the server said so | wait; once a day is enough |
-| `the download timed out` | 4 | slow connection; default limit 5 minutes | `--timeout=15m`; check `HTTPS_PROXY` |
+| `the download timed out` | 4 | slow connection. Default 30 minutes for releases, 5 for each other source | Check `HTTPS_PROXY` or increase `--timeout` up to 1h |
 | `the feed redirected to another location; refused` | 4 | proxy or captive portal | fix the network path |
 | `the feed server reported an error` / `the feed answered with an unexpected HTTP status` | 4 | 5xx or another status | try later |
 | `network error while downloading the feed` | 4 | no connection, DNS, TLS failure, proxy | check connection, DNS, `HTTPS_PROXY`/`NO_PROXY`, and on Linux `SSL_CERT_FILE`/`SSL_CERT_DIR`: if set, they replace the system's CA certificates |

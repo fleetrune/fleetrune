@@ -32,7 +32,7 @@ var (
 	ErrEndpoint    = errors.New("feed endpoint must be an https URL")
 )
 
-// HTTPError adds the status (and, for 429, a sanitized Retry-After) to one of
+// HTTPError adds the status (and, for 429 and server errors, a sanitized Retry-After) to one of
 // the errors above.
 type HTTPError struct {
 	Kind       error
@@ -58,12 +58,13 @@ func (e *HTTPError) Unwrap() error { return e.Kind }
 // endpoint would be a way to send the API key somewhere else. An endpoint must
 // be https, except plain http to a loopback address.
 type Client struct {
-	Endpoint   string              // Wordfence; "" = WordfenceProductionURL
-	Endpoints  map[string][]string // by source name, in place of Source.URLs
-	HTTPClient *http.Client        // nil = NewHTTPClient()
-	UserAgent  string              // "fleetrune-advisories/<version>"
-	MaxBytes   int64               // 0 = the source's limit
-	Now        func() time.Time
+	Endpoint        string              // Wordfence; "" = WordfenceProductionURL
+	Endpoints       map[string][]string // by source name, in place of Source.URLs
+	HTTPClient      *http.Client        // nil = NewHTTPClient()
+	UserAgent       string              // "fleetrune-advisories/<version>"
+	MaxBytes        int64               // 0 = the source's limit
+	Now             func() time.Time
+	ReleaseProgress func(kind string, page, pages int) // after a directory page, if set
 }
 
 // NewHTTPClient returns the client used for real downloads: TLS 1.2+,
@@ -133,6 +134,9 @@ func (c *Client) FetchWordfence(ctx context.Context, apiKey string) (*model.Advi
 // docs/security/threat-model.md). When a source has a mirror, it is asked
 // after the first location failed or sent something unusable.
 func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (doc Document, st Stats, err error) {
+	if src.Name == SourceReleases {
+		return c.fetchReleases(ctx)
+	}
 	if !src.NeedsKey {
 		apiKey = ""
 	} else if err := ValidateKey(apiKey); err != nil {
@@ -210,7 +214,7 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 		// A redirect we refused, or one without a Location.
 		return Document{}, Stats{}, &HTTPError{Kind: ErrRedirect, Status: resp.StatusCode}
 	case resp.StatusCode >= 500:
-		return Document{}, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode}
+		return Document{}, Stats{}, &HTTPError{Kind: ErrServer, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	default:
 		return Document{}, Stats{}, &HTTPError{Kind: ErrHTTPStatus, Status: resp.StatusCode}
 	}
