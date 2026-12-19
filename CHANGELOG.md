@@ -23,7 +23,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   files and give counts for the rest. The update headline there and in
   fleet summaries counts one update per component and site. Exported
   coverage counts still count entries. `--since=DIR` marks new updates
-  and gives exit 5 for them. The nightly updates alert uses it.
+  and gives exit 5 only for updates confirmed with fresh release data.
+  Stale sites appear separately and give 3 when no fresh update is new.
+  The nightly updates alert keeps each site's last fresh comparison.
 - `rematch --out-dir` prints one status line per file in text. Markdown
   and JSON keep full output. No warning for an empty package list.
   `fleet diff` recognises the same collection with Composer release data

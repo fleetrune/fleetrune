@@ -722,6 +722,28 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.check("stale release data", alert, 3, []string{"release data is older"}, nil)
 	n.next()
 	n.check("stale release data without opt-in", nil, 0, nil, nil)
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(stale, `:"6.9"`, `:"6.9.2"`))
+	n.check("new but stale", alert, 3, []string{"shop: not counted: release data is stale", "6.9.2"}, []string{"Nothing was compared", "shop*"})
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(current, `:"6.9"`, `:"6.9.2"`))
+	n.check("confirmed", alert, 5, []string{"6.9.2", "shop*"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), stale)
+	n.check("old copy", alert, 3, []string{"shop: not counted"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(current, `:"6.9"`, `:"6.9.2"`))
+	n.check("already confirmed", alert, 0, nil, nil)
+
+	n = newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	writeFile(t, filepath.Join(shop, "composer.lock"), `{"packages":[{"name":"wpackagist-plugin/sample","version":"1.0"}]}`)
+	n.list("shop " + shop)
+	data = filepath.Join(n.base, "data")
+	sampleData(t, data, time.Hour)
+	writeFile(t, filepath.Join(data, "releases.json"), stale)
+	n.check("missing plugin and stale data", alert, 4, []string{"shop: not counted"}, nil)
 }
 
 func TestNightlyWorkListVersions(t *testing.T) {

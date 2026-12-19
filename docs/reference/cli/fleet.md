@@ -41,7 +41,10 @@ Commands:
                --all                  include current and unchecked entries
                --since=DIR            compare with saved inventories by site name.
                                       Text or Markdown only. Exit 5 for new
-                                      updates. An empty DIR starts the first run.
+                                      updates from fresh release data. Stale at
+                                      scan time: listed separately, exit 3 unless
+                                      a fresh update is new. An empty DIR starts
+                                      the first run.
                                       Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one release
@@ -466,9 +469,16 @@ versions that could not be compared.
 
 `--since=DIR` compares with earlier inventories by site name, component
 type, slug, entry file and latest version. Give each site a unique label.
-Use text or Markdown. Exit 5 means at least one update is new. A star
-after a site marks it in the list. An empty directory starts a first
-comparison. All updates count then and none gets a star.
+Use text or Markdown. Exit 5 means at least one `update_available`
+is new and the release data was fresh at scan time. A star after a site
+marks it in the list. An empty directory starts a first comparison.
+All fresh updates count then and none gets a star.
+
+The scan sets `release_data.stale` using its `--max-release-age`.
+The comparison lists stale sites and their updates separately. It gives
+3 if any current site has stale data and no new fresh update gives 5.
+An earlier stale result cannot rule out a new update. Without `--since`,
+the totals include stale sites. Text and Markdown name them.
 
 Text, Markdown, JSON and CSV show the latest listed version, installed versions
 with site counts and the sites behind. A site counts once per installed version

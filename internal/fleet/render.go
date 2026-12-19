@@ -349,14 +349,24 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 		o.heading("UPDATES")
 		o.para(x.overview(), "  ", "  ", plain)
 		o.para(x.rest(), "  ", "  ", plain)
-		t := tfTable(2, colK("COMPONENT", 40, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 17, true), col("SITES BEHIND", 0, 12, true))
-		t.Columns[2].List = true
-		for _, row := range x.releaseRows() {
-			t.Add(tf2(row[0]), tf2(row[1]), tf2(row[2]), tf2(row[3]))
+		table := func(rows []ComponentRelease) {
+			if len(rows) == 0 {
+				return
+			}
+			t := tfTable(2, colK("COMPONENT", 40, 14), col("LATEST", 24, 10, false), col("INSTALLED (SITES)", 0, 17, true), col("SITES BEHIND", 0, 12, true))
+			t.Columns[2].List = true
+			for _, row := range releaseRows(rows) {
+				t.Add(tf2(row[0]), tf2(row[1]), tf2(row[2]), tf2(row[3]))
+			}
+			if t.Len() > 0 {
+				t.Render(&o.b, o.width, o.color)
+			}
 		}
-		if t.Len() > 0 {
-			t.Render(&o.b, o.width, o.color)
+		table(x.Components)
+		for _, warning := range x.warnings {
+			o.para(warning, "  ", "  ", plain)
 		}
+		table(x.excluded)
 	case FleetSummary:
 		o.summary(x, opts.EffectiveNow())
 	case FindResult:
@@ -402,8 +412,8 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	if line := s.coverage.String(); line != "" {
 		o.para(line, "  ", "    ", plain)
 	}
-	if c := s.ReleaseCoverage; c != nil {
-		o.para(updateCount(*c), "  ", "  ", plain)
+	if s.ReleaseCoverage != nil {
+		o.para(s.updateCount(), "  ", "  ", plain)
 	}
 	if msg := checksumWarning(s); msg != "" {
 		o.para(msg, "  ! ", "    ", tf.Yellow)
@@ -1485,8 +1495,8 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
-		if c := x.ReleaseCoverage; c != nil {
-			p("%s\n\n", md(updateCount(*c)))
+		if x.ReleaseCoverage != nil {
+			p("%s\n\n", md(x.updateCount()))
 		}
 		if msg := checksumWarning(x); msg != "" {
 			p("> %s\n\n", md(msg))
@@ -1608,14 +1618,21 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		mdAttribution(&b, x.Attribution)
 	case ReleaseList:
 		p("## Updates\n\n%s\n\n%s\n\n", md(x.overview()), md(x.rest()))
-		if len(x.Components) == 0 {
-			break
+		table := func(rows []ComponentRelease) {
+			if len(rows) == 0 {
+				return
+			}
+			t := tf.MarkdownTable{Headers: []string{"Component", "Latest", "Installed (sites)", "Sites behind"}}
+			for _, row := range releaseRows(rows) {
+				t.Add(md(row[0]), md(row[1]), md(row[2]), md(row[3]))
+			}
+			t.Render(&b)
 		}
-		t := tf.MarkdownTable{Headers: []string{"Component", "Latest", "Installed (sites)", "Sites behind"}}
-		for _, row := range x.releaseRows() {
-			t.Add(md(row[0]), md(row[1]), md(row[2]), md(row[3]))
+		table(x.Components)
+		for _, warning := range x.warnings {
+			p("\n%s\n\n", md(warning))
 		}
-		t.Render(&b)
+		table(x.excluded)
 	case ComponentMatrix:
 		p("## Components across %s\n\n", plural(x.SiteCount, "site", "sites"))
 		p("%s components listed; %s with version drift.\n\n", report.FormatInt(len(x.Components)), report.FormatInt(driftCount(x)))

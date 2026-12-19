@@ -127,6 +127,23 @@ may be missing. Change the limit with `--max-release-age=36h`.
 Both `inspect` and the scan refuse a file made before 2003-01-01 UTC
 or dated more than 24 hours ahead. Check the clocks on both machines.
 
+## Check for new updates
+
+Run `fleetrune fleet updates DIR --since=OLD` with the current and
+earlier inventory directories. Start with an empty `OLD`. Only
+`update_available` from fresh release data counts. The scan records
+whether the file exceeded its age limit in `release_data.stale`.
+Reading an inventory later does not change that decision.
+
+A new update gives exit 5. The report lists stale sites and their updates
+separately, with the file date and age at the scan. If any site has
+stale data and no fresh update is new, the command exits 3. Otherwise
+no new updates gives 0. Fetch again and scan again after a stale result.
+
+Without `--since`, `fleet updates` and `fleet summary` still count those
+updates. Text and Markdown name the sites with stale data. Stale data
+alone does not change either exit code.
+
 ## Read the result
 
 - **Updates** lists up to 20 installed entries with a newer release.

@@ -85,7 +85,8 @@ version 1.1.
   counts. The answer check catches more claims about an older fix.
 
 - [Fleet updates](../guides/find-updates.md) lists only sites behind by
-  default. Nightly alerts mark new updates. Short status lines for saved
+  default. Nightly alerts count new updates only from fresh release
+  data. They list stale sites separately with the file date and age. Short status lines for saved
   rematches, fewer warnings for optional lockfiles, hints for unreadable
   directories and layouts, and a check for advice below `update_to`.
   [First night](../start/first-night.md) includes update and coverage alerts.

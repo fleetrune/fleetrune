@@ -34,6 +34,7 @@ const (
 	exitPartial    = 1
 	exitUsage      = 2
 	exitLayout     = 3
+	exitStale      = 3
 	exitFatal      = 4
 	exitThreshold  = 5
 	exitIncomplete = 6

@@ -147,7 +147,10 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   `fleetrune-advisories inspect FILE`. Give release data with `--releases=FILE`.
   Use `--advisories` for vulnerability data. Both programs refuse a release
   file dated before 2003-01-01 UTC or more than 24 hours ahead.
-- **Older than the allowed age.** The comparison still uses that file.
+- **Exit 3 with `fleet updates --since` or `ALERT_ON=updates`.** The
+  release file was already too old at scan time. Look for "not counted"
+  beside the site name. A new update from fresh data still gives 5.
+- **Older than the allowed age.** The scan still compares versions.
   Fetch again and scan again. Check the generation time shown in Updates.
 - **Identity uncertain.** Check the path and the publisher before updating.
   Single files, extra plugin entries, grouped themes and child themes can

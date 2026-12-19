@@ -129,12 +129,18 @@ func displayOrder(v any) any {
 	nat := tf.NaturalCompare
 	switch x := v.(type) {
 	case ReleaseList:
-		x.Components = slices.Clone(x.Components)
-		for i, c := range x.Components {
-			x.Components[i].Versions = versionSites(c.Versions)
-			x.Components[i].SitesBehind = sortedNames(c.SitesBehind)
+		ordered := func(rows []ComponentRelease) []ComponentRelease {
+			rows = slices.Clone(rows)
+			for i, c := range rows {
+				rows[i].Versions = versionSites(c.Versions)
+				rows[i].SitesBehind = sortedNames(c.SitesBehind)
+			}
+			sortReleases(rows, nat)
+			return rows
 		}
-		sortReleases(x.Components, nat)
+		x.Components = ordered(x.Components)
+		x.excluded = ordered(x.excluded)
+		x.warnings = sortedNames(x.warnings)
 		return x
 	case FleetSummary:
 		x.missed = sortedMissed(x.missed)

@@ -17,7 +17,8 @@
 #   0  nothing needs attention; nothing is printed
 #   5  something is new: a finding, an old finding that attackers are now known
 #      to use or that is rated higher now, an acceptance that ended, a core
-#      file difference with checksums, or an update with ALERT_ON=updates
+#      file difference with checksums, or a new update from fresh release data
+#      with ALERT_ON=updates
 #   4  less was checked than the last time: a site is missing, also when it was
 #      taken off the list; a scan is partial for another component or reason; a
 #      finding could not be checked again; composer.lock names another plugin or
@@ -63,7 +64,8 @@
 #              a severity and "exploited". Add checksums for differing or missing
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
-#              Use updates alone for newly available releases. Needs
+#              Use updates alone for new releases confirmed with fresh
+#              data. Stale results are listed separately. Needs
 #              DIR/data/releases.json. The default ignores updates.
 #   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
 #              on the first run. Sites without a new inventory are listed
@@ -388,12 +390,13 @@ news="$(printf '%s\n' "$news" | sed -E "
 case "$compare" in
   0) ;;
   1) status=4 ;;
+  3) status=3 ;;
   5) status=5 ;;
   *) status=2 ;;
 esac
 # The first run has nothing to compare with, and "fleet findings" ends with 0 for
 # plugins and themes that only composer.lock has. Say it this once.
-if [ -z "$since" ] && [ "$status" -eq 0 ] && cat "$new"/*.json | grep -E '^  "missing_software": [1-9]' > /dev/null; then status=4; fi
+if [ -z "$since" ] && { [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; } && cat "$new"/*.json | grep -E '^  "missing_software": [1-9]' > /dev/null; then status=4; fi
 
 # dates old|future: the data that the scans did not take for current. This is
 # read from the results: fleetrune writes each field on a line of its own, and no
@@ -543,7 +546,7 @@ report() {
   echo
   printf '%s\n' "$news"
   case "$compare" in
-    0 | 1 | 5) ;;
+    0 | 1 | 3 | 5) ;;
     *) echo
        echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
   esac
@@ -555,12 +558,24 @@ report() {
 if [ "$status" -ne 0 ]; then
   tell "$(report)" || exit 2 # not told, so the next run tells it
 fi
-case "$compare" in 0 | 1 | 5) ;; *) exit "$status" ;; esac
+case "$compare" in 0 | 1 | 3 | 5) ;; *) exit "$status" ;; esac
 
 # Told. Remember it for the next run: the results of now, and the last one of
 # each site that has none.
 save() {
   cp "$new"/*.json "$work/next/last/" || return 1
+  # Keep the last fresh comparison for a site through a stale night.
+  # As in dates(), read only fields written by scan-all.
+  if [ "$alert_on" = updates ] && [ -n "$old" ]; then
+    LC_ALL=C awk '
+      /^  "release_data": [{]$/ { release = 1 }
+      /^  [}]/ { release = 0 }
+      release && /^    "stale": true/ { sub(/^.*\//, "", FILENAME); print FILENAME }
+    ' "$new"/*.json > "$work/stale" || return 1
+    while IFS= read -r name; do
+      if [ -f "$work/old/$name" ]; then cp "$work/old/$name" "$work/next/last/" || return 1; fi
+    done < "$work/stale"
+  fi
   for file in "$state"/last/*.json "$state"/gone/*.json; do
     if [ -f "$file" ] && [ ! -f "$new/${file##*/}" ]; then cp "$file" "$work/next/gone/" || return 1; fi
   done

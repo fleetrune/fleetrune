@@ -226,8 +226,13 @@ func cmdFleet(args []string, e env) int {
 	if failed > 0 {
 		code = exitPartial
 	}
-	if l, ok := view.(fleet.ReleaseList); ok && l.HasNew() {
-		return exitThreshold
+	if l, ok := view.(fleet.ReleaseList); ok {
+		if l.HasNew() {
+			return exitThreshold
+		}
+		if l.HasStale() {
+			return exitStale
+		}
 	}
 	if r, ok := view.(fleet.FindResult); ok && f == fleet.FormatCSV && len(r.Hits) == 0 {
 		// The header alone does not say whether anything was searched.

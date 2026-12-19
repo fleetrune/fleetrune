@@ -571,3 +571,54 @@ func TestUpdatesSince(t *testing.T) {
 		t.Errorf("missing directory: %+v", r)
 	}
 }
+
+func TestUpdatesFreshness(t *testing.T) {
+	scanSupported(t)
+	scan := func(label, limit string) string {
+		t.Helper()
+		r := runAt(at("2026-12-24", "00:00:00"), nil, false, "scan", sites+"/bedrock", "--label="+label,
+			"--releases="+releaseSample, "--max-release-age="+limit, "--format=json")
+		if r.code != 0 {
+			t.Fatal(r.stderr)
+		}
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, label+".json"), []byte(r.stdout), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	fresh, stale := scan("shop", "10d"), scan("news", "7d")
+	empty := t.TempDir()
+	const warning = "news: not counted: release data is stale (2026-12-15, 9 days)"
+	for _, tc := range []struct {
+		name string
+		dirs []string
+		old  string
+		code int
+		want string
+		warn bool
+	}{
+		{"fresh", []string{fresh}, empty, 5, "1 update on 1 site", false},
+		{"stale", []string{stale}, empty, 3, "0 updates on 0 sites", true},
+		{"mixed", []string{fresh, stale}, scan("other", "10d"), 5, "shop*", true},
+		{"unchanged", []string{fresh}, fresh, 0, "1 update on 1 site", false},
+		{"confirmed after stale", []string{fresh}, scan("shop", "7d"), 5, "shop*", false},
+		{"unchanged and stale", []string{fresh, stale}, fresh, 3, "1 update on 1 site", true},
+	} {
+		for _, format := range []string{"text", "markdown"} {
+			args := append([]string{"fleet", "updates", "--since=" + tc.old, "--format=" + format}, tc.dirs...)
+			r := runCmd(args...)
+			out := strings.Join(strings.Fields(strings.ReplaceAll(r.stdout, "\\", "")), " ")
+			if r.code != tc.code || !strings.Contains(out, tc.want) || strings.Contains(out, warning) != tc.warn ||
+				strings.Contains(out, "news*") || !strings.Contains(out, "6.9") {
+				t.Errorf("%s %s: %d %s %s", tc.name, format, r.code, r.stdout, r.stderr)
+			}
+		}
+	}
+	for _, view := range []string{"updates", "summary"} {
+		r := runCmd("fleet", view, fresh, stale)
+		if r.code != 0 || !strings.Contains(r.stdout, "2 updates on 2 sites") || !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), "stale release data: news") || strings.Contains(r.stdout, "not counted") {
+			t.Errorf("%s: %+v", view, r)
+		}
+	}
+}

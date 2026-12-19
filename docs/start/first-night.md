@@ -121,8 +121,8 @@ to look up one advisory ID or CVE number.
 ## Try two more alerts
 
 Use the same folder. Give the sample release file today's date. The
-first run for `updates` lists all available updates. On later runs
-a star marks sites with a new update since the last comparison.
+first run for `updates` counts all newer releases from fresh data.
+On later runs a star marks sites with a new update.
 
 ```sh
 jq '.generated_at = (now | todate)' testdata/advisories/sample-releases.json > "$dir/data/releases.json"
@@ -135,6 +135,29 @@ $ ALERT_ON=updates examples/nightly.sh "$dir"
 UPDATES
   3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all.
 [...]
+```
+
+Give the same file a date nine days ago. The default limit is seven
+days. The updates still appear, but the job exits 3. Restore the fresh
+file before the next check.
+
+```sh
+jq '.generated_at = (now - 9 * 86400 | todate)' testdata/advisories/sample-releases.json > "$dir/data/releases.json"
+```
+
+<!-- docs-check: exit 3 -->
+```console
+$ ALERT_ON=updates examples/nightly.sh "$dir"
+[...]
+  0 updates on 0 sites. To list the rest, run fleetrune fleet updates DIR --all.
+[...]
+  news: not counted: release data is stale (2026-12-10, 9 days)
+  shop: not counted: release data is stale (2026-12-10, 9 days)
+[...]
+```
+
+```sh
+jq '.generated_at = (now | todate)' testdata/advisories/sample-releases.json > "$dir/data/releases.json"
 ```
 
 Now check for gaps. The default alert level already has a comparison.

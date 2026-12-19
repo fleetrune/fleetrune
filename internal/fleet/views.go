@@ -171,6 +171,7 @@ func CoverageLine(sites []Site) string {
 
 // FleetSummary is the overview of all loaded sites.
 type FleetSummary struct {
+	staleReleases   []string
 	ReleaseCoverage *report.ReleaseCoverage `json:"release_coverage"`
 	Sites           []SiteSummary           `json:"sites"`
 	Totals          Totals                  `json:"totals"`
@@ -369,6 +370,9 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			if inv.ReleaseData != nil {
 				count := s.ReleaseCoverage.Updates - before
 				row.Updates = &count
+				if inv.ReleaseData.Stale {
+					s.staleReleases = append(s.staleReleases, row.Name)
+				}
 			}
 		}
 		s.Sites = append(s.Sites, row)

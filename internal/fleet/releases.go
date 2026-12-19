@@ -15,9 +15,12 @@ type ReleaseList struct {
 	Components   []ComponentRelease     `json:"components"`
 	PartialSites int                    `json:"partial_sites"`
 
-	all     bool
-	hasNew  bool
-	markNew bool
+	all        bool
+	hasNew     bool
+	markNew    bool
+	staleSites []string
+	excluded   []ComponentRelease
+	warnings   []string
 }
 
 type ComponentRelease struct {
@@ -44,9 +47,38 @@ func Updates(sites []Site) ReleaseList {
 // entry can be behind even when another in the same folder already was.
 // A nil previous list means no comparison.
 func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
+	if previous == nil {
+		return releaseList(sites, nil, all)
+	}
+	var fresh, stale []Site
+	for _, site := range sites {
+		if m := site.Inv.ReleaseData; m != nil && m.Stale {
+			stale = append(stale, site)
+		} else {
+			fresh = append(fresh, site)
+		}
+	}
+	list := releaseList(fresh, previous, all)
+	if len(stale) > 0 {
+		excluded := releaseList(stale, nil, all)
+		list.excluded = excluded.Components
+		list.PartialSites += excluded.PartialSites
+		for _, site := range stale {
+			m := site.Inv.ReleaseData
+			list.warnings = append(list.warnings, fmt.Sprintf("%s: not counted: release data is stale (%.10s, %s)",
+				site.Name, m.GeneratedAt, plural(m.Age/86400, "day", "days")))
+		}
+	}
+	return list
+}
+
+func releaseList(sites, previous []Site, all bool) ReleaseList {
 	old := map[string]*model.Inventory{}
 	for _, site := range previous {
-		old[site.Name] = site.Inv
+		// An earlier stale comparison cannot confirm an update.
+		if m := site.Inv.ReleaseData; m != nil && !m.Stale {
+			old[site.Name] = site.Inv
+		}
 	}
 	keyOf := func(item model.Installation) [4]string {
 		return [4]string{item.Type, item.Slug, deref(item.EntryID), deref(item.Release.Latest)}
@@ -61,6 +93,9 @@ func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 	for i := range sites {
 		site := &sites[i]
 		list.Coverage.Add(site.Inv)
+		if m := site.Inv.ReleaseData; m != nil && m.Stale {
+			list.staleSites = append(list.staleSites, site.Name)
+		}
 		if site.Inv.Status == model.StatusPartial {
 			list.PartialSites++
 		}
@@ -152,7 +187,10 @@ func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 	return list
 }
 
-// HasNew reports a newly available release since the earlier list.
+// HasStale reports sites excluded from the comparison.
+func (l ReleaseList) HasStale() bool { return len(l.warnings) > 0 }
+
+// HasNew reports a newly available release confirmed with fresh data.
 func (l ReleaseList) HasNew() bool { return l.hasNew }
 
 func sortReleases(rows []ComponentRelease, name nameCmp) {
@@ -170,8 +208,17 @@ func sortReleases(rows []ComponentRelease, name nameCmp) {
 	})
 }
 
-func updateCount(c report.ReleaseCoverage) string {
-	return "Updates: " + updateHeadline(c) + " " + c.Text()
+func (s FleetSummary) updateCount() string {
+	c := *s.ReleaseCoverage
+	c.StaleSites = 0 // Name the sites instead of giving just the count.
+	return "Updates: " + updateHeadline(c) + " " + c.Text() + staleReleaseText(s.staleReleases)
+}
+
+func staleReleaseText(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return " Sites with stale release data: " + strings.Join(sortedNames(names), ", ") + "."
 }
 
 func updateHeadline(c report.ReleaseCoverage) string {
@@ -193,9 +240,7 @@ func (l ReleaseList) overview() string {
 		s += " To list the rest, run fleetrune fleet updates DIR --all."
 	}
 	s += c.DirectoryText()
-	if c.StaleSites > 0 {
-		s += fmt.Sprintf(" Sites with stale release data: %d.", c.StaleSites)
-	}
+	s += staleReleaseText(l.staleSites)
 	if l.PartialSites > 0 {
 		s += fmt.Sprintf(" Partial sites: %d. Some components may be missing.", l.PartialSites)
 	}
@@ -212,11 +257,11 @@ func (l ReleaseList) rest() string {
 
 // releaseRows keeps conflicting public releases, branches and private
 // copies separate under a single component name.
-func (l ReleaseList) releaseRows() [][4]string {
+func releaseRows(components []ComponentRelease) [][4]string {
 	type key struct{ typ, slug string }
 	var order []key
 	groups := map[key][]ComponentRelease{}
-	for _, c := range l.Components {
+	for _, c := range components {
 		k := key{c.ComponentType, c.Slug}
 		if groups[k] == nil {
 			order = append(order, k)

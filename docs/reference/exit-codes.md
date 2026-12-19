@@ -21,6 +21,7 @@ The first code that applies wins.
 | `scan` | `5 > 6 > 1` |
 | `scan-all` | `5 > 4 > 6 > 1` |
 | `fleet findings` | `5 > 6 > 1` |
+| `fleet updates --since` | `5 > 3` |
 | `nightly.sh` | `5 > 4 > 6 > 3 > 2` |
 
 Remember the nightly order as **new alert (5), less checked (4), gaps changed (6), old data (3), job error (2)**.
@@ -35,7 +36,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune scan` | complete | partial | usage, or a release file, dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
-| `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read or unreadable `--since` | finding or checksum threshold hit, or new update with `updates --since` | `findings --fail-on=incomplete` hit |
+| `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | stale release data with `updates --since` | no inventory read or unreadable `--since` | finding or checksum threshold hit, or new update from fresh data with `updates --since` | `findings --fail-on=incomplete` hit |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
@@ -43,7 +44,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | [`fleetrune-upload`](#fleetrune-upload) | ready, sent or skipped as requested | a report needs attention | usage, path or sites file | token problem | service, interruption or output failure | | |
 | `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
-| `nightly.sh` | nothing to report | | could not run or compare | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
+| `nightly.sh` | nothing to report | | could not run or compare | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update from fresh data with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
 | `upload-nightly.sh` | ready or sent, nothing new | no site checked or upload failed | check, options or list unusable | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
@@ -124,12 +125,13 @@ fleetrune fleet ...
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
+  3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded or --since could not be read.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
      in diff. checksums alone needs no vulnerability data.
-     Also 5 with fleet updates --since=DIR for newly available releases.
+     Also 5 with fleet updates --since=DIR for new updates from fresh data.
   6  With fleet findings --fail-on=incomplete, gaps at scan time as for scan.
      Exit 5 wins over 6, and 6 over 1. diff does not take incomplete.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
@@ -183,7 +185,7 @@ Directory coverage of 99% or more
 appears in the report without a warning. Lower coverage in either
 directory or any other unusable release file gives 2.
 The nightly script uses `fleet updates --since` for `ALERT_ON=updates`
-(exit 5 for a newly available release).
+(exit 5 for a new update from fresh data, 3 for stale data alone).
 
 [Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
 when any listed core file differs or is missing, including `release_mismatch`.
@@ -267,9 +269,11 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 
 A skipped file or directory normally gives 1.
 
-`fleet updates --since=DIR` gives 5 for a newly available update, 0
-for none. An empty earlier directory makes every update new. Missing
-release data in a current inventory, skipped current inputs or an
+`fleet updates --since=DIR` gives 5 for a new `update_available` from
+data fresh at scan time. An empty earlier directory makes every fresh
+update new. Stale sites appear separately. If no fresh update is new,
+the command gives 3 for any stale site in the current run, otherwise 0.
+Missing release data in a current inventory, skipped current inputs or an
 unsupported format give 2. An unreadable earlier directory or inventory
 gives 4. Without `--since` an update alone gives 0.
 

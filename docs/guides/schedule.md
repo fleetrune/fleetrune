@@ -35,7 +35,7 @@ for copying and scanning on your own Linux machine.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | nothing new at your level, nothing is checked less than the last time and no warning needs a mail |
-| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, an [acceptance](accept-findings.md) that ended, a core file difference with `checksums`, or a new update with `ALERT_ON=updates` |
+| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, an [acceptance](accept-findings.md) that ended, a core file difference with `checksums`, or a new update from fresh data with `ALERT_ON=updates` |
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), a site on your list could not be copied or scanned, or only copy warnings with `ALERT_COPY_WARNINGS=1` |
 | 6 | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
 | 3 | stale or wrongly dated vulnerability data, or stale release data with `ALERT_ON=updates`. Check the fetch and the clock on the machine that ran it |
@@ -103,16 +103,21 @@ files too. `ALERT_ON=updates` selects only release alerts. For both kinds
 of mail, run `nightly.sh` twice in the same folder. It keeps a separate
 comparison in `reported/` for each value of `ALERT_ON`.
 
-On the first run, any newer release triggers a report (exit 5).
+Only `update_available` from data fresh at scan time counts.
+On the first run, any such release triggers a report (exit 5).
 Later runs alert when a site and component have a newer release that
 was not already reported for that entry. The report lists only sites
 behind. A `*` after a site means “new since the previous run” for that component.
-This uses the last comparison for `updates`, even if a night was missed.
+The script keeps the last fresh comparison for each site through a
+missed night or a night with stale release data.
 The same release stays quiet while the site remains behind.
 To see the other entries, run `fleetrune fleet updates DIR --all`.
 Replace `DIR` with the folder of inventories for that run.
-With `ALERT_ON=updates`, a missing release file gives 2 and stale release data gives 3 unless
-a higher code applies. The script uses `fleet updates --since`. Scans have no update threshold.
+With `ALERT_ON=updates`, a missing release file gives 2. The script uses
+`fleet updates --since`. It lists stale sites and their updates separately
+with the date and age of the release file. Stale data alone gives 3.
+A new update on a site with fresh data still gives 5. Scans have no
+update threshold.
 
 ## Core file alerts
 

@@ -348,7 +348,10 @@ Commands:
                --all                  include current and unchecked entries
                --since=DIR            compare with saved inventories by site name.
                                       Text or Markdown only. Exit 5 for new
-                                      updates. An empty DIR starts the first run.
+                                      updates from fresh release data. Stale at
+                                      scan time: listed separately, exit 3 unless
+                                      a fresh update is new. An empty DIR starts
+                                      the first run.
                                       Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use
                --drift                only components with more than one release
@@ -1041,12 +1044,13 @@ fleetrune fleet ...
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
+  3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded or --since could not be read.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
      in diff. checksums alone needs no vulnerability data.
-     Also 5 with fleet updates --since=DIR for newly available releases.
+     Also 5 with fleet updates --since=DIR for new updates from fresh data.
   6  With fleet findings --fail-on=incomplete, gaps at scan time as for scan.
      Exit 5 wins over 6, and 6 over 1. diff does not take incomplete.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
