@@ -29,6 +29,8 @@ Every inventory is validated first. Keep the originals for fleet diff.
   --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
                               Use a new or empty directory outside every site.
                               Same permissions as scan-all. Unavailable on Windows.
+                              Text prints one status line per site. JSON and
+                              Markdown still print full reports.
   --format=text|json|markdown report on stdout (default text). JSON is one
                               inventory for a file, an array for a directory.
 
@@ -40,7 +42,7 @@ every release object: a rematch does not compare releases again. Scan with
 build that collected the components. matched_by names the build that compared them. A rematch always
 writes rematched: true. For Cloud, upload the original scan.
 
-Text and Markdown name both builds. They show coverage and the work list
+Full text and Markdown reports name both builds. They show coverage and the work list
 as for scan, with data ages at matched_at. A collection up to 24 hours ahead
 gets a clock warning. A collection further ahead is refused. In a directory
 the other inventories are still compared. If a report exceeds the output
@@ -78,6 +80,10 @@ partial even with fresh data. Old advisory data on its own still gives a
 warning without changing the exit code. `--max-advisory-age` applies to both
 datasets and the fetch date of the exploited list, as for [scan](scan.md).
 
+In `fleet diff`, unchanged package names, versions and groups belong to
+the same collection even when the reports include release data. A
+missing optional lockfile in both reports is no loss of coverage.
+
 The result keeps `scanner_version` and `collected_at`. Each comparison
 replaces `matched_by` and `matched_at`. For [Cloud](../../guides/upload-to-cloud.md)
 upload the original scan. The uploader refuses rematched reports (exit 1).
@@ -107,9 +113,11 @@ releases, scan again with `--releases`.
 - Clocks can differ by up to 24 hours. A collection further ahead is
   refused (exit 4). The error names the file. The rest of a directory
   is still compared. The JSON array includes only successful outputs.
-- Text and Markdown show one report after another. Use `--out-dir` to
-  save individual [1.2 inventories](../inventory-schema.md#what-12-adds)
-  alongside any stdout format. An array on stdout is for a JSON reader.
+- With `--out-dir`, text gives one line per saved file with status and
+  counts. Without it, text shows each full report. Markdown and JSON
+  keep their full output either way. The directory holds individual
+  [1.2 inventories](../inventory-schema.md#what-12-adds).
+  An array on stdout is for a JSON reader.
   Give the individual files to `report`, `validate` and `fleet`.
 - The parent must exist. Use the [permissions of scan-all](scan-all.md)
   and keep the directory outside all sites. A rematch has no site paths

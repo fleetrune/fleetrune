@@ -962,6 +962,25 @@ func validateAcceptance(inv *model.Inventory, f *model.Finding, path string) err
 	return nil
 }
 
+func validDirectoryDetail(inv *model.Inventory, c model.Check) bool {
+	if !inv.Advised() || c.Reason == nil {
+		return false
+	}
+	prefix := ""
+	switch inv.WordPress.Layout {
+	case model.LayoutStandard:
+		prefix = "wp-content/"
+	case model.LayoutBedrock:
+		prefix = "web/app/"
+	}
+	if c.ID == model.CheckPlugins && c.Status == model.CheckPartial {
+		return *c.ReasonDetail == prefix+policy.MUPluginsDir &&
+			(*c.Reason == model.ReasonUnreadable || *c.Reason == model.ReasonMultipleReasons)
+	}
+	return c.Status == model.CheckFailed && *c.Reason == model.ReasonUnreadable &&
+		(c.ID == model.CheckPlugins || c.ID == model.CheckThemes) && *c.ReasonDetail == prefix+c.ID
+}
+
 func validateChecks(inv *model.Inventory) error {
 	if inv.Checks == nil {
 		return bad("checks", "must be an array")
@@ -992,6 +1011,8 @@ func validateChecks(inv *model.Inventory) error {
 			return bad(p+".status", `"stale" applies only to the advisories check`)
 		case c.Reason != nil && !oneOf(*c.Reason, enumReasonValues):
 			return bad(p+".reason", "invalid value")
+		case c.ReasonDetail != nil && !validDirectoryDetail(inv, c):
+			return bad(p+".reason_detail", "expected an unreadable directory for this check and layout in format 1.2")
 		case deref(c.Reason) == model.ReasonOptionalNotFound && (!inv.Advised() || !c.NoLockfile() || len(c.Skipped) > 0 || inv.Composer != nil || inv.MissingSoftware != nil):
 			return bad(p+".reason", "only for a missing optional composer.lock in format 1.2")
 		case c.Status == model.CheckOK && c.Reason != nil:

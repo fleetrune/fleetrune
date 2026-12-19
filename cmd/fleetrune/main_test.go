@@ -339,6 +339,9 @@ func TestHelpOptions(t *testing.T) {
 		{"scan-all", "--offline"},
 		{"scan-all", "--no-color"},
 		{"fleet", "diff does not accept incomplete"},
+		{"fleet", "--since=DIR"},
+		{"brief", "below update_to"},
+		{"rematch", "one status line per site"},
 		{"rematch", "4 invalid inventory, a collection more than 24 hours ahead"},
 		{"rematch", "rematch has no --fail-on. Use --fail-on with fleet findings"},
 	} {

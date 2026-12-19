@@ -11,9 +11,10 @@ import (
 // model.Check. A check fails only when it could not produce a usable result at
 // all; anything else that was skipped or limited makes it partial.
 type tally struct {
-	failed  bool
-	reasons []string       // distinct, in the order first seen
-	skipped map[string]int // refused entries by reason (model.SkippedReasons)
+	directory string // fixed name of an unreadable top-level directory
+	failed    bool
+	reasons   []string       // distinct, in the order first seen
+	skipped   map[string]int // refused entries by reason (model.SkippedReasons)
 }
 
 // skip records one directory entry (or file) that was refused: it adds the
@@ -63,7 +64,20 @@ func (t *tally) check(id string) model.Check {
 	} else {
 		c.Reason = model.Str(model.ReasonMultipleReasons)
 	}
+	if t.directory != "" {
+		c.ReasonDetail = model.Str(t.directory)
+	}
 	return c
+}
+
+// directoryError records only a fixed directory name, never an entry
+// from a listing, a path override or an operating system message.
+func (t *tally) directoryError(err error, name string) {
+	reason := reasonFor(err)
+	if reason == model.ReasonUnreadable {
+		t.directory = name
+	}
+	t.add(reason)
 }
 
 // reasonFor maps an fsread error to a stable reason code. The error text itself

@@ -5,6 +5,26 @@ package policy
 
 import "time"
 
+// LayoutHint pairs a possible core directory with its content directories.
+type LayoutHint struct {
+	Core    string
+	Content []string
+}
+
+// LayoutHints lists the only extra paths probed after layout detection
+// fails. Check types only, never list a directory to discover a site.
+func LayoutHints() []LayoutHint {
+	return []LayoutHint{
+		{"wp", []string{"app", "content", "wp-content", "wp/wp-content"}},
+		{"wordpress", []string{"content", "wp-content", "wordpress/wp-content"}},
+		{"public/wp", []string{"public/app", "public/content", "public/wp-content", "public/wp/wp-content"}},
+		{"public", []string{"public/wp-content"}},
+		{"web", []string{"web/wp-content"}},
+		{"htdocs", []string{"htdocs/wp-content"}},
+		{"public_html", []string{"public_html/wp-content"}},
+	}
+}
+
 const (
 	MaxHeaderBytes        = 8 << 10   // per plugin entry file / theme style.css
 	MaxCoreVersionBytes   = 64 << 10  // wp-includes/version.php

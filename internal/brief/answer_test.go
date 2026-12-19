@@ -317,3 +317,29 @@ func TestCheckLargeFleet(t *testing.T) {
 		t.Errorf("%d problems, want %d", len(p), want)
 	}
 }
+
+func TestAnswerBelowUpdateTo(t *testing.T) {
+	f := finding("acme-forms", "1.0", "a-1", "high", "1.5.0", func(f *model.Finding) { f.UpdateTo = ptr("2.3.2") })
+	b := build(site("one", f))
+	for _, tc := range []struct {
+		text string
+		bad  bool
+	}{
+		{"Update acme-forms to 1.5.0, that is enough", true},
+		{"Upgrade to v1.5.0.", true},
+		{"1.5.0 is enough.", true},
+		{"Acme-forms 1.5.0 is sufficient.", true},
+		{"1.5.0 is enough for testing only.", false},
+		{"Update acme-forms to 2.3.2.", false},
+		{"1.5.0 is not enough. Update to 2.3.2.", false},
+		{"Do not update acme-forms to 1.5.0.", false},
+		{"Update acme-forms from 1.5.0 to 2.3.2.", false},
+	} {
+		a := answerTo(b)
+		a.Batches[0].Text = tc.text
+		got := Check(b, a)
+		if (len(got) > 0) != tc.bad || tc.bad && !strings.Contains(strings.Join(got, " "), "2.3.2") {
+			t.Errorf("%s: %v", tc.text, got)
+		}
+	}
+}

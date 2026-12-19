@@ -290,7 +290,11 @@ func Run(opts Options) (*model.Inventory, error) {
 
 	wp, err := wordpress.Scan(root, wordpress.Options{CoreDir: opts.CoreDir, ContentDir: opts.ContentDir})
 	if err != nil {
-		return nil, layoutError(err, opts)
+		problem := layoutError(err, opts)
+		if problem.Kind == KindUnsupported && opts.CoreDir == "" && opts.ContentDir == "" {
+			problem.Hints = wordpress.LayoutHints(root)
+		}
+		return nil, problem
 	}
 
 	inv := &model.Inventory{
@@ -405,7 +409,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
-	if inv.ComposerDevelopmentLeftOut || optionalComposerAbsent(inv) || includeUncheckedRecords(inv) {
+	if inv.ComposerDevelopmentLeftOut || needsCheckDetail(inv) || includeUncheckedRecords(inv) {
 		// Only 1.2 can say what was left out. Without --core-checksums
 		// its sixth check is skipped. A rematch keeps the stored reason.
 		inv.Extend12()
@@ -431,11 +435,10 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	return inv, nil
 }
 
-// optionalComposerAbsent reports a Composer check that was optional and
-// found no composer.lock (--include-composer=if-present).
-func optionalComposerAbsent(inv *model.Inventory) bool {
+// needsCheckDetail reports a check that only format 1.2 can describe.
+func needsCheckDetail(inv *model.Inventory) bool {
 	for _, c := range inv.Checks {
-		if c.ID == model.CheckComposer && c.Reason != nil && *c.Reason == model.ReasonOptionalNotFound {
+		if c.ReasonDetail != nil || c.NoLockfile() && *c.Reason == model.ReasonOptionalNotFound {
 			return true
 		}
 	}

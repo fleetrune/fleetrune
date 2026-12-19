@@ -99,10 +99,12 @@ comparison in `reported/` for each value of `ALERT_ON`.
 
 On the first run, any newer release triggers a report (exit 5).
 Later runs alert when a site and component have a newer release that
-was not already reported for that entry. The report lists the current
-fleet. The same release stays quiet while the site remains behind.
+was not already reported for that entry. The report lists only sites
+behind. A `*` after a site means “new since last night” for that component.
+This uses the last comparison for `updates`, even if a night was missed.
+The same release stays quiet while the site remains behind.
 With `ALERT_ON=updates`, a missing release file gives 2 and stale release data gives 3 unless
-a higher code applies. The scanner itself has no update threshold.
+a higher code applies. The script uses `fleet updates --since`. Scans have no update threshold.
 
 ## Core file alerts
 

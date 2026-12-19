@@ -336,6 +336,21 @@ fields and fields given twice are refused. Then:
 - No text has `://`, `www.`, `http:`, `mailto:` and the like, a mail address, or a domain with a path such as
   `example.com/login`. Files such as `composer.json/composer.lock` are none. FleetRune adds the links of the advisories itself.
 
+FleetRune also refuses a direct instruction below `update_to`. For
+example, with `fixed_version` 1.5.0 and `update_to` 2.3.2 it refuses
+“Update acme-forms to 1.5.0, that is enough”. It checks whole sentences
+in the summary, title and batch text. It recognises “Update” or “Upgrade”
+followed by an optional slug and “to VERSION”, also with “, that is
+enough” or “, which is sufficient”. It also checks “VERSION is enough”
+or “VERSION is sufficient”, optionally starting with the slug.
+
+The version must be a dotted number, optionally with a `v`. All open
+entries in scope for that slug must agree on one component and target.
+Without a slug, this must hold for the whole batch or summary. A missing,
+shortened or incomparable target, different targets, other wording,
+negation and other languages can escape this check. A higher number
+does not prove a fix. The usual checks on invented versions still apply.
+
 Problems are listed with the number of the batch, all in one run, and the exit code is 4.
 
 Not noticed in a text: a version without a point ("update to 9"), a wildcard ("9.x"), a word without a number after
@@ -521,7 +536,9 @@ fleet brief prints the findings of saved inventories in a small document:
 fleet check-answer compares what the assistant wrote with the brief: every ID
 exists, every open finding is in a batch for each of its sites and only once, the
 counts are right, no coverage warning is left out, and the texts name no ID of
-an advisory, site or version that the brief does not have for them. It cannot
+an advisory, site or version that the brief does not have for them.
+It refuses a direct "Update SLUG to 1.2.3" or "1.2.3 is enough" below update_to
+when the target is clear. Other wording can pass. It cannot
 tell whether the advice is good, and warns about a few plainly bad cases only, such
 as an exploited finding that comes late. "-" in place of ANSWER reads it from
 standard input.

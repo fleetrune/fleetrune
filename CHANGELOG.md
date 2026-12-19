@@ -9,6 +9,26 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- `fleet updates` lists only entries behind in text, Markdown, JSON
+  and CSV. Use `--all` for the full list. Text and Markdown group entry
+  files and give counts for the rest. The update headline there and in
+  fleet summaries counts one update per component and site. Exported
+  coverage counts still count entries. `--since=DIR` marks new updates
+  and gives exit 5 for them. The nightly updates alert uses it.
+- `rematch --out-dir` prints one status line per file in text. Markdown
+  and JSON keep full output. No warning for an empty package list.
+  `fleet diff` recognises the same collection with Composer release data
+  and no longer warns about a missing lockfile absent in both reports.
+- Inventory 1.2 adds optional `checks[].reason_detail` for unreadable
+  plugin, must-use and theme directories. Text, Markdown and warnings
+  name the directory and suggest checking permissions. Other plain
+  scans keep byte-identical 1.0 JSON. Layout errors can suggest exact
+  overrides. `--dry-run` lists the fixed paths checked for hints.
+- `fleet check-answer` refuses some direct instructions below `update_to`
+  with exit 4. The first-night guide tries the exploited list, updates
+  and coverage alerts. Mixed-site examples use `--include-composer=if-present`.
+  Terminal reports keep full [attribution](docs/guides/vulnerability-data.md#licence-and-attribution).
+
 - `fleet findings --by=site` lists work by site, exploited first, then
   highest severity and site name. JSON adds `by_site`. CSV adds
   `site_severity`, `site_exploited` and `update`. `--advisory=ID` selects

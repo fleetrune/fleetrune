@@ -126,3 +126,19 @@ func TestReleaseJSONFields(t *testing.T) {
 	}
 	golden(t, "updates.json", list, FormatJSON, opts)
 }
+
+func TestUpdatesSeveralEntries(t *testing.T) {
+	p := model.Plugin{Slug: "sample", Version: model.Str("1.0"), Release: &model.Release{
+		Latest: model.Str("2.0"), State: model.ReleaseAvailable, Note: model.Str(model.ReleaseMainUnknown),
+	}}
+	q := p
+	p.EntryID, q.EntryID = "sample/a.php", "sample/b.php"
+	q.Version = model.Str("1.2")
+	list := Updates([]Site{{Name: "one", Inv: &model.Inventory{Plugins: []model.Plugin{p, q}}}})
+	out := rendered(t, list, FormatText)
+	for _, want := range []string{"1 update on 1 site", "1.0 (1)", "1.2 (1)", "main file unknown"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s: %s", want, out)
+		}
+	}
+}

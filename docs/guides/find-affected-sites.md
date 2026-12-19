@@ -94,7 +94,9 @@ Check that it has the inventories you expect. Use a new or empty output
 directory outside every site. Leave off `--exploited` or `--accepted`
 if you do not use that file. To check saved Composer packages too,
 add `--composer-advisories="$data/osv-packagist.json"`. A rematch
-replaces the earlier findings.
+replaces the earlier findings. With `--out-dir` you get one status line
+per file. A site with no saved packages needs no Composer comparison
+and gets no warning for that. The dataset itself must still be valid.
 
 <!-- docs-check: skip (needs your nightly inventories and fresh data) -->
 ```sh

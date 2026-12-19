@@ -626,7 +626,7 @@ func TestA15UnsupportedLayouts(t *testing.T) {
 	}{
 		{[]string{site("not-wordpress")}, 3, "Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock)"},
 		{[]string{site("not-wordpress"), "--core-dir=web/wp"}, 3, "--core-dir=web/wp has no wp-includes/version.php"},
-		{[]string{site("subdir")}, 3, "--core-dir=wp --content-dir=wp-content"},
+		{[]string{site("subdir")}, 3, "--core-dir=wp --content-dir=content"},
 		{[]string{empty}, 3, "no supported WordPress layout"},
 		{[]string{file}, 2, "is not a directory"},
 	}

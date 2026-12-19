@@ -15,8 +15,9 @@ on your `PATH`.
 ## What goes in DIR
 
 `nightly.sh` calls `check-sites.sh DIR` for the scan. Use one or both
-lists. Put one label and one absolute directory per line in `sites.txt`,
-separated by a tab. Relative paths start where you run the script.
+lists. Put one label and one directory per line in `sites.txt`, separated
+by a tab. Relative paths start where you run the script. Use absolute
+paths for scheduled runs.
 
 | File under DIR | When you need it |
 | --- | --- |
@@ -53,22 +54,25 @@ mkdir "$dir/data"
 cp -R testdata/sites/bedrock "$dir/shop"
 printf '%s\t%s\n' news "$PWD/testdata/sites/standard" shop "$dir/shop" > "$dir/sites.txt"
 jq '.fetched_at = (now | todate) | .feed_updated_at = .fetched_at' testdata/advisories/sample-advisories.json > "$dir/data/wordfence.json"
+jq '.fetched_at = (now | todate) | .released_at = .fetched_at' testdata/advisories/sample-exploited.json > "$dir/data/cisa-kev.json"
 ```
 
 The first run lists all findings at the alert level. By default these
-are high, critical or known to be exploited. This trial has no exploited
-list. The two vulnerabilities on `news` give exit 5. Read the exit code with
+are high, critical or known to be exploited. The sample list brings in
+two medium findings. Four findings on two sites give exit 5. Only `news`
+is not fully checked. Its `cache-control` plugin has no usable version. Read the exit code with
 `echo $?` immediately after the command. Here and below `[...]` marks
 lines left out.
 
 <!-- docs-check: exit 5 -->
 ```console
 $ examples/nightly.sh "$dir"
-FleetRune: 2026-12-19 18:16, the first run for high,exploited
+FleetRune: 2026-12-19 18:34, the first run for high,exploited
 
 FINDINGS
-  2 possible known vulnerabilities at high or above on 1 site: 1 critical, 1 high.
-  4 other open findings are not shown because of the alert level.
+  4 possible known vulnerabilities at high or above, or known to be exploited, on 2 sites: 1
+  critical, 1 high, 2 medium.
+  2 other open findings are not shown because of the alert level.
 [...]
 ```
 
@@ -82,7 +86,7 @@ printf 'Plugin Name: Sample\nVersion: 1.2.0\n' > "$dir/shop/web/app/plugins/acme
 <!-- docs-check: exit 5 -->
 ```console
 $ examples/nightly.sh "$dir"
-FleetRune: 2026-12-19 17:46, compared with the run of 2026-12-19 17:46
+FleetRune: 2026-12-19 18:35, compared with the run of 2026-12-19 18:34
 [...]
   2 sites compared. 1 new finding (1 critical)
 [...]
@@ -114,6 +118,38 @@ on today's folder to see the work for each site. Add
 [`--advisory`](../guides/find-affected-sites.md#find-one-advisory)
 to look up one advisory ID or CVE number.
 
+## Try two more alerts
+
+Use the same folder. Give the sample release file today's date. The
+first run for `updates` lists all available updates. On later runs
+a star marks sites with a new update since the last comparison.
+
+```sh
+jq '.generated_at = (now | todate)' testdata/advisories/sample-releases.json > "$dir/data/releases.json"
+```
+
+<!-- docs-check: exit 5 -->
+```console
+$ ALERT_ON=updates examples/nightly.sh "$dir"
+[...]
+UPDATES
+  3 updates on 2 sites. Use --all to list the rest.
+[...]
+```
+
+Now check for gaps. The default alert level already has a comparison.
+This is its first coverage check, so the missing version gives exit 6.
+Repeat the command with the same files and the gap stays quiet.
+
+<!-- docs-check: exit 6 -->
+```console
+$ FAIL_ON_INCOMPLETE=1 examples/nightly.sh "$dir"
+[...]
+INCOMPLETE COVERAGE:
+  news: cache-control (must-use plugin): version could not be compared
+[...]
+```
+
 ## If the data has another name
 
 Set `FLEETRUNE_WORDFENCE` for either script. This example starts with
@@ -133,7 +169,8 @@ check-sites.sh: [...]/data/wordfence.json is missing. Fetch it with fleetrune-ad
 <!-- docs-check: exit 0 -->
 ```console
 $ FLEETRUNE_WORDFENCE=testdata/advisories/sample-advisories.json examples/check-sites.sh "$trial"
-shop: complete, WordPress 6.6.2
+shop: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> shop.json
+[...]
 ```
 
 An explicit path wins even if the default file exists. A wrong path

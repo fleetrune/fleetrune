@@ -57,6 +57,8 @@ func cmdFleet(args []string, e env) int {
 	var constraint, givenSev, by, advisoryID string
 	var workList bool
 	versions := 0 // how often --version was given
+	var all bool
+	var since string
 	var drift *bool
 	switch sub {
 	case "find":
@@ -66,6 +68,9 @@ func cmdFleet(args []string, e env) int {
 			versions++
 			return nil
 		})
+	case "updates":
+		fs.BoolVar(&all, "all", false, "")
+		fs.StringVar(&since, "since", "", "")
 	case "components":
 		drift = fs.Bool("drift", false, "")
 	case "findings":
@@ -89,6 +94,14 @@ func cmdFleet(args []string, e env) int {
 
 	var query fleet.Query
 	var limit threshold // --fail-on
+	if sub == "updates" && flagSet(fs, "since") {
+		if since == "" {
+			return usageErr(e, "--since needs a directory of earlier inventories", "fleet")
+		}
+		if f != fleet.FormatText && f != fleet.FormatMarkdown {
+			return usageErr(e, "--since needs text or Markdown output", "fleet")
+		}
+	}
 	switch sub {
 	case "find":
 		if len(pos) == 0 {
@@ -164,7 +177,26 @@ func cmdFleet(args []string, e env) int {
 	var view any
 	switch sub {
 	case "updates":
-		view = fleet.Updates(sites)
+		var previous []fleet.Site
+		if since != "" {
+			if failed > 0 || slices.ContainsFunc(sites, func(s fleet.Site) bool { return s.Inv.ReleaseData == nil }) {
+				return fail(e, exitUsage, "--since needs a readable inventory with release data for each site")
+			}
+			list, ok := listJSON(since, fleet.MaxFiles, maxOdd)
+			if !ok || len(list.odd) > 0 || len(list.names) > fleet.MaxFiles {
+				return fail(e, exitFatal, "--since: could not read the inventory directory")
+			}
+			for i, name := range list.names {
+				list.names[i] = filepath.Join(since, name)
+			}
+			before, errs := fleet.Load(list.names)
+			if len(errs) != 0 {
+				return fail(e, exitFatal, "--since: "+displayPath(errs[0].Path)+": "+loadReason(errs[0].Err))
+			}
+			// An empty directory is the baseline on the first night.
+			previous = append([]fleet.Site{}, before...)
+		}
+		view = fleet.SelectUpdates(sites, previous, all)
 	case "summary":
 		view = fleet.Summary(sites, e.now())
 	case "find":
@@ -193,6 +225,9 @@ func cmdFleet(args []string, e env) int {
 	code := exitOK
 	if failed > 0 {
 		code = exitPartial
+	}
+	if l, ok := view.(fleet.ReleaseList); ok && l.HasNew() {
+		return exitThreshold
 	}
 	if r, ok := view.(fleet.FindResult); ok && f == fleet.FormatCSV && len(r.Hits) == 0 {
 		// The header alone does not say whether anything was searched.

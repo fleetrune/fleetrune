@@ -92,8 +92,9 @@ also works; the scan reads only the fixed WordPress paths.
 
 ## Layout errors (exit 3)
 
-FleetRune never searches for WordPress. It looks in exactly two places,
-unless you say where core is.
+FleetRune recognises two layouts automatically. If neither matches, it
+can suggest flags for [common subdirectories](reference/layouts.md).
+Check the paths before trying them.
 
 **No layout found:**
 
@@ -101,14 +102,8 @@ unless you say where core is.
 ```console
 $ fleetrune scan testdata/sites/subdir
 fleetrune: error: no supported WordPress layout found
-  Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).
-  It must be a regular file: a symbolic link there is not followed and does not count.
-  A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.
-  If WordPress lives in a subdirectory, say where core and wp-content are, for example:
-    fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=wp-content
-    fleetrune scan testdata/sites/subdir --core-dir=public/wp --content-dir=public/content
-  If it is a directory of several sites: fleetrune scan-all --out=DIR testdata/sites/subdir/*/
-  FleetRune never searches below the directory you give; see 'fleetrune scan testdata/sites/subdir --dry-run'.
+  Found core and possible content directories. Check the paths and try:
+    fleetrune scan testdata/sites/subdir --core-dir=wp --content-dir=content
 ```
 
 Causes: you pointed at the parent of the site (`/var/www` instead of
@@ -340,6 +335,11 @@ What each reason means, its usual cause and what to do is in one table:
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
+If a check names `wp-content/themes` or another unreadable directory,
+run the scan as the site's user. Check read and search permissions on
+the directory and search permissions on its parents. With a custom layout
+look under your content directory. Individual refused names stay private.
+
 When a standard site has neither `wp-content/plugins` nor `wp-content/themes`, wp-content is
 probably somewhere else: `wp-config.php` can move it with `WP_CONTENT_DIR`. FleetRune never
 reads `wp-config.php`, so it cannot follow; the report and a warning say so:
@@ -413,6 +413,8 @@ copies and failed scans still give a warning each night.
 | `output limit` | 4 | The named inventory was too large. Earlier reports remain. Check the count before using them |
 | `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
 
+A missing optional lockfile on both sides gives no warning in `fleet diff`.
+With `--out-dir`, use `fleetrune report` on a saved file for the full text.
 See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 
 ## fleetrune scan-all

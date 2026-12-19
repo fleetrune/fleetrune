@@ -35,7 +35,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune scan` | complete | partial | usage, or a release file, dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
-| `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read | finding or checksum threshold hit | `findings --fail-on=incomplete` hit |
+| `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | | no inventory read or unreadable `--since` | finding or checksum threshold hit, or new update with `updates --since` | `findings --fail-on=incomplete` hit |
 | `fleetrune fleet check-answer` | the answer matches the brief | | usage | | it does not, or a file cannot be used | | |
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
@@ -124,11 +124,12 @@ fleetrune fleet ...
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
   2  Invalid usage, or no subcommand.
-  4  No inventory could be loaded.
+  4  No inventory could be loaded or --since could not be read.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
      in diff. checksums alone needs no vulnerability data.
+     Also 5 with fleet updates --since=DIR for newly available releases.
   6  With fleet findings --fail-on=incomplete, gaps at scan time as for scan.
      Exit 5 wins over 6, and 6 over 1. diff does not take incomplete.
   fleet brief uses 0, 1, 2 and 4 in the same way, but 1 also for links and other
@@ -181,7 +182,7 @@ A file dated before 2003-01-01 UTC or more than 24 hours ahead gives 2.
 Directory coverage of 99% or more
 appears in the report without a warning. Lower coverage in either
 directory or any other unusable release file gives 2.
-Only the example nightly script can alert on updates, with `ALERT_ON=updates`
+The nightly script uses `fleet updates --since` for `ALERT_ON=updates`
 (exit 5 for a newly available release).
 
 [Core checksums](../guides/core-checksums.md) give 5 with `--fail-on=checksums`
@@ -264,7 +265,16 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 `fleetrune fleet` without a subcommand prints its help on stderr and exits 2;
 `fleetrune fleet --help` prints it on stdout and exits 0.
 
-Every command exits 1 when a file, or a directory without any inventory in it, was skipped.
+A skipped file or directory normally gives 1.
+
+`fleet updates --since=DIR` gives 5 for a newly available update, 0
+for none. An empty earlier directory makes every update new. Missing
+release data in a current inventory, skipped current inputs or an
+unsupported format give 2. An unreadable earlier directory or inventory
+gives 4. Without `--since` an update alone gives 0.
+
+`fleet check-answer` gives 4 for a direct instruction below the
+[update target](brief-and-answer.md#what-check-answer-checks).
 
 Version drift and a change of spelling alone do not change the exit code.
 A version that `find` cannot compare stays in the results for a manual check.

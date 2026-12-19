@@ -357,47 +357,12 @@ severity="${severity#,}"
 severity="${severity%,}"
 # Keep the lines of the mail the same when started from a narrow terminal.
 export COLUMNS=100
-# Compare only scanner-written fields with fixed grammars. A site can have
-# two entries under the same plugin slug. Never compare their versions as one.
-new_updates() {
-  local file previous
-  for file in "$new"/*.json; do
-    previous="$work/old/${file##*/}"
-    if [ ! -f "$previous" ]; then previous=/dev/null; fi
-    LC_ALL=C awk -F '"' '
-      /^  "release_data": [{]/ && FILENAME == ARGV[2] { have = 1 }
-      /^  "wordpress": [{]/ { section = "core"; id = "wordpress"; changed = 0 }
-      /^  "(plugins|themes)": / { section = $2 }
-      /^  "(composer|composer_development_left_out)": / { section = "" }
-      /^    [{]$/ { id = ""; changed = 0 }
-      /^      "(slug|entry_id)": / { id = $4 }
-      /^ +"latest": / { latest = $4 }
-      /^ +"state": "update_available"/ { changed = 1 }
-      section && changed && (/^  [}]/ || /^    [}]/ && section != "core") {
-        key = section SUBSEP id SUBSEP latest
-        if (FILENAME == ARGV[1]) old[key] = 1
-        else if (!(key in old)) found = 1
-        changed = 0
-      }
-      END { if (!have) exit 2; if (found) exit 5 }
-    ' "$previous" "$file"
-    case $? in
-      0) ;;
-      5) found_updates=1 ;;
-      *) return 2 ;;
-    esac
-  done
-}
-
 if [ "$alert_on" = updates ]; then
-  found_updates=0
-  if ! new_updates; then
-    news="ALERT_ON=updates needs data/releases.json and a readable inventory for every result."
-    compare=2
-  else
-    news="$("$scanner" fleet updates "$new" 2>&1)"
-    compare=$?
-    if [ "$compare" -eq 0 ] && [ "$found_updates" -eq 1 ]; then compare=5; fi
+  news="$("$scanner" fleet updates "$new" --since="$work/old" 2>&1)"
+  compare=$?
+  if [ "$compare" -eq 2 ]; then
+    news="ALERT_ON=updates needs data/releases.json and a readable inventory for every result.
+$news"
   fi
 elif [ -n "$since" ]; then
   news="$("$scanner" fleet diff "$work/old" "$new" --new-only ${severity:+--min-severity="$severity"} --fail-on="$alert_on" 2>&1)"

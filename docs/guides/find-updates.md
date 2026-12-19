@@ -102,14 +102,12 @@ fleetrune scan-all --out="$out" --releases="$file" \
 ```console
 $ fleetrune fleet updates "$out"
 UPDATES
-  Updates: 3 installed components with a newer release. Compared with WordPress.org: 5 · Not in the
-  directory: 9 · Not checked (own update source, must-use, uncertain): 7. Release data: 100% of the
-  plugin directory, 100% of the theme directory. A missing slug may be private, closed or missed by
-  the fetch. Partial sites: 1. Some components may be missing.
-  COMPONENT                        LATEST                    INSTALLED (SITES)     SITES BEHIND
-  WordPress core                   6.9                       6.7.1 (1), 6.6.2 (1)  bedrock, standard
-  plugin agency-tools              2.1                       2.0.0 (1)             standard
-[...]
+  3 updates on 2 sites. Use --all to list the rest. Release data: 100% of the plugin directory, 100%
+  of the theme directory. Partial sites: 1. Some components may be missing.
+  Other entries: 2 current or ahead, 9 not listed, 7 unchecked, 0 unknown, 0 no data.
+  COMPONENT            LATEST  INSTALLED (SITES)     SITES BEHIND
+  WordPress core       6.9     6.7.1 (1), 6.6.2 (1)  bedrock, standard
+  plugin agency-tools  2.1     2.0.0 (1)             standard
 ```
 
 For a spreadsheet use CSV.
@@ -167,11 +165,11 @@ See [which version to update to](../reference/cli/fleet.md#which-version-to-upda
 fleetrune fleet findings "$out"
 ```
 
-**2. List the sites behind.** Use the same directory. To keep only
-components with a newer release, pipe the JSON to `jq`.
+**2. List the sites behind.** All four formats show only entries with a
+newer release by default. To pick out the names and versions, use `jq`.
 
 ```console
-$ fleetrune fleet updates "$out" --format=json | jq -c '.components[] | select((.sites_behind | length) > 0) | {component_type, slug, latest, sites_behind}'
+$ fleetrune fleet updates "$out" --format=json | jq -c '.components[] | {component_type, slug, latest, sites_behind}'
 {"component_type":"core","slug":"wordpress","latest":"6.9","sites_behind":["bedrock","standard"]}
 {"component_type":"plugin","slug":"agency-tools","latest":"2.1","sites_behind":["standard"]}
 ```
@@ -179,14 +177,14 @@ $ fleetrune fleet updates "$out" --format=json | jq -c '.components[] | select((
 The sample gives two rows. WordPress is behind on both sites and
 `agency-tools` on `standard`. That makes three updates.
 
-**3. Check what the list left out.** Read the full `fleet updates`
+**3. Check what the list left out.** Read the full `fleet updates --all`
 report too. With valid inventories all made without `--releases`, it
 says "no data" and exits 0. Scan with a release file before drawing
 conclusions from an empty list.
 
 <!-- docs-check: exit 0 -->
 ```console
-$ fleetrune fleet updates testdata/inventories/acme-shop.json
+$ fleetrune fleet updates testdata/inventories/acme-shop.json --all
 [...]
   COMPONENT              LATEST   INSTALLED (SITES)  SITES BEHIND
   WordPress core         no data  6.7.1 (1)
@@ -196,7 +194,7 @@ $ fleetrune fleet updates testdata/inventories/acme-shop.json
 | Latest in `fleet updates` | `components[].coverage` | What it means |
 | --- | --- | --- |
 | A version | `compared` | The inventory's `release.state` is `update_available`, `up_to_date` or `newer_than_listed`. Only the first puts a site in `sites_behind`. |
-| release could not be checked | `not_checked_source` | Check the source or identity below. |
+| unchecked | `not_checked_source` | Check the source or identity below. |
 | not listed | `not_listed` | This copy lacks the slug. It may be private, closed or missed by the fetch. |
 | A version and "installed unknown" | `version_unknown` | Check the installed version by hand. |
 | A version and "not comparable" | `not_comparable` | The versions have no reliable order. |

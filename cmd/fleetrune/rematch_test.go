@@ -270,7 +270,7 @@ func TestRematchEmptyPackages(t *testing.T) {
 	p := writeFile(t, "empty.json", string(data))
 	r := runCmd("rematch", p, "--advisories="+sample, "--composer-advisories="+packageData, "--format=json")
 	got := rematchJSON(t, r, 0)
-	if got.Composer == nil || got.ComposerAdvisories != nil || !strings.Contains(r.stderr, "not checked") {
+	if got.Composer == nil || got.ComposerAdvisories != nil || r.stderr != "" {
 		t.Fatalf("claimed package coverage: %s", r.stderr)
 	}
 	bad := writeFile(t, "bad.json", "{")
@@ -637,5 +637,26 @@ func TestScanFutureFetch(t *testing.T) {
 		"--core-checksums=../../testdata/checksums/checksums-6.7.1-en_US.json", "--advisories="+manyFindings(t, 1))
 	if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, "24 hours") || strings.Contains(r.stderr, "internal error") {
 		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestRematchNightly(t *testing.T) {
+	scanSupported(t)
+	base := t.TempDir()
+	old, out := filepath.Join(base, "old"), filepath.Join(base, "out")
+	list := writeFile(t, "sites.txt", "alpha\t"+sites+"/standard\nbravo\t"+sites+"/bedrock\n")
+	r := runCmd("scan-all", "--out="+old, "--sites-file="+list, "--include-composer=if-present",
+		"--advisories="+sample, "--advisories="+packageData, "--releases="+releaseSample)
+	if r.code > exitPartial {
+		t.Fatal(r.stderr)
+	}
+	r = runCmd("rematch", old, "--out-dir="+out, "--advisories="+sample, "--composer-advisories="+packageData)
+	if r.code > exitPartial || strings.Count(r.stdout, "\n") != 2 || !strings.Contains(r.stdout, "alpha") ||
+		!strings.Contains(r.stdout, "bravo") || strings.Contains(r.stderr, "inventory lists none") {
+		t.Errorf("rematch: %d %s %.250s", r.code, r.stderr, r.stdout)
+	}
+	d := runCmd("fleet", "diff", old, out, "--format=json")
+	if d.code != 0 || strings.Count(d.stdout, `"same_collection": true`) != 2 || strings.Contains(d.stdout, "composer_no_longer_checked") {
+		t.Errorf("diff: %d %s %.800s", d.code, d.stderr, d.stdout)
 	}
 }

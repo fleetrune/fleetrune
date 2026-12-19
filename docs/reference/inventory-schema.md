@@ -17,7 +17,7 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 A scan writes **1.0** by default or **1.1** with `--accepted`, `--exploited`
 or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
 or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
-when it has advisories to check by hand,
+when it names an unreadable directory, when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
 A [rematch](cli/rematch.md) always writes 1.2.
 
@@ -94,7 +94,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
@@ -118,6 +118,8 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Format 1.2 only. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
+
+Only format 1.2 can name an unreadable directory. The prefix is wp-content/ for standard, web/app/ for Bedrock and empty for a custom layout.
 
 Only format 1.2 can report an absent optional composer.lock.
 
@@ -482,7 +484,10 @@ Fields of `checks[]`. No other fields are allowed.
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
 | `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_collection`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason_detail` | string | no |  | Since 1.2. An unreadable directory, relative to the site or, for a custom layout, to the content directory. |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
+
+An unreadable plugins or themes directory fails that check. An unreadable mu-plugins directory makes the plugins check partial.
 
 optional\_not\_found applies only to a skipped Composer check with no refused entries.
 
@@ -579,6 +584,15 @@ that are there are still correct observations.
 or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
+
+`checks[].reason_detail` names an unreadable `plugins`, `mu-plugins`
+or `themes` directory. The prefix is `wp-content/` for standard and
+`web/app/` for Bedrock. A custom layout gives only the directory name
+under the selected content directory. A failed plugin or theme listing
+gives `unreadable`. A failed must-use listing makes the plugins check
+partial with `unreadable` or `multiple`. No detail is written for
+individual entries, other checks or readable directories. Older
+inventories lack the field.
 
 An entry in `advisories.undetermined` or `composer_advisories.undetermined`
 can have `details`, one record per advisory to check by hand. It keeps

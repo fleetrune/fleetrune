@@ -67,8 +67,15 @@ func CheckExplanation(inv *model.Inventory, c model.Check) string {
 	return CheckText(c)
 }
 
-// CheckText explains why a check is not complete, in one sentence.
+// CheckText explains why a check is not complete.
 func CheckText(c model.Check) string {
+	if c.ReasonDetail != nil {
+		msg := "Could not read " + *c.ReasonDetail + ". Run the scan as the site's user or check directory permissions."
+		if deref(c.Reason) == model.ReasonMultipleReasons {
+			msg += " Other problems also affected this check."
+		}
+		return msg
+	}
 	if c.ID == model.CheckCoreChecksums {
 		switch deref(c.Reason) {
 		case model.ReasonUnknownVersion:
@@ -110,7 +117,7 @@ func checkHint(c model.Check) string {
 	case c.ID == model.CheckAdvisories && *c.Reason == model.ReasonNoDataset:
 		return "No advisory dataset given. See: fleetrune help advisories"
 	}
-	return ReasonText(*c.Reason)
+	return CheckText(c)
 }
 
 // maxCauses bounds the components one message names.

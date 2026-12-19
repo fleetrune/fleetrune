@@ -94,6 +94,10 @@ func Plan(opts Options) PlanInfo {
 	default:
 		p.Detection = "Layout detection: exactly one of the two candidates below must contain " + policy.CoreVersionFile +
 			" (its type is checked; it is read only once chosen). If both or neither do, the scan stops with exit code 3 and says which --core-dir to use."
+		p.Detection += " If neither exists, check types only for hints (core: content):"
+		for _, pair := range policy.LayoutHints() {
+			p.Detection += " " + pair.Core + ": " + strings.Join(pair.Content, ", ") + "."
+		}
 		p.Candidates = []LayoutPlan{
 			layoutPlan(model.LayoutStandard, ".", "wp-content"),
 			layoutPlan(model.LayoutBedrock, "web/wp", "web/app"),
