@@ -1114,6 +1114,16 @@ func siteList(names []string) string {
 	return plural(len(names), "site", "sites") + ": " + someNames(names)
 }
 
+func (d FleetDiff) findingNames() map[string]report.ComponentNames {
+	names := make(map[string]report.ComponentNames)
+	for _, s := range d.Sites {
+		if s.after != nil && len(s.after.Findings) > 0 {
+			names[s.Site] = report.NamesOf(s.after.Plugins)
+		}
+	}
+	return names
+}
+
 func (o *textOut) fleetDiff(d FleetDiff) {
 	if d.empty() {
 		o.para(d.nothing(), "", "", plain)
@@ -1139,7 +1149,7 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 		}
 		sortFleetFindings(fs, tf.NaturalCompare)
 		o.heading(fmt.Sprintf("%s (%s)", title, report.FormatInt(len(fs))))
-		o.findingBlocks(fs)
+		o.findingBlocks(fs, d.findingNames())
 	}
 	o.coreFiles(d.coreFiles())
 	blocks("NEW FINDINGS", "new")
@@ -1205,7 +1215,7 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 		}
 		sortFleetFindings(fs, tf.NaturalCompare)
 		p("### %s\n\n", title)
-		mdFindings(b, fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
+		mdFindings(b, d.findingNames(), fs, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 			func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 	}
 	mdCoreFiles(b, d.coreFiles())

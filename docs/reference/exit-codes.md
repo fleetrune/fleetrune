@@ -27,7 +27,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
 | `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
-| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked, a site not checked, or copy warnings alone with `ALERT_COPY_WARNINGS=1` | something new | incomplete coverage with `FAIL_ON_INCOMPLETE=1` |
+| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked, a site not checked, or copy warnings alone with `ALERT_COPY_WARNINGS=1` | something new | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
@@ -69,7 +69,10 @@ fleetrune scan
      acts on.
   6  With --fail-on=incomplete, a partial scan, no vulnerability check,
      stale data (including the exploited list), an unknown version, a
-     requested check skipped or Composer packages listed but not checked.
+     requested check skipped, Composer packages listed but not checked
+     or a plugin or theme found only in composer.lock. A missing must-use
+     version header alone does not count. A missing composer.lock counts
+     with --include-composer, but not with --include-composer=if-present.
      The report is written. Exit 5 wins over 6, and 6 over 1.
 
 fleetrune scan-all
@@ -171,7 +174,14 @@ these holds for a result:
   includes a scan without a dataset and one with only Composer advisories.
 - A requested Composer check was skipped because `composer.lock` was
   missing, or packages were listed without a dataset for them.
+  With `--include-composer=if-present` an absent lockfile is optional.
+  A file that could not be read still counts.
+- A plugin or theme named in `composer.lock` was missing on disk. A
+  positive `missing_software` counts even in a copy without package names.
 - A version was unknown, even for a plugin or theme without an advisory.
+  A missing Version header on a must-use plugin alone is information.
+  WordPress does not require it and advisories rarely cover those plugins.
+  A partial vulnerability check still counts.
 - Any supplied dataset or exploited list was stale **at scan time**.
   Reading a saved inventory does not age its data again.
 
@@ -297,7 +307,9 @@ A nonzero code makes the service fail, also for new findings.
 `check-sites.sh` ends with the code of `scan-all`, or with 2 when it stops before the scan: a missing
 program, a list that cannot be read or has a wrong line, no `data/wordfence.json`, a label used twice. A site whose
 copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
-[own codes](../guides/schedule.md); when several apply the order is 5, 4, 6, 3, 2. The copying scripts end
+[own codes](../guides/schedule.md). When several apply the order is 5, 4, 6, 3, 2.
+A failed coverage step gives 2 unless another code wins. Its warning
+and the rest of the report are printed together. The copying scripts end
 with 0 when the copy is complete, 2 for usage errors, and 1 or another code when it is not; then the
 copy in `DEST` is the one from before. With no `--content-dir`, a missing
 [default content path](../guides/scan-a-snapshot.md#a-moved-content-directory)

@@ -57,7 +57,7 @@ Status: complete
   Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are
   listed last, are not counted as vulnerabilities and never trigger --fail-on.
 
-  Could not be checked: plugin legacy-gallery. Its installed version is unknown or could not be
+  Could not be checked: legacy-gallery (plugin). Its installed version is unknown or could not be
   compared, so it was not found safe; check it by hand.
 
   [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m

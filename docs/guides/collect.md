@@ -438,7 +438,8 @@ even if yesterday's copy is on disk. Other sites are still checked. Read the fir
 report and check the number of inventories before enabling the schedule. Later runs
 are quiet when nothing gets worse. [Exit codes](../reference/exit-codes.md#the-example-scripts)
 include 4 for a missing check and 5 for new findings. With
-`FAIL_ON_INCOMPLETE=1`, gaps give 6 on every run unless 5 or 4 applies.
+`FAIL_ON_INCOMPLETE=1`, the first gaps and later changes in the set of gaps
+give 6 unless 5 or 4 applies.
 
 ## With cron
 

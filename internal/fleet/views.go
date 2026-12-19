@@ -683,9 +683,7 @@ func Search(sites []Site, q Query) FindResult {
 // noLockfile reports whether the scan looked for a composer.lock and there is
 // none.
 func noLockfile(inv *model.Inventory) bool {
-	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-		return c.ID == model.CheckComposer && deref(c.Reason) == model.ReasonNotFound
-	})
+	return slices.ContainsFunc(inv.Checks, model.Check.NoLockfile)
 }
 
 func deref(p *string) string {

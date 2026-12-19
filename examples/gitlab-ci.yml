@@ -135,8 +135,11 @@ fleetrune-scan:
       PATH="/tmp/fleetrune-bin:$PATH"
       data=/tmp/fleetrune-data
       code=0
+      # Only builds with the incomplete threshold know if-present.
+      composer=--include-composer
+      case ",$FAIL_ON," in *,incomplete,*) composer=--include-composer=if-present ;; esac
       # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
-      fleetrune scan "$SITE_DIR" --label="$CI_PROJECT_NAME" --include-composer \
+      fleetrune scan "$SITE_DIR" --label="$CI_PROJECT_NAME" "$composer" \
         --advisories="$data/wordfence.json" --advisories="$data/osv-packagist.json" \
         --exploited="$data/cisa-kev.json" --max-advisory-age="$MAX_DATA_AGE" \
         ${FLEETRUNE_ACCEPTED:+--accepted="$FLEETRUNE_ACCEPTED"} $SCAN_OPTIONS \

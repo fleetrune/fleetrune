@@ -13,17 +13,18 @@ import (
 // A work item is about the installed component, even when several main
 // files matched. Keep the table and the findings about individual files.
 type workItem struct {
-	site, name, installed, target                 string
-	severity                                      string
-	advisories                                    map[string]bool
-	low, exploited, malicious, unfixed, different bool
+	site, name, installed, target        string
+	severity, unfixedSeverity            string
+	advisories                           map[string]bool // true if at least one entry has no fix
+	entries                              int
+	low, exploited, malicious, different bool
 }
 
 func (w workItem) action() string {
 	switch {
 	case w.malicious:
 		return "Remove"
-	case w.different || w.target == "":
+	case w.different || w.target == "" || w.severity == w.unfixedSeverity:
 		return "Review"
 	}
 	return "Update"
@@ -34,67 +35,78 @@ func (w workItem) line() string {
 	if w.site != "" {
 		name = w.site + ": " + name
 	}
+	unfixed := 0
+	for _, noFix := range w.advisories {
+		if noFix {
+			unfixed++
+		}
+	}
+	detail := fmt.Sprintf("%s, highest %s", plural(len(w.advisories), "advisory", "advisories"), w.severity)
 	switch {
 	case w.malicious:
 		name += " (malicious package)"
 	case w.different:
-		name += " (check each entry)"
+		if w.severity == w.unfixedSeverity {
+			detail += " has no fix"
+		}
+		detail += ", check each entry"
 	case w.target == "":
-		name += " (no fix listed)"
+		detail += ", no fix listed"
+	case w.severity == w.unfixedSeverity:
+		detail = "highest " + w.severity + " has no fix"
+		if unfixed > 1 {
+			detail += " (" + FormatInt(unfixed) + " without a fix)"
+		}
+		if n := len(w.advisories) - unfixed; n > 0 {
+			detail += ". For " + pick(n == 1, "the other", "the "+FormatInt(n)+" others") + ", update to " + w.target
+		}
 	default:
 		name += " → " + w.target
-		if w.unfixed {
+		if unfixed > 0 {
 			name += " (some findings have no fix)"
 		}
 	}
-	s := fmt.Sprintf("%s: %s, highest %s", name, plural(len(w.advisories), "advisory", "advisories"), w.severity)
-	if w.low {
-		s += " — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)"
-	}
+	s := name + ": " + detail
 	if w.exploited {
 		s += ", exploited"
+	}
+	if w.low {
+		s += " — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)"
 	}
 	return s
 }
 
-// WorkList groups the open findings shown in a report by action, with the
-// most urgent first within each action.
+// WorkList groups open findings by site and component, most urgent first.
 type WorkList struct {
 	items []*workItem
 }
 
-// AddSite uses the advice for all open findings, even when a severity
-// filter leaves some out of the list. A lower severity can need a later fix.
+// AddSite uses only the open findings shown at the chosen severity.
 func (l *WorkList) AddSite(site string, inv *model.Inventory, shown []model.Finding) {
-	open, _ := SplitAccepted(inv.Findings)
-	l.add(site, inv, shown, componentUpdates(open, inv.Extended(), Options{}.updates(inv)))
+	open, _ := SplitAccepted(shown)
+	l.add(site, inv, open, componentUpdates(open, inv.Extended(), Options{}.updates(inv)))
 }
 
 func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding, updates []componentUpdate) {
 	// A single file, a folder and a must-use plugin can share a slug.
-	type entry struct{ path, version string }
 	type component struct{ typ, slug, kind, file string }
-	dups := duplicateSlugs(inv.Plugins)
-	plugins := map[entry][]component{}
-	for _, p := range inv.Plugins {
-		k := component{typ: model.ComponentPlugin, slug: p.Slug, kind: p.Kind}
-		if !strings.Contains(p.EntryID, "/") {
-			k.file = p.EntryID
-		}
-		e := entry{p.EntryID, deref(p.Version)}
-		// The matcher shares a finding between plugins/foo.php and
-		// mu-plugins/foo.php if they have the same version.
-		if !slices.Contains(plugins[e], k) {
-			plugins[e] = append(plugins[e], k)
-		}
-	}
+	names := NamesOf(inv.Plugins)
 	keys := func(typ, slug string, id *string, version string) []component {
-		if id != nil {
-			if ks := plugins[entry{*id, version}]; len(ks) > 0 {
-				return ks
+		var keys []component
+		for _, p := range names.plugins[deref(id)] {
+			if deref(p.Version) != version {
+				continue
 			}
+			k := component{typ: typ, slug: slug, kind: p.Kind}
+			if !strings.Contains(p.EntryID, "/") {
+				k.file = p.EntryID
+			}
+			keys = append(keys, k)
 		}
-		return []component{{typ: typ, slug: slug}}
+		if len(keys) == 0 {
+			return []component{{typ: typ, slug: slug}}
+		}
+		return keys
 	}
 	items := map[component]*workItem{}
 	for _, f := range shown {
@@ -104,19 +116,19 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 		for _, k := range keys(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion) {
 			w := items[k]
 			if w == nil {
-				name := componentName(k.typ, k.slug, nil, nil)
-				if k.kind == model.PluginMustUse {
-					name = k.slug + " (must-use plugin)"
-				} else if k.file != "" && dups[k.slug] {
-					name = componentName(k.typ, k.slug, &k.file, dups)
-				} else if IsDevelopment(f) {
-					name = developmentName(k.slug)
+				name := names.Finding(f)
+				if k.kind != "" {
+					name = names.plugin(model.Plugin{Slug: k.slug, Kind: k.kind, EntryID: deref(f.EntryID)})
 				}
 				w = &workItem{site: site, name: name, installed: f.InstalledVersion, advisories: map[string]bool{}}
 				items[k] = w
 				l.items = append(l.items, w)
 			}
-			w.advisories[f.AdvisoryID] = true
+			noFix := f.FixedVersion == nil && !f.Malicious
+			w.advisories[f.AdvisoryID] = w.advisories[f.AdvisoryID] || noFix
+			if noFix && model.SeverityRank(f.Severity) > model.SeverityRank(w.unfixedSeverity) {
+				w.unfixedSeverity = f.Severity
+			}
 			if model.SeverityRank(f.Severity) > model.SeverityRank(w.severity) {
 				w.severity = f.Severity
 			}
@@ -131,27 +143,30 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 				continue
 			}
 			if w.installed != u.installed {
-				w.installed = "(multiple versions)"
-				w.different = true
+				w.installed = "multiple versions"
 			}
 			w.malicious = w.malicious || u.malicious
-			w.unfixed = w.unfixed || u.unfixed > 0
+			target := ""
 			if u.target != "" {
-				target := u.to()
-				if w.target != "" && w.target != target {
-					w.different = true
-				}
-				w.target = target
+				target = u.to()
 			}
+			if w.entries > 0 {
+				w.different = w.different || w.target != target
+				if k.kind != "" {
+					w.name = pluginName(model.Plugin{Slug: k.slug, Kind: k.kind}, false)
+				}
+			}
+			w.entries++
+			w.target = target
 		}
 	}
 }
 
 func (l WorkList) Lines() []string {
 	slices.SortStableFunc(l.items, func(a, b *workItem) int {
-		return cmp.Or(cmp.Compare(a.action(), b.action()), cmp.Compare(pick(b.exploited, 1, 0), pick(a.exploited, 1, 0)),
+		return cmp.Or(cmp.Compare(pick(b.exploited, 1, 0), pick(a.exploited, 1, 0)),
 			cmp.Compare(model.SeverityRank(b.severity), model.SeverityRank(a.severity)),
-			textfmt.NaturalCompare(a.name, b.name), textfmt.NaturalCompare(a.site, b.site))
+			cmp.Compare(a.action(), b.action()), textfmt.NaturalCompare(a.name, b.name), textfmt.NaturalCompare(a.site, b.site))
 	})
 	var out []string
 	for _, w := range l.items {

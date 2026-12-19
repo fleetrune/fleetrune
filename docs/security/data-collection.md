@@ -237,15 +237,15 @@ Where the values come from:
 
 ```text {class=flow}
 Fields of 'fleetrune scan --format=json' (schema 1.0, or 1.1 with --accepted, --exploited or a
-Composer dataset, and 1.2 with --core-checksums or when update_advice says more than update_to; full
-schema: fleetrune schema inventory)
+Composer dataset, and 1.2 with --core-checksums, --no-composer-dev, an absent optional composer.lock
+or when update_advice says more than update_to; full schema: fleetrune schema inventory)
 null means unknown or not checked, never "none" or "safe"; [] means checked, none found.
 
 schema_version  (string)
     Inventory format version: "1.0", or "1.1" when --accepted, --exploited or a dataset about
-    Composer packages was given, and "1.2" instead when update_advice says more than update_to, or
-    with --core-checksums or --no-composer-dev. Fields marked (1.1) are there in 1.1 and 1.2, fields
-    marked (1.2) only in 1.2.
+    Composer packages was given, and "1.2" instead when update_advice says more than update_to, with
+    --core-checksums or --no-composer-dev, or when --include-composer=if-present finds no lockfile.
+    Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that produced the file.

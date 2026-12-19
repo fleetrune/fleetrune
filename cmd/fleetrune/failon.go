@@ -83,13 +83,14 @@ func (t threshold) findings() bool { return t.exploited || t.severity != "" }
 
 // warnIncomplete reports gaps even when a finding wins over them.
 func (t threshold) warnIncomplete(e env, inv *model.Inventory, subject string) bool {
-	if t.incomplete {
-		if why := report.IncompleteReason(inv); why != "" {
-			warn(e, subject, "--fail-on="+t.String()+": "+why)
-			return true
-		}
+	if !t.incomplete {
+		return false
 	}
-	return false
+	gaps := report.CoverageGaps(inv)
+	for _, why := range gaps {
+		warn(e, subject, "--fail-on="+t.String()+": "+report.Sanitize(why))
+	}
+	return len(gaps) > 0
 }
 
 // met reports whether f counts. Findings without a rating ("unknown") rank

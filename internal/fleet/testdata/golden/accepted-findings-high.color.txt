@@ -6,8 +6,7 @@
   Work list
   - clinic: Update contact-form-7 (plugin) 5.3.1 → 5.3.2: 1 advisory, highest critical
   - events: Update elementor (plugin) 3.6.0 → at least 3.6.3: 1 advisory, highest high
-  - acme-shop: Update woocommerce (plugin) 8.2.0 → 8.2.1 (some findings have no fix): 1 advisory,
-    highest high
+  - acme-shop: Update woocommerce (plugin) 8.2.0 → 8.2.1: 1 advisory, highest high
 
   [1;31mcritical[0m      contact-form-7 (plugin) · fixed in 5.3.2
                 Unrestricted File Upload

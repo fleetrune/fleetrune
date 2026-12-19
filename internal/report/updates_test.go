@@ -71,9 +71,9 @@ func TestUpdateTable(t *testing.T) {
 		last = i
 	}
 	for _, want := range []string{
-		"| plugin forms | 1.0 | 4 | 2 | 0 | 0 | 0 | 1.10 |",
+		"| forms (plugin) | 1.0 | 4 | 2 | 0 | 0 | 0 | 1.10 |",
 		"| WordPress core | 5.8 | 0 | 1 | 2 | 0 | 1 | at least 5.8.12 |",
-		"| theme oldtheme | 2.0 | 0 | 0 | 0 | 1 | 1 | no fix listed |",
+		"| oldtheme (theme) | 2.0 | 0 | 0 | 0 | 1 | 1 | no fix listed |",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown: row %q missing:\n%s", want, md)

@@ -137,7 +137,7 @@ if [ "$copy_only" -eq 1 ] && [ ! -f "$base/hosting.txt" ]; then die "--copy-only
 options=(--advisories="$wordfence")
 composer=()
 if [ -n "$packages" ]; then
-  options+=(--include-composer --advisories="$packages")
+  options+=(--include-composer=if-present --advisories="$packages")
   composer=(--composer)
 fi
 if [ -n "$exploited" ]; then options+=(--exploited="$exploited"); fi

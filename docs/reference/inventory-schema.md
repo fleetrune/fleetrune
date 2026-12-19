@@ -19,7 +19,9 @@ There are three versions. A scan writes **1.0**, and **1.1** when it is given
 with the same meaning, and adds four at the top and eleven in each finding
 ([below](#what-11-adds)). They are always there in 1.1 and never in 1.0. A scan that writes
 1.1 writes **1.2** instead when `update_to` cannot say what the scan found, and every scan with
-`--core-checksums` or `--no-composer-dev` writes 1.2: 1.2 has all fields of 1.1, a core
+`--core-checksums` or `--no-composer-dev` writes 1.2. So does
+`--include-composer=if-present` when the lockfile is missing.
+1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
@@ -100,6 +102,8 @@ One WordPress site inventory emitted by fleetrune scan. A null array means not a
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Format 1.2 only. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Format 1.2 only. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
+
+Only format 1.2 can report an absent optional composer.lock.
 
 In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.
 
@@ -323,8 +327,10 @@ Fields of `checks[]`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
+
+optional\_not\_found applies only to a skipped Composer check with no refused entries.
 
 Only core\_checksums can have a release or locale mismatch or no\_checksums\_for\_version.
 
@@ -371,7 +377,7 @@ The distinction is the point of the format. Never collapse them.
 | --- | --- | --- |
 | `"plugins": []` | the plugins directory was read and holds no plugins | an empty `plugins/` |
 | `"plugins": null` | the plugin list is not available | `plugins/` missing (`failed not_found`) or unreadable (`failed unreadable`) |
-| `"composer": null` | no Composer list | not requested (`skipped not_enabled`), no `composer.lock` (`skipped not_found`), or the lockfile unusable (`failed`) |
+| `"composer": null` | no Composer list | not requested (`skipped not_enabled`), no `composer.lock` (`skipped not_found` or `skipped optional_not_found`), or the lockfile unusable (`failed`) |
 | `"composer": []` | the lockfile was read and lists no packages | `"packages": []`, or one of `packages`/`packages-dev` `null` or missing and the other empty |
 | `"version": null` on a plugin | the plugin has no `Version` header, or one that is not a valid version | `register-theme-directory` in the example below |
 | `"findings": null` | no vulnerability check was done | no `--advisories` |
@@ -388,7 +394,9 @@ A null version is unknown even when `undetermined` is empty. Read `checks`
 for skipped, partial and failed checks. Check `stale` in each dataset and
 list that is present. Use `collected_at` as the reference for their ages.
 [`--fail-on=incomplete`](exit-codes.md#incomplete-coverage) works with
-all three inventory versions.
+all three inventory versions. A missing must-use version header alone
+does not count. A positive `missing_software` counts even without the
+package list. With older files the scan lists suffice to make that count.
 
 How to tell "no `Version` header" from "an invalid one": the first is
 normal and leaves the check `ok`; the second makes the check `partial
@@ -415,6 +423,12 @@ that are there are still correct observations.
 or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
+
+With `--include-composer=if-present`, only an absent lockfile needs a
+new reason. The Composer check is `skipped optional_not_found` with an
+empty `skipped` list. Both `composer` and `missing_software` are null.
+A saved report can tell this from `skipped not_found` with an explicit
+`--include-composer`. If a file exists, both options give the same result.
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required
@@ -470,7 +484,7 @@ can be null. Empty arrays are `[]`.
   The inventory keeps no file contents or hashes of file contents.
 
 Format 1.2 also adds `update_advice` in each finding ([below](#which-version-to-update-to)).
-Without `--core-checksums` and `--no-composer-dev` a scan writes 1.2 when it would write 1.1, and
+If none of the other options requires 1.2, a scan writes 1.2 when it would write 1.1 and
 `update_to` is `null` on a finding that an update clears: the scan's answer is a later version than
 the highest fix, "at least" or "later than" that fix, or a highest fix that the format orders
 differently. Otherwise it writes 1.1 as before.

@@ -310,6 +310,9 @@ func flagError(err error) string {
 	case strings.HasPrefix(msg, "flag needs an argument"):
 		return name + " needs a value (" + name + "=VALUE)"
 	case strings.Contains(msg, "invalid boolean value"):
+		if name == "--include-composer" {
+			return "use --include-composer or --include-composer=if-present"
+		}
 		return name + " takes no value"
 	}
 	if name != "" {

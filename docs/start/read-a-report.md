@@ -34,7 +34,7 @@ WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 
 
 COVERAGE
   Inventory: complete
-  Versions: 12 of 13 known, unknown: cache-control (plugin)
+  Versions: 12 of 13 known, unknown: cache-control (must-use plugin). 1 must-use plugin has no version header.
   Vulnerability data: used (partial check) — core/plugins/themes: used [...]
 
 VULNERABILITIES
@@ -72,7 +72,7 @@ VULNERABILITIES
   * Low confidence: the plugin declares its own update source (Update URI), so it may be a premium
     or forked plugin that only shares its slug with the one the advisory covers.
 
-  Could not be checked: plugin cache-control. Its installed version is unknown or could not be
+  Could not be checked: cache-control (must-use plugin). Its installed version is unknown or could not be
   compared, so it was not found safe; check it by hand.
 
   Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC (10 hours before this scan),
@@ -116,9 +116,12 @@ In the example the vulnerability check is partial because one plugin,
 
 Look here even when the status is complete. This block appears when
 something was missed, a check could not finish or the data was stale.
+It also notes missing version headers on must-use plugins.
 
 - **Inventory** says whether the scanner could list the software. In the
   example the lists are complete. The vulnerability check is partial.
+  If a plugin or theme appears only in `composer.lock`, check the deployment
+  and the folder name. The scan had no installed copy to compare.
 - **Versions** counts core, each plugin entry file, each theme and each
   listed Composer package. Up to three unknown versions are named. A
   plugin can lack a version even when the data has no advisory for it.
@@ -127,6 +130,11 @@ something was missed, a check could not finish or the data was stale.
   at scan time and whether they were stale. The exploited list appears
   when supplied. Without it nothing is known about exploitation.
   A scan without advisory data cannot tell you about vulnerabilities.
+
+WordPress does not require a Version header on a must-use plugin.
+Advisory data rarely covers these plugins. A missing header alone is
+information. If an advisory matched the plugin and the scanner could
+not compare versions, the vulnerability check is partial, as in the example.
 
 The [strict option](../guides/ci.md#require-complete-coverage) lets a job
 stop on these gaps.
@@ -148,10 +156,16 @@ the scan partial.
 
 ## The work list
 
-Read this before the table. Each line is one job for one site. Remove
-malicious packages. Review components without a listed fix or with
-conflicting versions. For an update, read the version after the arrow.
-Within each group, findings known to be exploited come first.
+Each line is one job for one site. Deal with exploited findings first.
+The list then goes by highest severity, action and name.
+
+Remove malicious packages. Review a component when its worst finding
+has no fix. An update named for the others leaves that finding open.
+For an update, read the version after the arrow. Several main files
+can report different installed versions but need the same update.
+If they need different updates, check each entry in the table.
+In `fleet findings`, the work list uses only the findings shown.
+Check the full list before choosing a version to install.
 
 In the example, `agency-tools` has two main files. Both match the same
 advisory. That makes one job and one advisory in the work list. Both
@@ -280,7 +294,7 @@ at most three per component and then a count; the Markdown report shows all.
 
 ## Could not be checked
 
-> Could not be checked: plugin cache-control. Its installed version is
+> Could not be checked: cache-control (must-use plugin). Its installed version is
 > unknown or could not be compared, so it was not found safe; check it by
 > hand.
 

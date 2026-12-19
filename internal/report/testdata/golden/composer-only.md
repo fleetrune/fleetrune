@@ -33,13 +33,13 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| composer guzzlehttp/guzzle | 7.4.4 | 0 | 1 | 0 | 0 | 0 | at least 7.4.5 |
+| guzzlehttp/guzzle (composer) | 7.4.4 | 0 | 1 | 0 | 0 | 0 | at least 7.4.5 |
 
 Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Update Composer packages with Composer, so that composer.lock changes too. Where it says "at least", a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 | Severity | Component | Installed | Fixed in | Advisory | Title |
 | --- | --- | --- | --- | --- | --- |
-| High | composer guzzlehttp/guzzle | 7.4.4 | 7.4.5 | [CVE-2026-10002](<https://example.test/advisories/GHSA-aaaa-0002-aaaa>) | CURLOPT\_HTTPAUTH option not cleared on change of origin |
+| High | guzzlehttp/guzzle (composer) | 7.4.4 | 7.4.5 | [CVE-2026-10002](<https://example.test/advisories/GHSA-aaaa-0002-aaaa>) | CURLOPT\_HTTPAUTH option not cleared on change of origin |
 
 Composer advisory data: osv-packagist, 7,376 records, fetched 2026-11-01 05:30 UTC (44 days before this scan).
 

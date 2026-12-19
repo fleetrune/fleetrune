@@ -182,8 +182,10 @@ just written.
   (`textfmt.NaturalCompare`), applied when rendering. Core path lists use natural order in all formats.
 - `internal/report` derives coverage from checks, component versions and
   dataset metadata for both new and saved inventories. The work list
-  joins main files of one plugin and uses the action table's update advice.
-  Neither changes matching or inventory fields.
+  joins main files of one plugin and uses the action table's update advice
+  for the findings shown. A missing optional lockfile uses the 1.2 reason
+  `optional_not_found`. The nightly job saves the sorted set of coverage
+  warnings with the last reported inventories.
 
 - Informational notices are findings with severity `unknown`. They are
   listed last and never counted as vulnerabilities or by `--fail-on`.

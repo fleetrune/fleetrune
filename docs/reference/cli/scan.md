@@ -83,7 +83,9 @@ Vulnerability check:
   --fail-on=incomplete          exit 6 for a partial scan, a skipped vulnerability
                                 check, stale data (also the exploited list), an
                                 unknown version, a requested check that did not
-                                run or packages listed without Composer advisories.
+                                run, packages listed without Composer advisories or
+                                a plugin or theme found only in composer.lock.
+                                A missing must-use version header alone does not count.
                                 Works alone or with other values, for example
                                 --fail-on=high,incomplete. Exit 5 wins over 6.
   --accepted=FILE               findings you have reviewed and accepted, each with a
@@ -103,6 +105,8 @@ What to read:
                                 package names can reveal private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
+  --include-composer=if-present as above, but a missing composer.lock is no gap.
+                                An unreadable or invalid file still counts.
   --no-composer-dev             with --include-composer: leave out the development
                                 packages (packages-dev), for a site deployed with
                                 composer install --no-dev. The inventory says so
@@ -173,7 +177,10 @@ See 'fleetrune help exit-codes'.
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
-- With `--core-checksums` the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
+- **`--include-composer=if-present`** makes an absent lockfile optional.
+  Use `--include-composer` to count its absence as a coverage gap.
+  Both use the same read rules. A refused file still fails the check.
+- With `--core-checksums` or an absent optional lockfile the JSON has schema 1.2. Otherwise it has 1.1 with `--accepted`, `--exploited` or a Composer dataset, and 1.0
   without them ([schema](../inventory-schema.md)). With them it has 1.2 instead when "Update to"
   names a version that `update_to` cannot hold, such as "6.7.2, not 6.7.1", so the same options can
   give 1.1 one night and 1.2 the next. `--no-composer-dev` always gives 1.2. Plain `--advisories`

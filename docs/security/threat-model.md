@@ -171,6 +171,12 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | Accepting its own findings | The accepted file is used only when named with `--accepted`, never searched for. Inside the scan directory, or any directory of a `scan-all` run, it is refused by the same identity check as the dataset, before the scan and again by the scanner | tests/security `TestAcceptedPath`, `TestAcceptedScanAll` (cmd/fleetrune), `TestAcceptedFailsClosed` (internal/scanner) | as for the dataset: a hard link placed outside the site is accepted, and whoever can change the file or a link to it decides what is accepted. In CI, a list taken from the checkout of a pull request lets that pull request accept its own findings ([how to avoid it](../guides/ci.md#accept-a-finding-you-have-reviewed)) |
 | Exfiltration through output | Allowlisted fields, strict grammars for slugs and versions, no raw content, no absolute path, home directory, user or host name | `TestA09NoSecretLeak`, `TestValidationErrorDoesNotEchoValue`, tests/security `TestNoLocalIdentityInOutput` | a few bytes can still be encoded in folder names and version strings |
 
+With `--include-composer=if-present`, only a missing file is optional.
+The confined reader still refuses a link or special file. A copy can omit
+the lockfile or a plugin. Use `--include-composer` where a lockfile is
+required. Strict mode counts a plugin or theme found only in that file.
+See `TestCoverageOptionalLink` and `TestCoverageMissingSoftware`.
+
 ### Core checksums
 
 The [optional comparison](../guides/core-checksums.md) treats the site and the

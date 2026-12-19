@@ -83,7 +83,7 @@ Status: complete
 
 COVERAGE
   Inventory: complete
-  Versions: 7 of 8 known, unknown: register-theme-directory (plugin)
+  Versions: 7 of 8 known, unknown: register-theme-directory (must-use plugin). 1 must-use plugin has no version header.
   Vulnerability data: not used — core/plugins/themes: not used, Composer: not used.
 
 VULNERABILITIES
@@ -210,7 +210,7 @@ Status: complete
 
 COVERAGE
   Inventory: complete
-  Versions: 7 of 8 known, unknown: register-theme-directory (plugin)
+  Versions: 7 of 8 known, unknown: register-theme-directory (must-use plugin). 1 must-use plugin has no version header.
   Vulnerability data: used — core/plugins/themes: used [...] Composer: not used.
 
 VULNERABILITIES
@@ -312,7 +312,7 @@ JSON on stdout is still complete and valid). The text report spells it out:
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
     data.
 [...]
-  Could not be checked: plugin cache-control. Its installed version is unknown or could not be
+  Could not be checked: cache-control (must-use plugin). Its installed version is unknown or could not be
   compared, so it was not found safe; check it by hand.
 ```
 
@@ -340,7 +340,7 @@ FLEET SUMMARY
   sites, 0 without a fix. 1 of them is a repeat: a plugin with several main files has each finding
   once per file. Partial scans: 1. Sites not checked for vulnerabilities: 0.
   Coverage: 3 of 3 inventories complete, 23 of 25 versions known, vulnerability data used on 3
-    sites, stale on 0, 2 sites with gaps.
+    sites, stale on 0, 1 site with gaps.
 
 TOP VULNERABLE COMPONENTS
   COMPONENT            SITES  WORST     FINDINGS  UPDATE TO

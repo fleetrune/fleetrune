@@ -814,7 +814,7 @@ func TestA19FindingOutput(t *testing.T) {
 		"Missing Authorization to Unauthenticated Settings Update",
 		"                CVE-2026-90010\n                https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod\n",
 		"Low confidence",
-		"Could not be checked: plugin cache-control",
+		"Could not be checked: cache-control (must-use plugin)",
 		"Advisory data: wordfence, 15 records",
 		"Attribution required by the advisory data source: Vulnerability data: Wordfence Intelligence",
 		"MITRE",

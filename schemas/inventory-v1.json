@@ -184,6 +184,15 @@
   },
   "allOf": [
     {
+      "description": "Only format 1.2 can report an absent optional composer.lock.",
+      "if": { "properties": { "checks": { "contains": { "properties": { "reason": { "const": "optional_not_found" } } } } } },
+      "then": { "properties": {
+        "schema_version": { "const": "1.2" },
+        "composer": { "type": "null" },
+        "missing_software": { "type": "null" }
+      } }
+    },
+    {
       "description": "In format 1.1 and 1.2 the fields of format 1.1 are there. In 1.0 none of them is, and no finding is about a Composer package.",
       "if": {
         "properties": {
@@ -1429,6 +1438,7 @@
             "not_enabled",
             "no_dataset",
             "stale_dataset",
+            "optional_not_found",
             "not_found",
             "unreadable",
             "symlink_skipped",
@@ -1457,6 +1467,15 @@
         }
       },
       "allOf": [
+        {
+          "description": "optional_not_found applies only to a skipped Composer check with no refused entries.",
+          "if": { "properties": { "reason": { "const": "optional_not_found" } } },
+          "then": { "properties": {
+            "id": { "const": "composer" },
+            "status": { "const": "skipped" },
+            "skipped": { "maxItems": 0 }
+          } }
+        },
         {
           "description": "Only core_checksums can have a release or locale mismatch or no_checksums_for_version.",
           "if": {

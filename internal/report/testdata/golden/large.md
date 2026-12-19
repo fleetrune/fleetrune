@@ -39,39 +39,39 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| plugin plugin-092 | 2.2.2 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-184 | 3.4.1 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-276 | 4.6.0 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-069 | 7.9.0 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-161 | 1.1.2 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-253 | 2.3.1 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-046 | 5.6.1 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-138 | 6.8.0 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-230 | 7.0.2 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
-| plugin plugin-023 | 3.3.2 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
-| plugin plugin-115 | 4.5.1 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
-| plugin plugin-207 | 5.7.0 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
-| plugin plugin-299 | 6.9.2 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
+| plugin-092 (plugin) | 2.2.2 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-184 (plugin) | 3.4.1 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-276 (plugin) | 4.6.0 | 1 | 0 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-069 (plugin) | 7.9.0 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-161 (plugin) | 1.1.2 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-253 (plugin) | 2.3.1 | 0 | 1 | 0 | 0 | 0 | at least 9.9.9 |
+| plugin-046 (plugin) | 5.6.1 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
+| plugin-138 (plugin) | 6.8.0 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
+| plugin-230 (plugin) | 7.0.2 | 0 | 0 | 1 | 0 | 0 | at least 9.9.9 |
+| plugin-023 (plugin) | 3.3.2 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
+| plugin-115 (plugin) | 4.5.1 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
+| plugin-207 (plugin) | 5.7.0 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
+| plugin-299 (plugin) | 6.9.2 | 0 | 0 | 0 | 1 | 0 | at least 9.9.9 |
 
 Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Where it says "at least", a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 | Severity | Component | Installed | Fixed in | Advisory | Title |
 | --- | --- | --- | --- | --- | --- |
-| Critical | plugin plugin-092 | 2.2.2 | 9.9.9 | [adv-092](<https://example.test/advisories/adv-092>) | Synthetic advisory for plugin-092 |
-| Critical | plugin plugin-184 | 3.4.1 | 9.9.9 | [adv-184](<https://example.test/advisories/adv-184>) | Synthetic advisory for plugin-184 |
-| Critical | plugin plugin-276 | 4.6.0 | 9.9.9 | [adv-276](<https://example.test/advisories/adv-276>) | Synthetic advisory for plugin-276 |
-| High | plugin plugin-069 | 7.9.0 | 9.9.9 | [adv-069](<https://example.test/advisories/adv-069>) | Synthetic advisory for plugin-069 |
-| High | plugin plugin-161 | 1.1.2 | 9.9.9 | [adv-161](<https://example.test/advisories/adv-161>) | Synthetic advisory for plugin-161 |
-| High | plugin plugin-253 | 2.3.1 | 9.9.9 | [adv-253](<https://example.test/advisories/adv-253>) | Synthetic advisory for plugin-253 |
-| Medium | plugin plugin-046 | 5.6.1 | 9.9.9 | [adv-046](<https://example.test/advisories/adv-046>) | Synthetic advisory for plugin-046 |
-| Medium | plugin plugin-138 | 6.8.0 | 9.9.9 | [adv-138](<https://example.test/advisories/adv-138>) | Synthetic advisory for plugin-138 |
-| Medium | plugin plugin-230 | 7.0.2 | 9.9.9 | [adv-230](<https://example.test/advisories/adv-230>) | Synthetic advisory for plugin-230 |
-| Low | plugin plugin-023 | 3.3.2 | 9.9.9 | [adv-023](<https://example.test/advisories/adv-023>) | Synthetic advisory for plugin-023 |
-| Low | plugin plugin-115 | 4.5.1 | 9.9.9 | [adv-115](<https://example.test/advisories/adv-115>) | Synthetic advisory for plugin-115 |
-| Low | plugin plugin-207 | 5.7.0 | 9.9.9 | [adv-207](<https://example.test/advisories/adv-207>) | Synthetic advisory for plugin-207 |
-| Low | plugin plugin-299 | 6.9.2 | 9.9.9 | [adv-299](<https://example.test/advisories/adv-299>) | Synthetic advisory for plugin-299 |
+| Critical | plugin-092 (plugin) | 2.2.2 | 9.9.9 | [adv-092](<https://example.test/advisories/adv-092>) | Synthetic advisory for plugin-092 |
+| Critical | plugin-184 (plugin) | 3.4.1 | 9.9.9 | [adv-184](<https://example.test/advisories/adv-184>) | Synthetic advisory for plugin-184 |
+| Critical | plugin-276 (plugin) | 4.6.0 | 9.9.9 | [adv-276](<https://example.test/advisories/adv-276>) | Synthetic advisory for plugin-276 |
+| High | plugin-069 (plugin) | 7.9.0 | 9.9.9 | [adv-069](<https://example.test/advisories/adv-069>) | Synthetic advisory for plugin-069 |
+| High | plugin-161 (plugin) | 1.1.2 | 9.9.9 | [adv-161](<https://example.test/advisories/adv-161>) | Synthetic advisory for plugin-161 |
+| High | plugin-253 (plugin) | 2.3.1 | 9.9.9 | [adv-253](<https://example.test/advisories/adv-253>) | Synthetic advisory for plugin-253 |
+| Medium | plugin-046 (plugin) | 5.6.1 | 9.9.9 | [adv-046](<https://example.test/advisories/adv-046>) | Synthetic advisory for plugin-046 |
+| Medium | plugin-138 (plugin) | 6.8.0 | 9.9.9 | [adv-138](<https://example.test/advisories/adv-138>) | Synthetic advisory for plugin-138 |
+| Medium | plugin-230 (plugin) | 7.0.2 | 9.9.9 | [adv-230](<https://example.test/advisories/adv-230>) | Synthetic advisory for plugin-230 |
+| Low | plugin-023 (plugin) | 3.3.2 | 9.9.9 | [adv-023](<https://example.test/advisories/adv-023>) | Synthetic advisory for plugin-023 |
+| Low | plugin-115 (plugin) | 4.5.1 | 9.9.9 | [adv-115](<https://example.test/advisories/adv-115>) | Synthetic advisory for plugin-115 |
+| Low | plugin-207 (plugin) | 5.7.0 | 9.9.9 | [adv-207](<https://example.test/advisories/adv-207>) | Synthetic advisory for plugin-207 |
+| Low | plugin-299 (plugin) | 6.9.2 | 9.9.9 | [adv-299](<https://example.test/advisories/adv-299>) | Synthetic advisory for plugin-299 |
 
-**Could not be checked (6):** plugin plugin-000, plugin plugin-050, plugin plugin-100, plugin plugin-150, plugin plugin-200, plugin plugin-250. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.
+**Could not be checked (6):** plugin-000 (plugin), plugin-050 (plugin), plugin-100 (plugin), plugin-150 (plugin), plugin-200 (plugin), plugin-250 (plugin). Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 

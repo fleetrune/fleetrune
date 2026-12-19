@@ -15,24 +15,25 @@ import (
 // reasonText explains each stable reason code in plain English. A test makes
 // sure every reason constant in internal/model has an entry.
 var reasonText = map[string]string{
-	model.ReasonVersionMismatch: "The checksum file is for another release. Fetch the file for the installed version and locale.",
-	model.ReasonReleaseMismatch: "wp-includes/version.php differs from the supplied file. Either the file is for another release or locale, or version.php was changed. Verify the release and locale before trusting the comparison.",
-	model.ReasonLocaleMismatch:  "No checksum file matches the package locale. Fetch the file for the installed version and package locale.",
-	model.ReasonNoChecksums:     "The directory has no checksum file for the installed version. Fetch it and scan again.",
-	model.ReasonNotEnabled:      "This optional check was not requested.",
-	model.ReasonNoDataset:       "No advisory dataset was given, so no vulnerability check was run.",
-	model.ReasonStaleDataset:    "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
-	model.ReasonNotFound:        "An expected file or directory was not found.",
-	model.ReasonUnreadable:      "A file or directory could not be read (permissions or an I/O error).",
-	model.ReasonSymlinkSkipped:  "One or more symbolic links were not followed.",
-	model.ReasonUnsafeEntry:     "One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be (or the reverse).",
-	model.ReasonSpecialFile:     "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
-	model.ReasonLimitReached:    "A size, count or time limit was reached, so the list may be incomplete.",
-	model.ReasonMalformed:       "Metadata was present but could not be parsed.",
-	model.ReasonUnknownVersion:  "One or more versions are missing or not in a recognised format.",
-	model.ReasonUndetermined:    "Some installed versions could not be compared with the advisory data.",
-	model.ReasonDeadline:        "The scan ran out of time before this check finished.",
-	model.ReasonMultipleReasons: "More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.",
+	model.ReasonVersionMismatch:  "The checksum file is for another release. Fetch the file for the installed version and locale.",
+	model.ReasonReleaseMismatch:  "wp-includes/version.php differs from the supplied file. Either the file is for another release or locale, or version.php was changed. Verify the release and locale before trusting the comparison.",
+	model.ReasonLocaleMismatch:   "No checksum file matches the package locale. Fetch the file for the installed version and package locale.",
+	model.ReasonNoChecksums:      "The directory has no checksum file for the installed version. Fetch it and scan again.",
+	model.ReasonNotEnabled:       "This optional check was not requested.",
+	model.ReasonNoDataset:        "No advisory dataset was given, so no vulnerability check was run.",
+	model.ReasonStaleDataset:     "The advisory dataset is older than the allowed age; advisories published since it was fetched are missing.",
+	model.ReasonOptionalNotFound: "The site has no composer.lock. The Composer check was optional.",
+	model.ReasonNotFound:         "An expected file or directory was not found.",
+	model.ReasonUnreadable:       "A file or directory could not be read (permissions or an I/O error).",
+	model.ReasonSymlinkSkipped:   "One or more symbolic links were not followed.",
+	model.ReasonUnsafeEntry:      "One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be (or the reverse).",
+	model.ReasonSpecialFile:      "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
+	model.ReasonLimitReached:     "A size, count or time limit was reached, so the list may be incomplete.",
+	model.ReasonMalformed:        "Metadata was present but could not be parsed.",
+	model.ReasonUnknownVersion:   "One or more versions are missing or not in a recognised format.",
+	model.ReasonUndetermined:     "Some installed versions could not be compared with the advisory data.",
+	model.ReasonDeadline:         "The scan ran out of time before this check finished.",
+	model.ReasonMultipleReasons:  "More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions.",
 }
 
 // ReasonText returns a one-sentence explanation of a reason code.
@@ -175,6 +176,10 @@ func causeText(what, version string) string {
 	return what + " has no usable version"
 }
 
+func unusableVersion(p *model.Plugin) bool {
+	return p.Version == nil || !advisory.ValidVersion(*p.Version)
+}
+
 // causesOf returns what r stands for: one component, or two plugins of one name,
 // plugins/foo.php and mu-plugins/foo.php, when neither has a usable version.
 func causesOf(inv *model.Inventory, r model.ComponentRef) []cause {
@@ -192,7 +197,7 @@ func causesOf(inv *model.Inventory, r model.ComponentRef) []cause {
 		}
 		c := cause{p.Kind, causeText(name, deref(p.Version))}
 		all = append(all, c)
-		if p.Version == nil || !advisory.ValidVersion(*p.Version) {
+		if unusableVersion(&p) {
 			unusable = append(unusable, c)
 		}
 	}

@@ -365,7 +365,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
-	o.para(s.coverage.String(), "  ", "    ", plain)
+	if line := s.coverage.String(); line != "" {
+		o.para(line, "  ", "    ", plain)
+	}
 	if msg := checksumWarning(s); msg != "" {
 		o.para(msg, "  ! ", "    ", tf.Yellow)
 	}
@@ -777,6 +779,18 @@ func (o *textOut) components(m ComponentMatrix) {
 	t.Render(&o.b, o.width, o.color)
 }
 
+// findingNames looks up the entry and kind in the inventory of each site.
+// Text groups the main files and lists their names below the finding.
+func (l FindingList) findingNames() map[string]report.ComponentNames {
+	names := make(map[string]report.ComponentNames)
+	for site, inv := range l.sites {
+		if len(inv.Findings) > 0 {
+			names[site] = report.NamesOf(inv.Plugins)
+		}
+	}
+	return names
+}
+
 func (l FindingList) workList() []string {
 	var work report.WorkList
 	bySite := map[string][]model.Finding{}
@@ -851,11 +865,12 @@ func (o *textOut) findings(l FindingList) {
 			o.para(line, "  - ", "    ", plain)
 		}
 	}
-	o.findingBlocks(l.Findings)
+	names := l.findingNames()
+	o.findingBlocks(l.Findings, names)
 	if len(l.Accepted) > 0 {
 		o.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", report.FormatInt(len(l.Accepted))))
 		o.para("Accepted when the sites were scanned. Not counted above and never a reason for --fail-on, but the affected code is still installed.", "  ", "  ", plain)
-		o.findingBlocks(l.Accepted)
+		o.findingBlocks(l.Accepted, names)
 	}
 	gaps, other := notCheckedText(l, joinNames)
 	for _, s := range append(gaps, other...) {
@@ -1001,7 +1016,7 @@ func suspendedIn(fs []FleetFinding) int {
 }
 
 // findingBlocks writes the details of findings, all open or all accepted.
-func (o *textOut) findingBlocks(fs []FleetFinding) {
+func (o *textOut) findingBlocks(fs []FleetFinding, names map[string]report.ComponentNames) {
 	// One block per advisory and component, listing the affected sites:
 	// on a zero-day morning the question is "which sites", and a table
 	// cut the titles and references to nothing useful.
@@ -1016,14 +1031,12 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 	}
 	type group struct {
 		first FleetFinding
+		label string
 		sites []*siteHits
 		index map[string]*siteHits
 		to    []target
 	}
-	var groups []*group
-	index := map[string]*group{}
-	low := false
-	for _, f := range fs {
+	blockKey := func(f FleetFinding) string {
 		// Sites on different branches can have different fixes of one
 		// advisory: each fix gets its own block.
 		key := f.ComponentType + "\x00" + f.Slug + "\x00" + f.AdvisoryID + "\x00" + report.FixedVersionText(f.Finding) +
@@ -1031,9 +1044,34 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 		if a := f.Accepted; a != nil {
 			key += "\x00" + a.Expires + "\x00" + a.Reason
 		}
+		return key
+	}
+	// A single file can occur in both plugin directories. Keep the two
+	// versions together only when this advisory and fix cover both.
+	shared := map[string][]string{}
+	for _, f := range fs {
+		if f.EntryID == nil || strings.Contains(*f.EntryID, "/") {
+			continue
+		}
+		key := f.Site + "\x00" + blockKey(f)
+		label := names[f.Site].Group(f.Finding)
+		if !slices.Contains(shared[key], label) {
+			shared[key] = append(shared[key], label)
+		}
+	}
+	var groups []*group
+	index := map[string]*group{}
+	low := false
+	for _, f := range fs {
+		key := blockKey(f)
+		label := names[f.Site].Group(f.Finding)
+		if f.EntryID != nil && !strings.Contains(*f.EntryID, "/") {
+			label = strings.Join(shared[f.Site+"\x00"+key], " and ")
+		}
+		key += "\x00" + label
 		g := index[key]
 		if g == nil {
-			g = &group{first: f, index: map[string]*siteHits{}}
+			g = &group{first: f, label: label, index: map[string]*siteHits{}}
 			index[key] = g
 			groups = append(groups, g)
 		}
@@ -1076,12 +1114,7 @@ func (o *textOut) findingBlocks(fs []FleetFinding) {
 				note = report.BranchFixNote
 			}
 		}
-		comp := tf.Sanitize(f.Slug) + " (" + f.ComponentType + ")"
-		if f.ComponentType == model.ComponentCore {
-			comp = "WordPress core"
-		} else if report.IsDevelopment(f.Finding) {
-			comp = tf.Sanitize(f.Slug) + " (composer, development)"
-		}
+		comp := tf.Sanitize(g.label)
 		head := strings.Repeat(" ", max(1, len(indent)-2-len(sev))) + comp + " · "
 		if note != "" && tf.Width("  "+sev+head+"fixed in "+*f.FixedVersion+" "+note) <= o.width {
 			fix, note = fix+" "+note, ""
@@ -1305,7 +1338,10 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
 		if t.Sites > 0 {
-			p("%s\n\n%s\n\n", headline(t), x.coverage)
+			p("%s\n\n", headline(t))
+			if line := x.coverage.String(); line != "" {
+				p("%s\n\n", line)
+			}
 		}
 		p("- **Sites:** %s\n- **With possible known vulnerabilities:** %s\n- **Partial scans:** %s\n- **Not checked for vulnerabilities:** %s\n- **Possible known vulnerabilities:** %s", report.FormatInt(t.Sites),
 			report.FormatInt(t.SitesWithFindings), report.FormatInt(t.Partial), report.FormatInt(t.NoDataset), report.FormatInt(t.Findings.Total()-t.Findings.Unknown))
@@ -1458,6 +1494,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s\n\n", md(line))
 		}
 	case FindingList:
+		names := x.findingNames()
 		mdCoreFiles(&b, x.CoreFiles)
 		p("## Possible known vulnerabilities across the fleet\n\n")
 		if len(x.Findings) == 0 {
@@ -1490,7 +1527,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				}
 				p("\n")
 			}
-			mdFindings(&b, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
+			mdFindings(&b, names, x.Findings, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Acceptance", "Title"},
 				func(f FleetFinding) []string { return []string{md(acceptanceText(f.Finding))} })
 		}
 		if s := leftOutText(x); s != "" {
@@ -1498,7 +1535,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		}
 		if len(x.Accepted) > 0 {
 			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
-			mdFindings(&b, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
+			mdFindings(&b, names, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string {
 					return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))}
 				})
@@ -1589,23 +1626,10 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 
 // mdFindings writes a table of findings. state fills the columns between
 // Related and Title.
-func mdFindings(b *strings.Builder, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
+func mdFindings(b *strings.Builder, names map[string]report.ComponentNames, fs []FleetFinding, headers []string, state func(FleetFinding) []string) {
 	t := tf.MarkdownTable{Headers: headers, OmitEmpty: []bool{false, true, false, false, false, false, true, false, true, true, true}}
-	// A plugin folder with two main files has every finding twice: each row
-	// names its file, as scan does.
-	files := map[string]map[string]bool{}
 	for _, f := range fs {
-		k := f.Site + "\x00" + f.ComponentType + "\x00" + f.Slug
-		if files[k] == nil {
-			files[k] = map[string]bool{}
-		}
-		files[k][deref(f.EntryID)] = true
-	}
-	for _, f := range fs {
-		label := report.FindingLabel(f.Finding)
-		if f.EntryID != nil && len(files[f.Site+"\x00"+f.ComponentType+"\x00"+f.Slug]) > 1 {
-			label = findingLabelIn(f.Finding, map[string]bool{f.Slug: true})
-		}
+		label := names[f.Site].Finding(f.Finding)
 		fixed := "no fix listed"
 		if f.Malicious {
 			fixed = report.MaliciousAdvice

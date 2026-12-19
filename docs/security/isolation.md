@@ -399,6 +399,8 @@ to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
 
 The scan service can read the snapshots and write only in its own `run` directory
 on persistent storage. That holds the inventories, comparison state, lock and logs.
+With `FAIL_ON_INCOMPLETE=1` the comparison state includes site labels and
+names of components with gaps. Keep it as private as the inventories.
 The data link points outside it to a read-only directory. The unit hides the key
 directory, sets `PrivateNetwork=yes` and limits sockets to `AF_UNIX`. The
 [cron example](../../examples/collector.cron) runs both steps as one user without

@@ -131,6 +131,9 @@ supported, but the safer default is to [scan a copy](docs/guides/scan-a-snapshot
 
 More than one site? [Scan many sites](docs/guides/scan-many-sites.md), also on other servers,
 and [every night](docs/guides/schedule.md), with a mail only when something is new.
+With `FAIL_ON_INCOMPLETE=1`, the nightly job also reports gaps that appear or go away.
+It checks Composer where there is a lockfile. Use `--include-composer` on a
+site that should always have one.
 For scheduled copies, [collect with a restricted key](docs/guides/collect.md) (in development).
 
 ## What a report looks like
@@ -149,7 +152,7 @@ WordPress 6.7.1 · standard layout · scanned 2026-12-15 07:39 UTC · FleetRune 
 
 COVERAGE
   Inventory: complete
-  Versions: 12 of 13 known, unknown: cache-control (plugin)
+  Versions: 12 of 13 known, unknown: cache-control (must-use plugin). 1 must-use plugin has no version header.
   Vulnerability data: used (partial check) — core/plugins/themes: used [...]
 
 VULNERABILITIES
@@ -190,7 +193,7 @@ VULNERABILITIES
   * Low confidence: the plugin declares its own update source (Update URI), so it may be a premium
     or forked plugin that only shares its slug with the one the advisory covers.
 
-  Could not be checked: plugin cache-control. Its installed version is unknown or could not be
+  Could not be checked: cache-control (must-use plugin). Its installed version is unknown or could not be
   compared, so it was not found safe; check it by hand.
 
   Advisory data: wordfence, 15 records, fetched 2026-12-15 00:00 UTC (7 hours before this scan),

@@ -126,3 +126,110 @@ func TestIncompleteHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestCoverageMissingSoftware(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, packages := gapData(t)
+	s.write("composer.lock", `{"packages":[{"name":"wpackagist-plugin/foo","version":"1.0"},{"name":"wpackagist-theme/astra","version":"1.0"}]}`)
+	s.must(os.Remove(s.path("wp-content/plugins/foo/foo.php")))
+	s.must(os.Remove(s.path("wp-content/themes/astra/style.css")))
+	const why = "named in composer.lock but not found on disk"
+	file := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp, packages, "--include-composer")
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"scan", s.dir, wp, packages, "--include-composer", "--fail-on=incomplete"}, 6, why},
+		{[]string{"report", file, "--format=md"}, 0, why},
+		{[]string{"fleet", "findings", file, "--fail-on=incomplete"}, 6, "wpackagist-plugin/foo"},
+		{[]string{"fleet", "summary", file}, 0, "1 site with gaps"},
+		{[]string{"fleet", "brief", file, "--format=md"}, 0, "1 site with gaps"},
+		{[]string{"fleet", "brief", file, "--format=json"}, 0, "1 site with gaps"},
+	} {
+		r := runCmd(tc.args...)
+		out := strings.Join(strings.Fields(r.stdout+" "+r.stderr), " ")
+		if r.code != tc.code || !strings.Contains(out, tc.want) || tc.args[1] == "brief" && strings.Contains(out, "wpackagist-") {
+			t.Errorf("%v: exit %d, want %d and %q: %s", tc.args, r.code, tc.code, tc.want, r.stderr)
+		}
+	}
+}
+
+func TestOptionalComposer(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, packages := gapData(t)
+	const optional = "--include-composer=if-present"
+	const strict = "--fail-on=incomplete"
+	for _, lock := range []struct {
+		body string
+		code int
+	}{{"", 0}, {gapLock("1.0.0"), 0}, {"{", 6}} {
+		if lock.body == "" {
+			s.must(os.Remove(s.path("composer.lock")))
+		} else {
+			s.write("composer.lock", lock.body)
+		}
+		dir := t.TempDir()
+		for _, args := range [][]string{
+			{"scan", s.dir, wp, packages, optional, strict},
+			{"scan-all", "--out=" + dir, s.dir, wp, packages, optional, strict},
+			{"fleet", "findings", dir, strict},
+		} {
+			r := runCmd(args...)
+			if r.code != lock.code || lock.code == 0 && strings.Contains(r.stdout, "Coverage:") {
+				t.Errorf("%v: exit %d, want %d: %s", args, r.code, lock.code, r.stderr)
+			}
+		}
+	}
+}
+
+func TestCoverageMustUse(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, _ := gapData(t)
+	s.write("wp-content/mu-plugins/loader.php", "<?php\n/*\nPlugin Name: Loader\n*/\n")
+	r := runCmd("scan", s.dir, wp, "--fail-on=incomplete")
+	if r.code != 0 || !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), "1 must-use plugin has no version header") || !strings.Contains(r.stdout, "loader (must-use plugin)") {
+		t.Errorf("exit %d: %s\n%s", r.code, r.stderr, r.stdout)
+	}
+	file := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp)
+	for _, args := range [][]string{
+		{"fleet", "findings", file, "--fail-on=incomplete"},
+		{"fleet", "summary", file}, {"fleet", "summary", file, "--format=md"},
+		{"fleet", "brief", file, "--format=md"}, {"fleet", "brief", file, "--format=json"},
+	} {
+		r := runCmd(args...)
+		if r.code != 0 || strings.Contains(r.stdout+r.stderr, "Coverage: 1 of 1") {
+			t.Errorf("%v: exit %d, unexpected coverage: %s", args, r.code, r.stderr)
+		}
+	}
+}
+
+func TestCoverageOptionalLink(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, packages := gapData(t)
+	s.link("composer.lock")
+	r := runCmd("scan", s.dir, wp, packages, "--include-composer=if-present", "--fail-on=incomplete", "--format=json")
+	if r.code != 6 || !strings.Contains(r.stdout, "symlink_skipped") || strings.Contains(r.stdout, "optional_not_found") {
+		t.Errorf("refused lockfile: exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestCoverageSiteNames(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, _ := gapData(t)
+	s.write("wp-content/plugins/bar/bar.php", "<?php\n/*\nPlugin Name: Bar\n*/\n")
+	dir := t.TempDir()
+	for _, suffix := range []string{"a", "b"} {
+		label := strings.Repeat("x", 61) + suffix
+		s.scan(filepath.Join(dir, suffix+".json"), wp, "--label="+label)
+	}
+	r := runCmd("fleet", "findings", dir, "--fail-on=incomplete")
+	if r.code != 6 || !strings.Contains(r.stderr, "xa: ") || !strings.Contains(r.stderr, "xb: ") {
+		t.Errorf("indistinguishable gaps: %d %s", r.code, r.stderr)
+	}
+}

@@ -30,22 +30,22 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.2.1. The scan reads files only; it
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| plugin woocommerce | 8.2.0 | 0 | 1 | 0 | 0 | 0 | 8.2.1 |
-| plugin gravityforms | 2.7.3 | 0 | 0 | 1 | 0 | 0 | at least 2.7.4 |
+| woocommerce (plugin) | 8.2.0 | 0 | 1 | 0 | 0 | 0 | 8.2.1 |
+| gravityforms (plugin) | 2.7.3 | 0 | 0 | 1 | 0 | 0 | at least 2.7.4 |
 
 Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Where it says "at least", a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 | Severity | Component | Installed | Fixed in | Advisory | Confidence | Acceptance | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| High | plugin woocommerce | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/6c1f0a2e-0003>) |  |  | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection via order search parameter in the admin dashboard |
-| Medium | plugin gravityforms | 2.7.3 | 2.7.4 | [6c1f0a2e-0001](<https://example.test/advisories/6c1f0a2e-0001>) | low | expired 2026-12-14 | Gravity Forms \<= 2.7.3 - Unauthenticated PHP Object Injection |
-| Informational | theme storefront | 4.1.0 | 4.1.1 | [6c1f0a2e-0005](<https://example.test/advisories/6c1f0a2e-0005>) |  |  | Storefront \<= 4.1.0 - Reflected Cross-Site Scripting |
+| High | woocommerce (plugin) | 8.2.0 | 8.2.1 | [CVE-2023-52222](<https://example.test/advisories/6c1f0a2e-0003>) |  |  | WooCommerce \<= 8.2.0 - Authenticated (Shop Manager+) SQL Injection via order search parameter in the admin dashboard |
+| Medium | gravityforms (plugin) | 2.7.3 | 2.7.4 | [6c1f0a2e-0001](<https://example.test/advisories/6c1f0a2e-0001>) | low | expired 2026-12-14 | Gravity Forms \<= 2.7.3 - Unauthenticated PHP Object Injection |
+| Informational | storefront (theme) | 4.1.0 | 4.1.1 | [6c1f0a2e-0005](<https://example.test/advisories/6c1f0a2e-0005>) |  |  | Storefront \<= 4.1.0 - Reflected Cross-Site Scripting |
 
 Low confidence: the plugin declares its own update source (Update URI), so it may be a premium or forked plugin that only shares its slug with the one the advisory covers.
 
 Informational notices carry no severity rating (CVSS 0 or rating None in the source). They are listed last, are not counted as vulnerabilities and never trigger --fail-on.
 
-**Could not be checked:** plugin legacy-gallery. Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.
+**Could not be checked:** legacy-gallery (plugin). Its installed version is unknown or could not be compared, so it was not found safe; check it by hand.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan), feed updated 2026-12-14 06:00 UTC.
 
@@ -55,8 +55,8 @@ These findings were reviewed and accepted for the reasons given. They are not co
 
 | Severity | Component | Installed | Fixed in | Advisory | Accepted until | Reason | Title |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Critical | plugin contact-form-7 | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/6c1f0a2e-0002>) | 2027-01-31 | Uploads are switched off in the form. Checked by the \| web \<b\>team\</b\>. | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
-| Low | plugin woocommerce | 8.2.0 | no fix listed | [6c1f0a2e-0004](<https://example.test/advisories/6c1f0a2e-0004>) | 2026-12-15 | No fix exists. Only administrators see the page. | WooCommerce \<= 8.2.0 - Information Exposure |
+| Critical | contact-form-7 (plugin) | 5.3.1 | 5.3.2 | [CVE-2020-35489](<https://example.test/advisories/6c1f0a2e-0002>) | 2027-01-31 | Uploads are switched off in the form. Checked by the \| web \<b\>team\</b\>. | Contact Form 7 \<= 5.3.1 - Unrestricted File Upload |
+| Low | woocommerce (plugin) | 8.2.0 | no fix listed | [6c1f0a2e-0004](<https://example.test/advisories/6c1f0a2e-0004>) | 2026-12-15 | No fix exists. Only administrators see the page. | WooCommerce \<= 8.2.0 - Information Exposure |
 
 ### Plugins
 

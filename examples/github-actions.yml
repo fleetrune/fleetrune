@@ -144,8 +144,11 @@ jobs:
             printf '%s\n' "$ACCEPTED" > "$accepted"
           fi
           code=0
+          # Only builds with the incomplete threshold know if-present.
+          composer=--include-composer
+          case ",$FAIL_ON," in *,incomplete,*) composer=--include-composer=if-present ;; esac
           # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
-          fleetrune scan "$SITE_DIR" --label="${GITHUB_REPOSITORY#*/}" --include-composer \
+          fleetrune scan "$SITE_DIR" --label="${GITHUB_REPOSITORY#*/}" "$composer" \
             --advisories="$data/wordfence.json" --advisories="$data/osv-packagist.json" \
             --exploited="$data/cisa-kev.json" --max-advisory-age="$MAX_DATA_AGE" \
             ${accepted:+--accepted="$accepted"} $SCAN_OPTIONS \

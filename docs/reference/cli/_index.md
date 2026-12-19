@@ -268,6 +268,7 @@ refuses a dataset inside the directory it scans. Fetch at most once a day
 Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
 with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
+Use --include-composer=if-present when a site need not have a lockfile.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.

@@ -147,8 +147,8 @@ func cmdFleetBrief(args []string, e env) int {
 	}
 	if f == fleet.FormatMarkdown {
 		out = b.Markdown(in.Sites...)
-	} else {
-		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", fleet.CoverageLine(in.Sites))
+	} else if line := fleet.CoverageLine(in.Sites); line != "" {
+		fmt.Fprintf(e.stderr, "fleetrune: note: %s\n", line)
 	}
 	if code := e.write(out); code != exitOK {
 		return code

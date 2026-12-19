@@ -61,8 +61,10 @@ The findings work like all others: `--fail-on`, the
 name as `slug`), every output format, and the [fleet views](../reference/cli/fleet.md).
 
 For many sites, also on other servers, [check-sites.sh](scan-many-sites.md) does this for
-every site when the file is there. It copies `composer.lock` along with the few files a scan
-needs.
+every site when the Composer dataset is there. It copies `composer.lock` when
+present and uses `--include-composer=if-present`. A missing lockfile then
+leaves no gap. For a site that should have one, use `--include-composer`.
+Either way an unreadable or malformed lockfile makes the scan partial.
 
 Update a package with Composer (`composer update vlucas/phpdotenv`), deploy, and scan
 again.
@@ -102,12 +104,14 @@ plugin. [The exact rule](../reference/matching.md#composer-packages).
 **"composer.lock names 1 plugin or theme that is not among the plugins and themes found".** A
 `wpackagist-plugin/NAME` or `wpackagist-theme/NAME` package has no folder of that name on the
 site, so nothing was compared. The folder may be missing, have another name or be a symbolic link. Find
-it, or check the package by hand. The exit code does not change for this.
+it, or check the package by hand. This is a coverage gap even if the package
+itself was checked. The default exit code stays the same.
 
 `fleet summary` names such sites with the number, and `fleet findings` with the packages.
 `fleet diff` and the [nightly check](schedule.md#when-less-is-checked) say it once, when a package is new
-among them: `fleet diff --fail-on` then ends with 1. `fleet findings --fail-on` names the site and lets
-it pass, as `scan` does.
+among them. Then `fleet diff --fail-on` ends with 1. With
+[`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage),
+`scan`, `scan-all` and `fleet findings` give 6 unless a higher priority code applies.
 
 ## What is not checked
 

@@ -530,9 +530,20 @@ func TestNightlyIncomplete(t *testing.T) {
 	n.list("shop " + shop)
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
-	n.check("first", env, 6, []string{"shop", "unknown version"}, nil)
+	n.check("first", env, 6, []string{"INCOMPLETE COVERAGE:", "shop: tools (plugin)", "unknown version"}, []string{"--fail-on", "Composer skipped"})
 	n.next()
-	n.check("still incomplete", env, 6, []string{"shop", "unknown version"}, nil)
+	n.check("still incomplete", env, 0, nil, nil)
+	n.next()
+	dir := filepath.Join(shop, "wp-content", "plugins")
+	if err := os.Rename(filepath.Join(dir, "tools.php"), filepath.Join(dir, "extra.php")); err != nil {
+		t.Fatal(err)
+	}
+	n.check("same count, different gap", env, 6, []string{"shop: extra (plugin)", "No longer listed", "shop: tools (plugin)"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(dir, "extra.php"), "<?php\n/*\nPlugin Name: Extra\nVersion: 1.0\n*/\n")
+	n.check("last gap gone", env, 6, []string{"No longer listed", "shop: extra (plugin)"}, nil)
+	n.next()
+	n.check("no lockfile", env, 0, nil, nil)
 	n.next()
 	n.check("optional", []string{"ALERT_ON=critical"}, 0, nil, nil)
 }
@@ -544,10 +555,58 @@ func TestNightlyIncompletePreview(t *testing.T) {
 	writeFile(t, filepath.Join(n.base, "upload-list.txt"), "shop.json\t01jfz3k8r2x9q4m7v6c5b1n0tb\tshop\n")
 	run := exampleScript(t, "upload-nightly.sh")
 	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
-	for _, want := range []int{4, 6} {
+	for _, want := range []int{4, 0} {
 		out, code := run(env, n.base, "--url=https://example.com", "--remove-composer")
 		if code != want || !strings.Contains(out, "Preview. Nothing has been sent.") {
 			t.Fatalf("exit %d, want %d: %s", code, want, out)
 		}
 	}
+}
+
+func TestNightlyCoverageFailure(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	scanner := filepath.Join(t.TempDir(), "scanner")
+	writeFile(t, scanner, `#!/bin/sh
+case "$*" in *--fail-on=incomplete*) exit 4 ;; esac
+exec fleetrune "$@"
+`)
+	if err := os.Chmod(scanner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1", "FLEETRUNE=" + scanner}
+	n.check("failed check", env, 2, []string{"could not check coverage", "FINDINGS"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(shop, "wp-content", "plugins", "acme-premium.php"), "<?php\n/*\nPlugin Name: Example\nVersion: 3.1.0\n*/\n")
+	n.check("new finding too", env, 5, []string{"could not check coverage", "acme-premium", "last-run.log"}, nil)
+	n.next()
+	writeFile(t, filepath.Join(shop, "wp-content", "plugins", "tools.php"), "<?php\n/*\nPlugin Name: Tools\n*/\n")
+	n.check("first good coverage check", env[:2], 6, []string{"tools (plugin)"}, nil)
+	n.next()
+	n.check("failure with saved gaps", env, 2, []string{"could not check coverage"}, nil)
+	n.next()
+	n.check("same gaps after failure", env[:2], 0, nil, nil)
+	n.next()
+	writeFile(t, scanner, `#!/bin/sh
+if [ "$2" = diff ]; then exit 2; fi
+exec fleetrune "$@"
+`)
+	writeFile(t, filepath.Join(shop, "wp-content", "plugins", "more.php"), "<?php\n/*\nPlugin Name: More\n*/\n")
+	n.check("gap and comparison error", env, 6, []string{"more (plugin)", "Nothing was compared"}, nil)
+}
+
+func TestNightlyMissingSoftwareCoverage(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	writeFile(t, filepath.Join(shop, "composer.lock"), `{"packages":[{"name":"wpackagist-plugin/acme-premium","version":"3.1.0"}]}`)
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
+	n.check("missing plugin", env, 4, []string{"INCOMPLETE COVERAGE:", "shop: wpackagist-plugin/acme-premium", "not found on disk"}, []string{"--fail-on=incomplete"})
+	n.next()
+	n.check("same plugin", env, 0, nil, nil)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,9 +28,24 @@ import (
 type scanFlags struct {
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories                                                                         listFlag
-	includeComposer, noComposerDev, offline, dryRun, noColor                           bool
+	includeComposer, composerIfPresent, noComposerDev, offline, dryRun, noColor        bool
 	explain, listChecks, listFields, allFindings                                       bool
 	set                                                                                map[string]bool
+}
+
+// Keep the boolean forms of --include-composer. With if-present the
+// check is enabled only on sites with a lockfile.
+func composerFlag(fs *flag.FlagSet, enabled, optional *bool) {
+	fs.BoolFunc("include-composer", "", func(value string) error {
+		*optional = value == "if-present"
+		if *optional {
+			*enabled = true
+			return nil
+		}
+		var err error
+		*enabled, err = strconv.ParseBool(value)
+		return err
+	})
 }
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
@@ -44,7 +60,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.coreDir, "core-dir", "", "")
 	fs.StringVar(&f.contentDir, "content-dir", "", "")
 	fs.StringVar(&f.label, "label", "", "")
-	fs.BoolVar(&f.includeComposer, "include-composer", false, "")
+	composerFlag(fs, &f.includeComposer, &f.composerIfPresent)
 	fs.BoolVar(&f.noComposerDev, "no-composer-dev", false, "")
 	fs.BoolVar(&f.offline, "offline", false, "")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "")
@@ -173,7 +189,7 @@ func parseScan(args []string) (scanRequest, error) {
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
-		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, NoComposerDev: f.noComposerDev,
+		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}

@@ -98,7 +98,141 @@ func TestWorkListSharedSlug(t *testing.T) {
 	work.AddSite("", inv, inv.Findings)
 	lines := work.Lines()
 	got := strings.Join(lines, "\n")
-	if len(lines) != 3 || !strings.Contains(got, "tools (plugin, tools.php)") || !strings.Contains(got, "tools (must-use plugin)") || !strings.Contains(got, "tools (plugin)") {
+	if len(lines) != 3 || !strings.Contains(got, "tools (plugin, tools.php)") || !strings.Contains(got, "tools (must-use plugin)") || !strings.Contains(got, "tools (plugin, tools/tools.php)") {
 		t.Errorf("want the folder and both single files: %s", got)
+	}
+}
+
+func TestMissingSoftwareWithoutList(t *testing.T) {
+	inv := emptySite()
+	inv.Extend()
+	inv.MissingSoftware = ptr(2)
+	if got := strings.Join(CoverageGaps(inv), ", "); !strings.Contains(got, "2 plugins or themes named in composer.lock") {
+		t.Errorf("missing count: %s", got)
+	}
+}
+
+func TestWorkListUrgency(t *testing.T) {
+	inv := emptySite()
+	inv.Findings = []model.Finding{
+		finding("plugin", "z", "1", "a", "medium", "", "Example"),
+		finding("plugin", "a", "1", "b", "critical", "2", "Example"),
+		finding("plugin", "b", "1", "c", "critical", "", "Example"),
+		finding("plugin", "c", "1", "d", "low", "2", "Example"),
+	}
+	inv.Findings[3].KnownExploited = &model.Exploited{}
+	inv.Findings[3].Confidence = model.ConfidenceLow
+	var work WorkList
+	work.AddSite("", inv, inv.Findings)
+	lines := work.Lines()
+	for i, prefix := range []string{"Update c ", "Review b ", "Update a ", "Review z "} {
+		if !strings.HasPrefix(lines[i], prefix) {
+			t.Errorf("want %s at %d: %v", prefix, i, lines)
+		}
+	}
+	if !strings.Contains(lines[0], "highest low, exploited — check") {
+		t.Errorf("origin note: %s", lines[0])
+	}
+}
+
+func TestWorkListHighestUnfixed(t *testing.T) {
+	inv := emptySite()
+	inv.Findings = []model.Finding{
+		finding("plugin", "multi", "1", "a", "critical", "", "Example"),
+		finding("plugin", "multi", "1", "b", "high", "1.1", "Example"),
+		finding("plugin", "multi", "1", "c", "low", "1.5", "Example"),
+	}
+	for i, want := range []string{"no fix listed", "at least 1.1", "at least 1.5"} {
+		var work WorkList
+		work.AddSite("", inv, inv.Findings[:i+1])
+		got := work.Lines()[0]
+		if !strings.HasPrefix(got, "Review multi (plugin) 1") || !strings.Contains(got, want) ||
+			i < 2 && strings.Contains(got, "1.5") || i > 0 && !strings.Contains(got, "highest critical has no fix") {
+			t.Errorf("%d: %s", i, got)
+		}
+	}
+}
+
+func TestWorkListVersions(t *testing.T) {
+	inv := emptySite()
+	for _, v := range []string{"1", "2"} {
+		p := plugin("tools", v)
+		p.EntryID = "tools/main" + v + ".php"
+		inv.Plugins = append(inv.Plugins, p)
+		f := finding("plugin", "tools", v, "a", "high", "3", "Example")
+		f.EntryID = ptr(p.EntryID)
+		inv.Findings = append(inv.Findings, f)
+	}
+	for _, different := range []bool{false, true} {
+		if different {
+			inv.Findings[1].FixedVersion = ptr("4")
+		}
+		var work WorkList
+		work.AddSite("", inv, inv.Findings)
+		got := work.Lines()
+		if len(got) != 1 || strings.Contains(got[0], ") (") || strings.Contains(got[0], "→ at least 3") == different ||
+			different && !strings.Contains(got[0], "check each entry") {
+			t.Errorf("different targets %t: %v", different, got)
+		}
+	}
+	inv.Findings[0].Severity = "critical"
+	inv.Findings[0].FixedVersion = nil
+	var work WorkList
+	work.AddSite("", inv, inv.Findings)
+	if got := work.Lines()[0]; !strings.Contains(got, "highest critical has no fix") || !strings.Contains(got, "check each entry") {
+		t.Errorf("different fixes: %s", got)
+	}
+}
+
+func TestMustUseName(t *testing.T) {
+	inv := emptySite()
+	p := plugin("tools", "1")
+	p.Kind = model.PluginMustUse
+	inv.Plugins = []model.Plugin{p}
+	inv.Findings = []model.Finding{finding("plugin", "tools", "1", "a", "high", "2", "Example")}
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := string(render(t, inv, format, Options{Width: 240}))
+		if strings.Count(out, "tools (must-use plugin)") < 3 {
+			t.Errorf("%s: name differs between work list, table and finding", format)
+		}
+	}
+}
+
+func TestOptionalLockReason(t *testing.T) {
+	inv := emptySite()
+	inv.Checks[3].Reason = ptr("optional_not_found")
+	for _, version := range []string{"1.0", "1.1", "1.2"} {
+		switch version {
+		case "1.1":
+			inv.Extend()
+		case "1.2":
+			inv.Extend12()
+		}
+		if err := Validate(inv); (err == nil) != (version == "1.2") {
+			t.Errorf("%s: %v", version, err)
+		}
+	}
+	inv.Checks[3].Status = model.CheckFailed
+	inv.Status = model.StatusPartial
+	if Validate(inv) == nil {
+		t.Error("optional absence on a failed check")
+	}
+	inv.Checks[3].Status = model.CheckSkipped
+	inv.Status = model.StatusComplete
+	inv.Composer = []model.ComposerPackage{}
+	inv.MissingSoftware = ptr(0)
+	if Validate(inv) == nil {
+		t.Error("optional absence with a package list")
+	}
+}
+
+func TestCoverageGapDetails(t *testing.T) {
+	inv := partialSeveral()
+	inv.Checks[4].Reason = ptr(model.ReasonUndetermined)
+	got := strings.Join(CoverageGaps(inv), "\n")
+	if strings.Contains(got, "advisories partial (undetermined)") ||
+		!strings.Contains(got, "hello-dolly (plugin, hello-dolly/hello-dolly.php): version could not be compared") ||
+		!strings.Contains(got, "1 symbolic link") {
+		t.Errorf("want the entry and skipped count, without a second alert for the same check: %s", got)
 	}
 }

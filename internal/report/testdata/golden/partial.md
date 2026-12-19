@@ -22,14 +22,14 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 ### Coverage
 
 - Inventory: partial, core partial (unknown version), plugins partial (multiple), themes failed (not found), Composer failed (deadline exceeded)
-- Versions: 2 of 4 known, unknown: WordPress core, hello-dolly (plugin)
+- Versions: 2 of 4 known, unknown: WordPress core, hello-dolly (plugin, hello-dolly/hello-dolly.php)
 - Vulnerability data: used (partial check) — core/plugins/themes: used (wordfence, download 15 days old, stale), Composer: not used.
 
 ### Possible known vulnerabilities
 
 No known vulnerabilities matched. This is not proof the site is secure.
 
-**Could not be checked (2):** WordPress core, plugin hello-dolly. Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.
+**Could not be checked (2):** WordPress core, hello-dolly (plugin, hello-dolly/hello-dolly.php). Their installed versions are unknown or could not be compared, so they were not found safe; check them by hand.
 
 Advisory data: wordfence, 31,842 records, fetched 2026-11-30 08:00 UTC (15 days before this scan).
 

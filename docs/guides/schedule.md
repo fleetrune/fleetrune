@@ -20,25 +20,31 @@ For unattended copies [collect with a restricted key](collect.md). That guide ha
 [a cron file](../../examples/collector.cron) and [separate systemd jobs](collect.md#with-systemd)
 for copying and scanning on your own Linux machine.
 
-`nightly.sh` prints nothing only when nothing got worse, and that includes how much could be
-checked. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
+`nightly.sh` prints nothing when there is no change or warning to report. Otherwise it prints what to look at, and the exit code says what kind of thing it is:
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | nothing new at your level, nothing is checked less than the last time and no warning needs a mail |
 | 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), a site on your list could not be copied or scanned, or only copy warnings with `ALERT_COPY_WARNINGS=1` |
-| 6 | incomplete coverage with `FAIL_ON_INCOMPLETE=1` |
+| 6 | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
 | 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
 | 2 | the check could not run or could not be compared: a program is missing, or a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
 
 With `FAIL_ON_INCOMPLETE=1`, the script also checks every current inventory
 with [`fleet findings --fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage).
-A gap gives 6 even if it was there last night. The usual comparison still
-runs. Keep `ALERT_ON` for the findings and core differences you want.
-The default is `FAIL_ON_INCOMPLETE=0`. When the data directory includes
-the Composer dataset, `check-sites.sh` requests Composer for every site.
-In strict mode a site without a lockfile then counts as a gap.
+The first run lists every gap. Later runs report only gaps that appeared
+or went away, even if the count stayed the same. A gap can leave the list
+because a site was not scanned. Check the missing sites too.
+The usual comparison still runs. Keep `ALERT_ON` for the findings and
+core differences you want. The default is `FAIL_ON_INCOMPLETE=0`.
+
+Use the scripts and scanner from the same checkout. When the data directory
+includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-present`.
+An absent lockfile is no gap. A refused or broken one still counts.
+If the coverage step fails, the report includes a warning and the other
+results. The next run uses the last successful list of gaps for this
+alert level. The failure alone gives 2.
 
 When several apply, the order is 5, 4, 6, 3, 2. The first run has
 nothing to compare with and prints every finding of your level. To choose another level, set

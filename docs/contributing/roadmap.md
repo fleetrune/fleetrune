@@ -85,8 +85,9 @@ In the repository, not in a release yet:
 
 - [Coverage and a work list](../start/read-a-report.md#coverage) in reports.
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
-  for `scan`, `scan-all` and `fleet findings`. A nightly job can check for
-  gaps on every run.
+  for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
+  findings first. A nightly job can report gaps that appear or go away.
+  `--include-composer=if-present` makes the lockfile optional in a mixed fleet.
 
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a

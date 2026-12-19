@@ -326,13 +326,20 @@ to stop on gaps. If a finding also counts, expect 5 and read stderr.
   again. Check the exploited list too if you supplied one.
 - **Unknown version**. Check the release with the supplier. A missing
   version can be absent from `undetermined` when no advisory matched the slug.
+  A missing Version header on a must-use plugin alone does not give 6.
+  A partial vulnerability check still counts.
 - **Composer skipped**. Check the scan root for `composer.lock`. If you
-  do not need packages, leave out the Composer check and its dataset.
+  scan a mixed fleet, use `--include-composer=if-present`. A missing
+  lockfile is then optional. A refused file still needs attention.
+- **Named in composer.lock but not found on disk**. Check the deployment,
+  folder name and content directory. The plugin or theme was not compared
+  with the WordPress dataset. Scan the deployed copy again.
 - **Core comparison incomplete**. Check the installed release and locale
   against the [checksum file](guides/core-checksums.md).
 
-A repeated nightly warning is expected with `FAIL_ON_INCOMPLETE=1`.
-Leave the setting off to report only new gaps and the usual warnings.
+With `FAIL_ON_INCOMPLETE=1`, nightly reports when a gap appears or goes
+away. Check `last-run.log` if the coverage step failed. Stale data, failed
+copies and failed scans still give a warning each night.
 
 ## fleetrune scan-all
 

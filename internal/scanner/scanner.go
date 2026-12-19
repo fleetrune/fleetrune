@@ -46,6 +46,7 @@ import (
 type Options struct {
 	Root, CoreDir, ContentDir string
 	IncludeComposer           bool
+	ComposerIfPresent         bool // enable the check only where composer.lock exists
 	// NoComposerDev leaves the development packages of composer.lock out,
 	// for a site deployed with composer install --no-dev. Needs
 	// IncludeComposer.
@@ -286,6 +287,11 @@ func Run(opts Options) (*model.Inventory, error) {
 	composerCheck := model.Check{ID: model.CheckComposer, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNotEnabled), Skipped: []model.SkippedCount{}}
 	if opts.IncludeComposer {
 		inv.Composer, composerCheck = composer.Scan(root)
+		// Only absence disables the optional check. A refused lockfile
+		// still fails it. A saved inventory keeps the distinction.
+		if opts.ComposerIfPresent && composerCheck.NoLockfile() {
+			composerCheck.Reason = model.Str(model.ReasonOptionalNotFound)
+		}
 		if opts.NoComposerDev {
 			inv.ComposerDevelopmentLeftOut = true
 			if inv.Composer != nil {
@@ -331,8 +337,8 @@ func Run(opts Options) (*model.Inventory, error) {
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
-	if inv.ComposerDevelopmentLeftOut {
-		// Only 1.2 has the field that says so. Without --core-checksums
+	if inv.ComposerDevelopmentLeftOut || opts.ComposerIfPresent && composerCheck.NoLockfile() {
+		// Only 1.2 can say what was left out. Without --core-checksums
 		// its sixth check is skipped.
 		inv.Extend12()
 	}

@@ -122,6 +122,7 @@ func (r *textReport) vulnerabilities() {
 		r.para(s, "  ! ", "    ", tf.Yellow)
 		r.b.WriteString("\n")
 	}
+	names := NamesOf(inv.Plugins)
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
 	if len(all) == 0 {
@@ -144,9 +145,8 @@ func (r *textReport) vulnerabilities() {
 				r.para(s, "  ", "  ", tf.Plain)
 			}
 		}
-		dups := duplicateSlugs(inv.Plugins)
-		r.counted(WithSuspended(fs), dups, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
-		r.counted(WithExpired(fs), dups, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
+		r.counted(WithSuspended(fs), names, suspendedText, "accepted until ", func(f model.Finding) *model.Acceptance { return f.SuspendedAcceptance })
+		r.counted(WithExpired(fs), names, expiredText, "expired on ", func(f model.Finding) *model.Acceptance { return f.ExpiredAcceptance })
 		if len(rated) > 0 {
 			updates := componentUpdates(fs, inv.Extended(), r.updates)
 			var work WorkList
@@ -155,9 +155,9 @@ func (r *textReport) vulnerabilities() {
 			for _, line := range work.Lines() {
 				r.para(line, "  - ", "    ", tf.Plain)
 			}
-			r.updateTable(updates, dups)
+			r.updateTable(updates, names)
 		}
-		r.findings(fs, dups)
+		r.findings(fs, names)
 		if hasLowConfidence(fs) || len(info) > 0 {
 			r.b.WriteString("\n")
 		}
@@ -178,14 +178,14 @@ func (r *textReport) vulnerabilities() {
 		if n == 0 {
 			continue
 		}
-		names := make([]string, 0, min(n, maxListedUndetermined))
+		labels := make([]string, 0, min(n, maxListedUndetermined))
 		for i, u := range displayUndetermined(a.Undetermined) {
 			if i == maxListedUndetermined {
 				break
 			}
-			names = append(names, undeterminedLabel(u))
+			labels = append(labels, names.undeterminedLabel(u))
 		}
-		list := strings.Join(names, ", ")
+		list := strings.Join(labels, ", ")
 		if n > maxListedUndetermined {
 			list += " and " + FormatInt(n-maxListedUndetermined) + " more (see --format=json)"
 		}
@@ -224,14 +224,14 @@ func undeterminedText(composer bool, n int) string {
 
 // counted lists every finding that counts although the accepted file has an
 // entry for it, also those the details below leave out.
-func (r *textReport) counted(fs []model.Finding, dups map[string]bool, head func(int) string, when string, acc func(model.Finding) *model.Acceptance) {
+func (r *textReport) counted(fs []model.Finding, names ComponentNames, head func(int) string, when string, acc func(model.Finding) *model.Acceptance) {
 	if len(fs) == 0 {
 		return
 	}
 	r.b.WriteString("\n")
 	r.para(head(len(fs))+":", "  ! ", "    ", tf.Yellow)
 	for _, f := range fs {
-		r.para(fmt.Sprintf("%s, advisory %s: %s", findingName(f, dups), f.AdvisoryID, when+acc(f).Expires),
+		r.para(fmt.Sprintf("%s, advisory %s: %s", names.Finding(f), f.AdvisoryID, when+acc(f).Expires),
 			"    - ", "      ", tf.Plain)
 	}
 }
@@ -244,10 +244,10 @@ func (r *textReport) accepted() {
 	}
 	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(fs))))
 	r.para(textAccepted, "  ", "  ", tf.Plain)
-	dups := duplicateSlugs(r.inv.Plugins)
+	names := NamesOf(r.inv.Plugins)
 	for _, f := range fs {
 		r.b.WriteString("\n")
-		r.finding(f, dups)
+		r.finding(f, names)
 	}
 	if hasLowConfidence(fs) {
 		r.b.WriteString("\n")
@@ -256,7 +256,7 @@ func (r *textReport) accepted() {
 }
 
 // updateTable writes the action table: what to update, to which version.
-func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
+func (r *textReport) updateTable(us []componentUpdate, names ComponentNames) {
 	r.b.WriteString("\n")
 	t := tf.Table{Indent: 2, Columns: []tf.Column{
 		{Header: "COMPONENT", Max: 60, Min: 14, Keep: true},
@@ -282,10 +282,7 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 		} else if u.target == "" {
 			to.Style = tf.Dim
 		}
-		name := componentName(u.typ, u.slug, u.entry, dups)
-		if u.group == model.ComposerDevelopment {
-			name = developmentName(u.slug)
-		}
+		name := names.update(u)
 		exploited := tf.C("")
 		if u.exploited > 0 {
 			exploited = tf.S(FormatInt(u.exploited), tf.BoldRed)
@@ -303,7 +300,7 @@ func (r *textReport) updateTable(us []componentUpdate, dups map[string]bool) {
 // findings writes the details, worst first. Without AllFindings each
 // component gets its worst few and every one known to be exploited, then a
 // line counting what is left out.
-func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
+func (r *textReport) findings(fs []model.Finding, names ComponentNames) {
 	hidden := map[string]*SeverityCounts{}
 	shown := map[string]int{}
 	last := map[string]int{}
@@ -325,33 +322,12 @@ func (r *textReport) findings(fs []model.Finding, dups map[string]bool) {
 			continue
 		}
 		r.b.WriteString("\n")
-		r.finding(f, dups)
+		r.finding(f, names)
 		if k := componentKey(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion); hidden[k] != nil && last[k] == i {
 			r.b.WriteString("\n")
-			r.para(hiddenText(findingName(f, dups), *hidden[k]), findingIndent, findingIndent, tf.Plain)
+			r.para(hiddenText(names.Finding(f), *hidden[k]), findingIndent, findingIndent, tf.Plain)
 		}
 	}
-}
-
-// componentName is how the vulnerability section names a component: the
-// entry file is added where one folder holds several plugins.
-func componentName(typ, slug string, entry *string, dups map[string]bool) string {
-	switch {
-	case typ == model.ComponentCore:
-		return "WordPress core"
-	case entry != nil && dups[slug]:
-		return slug + " (" + typ + ", " + *entry + ")"
-	}
-	return slug + " (" + typ + ")"
-}
-
-// findingName is componentName for the component of a finding, which says when
-// it is a development package.
-func findingName(f model.Finding, dups map[string]bool) string {
-	if IsDevelopment(f) {
-		return developmentName(f.Slug)
-	}
-	return componentName(f.ComponentType, f.Slug, f.EntryID, dups)
 }
 
 func developmentName(slug string) string { return slug + " (composer, development)" }
@@ -363,12 +339,12 @@ const findingIndent = "                " // 2 + the widest label ("informational
 // fixed version on the first line, then the title (wrapped, never cut) and
 // the advisory reference (never wrapped, so it can be copied). A table cut
 // titles and URLs to nothing useful at common terminal widths.
-func (r *textReport) finding(f model.Finding, dups map[string]bool) {
+func (r *textReport) finding(f model.Finding, names ComponentNames) {
 	sev := severityLabel(f.Severity)
 	if f.Confidence == model.ConfidenceLow {
 		sev += "*"
 	}
-	comp := findingName(f, dups)
+	comp := names.Finding(f)
 	fix := r.paint("no fix listed", tf.Dim)
 	if f.Malicious {
 		fix = r.paint(MaliciousAdvice, tf.BoldRed)

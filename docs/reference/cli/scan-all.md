@@ -63,6 +63,8 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
+  --include-composer=if-present check Composer where there is a composer.lock.
+                                A missing file is no gap
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -167,7 +169,10 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
   count. A site with no matching file has a partial inventory.
   See [compare core files](../../guides/core-checksums.md).
 - With `--include-composer`, a site without `composer.lock` gets
-  `composer: skipped not_found`, not a partial scan.
+  `composer: skipped not_found`. This counts for `--fail-on=incomplete`.
+  Use `--include-composer=if-present` for a mixed list. An absent lockfile
+  then gives `skipped optional_not_found` and no gap. A refused, unreadable
+  or malformed file still counts.
 
 ## Labels and file names
 

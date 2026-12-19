@@ -112,7 +112,24 @@ func displayUndetermined(us []model.ComponentRef) []model.ComponentRef {
 
 // undeterminedLabel names a component that could not be compared. A package has
 // its version there, because the same one can be installed in another that was.
-func undeterminedLabel(r model.ComponentRef) string {
+func (n ComponentNames) undeterminedLabel(r model.ComponentRef) string {
+	if r.ComponentType == model.ComponentPlugin {
+		var all, unusable []string
+		for _, p := range n.plugins[deref(r.EntryID)] {
+			label := n.plugin(*p)
+			all = append(all, label)
+			if unusableVersion(p) {
+				unusable = append(unusable, label)
+			}
+		}
+		if len(unusable) > 0 {
+			return strings.Join(unusable, " and ")
+		}
+		if len(all) > 0 {
+			return strings.Join(all, " and ")
+		}
+		return r.Slug + " (plugin)"
+	}
 	s := ComponentLabel(r.ComponentType, r.Slug)
 	if r.InstalledVersion != nil {
 		s += " " + *r.InstalledVersion
@@ -421,6 +438,79 @@ func distinctComponents(fs []model.Finding) int {
 		seen[componentKey(f.ComponentType, f.Slug, nil, "")] = true
 	}
 	return len(seen)
+}
+
+// ComponentNames identifies a plugin by entry file and version. The same
+// finding can cover a normal plugin and a must-use plugin.
+type ComponentNames struct {
+	plugins map[string][]*model.Plugin
+	shared  map[string]bool
+}
+
+// NamesOf indexes the entries of one inventory.
+func NamesOf(ps []model.Plugin) ComponentNames {
+	names := ComponentNames{plugins: map[string][]*model.Plugin{}, shared: map[string]bool{}}
+	seen := map[string]bool{}
+	for i := range ps {
+		p := &ps[i]
+		names.plugins[p.EntryID] = append(names.plugins[p.EntryID], p)
+		k := p.Kind + "/" + p.Slug
+		names.shared[k] = seen[k]
+		seen[k] = true
+	}
+	return names
+}
+
+func (n ComponentNames) plugin(p model.Plugin) string {
+	return pluginName(p, n.shared[p.Kind+"/"+p.Slug])
+}
+
+func pluginName(p model.Plugin, entry bool) string {
+	kind := pick(p.Kind == model.PluginMustUse, "must-use plugin", "plugin")
+	if entry {
+		kind += ", " + p.EntryID
+	}
+	return p.Slug + " (" + kind + ")"
+}
+
+func (n ComponentNames) name(typ, slug string, entry *string, version, group string, grouped bool) string {
+	if typ == model.ComponentCore {
+		return "WordPress core"
+	}
+	if group == model.ComposerDevelopment {
+		return developmentName(slug)
+	}
+	if entry != nil {
+		var names []string
+		for _, p := range n.plugins[*entry] {
+			if deref(p.Version) != version {
+				continue
+			}
+			if grouped && strings.Contains(p.EntryID, "/") {
+				names = append(names, pluginName(*p, false))
+			} else {
+				names = append(names, n.plugin(*p))
+			}
+		}
+		if len(names) > 0 {
+			return strings.Join(names, " and ")
+		}
+	}
+	return slug + " (" + typ + ")"
+}
+
+// Group names a component in a block about all its main files.
+func (n ComponentNames) Group(f model.Finding) string {
+	return n.name(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, deref(f.ComposerGroup), true)
+}
+
+// Finding names a component in a row about one main file.
+func (n ComponentNames) Finding(f model.Finding) string {
+	return n.name(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, deref(f.ComposerGroup), false)
+}
+
+func (n ComponentNames) update(u componentUpdate) string {
+	return n.name(u.typ, u.slug, u.entry, u.installed, u.group, false)
 }
 
 func duplicateSlugs(ps []model.Plugin) map[string]bool {

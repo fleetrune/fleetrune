@@ -68,9 +68,10 @@ comparison without a matching file gives 1. Treat both as a failed job.
 
 Use a build from source that includes `--fail-on=incomplete`. The release
 pinned in the templates predates the option. Set `FAIL_ON` to
-`high,exploited,incomplete` with that build. The templates request
-Composer. If your site has no lockfile, leave out both `--include-composer`
-and the Composer dataset in the scan step.
+`high,exploited,incomplete` with that build. The templates then use
+`--include-composer=if-present`. If the site must have a lockfile, add
+`--include-composer` to `SCAN_OPTIONS`. An unreadable lockfile counts
+either way. So does a plugin or theme found only in the lockfile.
 
 For a job of your own, fail on any nonzero code and save stdout even on
 failure. Try the sample site with a missing version. Here nothing reaches

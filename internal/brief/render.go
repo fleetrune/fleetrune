@@ -105,8 +105,8 @@ func (b *Brief) Markdown(sites ...fleet.Site) []byte {
 	var o strings.Builder
 	t := b.Totals
 	fmt.Fprintf(&o, "# FleetRune brief %s\n\nMade on %s by FleetRune %s. %s\n\n", md(b.ID), md(b.MadeOn), md(b.MadeBy), md(b.About))
-	if len(sites) > 0 {
-		fmt.Fprintf(&o, "- %s\n", fleet.CoverageLine(sites))
+	if line := fleet.CoverageLine(sites); line != "" {
+		fmt.Fprintf(&o, "- %s\n", line)
 	}
 	s := t.OpenBySeverity
 	fmt.Fprintf(&o, "- %s: %s checked, %s partly checked, %s not checked\n", plural(t.Sites, "site", "sites"),

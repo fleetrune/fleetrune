@@ -63,7 +63,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	var sitesFiles listFlag
 	fs.Var(&sitesFiles, "sites-file", "")
-	composer := fs.Bool("include-composer", false, "")
+	var composer, optional bool
+	composerFlag(fs, &composer, &optional)
 	noDev := fs.Bool("no-composer-dev", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
 	missing := fs.Bool("missing", false, "")
@@ -123,7 +124,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if *exploitedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(exploitedNeedsDataset)
 	}
-	if *noDev && !*composer {
+	if *noDev && !composer {
 		return req, false, errors.New(noDevNeedsComposer)
 	}
 	age, err := parseAge(*maxAge)
@@ -171,8 +172,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if req.failOn.checksums && !slices.ContainsFunc(req.sites, func(s siteArg) bool { return s.checksumsPath != "" }) {
 		return req, false, errors.New(failOnNeedsChecksums)
 	}
-	req.out, req.composer, req.dryRun, req.missing = *out, *composer, *dryRun, *missing
-	req.opts = scanner.Options{IncludeComposer: *composer, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.out, req.composer, req.dryRun, req.missing = *out, composer, *dryRun, *missing
+	req.opts = scanner.Options{IncludeComposer: composer, ComposerIfPresent: optional, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
 	return req, false, nil
 }
 

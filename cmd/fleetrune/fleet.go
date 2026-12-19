@@ -222,7 +222,7 @@ func cmdFleet(args []string, e env) int {
 		}
 		if limit.incomplete {
 			for _, s := range sites {
-				if limit.warnIncomplete(e, s.Inv, siteSubject(s.Name, "")) {
+				if limit.warnIncomplete(e, s.Inv, s.Name) {
 					code = exitIncomplete
 				}
 			}

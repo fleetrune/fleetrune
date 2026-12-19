@@ -116,7 +116,9 @@ func TestTwoPluginsOfOneNameInFleetViews(t *testing.T) {
 
 	// People can tell which of the two is meant.
 	r := fleetrune(t, "fleet", "findings", folder("1.0/3.0"))
-	if !strings.Contains(r.stdout, "acme 1.0/3.0") || strings.Contains(r.stdout, "several files") {
+	if !strings.Contains(r.stdout, "acme 1.0/3.0") || strings.Contains(r.stdout, "several files") ||
+		!strings.Contains(r.stdout, "foo (plugin) and foo (must-use plugin) · no fix listed") ||
+		!strings.Contains(r.stdout, "foo (plugin) · fixed in 2.0") {
 		t.Errorf("findings:\n%s", r.stdout)
 	}
 	if r = fleetrune(t, "fleet", "diff", folder("3.0/1.0"), folder("?/?")); !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), "foo (plugin) has no usable version, foo (must-use plugin) has no usable version") {

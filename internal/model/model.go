@@ -78,24 +78,25 @@ const (
 // Stable reason codes. Reasons are machine-readable; never put raw OS errors,
 // paths or file contents in them.
 const (
-	ReasonNotEnabled      = "not_enabled"       // optional check not requested
-	ReasonNoDataset       = "no_dataset"        // --advisories not given
-	ReasonStaleDataset    = "stale_dataset"     // dataset older than max age
-	ReasonNotFound        = "not_found"         // expected file or directory missing
-	ReasonUnreadable      = "unreadable"        // permission denied or I/O error
-	ReasonSymlinkSkipped  = "symlink_skipped"   // one or more symlinks were refused
-	ReasonUnsafeEntry     = "unsafe_entry"      // bad name, traversal attempt, or a directory in place of a file
-	ReasonSpecialFile     = "special_file"      // FIFO, socket or device; never opened
-	ReasonLimitReached    = "limit_reached"     // entry, record, size or time bound hit
-	ReasonMalformed       = "malformed"         // metadata present but not parseable
-	ReasonUnknownVersion  = "unknown_version"   // version missing or outside the grammar
-	ReasonUndetermined    = "undetermined"      // advisories: some versions could not be compared
-	ReasonDeadline        = "deadline_exceeded" // scan deadline hit
-	ReasonVersionMismatch = "version_mismatch"
-	ReasonLocaleMismatch  = "locale_mismatch"
-	ReasonReleaseMismatch = "release_mismatch"
-	ReasonNoChecksums     = "no_checksums_for_version"
-	ReasonMultipleReasons = "multiple" // more than one of the above applied
+	ReasonNotEnabled       = "not_enabled"        // optional check not requested
+	ReasonNoDataset        = "no_dataset"         // --advisories not given
+	ReasonStaleDataset     = "stale_dataset"      // dataset older than max age
+	ReasonOptionalNotFound = "optional_not_found" // no composer.lock with --include-composer=if-present
+	ReasonNotFound         = "not_found"          // expected file or directory missing
+	ReasonUnreadable       = "unreadable"         // permission denied or I/O error
+	ReasonSymlinkSkipped   = "symlink_skipped"    // one or more symlinks were refused
+	ReasonUnsafeEntry      = "unsafe_entry"       // bad name, traversal attempt, or a directory in place of a file
+	ReasonSpecialFile      = "special_file"       // FIFO, socket or device; never opened
+	ReasonLimitReached     = "limit_reached"      // entry, record, size or time bound hit
+	ReasonMalformed        = "malformed"          // metadata present but not parseable
+	ReasonUnknownVersion   = "unknown_version"    // version missing or outside the grammar
+	ReasonUndetermined     = "undetermined"       // advisories: some versions could not be compared
+	ReasonDeadline         = "deadline_exceeded"  // scan deadline hit
+	ReasonVersionMismatch  = "version_mismatch"
+	ReasonLocaleMismatch   = "locale_mismatch"
+	ReasonReleaseMismatch  = "release_mismatch"
+	ReasonNoChecksums      = "no_checksums_for_version"
+	ReasonMultipleReasons  = "multiple" // more than one of the above applied
 )
 
 // Plugin kinds.
@@ -257,6 +258,12 @@ type Check struct {
 	// inspect, by reason: [] when nothing was refused. Only counts are
 	// exported; the refused names are hostile input and never appear.
 	Skipped []SkippedCount `json:"skipped"`
+}
+
+// NoLockfile reports whether the scanner looked for composer.lock and found none.
+func (c Check) NoLockfile() bool {
+	return c.ID == CheckComposer && c.Status == CheckSkipped && c.Reason != nil &&
+		(*c.Reason == ReasonNotFound || *c.Reason == ReasonOptionalNotFound)
 }
 
 // SkippedCount is the number of entries one check refused for one reason.

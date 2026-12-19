@@ -10,8 +10,8 @@ import (
 
 // Plugins and themes that only composer.lock has. They were not compared with
 // the advisories for plugins and themes, so a site that has some is named. A scan
-// is not partial because of them, and --fail-on of findings and scan lets them
-// pass; a diff says what is new.
+// is not partial because of them. They count for --fail-on=incomplete.
+// A diff says what is new.
 
 // missingSoftware returns how many there are; nil when nobody can tell. Where
 // only one of the two lists was read, those of its kind are known for certain,

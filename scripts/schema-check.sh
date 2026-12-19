@@ -111,6 +111,7 @@ done
 # makes it 1.1 first.
 advice=testdata/advisories/sample-update-advice.json
 sums=testdata/checksums/checksums-6.7.1-en_US.json
+scan optional 0 testdata/sites/standard --include-composer=if-present
 scan checksums 0 testdata/sites/standard --core-checksums="$sums"
 printf '%s\n' '{"checksums":{"wp-includes/version.php":"d41d8cd98f00b204e9800998ecf8427e"}}' >"$work/checksums-6.7.1.json"
 scan release-mismatch 5 testdata/sites/standard --core-checksums="$work/checksums-6.7.1.json" --fail-on=checksums
@@ -268,6 +269,13 @@ control(inv, "inventory with an unknown field", doc, lambda d: d.update(extra=1)
 control(inv, "inventory with a bad timestamp", doc, lambda d: d.update(collected_at="2026-13-45T99:00:00Z"))
 control(inv, "finding without fixed_version_branch_dependent", doc,
         lambda d: d["findings"][0].pop("fixed_version_branch_dependent"))
+optional = load(pathlib.Path(sys.argv[2]) / "optional.json")
+if optional["schema_version"] != "1.2" or optional["checks"][3]["reason"] != "optional_not_found":
+    sys.exit("schema-check: expected a missing optional composer.lock")
+control(inv, "optional lock before 1.2", doc, lambda d: d["checks"][3].update(reason="optional_not_found"))
+control(inv, "optional lock on core", optional, lambda d: d["checks"][0].update(status="skipped", reason="optional_not_found"))
+control(inv, "failed optional lock", optional, lambda d: d["checks"][3].update(status="failed"))
+control(inv, "optional lock with packages", optional, lambda d: d.update(composer=[], missing_software=0))
 control(inv, "unknown reason code", doc, lambda d: d["checks"][0].update(reason="made_up"))
 ds = load(pathlib.Path(sys.argv[4]) / "sample-advisories.json")
 control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].update(severity="huge"))

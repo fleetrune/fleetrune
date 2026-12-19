@@ -16,7 +16,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - [`--fail-on=incomplete`](docs/reference/exit-codes.md#incomplete-coverage)
   gives 6 for gaps in `scan`, `scan-all` and `fleet findings`.
   Combine it with a severity or use it alone. Set `FAIL_ON_INCOMPLETE=1`
-  for nightly checks. Inventory formats and default exit codes stay the same.
+  to report gaps that appear or go away. A plugin or theme found only in
+  `composer.lock` counts. A missing must-use version header alone does not.
+  Default exit codes stay the same.
+- `--include-composer=if-present` for mixed fleets. A missing lockfile
+  gives `skipped optional_not_found` in inventory 1.2. The nightly scripts
+  use this option. An unreadable file still fails the check.
+- The work list puts exploited findings first, then the highest severity.
+  It uses only the findings shown and says when the worst has no fix.
+  Fleet summaries and briefs show coverage counts only for a fleet with gaps.
 
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for

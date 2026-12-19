@@ -10,11 +10,11 @@
 # must be in the same folder. Fetch the data in a job of its own: this script
 # does not need the API key.
 #
-# It prints nothing and ends with 0 only when nothing got worse, so cron sends no
+# It prints nothing and ends with 0 only when nothing needs attention, so cron sends no
 # mail. Otherwise it prints what to look at.
 #
 # Exit codes, this script's own (3 means something else for fleetrune scan):
-#   0  nothing got worse; nothing is printed
+#   0  nothing needs attention; nothing is printed
 #   5  something is new: a finding, an old finding that attackers are now known
 #      to use or that is rated higher now, or an acceptance that ended
 #   4  less was checked than the last time: a site is missing, also when it was
@@ -25,10 +25,10 @@
 #      site on the list that could not be copied or scanned, and open findings
 #      that the last run could not have found, because it did not check for them.
 #      Also copy warnings alone with ALERT_COPY_WARNINGS=1
-#   6  incomplete coverage with FAIL_ON_INCOMPLETE=1
+#   6  a coverage gap appeared or went away with FAIL_ON_INCOMPLETE=1
 #   3  the vulnerability data is too old, or has a date in the future
 #   2  the check could not run or could not be compared, or DIR cannot be written;
-#      also an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
+#      also a failed coverage check, an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
 #      ALERT_COPY_WARNINGS or WAIT_MINUTES
 # When several are true, the order is 5, 4, 6, 3, 2.
 # 1 is not used.
@@ -61,8 +61,8 @@
 #              a severity and "exploited". Add checksums for differing or missing
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
-#   FAIL_ON_INCOMPLETE  1 to check every current inventory with
-#              --fail-on=incomplete on every run. Default: 0.
+#   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
+#              on the first run. Default: 0.
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
@@ -425,17 +425,38 @@ if [ "$scan" -eq 4 ] && [ "$status" -lt 4 ]; then status=4; fi
 
 if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 1 ]; then status=4; fi
 
-# A diff answers only what changed. Check the current inventories separately
-# so a gap that lasts several nights is reported each time.
-coverage=""
+# Keep one line per site and gap. Compare the whole set, even when two
+# gaps trade places and the count stays the same. Keep the last good set
+# if this check fails. The comparison of findings can still be saved.
+added=""
+gone=""
+coverage_error=""
 if [ "${FAIL_ON_INCOMPLETE:-0}" = 1 ]; then
-  coverage="$("$scanner" fleet findings "$new" --fail-on=incomplete 2>&1 > /dev/null)"
-  case "$?" in
-    0) coverage="" ;;
-    6) if [ "$status" -lt 4 ] && [ "$status" -ne 2 ]; then status=6; fi ;;
-    *) tell "FleetRune: could not check coverage. $coverage"
-       exit 2 ;;
+  before="$state/gaps"
+  after="$work/next/gaps"
+  if [ ! -f "$before" ]; then before=/dev/null; fi
+  "$scanner" fleet findings "$new" --fail-on=incomplete > /dev/null 2> "$work/coverage"
+  result=$?
+  case "$result" in
+    0 | 6)
+      LC_ALL=C sed -nE 's/^fleetrune: warning: (.*): --fail-on=incomplete: /\1: /p' "$work/coverage" |
+        LC_ALL=C sort -u > "$after" || cannot
+      if [ "$result" -eq 6 ] && [ ! -s "$after" ]; then
+        coverage_error="could not read the coverage gaps"
+      else
+        added="$(LC_ALL=C comm -13 "$before" "$after")" || cannot
+        gone="$(LC_ALL=C comm -23 "$before" "$after")" || cannot
+        if [ -n "$added$gone" ]; then
+          if [ "$status" -lt 4 ]; then status=6; fi
+        fi
+      fi ;;
+    *) coverage_error="could not check coverage (exit code $result)" ;;
   esac
+  if [ -n "$coverage_error" ]; then
+    cat "$work/coverage" >> "$log" || cannot
+    cp "$before" "$after" || cannot
+    if [ "$status" -eq 0 ]; then status=2; fi
+  fi
 fi
 
 report() {
@@ -444,10 +465,19 @@ report() {
   else
     echo "FleetRune: $(date '+%F %H:%M'), the first run for $alert_on"
   fi
-  if [ -n "$coverage" ]; then
+  if [ -n "$added" ]; then
     echo
     echo "INCOMPLETE COVERAGE:"
-    printf '%s\n' "$coverage"
+    printf '%s\n' "$added" | sed 's/^/  /'
+  fi
+  if [ -n "$gone" ]; then
+    echo
+    echo "COVERAGE: No longer listed as gaps in the current inventories:"
+    printf '%s\n' "$gone" | sed 's/^/  /'
+  fi
+  if [ -n "$coverage_error" ]; then
+    echo
+    echo "FleetRune: $coverage_error. Check the log and run the check again."
   fi
   if [ -n "$old" ]; then
     echo
@@ -472,7 +502,7 @@ report() {
     *) echo
        echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
   esac
-  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ] || [ -n "$warnings" ]; then
+  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ] || [ -n "$coverage_error" ] || [ -n "$warnings" ]; then
     echo
     logged
   fi

@@ -70,6 +70,9 @@ cp "$here/fresh/wordfence.json" "$out/"
 	cases := []templateCase{
 		{name: "strict without lock", site: clean, fetch: "ok", settings: map[string]string{
 			"FAIL_ON": "critical,incomplete",
+		}, passes: true, want: []string{"no open finding counts"}, wantNot: []string{"Composer skipped"}},
+		{name: "strict with required lock", site: clean, fetch: "ok", settings: map[string]string{
+			"FAIL_ON": "critical,incomplete", "SCAN_OPTIONS": "--include-composer",
 		}, want: []string{"incomplete coverage", "Composer skipped"}, wantNot: []string{"not scanned"}},
 		{name: "checksum gate", site: clean, fetch: "ok", settings: map[string]string{
 			"FAIL_ON": "critical,checksums", "SCAN_OPTIONS": "--core-checksums=" + sums,

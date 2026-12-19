@@ -343,7 +343,7 @@ func siteGaps(b *Brief, sites []fleet.Site, today time.Time) map[string][]string
 			add(WarnFuture, day.After(today))
 		}
 		add(WarnComposerSkipped, inv.Composer == nil && slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
-			return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && (c.Reason == nil || *c.Reason != model.ReasonNotFound)
+			return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && !c.NoLockfile()
 		}))
 		add(WarnNoExploited, checked && inv.KnownExploited == nil)
 		add(WarnOldExploited, inv.KnownExploited != nil && inv.KnownExploited.Stale)

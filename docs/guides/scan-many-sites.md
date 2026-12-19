@@ -241,7 +241,9 @@ No result in this folder for 1 of 3 sites on the list:
 ```
 
 - **Composer packages** are checked when `data/osv-packagist.json` exists: the scripts then
-  copy each site's `composer.lock` too. `sftp` supports the standard WordPress layout only,
+  copy each site's `composer.lock` if present. With the development scripts,
+  use the scanner from the same checkout. They pass `--include-composer=if-present`
+  so a missing lockfile leaves no gap. `sftp` supports the standard WordPress layout only,
   so use `rsync` for Bedrock.
 - **The results** are in `~/fleetrune/inventories/DATE/`. A second run on the same day
   replaces them.

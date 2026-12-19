@@ -98,9 +98,9 @@ Status: complete
                 Synthetic advisory for plugin-299
                 https://example.test/advisories/adv-299
 
-  Could not be checked (6): plugin plugin-000, plugin plugin-050, plugin plugin-100, plugin
-  plugin-150, plugin plugin-200, plugin plugin-250. Their installed versions are unknown or could
-  not be compared, so they were not found safe; check them by hand.
+  Could not be checked (6): plugin-000 (plugin), plugin-050 (plugin), plugin-100 (plugin),
+  plugin-150 (plugin), plugin-200 (plugin), plugin-250 (plugin). Their installed versions are
+  unknown or could not be compared, so they were not found safe; check them by hand.
 
   [2mAdvisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day before this scan),[0m
   [2mfeed updated 2026-12-14 06:00 UTC.[0m

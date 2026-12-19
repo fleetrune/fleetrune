@@ -108,7 +108,9 @@ Vulnerability check:
   --fail-on=incomplete          exit 6 for a partial scan, a skipped vulnerability
                                 check, stale data (also the exploited list), an
                                 unknown version, a requested check that did not
-                                run or packages listed without Composer advisories.
+                                run, packages listed without Composer advisories or
+                                a plugin or theme found only in composer.lock.
+                                A missing must-use version header alone does not count.
                                 Works alone or with other values, for example
                                 --fail-on=high,incomplete. Exit 5 wins over 6.
   --accepted=FILE               findings you have reviewed and accepted, each with a
@@ -128,6 +130,8 @@ What to read:
                                 package names can reveal private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
+  --include-composer=if-present as above, but a missing composer.lock is no gap.
+                                An unreadable or invalid file still counts.
   --no-composer-dev             with --include-composer: leave out the development
                                 packages (packages-dev), for a site deployed with
                                 composer install --no-dev. The inventory says so
@@ -214,6 +218,8 @@ site.
                                 be outside every site. An entry is reported as unused
                                 only when it matched on no site of the run
   --include-composer            as for scan
+  --include-composer=if-present check Composer where there is a composer.lock.
+                                A missing file is no gap
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -351,9 +357,10 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-In text and Markdown, summary shows coverage across sites. findings starts
-with a work list for the open vulnerabilities shown. It counts an advisory
-once per component and site, even for a plugin with several main files.
+In text and Markdown, summary shows coverage counts when any site has a gap.
+The work list in findings uses only the open findings shown. Exploited ones
+come first, then the worst severity, then action and name. Each advisory
+counts once per component and site, even for a plugin with several main files.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -395,8 +402,8 @@ that did not change, and says so.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
-composer.lock names plugins or themes that were not found is named too;
-findings --fail-on lets it pass, as scan does.
+composer.lock names plugins or themes that were not found is named too.
+This counts for --fail-on=incomplete, as in scan.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
@@ -442,7 +449,8 @@ fleet brief prints the findings of saved inventories in a small document:
     vulnerability data. The others are counted.
   - The same finding on many sites is one entry. Those known to be exploited
     come first, then the worst.
-  - Markdown gives coverage counts across sites. With JSON they go to stderr.
+  - When a site has a coverage gap, Markdown gives counts across sites.
+    With JSON the counts go to stderr.
   - The part coverage says what was not checked, and on which sites. That
     includes results of FleetRune 0.2.0 and earlier that can miss findings of
     WordPress itself. It cannot know about a site without an inventory, such as
@@ -500,8 +508,10 @@ scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
 gives. As in scan, each list of core paths shows up to 20 names and the
 number left out. The JSON inventory keeps the full lists.
-Coverage shows gaps at scan time. The work list counts each advisory once
-per component, even for a plugin with several main files.
+Coverage shows gaps at scan time and notes must-use plugins without a
+version header. The work list counts each advisory once per component,
+even for a plugin with several main files. Exploited findings come first,
+then the worst severity. Review a component with no fix for its worst finding.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:
@@ -847,7 +857,10 @@ fleetrune scan
      partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
   6  With --fail-on=incomplete, a partial scan, no vulnerability check,
      stale data (including the exploited list), an unknown version, a
-     requested check skipped or Composer packages listed but not checked.
+     requested check skipped, Composer packages listed but not checked
+     or a plugin or theme found only in composer.lock. A missing must-use
+     version header alone does not count. A missing composer.lock counts
+     with --include-composer, but not with --include-composer=if-present.
      The report is written. Exit 5 wins over 6, and 6 over 1.
 
 fleetrune scan-all
@@ -1055,6 +1068,7 @@ refuses a dataset inside the directory it scans. Fetch at most once a day
 Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
 with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
+Use --include-composer=if-present when a site need not have a lockfile.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
@@ -1320,7 +1334,7 @@ func listChecksText(width int) string {
 		b.WriteString(l + "\n")
 	}
 	b.WriteString("\nReason codes (checks[].reason):\n")
-	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonNotFound,
+	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonOptionalNotFound, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
 		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	for _, r := range reasons {
@@ -1335,7 +1349,7 @@ func listChecksText(width int) string {
 
 func listFieldsText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --core-checksums or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
+	for _, l := range tf.Wrap("Fields of 'fleetrune scan --format=json' (schema "+model.SchemaVersion+", or "+model.SchemaVersionExtended+" with --accepted, --exploited or a Composer dataset, and "+model.SchemaVersionAdvice+" with --core-checksums, --no-composer-dev, an absent optional composer.lock or when update_advice says more than update_to; full schema: fleetrune schema inventory)", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	for _, l := range tf.Wrap("null means unknown or not checked, never \"none\" or \"safe\"; [] means checked, none found.", width, "", "") {

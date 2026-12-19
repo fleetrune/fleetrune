@@ -256,7 +256,7 @@ func composerUnread(inv *model.Inventory) bool {
 	}
 	for _, c := range inv.Checks {
 		if c.ID == model.CheckComposer {
-			return c.Reason == nil || *c.Reason != model.ReasonNotFound
+			return !c.NoLockfile()
 		}
 	}
 	return true

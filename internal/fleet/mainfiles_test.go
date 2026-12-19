@@ -93,7 +93,7 @@ func TestDiffOneMainFileOfTwo(t *testing.T) {
 // look the same. The text view joins them in one block and names both files.
 func TestFindingsMarkdownTellsMainFilesApart(t *testing.T) {
 	out := rendered(t, Findings(sites(twoMainFiles(oldScan, "2.0.0")), ""), FormatMarkdown)
-	for _, entry := range []string{"plugin tools (tools/tools-cli.php)", "plugin tools (tools/tools.php)"} {
+	for _, entry := range []string{"tools (plugin, tools/tools-cli.php)", "tools (plugin, tools/tools.php)"} {
 		if !strings.Contains(out, entry) {
 			t.Errorf("%s not named\n%s", entry, out)
 		}
@@ -117,8 +117,40 @@ func TestWorkListBySite(t *testing.T) {
 		if filtered := rendered(t, Findings(all, "critical"), format); strings.Contains(filtered, "Update tools") {
 			t.Errorf("%s: hidden finding shown", format)
 		}
-		if summary := rendered(t, Summary(all, testNow), format); !strings.Contains(summary, "Coverage: 2 of 2") {
+		if summary := rendered(t, Summary(all, testNow), format); strings.Contains(summary, "Coverage:") {
+			t.Errorf("%s: unexpected coverage", format)
+		}
+		gap := twoMainFiles(oldScan, "2.0.0")
+		gap.Plugins = append(gap.Plugins, pl("extra", ""))
+		if summary := rendered(t, Summary(sites(gap, b), testNow), format); !strings.Contains(summary, "Coverage: 2 of 2") {
 			t.Errorf("%s: missing coverage", format)
+		}
+	}
+}
+
+func TestMustUseFindings(t *testing.T) {
+	i := twoMainFiles(oldScan, "2.0.0")
+	i.Plugins = i.Plugins[:1]
+	i.Findings = i.Findings[:1]
+	i.Plugins[0].Kind = model.PluginMustUse
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := rendered(t, Findings(sites(i), ""), format)
+		if strings.Count(out, "tools (must-use plugin)") < 2 {
+			t.Errorf("%s: work list and finding should name the must-use plugin", format)
+		}
+	}
+}
+
+func TestFilteredWorkList(t *testing.T) {
+	i := twoMainFiles(oldScan, "2.0.0")
+	i.Findings = i.Findings[:1]
+	top := i.Findings[0]
+	top.Severity, top.FixedVersion, top.AdvisoryID = "critical", nil, "no-fix"
+	i.Findings = append(i.Findings, top)
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := rendered(t, Findings(sites(i), "critical"), format)
+		if !strings.Contains(out, "Review tools (plugin, tools/tools-cli.php)") || strings.Contains(out, "2.0.1") {
+			t.Errorf("%s: wrong entry or hidden target: %s", format, out)
 		}
 	}
 }

@@ -35,21 +35,21 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 
 | Component | Installed | Critical | High | Medium | Low | No fix | Update to |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| composer evil/intercom | 5.0.2 | 1 | 0 | 0 | 0 | 0 | remove it |
-| composer phpunit/phpunit (development) | 9.5.0 | 1 | 0 | 0 | 0 | 0 | at least 9.5.1 |
-| composer guzzlehttp/guzzle | 7.4.4 | 0 | 1 | 0 | 0 | 0 | at least 7.4.5 |
-| plugin woocommerce | 8.8.4 | 0 | 0 | 1 | 0 | 0 | at least 8.8.5 |
-| composer woocommerce/woocommerce | 8.8.4 | 0 | 0 | 0 | 1 | 0 | at least 8.9.0 |
+| evil/intercom (composer) | 5.0.2 | 1 | 0 | 0 | 0 | 0 | remove it |
+| phpunit/phpunit (composer, development) | 9.5.0 | 1 | 0 | 0 | 0 | 0 | at least 9.5.1 |
+| guzzlehttp/guzzle (composer) | 7.4.4 | 0 | 1 | 0 | 0 | 0 | at least 7.4.5 |
+| woocommerce (plugin) | 8.8.4 | 0 | 0 | 1 | 0 | 0 | at least 8.8.5 |
+| woocommerce/woocommerce (composer) | 8.8.4 | 0 | 0 | 0 | 1 | 0 | at least 8.9.0 |
 
 First remove the packages marked "remove it": they are malware, and no update makes them safe. Next step: update each component to the version under "Update to", or later, and scan again. That clears every finding here that has a fix. Update Composer packages with Composer, so that composer.lock changes too. Where it says "at least", a later version can be needed: the one named may still have a known vulnerability, one of the findings or another.
 
 | Severity | Component | Installed | Fixed in | Advisory | Related | Title |
 | --- | --- | --- | --- | --- | --- | --- |
-| Critical | composer evil/intercom | 5.0.2 | malicious package: remove it | [MAL-2026-0001](<https://example.test/advisories/MAL-2026-0001>) | The package itself is malware. Remove it, do not update it, and treat what it could reach (files, database, keys) as exposed. | Malicious code in evil/intercom (Packagist) |
-| Critical | composer phpunit/phpunit (development) | 9.5.0 | 9.5.1 | [GHSA-aaaa-0003-aaaa](<https://example.test/advisories/GHSA-aaaa-0003-aaaa>) |  | Remote code execution through a file in the vendor folder |
-| High | composer guzzlehttp/guzzle | 7.4.4 | 7.4.5 | [CVE-2026-10002](<https://example.test/advisories/GHSA-aaaa-0002-aaaa>) |  | CURLOPT\_HTTPAUTH option not cleared on change of origin |
-| Medium | plugin woocommerce | 8.8.4 | 8.8.5 | [CVE-2026-10001](<https://example.test/advisories/6c1f0a2e-0101>) | Same vulnerability as GHSA-aaaa-0001-aaaa (medium, osv-packagist) in the Composer package woocommerce/woocommerce 8.8.4, fixed in 8.8.5. Update it with Composer. | WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting |
-| Low | composer woocommerce/woocommerce | 8.8.4 | 8.9.0 | [GHSA-aaaa-0004-aaaa](<https://example.test/advisories/GHSA-aaaa-0004-aaaa>) | Probably the same software as plugin woocommerce, which is installed too. | Order notes shown to other customers |
+| Critical | evil/intercom (composer) | 5.0.2 | malicious package: remove it | [MAL-2026-0001](<https://example.test/advisories/MAL-2026-0001>) | The package itself is malware. Remove it, do not update it, and treat what it could reach (files, database, keys) as exposed. | Malicious code in evil/intercom (Packagist) |
+| Critical | phpunit/phpunit (composer, development) | 9.5.0 | 9.5.1 | [GHSA-aaaa-0003-aaaa](<https://example.test/advisories/GHSA-aaaa-0003-aaaa>) |  | Remote code execution through a file in the vendor folder |
+| High | guzzlehttp/guzzle (composer) | 7.4.4 | 7.4.5 | [CVE-2026-10002](<https://example.test/advisories/GHSA-aaaa-0002-aaaa>) |  | CURLOPT\_HTTPAUTH option not cleared on change of origin |
+| Medium | woocommerce (plugin) | 8.8.4 | 8.8.5 | [CVE-2026-10001](<https://example.test/advisories/6c1f0a2e-0101>) | Same vulnerability as GHSA-aaaa-0001-aaaa (medium, osv-packagist) in the Composer package woocommerce/woocommerce 8.8.4, fixed in 8.8.5. Update it with Composer. | WooCommerce 8.8.0 - 8.9.2 - Reflected Cross-Site Scripting |
+| Low | woocommerce/woocommerce (composer) | 8.8.4 | 8.9.0 | [GHSA-aaaa-0004-aaaa](<https://example.test/advisories/GHSA-aaaa-0004-aaaa>) | Probably the same software as plugin woocommerce, which is installed too. | Order notes shown to other customers |
 
 Development packages marked "development" count like any other: they reach a server unless Composer installs with --no-dev.
 

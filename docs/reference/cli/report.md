@@ -20,8 +20,10 @@ scan-all wrote) as the report scan prints. It reads that file only, never the
 site, and checks nothing again: the report is as old as the scan, whose date it
 gives. As in scan, each list of core paths shows up to 20 names and the
 number left out. The JSON inventory keeps the full lists.
-Coverage shows gaps at scan time. The work list counts each advisory once
-per component, even for a plugin with several main files.
+Coverage shows gaps at scan time and notes must-use plugins without a
+version header. The work list counts each advisory once per component,
+even for a plugin with several main files. Exploited findings come first,
+then the worst severity. Review a component with no fix for its worst finding.
 An acceptance that has run out since the scan counts as expired.
 
 Flags:

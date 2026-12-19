@@ -68,9 +68,9 @@ VULNERABILITIES
   in the source). They are listed last, are not counted as
   vulnerabilities and never trigger --fail-on.
 
-  Could not be checked: plugin legacy-gallery. Its installed version is
-  unknown or could not be compared, so it was not found safe; check it
-  by hand.
+  Could not be checked: legacy-gallery (plugin). Its installed version
+  is unknown or could not be compared, so it was not found safe; check
+  it by hand.
 
   Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC
   (1 day before this scan), feed updated 2026-12-14 06:00 UTC.

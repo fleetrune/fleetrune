@@ -84,9 +84,10 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-In text and Markdown, summary shows coverage across sites. findings starts
-with a work list for the open vulnerabilities shown. It counts an advisory
-once per component and site, even for a plugin with several main files.
+In text and Markdown, summary shows coverage counts when any site has a gap.
+The work list in findings uses only the open findings shown. Exploited ones
+come first, then the worst severity, then action and name. Each advisory
+counts once per component and site, even for a plugin with several main files.
 
 summary counts sites with different or missing core files. diff shows new
 differences. Only a different or missing file can be marked resolved.
@@ -128,8 +129,8 @@ that did not change, and says so.
 
 Text and Markdown name the sites that were not, or only partly, checked, and say
 what --min-severity leaves out. With CSV and JSON, stderr says it. A site where
-composer.lock names plugins or themes that were not found is named too;
-findings --fail-on lets it pass, as scan does.
+composer.lock names plugins or themes that were not found is named too.
+This counts for --fail-on=incomplete, as in scan.
 
 The views print the attribution the advisory data requires; keep it in every
 copy you pass on. JSON: the "attribution" field. CSV: the last column of
@@ -223,7 +224,7 @@ counts, findings by severity, status, scan date and age, dataset age), and the W
 in use. Sentences name at most ten sites and count the rest; the table, the CSV and the JSON hold all
 of them.
 
-The coverage line in text and Markdown counts complete inventories, known
+When a site has a gap, the coverage line counts complete inventories, known
 versions, sites that used vulnerability data and sites with stale data.
 The last count is how many sites would give 6 with
 [`--fail-on=incomplete`](../exit-codes.md#incomplete-coverage) alone.
@@ -325,7 +326,9 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
 
 Text and Markdown give a [work list](../../start/read-a-report.md#the-work-list)
 for the open vulnerabilities shown, one line per component and site.
-The version to update to takes account of all open findings. The details
+Exploited findings come first, then the worst severity, action and name.
+The work list uses only findings shown at the chosen severity. A hidden
+finding can need a later fix. Read the full report before updating. The details
 group findings by advisory, with exploited findings and malicious packages first.
 
 `--fail-on=incomplete` checks [coverage](../exit-codes.md#incomplete-coverage)
@@ -342,7 +345,8 @@ A site with WordPress `6.9`, or another version of two numbers, that FleetRune 0
 only partly checked, because that version [misses findings](../matching.md#two-spellings-of-one-release) there. `--fail-on` then
 ends with 1. Scan the site again. `summary`, `find` and `components` name these sites too; with `--format=csv` and
 `--format=json` on stderr.
-A site with plugins or themes that only `composer.lock` has is named too, but `--fail-on` lets it pass, as `scan` does.
+A site with plugins or themes that only `composer.lock` has is named too.
+This counts for `--fail-on=incomplete`, as in `scan`.
 
 Informational notices (advisories with no severity rating) are never
 counted as vulnerabilities: the summary and findings totals leave them out
@@ -509,7 +513,8 @@ $ fleetrune fleet brief testdata/inventories --format=markdown --min-severity=cr
   `--names-from` below: stdout or stderr has to be one, so `> FILE` is fine, and a script or an assistant
   gets exit code 2. This prevents an accident. It is no protection from a program that wants the names.
 
-Markdown shows the same coverage counts as `summary`. With JSON they go to stderr.
+When a site has a gap, Markdown shows the same coverage counts as `summary`.
+With JSON they go to stderr. The brief names no extra components.
 Gaps in the checks are in the brief, and a line on stderr counts them. They do not change the exit code.
 Files that were not read do: 1, also for a symbolic link or a name such as `a.JSON`, which the other fleet commands
 only name. The brief [cannot know](../brief-and-answer.md#what-was-not-checked) about a site without an

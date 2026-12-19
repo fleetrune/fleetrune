@@ -10,45 +10,57 @@ import (
 // Count the entries the inventory actually lists, including each plugin
 // header. Two headers in one folder can disagree or one can lack a version.
 type coverage struct {
-	total, unknown  int
-	names           []string
-	inventory, gaps []string
-	used, stale     bool
+	total, unknown, mustUse int
+	names                   []string
+	inventory, gaps         []string
+	used, stale             bool
 }
 
 func coverageOf(inv *model.Inventory) coverage {
 	c := coverage{total: 1 + len(inv.Plugins) + len(inv.Themes) + len(inv.Composer)}
-	add := func(name string) {
+	add := func(name string, mustUse bool) {
+		if mustUse {
+			c.mustUse++
+		} else {
+			c.gaps = append(c.gaps, name+": unknown version")
+		}
 		c.unknown++
 		if len(c.names) < 3 {
 			c.names = append(c.names, name)
 		}
 	}
 	if inv.WordPress.Version == nil {
-		add("WordPress core")
+		add("WordPress core", false)
 	}
+	names := NamesOf(inv.Plugins)
 	for _, p := range inv.Plugins {
 		if p.Version == nil {
-			add(p.Slug + " (plugin)")
+			add(names.plugin(p), p.Kind == model.PluginMustUse)
 		}
 	}
 	for _, t := range inv.Themes {
 		if t.Version == nil {
-			add(t.Slug + " (theme)")
+			add(t.Slug+" (theme)", false)
 		}
 	}
 	// Composer versions are required strings. A branch name is known
 	// even when matching cannot compare it with a release.
-	if c.unknown > 0 {
-		c.gaps = append(c.gaps, plural(c.unknown, "unknown version", "unknown versions"))
+	const missing = " named in composer.lock but not found on disk: not checked as a plugin or theme"
+	if inv.Composer == nil && inv.MissingSoftware != nil && *inv.MissingSoftware > 0 {
+		c.inventory = append(c.inventory, plural(*inv.MissingSoftware, "plugin or theme", "plugins or themes")+missing)
+	} else if len(inv.Composer) > 0 {
+		for _, p := range model.MissingSoftware(inv) {
+			c.inventory = append(c.inventory, p.Name+missing)
+		}
 	}
+	c.gaps = append(c.gaps, c.inventory...)
 	c.used = inv.Findings != nil
 	for _, check := range inv.Checks {
 		switch check.Status {
 		case model.CheckOK, model.CheckStale:
 			continue
 		case model.CheckSkipped:
-			if check.ID != model.CheckAdvisories && deref(check.Reason) == model.ReasonNotEnabled {
+			if deref(check.Reason) == model.ReasonOptionalNotFound || check.ID != model.CheckAdvisories && deref(check.Reason) == model.ReasonNotEnabled {
 				continue
 			}
 		}
@@ -61,7 +73,24 @@ func coverageOf(inv *model.Inventory) coverage {
 			name = "Composer"
 		}
 		reason := name + " " + check.Status + " (" + strings.ReplaceAll(deref(check.Reason), "_", " ") + ")"
-		c.gaps = append(c.gaps, reason)
+		if check.ID == model.CheckAdvisories {
+			refs := checkRefs(inv, check)
+			for _, ref := range refs {
+				c.gaps = append(c.gaps, names.undeterminedLabel(ref)+": version could not be compared")
+			}
+			if len(refs) > 0 && deref(check.Reason) == model.ReasonUndetermined {
+				continue
+			}
+		}
+		if len(check.Skipped) > 0 {
+			var parts []string
+			for _, sk := range check.Skipped {
+				parts = append(parts, skippedPhrase(sk.Reason, sk.Count))
+			}
+			c.gaps = append(c.gaps, reason+": "+strings.Join(parts, ", "))
+		} else {
+			c.gaps = append(c.gaps, reason)
+		}
 		if check.ID != model.CheckAdvisories && check.ID != model.CheckCoreChecksums {
 			c.inventory = append(c.inventory, reason)
 		}
@@ -70,28 +99,35 @@ func coverageOf(inv *model.Inventory) coverage {
 		c.gaps = append(c.gaps, "core/plugins/themes not checked")
 	}
 	if len(inv.Composer) > 0 && (!c.used || inv.ComposerAdvisories == nil) {
-		c.gaps = append(c.gaps, "Composer packages not checked")
+		for _, p := range inv.Composer {
+			c.gaps = append(c.gaps, p.Name+": Composer package not checked")
+		}
 	}
-	c.stale = IsStale(inv) || inv.KnownExploited != nil && inv.KnownExploited.Stale
-	if c.stale {
-		c.gaps = append(c.gaps, "stale vulnerability data")
+	for _, d := range StaleDatasets(inv) {
+		c.stale = true
+		c.gaps = append(c.gaps, d.Name()+" is stale")
+	}
+	if inv.KnownExploited != nil && inv.KnownExploited.Stale {
+		c.stale = true
+		c.gaps = append(c.gaps, "list of known exploited vulnerabilities is stale")
 	}
 	return c
 }
 
-// IncompleteReason is what --fail-on=incomplete found, without site data.
-func IncompleteReason(inv *model.Inventory) string {
-	return strings.Join(coverageOf(inv).gaps, ", ")
+// CoverageGaps gives one reason per gap for --fail-on=incomplete.
+// The nightly job compares these across runs, including the component names.
+func CoverageGaps(inv *model.Inventory) []string {
+	return coverageOf(inv).gaps
 }
 
 func coverageLines(inv *model.Inventory) []string {
 	c := coverageOf(inv)
-	if len(c.gaps) == 0 {
+	if len(c.gaps) == 0 && c.mustUse == 0 {
 		return nil
 	}
 	inventory := "complete"
 	if len(c.inventory) > 0 {
-		inventory = "partial, " + strings.Join(c.inventory, ", ")
+		inventory = "partial, " + joinCauses(c.inventory)
 	}
 	versions := fmt.Sprintf("%s of %s known", FormatInt(c.total-c.unknown), FormatInt(c.total))
 	if c.unknown > 0 {
@@ -99,6 +135,9 @@ func coverageLines(inv *model.Inventory) []string {
 			c.names = append(c.names, FormatInt(more)+" more")
 		}
 		versions += ", unknown: " + strings.Join(c.names, ", ")
+	}
+	if c.mustUse > 0 {
+		versions += ". " + plural(c.mustUse, "must-use plugin has", "must-use plugins have") + " no version header."
 	}
 	scanned, _ := ParseTime(inv.CollectedAt)
 	age := func(date string) string {
@@ -166,6 +205,9 @@ func (t *CoverageTotals) Add(inv *model.Inventory) {
 }
 
 func (t CoverageTotals) String() string {
+	if t.gaps == 0 {
+		return ""
+	}
 	return fmt.Sprintf("Coverage: %s of %s inventories complete, %s of %s versions known, vulnerability data used on %s, stale on %s, %s with gaps.",
 		FormatInt(t.complete), FormatInt(t.sites), FormatInt(t.known), FormatInt(t.total), plural(t.used, "site", "sites"), FormatInt(t.stale), plural(t.gaps, "site", "sites"))
 }

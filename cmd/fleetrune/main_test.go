@@ -123,6 +123,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "a", "--" + secret + "=x"}, "unknown flag", "help scan"},
 		{[]string{"scan", "a", "--format=yaml"}, "--format must be text, json or markdown", "help scan"},
 		{[]string{"scan", "a", "--format"}, "--format needs a value", "help scan"},
+		{[]string{"scan", "a", "--include-composer=" + secret}, "--include-composer=if-present", "help scan"},
 		{[]string{"scan", "a", "--no-color=" + secret}, "--no-color takes no value", "help scan"},
 		{[]string{"scan", "a", "--fail-on=high"}, "--fail-on needs --advisories", "help scan"},
 		{[]string{"scan", "a", "--accepted=x"}, "--accepted needs --advisories", "help scan"},
