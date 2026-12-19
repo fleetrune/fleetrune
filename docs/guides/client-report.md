@@ -44,6 +44,12 @@ today, use the saved inventory alone.
 fleetrune report testdata/inventories/gallery-after.json --audience=client
 ```
 
+Both reports list items to check by hand separately from open findings.
+When a version could not be compared, check the installed version against
+the advisory. An old list carries a warning. If you checked a saved scan
+again with new data, the report gives both dates. That comparison alone
+cannot show a fix on the site.
+
 ## Separate reports
 
 Without the client option, make a report of the site and a list of changes

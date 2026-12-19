@@ -94,6 +94,7 @@ func (r *clientReport) site(s SiteDiff) {
 		fmt.Fprintf(r, "\nOf %d WordPress files, %d were compared, %d differed and %d were missing.\n", c.Files, c.Compared, c.Different, c.Missing)
 	}
 	if checked(inv) {
+		r.manualChecks(inv)
 		open, accepted := report.SplitAccepted(inv.Findings)
 		r.findings("Open findings", inv, open, "No open findings in the software checked.")
 		r.findings("Accepted risks", inv, accepted, "No accepted risks were recorded in this scan.")
@@ -101,6 +102,25 @@ func (r *clientReport) site(s SiteDiff) {
 		r.WriteString("\nThe scan could not establish which vulnerabilities are open or accepted.\n")
 	}
 	r.updates(inv, false)
+}
+
+func (r *clientReport) manualChecks(inv *model.Inventory) {
+	names := report.NamesOf(inv.Plugins)
+	t := tf.MarkdownTable{
+		Headers:   []string{"Software", "Advisory", "Severity"},
+		OmitEmpty: []bool{false, true, true},
+	}
+	hasChecks := false
+	for _, d := range report.Datasets(inv) {
+		for _, c := range names.ManualChecks(d.Undetermined, "", "") {
+			hasChecks = true
+			t.Add(md(c.Name), md(c.ID), md(c.Severity))
+		}
+	}
+	if hasChecks {
+		r.WriteString("\n### Check by hand\n\nThe scan could not confirm whether these vulnerabilities affect the installed software.\n\n")
+		t.Render(&r.Builder)
+	}
 }
 
 func clientCoverage(inv *model.Inventory) string {

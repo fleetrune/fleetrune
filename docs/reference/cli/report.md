@@ -31,9 +31,9 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports
-  --audience=client        Markdown with findings, accepted risks, available
-                           updates and dates. For changes too, use fleet diff
-                           OLD NEW --audience=client
+  --audience=client        Markdown with findings, accepted risks, items to
+                           check by hand, available updates and dates. For
+                           changes too, use fleet diff OLD NEW --audience=client
   --client-name=TEXT       client heading with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line

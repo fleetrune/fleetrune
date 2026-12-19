@@ -419,8 +419,9 @@ For a client (updates and diff only):
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           risks and updates. Give two files or two directories
-                           for one client. Leave out --new-only, --min-severity
+                           risks, items to check by hand and updates. Give two
+                           files or two directories for one client.
+                           Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
@@ -708,9 +709,9 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports
-  --audience=client        Markdown with findings, accepted risks, available
-                           updates and dates. For changes too, use fleet diff
-                           OLD NEW --audience=client
+  --audience=client        Markdown with findings, accepted risks, items to
+                           check by hand, available updates and dates. For
+                           changes too, use fleet diff OLD NEW --audience=client
   --client-name=TEXT       client heading with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line

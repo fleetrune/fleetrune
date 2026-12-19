@@ -19,7 +19,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   inventory or give them yourself. Edits need Linux or macOS.
 - [Client Markdown](docs/guides/client-report.md) for `report`, `fleet updates`
   and `fleet diff` with `--audience=client`. Compare two scans or two
-  directories for one monthly report. The optional names appear only in
+  directories for one monthly report. Site and monthly reports list items
+  to check by hand apart from open findings. The optional names appear only in
   the report. The inventory and accepted file formats stay the same.
 
 - **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted

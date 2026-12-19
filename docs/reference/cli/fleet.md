@@ -110,8 +110,9 @@ For a client (updates and diff only):
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           risks and updates. Give two files or two directories
-                           for one client. Leave out --new-only, --min-severity
+                           risks, items to check by hand and updates. Give two
+                           files or two directories for one client.
+                           Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.

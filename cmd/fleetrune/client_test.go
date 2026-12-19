@@ -102,3 +102,23 @@ func TestClientMonthlyScope(t *testing.T) {
 		}
 	}
 }
+
+func TestClientRematch(t *testing.T) {
+	old := storedScan(t, at("2026-12-23", "10:00:00"), sites+"/standard", "--label=shop", "--advisories="+sample)
+	now := at("2026-12-24", "10:00:00")
+	r := runAt(now, nil, false, "rematch", old, "--advisories="+sample, "--format=json")
+	if r.code != exitPartial {
+		t.Fatal(r)
+	}
+	next := writeFile(t, "shop.json", r.stdout)
+	for _, args := range [][]string{
+		{"report", next, "--audience=client"},
+		{"fleet", "diff", old, next, "--audience=client"},
+	} {
+		r := runAt(now, nil, false, args...)
+		checkClient(t, r, "2026-12-23", "checked again on 2026-12-24", "may be out of date", "Check by hand", "cache-control", "00000000-0000-4000-8000-000000000013")
+		if strings.Contains(r.stdout, "fetch --source") || strings.Contains(r.stdout, "PARTIAL SCAN") {
+			t.Fatal(r.stdout)
+		}
+	}
+}
