@@ -206,6 +206,10 @@ another field, and the site is missing from the view. The version can change bet
 from one night to the next with the same options, so the problem can start without any change on
 your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has the messages.
 
+With the Composer dataset, `check-sites.sh` and `nightly.sh` automatically
+write inventory 1.2 for sites without `composer.lock`. Earlier releases
+cannot read those files. Update FleetRune and `fleetrune-upload` together.
+
 A scan with a dataset from an earlier pre-release build stops with exit code
 2 rather than run without the vulnerability check. Here the sample dataset is
 changed to the old format to show the message:

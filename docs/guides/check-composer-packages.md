@@ -63,7 +63,9 @@ name as `slug`), every output format, and the [fleet views](../reference/cli/fle
 For many sites, also on other servers, [check-sites.sh](scan-many-sites.md) does this for
 every site when the Composer dataset is there. It copies `composer.lock` when
 present and uses `--include-composer=if-present`. A missing lockfile then
-leaves no gap. For a site that should have one, use `--include-composer`.
+leaves no gap and gives [inventory 1.2](../reference/inventory-schema.md#what-12-adds).
+Earlier releases cannot read it. Update FleetRune and `fleetrune-upload` together.
+For a site that should have one, use `--include-composer`.
 Either way an unreadable or malformed lockfile makes the scan partial.
 
 Update a package with Composer (`composer update vlucas/phpdotenv`), deploy, and scan

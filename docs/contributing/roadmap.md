@@ -87,6 +87,7 @@ In the repository, not in a release yet:
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
   for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
   findings first. A nightly job can report gaps that appear or go away.
+  It lists sites without a new inventory separately.
   `--include-composer=if-present` makes the lockfile optional in a mixed fleet.
 
 - [Bounded checksum verification](../guides/core-checksums.md). With

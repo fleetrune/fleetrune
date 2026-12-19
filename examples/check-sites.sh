@@ -39,6 +39,10 @@
 # DIR/advisories.json and DIR/cisa-kev.json, where earlier versions of this
 # script had them, still work; a file in DIR/data is used first.
 #
+# With data/osv-packagist.json the automatic Composer check writes inventory
+# 1.2 for sites without composer.lock. Earlier releases cannot read those
+# files. Update FleetRune and fleetrune-upload together.
+#
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #
 # Copies go to DIR/snapshots, results to DIR/inventories/DATE. A second run on

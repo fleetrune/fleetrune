@@ -64,7 +64,9 @@ site.
                                 only when it matched on no site of the run
   --include-composer            as for scan
   --include-composer=if-present check Composer where there is a composer.lock.
-                                A missing file is no gap
+                                A missing file is no gap. The inventory then
+                                uses 1.2. Earlier releases cannot read it.
+                                Update FleetRune and fleetrune-upload together.
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -173,6 +175,9 @@ fleetrune scan-all --out="$HOME/fleetrune-demo/scan-all" --advisories=testdata/a
   Use `--include-composer=if-present` for a mixed list. An absent lockfile
   then gives `skipped optional_not_found` and no gap. A refused, unreadable
   or malformed file still counts.
+  With the Composer dataset, `check-sites.sh` passes this option automatically.
+  Sites without `composer.lock` then get inventory 1.2. Earlier releases
+  cannot read those files. Update FleetRune and `fleetrune-upload` together.
 
 ## Labels and file names
 

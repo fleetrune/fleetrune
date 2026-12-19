@@ -62,7 +62,8 @@
 #              core files, or use checksums alone. Default: high,exploited,
 #              plus checksums when a site uses --core-checksums.
 #   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
-#              on the first run. Default: 0.
+#              on the first run. Sites without a new inventory are listed
+#              separately. Skipped entries have counts only. Default: 0.
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
@@ -430,25 +431,47 @@ if [ "$status" -eq 0 ] && [ -n "$warnings" ] && [ "${ALERT_COPY_WARNINGS:-0}" = 
 # if this check fails. The comparison of findings can still be saved.
 added=""
 gone=""
+unchecked=""
 coverage_error=""
 if [ "${FAIL_ON_INCOMPLETE:-0}" = 1 ]; then
   before="$state/gaps"
   after="$work/next/gaps"
-  if [ ! -f "$before" ]; then before=/dev/null; fi
+  # Earlier development scripts joined labels and gaps with ": ", which
+  # can also be part of a label. List all gaps once after that change.
+  if [ ! -f "$before" ] || LC_ALL=C grep -v $'\t' "$before" > /dev/null; then before=/dev/null; fi
   "$scanner" fleet findings "$new" --fail-on=incomplete > /dev/null 2> "$work/coverage"
   result=$?
   case "$result" in
     0 | 6)
-      LC_ALL=C sed -nE 's/^fleetrune: warning: (.*): --fail-on=incomplete: /\1: /p' "$work/coverage" |
+      # A site label can contain a colon, but never a tab.
+      LC_ALL=C sed -nE 's/^fleetrune: warning: (.*): --fail-on=incomplete: /\1	/p' "$work/coverage" |
         LC_ALL=C sort -u > "$after" || cannot
       if [ "$result" -eq 6 ] && [ ! -s "$after" ]; then
         coverage_error="could not read the coverage gaps"
       else
-        added="$(LC_ALL=C comm -13 "$before" "$after")" || cannot
-        gone="$(LC_ALL=C comm -23 "$before" "$after")" || cannot
-        if [ -n "$added$gone" ]; then
-          if [ "$status" -lt 4 ]; then status=6; fi
+        added="$(LC_ALL=C comm -13 "$before" "$after" | sed 's/	/: /')" || cannot
+        LC_ALL=C comm -23 "$before" "$after" > "$work/removed" || cannot
+        if [ -s "$work/removed" ]; then
+          # Use the same display names as fleet findings, even when they
+          # differ from the file names. Only quotes and backslashes need
+          # unescaping in these single-line names.
+          if "$scanner" fleet summary "$new" --format=json 2>> "$log" |
+            LC_ALL=C sed -nE '1,/^  \],/s/^      "name": "(.*)",$/\1/p' |
+            LC_ALL=C sed -E 's/\\(["\\])/\1/g' > "$work/checked" && [ -s "$work/checked" ]; then
+            : > "$work/unchecked" || cannot
+            gone="$(LC_ALL=C MISSING="$work/unchecked" awk -F '\t' '
+              NR == FNR { checked[$0] = 1; next }
+              $1 in checked { print $1 ": " $2; next }
+              !seen[$1]++ { print $1 > ENVIRON["MISSING"] }
+            ' "$work/checked" "$work/removed")" || cannot
+            unchecked="$(cat "$work/unchecked")" || cannot
+          else
+            coverage_error="could not list the sites checked tonight"
+            added=""
+          fi
         fi
+        if [ -n "$unchecked" ] && [ "$status" -lt 4 ]; then status=4; fi
+        if [ -n "$added$gone" ] && [ "$status" -lt 4 ]; then status=6; fi
       fi ;;
     *) coverage_error="could not check coverage (exit code $result)" ;;
   esac
@@ -474,6 +497,11 @@ report() {
     echo
     echo "COVERAGE: No longer listed as gaps in the current inventories:"
     printf '%s\n' "$gone" | sed 's/^/  /'
+  fi
+  if [ -n "$unchecked" ]; then
+    echo
+    echo "COVERAGE: Not checked tonight:"
+    printf '%s\n' "$unchecked" | sed 's/^/  /'
   fi
   if [ -n "$coverage_error" ]; then
     echo

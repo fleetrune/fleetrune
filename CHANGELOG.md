@@ -20,8 +20,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `composer.lock` counts. A missing must-use version header alone does not.
   Default exit codes stay the same.
 - `--include-composer=if-present` for mixed fleets. A missing lockfile
-  gives `skipped optional_not_found` in inventory 1.2. The nightly scripts
-  use this option. An unreadable file still fails the check.
+  gives `skipped optional_not_found` in inventory 1.2. An unreadable
+  file still fails the check. With the Composer dataset, `check-sites.sh`
+  and `nightly.sh` check Composer automatically and write inventory 1.2
+  for sites without `composer.lock`. Earlier releases cannot read those
+  files. Update FleetRune and `fleetrune-upload` together.
 - The work list puts exploited findings first, then the highest severity.
   It uses only the findings shown and says when the worst has no fix.
   Fleet summaries and briefs show coverage counts only for a fleet with gaps.
@@ -92,6 +95,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   with `grep`.
 
 ### Changed
+
+- Markdown tables in `scan`, `report` and `fleet findings` now show
+  component names as `akismet (plugin)` instead of `plugin akismet`.
+- With `FAIL_ON_INCOMPLETE=1`, `nightly.sh` lists sites without a new
+  inventory separately. Their gaps no longer appear to have gone away.
 
 - `report`, `fleet summary` and `fleet findings` read `update_advice` from files of format 1.2, so
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain

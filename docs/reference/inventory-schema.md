@@ -430,6 +430,11 @@ empty `skipped` list. Both `composer` and `missing_software` are null.
 A saved report can tell this from `skipped not_found` with an explicit
 `--include-composer`. If a file exists, both options give the same result.
 
+When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
+check Composer automatically. They write inventory 1.2 for every site
+without `composer.lock`. Releases before this one cannot read those files.
+Update FleetRune and `fleetrune-upload` together.
+
 With [`--core-checksums`](../guides/core-checksums.md), a scan writes 1.2 even
 without advisories. In **every** 1.2 inventory, `core_checksums` is required
 at the top level and is the sixth entry in `checks`. Both are absent in 1.0 and 1.1.

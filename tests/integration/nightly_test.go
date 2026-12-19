@@ -548,6 +548,56 @@ func TestNightlyIncomplete(t *testing.T) {
 	n.check("optional", []string{"ALERT_ON=critical"}, 0, nil, nil)
 }
 
+func TestNightlyUncheckedGaps(t *testing.T) {
+	n := newNightly(t)
+	dir := t.TempDir()
+	for _, name := range []string{"shop", "old", "closed"} {
+		root := filepath.Join(dir, name)
+		emptySite(t, root)
+		writeFile(t, filepath.Join(root, "wp-content", "plugins", "tools.php"), "<?php\n/*\nPlugin Name: Tools\n*/\n")
+	}
+	shop := "shop " + filepath.Join(dir, "shop")
+	old := "shop: old\t" + filepath.Join(dir, "old")
+	closed := "closed " + filepath.Join(dir, "closed")
+	n.list(shop, old, closed)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
+	n.check("first", env, 6, []string{"shop: tools", "shop: old: tools", "closed: tools"}, nil)
+	n.next()
+	n.list(shop, closed+"-moved")
+	writeFile(t, filepath.Join(dir, "shop", "wp-content", "plugins", "tools.php"), "<?php\n/*\nPlugin Name: Tools\nVersion: 1.0\n*/\n")
+	n.check("removed and failed", env, 4, []string{"No longer listed", "shop: tools", "COVERAGE: Not checked tonight: closed shop: old"},
+		[]string{"shop: old: tools", "closed: tools"})
+	n.next()
+	n.list(shop)
+	n.check("still away", env, 0, nil, nil)
+}
+
+func TestNightlyCoverageSummaryFailure(t *testing.T) {
+	n := newNightly(t)
+	shop := filepath.Join(t.TempDir(), "shop")
+	emptySite(t, shop)
+	n.list("shop " + shop)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
+	plugin := filepath.Join(shop, "wp-content", "plugins", "tools.php")
+	writeFile(t, plugin, "<?php\n/*\nPlugin Name: Tools\n*/\n")
+	n.check("first", env, 6, []string{"shop: tools"}, nil)
+	n.next()
+	scanner := filepath.Join(t.TempDir(), "scanner")
+	writeFile(t, scanner, `#!/bin/sh
+if [ "$2" = summary ]; then exit 4; fi
+exec fleetrune "$@"
+`)
+	if err := os.Chmod(scanner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, plugin, "<?php\n/*\nPlugin Name: Tools\nVersion: 1.0\n*/\n")
+	n.check("failed summary", append(env, "FLEETRUNE="+scanner), 2, []string{"could not list the sites checked tonight"}, []string{"No longer listed"})
+	n.next()
+	n.check("retry", env, 6, []string{"No longer listed", "shop: tools"}, nil)
+}
+
 func TestNightlyIncompletePreview(t *testing.T) {
 	n := newNightly(t)
 	n.list("shop " + site("bedrock"))

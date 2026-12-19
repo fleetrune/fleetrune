@@ -33,15 +33,24 @@ for copying and scanning on your own Linux machine.
 
 With `FAIL_ON_INCOMPLETE=1`, the script also checks every current inventory
 with [`fleet findings --fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage).
-The first run lists every gap. Later runs report only gaps that appeared
-or went away, even if the count stayed the same. A gap can leave the list
-because a site was not scanned. Check the missing sites too.
+The first run lists every gap. Later runs compare the warnings by site.
+If a different plugin has an unknown version, you hear about it even if
+the count stayed the same. For skipped entries the inventory gives only
+counts by reason. If one unreadable folder takes the place of another in
+the same check, that alone gives no alert.
+
+If a site with gaps has no new inventory, the report lists it under
+“Not checked tonight”. This also covers a site taken off the list.
+Only sites with a new inventory can have gaps listed as gone.
 The usual comparison still runs. Keep `ALERT_ON` for the findings and
 core differences you want. The default is `FAIL_ON_INCOMPLETE=0`.
 
 Use the scripts and scanner from the same checkout. When the data directory
 includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-present`.
-An absent lockfile is no gap. A refused or broken one still counts.
+A refused or broken lockfile still counts. An absent one leaves no gap
+and gives inventory 1.2. Earlier releases cannot read those files.
+Update FleetRune and `fleetrune-upload` together.
+
 If the coverage step fails, the report includes a warning and the other
 results. The next run uses the last successful list of gaps for this
 alert level. The failure alone gives 2.

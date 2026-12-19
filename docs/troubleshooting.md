@@ -338,7 +338,11 @@ to stop on gaps. If a finding also counts, expect 5 and read stderr.
   against the [checksum file](guides/core-checksums.md).
 
 With `FAIL_ON_INCOMPLETE=1`, nightly reports when a gap appears or goes
-away. Check `last-run.log` if the coverage step failed. Stale data, failed
+away. “Not checked tonight” means there is no new inventory for that
+site. Check the list and the copy and scan results in `last-run.log`.
+Skipped entries have counts only. A change of folder with the same
+reason and count in the same check gives no coverage alert.
+Check `last-run.log` if the coverage step failed. Stale data, failed
 copies and failed scans still give a warning each night.
 
 ## fleetrune scan-all
@@ -539,7 +543,9 @@ misread them: 0.1 reads 1.0, 0.2 and 0.3 also 1.1, and the next release also 1.2
 `composer_development_left_out` from 1.2); later ones say `schema_version: 1.3 is newer than this
 FleetRune reads`. The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
-fail today. Use the same FleetRune version everywhere, or at least a reader that is not older
+fail today. With the Composer dataset, `check-sites.sh` writes 1.2 for sites
+without `composer.lock`. Update FleetRune and `fleetrune-upload` together.
+Use the same FleetRune version everywhere, or at least a reader that is not older
 than the scanner. `jq -r .schema_version FILE` shows what a file is.
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
