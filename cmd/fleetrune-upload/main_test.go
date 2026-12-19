@@ -1073,7 +1073,7 @@ func TestPreviewOfPackageFindings(t *testing.T) {
 	args := []string{f, "--url=" + s.URL, "--site=" + idA, "--include-reasons"}
 	want(t, exec(t, args...), 1, "nobody has decided", "Add --include-composer or --remove-composer.")
 	const why = "report format 1.1, because it was scanned with --accepted, --exploited and a dataset for Composer packages\n"
-	want(t, details(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  6 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n",
+	want(t, details(t, append(args, "--include-composer")...), 0, "  3 Composer packages\n", "  composer.lock names 1 plugin or theme that the scan did not find: sent, with the names\n", "  5 findings from the advisory sources wordfence and osv-packagist, 2 of them accepted\n", "  6 finding records in the report, one per matching entry file and advisory\n",
 		"  2 findings about Composer packages: included\n", "  names of Composer packages in 1 finding about plugins and themes: included\n",
 		"  2 findings marked as known to be exploited, by the public list cisa-kev of 2026-12-14: CVE-2026-10001, CVE-2026-10002\n",
 		"    Not reachable from outside (1 finding, acceptance until 2027-03-31 suspended: known to be exploited)\n", why)
