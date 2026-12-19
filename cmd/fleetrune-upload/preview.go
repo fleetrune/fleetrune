@@ -140,7 +140,7 @@ func describe(b *strings.Builder, it *item) {
 		line("plugins with an update source of their own: %s", strings.Join(own, ", "))
 	}
 	if m := inv.ReleaseData; m != nil {
-		line("release comparisons, requirements, directory counts, release file name %s and generation time", m.File)
+		line("release comparisons, core branch, source reasons, requirements, directory counts, release file name %s and generation time", m.File)
 	}
 	if s := coreFiles(inv); s != "" {
 		line("core files: %s", s)

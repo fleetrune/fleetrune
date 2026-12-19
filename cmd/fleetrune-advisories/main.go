@@ -74,7 +74,8 @@ Sources:
                  No key or site data. Fetch separately from all. No convert.
                  Schedule at most once a day. Allow several minutes. Progress
                  goes to stderr every 25 pages. Each directory needs at least
-                 99% of its reported entries.
+                 99% of its reported entries. After both downloads the fetcher
+                 checks up to ten pages of each directory again for changes.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -102,7 +103,8 @@ Commands:
             more than 30 days ago. For releases, fetch and inspect show
             unique slugs, totals, coverage, duplicates and invalid rows.
             inspect also shows up to five reasons per directory for skipping
-            rows. Age is from generated_at.
+            rows. Age is from generated_at. A release file dated before
+            2003-01-01 or more than 24 hours ahead is invalid.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -662,19 +664,16 @@ func cmdInspect(args []string, e env) int {
 	if err != nil {
 		return inspectOpenErr(e, displayName(path), err)
 	}
-	start := fileStart(resolved)
-	if releases.Recognise(start) {
-		f, err := releases.Load(resolved, nil)
+	if releases.Recognise(resolved) {
+		now := e.now()
+		f, err := releases.Load(resolved, nil, now)
 		if err != nil {
 			return fail(e, exitInvalid, displayName(path)+": "+err.Error(), "Fetch the release data again.")
 		}
-		now := e.now()
 		generated, _ := time.Parse(time.RFC3339, f.GeneratedAt)
 		stale := f.Stale(now, maxAge)
 		status := "current"
-		if generated.Sub(now) > policy.MaxClockSkew {
-			status = "STALE: dated more than 24 hours in the future. Check the clock."
-		} else if stale {
+		if stale {
 			status = "STALE: generated more than " + ageText(maxAge) + " ago. Fetch new release data."
 		}
 		var w bytes.Buffer
@@ -688,7 +687,7 @@ func cmdInspect(args []string, e env) int {
 		fmt.Fprintln(&w, "Valid:         yes")
 		return staleCode(e.write(w.String()), stale, *failIfStale)
 	}
-	if exploited.Recognise(start) {
+	if exploited.Recognise(fileStart(resolved)) {
 		return inspectExploited(e, resolved, displayName(path), maxAge, *failIfStale)
 	}
 	n, err := advisory.ReadFile(resolved, advisory.Limits{}, func(h advisory.Header) error { hdr = h; return nil },

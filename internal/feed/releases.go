@@ -25,6 +25,7 @@ const (
 	SourceReleases    = "releases"
 	wordpressAPI      = "https://api.wordpress.org/"
 	pageDelay         = 200 * time.Millisecond
+	maxRefreshPages   = 10
 	maxPageBytes      = 4 << 20
 	maxDirectoryBytes = 512 << 20
 )
@@ -51,6 +52,11 @@ func (c Client) fetchReleases(ctx context.Context) (Document, Stats, error) {
 		c.HTTPClient = NewHTTPClient()
 	}
 	c.UserAgent = "FleetRune-advisories/" + buildinfo.Version + " (+https://fleetrune.com)"
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	started := now()
 	remaining := int64(maxDirectoryBytes)
 	data, err := c.releasePage(ctx, wordpressAPI+"core/version-check/1.7/", &remaining)
 	if err != nil {
@@ -61,41 +67,45 @@ func (c Client) fetchReleases(ctx context.Context) (Document, Stats, error) {
 		return Document{}, Stats{}, err
 	}
 	f := &releases.File{Format: releases.Format, Version: releases.Version, Core: core, Sources: []releases.Source{{Name: "core", Records: 1, Complete: true}}}
-	budget := policy.MaxReleaseEntries
+	f.Plugins = map[string]releases.Entry{}
+	f.Themes = map[string]releases.Entry{}
 	for _, kind := range []string{"plugins", "themes"} {
-		entries, source, err := c.fetchDirectory(ctx, kind, &remaining, budget)
-		if err != nil {
-			return Document{}, Stats{}, err
-		}
-		if kind == "plugins" {
-			f.Plugins = entries
-		} else {
-			f.Themes = entries
-		}
-		f.Sources = append(f.Sources, source)
-		budget -= source.Directory.Results
+		f.Sources = append(f.Sources, releases.Source{Name: kind, Directory: &releases.DirectoryCounts{}})
 	}
-	now := time.Now
-	if c.Now != nil {
-		now = c.Now
+	// A slug updated during the fetch can move from a page we have yet
+	// to read to one we have passed. Recheck the front of both directories.
+	budget := policy.MaxReleaseEntries
+	for _, since := range []time.Time{{}, started} {
+		for i, entries := range []map[string]releases.Entry{f.Plugins, f.Themes} {
+			source := &f.Sources[i+1]
+			budget += source.Directory.Results
+			if err := c.fetchDirectory(ctx, source, entries, &remaining, budget, since); err != nil {
+				return Document{}, Stats{}, err
+			}
+			budget -= source.Directory.Results
+		}
 	}
 	f.GeneratedAt = now().UTC().Format(time.RFC3339)
 	return Document{Releases: f}, Stats{Records: 1 + len(f.Plugins) + len(f.Themes)}, nil
 }
 
-func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int64, budget int) (map[string]releases.Entry, releases.Source, error) {
-	entries := map[string]releases.Entry{}
-	var counts releases.DirectoryCounts
-	source := releases.Source{Name: kind, Directory: &counts}
+func (c *Client) fetchDirectory(ctx context.Context, source *releases.Source, entries map[string]releases.Entry, remaining *int64, budget int, since time.Time) error {
+	kind, counts := source.Name, source.Directory
+	refresh := !since.IsZero()
+	// Do not count the same page twice in the duplicate and invalid totals.
+	rowCounts := source
+	if refresh {
+		rowCounts = &releases.Source{Directory: &releases.DirectoryCounts{}}
+	}
 	for page := 1; ; page++ {
 		select {
 		case <-ctx.Done():
-			return nil, releases.Source{}, classifyNetErr(ctx, ctx.Err())
+			return classifyNetErr(ctx, ctx.Err())
 		case <-time.After(pageDelay):
 		}
 		data, err := c.releasePage(ctx, directoryURL(kind, page), remaining)
 		if err != nil {
-			return nil, releases.Source{}, err
+			return err
 		}
 		var response struct {
 			Info    struct{ Page, Pages, Results int }
@@ -103,14 +113,14 @@ func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int
 			Themes  json.RawMessage
 		}
 		if json.Unmarshal(data, &response) != nil {
-			return nil, releases.Source{}, ErrFeedInvalid
+			return ErrFeedInvalid
 		}
 		info := response.Info
 		if info.Pages > policy.MaxReleasePages || info.Results > budget {
-			return nil, releases.Source{}, ErrFeedTooLarge
+			return ErrFeedTooLarge
 		}
 		if info.Page != page || info.Pages < page || info.Results < info.Pages {
-			return nil, releases.Source{}, ErrFeedInvalid
+			return ErrFeedInvalid
 		}
 		// Follow the current page count. A falling total must not hide a gap.
 		counts.Results = max(counts.Results, info.Results)
@@ -118,29 +128,30 @@ func (c *Client) fetchDirectory(ctx context.Context, kind string, remaining *int
 		if kind == "themes" {
 			rows = response.Themes
 		}
-		if err := directoryEntries(rows, entries, &source); err != nil {
-			return nil, releases.Source{}, fmt.Errorf("%s page %d: %w", kind, page, err)
+		newest, err := directoryEntries(rows, entries, rowCounts)
+		if err != nil {
+			return fmt.Errorf("%s page %d: %w", kind, page, err)
 		}
 		if len(entries) > budget {
-			return nil, releases.Source{}, ErrFeedTooLarge
+			return ErrFeedTooLarge
 		}
-		if c.ReleaseProgress != nil {
+		if !refresh && c.ReleaseProgress != nil {
 			c.ReleaseProgress(kind, page, info.Pages)
 		}
-		if page == info.Pages {
+		if page == info.Pages || refresh && (page >= maxRefreshPages || !newest.After(since)) {
 			break
 		}
 	}
 	if len(entries) > counts.Results {
-		return nil, releases.Source{}, ErrFeedInvalid
+		return ErrFeedInvalid
 	}
 	source.Records = len(entries)
 	source.Complete = source.Records == counts.Results
 	if !source.Coverage().Covered() {
-		return nil, releases.Source{}, fmt.Errorf("%w: %s directory incomplete, %d of %d slugs (below 99%%), %d duplicates, %d invalid",
+		return fmt.Errorf("%w: %s directory incomplete, %d of %d slugs (below 99%%), %d duplicates, %d invalid",
 			ErrFeedInvalid, kind, len(entries), counts.Results, counts.Duplicates, counts.Invalid)
 	}
-	return entries, source, nil
+	return nil
 }
 
 // releasePage uses the feed client's transport, status and error handling.
@@ -204,7 +215,7 @@ func coreOffers(data []byte) (releases.Core, error) {
 			branch, _ := key.(string)
 			var v string
 			if err != nil || branch == "" || len(core.Branches) >= 256 || core.Branches[branch] != "" ||
-				d.Decode(&v) != nil || releases.Branch(v) != branch {
+				d.Decode(&v) != nil || model.CoreBranch(v) != branch {
 				return core, ErrFeedInvalid
 			}
 			core.Branches[branch] = v
@@ -219,7 +230,7 @@ func coreOffers(data []byte) (releases.Core, error) {
 		if v == "" {
 			v = offer.Current
 		}
-		branch := releases.Branch(v)
+		branch := model.CoreBranch(v)
 		if branch == "" {
 			return false
 		}
@@ -285,7 +296,8 @@ func invalidReason(slug, version string, typeErr *json.UnmarshalTypeError) strin
 	}
 }
 
-func directoryEntries(data []byte, entries map[string]releases.Entry, source *releases.Source) error {
+func directoryEntries(data []byte, entries map[string]releases.Entry, source *releases.Source) (time.Time, error) {
+	var newest time.Time
 	counts := source.Directory
 	rows, invalid := 0, 0
 	err := eachRelease(data, policy.ReleasePageSize, func(d *json.Decoder) bool {
@@ -312,6 +324,18 @@ func directoryEntries(data []byte, entries map[string]releases.Entry, source *re
 			}
 			return true
 		}
+		var updated *string
+		const layout = "2006-01-02 3:04pm GMT"
+		var date string
+		if json.Unmarshal(row.Updated, &date) == nil {
+			// Parse accepts zero hours, leading zeroes and extra spaces.
+			if t, err := time.Parse(layout, date); err == nil && t.Format(layout) == date {
+				if t.After(newest) {
+					newest = t
+				}
+				updated = model.Str(t.UTC().Format(time.RFC3339))
+			}
+		}
 		slug := model.LowerASCII(row.Slug)
 		if old, ok := entries[slug]; ok {
 			counts.Duplicates++
@@ -328,23 +352,16 @@ func directoryEntries(data []byte, entries map[string]releases.Entry, source *re
 			return nil
 		}
 		e := releases.Entry{Latest: model.Str(row.Version), RequiresWP: version(row.Requires), RequiresPHP: version(row.PHP), Tested: version(row.Tested)}
-		const layout = "2006-01-02 3:04pm GMT"
-		var date string
-		if json.Unmarshal(row.Updated, &date) == nil {
-			// Parse accepts zero hours, leading zeroes and extra spaces.
-			if t, err := time.Parse(layout, date); err == nil && t.Format(layout) == date {
-				e.LastUpdated = model.Str(t.UTC().Format(time.RFC3339))
-			}
-		}
+		e.LastUpdated = updated
 		entries[slug] = e
 		return true
 	})
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	if invalid*10 > rows {
-		return fmt.Errorf("%w: %d of %d rows invalid (over 10%%)", ErrFeedInvalid, invalid, rows)
+		return time.Time{}, fmt.Errorf("%w: %d of %d rows invalid (over 10%%)", ErrFeedInvalid, invalid, rows)
 	}
 	counts.Invalid += invalid
-	return nil
+	return newest, nil
 }

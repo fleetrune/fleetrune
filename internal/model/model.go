@@ -216,9 +216,9 @@ func (x *CoreChecksums) Changes() int {
 
 // WordPress holds core metadata.
 type WordPress struct {
-	Release *Release `json:"release,omitempty" since:"1.2" optional:"true"`
-	Layout  string   `json:"layout"`
-	Version *string  `json:"version"`
+	Release *CoreRelease `json:"release,omitempty" since:"1.2" optional:"true"`
+	Layout  string       `json:"layout"`
+	Version *string      `json:"version"`
 }
 
 // Plugin is one plugin entry point (a PHP file with a Plugin Name header).

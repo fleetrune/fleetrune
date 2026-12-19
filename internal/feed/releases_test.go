@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -63,7 +64,7 @@ func FuzzReleaseResponses(f *testing.F) {
 	f.Add([]byte(`[{"slug":"demo","version":"2.1"}]`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = coreOffers(b)
-		_ = directoryEntries(b, map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}})
+		_, _ = directoryEntries(b, map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}})
 	})
 }
 
@@ -87,7 +88,7 @@ func TestReleaseExamples(t *testing.T) {
 			t.Fatal(err)
 		}
 		entries := map[string]releases.Entry{}
-		if err := directoryEntries(page[kind], entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
+		if _, err := directoryEntries(page[kind], entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
 			t.Fatal(err)
 		}
 		if kind == "plugins" {
@@ -114,7 +115,7 @@ func TestReleaseDates(t *testing.T) {
 		{`"2026-12-08 2:29 pm GMT"`, ""}, {`"2026-12-08 2:29pm UTC"`, ""}, {`"2026-02-29 2:29pm GMT"`, ""},
 	} {
 		entries := map[string]releases.Entry{}
-		if err := directoryEntries([]byte(`[{"slug":"demo","version":"2","last_updated":`+tc.raw+`}]`), entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
+		if _, err := directoryEntries([]byte(`[{"slug":"demo","version":"2","last_updated":`+tc.raw+`}]`), entries, &releases.Source{Directory: &releases.DirectoryCounts{}}); err != nil {
 			t.Fatal(err)
 		}
 		got := entries["demo"].LastUpdated
@@ -130,14 +131,14 @@ func TestReleaseRows(t *testing.T) {
 		for _, n := range []int{9, 10} {
 			data := "[" + strings.Repeat(row+",", n-1) + bad + "]"
 			entries := map[string]releases.Entry{}
-			err := directoryEntries([]byte(data), entries, &releases.Source{Directory: &releases.DirectoryCounts{}})
+			_, err := directoryEntries([]byte(data), entries, &releases.Source{Directory: &releases.DirectoryCounts{}})
 			if n == 9 && (!errors.Is(err, ErrFeedInvalid) || !strings.Contains(err.Error(), "1 of 9")) || n == 10 && (err != nil || len(entries) != 1) {
 				t.Errorf("%s in %d rows: %v, %d entries", bad, n, err, len(entries))
 			}
 		}
 	}
 	for _, bad := range []string{"", "null", "[]", "{}", "[{}"} {
-		if err := directoryEntries([]byte(bad), map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}}); !errors.Is(err, ErrFeedInvalid) {
+		if _, err := directoryEntries([]byte(bad), map[string]releases.Entry{}, &releases.Source{Directory: &releases.DirectoryCounts{}}); !errors.Is(err, ErrFeedInvalid) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
@@ -175,6 +176,55 @@ func TestReleaseWait(t *testing.T) {
 		_, _, err := client.Fetch(context.Background(), src, "")
 		if !errors.Is(err, ErrServer) || len(times) != 5 || times[1] != 200*time.Millisecond || times[2]-times[1] != 3*time.Second || times[3] != 8*time.Second || times[4]-times[3] != 200*time.Millisecond {
 			t.Fatal(times, err)
+		}
+	})
+}
+
+func TestReleaseRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, recent := range []int{1, 12} {
+			start := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+			calls := map[string]int{}
+			c := Client{Now: func() time.Time { return start }, HTTPClient: &http.Client{Transport: pageTransport(func(req *http.Request) (*http.Response, error) {
+				kind := strings.Split(req.URL.Path, "/")[1]
+				calls[kind]++
+				body := `{"offers":[{"version":"7.2"}]}`
+				if kind != "core" {
+					page := req.URL.Query().Get("request[page]")
+					slug := "demo" + page
+					version, updated := "2", "2026-12-15 11:59am GMT"
+					extra := ""
+					results := 12
+					if calls[kind] > 12 {
+						if calls["themes"] < 12 {
+							t.Fatal("refresh before both directories finished")
+						}
+						if calls[kind]-12 <= recent {
+							updated = "2026-12-15 12:01pm GMT"
+						}
+						switch page {
+						case "1":
+							version = "3"
+						case "2":
+							version = "1"
+						}
+						results++
+						extra = `,{"slug":"moved","version":"1"}`
+					}
+					body = fmt.Sprintf(`{"info":{"page":%s,"pages":12,"results":%d},"%s":[{"slug":"%s","version":"%s","last_updated":"%s"}%s]}`, page, results, kind, slug, version, updated, extra)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}}
+			src, _ := SourceByName("releases")
+			d, _, err := c.Fetch(context.Background(), src, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for kind, entries := range map[string]map[string]releases.Entry{"plugins": d.Releases.Plugins, "themes": d.Releases.Themes} {
+				if len(entries) != 13 || entries["moved"].Latest == nil || calls[kind] != 12+min(recent+1, 10) || *entries["demo1"].Latest != "3" || *entries["demo2"].Latest != "2" {
+					t.Error(kind, calls, *entries["demo1"].Latest, *entries["demo2"].Latest)
+				}
+			}
 		}
 	})
 }

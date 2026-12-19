@@ -62,8 +62,8 @@
       "additionalProperties": false,
       "required": ["generated_at", "age", "stale", "file", "plugins", "themes"],
       "properties": {
-        "generated_at": { "$ref": "#/$defs/timestamp" },
-        "age": { "type": "integer" },
+        "generated_at": { "type": "string", "format": "date-time", "pattern": "^(200[3-9]|20[1-9][0-9]|2[1-9][0-9]{2}|[3-9][0-9]{3})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "description": "Time of generation in UTC, from 2003-01-01 through 24 hours after the scan." },
+        "age": { "type": "integer", "minimum": -86400 },
         "stale": { "type": "boolean" },
         "file": { "$ref": "#/$defs/identifier" },
         "plugins": { "$ref": "#/$defs/directoryCoverage" },
@@ -208,15 +208,39 @@
           } } } },
           "plugins": { "items": {
             "required": ["release"],
-            "if": { "anyOf": [
-              { "properties": { "origin_hint": { "const": "custom_update_source" } } },
-              { "properties": { "kind": { "const": "must_use" } } }
-            ] },
-            "then": { "$ref": "#/$defs/ownSource" },
-            "else": { "not": { "$ref": "#/$defs/ownSource" } }
+            "if": { "properties": { "kind": { "const": "must_use" } } },
+            "then": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "must-use plugin" } } } } },
+            "else": {
+              "if": { "properties": { "entry_id": { "not": { "pattern": "/" }, "type": "string" } } },
+              "then": {
+                "if": { "properties": { "entry_id": { "const": "hello.php" } } },
+                "then": { "$ref": "#/$defs/pluginSource" },
+                "else": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "identity uncertain: single-file plugin" } } } } }
+              },
+              "else": {
+                "if": { "properties": { "release": { "required": ["reason"], "properties": { "reason": { "const": "identity uncertain: extra plugin entry" } } } } },
+                "then": { "$ref": "#/$defs/ownSource" },
+                "else": { "$ref": "#/$defs/pluginSource" }
+              }
+            }
           } },
-          "themes": { "items": { "required": ["release"] } },
-          "composer": { "items": { "required": ["release"], "$ref": "#/$defs/ownSource" } }
+          "themes": { "items": {
+            "required": ["release"],
+            "if": { "properties": { "slug": { "pattern": "/" } } },
+            "then": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "identity uncertain: nested theme" } } } } },
+            "else": {
+              "if": { "properties": { "parent": { "type": "string" } } },
+              "then": { "properties": { "release": { "properties": {
+                "state": { "enum": ["not_checked_source", "not_listed"] },
+                "reason": { "enum": ["identity uncertain: child theme", "custom update source"] }
+              } } } },
+              "else": { "properties": { "release": { "properties": { "reason": { "const": "custom update source" } } } } }
+            }
+          } },
+          "composer": { "items": {
+            "required": ["release"], "$ref": "#/$defs/ownSource",
+            "properties": { "release": { "properties": { "reason": { "const": "Composer package" } } } }
+          } }
         }
       },
       "else": {
@@ -393,6 +417,23 @@
         "results": { "type": "integer", "minimum": 1, "maximum": 150000, "description": "Largest total reported during the fetch." }
       }
     },
+    "pluginSource": {
+      "if": { "properties": { "origin_hint": { "const": "custom_update_source" } } },
+      "then": { "$ref": "#/$defs/ownSource", "properties": { "release": { "properties": { "reason": { "const": "custom update source" } } } } },
+      "else": { "not": { "$ref": "#/$defs/ownSource" } }
+    },
+    "coreRelease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["latest", "state", "requires_wp", "requires_php"],
+      "properties": {
+        "latest": { "type": "string", "maxLength": 64, "pattern": "^[0-9]+[.][0-9]+([.][0-9]+)?$", "description": "Newest release across all branches." },
+        "branch_latest": { "type": "string", "maxLength": 64, "pattern": "^[0-9]+[.][0-9]+([.][0-9]+)?$", "description": "Newest release on the installed major.minor branch, when listed." },
+        "state": { "type": "string", "enum": ["update_available", "up_to_date", "newer_than_listed", "version_unknown", "not_comparable"] },
+        "requires_wp": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] },
+        "requires_php": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] }
+      }
+    },
     "ownSource": {
       "properties": { "release": { "properties": { "state": { "const": "not_checked_source" } } } }
     },
@@ -406,10 +447,20 @@
           "type": "string",
           "enum": ["update_available", "up_to_date", "newer_than_listed", "not_listed", "not_checked_source", "version_unknown", "not_comparable"]
         },
+        "reason": {
+          "type": "string",
+          "enum": ["identity uncertain: single-file plugin", "identity uncertain: extra plugin entry", "identity uncertain: nested theme", "identity uncertain: child theme", "custom update source", "must-use plugin", "Composer package"],
+          "description": "Only for not_checked_source."
+        },
         "requires_wp": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] },
         "requires_php": { "anyOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] }
       },
       "allOf": [{
+      "description": "A reason is required exactly when the state is not_checked_source.",
+      "if": { "properties": { "state": { "const": "not_checked_source" } } },
+      "then": { "required": ["reason"] },
+      "else": { "properties": { "reason": false } }
+      }, {
       "description": "Unlisted and excluded components have no latest version or requirements. A comparison needs a listed version.",
       "if": { "properties": { "state": { "enum": ["not_listed", "not_checked_source"] } } },
       "then": { "properties": {
@@ -458,7 +509,7 @@
         "version"
       ],
       "properties": {
-        "release": { "$ref": "#/$defs/release" },
+        "release": { "$ref": "#/$defs/coreRelease" },
         "layout": {
           "type": "string",
           "enum": [

@@ -134,7 +134,10 @@ The sections below add the exact conditions.
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 1. | report |
 
 [Release comparisons](../guides/find-updates.md) never trigger `--fail-on`.
-Stale release data gives a warning. Directory coverage of 99% or more
+Old release data gives a warning on stderr in every format. An uncertain
+identity skips that comparison without changing the exit code.
+A file dated before 2003-01-01 UTC or more than 24 hours ahead gives 2.
+Directory coverage of 99% or more
 appears in the report without a warning. Lower coverage in either
 directory or any other unusable release file gives 2.
 Only the example nightly script can alert on updates, with `ALERT_ON=updates`
@@ -236,7 +239,8 @@ of at most 1% in each directory succeeds (0). A larger gap in either
 directory or more than 10% invalid rows on one page gives 5. The previous
 file stays in place. A timeout gives 4. The default is 30 minutes for
 releases and 5 minutes for each other source. `inspect --fail-if-stale`
-tests age independently.
+gives 1 for an old release file. A generation time outside the allowed
+dates above gives 5 with or without that flag.
 
 ## fleetrune-upload
 

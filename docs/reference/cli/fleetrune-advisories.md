@@ -45,7 +45,8 @@ Sources:
                  No key or site data. Fetch separately from all. No convert.
                  Schedule at most once a day. Allow several minutes. Progress
                  goes to stderr every 25 pages. Each directory needs at least
-                 99% of its reported entries.
+                 99% of its reported entries. After both downloads the fetcher
+                 checks up to ten pages of each directory again for changes.
 
 Commands:
   fetch     Download one or more sources and write a dataset for each. With
@@ -73,7 +74,8 @@ Commands:
             more than 30 days ago. For releases, fetch and inspect show
             unique slugs, totals, coverage, duplicates and invalid rows.
             inspect also shows up to five reasons per directory for skipping
-            rows. Age is from generated_at.
+            rows. Age is from generated_at. A release file dated before
+            2003-01-01 or more than 24 hours ahead is invalid.
 
 Flags:
   --source=NAME        Source to use; for fetch also several, separated by
@@ -167,7 +169,9 @@ It is separate from `all`. There is no single upstream file for `convert`.
 
 The file has format `fleetrune-releases`, version `1.0`, a UTC `generated_at`
 and a `sources` array with `name`, `complete` and `records` for core, plugins
-and themes. `core.latest` is the newest numbered offer. Two offers of
+and themes. Fields can be in any order. Both `inspect` and the scanner
+refuse `generated_at` before 2003-01-01 UTC or more than 24 hours ahead.
+`core.latest` is the newest numbered offer. Two offers of
 the same version count as one release. `core.branches` maps each reported major.minor to its
 highest release. The `plugins` and `themes` objects use lower-case slugs as
 keys. Their values have `latest`, `requires_wp`, `requires_php`, `tested`
@@ -177,7 +181,14 @@ are kept, in UTC as `2026-12-08T14:29:00Z`. Missing or invalid dates become null
 
 Requests ask for 250 entries per page and set `request[browse]=updated`
 to use the same order on every page. New updates can still move entries
-to the front. Each plugin and theme source records the following counts.
+to the front. After reading both directories the fetcher starts at page
+one again in each. It stops at the first page without a usable update time
+later than the start of the fetch, at the last page or after ten pages.
+It merges all valid rows from those pages, keeping the higher release.
+Duplicate and invalid counts describe the first pass. The same row checks,
+byte limits and timeout apply to both passes.
+
+Each plugin and theme source records the following counts.
 Older complete files may lack the `directory` object.
 
 | Field | Meaning |

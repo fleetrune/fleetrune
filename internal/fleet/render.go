@@ -1291,9 +1291,6 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	case FleetSummary:
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
-		if c := x.ReleaseCoverage; c != nil {
-			p("%s\n\n", md(updateCount(*c)))
-		}
 		if t.Sites > 0 {
 			p("%s\n\n", headline(t))
 		}
@@ -1315,6 +1312,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
+		if c := x.ReleaseCoverage; c != nil {
+			p("%s\n\n", md(updateCount(*c)))
+		}
 		if msg := checksumWarning(x); msg != "" {
 			p("> %s\n\n", md(msg))
 		}

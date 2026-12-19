@@ -351,7 +351,10 @@ Text, Markdown, JSON and CSV show the latest listed version, installed versions
 with site counts and the sites behind. A site counts once per installed version
 even if two plugin entries share it. Entries with different latest versions
 or coverage have separate rows. This keeps private updates separate from
-public releases for the same slug. A scan without the file says `no_data`.
+public releases for the same slug. The core row uses the newest release
+overall. See the site report for the installed branch and for reasons
+why a source could not be checked. A scan without the file says `no_data`.
+The summary counts components without a file, including core on each site.
 A missing slug counts as `not_listed`, even when the fetch missed some
 entries. Text and Markdown show coverage once. If files differ in coverage,
 the report gives the lowest percentage for each directory.

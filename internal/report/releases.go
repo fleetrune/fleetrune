@@ -73,7 +73,7 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 }
 
 func (c ReleaseCoverage) Text() string {
-	s := fmt.Sprintf("Release data known for %d of %d components (%d could not be checked: own update source or outside the directories; %d not listed).", c.Known, c.Total, c.OwnSource, c.NotListed)
+	s := fmt.Sprintf("Release data known for %d of %d components (%d could not be checked: own update source, uncertain identity or outside the directories; %d not listed).", c.Known, c.Total, c.OwnSource, c.NotListed)
 	if c.plugins.Results > 0 {
 		label := "Release data"
 		if c.mixed {
@@ -82,7 +82,7 @@ func (c ReleaseCoverage) Text() string {
 		s += fmt.Sprintf(" %s: %s of the plugin directory, %s of the theme directory.", label, c.plugins.Percent(), c.themes.Percent())
 	}
 	if c.NoData > 0 {
-		s += fmt.Sprintf(" %d without a release file.", c.NoData)
+		s += " " + plural(c.NoData, "component", "components") + " without a release file."
 	}
 	if c.NotListed > 0 {
 		s += " A missing slug may be private, closed or missed by the fetch."
@@ -96,11 +96,32 @@ func (c ReleaseCoverage) Text() string {
 	return s
 }
 
+const textReleaseStale = "The release data was older than the allowed age when this scan ran. Fetch a new file with fleetrune-advisories fetch --source=releases --out-dir=DIR."
+
+func releaseDate(inv *model.Inventory) string {
+	m := inv.ReleaseData
+	from, _ := ParseTime(m.GeneratedAt)
+	to, _ := ParseTime(inv.CollectedAt)
+	date := FormatTime(m.GeneratedAt)
+	if m.Stale {
+		return "Compared with release data from " + date + ", " + Age(from, to) + " old — newer releases may be missing."
+	}
+	if from.After(to) {
+		return "Release data generated " + date + " (" + Age(to, from) + " after this scan). Check the clocks."
+	}
+	return "Release data generated " + date + " (" + Age(from, to) + " before this scan)."
+}
+
 func releaseLines(inv *model.Inventory) []string {
 	const limit = 20
 	var coverage ReleaseCoverage
 	coverage.Add(inv)
-	lines := []string{fmt.Sprintf("Components with a newer release: %d.", coverage.Updates)}
+	lines := []string{releaseDate(inv), fmt.Sprintf("Components with a newer release: %d.", coverage.Updates)}
+	// A current core branch still belongs in the report, but does
+	// not take a place from an available update.
+	if core := inv.WordPress.Release; core.BranchLatest != nil && core.State != model.ReleaseAvailable {
+		lines = append(lines, coreReleaseLine(inv.WordPress))
+	}
 	dups := duplicateSlugs(inv.Plugins)
 	var updates []model.Installation
 	for item := range inv.Installations() {
@@ -116,6 +137,10 @@ func releaseLines(inv *model.Inventory) []string {
 	})
 	for _, item := range updates[:min(limit, len(updates))] {
 		r := item.Release
+		if item.Type == model.ComponentCore && inv.WordPress.Release.BranchLatest != nil {
+			lines = append(lines, coreReleaseLine(inv.WordPress))
+			continue
+		}
 		line := componentName(item.Type, item.Slug, item.EntryID, dups) + " " + *item.Version + " → " + *r.Latest
 		if v := r.RequiresWP; v != nil {
 			line += ", requires WordPress " + *v
@@ -135,9 +160,29 @@ func releaseLines(inv *model.Inventory) []string {
 	if len(updates) > limit {
 		lines = append(lines, fmt.Sprintf("%d more.", len(updates)-limit))
 	}
+	if coverage.OwnSource > 0 {
+		for item := range inv.Installations() {
+			if r := item.Release; r.Reason != nil && strings.HasPrefix(*r.Reason, "identity uncertain:") {
+				name := item.Slug
+				if item.EntryID != nil {
+					name = *item.EntryID
+				}
+				lines = append(lines, name+" ("+item.Type+"): "+*r.Reason+". Check its origin.")
+			}
+		}
+	}
 	lines = append(lines, coverage.Text())
 	if coverage.Updates > 0 {
 		lines = append(lines, "Requirements are for the listed release. PHP and compatibility were not checked. See vulnerabilities separately for fixes.")
 	}
 	return lines
+}
+
+func coreReleaseLine(wp model.WordPress) string {
+	branch := *wp.Release.BranchLatest
+	line := fmt.Sprintf("WordPress %s: %s is the newest %s release", *wp.Version, branch, model.CoreBranch(branch))
+	if branch == wp.Release.Latest {
+		return line + " and the newest release overall."
+	}
+	return line + "; " + wp.Release.Latest + " is the newest release."
 }

@@ -88,7 +88,10 @@ In the repository, not in a release yet:
   `fleet updates` lists the sites behind. Fetch separately without sending
   any site information. The fetcher shows progress. `inspect` shows why
   rows were skipped. Reports show the share of each directory saved.
-  A missing slug counts as `not_listed`.
+  The fetcher checks the first pages again for updates. Reports show
+  the age of the data and the newest core release on the installed branch.
+  A missing slug counts as `not_listed`. Uncertain matches get a reason
+  instead of a public version.
 - [Bounded checksum verification](../guides/core-checksums.md). With
   `--core-checksums`, compare listed core files with a local file or a
   directory of files by version and locale. Use `--fail-on=checksums` to

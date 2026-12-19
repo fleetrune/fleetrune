@@ -485,7 +485,9 @@ var recreateHint = []string{
 func datasetErrorOf(opts Options, i int, err error) *Error {
 	e := datasetError(err)
 	if errors.Is(err, advisory.ErrDatasetInvalid) && !advisory.IsTruncated(err) {
-		if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
+		if releases.Recognise(opts.AdvisoryPaths[i]) {
+			e.Hints = []string{"Use --releases=FILE for a release file."}
+		} else if hint := rawFeedHint(opts.AdvisoryPaths[i]); hint != "" {
 			e.Hints = []string{hint}
 		}
 	}

@@ -3,6 +3,9 @@ package model
 import (
 	"fmt"
 	"iter"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
@@ -49,10 +52,55 @@ func (d DirectoryCoverage) Percent() string {
 	return fmt.Sprintf("%.1f%%", 100*float64(d.Records)/float64(d.Results))
 }
 
+// CoreRelease keeps the installed branch separate from the newest offer.
+type CoreRelease struct {
+	Latest       string  `json:"latest"`
+	BranchLatest *string `json:"branch_latest,omitempty" since:"1.2" optional:"true"`
+	State        string  `json:"state"`
+	RequiresWP   *string `json:"requires_wp"`
+	RequiresPHP  *string `json:"requires_php"`
+}
+
+// The fleet groups sites by the newest release across all branches.
+func (r *CoreRelease) comparison() *Release {
+	if r == nil {
+		return nil
+	}
+	return &Release{Latest: &r.Latest, State: r.State}
+}
+
+var numbered = regexp.MustCompile(`^([0-9]+\.[0-9]+)(\.[0-9]+)?$`)
+
+// CoreBranch returns the major.minor of a numbered core release, or "".
+func CoreBranch(v string) string {
+	if len(v) <= policy.MaxVersionLen {
+		if m := numbered.FindStringSubmatch(v); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// InstalledBranch also recognises a leading v and development suffixes.
+// Directory offers themselves must be numbered releases.
+func InstalledBranch(v string) string {
+	if strings.HasPrefix(v, "v") || strings.HasPrefix(v, "V") {
+		v = v[1:]
+	}
+	number, _, _ := strings.Cut(v, "-")
+	return CoreBranch(number)
+}
+
+// ValidReleaseTime bounds the generation time relative to the reader's clock.
+func ValidReleaseTime(generated, now time.Time) bool {
+	return generated.Year() >= 2003 && !generated.After(now.Add(policy.MaxClockSkew))
+}
+
 // Release describes a listed version, independently of any advisory.
 type Release struct {
 	Latest      *string `json:"latest"`
 	State       string  `json:"state"`
+	Reason      *string `json:"reason,omitempty" since:"1.2" optional:"true"`
 	RequiresWP  *string `json:"requires_wp"`
 	RequiresPHP *string `json:"requires_php"`
 }
@@ -67,6 +115,56 @@ const (
 	ReleaseNotComparable = "not_comparable"
 )
 
+const (
+	ReleaseSingleFile  = "identity uncertain: single-file plugin"
+	ReleaseExtraEntry  = "identity uncertain: extra plugin entry"
+	ReleaseNestedTheme = "identity uncertain: nested theme"
+	ReleaseChildTheme  = "identity uncertain: child theme"
+	ReleaseCustom      = "custom update source"
+	ReleaseMustUse     = "must-use plugin"
+	ReleaseComposer    = "Composer package"
+)
+
+// PluginFolders counts entry files, keeping single files and must-use
+// plugins of the same slug out of the count.
+func (inv *Inventory) PluginFolders() map[string]int {
+	counts := map[string]int{}
+	for _, p := range inv.Plugins {
+		if p.Kind == PluginStandard && strings.Contains(p.EntryID, "/") {
+			counts[p.Slug]++
+		}
+	}
+	return counts
+}
+
+// ReleaseReason says why a folder or file cannot identify a public plugin.
+// With several entries, only <folder>/<folder>.php identifies the main one.
+func (p Plugin) ReleaseReason(folders map[string]int) string {
+	switch {
+	case p.Kind != PluginStandard:
+		return ReleaseMustUse
+	case !strings.Contains(p.EntryID, "/") && p.EntryID != "hello.php":
+		return ReleaseSingleFile
+	case strings.Contains(p.EntryID, "/") && folders[p.Slug] > 1 && p.EntryID != p.Slug+"/"+p.Slug+".php":
+		return ReleaseExtraEntry
+	case p.OriginHint == OriginCustomUpdateSource:
+		return ReleaseCustom
+	}
+	return ""
+}
+
+func (t Theme) ReleaseReason(listed, custom bool) string {
+	switch {
+	case strings.Contains(t.Slug, "/"):
+		return ReleaseNestedTheme
+	case t.Parent != nil && listed:
+		return ReleaseChildTheme
+	case custom:
+		return ReleaseCustom
+	}
+	return ""
+}
+
 // Installation is one component, including those without a directory source.
 type Installation struct {
 	Type, Slug       string
@@ -77,7 +175,7 @@ type Installation struct {
 // Installations visits components in inventory order.
 func (inv *Inventory) Installations() iter.Seq[Installation] {
 	return func(yield func(Installation) bool) {
-		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release}) {
+		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison()}) {
 			return
 		}
 		for i := range inv.Plugins {

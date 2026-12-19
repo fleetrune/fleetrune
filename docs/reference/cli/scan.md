@@ -46,9 +46,13 @@ Available releases:
                                 Each directory needs 99% coverage. The report
                                 shows the percentages. A missing slug gives
                                 not_listed. The fetch may have missed it.
+                                See the newest core release overall and on the
+                                installed branch. Verify the origin of entries
+                                marked "identity uncertain".
                                 Updates do not count for --fail-on.
-  --max-release-age=AGE         warn on old data (default 7d) or a date over 24h
-                                ahead. The report still uses it.
+  --max-release-age=AGE         warn on old data (default 7d). The report shows
+                                its age and still uses it. Dates before 2003-01-01
+                                or more than 24h ahead stop the scan.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -188,12 +192,16 @@ outside every site. The limit is 32 MiB and 150,000 plugins and themes.
 A broken file or less than 99% coverage in either directory stops the run
 before scanning. The report shows the share of each directory saved.
 A smaller gap gives no warning. A missing slug gives `not_listed`.
-The fetch may have missed it. The comparison
-uses the latest core release across all branches and the listed release
-for each eligible slug. Use `--max-release-age=AGE` to change the seven-day
+The fetch may have missed it. For core, the report shows the newest
+release across branches and on the installed branch if listed. For an
+[uncertain identity](../../guides/find-updates.md#check-the-source) it
+gives a reason and skips the public comparison. Use `--max-release-age=AGE` to change the seven-day
 limit independently of advisory age. Give whole days or a duration such
 as `36h`. The limit must be positive and at most 3,650 days.
-A date over 24 hours ahead also counts as stale.
+Old data still gives a comparison. The report gives the generation time
+and age at the scan. Every format warns on stderr when the data is old.
+A generation time before 2003-01-01 UTC or more than 24 hours ahead
+stops the scan with exit 2.
 
 ## Core checksums
 

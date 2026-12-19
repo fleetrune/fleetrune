@@ -41,8 +41,9 @@ machine. Protect it from changes.
 
 Both `fetch` and `inspect` show how many different slugs were saved, how
 many the directory reported, and how many rows were duplicates or invalid.
-Entries can move between pages during a fetch. For a repeated slug the
-higher version wins.
+An update can move an entry to a page already read. After both downloads
+the fetcher checks up to ten pages from the start of each directory again.
+It keeps the higher version for a repeated slug. It can still miss updates.
 
 For example, `83,409 of 83,524 (99.9%)` means the file has 115 fewer
 slugs than the largest total reported. Some updates may be missing.
@@ -72,15 +73,21 @@ fleetrune fleet updates "$out" --format=csv
 For your sites replace the file with the one you fetched and the directories
 with yours. Use `--advisories` too if you want to check vulnerabilities.
 A new file takes effect at the next scan. Saved reports keep the comparison
-as it was. After seven days the scan warns and still uses the file.
-Change this with `--max-release-age=36h`.
+as it was. Updates gives the time the file was made and its age at the scan.
+After seven days the scan warns and still uses the file. Newer releases
+may be missing. Change the limit with `--max-release-age=36h`.
+Both `inspect` and the scan refuse a file made before 2003-01-01 UTC
+or dated more than 24 hours ahead. Check the clocks on both machines.
 
 ## Read the result
 
 - **Updates** lists up to 20 installed entries with a newer release.
   The arrow runs from installed to latest. JSON keeps every
   [result](../reference/inventory-schema.md#what-12-adds).
-  Core is compared with the newest release across branches.
+  For core, look for two versions. For example, on WordPress 6.8.3
+  the newest release on the 6.8 branch might be 6.8.13 and the newest
+  overall 7.2. Either counts as an update. If the file has no entry for
+  6.8, you see only the comparison with 7.2.
 - **Requirements** beside the arrow are for that release. Check the installed
   WordPress version and the PHP version on the server. FleetRune does not
   read the PHP version. Meeting both requirements does not guarantee
@@ -97,9 +104,28 @@ share of each directory saved. A gap within the limit gives no warning.
 `not_listed` means the slug is missing from this copy of the WordPress.org
 directory. The component may be premium, custom, closed or missed by the
 fetch. `not_comparable` means a version could not be compared.
-Renamed folders can hide a match. A fork that uses
-a public slug without declaring its own source can look like the public
-component. Neither the files nor the directory prove identity.
+
+## Check the source
+
+For `not_checked_source`, read the reason in the inventory. When the report
+says "identity uncertain", check where the component came from before
+choosing an update. FleetRune skips the public comparison for these entries.
+
+- A plugin file directly in `plugins/`, except `hello.php`, which matches
+  `hello-dolly`.
+- Extra entry files in a plugin folder. With several entries, only
+  `folder/folder.php` is compared. If none has that name, check them all.
+  A single entry in a folder can have any file name.
+- A theme below a grouping folder, such as `themes/group/base/`.
+- A child theme whose folder matches a public slug. The `Template` header
+  names the parent. A child absent from the directory still gets `not_listed`
+  unless it has its own update source.
+
+Renamed folders can hide a match. A fork with a public slug and no custom
+update source can look like the public component. The release file has no
+plugin names. Even a completely different Plugin Name in the main file
+cannot tell FleetRune that the folder belongs to a different plugin.
+These rules do not change vulnerability matching.
 
 See [fleet updates](../reference/cli/fleet.md#updates) and
 [nightly scans](schedule.md) for reports across sites.

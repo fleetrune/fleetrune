@@ -13,7 +13,7 @@ func TestReleaseGroups(t *testing.T) {
 	makeSite := func(name, latest string) Site {
 		r := &model.Release{State: model.ReleaseAvailable, Latest: model.Str(latest)}
 		p := model.Plugin{Slug: "demo", Version: model.Str("1"), Release: r}
-		return Site{Name: name, Inv: &model.Inventory{ReleaseData: &model.ReleaseMeta{}, WordPress: model.WordPress{Version: model.Str("1"), Release: r}, Plugins: []model.Plugin{p, p}}}
+		return Site{Name: name, Inv: &model.Inventory{ReleaseData: &model.ReleaseMeta{}, WordPress: model.WordPress{Version: model.Str("1"), Release: &model.CoreRelease{State: r.State, Latest: latest}}, Plugins: []model.Plugin{p, p}}}
 	}
 	list := Updates([]Site{makeSite("b", "3"), makeSite("a", "3"), makeSite("c", "2"), {Name: "d", Inv: &model.Inventory{}}})
 	if list.Coverage.Total != 10 || list.Coverage.Known != 9 || list.Coverage.NoData != 1 || len(list.Components) != 5 {
@@ -34,7 +34,7 @@ func TestReleaseCSVBehindByVersion(t *testing.T) {
 		}
 		sites = append(sites, Site{Name: "site" + v, Inv: &model.Inventory{
 			ReleaseData: &model.ReleaseMeta{},
-			WordPress:   model.WordPress{Version: &v, Release: &model.Release{State: state, Latest: model.Str("2")}},
+			WordPress:   model.WordPress{Version: &v, Release: &model.CoreRelease{State: state, Latest: "2"}},
 		}})
 	}
 	data, err := renderCSV(Updates(sites), report.Options{})

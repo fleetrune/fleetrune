@@ -107,6 +107,8 @@ for dir in testdata/sites/*/; do
 done
 
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
+sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
+scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
 scan releases-packages 0,1 testdata/sites/bedrock --releases=testdata/advisories/sample-releases.json --include-composer
 
 # Format 1.2: the highest fix of woocommerce in this dataset is vulnerable itself,
@@ -186,7 +188,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
-for name in core-differences wrong-release nodev; do
+for name in core-differences wrong-release nodev branches; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
 	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
 		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
@@ -294,6 +296,19 @@ control(inv, "1.1 finding with update_advice", marked, lambda d: d["findings"][0
 releases = load(pathlib.Path(sys.argv[2]) / "releases.json")
 if releases["schema_version"] != "1.2" or releases["wordpress"]["release"]["state"] != "update_available":
     sys.exit("schema-check: expected a core update")
+branches = load(pathlib.Path(sys.argv[2]) / "branches.json")
+if branches["wordpress"]["release"].get("branch_latest") != "6.7.13":
+    sys.exit("schema-check: expected the newest release on the installed branch")
+extra = next(i for i, p in enumerate(releases["plugins"]) if p["entry_id"].endswith("-cli.php"))
+if releases["plugins"][extra]["release"].get("reason") != "identity uncertain: extra plugin entry":
+    sys.exit("schema-check: expected an extra plugin entry")
+control(inv, "bad branch release", branches, lambda d: d["wordpress"]["release"].update(branch_latest="6.7-RC"))
+control(inv, "branch on plugin", releases, lambda d: d["plugins"][extra]["release"].update(branch_latest="6.7.13"))
+control(inv, "missing source reason", releases, lambda d: d["plugins"][extra]["release"].pop("reason"))
+control(inv, "unknown source reason", releases, lambda d: d["plugins"][extra]["release"].update(reason="unknown"))
+control(inv, "theme reason on plugin", releases, lambda d: d["plugins"][extra]["release"].update(reason="identity uncertain: child theme"))
+control(inv, "early release date", releases, lambda d: d["release_data"].update(generated_at="0001-01-01T00:00:00Z"))
+control(inv, "release date too far ahead", releases, lambda d: d["release_data"].update(age=-86401))
 control(inv, "missing release data", releases, lambda d: d.pop("release_data"))
 control(inv, "release path", releases, lambda d: d["release_data"].update(file="../secret"))
 control(inv, "missing plugin counts", releases, lambda d: d["release_data"].pop("plugins"))

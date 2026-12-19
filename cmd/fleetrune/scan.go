@@ -215,7 +215,7 @@ func cmdScan(args []string, e env) int {
 	}
 	req.opts.Now = e.now()
 	if path := req.opts.ReleasesPath; path != "" {
-		if req.opts.Releases, err = releases.Load(path, []string{req.dir}); err != nil {
+		if req.opts.Releases, err = releases.Load(path, []string{req.dir}, req.opts.Now); err != nil {
 			return releaseFailure(e, err)
 		}
 	}
@@ -258,6 +258,8 @@ func cmdScan(args []string, e env) int {
 	code = scanExit(inv)
 	if req.format != report.FormatText {
 		scanNotes(e, inv, elapsed, "")
+	} else {
+		releaseWarning(e, inv, siteSubject(deref(inv.Label), ""))
 	}
 	if req.opts.Accepted != nil {
 		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
@@ -460,9 +462,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		}
 		warn(e, subject, msg+"); fetch a new one with fleetrune-advisories")
 	}
-	if m := inv.ReleaseData; m != nil && m.Stale {
-		warn(e, subject, "release data is stale (generated "+report.FormatTime(m.GeneratedAt)+"). Check the clock or fetch a new file with fleetrune-advisories.")
-	}
+	releaseWarning(e, inv, subject)
 	if l := inv.KnownExploited; l != nil && l.Stale {
 		const name = "the list of known exploited vulnerabilities"
 		if report.ExploitedAhead(inv) {
@@ -668,4 +668,10 @@ func releaseOptions(path, age string) (time.Duration, error) {
 
 func releaseFailure(e env, err error) int {
 	return fail(e, exitUsage, "--releases: "+err.Error(), "Keep the file outside every site. Check it with fleetrune-advisories inspect FILE.")
+}
+
+func releaseWarning(e env, inv *model.Inventory, subject string) {
+	if m := inv.ReleaseData; m != nil && m.Stale {
+		warn(e, subject, "the release data is older than the allowed age (generated "+report.FormatTime(m.GeneratedAt)+"). Fetch a new file with fleetrune-advisories fetch --source=releases --out-dir=DIR.")
+	}
 }

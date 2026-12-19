@@ -20,7 +20,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `inspect` show coverage, duplicates and invalid rows. `inspect` also
   shows reasons for skipped rows. Each directory must reach 99% coverage.
   Reports show the percentages without warnings for small gaps. A missing
-  slug gives `not_listed`. Scan again for the new directory counts in 1.2.
+  slug gives `not_listed`. The fetcher checks the first pages again for
+  entries that moved. `inspect` accepts fields in any order. Release dates
+  before 2003-01-01 or more than 24 hours ahead stop the scan.
+  Updates shows the age of the data and warns when it is old. It gives
+  the newest core release overall and on the installed branch, when listed.
+  Uncertain matches get `not_checked_source` with a reason. Scan again for
+  the new fields in 1.2.
 
 - [Nightly jobs](docs/guides/schedule.md) check for missing programs before copying
   or fetching. Set `FLEETRUNE` for the scanner and `FLEETRUNE_ADVISORIES` for

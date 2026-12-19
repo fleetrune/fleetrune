@@ -4,6 +4,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/fleetrune/fleetrune/internal/model"
 )
 
 func TestReleaseFile(t *testing.T) {
@@ -40,7 +43,7 @@ func TestReleaseFileName(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := Load(path, nil)
+	f, err := Load(path, nil, time.Now())
 	if err != nil || f.name != "withheld" {
 		t.Fatalf("%v, %v", f, err)
 	}
@@ -49,7 +52,12 @@ func TestReleaseFileName(t *testing.T) {
 func FuzzRead(f *testing.F) {
 	b, _ := os.ReadFile("../../testdata/advisories/sample-releases.json")
 	f.Add(string(b))
-	f.Fuzz(func(t *testing.T, s string) { _, _ = Read(strings.NewReader(s)) })
+	f.Fuzz(func(t *testing.T, s string) {
+		recognised := recognise(strings.NewReader(s))
+		if _, err := Read(strings.NewReader(s)); err == nil && !recognised {
+			t.Fatal("valid release file not recognised")
+		}
+	})
 }
 
 func TestReleaseUpdated(t *testing.T) {
@@ -115,6 +123,37 @@ func TestReleaseInvalidReasons(t *testing.T) {
 	} {
 		if _, err := Read(strings.NewReader(bad)); err == nil || strings.Contains(err.Error(), "SECRET") {
 			t.Error("unsafe reason accepted or echoed")
+		}
+	}
+}
+
+func TestReleaseGenerationTime(t *testing.T) {
+	b, err := os.ReadFile("../../testdata/advisories/sample-releases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, date := range []string{"0001-01-01T00:00:00Z", "2002-12-31T23:59:59Z", "9999-12-31T23:59:59Z"} {
+		if _, err := Read(strings.NewReader(strings.Replace(string(b), "2026-12-15T00:00:00Z", date, 1))); err == nil {
+			t.Error("accepted", date)
+		}
+	}
+}
+
+func TestInstalledCoreBranch(t *testing.T) {
+	f := File{Core: Core{Latest: "7.2", Branches: map[string]string{"6.8": "6.8.13", "7.2": "7.2"}}}
+	for _, tc := range []struct{ installed, want, state string }{
+		{"6.8.3", "6.8.13", "update_available"},
+		{"6.8.13", "6.8.13", "update_available"},
+		{"7.2.0", "7.2", "up_to_date"},
+		{"v7.2", "7.2", "up_to_date"},
+		{"7.2-RC1", "7.2", "update_available"},
+		{"7.3", "", "newer_than_listed"},
+	} {
+		inv := &model.Inventory{WordPress: model.WordPress{Version: model.Str(tc.installed)}}
+		f.Apply(inv, model.ReleaseHints{}, 0)
+		r := inv.WordPress.Release
+		if r.State != tc.state || r.Latest != "7.2" || (r.BranchLatest == nil) != (tc.want == "") || r.BranchLatest != nil && *r.BranchLatest != tc.want {
+			t.Errorf("%s: %+v", tc.installed, r)
 		}
 	}
 }

@@ -25,6 +25,9 @@ or file changes them. Eight flags decide what they are applied to:
   WordPress.org. It requests core offers and pages from both whole public
   directories. No site parameter, installed list or key goes with them.
   The inventory keeps the saved and reported counts for each directory.
+  The newest release on the installed core branch comes from the same
+  snapshot. Reasons for uncertain identities use fixed text. No plugin
+  name or additional site file is needed.
   Public update times, duplicate and invalid row counts and reasons for
   skipped rows stay in the release file.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
@@ -282,7 +285,7 @@ release_data.age  (integer)
     Seconds from generation to scan. Negative for a future date.
 
 release_data.stale  (boolean)
-    Older than --max-release-age or over 24 hours ahead.
+    Older than --max-release-age at scan time.
 
 release_data.file  (string)
     File name alone, without directories.
@@ -311,8 +314,11 @@ wordpress  (object)
 wordpress.release  (object)
     (1.2) Published release comparison, only with --releases.
 
-wordpress.release.latest  (string|null)
-    Latest listed version, if known.
+wordpress.release.latest  (string)
+    Newest core release across all branches.
+
+wordpress.release.branch_latest  (string)
+    Newest release on the installed major.minor branch, when listed.
 
 wordpress.release.state  (string)
     Result of the release comparison, independent of advisories.
@@ -342,6 +348,9 @@ plugins[].release.latest  (string|null)
 
 plugins[].release.state  (string)
     Result of the release comparison, independent of advisories.
+
+plugins[].release.reason  (string)
+    Why the source was not checked. Present only for not_checked_source.
 
 plugins[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.
@@ -387,6 +396,9 @@ themes[].release.latest  (string|null)
 themes[].release.state  (string)
     Result of the release comparison, independent of advisories.
 
+themes[].release.reason  (string)
+    Why the source was not checked. Present only for not_checked_source.
+
 themes[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.
 
@@ -423,6 +435,9 @@ composer[].release.latest  (string|null)
 
 composer[].release.state  (string)
     Result of the release comparison, independent of advisories.
+
+composer[].release.reason  (string)
+    Why the source was not checked. Present only for not_checked_source.
 
 composer[].release.requires_wp  (string|null)
     WordPress version required by the listed release, if known.
@@ -1001,8 +1016,8 @@ opens a network connection and never asks a question.
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept. With --releases, the file name, age,
-   directory counts, latest versions, requirements and comparison for each
-   component.
+   directory counts, latest versions, requirements, the newest release
+   on the installed core branch and reasons for unchecked sources.
    With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest

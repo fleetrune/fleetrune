@@ -69,7 +69,7 @@ func testReleaseFetch(t *testing.T) {
 	})}}
 	fetch := func() result { return runCLI(t, client, secretKey, "fetch", "--source=releases", "--out-dir="+dir) }
 	r := fetch()
-	if r.code != 0 || calls != 5 {
+	if r.code != 0 || calls != 7 {
 		t.Fatalf("%+v requests %d", r, calls)
 	}
 	data, err := os.ReadFile(file)
@@ -88,7 +88,7 @@ func testReleaseFetch(t *testing.T) {
 	if r := fetch(); r.code != 0 {
 		t.Fatal(r)
 	}
-	if r := runCLI(t, nil, "", "inspect", file, "--fail-if-stale"); r.code != 1 || !strings.Contains(r.stdout, "in the future") {
+	if r := runCLI(t, nil, "", "inspect", file, "--fail-if-stale"); r.code != exitInvalid || !strings.Contains(r.stderr, "in the future") {
 		t.Fatal(r)
 	}
 	before, _ := os.ReadFile(file)
@@ -266,4 +266,28 @@ func TestReleaseProgressAndTimeout(t *testing.T) {
 			t.Error("timeout replaced the previous file", err)
 		}
 	})
+}
+
+func TestInspectReorderedRelease(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/advisories/sample-releases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Put both directories before the format, beyond the first buffer.
+	body := strings.Replace(string(data), `"format":"fleetrune-releases",`, "", 1)
+	body = body[:strings.LastIndex(body, "}")] + `,"for\u006dat":"fleetrune-releases"}`
+	path := filepath.Join(t.TempDir(), "data.json")
+	for _, date := range []string{"2026-12-15T00:00:00Z", "0001-01-01T00:00:00Z", "2026-12-16T10:00:01Z"} {
+		if err := os.WriteFile(path, []byte(strings.Replace(body, "2026-12-15T00:00:00Z", date, 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r := runCLI(t, nil, "", "inspect", path)
+		if date == "2026-12-15T00:00:00Z" {
+			if r.code != 0 || !strings.Contains(r.stdout, "fleetrune-releases") {
+				t.Error(r)
+			}
+		} else if r.code != exitInvalid || r.stdout != "" || !strings.Contains(r.stderr, "generated_at") {
+			t.Error(date, r)
+		}
+	}
 }

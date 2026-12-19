@@ -467,7 +467,7 @@ func cmdScanAll(args []string, e env) int {
 		if req.dryRun {
 			err = optionfile.CheckOutside(path, roots)
 		} else {
-			req.opts.Releases, err = releases.Load(path, roots)
+			req.opts.Releases, err = releases.Load(path, roots, e.now())
 		}
 		if err != nil {
 			return releaseFailure(e, err)

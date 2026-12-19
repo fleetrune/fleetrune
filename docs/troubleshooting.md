@@ -149,7 +149,14 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 - **No Updates section.** Give `--releases=FILE` to the scan. Use it once
   for the whole fleet. An old inventory needs a fresh scan.
 - **Exit 2.** Check that the release file is outside every site and run
-  `fleetrune-advisories inspect FILE`. Check the counts and the file format.
+  `fleetrune-advisories inspect FILE`. Give release data with `--releases=FILE`.
+  Use `--advisories` for vulnerability data. Both programs refuse a release
+  file dated before 2003-01-01 UTC or more than 24 hours ahead.
+- **Older than the allowed age.** The comparison still uses that file.
+  Fetch again and scan again. Check the generation time shown in Updates.
+- **Identity uncertain.** Check the path and the publisher before updating.
+  Single files, extra plugin entries, grouped themes and child themes can
+  share a public slug. See [check the source](guides/find-updates.md#check-the-source).
 - **Coverage below 100%.** A fresh file can have gaps. Run
   `fleetrune-advisories inspect FILE` for counts and examples of why rows
   were skipped. Older files may lack examples. A missing slug gives

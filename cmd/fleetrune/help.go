@@ -71,9 +71,13 @@ Available releases:
                                 Each directory needs 99% coverage. The report
                                 shows the percentages. A missing slug gives
                                 not_listed. The fetch may have missed it.
+                                See the newest core release overall and on the
+                                installed branch. Verify the origin of entries
+                                marked "identity uncertain".
                                 Updates do not count for --fail-on.
-  --max-release-age=AGE         warn on old data (default 7d) or a date over 24h
-                                ahead. The report still uses it.
+  --max-release-age=AGE         warn on old data (default 7d). The report shows
+                                its age and still uses it. Dates before 2003-01-01
+                                or more than 24h ahead stop the scan.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -1243,8 +1247,8 @@ opens a network connection and never asks a question.
    when --advisories is given; with --exploited, which findings are on that
    list, since when, and its dates; with --accepted, your reason and expiry date
    for the findings you accept. With --releases, the file name, age,
-   directory counts, latest versions, requirements and comparison for each
-   component.
+   directory counts, latest versions, requirements, the newest release
+   on the installed core branch and reasons for unchecked sources.
    With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest

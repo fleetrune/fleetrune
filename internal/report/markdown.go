@@ -33,6 +33,9 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r.accepted()
 	if inv.ReleaseData != nil {
 		r.p("### Updates\n\n")
+		if inv.ReleaseData.Stale {
+			r.p("> **Warning:** %s\n\n", md(textReleaseStale))
+		}
 		for _, line := range releaseLines(inv) {
 			r.p("- %s\n", md(line))
 		}

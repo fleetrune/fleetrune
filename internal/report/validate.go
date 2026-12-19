@@ -1098,7 +1098,7 @@ func validateCoreChecksums(inv *model.Inventory, c model.Check) error {
 func validateReleases(inv *model.Inventory) error {
 	m := inv.ReleaseData
 	if m != nil {
-		if !inv.Advised() || !validTimestamp(m.GeneratedAt) || !advisory.ValidIdentifier(m.File) {
+		if !inv.Advised() || len(m.GeneratedAt) != len("2006-01-02T15:04:05Z") || !validTimestamp(m.GeneratedAt) || !advisory.ValidIdentifier(m.File) {
 			return bad("release_data", "invalid release metadata or schema version")
 		}
 		if !m.Plugins.Covered() || !m.Themes.Covered() || m.Plugins.Results+m.Themes.Results > policy.MaxReleaseEntries {
@@ -1106,11 +1106,39 @@ func validateReleases(inv *model.Inventory) error {
 		}
 		now, _ := time.Parse(time.RFC3339, inv.CollectedAt)
 		generated, _ := time.Parse(time.RFC3339, m.GeneratedAt)
-		if int64(m.Age) != now.Unix()-generated.Unix() || !m.Stale && generated.Sub(now) > policy.MaxClockSkew {
+		if int64(m.Age) != now.Unix()-generated.Unix() || !model.ValidReleaseTime(generated, now) || m.Stale && m.Age <= 0 {
 			return bad("release_data.age", "inconsistent with the scan time")
 		}
 	}
-	check := func(r *model.Release, v *string, path string, excluded, theme bool) error {
+	checkState := func(state string, v, latest *string, path string) error {
+		if v == nil && state == model.ReleaseNotComparable {
+			// Malformed headers are discarded before the inventory is written.
+			return nil
+		}
+		if state != advisory.ReleaseState(v, latest) {
+			return bad(path, "inconsistent release state")
+		}
+		return nil
+	}
+	wp := inv.WordPress
+	if (m == nil) != (wp.Release == nil) {
+		return bad("wordpress.release", "release and release_data must be present together")
+	}
+	if r := wp.Release; r != nil {
+		if model.CoreBranch(r.Latest) == "" || r.RequiresWP != nil || r.RequiresPHP != nil {
+			return bad("wordpress.release", "invalid core release")
+		}
+		if b := r.BranchLatest; b != nil {
+			cmp, ok := advisory.CompareReleases(*b, r.Latest)
+			if !ok || cmp > 0 || wp.Version == nil || model.CoreBranch(*b) == "" || model.CoreBranch(*b) != model.InstalledBranch(*wp.Version) {
+				return bad("wordpress.release.branch_latest", "invalid release for the installed branch")
+			}
+		}
+		if err := checkState(r.State, wp.Version, &r.Latest, "wordpress.release"); err != nil {
+			return err
+		}
+	}
+	check := func(r *model.Release, v *string, path, reason string) error {
 		if (m == nil) != (r == nil) {
 			return bad(path, "release and release_data must be present together")
 		}
@@ -1120,40 +1148,41 @@ func validateReleases(inv *model.Inventory) error {
 		if !optVersion(r.Latest) || !optVersion(r.RequiresWP) || !optVersion(r.RequiresPHP) {
 			return bad(path, "invalid release version or requirement")
 		}
-		if !theme && excluded != (r.State == model.ReleaseOwnSource) {
+		if r.State == model.ReleaseOwnSource {
+			if reason == "" || deref(r.Reason) != reason {
+				return bad(path, "inconsistent update source")
+			}
+		} else if reason != "" || r.Reason != nil {
 			return bad(path, "inconsistent update source")
 		}
 		if r.State == model.ReleaseNotListed || r.State == model.ReleaseOwnSource {
 			if r.Latest != nil || r.RequiresWP != nil || r.RequiresPHP != nil {
 				return bad(path, "unlisted release has version or requirements")
 			}
-		} else if v == nil && r.State == model.ReleaseNotComparable {
-			// Malformed headers are discarded before the inventory is written.
 			return nil
-		} else if r.State != advisory.ReleaseState(v, r.Latest) {
-			return bad(path, "inconsistent release state")
 		}
-		return nil
+		return checkState(r.State, v, r.Latest, path)
 	}
-	wp := inv.WordPress
-	if r := wp.Release; r != nil && (r.Latest == nil || r.RequiresWP != nil || r.RequiresPHP != nil) {
-		return bad("wordpress.release", "invalid core release")
-	}
-	if err := check(wp.Release, wp.Version, "wordpress.release", false, false); err != nil {
-		return err
+	var folders map[string]int
+	if m != nil {
+		folders = inv.PluginFolders()
 	}
 	for i, p := range inv.Plugins {
-		if err := check(p.Release, p.Version, fmt.Sprintf("plugins[%d].release", i), p.Kind != model.PluginStandard || p.OriginHint == model.OriginCustomUpdateSource, false); err != nil {
+		if err := check(p.Release, p.Version, fmt.Sprintf("plugins[%d].release", i), p.ReleaseReason(folders)); err != nil {
 			return err
 		}
 	}
 	for i, t := range inv.Themes {
-		if err := check(t.Release, t.Version, fmt.Sprintf("themes[%d].release", i), false, true); err != nil {
+		// An unlisted child has no public match. The inventory does not
+		// carry the theme's Update URI or the directory itself.
+		listed := t.Release != nil && t.Release.State != model.ReleaseNotListed && deref(t.Release.Reason) != model.ReleaseCustom
+		custom := t.Release != nil && deref(t.Release.Reason) == model.ReleaseCustom
+		if err := check(t.Release, t.Version, fmt.Sprintf("themes[%d].release", i), t.ReleaseReason(listed, custom)); err != nil {
 			return err
 		}
 	}
 	for i, p := range inv.Composer {
-		if err := check(p.Release, &p.Version, fmt.Sprintf("composer[%d].release", i), true, false); err != nil {
+		if err := check(p.Release, &p.Version, fmt.Sprintf("composer[%d].release", i), model.ReleaseComposer); err != nil {
 			return err
 		}
 	}

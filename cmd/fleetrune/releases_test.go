@@ -33,7 +33,7 @@ func TestReleaseScan(t *testing.T) {
 	for _, f := range []string{"text", "markdown"} {
 		out := run(f)
 		flat := strings.Join(strings.Fields(out.stdout), " ")
-		for _, s := range []string{"Release data known for 5 of 13", "6.7.1 → 6.9", "requires WordPress 6.8", "PHP 8.1", "stale"} {
+		for _, s := range []string{"Release data known for 4 of 13", "6.7.1 → 6.9", "requires WordPress 6.8", "PHP 8.1", "stale"} {
 			if !strings.Contains(flat, s) {
 				t.Errorf("%s lacks %s: %s", f, s, flat)
 			}
@@ -56,7 +56,7 @@ func TestReleaseIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := runCmd("scan", dir, "--releases="+releaseSample, "--format=json")
-	if r.code != 0 || strings.Contains(r.stdout, "SECRET") || strings.Count(r.stdout, "not_checked_source") != 4 {
+	if r.code != 0 || strings.Contains(r.stdout, "SECRET") || strings.Count(r.stdout, "not_checked_source") != 5 {
 		t.Fatal(r)
 	}
 	inside := filepath.Join(dir, "releases.json")
@@ -107,6 +107,13 @@ func TestReleaseFleet(t *testing.T) {
 	r := runCmd("scan-all", "--out="+dir, "--releases="+releaseSample, sites+"/standard", sites+"/bedrock")
 	if r.code != 0 || !strings.Contains(r.stdout, "Updates") {
 		t.Fatal(r)
+	}
+	for _, format := range []string{"text", "md"} {
+		out := runCmd("fleet", "summary", dir, "--format="+format)
+		flat := strings.Join(strings.Fields(out.stdout), " ")
+		if out.code != 0 || strings.Index(flat, "2 sites:") < 0 || strings.Index(flat, "Updates:") < strings.Index(flat, "2 sites:") {
+			t.Error(format, flat)
+		}
 	}
 	for _, format := range []string{"csv", "md", "json", "text"} {
 		r := runCmd("fleet", "updates", dir, "--format="+format)
@@ -203,6 +210,155 @@ func TestIncompleteReleaseDirectory(t *testing.T) {
 		flat := strings.Join(strings.Fields(out.stdout), " ")
 		if out.code != 0 || out.stderr != "" || strings.Count(flat, "99.0% of the plugin directory") != 1 || strings.Count(flat, "99.9% of the theme directory") != 1 {
 			t.Errorf("%d: %s: %s", out.code, out.stderr, flat)
+		}
+	}
+}
+
+func TestReleaseAge(t *testing.T) {
+	scanSupported(t)
+	for _, format := range []string{"text", "markdown", "json"} {
+		run := func(date string) result {
+			return runAt(at(date, "00:00:00"), nil, false, "scan", sites+"/standard", "--releases="+releaseSample, "--format="+format)
+		}
+		fresh, stale := run("2026-12-22"), run("2026-12-24")
+		if fresh.code != 0 || fresh.stderr != "" || stale.code != 0 || strings.Count(stale.stderr, "release data is older than the allowed age") != 1 {
+			t.Errorf("%s: fresh %d %q, stale %d %q", format, fresh.code, fresh.stderr, stale.code, stale.stderr)
+		}
+		if format == "json" {
+			continue
+		}
+		if !strings.Contains(strings.Join(strings.Fields(fresh.stdout), " "), "generated 2026-12-15 00:00 UTC (7 days before this scan)") || strings.Contains(fresh.stdout, "older than the allowed age") {
+			t.Error(format, "wrong generation time or age at the limit")
+		}
+		prefix := "! "
+		if format == "markdown" {
+			prefix = "> **Warning:** "
+		}
+		for _, s := range []string{prefix + "The release data was older than the allowed age", "Compared with release data from 2026-12-15 00:00 UTC, 9 days old — newer releases may be missing", "6.7.1 → 6.9"} {
+			if !strings.Contains(strings.Join(strings.Fields(stale.stdout), " "), s) {
+				t.Error(format, "missing", s)
+			}
+		}
+	}
+}
+
+func TestReleaseCoreBranch(t *testing.T) {
+	scanSupported(t)
+	data, err := os.ReadFile(releaseSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := writeFile(t, "data.json", strings.Replace(string(data), `"branches":{`, `"branches":{"6.7":"6.7.13",`, 1))
+	scan := func(format string) result {
+		return runCmd("scan", sites+"/standard", "--releases="+file, "--format="+format)
+	}
+	r := scan("json")
+	if r.code != 0 || strings.Count(r.stdout, `"branch_latest": "6.7.13"`) != 1 || !strings.Contains(r.stdout, `"latest": "6.9"`) {
+		t.Errorf("wrong core versions: %d %s", r.code, r.stderr)
+	}
+	for _, v := range []string{"6.8.13", "6.7-RC", "7.0", ""} {
+		if _, err := report.Decode(strings.NewReader(strings.Replace(r.stdout, "6.7.13", v, 1))); err == nil {
+			t.Errorf("accepted branch %q", v)
+		}
+	}
+	for _, format := range []string{"text", "markdown"} {
+		if !strings.Contains(strings.Join(strings.Fields(scan(format).stdout), " "), "WordPress 6.7.1: 6.7.13 is the newest 6.7 release; 6.9 is the newest release") {
+			t.Error(format, "missing branch comparison")
+		}
+	}
+}
+
+func TestReleaseUncertainIdentity(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(sites+"/standard")); err != nil {
+		t.Fatal(err)
+	}
+	for name, header := range map[string]string{
+		"plugins/agency-tools.php":           "Plugin Name: Local\n",
+		"themes/group/agency-base/style.css": "Theme Name: Nested\n",
+		"themes/agency-base/style.css":       "Theme Name: Child\nTemplate: other\n",
+	} {
+		path := filepath.Join(dir, "wp-content", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(header+"Version: 1\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan := func(format string) result {
+		return runCmd("scan", dir, "--releases="+releaseSample, "--format="+format)
+	}
+	r := scan("json")
+	doc, err := report.Decode(strings.NewReader(r.stdout))
+	if err != nil || r.code != 0 {
+		t.Fatal(err, r.stderr)
+	}
+	var reports []string
+	for _, format := range []string{"text", "markdown"} {
+		out := scan(format)
+		if out.code != 0 {
+			t.Fatal(out.stderr)
+		}
+		reports = append(reports, strings.Join(strings.Fields(out.stdout), " "))
+	}
+	reasons := map[string]string{
+		"agency-tools.php":                  "identity uncertain: single-file plugin",
+		"agency-tools/agency-tools-cli.php": "identity uncertain: extra plugin entry",
+		"agency-base":                       "identity uncertain: child theme",
+		"group/agency-base":                 "identity uncertain: nested theme",
+	}
+	for item := range doc.Installations() {
+		id := item.Slug
+		if item.EntryID != nil {
+			id = *item.EntryID
+		}
+		x := item.Release
+		if reason := reasons[id]; reason != "" {
+			if x.State != "not_checked_source" || deref(x.Reason) != reason || x.Latest != nil || x.RequiresWP != nil || x.RequiresPHP != nil {
+				t.Error(id, x)
+			}
+			delete(reasons, id)
+			for _, flat := range reports {
+				if !strings.Contains(flat, id+" ("+item.Type+"): "+reason) {
+					t.Error(id, reason)
+				}
+			}
+		} else if id == "hello.php" || id == "agency-tools/agency-tools.php" {
+			if x.Latest == nil || x.Reason != nil {
+				t.Error(id, x)
+			}
+		}
+	}
+	if len(reasons) != 0 {
+		t.Error("missing entries", reasons)
+	}
+	for _, bad := range []string{"SECRET", "identity uncertain: child theme"} {
+		if _, err := report.Decode(strings.NewReader(strings.Replace(r.stdout, "identity uncertain: single-file plugin", bad, 1))); err == nil {
+			t.Error("accepted wrong reason")
+		}
+	}
+}
+
+func TestReleaseInput(t *testing.T) {
+	scanSupported(t)
+	data, err := os.ReadFile(releaseSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, date := range []string{"0001-01-01T00:00:00Z", "2002-12-31T23:59:59Z", "2003-01-01T00:00:00Z", "2026-12-16T10:00:00Z", "2026-12-16T10:00:01Z"} {
+		path := writeFile(t, "data.json", strings.Replace(string(data), "2026-12-15T00:00:00Z", date, 1))
+		valid := date >= "2003" && date <= "2026-12-16T10:00:00Z"
+		r := runCmd("scan", sites+"/standard", "--releases="+path)
+		if valid && r.code != 0 || !valid && (r.code != 2 || r.stdout != "") {
+			t.Errorf("%s: exit %d %s", date, r.code, r.stderr)
+		}
+	}
+	for _, s := range []string{string(data), strings.Replace(strings.Replace(string(data), `"format":"fleetrune-releases",`, "", 1), `"themes":{`, `"format":"fleetrune-releases","themes":{`, 1)} {
+		r := runCmd("scan", sites+"/standard", "--advisories="+writeFile(t, "data.json", s))
+		if r.code != 2 || !strings.Contains(r.stderr, "--releases=FILE") || strings.Contains(r.stderr, "--exploited=FILE") {
+			t.Error(r.stderr)
 		}
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"time"
 
@@ -129,11 +128,58 @@ type Entry struct {
 }
 
 var ErrInvalid = errors.New("invalid or incomplete release data")
-var head = regexp.MustCompile(`^\s*\{\s*"format"\s*:\s*"fleetrune-releases"`)
+var errGenerated = errors.New("release generated_at is before 2003-01-01 or more than 24 hours in the future")
 
-func Recognise(start []byte) bool { return head.Match(start) }
+func decoder(r io.Reader) *json.Decoder {
+	return json.NewDecoder(jsonguard.New(r, jsonguard.Limits{MaxBytes: policy.MaxReleaseBytes, MaxDepth: 4, MaxString: 2048, MaxSpace: 4096, MaxScalar: 32, ValueDepth: 3, MaxValueBytes: 16384}))
+}
 
-func Load(path string, roots []string) (*File, error) {
+// Recognise reads only as far as the top-level format field. Skip values
+// token by token since a directory can fill most of the file.
+func Recognise(path string) bool {
+	in, _, err := safeopen.Open(path, policy.MaxReleaseBytes)
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	return recognise(in)
+}
+
+func recognise(r io.Reader) bool {
+	d := decoder(r)
+	if !delim(d, '{') {
+		return false
+	}
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return false
+		}
+		if key == "format" {
+			v, err := d.Token()
+			return err == nil && v == Format
+		}
+		depth := 0
+		for {
+			v, err := d.Token()
+			if err != nil {
+				return false
+			}
+			switch v {
+			case json.Delim('{'), json.Delim('['):
+				depth++
+			case json.Delim('}'), json.Delim(']'):
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+	}
+	return false
+}
+
+func Load(path string, roots []string, now time.Time) (*File, error) {
 	resolved, err := safeopen.Resolve(path)
 	if err != nil {
 		return nil, err
@@ -146,7 +192,7 @@ func Load(path string, roots []string) (*File, error) {
 		return nil, err
 	}
 	defer in.Close()
-	f, err := Read(in)
+	f, err := read(in, now)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +211,11 @@ func (f *File) CheckOutside(root string) error {
 // Read streams directory entries. A duplicate key, unknown field or a
 // mismatch with any count refuses the whole file.
 func Read(r io.Reader) (*File, error) {
-	d := json.NewDecoder(jsonguard.New(r, jsonguard.Limits{MaxBytes: policy.MaxReleaseBytes, MaxDepth: 4, MaxString: 2048, MaxSpace: 4096, MaxScalar: 32, ValueDepth: 3, MaxValueBytes: 16384}))
+	return read(r, time.Now())
+}
+
+func read(r io.Reader, now time.Time) (*File, error) {
+	d := decoder(r)
 	f := &File{Plugins: map[string]Entry{}, Themes: map[string]Entry{}}
 	f.Core.Branches = map[string]string{}
 	directory := func(entries map[string]Entry) bool {
@@ -210,11 +260,11 @@ func Read(r io.Reader) (*File, error) {
 		},
 		"core": func() bool {
 			return fields(d, map[string]func() bool{
-				"latest": func() bool { return d.Decode(&f.Core.Latest) == nil && Branch(f.Core.Latest) != "" },
+				"latest": func() bool { return d.Decode(&f.Core.Latest) == nil && model.CoreBranch(f.Core.Latest) != "" },
 				"branches": func() bool {
 					return object(d, func(k string) bool {
 						var v string
-						if len(f.Core.Branches) >= 256 || f.Core.Branches[k] != "" || d.Decode(&v) != nil || k == "" || Branch(v) != k {
+						if len(f.Core.Branches) >= 256 || f.Core.Branches[k] != "" || d.Decode(&v) != nil || k == "" || model.CoreBranch(v) != k {
 							return false
 						}
 						f.Core.Branches[k] = v
@@ -228,6 +278,10 @@ func Read(r io.Reader) (*File, error) {
 	})
 	if !ok || len(f.Sources) != 3 {
 		return nil, ErrInvalid
+	}
+	generated, _ := time.Parse(time.RFC3339, f.GeneratedAt)
+	if !model.ValidReleaseTime(generated, now) {
+		return nil, errGenerated
 	}
 	counts := map[string]int{"core": 1, "plugins": len(f.Plugins), "themes": len(f.Themes)}
 	total := 0
@@ -285,18 +339,6 @@ func fields(d *json.Decoder, required map[string]func() bool) bool {
 	}) && len(required) == 0
 }
 
-var numbered = regexp.MustCompile(`^([0-9]+\.[0-9]+)(\.[0-9]+)?$`)
-
-// Branch returns the major.minor of a numbered core release, or "".
-func Branch(v string) string {
-	if len(v) <= policy.MaxVersionLen {
-		if m := numbered.FindStringSubmatch(v); m != nil {
-			return m[1]
-		}
-	}
-	return ""
-}
-
 // ValidUpdated accepts only the UTC timestamp written by the fetcher.
 func ValidUpdated(v string) bool {
 	const layout = "2006-01-02T15:04:05Z"
@@ -310,7 +352,9 @@ func Write(w io.Writer, f *File) error {
 	if err != nil || len(data) >= policy.MaxReleaseBytes {
 		return advisory.ErrDatasetTooLarge
 	}
-	if _, err := Read(bytes.NewReader(data)); err != nil {
+	// The fetcher stamps the file with its own clock.
+	generated, _ := time.Parse(time.RFC3339, f.GeneratedAt)
+	if _, err := read(bytes.NewReader(data), generated); err != nil {
 		return ErrInvalid
 	}
 	if _, err := w.Write(append(data, '\n')); err != nil {
@@ -343,7 +387,14 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 		return advisory.ReleaseState(installed, latest)
 	}
 	latest := f.Core.Latest
-	inv.WordPress.Release = &model.Release{Latest: &latest, State: state(inv.WordPress.Version, &latest, hints.InvalidCore)}
+	core := &model.CoreRelease{Latest: latest, State: state(inv.WordPress.Version, &latest, hints.InvalidCore)}
+	if v := inv.WordPress.Version; v != nil {
+		if branch, ok := f.Core.Branches[model.InstalledBranch(*v)]; ok {
+			core.BranchLatest = &branch
+		}
+	}
+	// Read requires latest to be at least as new as every branch.
+	inv.WordPress.Release = core
 	for _, s := range f.Sources {
 		switch s.Name {
 		case "plugins":
@@ -352,9 +403,9 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 			inv.ReleaseData.Themes = s.Coverage()
 		}
 	}
-	lookup := func(entries map[string]Entry, slug string, v *string, custom, invalid bool) *model.Release {
-		if custom {
-			return &model.Release{State: model.ReleaseOwnSource}
+	lookup := func(entries map[string]Entry, slug string, v *string, reason string, invalid bool) *model.Release {
+		if reason != "" {
+			return &model.Release{State: model.ReleaseOwnSource, Reason: &reason}
 		}
 		e, ok := entries[slug]
 		if !ok {
@@ -362,17 +413,19 @@ func (f *File) Apply(inv *model.Inventory, hints model.ReleaseHints, maxAge time
 		}
 		return &model.Release{Latest: e.Latest, State: state(v, e.Latest, invalid), RequiresWP: e.RequiresWP, RequiresPHP: e.RequiresPHP}
 	}
+	folders := inv.PluginFolders()
 	for i := range inv.Plugins {
 		p := &inv.Plugins[i]
 		slug := model.SoftwareSlug(model.ComponentPlugin, p.Slug, &p.EntryID)
-		custom := p.Kind != model.PluginStandard || p.OriginHint == model.OriginCustomUpdateSource
-		p.Release = lookup(f.Plugins, slug, p.Version, custom, hints.InvalidPlugins[p.EntryID])
+		p.Release = lookup(f.Plugins, slug, p.Version, p.ReleaseReason(folders), hints.InvalidPlugins[p.EntryID])
 	}
 	for i := range inv.Themes {
 		t := &inv.Themes[i]
-		t.Release = lookup(f.Themes, model.MatchSlug(model.ComponentTheme, t.Slug), t.Version, hints.CustomThemes[t.Slug], hints.InvalidThemes[t.Slug])
+		slug := model.MatchSlug(model.ComponentTheme, t.Slug)
+		_, listed := f.Themes[slug]
+		t.Release = lookup(f.Themes, slug, t.Version, t.ReleaseReason(listed, hints.CustomThemes[t.Slug]), hints.InvalidThemes[t.Slug])
 	}
 	for i := range inv.Composer {
-		inv.Composer[i].Release = &model.Release{State: model.ReleaseOwnSource}
+		inv.Composer[i].Release = &model.Release{State: model.ReleaseOwnSource, Reason: model.Str(model.ReleaseComposer)}
 	}
 }
