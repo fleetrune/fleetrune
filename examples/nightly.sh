@@ -16,7 +16,8 @@
 # Exit codes, this script's own (3 means something else for fleetrune scan):
 #   0  nothing needs attention; nothing is printed
 #   5  something is new: a finding, an old finding that attackers are now known
-#      to use or that is rated higher now, or an acceptance that ended
+#      to use or that is rated higher now, an acceptance that ended, a core
+#      file difference with checksums, or an update with ALERT_ON=updates
 #   4  less was checked than the last time: a site is missing, also when it was
 #      taken off the list; a scan is partial for another component or reason; a
 #      finding could not be checked again; composer.lock names another plugin or
@@ -26,7 +27,8 @@
 #      that the last run could not have found, because it did not check for them.
 #      Also copy warnings alone with ALERT_COPY_WARNINGS=1
 #   6  a coverage gap appeared or went away with FAIL_ON_INCOMPLETE=1
-#   3  the vulnerability data is too old, or has a date in the future
+#   3  stale or wrongly dated vulnerability data, or stale release data
+#      with ALERT_ON=updates
 #   2  the check could not run or could not be compared, or DIR cannot be written;
 #      also a failed coverage check, an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
 #      ALERT_COPY_WARNINGS or WAIT_MINUTES

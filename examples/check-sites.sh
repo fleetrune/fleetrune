@@ -30,8 +30,8 @@
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
 #
-# The vulnerability data, as `fleetrune-advisories fetch --source=all
-# --out-dir=DIR/data` writes it:
+# Use fetch --source=all for vulnerability data and a separate fetch
+# --source=releases for releases.json, both with --out-dir=DIR/data:
 #   DIR/data/wordfence.json       needed
 #   DIR/data/osv-packagist.json   if it is there, Composer packages are checked
 #   DIR/data/releases.json        if present, compare public releases offline

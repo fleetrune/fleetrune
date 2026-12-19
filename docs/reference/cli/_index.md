@@ -110,12 +110,26 @@ are honoured by every Go program, these included; they change performance
 and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 `tests/security`).
 
-The [copying scripts](../../guides/collect.md#prepare-the-machine) take
-`FLEETRUNE_RSYNC` for the path to the local rsync program. The
-[scheduled scripts](../../guides/schedule.md#programs-on-path) take
-`FLEETRUNE` and `FLEETRUNE_ADVISORIES` for the program paths and
-`ALERT_COPY_WARNINGS=1` for [warning-only mail](../../guides/schedule.md#copy-warnings).
-The scanner ignores these variables.
+## Script variables
+
+The scanner ignores these variables. Set them in the job that runs the
+[example scripts](../../guides/schedule.md#programs-on-path).
+
+| Variable | Default | Read by | Effect |
+| --- | --- | --- | --- |
+| `ALERT_ON` | `high,exploited` | `nightly.sh`, `upload-nightly.sh` | Which changes to report. Use `updates` alone for new releases. Each value has its own folder under `reported/`. |
+| `FAIL_ON_INCOMPLETE` | `0` | `nightly.sh` | `1` reports gaps that appear or go away. |
+| `ALERT_COPY_WARNINGS` | `0` | `nightly.sh` | `1` reports [copy warnings](../../guides/schedule.md#copy-warnings) even on an otherwise quiet night. |
+| `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
+| `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
+| `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
+| `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
+| `RSYNC_LINKS` | unset, copy links as links | `snapshot-rsync.sh` | `drop` leaves links out of the copy. The scanner then cannot report them. |
+| `RUN_DATE` | today's local date | `check-sites.sh` | Inventory folder date (`YYYY-MM-DD`). `nightly.sh` sets it so a run across midnight uses one date. |
+
+When a site asks for core checksums, `nightly.sh` adds `checksums` to its
+default. Set `ALERT_ON=high,exploited,checksums` explicitly for
+`upload-nightly.sh` in that case so both scripts use the same folder.
 
 ## Help topics
 

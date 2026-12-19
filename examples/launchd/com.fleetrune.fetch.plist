@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Fetches the vulnerability data every morning at 06:00, as the first cron line
+  Runs fetch-data.sh at 05:00 for vulnerability data (15m per source)
+  and then public releases (30m), as the first cron line
   in docs/guides/schedule.md. A LaunchAgent: it runs as you, while you are
   logged in. Install and test it as that guide says ("With launchd on a Mac").
 
@@ -27,7 +28,7 @@
   <key>StartCalendarInterval</key>
   <dict>
     <key>Hour</key>
-    <integer>6</integer>
+    <integer>5</integer>
     <key>Minute</key>
     <integer>0</integer>
   </dict>

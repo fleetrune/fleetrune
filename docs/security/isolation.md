@@ -30,8 +30,8 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
 2. The scanner in a container with no network, a read-only root filesystem,
    no capabilities, a non-root user, resource limits and read-only mounts of
    the snapshot and the dataset.
-3. The fetcher elsewhere: it needs the network and the API key; it never
-   needs site files.
+3. Run the fetcher elsewhere. It needs the network and, for Wordfence
+   only, the API key. It never needs site files.
 
 For [release comparisons](../guides/find-updates.md), fetch the public
 directories on machine A without a key. Check the counts there with

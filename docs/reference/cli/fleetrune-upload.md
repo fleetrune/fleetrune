@@ -142,6 +142,16 @@ by component type and shows when the data was generated and its age at scan time
 It marks stale data. The service gets `release_data` and each component's
 `release` unchanged, except for entries removed with their Composer packages.
 
+### Refused flags
+
+`--remove-plugins`, `--remove-themes` and `--remove-findings` give exit 2.
+The inventory has no way to say those entries were removed. The report
+could make the site look safer than it is. Mark the whole report `skip`
+in the sites file if you cannot share it.
+
+`--token` also gives exit 2. A command line can be visible to other users
+and saved in shell history. Use `--token-file` or `FLEETRUNE_CLOUD_TOKEN`.
+
 ### What `--remove-composer` leaves behind
 
 With no package list there is nothing to remove. A skipped check keeps
@@ -284,8 +294,7 @@ On macOS, access can also be given by an access control list, which the program 
 not see. `ls -le FILE` shows it, `chmod -N FILE` removes it. On Linux such access
 shows in the group part of the mode, and the file is refused.
 
-A `--token` flag is refused, because other users can see command lines and shells
-keep them. The token is never printed. A preview does not read it.
+The token is never printed. A preview does not read it.
 
 ## Output
 

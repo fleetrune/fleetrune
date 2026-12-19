@@ -42,10 +42,10 @@ Use the templates in repositories your own organisation administers. The key is
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `FLEETRUNE_REF` | `v0.3.1` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
-| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums`, `incomplete` or a combination with one severity |
+| `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited` or a combination with one severity. `checksums` and `incomplete` need a newer build |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
-| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. Add `--no-composer-dev` when your deploy runs `composer install --no-dev`: the job's own `composer install --no-dev` only puts the code in place, and says nothing about the server |
+| `SCAN_OPTIONS` | empty | more options for [`fleetrune scan`](../reference/cli/scan.md), such as `--core-dir=wp`. With a newer build, add `--no-composer-dev` if your deploy leaves out development packages |
 | `MAX_DATA_AGE` | `7d` | vulnerability data older than this fails the job |
 
 With Wordfence data, `medium` fails for every site, also a fully updated one, until you
@@ -56,26 +56,32 @@ With Wordfence data, `medium` fails for every site, also a fully updated one, un
 With private Composer packages, also set `COMPOSER_AUTH` to the content of an `auth.json` file:
 as a secret on GitHub, as a masked variable on GitLab.
 
-To fail on [core differences](core-checksums.md), use a reviewed build with
-this option. The pinned release predates it. Put trusted responses outside
-the checkout, for example in `/tmp/core-checksums`. Set `SCAN_OPTIONS` to
-`--core-checksums=/tmp/core-checksums` and `FAIL_ON` to `high,exploited,checksums`.
-The scanner then uses `--fail-on=high,exploited,checksums`. A different or
-missing listed core file gives 5, including a changed `version.php`. A requested
-comparison without a matching file gives 1. Treat both as a failed job.
+The pinned release checks the age of both advisory datasets. Its
+`inspect` exits 0 even for stale data, so the templates require a
+`Status: current` line. With a newer build they use `inspect --fail-if-stale`.
+Keep the pin for the default settings. For the options below, set
+`FLEETRUNE_REF` to the full commit ID of a build you have reviewed that
+supports them and the new `inspect` flag. The pin also predates
+`--no-composer-dev`. The job’s own `composer install --no-dev` only puts
+the code in place. It says nothing about the server.
+
+To fail on [core differences](core-checksums.md), put trusted responses
+outside the checkout. Set `SCAN_OPTIONS` to `--core-checksums=/tmp/core-checksums`
+and `FAIL_ON` to `high,exploited,checksums`. A different or missing listed
+file gives 5. A missing comparison gives a partial scan (1), which the
+templates allow with a warning. Add `incomplete` to fail on that gap too.
 
 ## Require complete coverage
 
-Use a build from source that includes `--fail-on=incomplete`. The release
-pinned in the templates predates the option. Set `FAIL_ON` to
-`high,exploited,incomplete` with that build. The templates then use
-`--include-composer=if-present`. If the site must have a lockfile, add
-`--include-composer` to `SCAN_OPTIONS`. An unreadable lockfile counts
-either way. So does a plugin or theme found only in the lockfile.
+Set `FAIL_ON` to `high,exploited,incomplete` with the reviewed build.
+The templates then use `--include-composer=if-present`. If the site must
+have a lockfile, add `--include-composer` to `SCAN_OPTIONS`. An unreadable
+lockfile counts either way. So does a plugin or theme found only in the lockfile.
 
 For a job of your own, fail on any nonzero code and save stdout even on
-failure. Try the sample site with a missing version. Here nothing reaches
-the critical threshold, so the gap gives 6.
+failure. In the sample site, Composer has locked `acme/private-toolkit`
+to `dev-main`. The scanner cannot compare that branch with a release.
+No finding reaches critical, so the gap gives 6.
 
 <!-- docs-check: exit 6 -->
 ```sh
@@ -125,7 +131,7 @@ templates always look for both.
   the plugins where the scan finds them. The packages are checked by `composer.lock`, where
   development packages [count too](check-composer-packages.md#what-the-report-means).
 
-For another CI system, this is the core of it:
+For another CI system, use the same test for the pinned release as in the templates.
 
 <!-- docs-check: skip (fragment for a CI job) -->
 ```sh
@@ -144,7 +150,8 @@ fleetrune report /tmp/inventory.json
 [ "$code" -ne 5 ] || exit 5
 # Data older than 7 days: newer vulnerabilities were not checked
 for source in wordfence osv-packagist; do
-  if ! fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d --fail-if-stale > /dev/null; then
+  if ! info=$(fleetrune-advisories inspect "/tmp/data/$source.json" --max-age=7d) ||
+    ! printf '%s\n' "$info" | grep '^Status: *current ' > /dev/null; then
     echo "The vulnerability data is old or wrongly dated: $source" >&2
     exit 1
   fi
@@ -154,11 +161,11 @@ done
 [Exit code](../reference/exit-codes.md) 1 means that the scan is partial, not that something is
 vulnerable, but a CI system fails the job on any code except 0. That is why the script handles it.
 
-Without `incomplete`, old data only gives a warning. The last
-lines fail the job for it, as `MAX_DATA_AGE` does in the templates. Without them a job with old data
-passes. Keep `--max-advisory-age` and `--max-age` the same. `inspect --fail-if-stale` ends with 1 when the
-file is valid but stale, so no text has to be read; in the inventory, `.advisories.stale` and
-`.composer_advisories.stale` say the same for the data that the scan used.
+Without `incomplete`, the scan only warns about old data. The loop
+fails the job for it. Keep `--max-advisory-age` and `--max-age` the same.
+With the newer build, `inspect --fail-if-stale` gives 1 for valid but
+stale data. In the inventory, see `.advisories.stale` and
+`.composer_advisories.stale` for the data the scan used.
 
 ## Accept a finding you have reviewed
 

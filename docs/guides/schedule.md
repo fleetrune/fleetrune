@@ -9,8 +9,9 @@ weight: 50
 Every night: fetch new data, check every site on your list, compare the result with the
 last one, and send a mail only when something needs you. Two jobs do it:
 
-1. **[fetch-data.sh](../../examples/fetch-data.sh)** gets the [vulnerability data](vulnerability-data.md). It needs the network
-   and the API key, and never reads a site.
+1. **[fetch-data.sh](../../examples/fetch-data.sh)** gets the [vulnerability data](vulnerability-data.md)
+   and the [public releases](find-updates.md). Only Wordfence needs the key.
+   The script never reads a site.
 2. **[nightly.sh](../../examples/nightly.sh)** runs
    [check-sites.sh](scan-many-sites.md#sites-on-many-servers) and
    [compares](scan-many-sites.md#see-what-is-new) the result with the last one that it
@@ -25,10 +26,10 @@ for copying and scanning on your own Linux machine.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | nothing new at your level, nothing is checked less than the last time and no warning needs a mail |
-| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, or an [acceptance](accept-findings.md) that ended |
+| 5 | something is new: a finding that is high, critical or [known to be exploited](known-exploited.md), an older one that attackers are now known to use or that is rated higher now, an [acceptance](accept-findings.md) that ended, a core file difference with `checksums`, or a new update with `ALERT_ON=updates` |
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), a site on your list could not be copied or scanned, or only copy warnings with `ALERT_COPY_WARNINGS=1` |
 | 6 | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
-| 3 | the vulnerability data is older than 7 days, or has a date more than 24 hours in the future, so that its age is not known. Check the clock of the computer that fetched it |
+| 3 | stale or wrongly dated vulnerability data, or stale release data with `ALERT_ON=updates`. Check the fetch and the clock on the machine that ran it |
 | 2 | the check could not run or could not be compared: a program is missing, or a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
 
 With `FAIL_ON_INCOMPLETE=1`, the script also checks every current inventory
@@ -60,20 +61,40 @@ nothing to compare with and prints every finding of your level. To choose anothe
 `ALERT_ON`, for example to `critical,exploited`. Each level has its own memory, so the first run
 for another level prints every finding again.
 
-For [available releases](find-updates.md), schedule a separate fetch into
-`DIR/data` at most once a day. Allow several minutes. Check the counts
-in the fetch log for gaps. `check-sites.sh` picks up `releases.json` for every scan, including those
-run by `nightly.sh`. The usual alert ignores updates. `ALERT_ON=updates`
-alone selects release alerts **instead of finding alerts**. Use a separate
-job directory if you want both schedules. Keep the usual vulnerability
-files in place.
+## Fetch releases once a day
+
+`--source=all` fetches the three vulnerability files. For
+[available releases](find-updates.md), the fetch job runs a second command.
+Allow up to 15 minutes per vulnerability source and 30 minutes for releases.
+
+<!-- docs-check: skip (network and API key) -->
+```sh
+fleetrune-advisories fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m
+fleetrune-advisories fetch --source=releases --out-dir="$HOME/fleetrune/data" --timeout=30m
+```
+
+- In cron, one line runs both commands at 05:00,
+  `0 5 * * * "$HOME/fleetrune/scripts/fetch-data.sh"`.
+- On a Mac, [launchd](#with-launchd-on-a-mac) runs the same script at 05:00.
+- On Linux, [systemd](#with-systemd-on-a-server) runs both commands in
+  `fleetrune-fetch.service` with `--out-dir=/var/lib/fleetrune/data`.
+  If the first command fails, systemd skips the second. The script tries
+  both and reports each failure.
+
+Check the counts with `fleetrune-advisories inspect "$HOME/fleetrune/data/releases.json"`.
+`check-sites.sh` uses that file whenever it exists. Keep the vulnerability
+files too. `ALERT_ON=updates` selects only release alerts. For both kinds
+of mail, run `nightly.sh` twice in the same folder. It keeps a separate
+comparison in `reported/` for each value of `ALERT_ON`.
 
 On the first run, any newer release triggers a report (exit 5).
 Later runs alert when a site and component have a newer release that
 was not already reported for that entry. The report lists the current
 fleet. The same release stays quiet while the site remains behind.
-A missing release file gives 2 and stale release data gives 3 unless
+With `ALERT_ON=updates`, a missing release file gives 2 and stale release data gives 3 unless
 a higher code applies. The scanner itself has no update threshold.
+
+## Core file alerts
 
 To include [core files](core-checksums.md), add `--core-checksums=DIR` after
 a tab on each local site's line in `sites.txt`. Use a copy with the full core.
@@ -84,6 +105,8 @@ different or missing listed file gives 5. The first run counts every such file.
 A file that still differs does not alert again, even if it changed again.
 The inventories keep no file checksums. If the next run cannot find the
 right file for a site, the script reports less checked (exit 4).
+
+## Running more than one job
 
 Two levels can have the same time in cron. Only one run works in the folder at a time; the other one
 waits for it, at most three hours (`WAIT_MINUTES`), and then ends with a message and exit code 2. Each run copies and
@@ -180,11 +203,11 @@ timer below is for local sites.
 ## With cron on your own computer
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
-list and the [scripts](../start/install.md#get-the-example-scripts). From the
-development checkout, copy the scripts for these jobs together.
+list and the [scripts](../start/install.md#get-the-example-scripts).
+Copy all the scripts from the same `next` checkout as the programs.
 
 ```sh
-mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
 cp examples/fetch-data.sh examples/nightly.sh examples/check-sites.sh \
   examples/snapshot-rsync.sh examples/snapshot-sftp.sh examples/collector.inc "$HOME/fleetrune/scripts/"
 ```
@@ -203,7 +226,7 @@ Run `~/fleetrune/scripts/fetch-data.sh` and then `~/fleetrune/scripts/nightly.sh
 <!-- docs-check: skip (crontab entries) -->
 ```text
 MAILTO=you@example.com
-0 6 * * *   "$HOME/fleetrune/scripts/fetch-data.sh"
+0 5 * * *   "$HOME/fleetrune/scripts/fetch-data.sh"
 30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh"
 ```
 
@@ -217,6 +240,17 @@ MAILTO=you@example.com
   `ssh-agent`. Use a separate key without a passphrase that
   [the server restricts to reading](scan-a-snapshot.md#a-key-that-can-only-read). If your host does not
   allow that, run `nightly.sh` by hand, for example once a week.
+
+For mail about gaps and separate mail about updates, replace the
+`nightly.sh` line with these two. Each run copies and scans the sites.
+The second run shares the day's inventories and logs with the first.
+
+```text
+30 6 * * * FAIL_ON_INCOMPLETE=1 "$HOME/fleetrune/scripts/nightly.sh"
+45 6 * * * ALERT_ON=updates "$HOME/fleetrune/scripts/nightly.sh"
+```
+
+See [script variables](../reference/cli/_index.md#script-variables) for the defaults.
 
 ### Programs on PATH
 
@@ -283,7 +317,7 @@ fetcher. They do not run a cron daemon.
 
 On a Mac, launchd is the better choice than cron: a job whose time came while the Mac was asleep
 runs when it wakes. Two files in [examples/launchd/](../../examples/launchd/) do what the two cron
-lines above do, at 06:00 and 06:30. Set up the folder, the key file and the scripts as
+lines above do, at 05:00 and 06:30. Set up the folder, the key file and the scripts as
 [for cron](#with-cron-on-your-own-computer) first, and run `nightly.sh` once by hand. Then, from a
 clone of the repository:
 
@@ -294,6 +328,22 @@ cp examples/launchd/com.fleetrune.fetch.plist examples/launchd/com.fleetrune.nig
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.fetch.plist"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.fleetrune.nightly.plist"
 ```
+
+To report gaps, put this inside the outer `<dict>` of
+`com.fleetrune.nightly.plist` before loading it. If it is already loaded,
+use `bootout` and `bootstrap` again after editing.
+
+```xml
+<key>EnvironmentVariables</key>
+<dict>
+  <key>FAIL_ON_INCOMPLETE</key>
+  <string>1</string>
+</dict>
+```
+
+For updates alone, use `ALERT_ON` and `updates` as the key and string.
+For a second job, give the copy its own file name, `Label` and output
+file and set its time to 06:45.
 
 Run each once now, and see how it ended (`last exit code`):
 
@@ -337,7 +387,7 @@ same two jobs, each with only the access it needs:
 
 Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
 files and scripts are not in the release archives: run this in a
-[clone of the repository](../start/install.md#build-from-source). On a client's server, see
+[clone of the repository](../start/install.md#build-from-source) on `next`. On a client's server, see
 [below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->
@@ -389,6 +439,8 @@ BindReadOnlyPaths=/home/example/public_html
 BindReadOnlyPaths=/home/shop/public_html
 # Optional: another level than high,exploited.
 Environment=ALERT_ON=critical,exploited
+# Optional: report gaps that appear or go away.
+Environment=FAIL_ON_INCOMPLETE=1
 ```
 
 `ProtectHome=tmpfs` with one `BindReadOnlyPaths=` line per site is the tightest

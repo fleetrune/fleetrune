@@ -590,8 +590,9 @@ func TestCollectorHelp(t *testing.T) {
 
 func TestCollectorSchedules(t *testing.T) {
 	for name, want := range map[string][]string{
-		"collector.cron":                   {"30 3 * * *", "nightly.sh"},
-		"systemd/fleetrune-snapshot.timer": {"OnCalendar=*-*-* 03:30:00", "Persistent=true"},
+		"collector.cron":                    {"0 2 * * *", "fetch-data.sh", "30 3 * * *", "nightly.sh"},
+		"launchd/com.fleetrune.fetch.plist": {"$HOME/fleetrune/scripts/fetch-data.sh"},
+		"systemd/fleetrune-snapshot.timer":  {"OnCalendar=*-*-* 03:30:00", "Persistent=true"},
 		"systemd/fleetrune-collect.service": {"User=fleetrune-collect", "check-sites.sh --copy-only /var/lib/fleetrune-collect",
 			"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "ReadWritePaths=/var/lib/fleetrune-collect/snapshots\n"},
 		"systemd/fleetrune-snapshot.service": {"User=fleetrune-scan", "Requires=fleetrune-collect.service", "After=fleetrune-collect.service",

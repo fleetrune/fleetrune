@@ -229,7 +229,7 @@
       } }
     },
     {
-      "description": "The build that wrote format 1.2 cannot predate the 0.3.1 line. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected_at.",
+      "description": "Format 1.2 requires a writer no older than the 0.3.1 line. This allows source builds after 0.3.1. The 0.3.1 release itself supports only 1.0 and 1.1. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected_at.",
       "if": { "properties": { "schema_version": { "const": "1.2" } } },
       "then": {
         "if": { "required": ["rematched"] },

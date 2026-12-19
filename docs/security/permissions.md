@@ -71,12 +71,18 @@ to size itself; that is visible in an `strace` and is not scanner logic
 
 `fleetrune-advisories` runs on a machine you control, never on a client's
 server (the API key is [yours alone](../guides/vulnerability-data.md#licence-and-attribution)).
-It needs: outbound HTTPS to `www.wordfence.com` (for the source `osv-packagist` to
-`storage.googleapis.com`; for `cisa-kev` to `www.cisa.gov` and, when that fails,
-`raw.githubusercontent.com`), for Wordfence the
-`WORDFENCE_API_KEY` environment variable, and write access to the directory
-of `--out`, or to `--out-dir` (it writes a temporary file there and renames it). It never needs
-access to any site.
+Allow outbound HTTPS to `www.wordfence.com` for Wordfence. Only this
+source needs `WORDFENCE_API_KEY`. The three sources without a key use
+the following hosts.
+
+| Source | Host |
+| --- | --- |
+| `osv-packagist` | `storage.googleapis.com` |
+| `cisa-kev` | `www.cisa.gov` and, when that fails, `raw.githubusercontent.com` |
+| `releases` | `api.wordpress.org` for core offers and pages of the public plugin and theme directories. No site details go with the requests. |
+
+The fetcher needs write access to the directory of `--out` or to `--out-dir`.
+It writes a temporary file there and renames it. It never needs access to a site.
 
 `fleetrune-upload`, if you use it, also runs on a machine you control. It needs
 read access to the inventories, the sites file and the token file, and outbound

@@ -1,7 +1,7 @@
 [1mFleetRune report: acme-shop[0m
 WordPress 6.7.1 · bedrock layout · scanned 2026-12-15 10:00 UTC · FleetRune 0.1.0
 
-[1;33m! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as[0m
+[1;33m! PARTIAL SCAN: 1 check is partial. Results below may be missing items; do not treat them as[0m
   [1;33mcomplete.[0m
   - Vulnerability check (partial): More than one kind of problem occurred, such as skipped symlinks,
     special files or unsafe names, unreadable files, limits or unknown versions.

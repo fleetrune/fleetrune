@@ -11,7 +11,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.1.0. The scan reads files only; it
 - **Possible known vulnerabilities:** 5 in 5 components (2 critical, 1 high, 1 medium, 1 low)
 - **Scan status:** partial
 
-> **Partial scan.** 1 check is incomplete, so the results below may be missing items.
+> **Partial scan.** 1 check is partial, so the results below may be missing items.
 >
 > - Vulnerability check (partial): Some installed versions could not be compared with the advisory data.
 

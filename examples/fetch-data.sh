@@ -24,8 +24,16 @@ fi
 # shellcheck source=/dev/null
 . "$HOME/fleetrune/wordfence.env"
 export WORDFENCE_API_KEY
-out=$("$path" fetch --source=all --out-dir="$HOME/fleetrune/data" --timeout=15m 2>&1) || {
-  code=$?
-  printf 'fetch failed: %s\n' "$out" >&2
-  exit "$code"
+# Try both even if a source fails. Keep the first failure for cron.
+code=0
+refresh() {
+  out=$("$path" fetch "--source=$1" --out-dir="$HOME/fleetrune/data" "--timeout=$2" 2>&1) || {
+    failed=$?
+    printf 'fetch failed (%s): %s\n' "$1" "$out" >&2
+    if [ "$code" -eq 0 ]; then code=$failed; fi
+  }
 }
+refresh all 15m
+unset WORDFENCE_API_KEY
+refresh releases 30m
+exit "$code"

@@ -300,9 +300,11 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 
 ## Partial results and warnings
 
-A partial scan exits 1 and still writes a complete, valid inventory. The text
-report names each incomplete check at the top, under `PARTIAL SCAN`. With
-`--format=json` or `--format=markdown`, and in `scan-all`, each incomplete check
+A partial scan normally exits 1 and still writes a valid inventory. The
+report lists partial and failed checks under `PARTIAL SCAN`. With
+[`--fail-on=incomplete`](reference/exit-codes.md#incomplete-coverage), a
+partial scan is one of the gaps that give 6. Exit 5 still wins.
+With `--format=json` or `--format=markdown`, and in `scan-all`, each such check
 gets one line on stderr, which says how many entries were not inspected and why:
 
 ```text
@@ -604,16 +606,22 @@ then skips the newer files:
 fleetrune: warning: skipped acme.json: not a valid FleetRune inventory (unknown field "missing_software")
 ```
 
-Each FleetRune reads the schema versions up to its own and refuses later ones rather than
-misread them: 0.1 reads 1.0, 0.2 and 0.3 also 1.1, and the next release also 1.2. Releases up to
-0.3.1 name the first field they do not know (`missing_software` from 1.1,
-`composer_development_left_out` from 1.2); later ones say `schema_version: 1.3 is newer than this
-FleetRune reads`. The same options can give 1.1 one night and 1.2 the next
+FleetRune 0.1 reads only 1.0. FleetRune 0.2 and 0.3 read through 1.1.
+They name the first field they do not know. For 1.2 that can be
+`unknown field "matched_at"` on a rematch, `unknown field "release_data"`
+on a release comparison or `unknown field "composer_development_left_out"`
+on another scan. This build reads through 1.2. For a newer format it
+names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
+
+The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
 fail today. With the Composer dataset, `check-sites.sh` writes 1.2 for sites
 without `composer.lock`. Update FleetRune and `fleetrune-upload` together.
 Use the same FleetRune version everywhere, or at least a reader that is not older
 than the scanner. `jq -r .schema_version FILE` shows what a file is.
+
+| Other skip reasons | Cause |
+| --- | --- |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
 | `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |

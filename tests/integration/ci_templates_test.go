@@ -29,6 +29,12 @@ func TestCITemplates(t *testing.T) {
 	// FAKE_FETCH=ok writes every source, =nokey all but Wordfence.
 	writeFile(t, fetcher, `#!/bin/sh
 here=$(dirname "$0")
+# The 0.3.1 fetcher refuses the new flag.
+if [ "$1" = inspect ] && [ "$FLEETRUNE_REF" = v0.3.1 ]; then
+  for a in "$@"; do [ "$a" != --fail-if-stale ] || exit 2; done
+elif [ "$1" = inspect ]; then
+  case " $* " in *" --fail-if-stale "*) ;; *) exit 2 ;; esac
+fi
 [ "$1" = fetch ] || exec "$here/real-advisories" "$@"
 out=
 for a in "$@"; do case "$a" in --out-dir=*) out=${a#--out-dir=} ;; esac; done
@@ -101,6 +107,8 @@ cp "$here/fresh/wordfence.json" "$out/"
 		{name: "failed fetch, data of yesterday", site: clean, fetch: "nokey", cached: 24 * time.Hour, passes: true, want: []string{"no open finding counts"}},
 		{name: "failed fetch, data of yesterday, finding", site: premium, fetch: "nokey", cached: 24 * time.Hour, want: []string{"open findings count for FAIL_ON"}},
 		{name: "failed fetch, old data", site: clean, fetch: "nokey", cached: 9 * 24 * time.Hour, want: []string{"the vulnerability data is older than 7d: wordfence."}, wantNot: []string{"passed"}},
+		{name: "fresh data with a newer build", site: clean, fetch: "ok", settings: map[string]string{"FLEETRUNE_REF": "newer"}, passes: true, want: []string{"no open finding counts"}},
+		{name: "old data with a newer build", site: clean, fetch: "nokey", cached: 9 * 24 * time.Hour, settings: map[string]string{"FLEETRUNE_REF": "newer"}, want: []string{"older than 7d: wordfence."}},
 		{name: "failed fetch, old data allowed", site: clean, fetch: "nokey", cached: 9 * 24 * time.Hour, settings: map[string]string{"MAX_DATA_AGE": "30d"}, passes: true, want: []string{"no open finding counts"}},
 		{name: "old data, new fetch", site: premium, fetch: "ok", cached: 9 * 24 * time.Hour, want: []string{"open findings count for FAIL_ON"}, wantNot: []string{"older than"}},
 	}

@@ -59,9 +59,13 @@ Two programs, on purpose:
 | --- | --- | --- |
 | Where it runs | on or near the sites | on one machine of yours |
 | Reads sites | yes, read-only | never; it takes no site path |
-| Network code | none in the binary | HTTPS to `www.wordfence.com`, and for the two sources without a key to `storage.googleapis.com` and `www.cisa.gov` (or its copy on `raw.githubusercontent.com`) |
+| Network code | none in the binary | HTTPS to `www.wordfence.com` and, for the three sources without a key, to `storage.googleapis.com`, `www.cisa.gov` (or its copy on `raw.githubusercontent.com`) and `api.wordpress.org` |
 | Secrets | none; it ignores `WORDFENCE_API_KEY` | the Wordfence API key, from the environment |
 | Writes | see below | the dataset file you name with `--out`, or one per source in `--out-dir` |
+
+For [releases](../guides/find-updates.md), the fetcher asks `api.wordpress.org`
+for core offers and pages of the public plugin and theme directories.
+It sends no site name, installed versions or list of components.
 
 A separate program, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
 service that is not publicly available yet. It takes inventories, not sites, shows

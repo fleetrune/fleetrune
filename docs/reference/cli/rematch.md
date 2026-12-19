@@ -6,7 +6,7 @@ weight: 24
 
 # fleetrune rematch
 
-In development. Use the same matcher as [scan](scan.md) on a saved
+Use the same matcher as [scan](scan.md) on a saved
 component list. The site can be offline. For a fleet, see
 [find affected sites](../../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit).
 
@@ -46,8 +46,8 @@ gets a clock warning. A collection further ahead is refused. In a directory
 the other inventories are still compared. If a report exceeds the output
 limit, the run stops and names the input and how many reports were written.
 
-Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
-or output failure. Findings alone do not change the code.
+Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory,
+a collection more than 24 hours ahead or output failure. Findings alone do not change the code.
 
   fleetrune rematch before --advisories=data.json --out-dir=after
   fleetrune fleet diff before after

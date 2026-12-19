@@ -1,4 +1,4 @@
-# Downloads the vulnerability data. The only unit that sees the API key.
+# Downloads the vulnerability data and public releases. The only unit that sees the API key.
 # The separate snapshot collector has its own SSH key.
 #
 # Install it only on a machine you control: the key belongs to your Wordfence
@@ -10,10 +10,10 @@
 # systemd reads it as root before switching to User=, so the fleetrune user
 # never needs to read the file itself.
 #
-# When one source fails, the unit fails, the other files are still renewed and
-# the failed one keeps its old file.
+# The first command tries all three vulnerability sources. If it fails,
+# systemd skips the release fetch. A failed fetch keeps the old file.
 [Unit]
-Description=FleetRune: fetch the vulnerability data
+Description=FleetRune: fetch vulnerability data and releases
 Wants=network-online.target
 After=network-online.target
 
@@ -23,6 +23,7 @@ User=fleetrune
 Group=fleetrune
 EnvironmentFile=/etc/fleetrune/wordfence.env
 ExecStart=/usr/local/bin/fleetrune-advisories fetch --source=all --out-dir=/var/lib/fleetrune/data --timeout=15m
+ExecStart=/usr/local/bin/fleetrune-advisories fetch --source=releases --out-dir=/var/lib/fleetrune/data --timeout=30m
 
 # Hardening: it needs the network and one writable directory, nothing else.
 NoNewPrivileges=yes

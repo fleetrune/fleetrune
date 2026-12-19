@@ -254,6 +254,8 @@ site.
   --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
                                 Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
+  --offline                     accepted for compatibility. It has no effect.
+                                The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
   --dry-run                     print, per site, the layouts looked for, the paths
@@ -369,8 +371,9 @@ Commands:
                                       OLD. Prints one line when there is nothing
                                       of the kind
                --min-severity=LEVEL   as for findings
-               --fail-on=LEVEL        exit code 5 when something of this kind is
-                                      new; the levels are those of findings.
+               --fail-on=low|medium|high|critical|exploited|checksums
+                                      exit code 5 when something of this kind is
+                                      new. diff does not accept incomplete.
                                       Counts also what the flags above leave out.
                                       Exit code 1 when less was checked than in
                                       OLD: a site was not scanned now or could
@@ -589,8 +592,8 @@ gets a clock warning. A collection further ahead is refused. In a directory
 the other inventories are still compared. If a report exceeds the output
 limit, the run stops and names the input and how many reports were written.
 
-Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory
-or output failure. Findings alone do not change the code.
+Exit codes: 0 complete, 1 partial, 2 bad options or data, 4 invalid inventory,
+a collection more than 24 hours ahead or output failure. Findings alone do not change the code.
 
   fleetrune rematch before --advisories=data.json --out-dir=after
   fleetrune fleet diff before after

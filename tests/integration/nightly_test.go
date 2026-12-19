@@ -471,13 +471,29 @@ func TestNightlyAttribution(t *testing.T) {
 	}
 }
 
+func TestSystemdFetch(t *testing.T) {
+	unit := readTemplate(t, "systemd/fleetrune-fetch.service")
+	const fetch = "ExecStart=/usr/local/bin/fleetrune-advisories fetch "
+	const out = " --out-dir=/var/lib/fleetrune/data "
+	if !strings.Contains(unit, "Type=oneshot\n") || !strings.Contains(unit,
+		fetch+"--source=all"+out+"--timeout=15m\n"+
+			fetch+"--source=releases"+out+"--timeout=30m\n") {
+		t.Error("fleetrune-fetch.service must fetch vulnerability data and releases separately")
+	}
+}
+
 func TestScheduledFetch(t *testing.T) {
 	needTool(t, "sh")
 	home := t.TempDir()
 	path := filepath.Join(home, "my fetcher")
 	writeFile(t, path, `#!/bin/sh
-[ "$WORDFENCE_API_KEY" = synthetic ] || exit 1
-echo "$*" > "$HOME/calls"
+case "$2" in
+  --source=all) [ "$WORDFENCE_API_KEY" = synthetic ] || exit 1 ;;
+  --source=releases) [ -z "$WORDFENCE_API_KEY" ] || exit 1 ;;
+esac
+echo "$*" >> "$HOME/calls"
+echo "progress" >&2
+if [ -f "$HOME/$2" ]; then exit 4; fi
 `)
 	if err := os.Chmod(path, 0o700); err != nil {
 		t.Fatal(err)
@@ -493,8 +509,25 @@ echo "$*" > "$HOME/calls"
 	if r := run(path); r.code != 0 || r.stdout+r.stderr != "" {
 		t.Fatalf("fetch: %d %s", r.code, r.out())
 	}
-	if raw, err := os.ReadFile(filepath.Join(home, "calls")); err != nil || string(raw) != "fetch --source=all --out-dir="+home+"/fleetrune/data --timeout=15m\n" {
+	want := "fetch --source=all --out-dir=" + home + "/fleetrune/data --timeout=15m\n" +
+		"fetch --source=releases --out-dir=" + home + "/fleetrune/data --timeout=30m\n"
+	calls := filepath.Join(home, "calls")
+	if raw, err := os.ReadFile(calls); err != nil || string(raw) != want {
 		t.Errorf("fetch: %v %q", err, raw)
+	}
+	for _, source := range []string{"all", "releases"} {
+		writeFile(t, calls, "")
+		fail := filepath.Join(home, "--source="+source)
+		writeFile(t, fail, "")
+		if r := run(path); r.code != 4 || !strings.Contains(r.stderr, source) {
+			t.Errorf("failed %s: %d %s", source, r.code, r.out())
+		}
+		if raw, err := os.ReadFile(calls); err != nil || string(raw) != want {
+			t.Errorf("fetch with failed %s: %v %q", source, err, raw)
+		}
+		if err := os.Remove(fail); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -683,4 +716,10 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.check("later release", alert, 5, []string{"6.9.1", "shop"}, nil)
 	n.next()
 	n.check("later release without opt-in", nil, 0, nil, nil)
+	n.next()
+	stale := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().AddDate(0, 0, -9).Format(time.RFC3339), 1)
+	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(stale, `:"6.9"`, `:"6.9.1"`))
+	n.check("stale release data", alert, 3, []string{"release data is older"}, nil)
+	n.next()
+	n.check("stale release data without opt-in", nil, 0, nil, nil)
 }

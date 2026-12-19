@@ -20,8 +20,9 @@ an encrypted disk, out of shared folders and repositories.
 
 ## Prepare the machine
 
-Start in a development checkout with [setup-collector.sh](../../examples/setup-collector.sh).
-[Install FleetRune](../start/install.md). Use Bash, OpenSSH and a current, patched
+[Build FleetRune](../start/install.md#build-from-source) from `next`.
+Use [setup-collector.sh](../../examples/setup-collector.sh) from the same checkout.
+Use Bash, OpenSSH and a current, patched
 `rsync` on the copying machine. For `--from` with IPv6, a network or a list of addresses,
 you need Python 3 there too. A single IPv4 address works without it.
 
@@ -61,14 +62,15 @@ umask 077
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
 base="$HOME/fleetrune"
 scripts="$base/scripts"
-cp examples/setup-collector.sh examples/collector.inc examples/snapshot-rsync.sh examples/snapshot-sftp.sh examples/check-sites.sh examples/nightly.sh "$scripts/"
+cp examples/fetch-data.sh examples/setup-collector.sh examples/collector.inc examples/snapshot-rsync.sh examples/snapshot-sftp.sh examples/check-sites.sh examples/nightly.sh "$scripts/"
 chmod 700 "$scripts"/*.sh
 ```
 
 [Fetch the data](vulnerability-data.md) into `$base/data` or copy it there from a separate
 fetch job. You need `wordfence.json`. With `osv-packagist.json` the scripts also copy
 `composer.lock` and check the packages. Add `cisa-kev.json` for known exploitation.
-Keep the API key out of the scan job.
+For [available updates](find-updates.md), fetch `releases.json` separately
+with `--source=releases --timeout=30m`. Keep the API key out of the scan job.
 
 ### With two accounts on Linux
 
@@ -98,11 +100,12 @@ sudo install -m 0644 examples/systemd/fleetrune-collect.service examples/systemd
 ```
 
 [Fetch the data](vulnerability-data.md) separately. After each fetch, install the files
-before collection starts. This example uses all three. Only `wordfence.json` is required.
+before collection starts. Only `wordfence.json` is required. The example
+includes `releases.json` from the [separate release fetch](schedule.md#fetch-releases-once-a-day).
 
 <!-- docs-check: skip (Linux accounts and a separate fetch) -->
 ```sh
-sudo install -m 0640 -g fleetrune-collect "$HOME/fleetrune/data/wordfence.json" "$HOME/fleetrune/data/osv-packagist.json" "$HOME/fleetrune/data/cisa-kev.json" "$c/data/"
+sudo install -m 0640 -g fleetrune-collect "$HOME/fleetrune/data/wordfence.json" "$HOME/fleetrune/data/osv-packagist.json" "$HOME/fleetrune/data/cisa-kev.json" "$HOME/fleetrune/data/releases.json" "$c/data/"
 ```
 
 Open a shell as the collector. Set the two variables in that shell.
@@ -432,8 +435,10 @@ For custom layouts add `--core-dir=wp --content-dir=content` between `rsync` and
 source. Only layout options pass to the scan. Bedrock is detected automatically for
 the copy and scan.
 
-Both schedules run the same [nightly comparison](schedule.md) at 03:30. Schedule a
-separate refresh of the data before then. A failed transfer gives a missing result,
+Both schedules run the same [nightly comparison](schedule.md) at 03:30.
+The cron example runs `fetch-data.sh` at 02:00. With systemd, schedule the
+separate fetch and install the files as [above](#with-two-accounts-on-linux)
+before 03:30. A failed transfer gives a missing result,
 even if yesterday's copy is on disk. Other sites are still checked. Read the first
 report and check the number of inventories before enabling the schedule. Later runs
 are quiet when nothing gets worse. [Exit codes](../reference/exit-codes.md#the-example-scripts)
@@ -452,7 +457,10 @@ env -i HOME="$HOME" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin FLEETRUN
 fleetrune scan-all --missing --sites-file="$base/hosting.txt" --out="$base/inventories/$(date +%F)"
 ```
 
-Read `$base/last-run.log` for the copy and scan output. Add the two lines from
+Read `$base/last-run.log` for the copy and scan output. On your own machine,
+[set up the key file](schedule.md#with-cron-on-your-own-computer) and test
+`"$scripts/fetch-data.sh"` first. Omit the fetch line if another machine
+supplies the files. Add the lines from
 `collector.cron` with `crontab -e`. Check [mail delivery](schedule.md#with-cron-on-your-own-computer).
 A sleeping Mac can miss the job. Both steps run as the same user. Cron gives the
 scanner no operating system barrier against reading the key or using the network.

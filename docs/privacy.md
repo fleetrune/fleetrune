@@ -21,16 +21,20 @@ Links to GitHub and Wordfence lead to sites with their own policies.
 ## The programs
 
 The scanner, `fleetrune`, has no network code and sends nothing to anyone. The
-fetcher, `fleetrune-advisories`, connects to the sources you ask it for: Wordfence, which
-gets your API key, and the public files of OSV and CISA. It sends nothing about your
-sites. The project receives no data from either.
+fetcher, `fleetrune-advisories`, contacts the sources you choose. Only
+Wordfence gets your API key. Three sources need no key. OSV and CISA
+serve public files. For releases, the fetcher asks `api.wordpress.org`
+for core offers and pages of the public plugin and theme directories.
+The service sees the fetcher's IP address and version. No site name,
+installed versions or component list go with the requests. The project
+receives no data from the scanner or fetcher.
 
 A separate program, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
 service that is not publicly available yet. It shows what it would send and sends
 nothing without `--send`
 ([what leaves your machine](security/data-collection.md#what-fleetrune-upload-sends)).
 
-Neither program contains AI or connects to an AI service. If you give a
+None of these programs contains AI or connects to an AI service. If you give a
 [brief](guides/ai-assistant.md) to an AI assistant, its company receives what is in the file, under the
 terms you have with it. The brief has no names of sites, and the page lists what it does have. What
 you type into the chat, such as the name of a client, and the output of the commands the assistant

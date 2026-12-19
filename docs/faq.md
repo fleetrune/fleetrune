@@ -304,7 +304,7 @@ not a security boundary.
 
 ### Does it run on Windows?
 
-Yes. [Build from the development source](start/install.md#windows) with
+Yes. [Build from `next`](start/install.md#windows) with
 `go build ./cmd/fleetrune`. Run `scan` once per site on local NTFS. Give
 the path without links or junctions. There is no Windows download
 or `scan-all`. Use WSL or a Linux container for the released
@@ -341,8 +341,10 @@ download before you run it.
 ### What data leaves my machine?
 
 None from the scanner. You decide where inventories go. The fetcher sends
-your API key to Wordfence and receives the feed; the two sources without a key only see
-a download of a public file. Inventories themselves
+your API key only to Wordfence. Three sources need no key. OSV and CISA
+serve public files. For releases, the fetcher asks `api.wordpress.org` for
+core offers and pages of the public plugin and theme directories. It sends
+no site name, installed versions or list of components. Inventories themselves
 can be sensitive (they list what is vulnerable where); see
 [what can still be sensitive](security/data-collection.md#what-can-still-be-sensitive).
 

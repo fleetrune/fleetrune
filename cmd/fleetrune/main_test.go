@@ -334,6 +334,19 @@ func TestHelpPages(t *testing.T) {
 	}
 }
 
+func TestHelpOptions(t *testing.T) {
+	for _, tc := range []struct{ topic, want string }{
+		{"scan-all", "--offline"},
+		{"scan-all", "--no-color"},
+		{"fleet", "diff does not accept incomplete"},
+		{"rematch", "4 invalid inventory, a collection more than 24 hours ahead"},
+	} {
+		if !strings.Contains(flatten(runCmd("help", tc.topic).stdout), tc.want) {
+			t.Errorf("help %s lacks %q", tc.topic, tc.want)
+		}
+	}
+}
+
 func TestVersion(t *testing.T) {
 	for _, a := range []string{"version", "--version"} {
 		r := runCmd(a)

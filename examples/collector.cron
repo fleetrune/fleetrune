@@ -1,5 +1,7 @@
 # In the dedicated user's crontab (crontab -e). Put one line per site
-# in $HOME/fleetrune/hosting.txt and refresh the data in a separate job.
-# Cron runs both steps as this user. See docs/guides/collect.md.
+# in $HOME/fleetrune/hosting.txt. On your own machine, put the key in
+# $HOME/fleetrune/wordfence.env (0600). Omit the fetch if data comes from
+# another machine. See docs/guides/collect.md.
 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+0 2 * * * "$HOME/fleetrune/scripts/fetch-data.sh"
 30 3 * * * "$HOME/fleetrune/scripts/nightly.sh" "$HOME/fleetrune"

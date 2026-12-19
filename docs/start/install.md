@@ -6,16 +6,17 @@ weight: 10
 
 # Install
 
-You get two programs: `fleetrune`, which scans and reports and has no network
-code, and `fleetrune-advisories`, which downloads vulnerability data. Each is
-one static binary with no installer, no configuration file and no background
-process.
+`fleetrune` scans and reports without network access. `fleetrune-advisories`
+downloads vulnerability and release data. Build from `next` for release
+comparisons and the optional
+[`fleetrune-upload`](#the-program-for-fleetrune-cloud).
+Each is one static binary with no background process.
 
 | You have | Use |
 | --- | --- |
 | a Mac with Homebrew | [Homebrew](#homebrew-macos) |
 | Linux, or a Mac without Homebrew | [a download](#download) |
-| Windows with Go and local NTFS | [Build from source](#windows) for one site |
+| Windows with Go and local NTFS | [Build from source](#windows) and scan one site at a time |
 | Go 1.26 or newer on Linux or macOS | [`go install`](#with-go) |
 | Docker | [a container image](#container-image) |
 | a need to review the code first | [source](#build-from-source) |
@@ -57,7 +58,7 @@ sha256sum --ignore-missing -c checksums.txt
 
 The checksum finds a damaged download. To check that the files come from this
 project, [verify the signature](../security/verify-a-release.md) before you go
-on. Then unpack the two programs and install them:
+on. Then unpack and install the scanner and fetcher:
 
 <!-- docs-check: skip (installs into system directories) -->
 ```sh
@@ -120,9 +121,12 @@ $ fleetrune-advisories --version
 fleetrune-advisories 0.3.1-dev
 ```
 
-The clone is of the release that these pages describe. Without `--branch v0.3.1` you get the newest
-development state, which can differ from them. Every plain source build says `0.3.1-dev`. `make build` does the same and adds
-the version from Git; [building and testing](../contributing/build.md#build) has the details.
+The command above gets the release. For the features in
+[From 0.3 to the next release](upgrade.md#from-03-to-the-next-release),
+use `--branch next` in place of `--branch v0.3.1`. Build the programs
+and take the scripts from the same commit. A plain source build says
+`0.3.1-dev`. `make build` adds the version from Git.
+See [building and testing](../contributing/build.md#build).
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
 
@@ -131,16 +135,34 @@ building and scanning work offline.
 
 ## Get the example scripts
 
-Some guides use small scripts that are not in the release archives. A clone of the
-repository has them in `examples/`. Without a clone, download them once:
+The scripts are in `examples/` in a clone, outside the release archives.
+Use the same revision as the programs. Without a clone, download these
+four scripts for the release.
 
 <!-- docs-check: skip (downloads from GitHub) -->
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
-curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.3.1/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly}.sh
+curl -fL --remote-name-all https://raw.githubusercontent.com/fleetrune/fleetrune/v0.3.1/examples/{check-sites,nightly,snapshot-rsync,snapshot-sftp}.sh
 chmod +x ./*.sh
 ```
+
+For [scheduled scans](../guides/schedule.md), [restricted copies](../guides/collect.md)
+and uploads as described here, build from `next`. The tag `v0.3.1` lacks
+the fetch, collector and upload scripts. Copy the files from `examples/`
+or download them by commit ID. Run this from the clone you built.
+
+<!-- docs-check: skip (downloads from GitHub) -->
+```sh
+ref=$(git rev-parse HEAD)
+mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
+cd "$HOME/fleetrune/scripts"
+url="https://raw.githubusercontent.com/fleetrune/fleetrune/$ref/examples"
+curl -fL --remote-name-all "$url"/{check-sites,nightly,snapshot-rsync,snapshot-sftp,upload-nightly,fetch-data,setup-collector}.sh "$url/collector.inc"
+chmod +x ./*.sh
+```
+
+Read them before you run them. Keep `collector.inc` beside the scripts.
 
 | Script | What it does |
 | --- | --- |
@@ -149,17 +171,9 @@ chmod +x ./*.sh
 | [snapshot-rsync.sh](../../examples/snapshot-rsync.sh) | copies what a scan needs from one site, with `rsync` |
 | [snapshot-sftp.sh](../../examples/snapshot-sftp.sh) | the same over SFTP |
 | [upload-nightly.sh](../../examples/upload-nightly.sh) | runs `nightly.sh` and sends its results to [FleetRune Cloud](../guides/upload-to-cloud.md#6-run-it-every-night), which is not publicly available yet |
-
-For the new [cron and launchd jobs](../guides/schedule.md) copy
-[fetch-data.sh](../../examples/fetch-data.sh) and the other scripts from
-`examples/` in the development checkout. The release download lacks the
-fetch script and the new options for paths and copy warnings.
-
-For [restricted copies](../guides/collect.md) use the development checkout. The release
-download above lacks `setup-collector.sh`, `collector.inc` and the `--identity`, `--port` and `--ssh-config` options.
-
-They are short, so read them before you run them. Use the scripts of the version you
-have installed: they use its flags.
+| [fetch-data.sh](../../examples/fetch-data.sh) | fetches vulnerability data and public releases before the scan |
+| [setup-collector.sh](../../examples/setup-collector.sh) | prepares and checks a restricted SSH login |
+| [collector.inc](../../examples/collector.inc) | shared checks for the scripts that use the restricted login |
 
 ## One folder for everything
 
@@ -170,6 +184,7 @@ in it:
 | Name | What it is |
 | --- | --- |
 | `data/` | the [vulnerability data](../guides/vulnerability-data.md): `wordfence.json`, `osv-packagist.json`, `cisa-kev.json` |
+| `data/releases.json` | the [public release file](../guides/find-updates.md), fetched separately with `--source=releases` |
 | `sites.txt` | your [list of sites](../guides/scan-many-sites.md#make-a-list) on this machine |
 | `hosting.txt` | instead of it, or next to it: [sites on other servers](../guides/scan-many-sites.md#sites-on-many-servers) |
 | `accepted.json` | the findings you have [accepted](../guides/accept-findings.md), if any |
@@ -186,7 +201,7 @@ option and has no default folder.
 
 ## Put it where you need it
 
-- **On this machine:** both programs in a directory on your `PATH`, such as
+- **On this machine:** the scanner and fetcher in a directory on your `PATH`, such as
   `/usr/local/bin`. Homebrew does this for you.
 - **On a web server:** copy only `fleetrune`, never the Wordfence API key.
   [Run it on a server](../guides/run-on-a-server.md) has the steps.
@@ -195,27 +210,53 @@ option and has no default folder.
 
 ## Windows
 
-Windows stays source-only until native CI passes and release verification
-covers archives containing `.exe` files. Use WSL or a Linux container for
-a release build.
-
-Use a checkout of the development source. The release tag above predates
-Windows scanning. Run these commands in PowerShell at the top of the checkout.
+There is no Windows download. Use Git and Go on local NTFS.
+The release tag above predates Windows scanning. In PowerShell, clone
+`next` and build the scanner.
 
 ```powershell
+git clone --branch next https://github.com/fleetrune/fleetrune.git
+Set-Location fleetrune
 go build ./cmd/fleetrune
-.\fleetrune.exe scan .\testdata\sites\standard --format=json
+.\fleetrune.exe scan .\testdata\sites\standard --advisories=.\testdata\advisories\sample-advisories.json --format=json
 ```
 
-Use a local NTFS directory without links or junctions. The scanner expands
-8.3 names in the path to the site. Use long names inside it.
-Run `scan` once per site. Windows has no `scan-all`.
+Use `scan` once per site. The scanner expands 8.3 names on the way to
+the site. Use long names inside it and avoid links and junctions.
+`report`, `validate`, `schema`, `fleet`, `help` and `version` work too.
+Use `rematch` with stdout. Windows cannot check the permissions needed
+for `rematch --out-dir` or `scan-all`, including `--missing` and `--dry-run`.
+
+For several sites, use PowerShell 7.4 or newer so `>` keeps the JSON
+bytes as written. Run this from the same clone. Pick a private output
+folder outside every site. A new folder for each run keeps old results
+out of the summary.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$out = Join-Path $HOME ("fleetrune-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $out | Out-Null
+$data = '.\testdata\advisories\sample-advisories.json'
+foreach ($name in 'standard', 'bedrock') {
+    .\fleetrune.exe scan ".\testdata\sites\$name" --label=$name --advisories=$data --format=json > "$out\$name.json"
+    if ($LASTEXITCODE -notin 0, 1) { throw "Scan failed for $name (exit $LASTEXITCODE)" }
+}
+.\fleetrune.exe fleet summary $out
+```
+
+A partial scan (1) still gives an inventory. For a scheduled run, save
+the loop and summary as a `.ps1` file. In Task Scheduler choose a daily
+trigger, run `pwsh.exe -NoProfile -File C:\jobs\scan.ps1` and set **Start in**
+to the clone. Use your own paths and a fresh dataset. For
+[`nightly.sh`](../guides/schedule.md), use a Linux build and cron in WSL.
+
 [Windows limits](../reference/limits-and-platforms.md#windows) and
 [build checks](../contributing/build.md#windows).
 
 ## The program for FleetRune Cloud
 
-`fleetrune-upload` sends reports to FleetRune Cloud, a hosted service that is not
+Build `fleetrune-upload` from the same `next` checkout as the scanner.
+It sends reports to FleetRune Cloud, a hosted service that is not
 publicly available yet. Nothing else needs it. How to get it:
 [upload to FleetRune Cloud](../guides/upload-to-cloud.md).
 

@@ -134,6 +134,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- Text and Markdown reports say “1 check is partial”. The coverage
+  threshold `--fail-on=incomplete` also counts gaps in complete scans.
+- The cron, launchd and systemd examples fetch public releases separately
+  with a 30-minute timeout. `--source=all` still fetches only vulnerability data.
 - Markdown tables in `scan`, `report` and `fleet findings` now show
   component names as `akismet (plugin)` instead of `plugin akismet`.
 - With `FAIL_ON_INCOMPLETE=1`, `nightly.sh` lists sites without a new
@@ -170,10 +174,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   they name the same version as the scan did ("6.7.2, not 6.7.1", "later than 6.7.1") and explain
   it, instead of "at least 6.7.1". Files of format 1.0 and 1.1 give the same output as before,
   except for the fix below.
-- `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune 0.3 and earlier refuse a
-  file of 1.2 as `not a valid FleetRune inventory (unknown field "composer_development_left_out")`,
-  naming the first field that they do not know: `validate` and `report` stop, and `fleet` skips
-  the file with a warning.
+- `validate`, `report` and `fleet` accept inventory schema 1.2. FleetRune
+  0.3 and earlier name the first unknown field, such as `matched_at`,
+  `release_data` or `composer_development_left_out`. `validate` and `report`
+  refuse the file and `fleet` skips it with a warning.
 - `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. Every field
   of 1.2 is sent as the scanner wrote it, and a report with a field that the format does not have
   is invalid, as before. The preview counts the components that have `update_advice` (version
@@ -194,6 +198,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- The CI templates check for stale advisory data with the pinned 0.3.1
+  fetcher, which does not accept `--fail-if-stale`.
+- The documentation site keeps the released inventory schema at its 1.1
+  address and publishes 1.2 separately.
 - The `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
 

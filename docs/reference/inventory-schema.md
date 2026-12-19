@@ -25,7 +25,8 @@ with the same meaning, and adds four at the top and eleven in each finding
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). `schemas/inventory-v1.json` covers all three;
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
-0.1 published it.
+0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
+is the schema shipped with 0.3.1. That release cannot read 1.2.
 
 Two consequences for anything that reads the JSON:
 
@@ -114,7 +115,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 Only format 1.2 can report an absent optional composer.lock.
 
-The build that wrote format 1.2 cannot predate the 0.3.1 line. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected\_at.
+Format 1.2 requires a writer no older than the 0.3.1 line. This allows source builds after 0.3.1. The 0.3.1 release itself supports only 1.0 and 1.1. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected\_at.
 
 Only a rematch has matched\_at, matched\_by and rematched. It always writes 1.2. A stale collection makes the result partial.
 
@@ -535,7 +536,7 @@ A saved report can tell this from `skipped not_found` with an explicit
 
 When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
 check Composer automatically. They write inventory 1.2 for every site
-without `composer.lock`. Releases before this one cannot read those files.
+without `composer.lock`. FleetRune through 0.3.1 cannot read those files.
 Update FleetRune and `fleetrune-upload` together.
 
 [`rematch`](cli/rematch.md) always writes 1.2, including for a 1.0 or 1.1
@@ -558,8 +559,9 @@ A 1.0 or 1.1 input gets a skipped `core_checksums` check. The count in
 absent package list gives `composer_advisories: null`. A further rematch
 keeps the original collection time and replaces the comparison.
 
-The first development build that writes 1.2 is on the 0.3.1 line.
-A numbered build older than that cannot have written the file. Check
+The version check allows builds from the 0.3.1 line because a plain
+build of `next` can say `0.3.1-dev`. The 0.3.1 release itself writes
+only 1.0 and 1.1. Check
 `scanner_version` on a scan and `matched_by` on a rematch. The original
 collector can be older. A local build name such as `dev` gives no date.
 
@@ -583,8 +585,8 @@ additional check ID. Without the option they are absent even in 1.2.
   (distinct slugs saved) and `results` (largest reported total). For an
   older complete file without totals, both equal the saved count. Each
   directory must have 99% to 100% of its total before rounding. The two
-  totals together cannot exceed 150,000. These counts became required
-  during development of 1.2. Scan again for older release comparisons.
+  totals together cannot exceed 150,000. Scan again if an older
+  comparison lacks these counts.
 - `release.latest` is the listed version or null. `requires_wp` and
   `requires_php` are the listed release's requirements or null. The outer
   fields come from the installed headers. No PHP version is detected.
@@ -596,13 +598,13 @@ additional check ID. Without the option they are absent even in 1.2.
 - `release.reason` is present only for `not_checked_source`. It names the
   source or says why the [identity is uncertain](../guides/find-updates.md#check-the-source).
   The listed version and requirements are null. Scan again if an older
-  development inventory lacks these reasons.
+  inventory lacks these reasons.
 - `plugins[].release.note` says "main file unknown: several plugin entries in this folder"
   when several standard entries share a folder and no single file matches
   the folder name ignoring case. Each gets the usual comparison unless
   it has a custom update source. With one matching file, the others get
   `not_checked_source` and the extra entry reason. Scan again if an older
-  development inventory used the previous rule.
+  inventory used the previous rule.
 - `release.state` is independent of `fixed_version`, `update_to` and
   `update_advice`. The comparison uses the [version key](matching.md#version-comparison)
   of the component type, as the fleet views do: `v7.2` and `7.2` are one
@@ -878,9 +880,9 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 - **Major version (2.0)**: anything else, including new values for `status`,
   `checks[].status`, `checks[].id`, `severity` or `kind`, tighter
   constraints, or a changed sort order.
-- **Format 1.2 is still in development.** Its sixth check and result were
-  added before the format was frozen. Scan again if you saved an earlier
-  development build's 1.2 file. The two released formats are unchanged.
+- **Format 1.2 is not frozen.** The sixth check and its result were added
+  before publication. Scan again if you saved an earlier 1.2 file without
+  them. The released formats 1.0 and 1.1 are unchanged.
 - **Before 0.1.0**, schema 1.0 was not frozen: pre-release
   builds added the required fields `advisories.stale`, `checks[].skipped`
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from
@@ -888,14 +890,13 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   on, these rules apply.
 - **A scan writes the oldest version that can hold its result**, so 1.0 without
   the options above. Nothing changes for your readers until you use one.
-- **Readers in FleetRune** (`validate`, `report`, `fleet`) are strict: 0.1 accepts
-  exactly `"1.0"`, 0.2 and 0.3 also `"1.1"`, and the next release also `"1.2"`. All of them reject
-  unknown fields. A newer inventory will be refused by an older FleetRune, never misread. 0.1 to
-  0.3 name the first field they do not know (`unknown field "missing_software"`, `unknown field
-  "composer_development_left_out"`); from the next release on the message names the version:
-  `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`. Upgrade
-  FleetRune to read newer files.
-  `fleetrune-upload` and FleetRune Cloud take 1.2 too.
+- **Readers in FleetRune** (`validate`, `report`, `fleet`) reject unknown
+  fields. FleetRune 0.1 reads only 1.0, and 0.2 and 0.3 read through 1.1.
+  They name the first unknown field. Examples include `missing_software`
+  in 1.1 and `matched_at`, `release_data` or `composer_development_left_out`
+  in 1.2. This build reads through 1.2 and names a newer version in the
+  message `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
+  `fleetrune-upload` accepts original scans in all three formats.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
 - A change to the Go types in `internal/model` is a schema change by

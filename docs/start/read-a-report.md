@@ -34,7 +34,7 @@ $ fleetrune scan testdata/sites/standard --label="Example client" --advisories=t
 FleetRune report: Example client
 WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.3.1
 
-! PARTIAL SCAN: 1 check is incomplete. Results below may be missing items; do not treat them as
+! PARTIAL SCAN: 1 check is partial. Results below may be missing items; do not treat them as
   complete.
   - Vulnerability check (partial): Some installed versions could not be compared with the advisory
     data.

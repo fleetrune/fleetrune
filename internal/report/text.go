@@ -109,7 +109,7 @@ func (r *textReport) header(asOf time.Time) {
 		if inv.Rematched {
 			what = "COMPARISON"
 		}
-		msg := fmt.Sprintf("PARTIAL %s: %s incomplete. Results below may be missing items; do not treat them as complete.", what,
+		msg := fmt.Sprintf("PARTIAL %s: %s partial. Results below may be missing items; do not treat them as complete.", what,
 			plural(len(incomplete), "check is", "checks are"))
 		r.para(msg, "! ", "  ", tf.BoldYellow)
 		for _, c := range incomplete {

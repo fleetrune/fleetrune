@@ -77,6 +77,8 @@ site.
   --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
                                 Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
+  --offline                     accepted for compatibility. It has no effect.
+                                The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
   --dry-run                     print, per site, the layouts looked for, the paths

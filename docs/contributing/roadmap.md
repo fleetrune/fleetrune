@@ -75,19 +75,18 @@ version 1.1.
   which says only what was checked.
 - `fleetrune scan-all --missing` names the sites on your list that have no result.
 
+## In development
+
 `fleetrune-upload`, a separate program that sends approved reports to FleetRune Cloud, is in the
 repository ([guide](../guides/upload-to-cloud.md)). The hosted service is not publicly available
 yet. The scanner gains no network access.
-
-## In development
-
-In the repository, not in a release yet:
 
 - [Coverage and a work list](../start/read-a-report.md#coverage) in reports.
   [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage)
   for `scan`, `scan-all` and `fleet findings`. The work list puts exploited
   findings first. A nightly job can report gaps that appear or go away.
-  It lists sites without a new inventory separately.
+  It lists sites without a new inventory separately. Reports say “1 check
+  is partial” when one check cannot finish. A complete scan can still have gaps.
   `--include-composer=if-present` makes the lockfile optional in a mixed fleet.
 - [Check saved inventories against new advisory data](../guides/find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
   with `fleetrune rematch`. Keep the collection date and scanner version.
@@ -143,7 +142,9 @@ In the repository, not in a release yet:
 - [Nightly scans](../guides/schedule.md) check program paths before copying,
   accept Windows line endings and report copy warnings. The rsync script
   stops when the usual content directory is missing. The [jq examples](../../examples/jq-cheatsheet.md)
-  run with their expected output in `make docs-check`.
+  run with their expected output in `make docs-check`. Cron, launchd and
+  systemd fetch public releases separately before scanning. The CI examples
+  still check the age of both advisory datasets with the pinned fetcher.
 
 ## Planned
 

@@ -26,9 +26,11 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | `fleetrune report`, `fleetrune validate` | printed, or valid | | usage | | missing or invalid file, also an invalid accepted file for `validate` | | |
 | `fleetrune schema`, `help`, `version` | printed | | usage | | writing the output failed | | |
 | `fleetrune-advisories` | success, also when `inspect` says `STALE` | `inspect --fail-if-stale`: the file is valid, but `STALE` | usage, or a path that cannot be used | API key missing or rejected | network or feed server | invalid feed or dataset | writing the dataset failed |
+| [`fleetrune-upload`](#fleetrune-upload) | ready, sent or skipped as requested | a report needs attention | usage, path or sites file | token problem | service, interruption or output failure | | |
 | `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
-| `nightly.sh` | nothing to report | | could not run or compare | the data is old, or dated in the future | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | something new | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
+| `nightly.sh` | nothing to report | | could not run or compare | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
+| `upload-nightly.sh` | ready or sent, nothing new | no site checked or upload failed | check, options or list unusable | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
 
@@ -336,6 +338,11 @@ The highest code wins, so after 3 or 4 read the output for reports that also nee
 attention.
 
 ## The example scripts
+
+`fetch-data.sh` tries both downloads and returns the first failure.
+`upload-nightly.sh` passes on 0, 3, 4, 5 or 6 from `nightly.sh` after a
+successful preview or upload. If the check could not finish it gives 2.
+If no site could be checked or the uploader fails, it gives 1.
 
 [`setup-collector.sh verify`](../guides/collect.md#check-the-restriction) returns 1 both
 when the key has too much access and when it could not check. Only 0 means the read

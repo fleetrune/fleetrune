@@ -25,7 +25,9 @@ site again. Its `matched_at` and `matched_by` describe that comparison.
 No report marked `rematched: true` is sent. Other reports in the directory
 are handled as usual.
 
-Build it from source, in a [clone of the repository](../start/install.md#build-from-source):
+Build it from the same commit on `next` as the scanner in a
+[clone of the repository](../start/install.md#build-from-source).
+The 0.3.1 tag has no uploader.
 
 <!-- docs-check: skip (builds into the repository) -->
 ```sh
