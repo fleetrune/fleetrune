@@ -93,7 +93,7 @@ mkdir -p -m 700 "$demo" "$demo/inventories"
 ```console
 $ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/advisories/sample-advisories.json --sites-file=examples/sites-fixtures.txt
 fleetrune: warning: standard: advisories check is partial (undetermined): some installed versions could not be compared with the advisory data: cache-control (must-use plugin) has no usable version.
-standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 6 possible known vulnerabilities -> standard.json
+standard: partial, WordPress 6.7.1, 9 plugins, 3 themes, 5 possible known vulnerabilities -> standard.json
 bedrock: complete, WordPress 6.6.2, 6 plugins, 1 theme, 1 possible known vulnerability -> bedrock.json
 fleetrune: warning: hostile: core check is partial (unknown_version): one or more versions are missing or not in a recognised format: WordPress core has no usable version.
 [...]
