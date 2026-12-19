@@ -72,6 +72,13 @@ must-use plugins, themes, optionally Composer) and no vulnerability check:
 `fleet find` still works on versions, which is often enough to answer "who
 runs plugin X below version Y".
 
+### Does it tell me which plugins need updating?
+
+Yes. With `--releases`, a scan compares installed versions with a local
+copy of the public directory. `fleet updates` lists the sites behind,
+even for plugins with no known vulnerabilities. FleetRune installs
+nothing. See [Find updates](guides/find-updates.md).
+
 ### Does it need WordPress, PHP, WP-CLI or database access?
 
 No. It reads a handful of files as bytes. It never runs PHP, never loads

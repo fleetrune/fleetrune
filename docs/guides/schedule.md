@@ -22,6 +22,10 @@ Without a folder it uses `$HOME/fleetrune`. Try the [first night](../start/first
 by hand with two local sites. It shows the file names, the first report
 and what changes on the second run.
 
+If a new advisory arrives between nightly runs, use `fleetrune rematch` to
+[check the saved inventories](vulnerability-data.md#between-nightly-runs)
+with fresh data. It does not read the sites again.
+
 For unattended copies [collect with a restricted key](collect.md). That guide has
 [a cron file](../../examples/collector.cron) and [separate systemd jobs](collect.md#with-systemd)
 for copying and scanning on your own Linux machine.

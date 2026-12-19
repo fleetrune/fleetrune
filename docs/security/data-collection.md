@@ -265,10 +265,11 @@ null means unknown or not checked, never "none" or "safe"; [] means checked, non
 
 schema_version  (string)
     A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It
-    writes 1.2 with --releases, --core-checksums or --no-composer-dev, when
-    --include-composer=if-present finds no lockfile, when there are advisory records to check by
-    hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes
-    1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields marked (1.2) only in 1.2.
+    writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
+    unreadable directory, when --include-composer=if-present finds no lockfile, when there are
+    advisory records to check by hand, or instead of 1.1 when update_advice says more than
+    update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields
+    marked (1.2) only in 1.2.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.

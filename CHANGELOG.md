@@ -298,6 +298,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- Restored the published brief 1.0 schema from 0.3.1. The
+  [brief reference](docs/reference/brief-and-answer.md#how-a-brief-is-made)
+  explains when finding IDs and totals change even in 1.0 briefs.
+- `scan --list-data-fields` now lists an unreadable directory named by
+  a check as a reason to write inventory 1.2.
 - The CI templates check for stale advisory data with the pinned 0.3.1
   fetcher, which does not accept `--fail-if-stale`.
 - The documentation site keeps the released inventory schema at its 1.1

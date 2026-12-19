@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -262,6 +263,10 @@ func TestReleasedBriefSchema(t *testing.T) {
 	data, err := os.ReadFile("../../schemas/brief-v1.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	const want = "28a4855cf24e3d5af756381099455ec6213ecf0820c00119b2e6c728b76c8eb8"
+	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
+		t.Errorf("schemas/brief-v1.json differs from v0.3.1: SHA-256 = %s, want %s", got, want)
 	}
 	old := load(t, data)
 	id := load(t, schemas.Brief)["$id"]

@@ -628,6 +628,13 @@ func TestSchemaRejectsBadAcceptance(t *testing.T) {
 	}
 }
 
+func TestSchemaVersionDescription(t *testing.T) {
+	want, _ := at(loadSchema(t), "properties/schema_version")["description"].(string)
+	if want == "" || !strings.HasPrefix(model.Fields[0].Meaning, want) {
+		t.Errorf("--list-data-fields: schema_version must start with the schema description %q", want)
+	}
+}
+
 // TestSchemaVersionsAndFields: the published schema requires the 1.1 fields
 // in a 1.1 inventory and refuses them in a 1.0 one, like Decode; and the
 // saved 1.0 schema accepts what a scan without --accepted writes.

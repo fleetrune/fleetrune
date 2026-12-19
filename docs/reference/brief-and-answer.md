@@ -56,15 +56,28 @@ alone do not reduce coverage unless `version.php` differs. A partial comparison 
 The list that `--names-for` prints tells inventories of the same name apart by their files, such as
 `Acme (acme-new.json)`, then by their paths, and at last by a number. No name is there twice. The other fleet commands number them in the order in which the files were given.
 
-As in `fleet summary`, an advisory counts once per component on each site.
-`totals.findings` counts rows shared across sites. For the number open
-across the fleet, use `totals.open`. Both counts exclude informational
-notices. `totals.notices` counts them once per advisory, component and site.
+FleetRune 0.3.1 grouped findings by component type, slug and advisory.
+New briefs group them more narrowly, even in **1.0**.
+A folder plugin, a single-file plugin and a must-use plugin with the
+same slug count separately. This can change the finding ID for a
+single-file or must-use plugin. If sites disagree on severity or the
+known exploitation mark for the same advisory and component, each
+combination gets its own row and ID. Adding or removing a site can
+therefore change the other sites' finding IDs.
+
+`totals.findings` counts those rows. Each site counts once per row in
+`open` or `accepted`. Only open findings count in `known_exploited` and
+`open_by_severity`. For example, if two sites rate an open finding high
+and a third rates it low, the brief now counts two rows and three open
+findings, two high and one low. FleetRune 0.3.1 counted one row and
+three high findings.
+
+New briefs exclude informational notices from `totals.findings` and
+`totals.open`. `totals.notices` counts them once per advisory, component and site.
 They stay in `findings`. Include each unaccepted notice in a batch as
 before. Copy the same five totals into the answer. Leave out `notices`.
 The `unknown` field still gives the number of unaccepted notices. In older
-1.0 briefs these counted as open. Different severities or exploitation marks on different
-sites get separate rows so each site's counts keep its own assessment.
+1.0 briefs these counted as open.
 
 Two [spellings of one release](matching.md#version-comparison) share an
 `installed` row when the fix, update and other details agree. The optional

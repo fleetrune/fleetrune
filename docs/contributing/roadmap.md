@@ -79,6 +79,8 @@ version 1.1.
 
 - Nightly alerts name unreadable directories and the level used for
   comparison. Alerts and briefs count informational notices separately.
+  The [brief reference](../reference/brief-and-answer.md#how-a-brief-is-made)
+  explains how grouping affects finding IDs and totals in 1.0 briefs.
   Work lists show counts. Update lists keep versions with their site
   counts. The answer check catches more claims about an older fix.
 

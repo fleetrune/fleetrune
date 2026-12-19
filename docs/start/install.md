@@ -229,6 +229,28 @@ the site. Use long names inside it and avoid links and junctions.
 Use `rematch` with stdout. Windows cannot check the permissions needed
 for `rematch --out-dir` or `scan-all`, including `--missing` and `--dry-run`.
 
+The separate fetcher runs on Windows too. Windows CI checks the code
+with `go vet` but does not fetch live data. On a machine you control with
+network access, open PowerShell 7.4 or newer in the clone. Enter your
+[API key](../guides/vulnerability-data.md#get-a-key) at the prompt.
+The key is hidden and the command clears it even if the fetch fails.
+
+```powershell
+$data = Join-Path $HOME 'fleetrune\data'
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+try {
+    $env:WORDFENCE_API_KEY = Read-Host 'Wordfence API key' -MaskInput
+    .\bin\fleetrune-advisories.exe fetch --source=all --out-dir="$data"
+} finally {
+    $env:WORDFENCE_API_KEY = $null
+}
+```
+
+For an offline machine, [fetch elsewhere](../guides/vulnerability-data.md#fetch-the-data)
+and copy the three JSON files to a private folder outside every site.
+Keep the key on the fetch machine. For core, plugins and themes, replace
+the sample option in the scan above with `--advisories="$HOME\fleetrune\data\wordfence.json"`.
+
 For several sites, use PowerShell 7.4 or newer so `>` keeps the JSON
 bytes as written. Run this from the same clone. Pick a private output
 folder outside every site. A new folder for each run keeps old results
