@@ -88,7 +88,7 @@ type argError struct{ msg string }
 
 func (e *argError) Error() string { return e.msg }
 
-var commands = []string{"scan", "scan-all", "rematch", "report", "fleet", "validate", "schema", "version", "help"}
+var commands = []string{"scan", "scan-all", "rematch", "accept", "report", "fleet", "validate", "schema", "version", "help"}
 
 // commandHint suggests what was meant by an unknown command. It looks only at
 // the text, never at the file system.

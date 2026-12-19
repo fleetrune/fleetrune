@@ -29,6 +29,12 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports
+  --audience=client        Markdown with findings, accepted risks, available
+                           updates and dates. For changes too, use fleet diff
+                           OLD NEW --audience=client
+  --client-name=TEXT       client heading with --audience=client
+  --agency-name=TEXT       who prepared it. Both names take up to 100 printable
+                           characters on one line
   --all-findings           text: detail every finding, as for scan
   --width=N                columns of the text, 40 to 300 (default: COLUMNS, else
                            100)
@@ -63,6 +69,13 @@ fleetrune report testdata/inventories/acme-shop.json
 fleetrune report testdata/inventories/acme-shop.json --format=markdown
 fleetrune report testdata/inventories/clinic.json --width=60
 ```
+
+## For a client
+
+Use `--audience=client` for a shorter Markdown report. It includes the
+reasons for accepted risks. An expired decision counts as open today.
+For a [monthly report](../../guides/client-report.md) with the changes
+since an earlier scan, use `fleet diff OLD NEW --audience=client`.
 
 ## How it differs from the scan
 

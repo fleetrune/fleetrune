@@ -47,7 +47,7 @@ func TestSchemaMatchesCode(t *testing.T) {
 	}{"document": {s.prop, reflect.TypeFor[document]()}, "entry": {e, reflect.TypeFor[entry]()}} {
 		var all, required []string
 		for i := range tc.t.NumField() {
-			n := tc.t.Field(i).Tag.Get("json")
+			n, _, _ := strings.Cut(tc.t.Field(i).Tag.Get("json"), ",")
 			all = append(all, n)
 			if tc.t.Field(i).Tag.Get("optional") != "true" {
 				required = append(required, n)

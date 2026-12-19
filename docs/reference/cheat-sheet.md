@@ -36,6 +36,9 @@ the page with the details. For `jq` over saved results, see the
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
 | [Require complete coverage](../guides/ci.md#require-complete-coverage) (exit 6 on a gap) | `fleetrune scan DIR --advisories=FILE --fail-on=high,incomplete` |
 | [Fail a script or CI job](../guides/ci.md) on serious findings (exit code 5) | `fleetrune scan DIR --advisories="$D/wordfence.json" --exploited="$D/cisa-kev.json" --fail-on=high,exploited` |
+| [Accept one finding](cli/accept.md) | `fleetrune accept --file=accepted.json --from-report=NAME.json --advisory=ID --reason="Form disabled." --expires=YYYY-MM-DD` |
+| Review the list | `fleetrune accept --file=accepted.json --list` |
+| Withdraw the decision | `fleetrune accept --file=accepted.json --remove --from-report=NAME.json --advisory=ID` |
 | With [accepted findings](../guides/accept-findings.md) | `fleetrune scan DIR --advisories="$D/wordfence.json" --accepted=accepted.json` |
 | [Compare core files](../guides/core-checksums.md) | `fleetrune scan DIR --core-checksums=FILE --fail-on=checksums` |
 | An [unusual layout](layouts.md) | `fleetrune scan DIR --core-dir=web/wp --content-dir=web/app` |
@@ -65,6 +68,8 @@ the page with the details. For `jq` over saved results, see the
 | [For a spreadsheet](../guides/export-data.md) | `fleetrune fleet findings INV --format=csv > findings.csv` |
 | [Which sites run a plugin](../guides/find-affected-sites.md), at which version | `fleetrune fleet find akismet INV --version='<5.4'` |
 | Plugins with more than one version in use | `fleetrune fleet components INV --drift` |
+| [Monthly client report](../guides/client-report.md) | `fleetrune fleet diff OLD NEW --audience=client --client-name=Gallery --agency-name="Web team"` |
+| Updates for a client | `fleetrune fleet updates INV --audience=client` |
 | What changed on one site | `fleetrune fleet diff OLD.json NEW.json` |
 | [What is new](../guides/scan-many-sites.md#see-what-is-new) on all sites, and fail for it | `fleetrune fleet diff OLD-INV NEW-INV --new-only --min-severity=high,exploited --fail-on=high,exploited` |
 | Is a file valid? | `fleetrune validate FILE` (inventories and accepted files) |

@@ -1,6 +1,6 @@
 // Package outdir is the only code in the fleetrune binary that writes files.
-// It serves 'scan-all' and 'rematch', which save one inventory per site into a
-// directory the user names with --out or --out-dir. 'fleetrune scan' never calls it.
+// It saves inventories for 'scan-all' and 'rematch' and replaces the file
+// for 'accept'. 'fleetrune scan' never calls it.
 //
 // On Windows Check and Open refuse with errors.ErrUnsupported. Checking
 // the mode bits would say nothing about who can replace the directory.

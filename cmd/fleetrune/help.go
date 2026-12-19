@@ -32,8 +32,8 @@ Quick start: the second line waits for the key. Paste it and press Enter.
     --advisories=osv-packagist.json --exploited=cisa-kev.json
   fleetrune help advisories       how to get the free key, and what findings mean
 
-Commands: scan, scan-all, rematch, report, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | rematch | report | fleet | validate | schema
+Commands: scan, scan-all, rematch, accept, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | rematch | accept | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes | security | snapshots | ci
 `
 
@@ -217,7 +217,7 @@ entry files match. The inventory keeps every matching file.
                                 must exist). Files are written with mode 0600, each
                                 to a temporary file first and then renamed, so a
                                 half-written inventory never appears. This is the
-                                only place FleetRune's scanner writes.
+                                only place scan-all writes.
                                 DIR must be yours and not writable by group or
                                 others, and no other user may be able to rename it
                                 or a directory above it (sticky directories such as
@@ -410,6 +410,18 @@ Commands:
                                       see 'fleetrune help brief'
 
 Common flags: --format=text|markdown|csv|json  --no-color
+
+For a client (updates and diff only):
+  --audience=client        write Markdown without command hints. With updates,
+                           list releases by site. Add --all to include every
+                           entry. Leave out --since. With diff OLD NEW, make
+                           one monthly report of fixes, open findings, accepted
+                           risks and updates. Give two files or two directories
+                           for one client. Leave out --new-only, --min-severity
+                           and --fail-on. Keep the attribution and links.
+  --client-name=TEXT       name in the heading, up to 100 printable characters
+  --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
+                           A file that fails to load stops the report (exit 4).
 
 In text and Markdown, summary shows coverage when any site has a gap.
 Scans complete counts the sites with STATUS complete. They can still have gaps.
@@ -636,6 +648,38 @@ rematch has no --fail-on. Use --fail-on with fleet findings on the saved results
   fleetrune fleet findings after --fail-on=high,incomplete
 `
 
+const helpAccept = `Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --reason=TEXT --expires=DATE [--by=NAME]
+       fleetrune accept --file=FILE --remove --advisory=ID SCOPE
+       fleetrune accept --list [--file=FILE]
+
+Record one decision for scan --accepted. Give the advisory ID, not a CVE.
+For the scope, give --type and --slug with --site or --all-sites, or use
+--from-report to take them from a saved inventory.
+
+  --file=FILE          accepted file outside every site. Use a simple name
+                       ending in .json in an existing directory you control
+  --type=TYPE          plugin, theme, core or composer
+  --slug=SLUG          wordpress for core, vendor/package for Composer
+  --site=LABEL         limit the decision to one exact site label
+  --all-sites          apply it on every site scanned with this file
+  --from-report=FILE   fill in the component and label. Give --type and --slug
+                       if several components match. For an inventory without a
+                       label give --site or --all-sites
+  --reason=TEXT        one line, visible in reports, at most 500 characters
+  --by=NAME            append "Reviewed by NAME." within the same limit
+  --expires=DATE       last day in UTC (YYYY-MM-DD), today to 12 months ahead
+  --list               show all entries, including expired ones. The default
+                       for --list is accepted.json in this directory
+  --remove             remove just this site, or with --all-sites only an
+                       entry that applies everywhere
+
+On Linux and macOS, creates or replaces the file atomically (0600). The
+directory must pass the same permission checks as scan-all --out. An entry
+cannot overlap another, even one that expired. See 'fleetrune help accepted'.
+Exit 0 on success, 2 for invalid arguments or decisions, 4 for a file or
+output error.
+`
+
 const helpReport = `Usage: fleetrune report FILE [flags]
 
 Shows one saved inventory from scan, scan-all or rematch. It reads that file
@@ -652,6 +696,12 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports
+  --audience=client        Markdown with findings, accepted risks, available
+                           updates and dates. For changes too, use fleet diff
+                           OLD NEW --audience=client
+  --client-name=TEXT       client heading with --audience=client
+  --agency-name=TEXT       who prepared it. Both names take up to 100 printable
+                           characters on one line
   --all-findings           text: detail every finding, as for scan
   --width=N                columns of the text, 40 to 300 (default: COLUMNS, else
                            100)
@@ -905,6 +955,8 @@ An accepted finding is never hidden. Every report lists it, with your reason
 and the expiry date, in a section of its own, and the JSON marks it. It is not
 counted as open and does not count for --fail-on.
 
+To add, list or remove an entry, see 'fleetrune help accept'.
+
 The file (schema: fleetrune schema accepted):
 
   {
@@ -1045,6 +1097,7 @@ fleetrune fleet ...
   2  Invalid usage, or no subcommand.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded or --since could not be read.
+     For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
      With checksums, different or missing core files count too, only new ones
@@ -1065,6 +1118,11 @@ fleetrune fleet check-answer
 
 Every command exits 4 when writing its output fails (a full disk, a closed
 pipe), so a truncated file is never taken for a success.
+
+fleetrune accept
+  0  Listed or saved the decisions.
+  2  Invalid flags, decision or accepted file during an edit.
+  4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE
   0  The report was printed, whatever it says.
@@ -1094,6 +1152,9 @@ The boundary
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site. rematch reads saved inventories
     and local data. Give it a new or empty --out-dir outside every site.
+    accept edits only --file on Linux and macOS. Leave sites unmounted.
+    Give it a private directory outside the sites. It cannot know custom
+    site roots. Reasons and reviewer names can appear in reports.
   - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
     contains no network or subprocess code (checked in its tests).
   - Treats every file name, header and dataset string as hostile: bounded
@@ -1314,6 +1375,8 @@ func cmdHelp(args []string, e env) int {
 		return e.text(helpScanAll)
 	case "rematch":
 		return e.text(helpRematch)
+	case "accept":
+		return e.text(helpAccept)
 	case "report":
 		return e.text(helpReport)
 	case "fleet":
@@ -1334,7 +1397,7 @@ func cmdHelp(args []string, e env) int {
 				names = append(names, k)
 			}
 			sort.Strings(names)
-			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, rematch, report, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
+			return usageErr(e, "no help for "+quoteArg(args[0])+"; commands: scan, scan-all, rematch, accept, report, fleet, validate, schema, version; topics: "+strings.Join(names, ", "), "")
 		}
 		return e.text(t)
 	}

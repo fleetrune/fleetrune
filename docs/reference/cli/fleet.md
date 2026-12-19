@@ -105,6 +105,18 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+For a client (updates and diff only):
+  --audience=client        write Markdown without command hints. With updates,
+                           list releases by site. Add --all to include every
+                           entry. Leave out --since. With diff OLD NEW, make
+                           one monthly report of fixes, open findings, accepted
+                           risks and updates. Give two files or two directories
+                           for one client. Leave out --new-only, --min-severity
+                           and --fail-on. Keep the attribution and links.
+  --client-name=TEXT       name in the heading, up to 100 printable characters
+  --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
+                           A file that fails to load stops the report (exit 4).
+
 In text and Markdown, summary shows coverage when any site has a gap.
 Scans complete counts the sites with STATUS complete. They can still have gaps.
 summary includes rematched and matched_at in JSON and CSV. Both CSV cells
@@ -456,6 +468,20 @@ counts.
 checked for vulnerabilities. Inventories made by an earlier version with
 `--include-composer` are such sites: scan them again with the
 [Composer dataset](../../guides/check-composer-packages.md).
+
+## Client Markdown
+
+Use `--audience=client` with `updates` or `diff`. This selects Markdown.
+A different format is an error. The optional names `--client-name` and
+`--agency-name` take one line each. Markdown characters are escaped.
+The names do not filter sites.
+
+For [one monthly report](../../guides/client-report.md), give `diff` two
+files for the same site or two directories for the same client. It uses
+the decisions as of each scan. A site with only one scan gets no claims
+about fixes. A file that fails to load, ambiguous site labels or a pair
+in reverse date order stops the report (exit 4). Leave out filters and
+`--fail-on`. For updates only, use `updates` without `--since`.
 
 ## updates
 

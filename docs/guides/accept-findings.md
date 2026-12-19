@@ -22,6 +22,43 @@ somebody has reviewed, each with a reason and an end date. An accepted finding:
 Needs FleetRune 0.2 or newer. For 0.1 there is a
 [filter for CI](../start/upgrade.md#lists-for-accepted-gatejq).
 
+## Record a decision
+
+On Linux and macOS, use [`fleetrune accept`](../reference/cli/accept.md)
+on `next`. Start with a saved inventory. Here the sample scan exits 1
+because one plugin has no version.
+
+```sh
+fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-acme.json"
+mkdir -m 700 "$HOME/decisions"
+file="$HOME/decisions/accepted.json"
+id=00000000-0000-4000-8000-000000000010
+end=$(date -u +%F)
+fleetrune accept --file="$file" --from-report="$HOME/fleetrune-acme.json" --advisory="$id" \
+  --reason="The web server blocks the settings page." --expires="$end" --by="Web team"
+fleetrune accept --file="$file" --list
+fleetrune validate "$file"
+```
+
+This creates a file with one entry for `agency-tools` on `acme`. It
+covers both plugin files through today in UTC. The reason ends with "Reviewed by Web team."
+Leave out `--by` to omit that sentence. The whole line goes into reports.
+
+Use the same file for the next scan. To withdraw this decision, name the
+site and component yourself. You can also give these flags when adding
+an entry without an inventory.
+
+```sh
+fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --accepted="$file"
+fleetrune accept --file="$file" --remove --advisory="$id" --site=acme --type=plugin --slug=agency-tools
+```
+
+Use `--all-sites` only if the decision applies everywhere you use this file.
+With `--remove` it selects an entry without labels. Removing one label
+keeps any others. Review the reason before renewing an expired entry.
+Remove it first, then add a new one. The last day can be today in UTC
+or up to 12 months ahead.
+
 ## Find the advisory ID
 
 An entry names one advisory for one component. You need three values from the
@@ -29,7 +66,6 @@ finding: `advisory_id`, `component_type` and `slug`. Take them from a saved
 inventory:
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --format=json > "$HOME/fleetrune-acme.json"
 $ jq -r '.findings[] | [.severity, .component_type, .slug, .advisory_id] | @tsv' "$HOME/fleetrune-acme.json" | sort -u
 critical	plugin	acme-premium	00000000-0000-4000-8000-000000000011
 high	plugin	agency-tools	00000000-0000-4000-8000-000000000010
@@ -45,6 +81,9 @@ The CVE number is not the ID: one CVE can have several advisories, and some
 advisories have no CVE.
 
 ## Write the file
+
+You can also write the file by hand or with `jq`. This works on Windows
+and with releases that have no `accept` command.
 
 [examples/accepted.json](../../examples/accepted.json) accepts two of the advisories
 above:
@@ -90,7 +129,9 @@ not checked.
 
 Every rule is in the [file reference](../reference/accepted-file.md).
 
-Or let `jq` start the file from the inventory. This prepares an entry for 90 days.
+### Start with jq
+
+Let `jq` start the file from the inventory. This prepares an entry for 90 days.
 The reason is empty, and FleetRune refuses the file until you have written one:
 
 ```sh

@@ -23,6 +23,7 @@ FleetRune Cloud is not publicly available yet.
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune rematch DIR --advisories=FILE`](rematch.md) | Compare saved versions with new data | inventories and local data files, writes only into an optional `--out-dir` |
+| [`fleetrune accept --file=FILE`](accept.md) | Add, list or remove a decision | the accepted file and optional inventory, writes only the accepted file |
 | [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
 | [`fleetrune fleet summary\|find\|components\|updates\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
@@ -61,8 +62,8 @@ Quick start: the second line waits for the key. Paste it and press Enter.
     --advisories=osv-packagist.json --exploited=cisa-kev.json
   fleetrune help advisories       how to get the free key, and what findings mean
 
-Commands: scan, scan-all, rematch, report, fleet, validate, schema, version, help
-Help:     fleetrune help scan | scan-all | rematch | report | fleet | validate | schema
+Commands: scan, scan-all, rematch, accept, report, fleet, validate, schema, version, help
+Help:     fleetrune help scan | scan-all | rematch | accept | report | fleet | validate | schema
 Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes | security |
           snapshots | ci
 ```
@@ -388,6 +389,9 @@ The boundary
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site. rematch reads saved inventories
     and local data. Give it a new or empty --out-dir outside every site.
+    accept edits only --file on Linux and macOS. Leave sites unmounted.
+    Give it a private directory outside the sites. It cannot know custom
+    site roots. Reasons and reviewer names can appear in reports.
   - Executes nothing: no PHP, no WP-CLI, no shell, no subprocess. The binary
     contains no network or subprocess code (checked in its tests).
   - Treats every file name, header and dataset string as hostile: bounded

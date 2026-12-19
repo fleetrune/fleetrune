@@ -19,6 +19,8 @@ import (
 // JSON and CSV they have always had; everything else uses fleet.FleetDiff.
 func cmdFleetDiff(args []string, e env) int {
 	fs := newFlags("fleet diff")
+	var client clientFlags
+	client.register(fs)
 	format := fs.String("format", "text", "")
 	noColor := fs.Bool("no-color", false, "")
 	minSev := fs.String("min-severity", "", "")
@@ -30,6 +32,12 @@ func cmdFleetDiff(args []string, e env) int {
 			return e.text(helpFleet)
 		}
 		return usageErr(e, flagError(err), "fleet")
+	}
+	if msg := client.check(fs, format); msg != "" {
+		return usageErr(e, msg, "fleet")
+	}
+	if client.enabled() && (*newOnly || flagSet(fs, "min-severity") || flagSet(fs, "fail-on")) {
+		return usageErr(e, "leave out --new-only, --min-severity and --fail-on for a client report", "fleet")
 	}
 	f, err := fleet.ParseFormat(*format)
 	if err != nil || *format == "" {
@@ -112,6 +120,16 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
+	if client.enabled() {
+		if failed > 0 {
+			return fail(e, exitFatal, "could not load every inventory for the client report")
+		}
+		out, err := client.header.Monthly(d)
+		if err != nil {
+			return fail(e, exitFatal, err.Error())
+		}
+		return e.write(out)
+	}
 	if code := writeView(e, view, f, *noColor, limit.findings(), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}

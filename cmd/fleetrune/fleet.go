@@ -58,6 +58,7 @@ func cmdFleet(args []string, e env) int {
 	var workList bool
 	versions := 0 // how often --version was given
 	var all bool
+	var client clientFlags
 	var since string
 	var drift *bool
 	switch sub {
@@ -69,6 +70,7 @@ func cmdFleet(args []string, e env) int {
 			return nil
 		})
 	case "updates":
+		client.register(fs)
 		fs.BoolVar(&all, "all", false, "")
 		fs.StringVar(&since, "since", "", "")
 	case "components":
@@ -87,6 +89,9 @@ func cmdFleet(args []string, e env) int {
 		}
 		return usageErr(e, flagError(err), "fleet")
 	}
+	if msg := client.check(fs, format); msg != "" {
+		return usageErr(e, msg, "fleet")
+	}
 	f, err := fleet.ParseFormat(*format)
 	if err != nil || *format == "" {
 		return usageErr(e, "--format must be text, markdown, csv or json", "fleet")
@@ -95,6 +100,9 @@ func cmdFleet(args []string, e env) int {
 	var query fleet.Query
 	var limit threshold // --fail-on
 	if sub == "updates" && flagSet(fs, "since") {
+		if client.enabled() {
+			return usageErr(e, "leave out --since for a client report", "fleet")
+		}
 		if since == "" {
 			return usageErr(e, "--since needs a directory of earlier inventories", "fleet")
 		}
@@ -174,6 +182,12 @@ func cmdFleet(args []string, e env) int {
 	// An acceptance that has run out since a site was scanned no longer counts.
 	// A diff compares the scans as they were.
 	sites = fleet.AsOf(sites, e.now())
+	if client.enabled() {
+		if failed > 0 {
+			return fail(e, exitFatal, "could not load every inventory for the client report")
+		}
+		return e.write(client.header.Updates(sites, all))
+	}
 	var view any
 	switch sub {
 	case "updates":

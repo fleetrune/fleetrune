@@ -81,6 +81,8 @@ func run(args []string, e env) int {
 		return e.text(overview)
 	}
 	switch args[0] {
+	case "accept":
+		return cmdAccept(args[1:], e)
 	case "scan":
 		return cmdScan(args[1:], e)
 	case "scan-all":

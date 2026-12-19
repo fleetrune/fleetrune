@@ -112,7 +112,7 @@ capabilities and mount view of whoever starts it:
   ([environment variables](../reference/cli/_index.md#environment-variables)).
 
 So the question to ask is not "does FleetRune write?" (by design it never
-writes to a site, and writes files at all only in `scan-all --out` and `rematch --out-dir`) but "what
+writes to a site, and writes files at all only in `scan-all --out`, `rematch --out-dir` and `accept --file`) but "what
 could this process do if FleetRune, its build or one of its dependencies were
 malicious or buggy?" The answer is: whatever the account
 it runs as can do. The sections below reduce that.
@@ -188,8 +188,8 @@ FleetRune is **read-only by intent**:
 - its file layer opens files with `O_RDONLY` only, and panics if any write
   or create flag is ever requested (`TestWriteFlagsPanic`, internal/fsread);
 - `fleetrune scan` contains no code that writes files (stdout and stderr
-  only); the one writer, `internal/outdir`, serves `scan-all --out`
-  and `rematch --out-dir`, and a link-graph test (`TestScannerLinkGraph`,
+  only); the one writer, `internal/outdir`, serves `scan-all --out`,
+  `rematch --out-dir` and `accept --file`, and a link-graph test (`TestScannerLinkGraph`,
   tests/security) fails if any other code in the binary can reach a call
   that creates, renames, removes or changes the mode of a file;
 - `TestA06NoWrites` (tests/integration) scans copies of the fixtures in

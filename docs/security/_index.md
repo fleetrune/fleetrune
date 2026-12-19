@@ -88,7 +88,9 @@ client's server; Wordfence's terms forbid sharing it
 - [`fleetrune rematch`](../reference/cli/rematch.md) saves one inventory per
   site only with `--out-dir`. Use a new or empty directory outside all sites
   with the same permissions as for `--out`.
-- `fleetrune fleet`, `validate` and `schema`: nothing.
+- [`fleetrune accept`](../reference/cli/accept.md) edits the named file
+  outside every site (0600). Listing writes nothing.
+- `fleetrune fleet`, `report`, `validate` and `schema` write no files.
 
 ## How that is enforced and tested
 
@@ -103,7 +105,7 @@ client's server; Wordfence's terms forbid sharing it
 
 The Windows job checks the reader and scanner fixtures on local NTFS.
 The reader was cross-compiled on macOS. A Windows run has yet to be verified.
-Windows refuses `scan-all` and `rematch --out-dir`.
+Windows refuses `scan-all`, `rematch --out-dir` and edits with `accept`.
 
 The black-box tests are in [tests/integration](../../tests/integration), the
 adversarial ones in [tests/security](../../tests/security/README.md), the rest
