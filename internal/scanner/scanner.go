@@ -61,16 +61,19 @@ type Options struct {
 	SiteRoots pathid.Directories
 	// AdvisoryPaths are the datasets to match against, in argument order.
 	// A rematch takes any Composer dataset last.
-	AdvisoryPaths  []string
-	ComposerLast   bool
-	ReleasesPath   string
-	Releases       *releases.File
-	MaxReleaseAge  time.Duration
-	MaxAdvisoryAge time.Duration // 0 = policy default
-	Client         string        // "" = no client
-	Label          string        // "" = no label
-	Version        string        // scanner version; "" = buildinfo.Version
-	Now            time.Time     // collection time; zero = time.Now()
+	AdvisoryPaths     []string
+	ComposerLast      bool
+	ReplaceAdvisories bool     // rematch with all the given WordPress files
+	wordPressSources  []string // in argument order, set by PrepareRematch
+	ReleasesPath      string
+	Releases          *releases.File
+	MaxReleaseAge     time.Duration
+	AdvisoryAges      map[string]time.Duration // by dataset source
+	MaxAdvisoryAge    time.Duration            // 0 = policy default
+	Client            string                   // "" = no client
+	Label             string                   // "" = no label
+	Version           string                   // scanner version; "" = buildinfo.Version
+	Now               time.Time                // collection time; zero = time.Now()
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates        *[]advisory.UpdateTarget
@@ -151,6 +154,23 @@ func usage(field, reason string) *Error {
 	return &Error{Kind: KindUsage, Field: field, Reason: reason}
 }
 
+// CheckReviewExpiry checks every date, including an entry overridden later.
+func CheckReviewExpiry(values []string, now time.Time) error {
+	if len(values) == 0 {
+		return nil
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	latest := report.LatestExpiry(now)
+	for _, v := range values {
+		if _, until, _ := strings.Cut(v, "@"); until > latest {
+			return usage("composer-unversioned", report.ExpiryLimitMessage(latest))
+		}
+	}
+	return nil
+}
+
 // ValidateOptions checks everything about opts that can be checked without
 // touching the filesystem. Run calls it first; the CLI also calls it for
 // --dry-run.
@@ -174,6 +194,9 @@ func ValidateOptions(opts Options) error {
 	if len(opts.ComposerUnversioned) > 0 {
 		if _, ok := advisory.BranchReviews(opts.ComposerUnversioned); !ok {
 			return usage("composer-unversioned", "needs vendor/package or vendor/package@YYYY-MM-DD")
+		}
+		if err := CheckReviewExpiry(opts.ComposerUnversioned, opts.Now); err != nil {
+			return err
 		}
 		if !opts.IncludeComposer || len(opts.AdvisoryPaths) == 0 {
 			return usage("composer-unversioned", "needs --include-composer and --advisories")
@@ -397,7 +420,7 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, composerCheck)
 
-	check, updates, err := matchAdvisories(inv, opts, now, dl)
+	check, updates, err := matchAdvisories(inv, opts, now, dl, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +441,7 @@ func Run(opts Options) (*model.Inventory, error) {
 	return finish(inv, opts, now, updates, &wp.ReleaseHints)
 }
 
-func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (model.Check, []advisory.UpdateTarget, error) {
+func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time, order []int) (model.Check, []advisory.UpdateTarget, error) {
 	var updates []advisory.UpdateTarget
 	if len(opts.AdvisoryPaths) == 0 {
 		return model.Check{ID: model.CheckAdvisories, Status: model.CheckSkipped, Reason: model.Str(model.ReasonNoDataset), Skipped: []model.SkippedCount{}}, nil, nil
@@ -426,7 +449,8 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	// Matching shares the scan's deadline: a hostile site and
 	// dataset cannot make it run unbounded after the reads finished.
 	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{
-		ComposerLast: opts.ComposerLast, Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates,
+		WordPressSources: opts.wordPressSources, WordPressOrder: order,
+		ComposerLast: opts.ComposerLast, Now: now, MaxAge: opts.MaxAdvisoryAge, Ages: opts.AdvisoryAges, Deadline: dl, Updates: &updates,
 		PluginCoverage: opts.PluginCoverage, ComposerUnversioned: opts.ComposerUnversioned,
 	})
 	if err != nil {
@@ -435,7 +459,7 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 		if errors.As(err, &fe) {
 			i = fe.Index
 		}
-		if errors.Is(err, advisory.ErrSameCoverage) || errors.Is(err, advisory.ErrTooManyDatasets) {
+		if errors.Is(err, advisory.ErrSourceChanged) || errors.Is(err, advisory.ErrSameCoverage) || errors.Is(err, advisory.ErrTooManyDatasets) {
 			return model.Check{}, nil, &Error{Kind: KindDatasets, Reason: err.Error()}
 		}
 		if errors.Is(err, advisory.ErrWrongCoverage) {

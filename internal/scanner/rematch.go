@@ -11,6 +11,63 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
+// PrepareRematch reads the WordPress headers once for a fleet. The matcher
+// checks each source again on the handle from which it reads the records.
+func (opts *Options) PrepareRematch() error {
+	n := len(opts.AdvisoryPaths)
+	if opts.ComposerLast {
+		n--
+	}
+	if n < 1 || n > policy.MaxWordPressDatasets {
+		return usage(FieldAdvisories, "give one to eight WordPress datasets and optionally one for Composer packages")
+	}
+	var seen advisory.Sources
+	sources := make([]string, n)
+	for i, path := range opts.AdvisoryPaths[:n] {
+		resolved, err := advisory.ResolvePath(path)
+		if err != nil {
+			return datasetErrorOf(*opts, i, err)
+		}
+		h, err := advisory.ReadHeader(resolved)
+		if err != nil {
+			return datasetErrorOf(*opts, i, err)
+		}
+		if h.Covers != model.CoversWordPress {
+			return &Error{Kind: KindDatasets, Reason: "--advisories must cover core, plugins and themes"}
+		}
+		if err := seen.Add(h); err != nil {
+			return &Error{Kind: KindDatasets, Reason: err.Error()}
+		}
+		sources[i] = h.Source
+	}
+	opts.wordPressSources = sources
+	return nil
+}
+
+// RematchOrder keeps the first report of a shared CVE with the same
+// source, even if the files have moved or the arguments changed order.
+func (opts Options) RematchOrder(stored *model.Inventory) ([]int, error) {
+	if opts.ReplaceAdvisories {
+		return nil, nil
+	}
+	if stored.Advisories == nil {
+		// A first comparison uses the first WordPress file only.
+		return []int{0}, nil
+	}
+	var order []int
+	for _, d := range report.Datasets(stored) {
+		if d.Composer {
+			continue
+		}
+		i := slices.Index(opts.wordPressSources, d.Source)
+		if i < 0 {
+			return nil, &Error{Kind: KindDatasets, Reason: "missing a WordPress source used by the inventory: " + d.Source}
+		}
+		order = append(order, i)
+	}
+	return order, nil
+}
+
 // Rematch validates and compares a stored collection with WordPress datasets and
 // optionally one Composer dataset, in that order. Only the data options
 // and clock are used. No path in the inventory is opened.
@@ -25,10 +82,16 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	if err := report.ValidateCollection(stored, now); err != nil {
 		return nil, err
 	}
-	if len(opts.AdvisoryPaths) < 1 || len(opts.AdvisoryPaths) > policy.MaxWordPressDatasets+1 {
-		return nil, usage(FieldAdvisories, "give one to eight WordPress datasets and optionally one for Composer packages")
-	}
 	if err := checkMarkFiles(opts, ""); err != nil {
+		return nil, err
+	}
+	if opts.wordPressSources == nil {
+		if err := opts.PrepareRematch(); err != nil {
+			return nil, err
+		}
+	}
+	order, err := opts.RematchOrder(stored)
+	if err != nil {
 		return nil, err
 	}
 	opts.AdvisoryPaths = slices.Clone(opts.AdvisoryPaths)
@@ -56,7 +119,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	inv.MatchedBy = buildinfo.Version
 	inv.Rematched, inv.MatchedAt = true, now.UTC().Format(time.RFC3339Nano)
 	inv.CollectionStale = now.Sub(collected) > maxAge
-	check, updates, err := matchAdvisories(&inv, opts, now, deadline())
+	check, updates, err := matchAdvisories(&inv, opts, now, deadline(), order)
 	if err != nil {
 		return nil, err
 	}

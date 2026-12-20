@@ -81,7 +81,13 @@ the inventory, even when no name matched. Check the name before sharing.
 Scan earlier component repositories again. A folder guess now needs
 `wordpress.slug_source` and a partial check. Give the installed slug
 with `--slug`. For branch reviews, add `@YYYY-MM-DD` to the package
-name for a last day in UTC. Old options still work with a warning.
+name for a last day in UTC, at most 12 months ahead. Undated options
+still work with a warning. Scan again if an earlier development build
+saved a review beyond the limit.
+
+A [rematch](../reference/cli/rematch.md) now needs a file for each saved
+WordPress source. To change the sources for every input, add
+`--replace-advisories`.
 Check the last column of `fleet find` CSV if you import it by
 position. It now ends in `checked_by_hand`.
 

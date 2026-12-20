@@ -61,7 +61,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var req scanAllRequest
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
-	var advisories, unversioned listFlag
+	var advisories, unversioned, ages listFlag
+	fs.Var(&ages, "advisory-age", "")
 	fs.Var(&unversioned, "composer-unversioned", "")
 	fs.Var(&advisories, "advisories", "")
 	fs.BoolVar(&req.pluginCoverage, "plugin-coverage", false, "")
@@ -218,6 +219,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		IncludeComposer: composer, ComposerIfPresent: optional, NoComposerDev: *noDev,
 		AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath,
 		MaxAdvisoryAge: age, Version: buildinfo.Version,
+	}
+	if req.opts.AdvisoryAges, err = advisoryAges(ages); err != nil {
+		return req, false, err
 	}
 	return req, false, nil
 }
@@ -500,9 +504,16 @@ func cmdScanAll(args []string, e env) int {
 	if req.missing {
 		return listMissing(req, e)
 	}
+	now := e.now()
+	if err := scanner.CheckReviewExpiry(req.opts.ComposerUnversioned, now); err != nil {
+		return usageErr(e, "--composer-unversioned "+err.Error(), "scan-all")
+	}
 	roots := make([]string, len(req.sites))
 	paths := slices.Clone(req.opts.AdvisoryPaths)
 	for i, s := range req.sites {
+		if err := scanner.CheckReviewExpiry(s.unversioned, now); err != nil {
+			return usageErr(e, s.where+": --composer-unversioned "+err.Error(), "scan-all")
+		}
 		roots[i] = s.dir
 		paths = append(paths, s.advisories...)
 	}

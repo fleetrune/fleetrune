@@ -209,12 +209,29 @@ func TestClientAdvisoryLinks(t *testing.T) {
 		}
 	}
 	f.Reference = ""
-	if out := strings.Join(clientFinding(f), " "); strings.Contains(out, "local-1") || !strings.Contains(out, "Forms") {
+	if out := strings.Join(new(clientReport).clientFinding(f, nil), " "); strings.Contains(out, "local-1") || !strings.Contains(out, "Forms") {
 		t.Error(out)
 	}
 	f.Title = f.AdvisoryID
 	f.Reference = "https://example.com/notice"
-	if out := strings.Join(clientFinding(f), " "); !strings.Contains(out, "[advisory](<https://example.com/notice>)") {
+	if out := strings.Join(new(clientReport).clientFinding(f, nil), " "); !strings.Contains(out, "[advisory](<https://example.com/notice>)") {
+		t.Error(out)
+	}
+}
+
+func TestClientSourceLinks(t *testing.T) {
+	f := fd("plugin", "forms", "1.0", "local-1", "high", "", "CVE-2026-90001", "Forms [notice]")
+	f.Reference = "https://example.org/private-feed/1"
+	v := scanOf("shop", newScan, f)
+	v.Advisories.Source = "private-feed"
+	out := string((ClientHeader{}).Report(sites(v)[0]))
+	body, credit, _ := strings.Cut(out, "## Sources and licences")
+	if strings.Contains(body, v.Advisories.Source) || !strings.Contains(body, "[Forms \\[notice\\]][notice-1]") ||
+		!strings.Contains(credit, "[notice-1]: <"+f.Reference+">") {
+		t.Error(out)
+	}
+	v.Findings[0].Reference += ">\n[second]: <https://example.org"
+	if out := string((ClientHeader{}).Report(sites(v)[0])); strings.Contains(out, "[second]") || strings.Contains(out, "[notice-1]") {
 		t.Error(out)
 	}
 }

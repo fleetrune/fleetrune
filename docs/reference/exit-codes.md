@@ -87,7 +87,8 @@ fleetrune scan
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
      --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or
-     oversized. Nothing is written to stdout.
+     oversized. Also a bad --advisory-age or a branch review more than 12 months ahead.
+     Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try. With --component,
@@ -126,7 +127,7 @@ fleetrune scan-all
 fleetrune rematch
   0  All comparisons complete.
   1  A partial result, including a collection older than --max-collection-age.
-  2  Invalid flags, data files or output directory.
+  2  Invalid flags, data files or output directory, or a missing WordPress source.
   4  Invalid or unreadable inventory, no inputs or output failure.
      A collection more than 24 hours ahead is skipped. The rest of the
      directory is still compared. The run ends with 4.
@@ -211,6 +212,11 @@ An undated review gives a warning only. A bad date gives 2. Findings still count
 local data shows exploitation and you omit `--accept-exploited`. Bad
 data also gives 2. A note that exploitation could not be checked does
 not change the exit code.
+
+An invalid or repeated source limit (`--advisory-age`) gives 2.
+So does a branch review more than 12 months ahead. In `scan-all`
+this stops the run before the first site. A stale dataset still
+gives a warning, or 6 with `--fail-on=incomplete` unless 5 applies.
 
 An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
 gives 2 before scanning. This also stops `scan-all` before the first site.

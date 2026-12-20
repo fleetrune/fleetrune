@@ -343,3 +343,25 @@ func TestComposerReviewScanAll(t *testing.T) {
 		}
 	}
 }
+
+func TestComposerReviewLimit(t *testing.T) {
+	scanSupported(t)
+	const mark = "--composer-unversioned=acme/private-toolkit@"
+	const reason = "is more than 12 months ahead; today the latest date is 2027-12-15"
+	good := runCmd(append(exploitedScan, mark+"2027-12-15", "--format=json")...)
+	if good.code != exitOK || !strings.Contains(good.stdout, `"until": "2027-12-15"`) {
+		t.Fatal(good.code, good.stderr)
+	}
+	if _, err := report.Decode(strings.NewReader(strings.Replace(good.stdout, `"until": "2027-12-15"`, `"until": "2027-12-16"`, 1))); err == nil {
+		t.Error("accepted a saved review beyond the limit")
+	}
+	bad := mark + "2027-12-16"
+	list := writeFile(t, "sites.txt", "one\t"+sites+"/bedrock\ntwo\t"+sites+"/bedrock\t"+bad+"\n")
+	all := []string{"scan-all", "--out=" + filepath.Join(t.TempDir(), "out"), "--include-composer", "--advisories=" + packageData}
+	for _, args := range [][]string{append(exploitedScan, bad), append(all, sites+"/bedrock", bad), append(all, "--sites-file="+list), append(all, "--sites-file="+list, "--dry-run")} {
+		r := runCmd(args...)
+		if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, reason) {
+			t.Errorf("%s: %d %s", args[0], r.code, r.stderr)
+		}
+	}
+}

@@ -46,6 +46,7 @@
 # script had them, still work; a file in DIR/data is used first.
 # Set FLEETRUNE_WORDFENCE=/path/to/file.json to use that dataset instead.
 # FLEETRUNE_EXTRA_ADVISORIES adds WordPress files, one path per line.
+# FLEETRUNE_ADVISORY_AGES sets age limits, one SOURCE:AGE per line.
 # Add --advisories=FILE to a site line for a file for that site alone.
 # In hosting.txt use absolute local paths before FROM.
 # A relative path starts in the working directory. A missing override stops the run.
@@ -154,6 +155,9 @@ options=(--advisories="$wordfence")
 while IFS= read -r path; do
   if [ -n "$path" ]; then options+=(--advisories="$path"); fi
 done <<< "${FLEETRUNE_EXTRA_ADVISORIES:-}"
+while IFS= read -r age; do
+  if [ -n "$age" ]; then options+=(--advisory-age="$age"); fi
+done <<< "${FLEETRUNE_ADVISORY_AGES:-}"
 composer=()
 if [ -n "$packages" ]; then
   options+=(--include-composer=if-present --advisories="$packages")

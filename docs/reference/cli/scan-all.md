@@ -84,7 +84,8 @@ The status line names stale data even on a complete scan.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
   --composer-unversioned=PACKAGE as for scan, for every site. Repeat as needed.
-                                Use vendor/package@YYYY-MM-DD (last day in UTC).
+                                Use vendor/package@YYYY-MM-DD (last day in UTC,
+                                at most 12 months ahead).
                                 Without a date the review never expires. A site
                                 line overrides the date for that package.
   --no-composer-dev             as for scan
@@ -95,6 +96,7 @@ The status line names stale data even on a complete scan.
   --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
                                 Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
+  --advisory-age=SOURCE:AGE     as for scan. Includes datasets on site lines.
   --offline                     accepted for compatibility. It has no effect.
                                 The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
@@ -200,11 +202,14 @@ The summary shows coverage for both directories.
   Repeat `--advisories=FILE` to add files for that site after the ones
   given on the command line. The [limits](../matching.md#several-wordpress-datasets)
   apply per site. Keep every file outside all sites.
+  Set `--advisory-age=local:30d` on the command line for all files with
+  source `local`, including those on individual lines.
   Repeat `--composer-unversioned=vendor/package@YYYY-MM-DD` for
   [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
   On the command line it applies to all sites. A site line overrides
   it for that package, even when the date has passed. The last entry
-  wins. The review counts through the given UTC day. Without a date
+  wins. Every date must be at most 12 months ahead. The review
+  counts through the given UTC day. Without a date
   it never expires and the scanner warns.
   It needs `--include-composer` and a Composer dataset. Keep the review
   reason in a `#` comment on its own line above the site.

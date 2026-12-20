@@ -23,7 +23,10 @@ On `next`, repeat `--advisories=FILE` for up to eight WordPress files.
 Give each a distinct `source`. The scanner checks each file separately.
 A record in any file counts for plugin and theme coverage. A comparison
 that needs a manual check stays with its source even if another file
-gave a finding. The age limit applies separately to each file.
+gave a finding. Each file uses the limit for its `source` given by
+`--advisory-age=SOURCE:AGE`, or `--max-advisory-age` by default.
+A [rematch](cli/rematch.md) keeps each site's WordPress sources in
+their original order unless you give `--replace-advisories`.
 
 For the same type, installed slug, entry ID and version, a shared CVE
 joins reports from different files. The first matching finding keeps

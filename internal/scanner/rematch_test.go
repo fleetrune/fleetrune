@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,5 +51,27 @@ func TestRematchDeadline(t *testing.T) {
 	}
 	if before.Rematched || before.Advisories == nil || before.Checks[4].Status == model.CheckFailed {
 		t.Error("original changed")
+	}
+}
+
+func TestRematchSourceChanged(t *testing.T) {
+	raw, err := os.ReadFile(dataset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "data.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{AdvisoryPaths: []string{path}, Now: sampleNow}
+	if err := opts.PrepareRematch(); err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(string(raw), `"source":"wordfence"`, `"source":"other"`, 1)
+	if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if inv, err := Rematch(minimalInventory(), opts, 0); inv != nil || err == nil || !strings.Contains(err.Error(), "source changed") {
+		t.Fatalf("used a different source after the header check: %v", err)
 	}
 }

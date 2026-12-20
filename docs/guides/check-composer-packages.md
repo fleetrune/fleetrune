@@ -145,7 +145,9 @@ JSON and in the `fleet find` CSV. The scanner still cannot order the branch.
 ranges and fixes in `composer_advisories.undetermined`.
 
 Give `--composer-unversioned=vendor/package@YYYY-MM-DD` once per package.
-Use a fixed last day for a scheduled scan. The review counts through
+Use a fixed last day for a scheduled scan. As for [accept](accept-findings.md),
+the limit is 12 months from today in UTC. A later date stops the scan
+or the whole `scan-all` run with exit 2. The review counts through
 that day in UTC. The next scan after it warns with the name and date.
 The branch needs checking again and makes the scan partial. The
 inventory saves `until` only with a current review. Omit the date and

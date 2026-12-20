@@ -193,10 +193,14 @@ func visible(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
 }
 
-// LatestExpiry is the last day an acceptance may have that is made, or used in
-// a scan, at t.
+// LatestExpiry is the last day of an acceptance or branch review at t.
 func LatestExpiry(t time.Time) string {
 	return t.UTC().AddDate(0, policy.MaxAcceptedMonths, 0).Format(time.DateOnly)
+}
+
+// ExpiryLimitMessage explains the limit for a date supplied today.
+func ExpiryLimitMessage(latest string) string {
+	return fmt.Sprintf("is more than %d months ahead; today the latest date is %s", policy.MaxAcceptedMonths, latest)
 }
 
 // ValidDate reports whether s is a calendar date written YYYY-MM-DD.
@@ -575,9 +579,14 @@ func validateReferences(inv *model.Inventory) error {
 		}
 	}
 	if inv.ComposerAdvisories != nil {
+		collected, _ := ParseTime(inv.CollectedAt)
+		latest := LatestExpiry(collected)
 		for i, r := range inv.ComposerAdvisories.Undetermined {
 			if r.Until != "" && (!r.CheckedByHand || !ValidDate(r.Until) || r.Until < FormatDate(inv.CollectedAt)) {
 				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].until", i), "requires a branch review and a valid date on or after the scan day")
+			}
+			if r.Until > latest {
+				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].until", i), fmt.Sprintf("is more than %d months after the scan", policy.MaxAcceptedMonths))
 			}
 			if r.CheckedByHand && (!model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionCoverage) || inv.Rematched || !advisory.Reviewable(r)) {
 				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].checked_by_hand", i), "requires a dev branch with advisory details in an original scan in format 1.4")

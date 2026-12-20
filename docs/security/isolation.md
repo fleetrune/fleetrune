@@ -50,7 +50,7 @@ Mount advisory files outside `/site`. Leave the network disabled.
 
 Give [branch reviews](../guides/check-composer-packages.md#check-a-branch-by-hand)
 in trusted arguments or a read-only site list outside the copies.
-Set a last day and check the scanner clock. No extra mount is needed
+Set a last day at most 12 months ahead and check the scanner clock. No extra mount is needed
 for the date. Protect stderr as well as the report. An expired or
 undated review can name the package.
 
@@ -204,6 +204,10 @@ only one client's files when that matters.
 For [rematch](../reference/cli/rematch.md), leave all sites unmounted.
 Mount the inventories and datasets read-only, including the package
 dataset for `--composer-advisories`. Keep networking off.
+Supply each saved WordPress source. Use separate runs and mounts
+when a private dataset must be unavailable to other sites. Source
+selection limits matching. The scanner still reads all supplied files.
+Set age limits in trusted arguments such as `--advisory-age=local:30d`.
 For individual JSON files, give the container one writable directory as
 above and use `--out-dir=/out/after`. Choose a new or empty directory
 outside every site. Without the option, stdout and stderr are enough.

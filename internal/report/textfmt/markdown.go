@@ -58,12 +58,17 @@ func (t *MarkdownTable) Render(b *strings.Builder) {
 	}
 }
 
+// ValidMarkdownURL checks a destination for an inline link or a reference
+// definition. Keep the URL inside <...> and inside one table cell.
+func ValidMarkdownURL(url string) bool {
+	return strings.HasPrefix(url, "https://") && len(url) <= 2048 &&
+		!strings.ContainsAny(url, " <>|\\\"`") && isClean(url)
+}
+
 // MarkdownLink renders an escaped link, or only the escaped text when url
-// is not a plain https URL. URLs with spaces, angle brackets, pipes,
-// backslashes, quotes or control characters are refused because they could
-// break out of the <...> link destination or the table cell.
+// is not a plain https URL.
 func MarkdownLink(text, url string) string {
-	if !strings.HasPrefix(url, "https://") || len(url) > 2048 || strings.ContainsAny(url, " <>|\\\"`") || !isClean(url) {
+	if !ValidMarkdownURL(url) {
 		return EscapeMarkdown(text)
 	}
 	return "[" + EscapeMarkdown(text) + "](<" + url + ">)"

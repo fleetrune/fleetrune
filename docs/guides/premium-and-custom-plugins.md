@@ -185,6 +185,25 @@ fix from the publisher. For a different edition or a verified backport,
 
 ## Keep it fresh
 
+Use `--max-advisory-age` for the shared limit (default seven days).
+If you review the file above every 30 days, give its `source` a
+separate limit. The regular file still gets seven days.
+
+<!-- docs-check: exit 1 (one sample version is unknown) -->
+```sh
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
+  --advisories="$work/local.json" --max-advisory-age=7d --advisory-age=local:30d
+```
+
+The sample dates are fixed. Expect warnings as the files age.
+Use `--advisory-age=SOURCE:AGE` once per source with `scan`, `scan-all`
+or `rematch`. Use the source in the file, even if you rename it.
+Give a positive duration such as `36h` or `30d`, up to 3,650 days.
+The limit applies to both dates in that dataset. It leaves the
+exploited list and the clock check unchanged. An absent source has
+no effect. The inventory stores the result in `stale`. Give the
+limits again on a rematch.
+
 - Assign someone to follow the publisher's security notices and release
   notes. Check after each release and before the age limit. Review
   affected ranges, fixes, renamed folders and backports. Keep old records
@@ -200,10 +219,15 @@ fix from the publisher. For a different edition or a verified backport,
 - Scan again or [rematch](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
   the saved inventory with the same list of files. Repeat `--advisories`
   for WordPress and use `--composer-advisories` for packages. Check the
-  dates for each source. A finding missing from a smaller file proves
+  dates for each source. A rematch keeps each site's WordPress sources
+  in order. To add the local file to an earlier scan, give both files
+  and `--replace-advisories` for that inventory.
+  A finding missing from a smaller file proves
   no fix.
 - For [nightly scans](schedule.md#local-advisories), set
-  `FLEETRUNE_EXTRA_ADVISORIES` to the path of your file. To check just
+  `FLEETRUNE_EXTRA_ADVISORIES` to the path of your file. Set
+  `FLEETRUNE_ADVISORY_AGES=local:30d` for the same limit on scans and
+  rematches. For several limits give one pair per line. To check just
   one site, add `--advisories=FILE` after the directory and a tab in
   [sites.txt](scan-many-sites.md#make-a-list).
 
