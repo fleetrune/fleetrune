@@ -297,8 +297,21 @@ earlier data, old data, with and without `composer.lock`.
 
 The same shell test runs the component template with a clean theme,
 a finding, a slug override, a guess, a missing key and old data. It
-checks the commit setting. The component template has not run on a
-hosted runner yet.
+checks the commit setting.
+
+The component template also ran on GitHub (`ubuntu-latest`) on 20 December
+2026, pinned to commit `1adb431`, in a private repository holding a synthetic
+theme header and real data from all three sources:
+
+| Case | Result |
+| --- | --- |
+| Text Domain in `style.css`, vulnerable version | Notes that it uses the Text Domain as the slug, not the folder name; fails with 5. |
+| No Text Domain, no `COMPONENT_SLUG` | Warns that the slug is a guess from the folder name; fails with 6. |
+| `COMPONENT_SLUG` set | Uses it; fails with 5 on the same findings. |
+| Data older than `MAX_DATA_AGE` and findings | Fails with 5 and names the old data. |
+| Current version, current data | Passes; the inventory artifact says the slug came from the setting. |
+
+A decoy secret in the repository appeared in no log or artifact.
 
 The GitHub site template was also run on GitHub on 20 December 2026, in a
 private repository with a sample site and real data from all three sources,
