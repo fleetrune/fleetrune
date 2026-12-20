@@ -15,11 +15,11 @@ inventories into [one report per client](#for-a-client).
 
 ```text {class=flow}
 Usage: fleetrune report FILE [flags]
-       fleetrune report DIR --audience=client [--client=NAME | --out-dir=DIR]
+       fleetrune report DIR --audience=client [--client=ID | --out-dir=DIR]
 
 Shows saved inventories from scan, scan-all or rematch. A directory needs
 --audience=client. Select a client or give an output directory if the
-inventories have different client names. Nothing is checked again.
+inventories have different client IDs. Nothing is checked again.
 For a rematch it gives both dates and names the builds that collected
 and compared the versions. As in scan, each list
 of core paths shows up to 20 names and the number left out. The JSON
@@ -34,22 +34,22 @@ An acceptance that has run out since the scan counts as expired.
 
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
-                           maintenance reports
-  --audience=client        Markdown with findings, accepted risks, items to
+                           maintenance reports. --format=md also gives Markdown.
+  --audience=client        Markdown with open and accepted findings, items to
                            check by hand, available updates and dates. For
                            changes too, use fleet diff OLD NEW --audience=client
-  --client=NAME            with --audience=client, select this exact client
+  --client=ID              with --audience=client, select this exact client ID
   --out-dir=DIR            with --audience=client, save one Markdown file per
-                           named client. Linux and macOS only. Give a new or
+                           client ID. Linux and macOS only. Give a new or
                            empty directory outside every site. Leave out
-                           --client and --client-name. Sites without a client
+                           --client and --client-name. Sites without a client ID
                            are skipped with a warning.
                            Prints each file name on stdout after writing it.
-  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
-                           Up to 1 MiB and 5,000 lines. A missing ID uses
-                           its own name. Only the heading changes.
+  --client-names=FILE      with --out-dir, one client ID, a tab and a display name
+                           per line. Up to 1 MiB and 5,000 lines. An ID missing
+                           from the file stays in the heading.
                            A bad line stops the command before writing (exit 2).
-  --client-name=TEXT       client heading only, with --audience=client
+  --client-name=TEXT       display name in the heading, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
   --all-findings           text: detail every finding, as for scan
@@ -90,14 +90,14 @@ fleetrune report testdata/inventories/clinic.json --width=60
 ## For a client
 
 Use `--audience=client` for a shorter Markdown report. It includes the
-reasons for accepted risks. An expired decision counts as open today.
+reasons for accepted findings. An expired decision counts as open today.
 For a [monthly report](../../guides/client-report.md) with the changes
 since an earlier scan, use `fleet diff OLD NEW --audience=client`.
 
 With `--audience=client` you can also give one directory of inventories.
-Use `--client=NAME` to select one group or `--out-dir=DIR` to write
-[one file per named client](../../guides/client-report.md#one-directory-for-all-clients).
-Use `--client-name` for one heading or `--client-names=FILE` with
+Use `--client=ID` to select one group or `--out-dir=DIR` to write
+[one file per client ID](../../guides/client-report.md#one-directory-for-all-clients).
+Set the display name with `--client-name` for one report or `--client-names=FILE` with
 `--out-dir`. Each saved file name goes to stdout. `--agency-name` works for
 one report or all of them. The same [rules for client Markdown](fleet.md#client-markdown)
 apply to all three commands.

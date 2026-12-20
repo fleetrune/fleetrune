@@ -293,7 +293,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 }
 
 // siteOptions sets the options of one site of --sites-file, the words after
-// LABEL<TAB>DIR<TAB>: --client=NAME, --core-dir=PATH and --content-dir=PATH as for scan, and
+// LABEL<TAB>DIR<TAB>: --client=ID, --core-dir=PATH and --content-dir=PATH as for scan, and
 // --core-checksums=FILE, --wp-cli=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
@@ -306,7 +306,7 @@ func (s *siteArg) siteOptions(text string) error {
 		switch {
 		case name == "--client":
 			if !report.ValidClient(value) {
-				return fmt.Errorf("%s: --client needs a name of 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore", s.where)
+				return fmt.Errorf("%s: --client needs a client ID of 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore", s.where)
 			}
 			s.client = value
 		case name == "--wp-cli":
@@ -331,7 +331,7 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed", s.where)
 		}
 	}
 	return nil

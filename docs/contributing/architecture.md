@@ -66,7 +66,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/checksums` | Reads one local response or a bounded directory of them. Selects by version and package locale. `internal/wordpress` compares the listed paths through `fsread` under the scan deadline. |
 | `internal/composer` | Reads `composer.lock` (name, version, group only). Returns the `composer` check. |
 | `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Key` and `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
-| `internal/accepted` | The accepted vulnerabilities file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. `Edit.Apply` checks the existing list and its replacement with `Parse`. |
+| `internal/accepted` | The accepted file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. `Edit.Apply` checks the existing list and its replacement with `Parse`. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `updates`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. Client Markdown uses the same inventories and comparison rules. The brief leaves out reasons, so it cannot supply a monthly report. |
@@ -152,10 +152,10 @@ the collection. The uploader checks the rematch mark before redaction.
 `outdir.OpenEmpty` requires a new or empty destination. Each report must
 fit the JSON limit before the command writes it or its array separator.
 
-`--client` supplies a name for one site in format 1.3. `fleet.Clients`
+`--client` supplies a client ID for one site in format 1.3. `fleet.Clients`
 partitions saved inventories by that field. Client reports split both
-months before comparing site labels. Briefs leave out the client name and
-activation states. The uploader removes the name and restores `active: null`
+months before comparing site labels. Briefs leave out the client ID and
+activation states. The uploader removes the ID and restores `active: null`
 for Cloud. The six checks and update advice still need 1.2.
 
 ## Rules and how they are enforced

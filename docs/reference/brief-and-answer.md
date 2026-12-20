@@ -557,7 +557,7 @@ nothing anywhere: you decide who gets the brief.
 
 fleet brief prints the findings of saved inventories in a small document:
   - Sites are site-01, site-02 and so on, in an order that says nothing about
-    their names. No client name, label, file name, path or reason of an
+    their names. No client ID, label, file name, path or reason of an
     accepted finding.
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
@@ -576,6 +576,8 @@ fleet brief prints the findings of saved inventories in a small document:
     WordPress itself. It cannot know about a site without an inventory, such as
     one whose scan failed: fleetrune scan-all --missing compares with your list.
   --format=json|markdown   json (default) is what check-answer reads
+                           --format=md is short for --format=markdown
+  --no-color               has no effect. A brief never uses colour.
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief
   --names-for=BRIEF        prints which site is which in a brief you made, from
@@ -597,7 +599,8 @@ standard input.
   --names-from=FILE-OR-DIR the same with the real names of the sites, from the
                            inventories the brief was made from. May be repeated.
                            Keep this output to yourself
-  --format=text|markdown   for the work list
+  --format=text|markdown   for the work list. --format=md also gives Markdown.
+  --no-color               no ANSI colour in the text work list
   --for-client             prints the answer as the draft of a report for a client,
                            in Markdown. The brief has to be about one site, without
                            --min-severity, and something must have been checked.

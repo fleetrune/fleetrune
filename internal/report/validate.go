@@ -211,7 +211,7 @@ func ValidDate(s string) bool {
 // ValidTimestamp reports whether s is an RFC 3339 time in UTC.
 func ValidTimestamp(s string) bool { return validTimestamp(s) }
 
-// ValidClient reports whether s is a client name.
+// ValidClient reports whether s is a client ID.
 func ValidClient(s string) bool { return matchLen(reIdentifier, s, policy.MaxLabelLen) }
 
 // ValidLabel reports whether s can be a site label.
@@ -280,7 +280,7 @@ func Validate(inv *model.Inventory) error {
 	}
 	siteFields := model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionSite)
 	if inv.Client != "" && (!siteFields || !ValidClient(inv.Client)) {
-		return bad("client", "expected a client name in format 1.3")
+		return bad("client", "expected a client ID in format 1.3")
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")

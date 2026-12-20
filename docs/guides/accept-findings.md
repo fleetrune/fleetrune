@@ -163,7 +163,7 @@ jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/ac
 
 ```console
 $ fleetrune validate "$accepted"
-accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
+accepted.json: valid accepted file (2 entries: 2 current)
 ```
 
 Keep the file outside every site, for example in `~/fleetrune/`. FleetRune refuses
@@ -179,7 +179,7 @@ VULNERABILITIES
   3 possible known vulnerabilities in 2 components: 2 medium, 1 low; 2 accepted (1 critical, 1
   high).
 [...]
-ACCEPTED VULNERABILITIES (2)
+ACCEPTED FINDINGS (2)
   Reviewed and accepted in the file given with --accepted. These findings are not counted above and
   never trigger --fail-on, but the affected code is still installed.
 
@@ -326,5 +326,5 @@ it](ci.md#accept-a-finding-you-have-reviewed).
 - [Work with an AI assistant](ai-assistant.md), which can draft an entry. The decision and the reason are yours.
 - [File reference](../reference/accepted-file.md): every field and rule.
 - [Run it in CI](ci.md#accept-a-finding-you-have-reviewed).
-- [How to read a report](../start/read-a-report.md#accepted-vulnerabilities), for
+- [How to read a report](../start/read-a-report.md#accepted-findings), for
   the people who receive it.

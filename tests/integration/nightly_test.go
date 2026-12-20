@@ -797,7 +797,7 @@ func TestNightlyClientSections(t *testing.T) {
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	n.list("shop\t"+site("bedrock")+"\t--client=north", "gallery\t"+site("standard")+"\t--client=south")
 	env := []string{"BY_CLIENT=1"}
-	n.check("sections", env, 5, []string{"Client: north", "Client: south"}, nil)
+	n.check("sections", env, 5, []string{"Client ID: north", "Client ID: south"}, nil)
 	mail, err := os.ReadFile(filepath.Join(n.base, "last-report.txt"))
 	if err != nil {
 		t.Fatal(err)

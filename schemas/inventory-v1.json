@@ -63,7 +63,7 @@
       "const": true
     },
     "client": {
-      "description": "Format 1.3 only. Client name from --client. Absent when not given.",
+      "description": "Format 1.3 only. Client ID from --client. Absent when not given.",
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
@@ -181,7 +181,7 @@
       ]
     },
     "accepted_file": {
-      "description": "Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched.",
+      "description": "Format 1.1 only. true when the scan was given an accepted file, whether or not an entry matched.",
       "type": "boolean"
     },
     "findings": {
@@ -229,7 +229,7 @@
   },
   "allOf": [
     {
-      "description": "Only format 1.3 allows a client name or a known plugin or theme state. Earlier formats require null for active.",
+      "description": "Only format 1.3 allows a client ID or a known plugin or theme state. Earlier formats require null for active.",
       "if": { "properties": { "schema_version": { "const": "1.3" } } },
       "else": {
         "properties": {
@@ -1279,7 +1279,7 @@
           ]
         },
         "accepted": {
-          "description": "Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does.",
+          "description": "Format 1.1 only. The entry of the accepted file that accepts this finding; null when none does.",
           "anyOf": [
             {
               "$ref": "#/$defs/acceptance"
@@ -1514,7 +1514,7 @@
       }
     },
     "acceptance": {
-      "description": "An entry of the accepted vulnerabilities file.",
+      "description": "An entry of the accepted file.",
       "type": "object",
       "additionalProperties": false,
       "required": [

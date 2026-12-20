@@ -336,10 +336,19 @@ func TestHelpPages(t *testing.T) {
 
 func TestHelpOptions(t *testing.T) {
 	for _, tc := range []struct{ topic, want string }{
-		{"scan", "--client=NAME"},
-		{"scan-all", "--client=NAME"},
+		{"scan", "--format=md"},
+		{"report", "--format=md"},
+		{"rematch", "--format=md"},
+		{"fleet", "--format=md"},
+		{"brief", "--format=md"},
+		{"brief", "--no-color"},
+		{"scan", "--client=ID"},
+		{"fleet", "client ID"},
+		{"fleet", "display name"},
+		{"report", "display name"},
+		{"scan-all", "--client=ID"},
 		{"fleet", "--by=client"},
-		{"report", "--client=NAME"},
+		{"report", "--client=ID"},
 		{"report", "--out-dir=DIR"},
 		{"scan-all", "--offline"},
 		{"scan-all", "--no-color"},

@@ -13,9 +13,11 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document ([schema 1.0, 1.1 or 1.2](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0, 1.1, 1.2 or 1.3](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand. It writes [1.3](inventory-schema.md#what-13-adds) with `--client` or when `--wp-cli` supplies a known plugin or theme activation state | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
+- `--format=md` is short for `--format=markdown` in `scan`, `report`,
+  `rematch` and every `fleet` command that takes Markdown.
 - For saved inventories, `report`, `fleet updates` and `fleet diff` can
   write [Markdown for a client](../guides/client-report.md) with
   `--audience=client`. Review the site names and reasons before sharing.
@@ -58,10 +60,11 @@ What a scan prints and where, and what it means when a scan is not complete.
   counted, also when the scan passes.
 - When stderr is a terminal, a "scanning DIR (read-only, offline)..." line is
   printed first, and for `json`/`markdown` a one-line summary at the end.
-- Colour is used only for `text`, only when stdout is a terminal, and never
-  when `--no-color`, `NO_COLOR` (non-empty) or `TERM=dumb` is set. The
-  environment can switch colour off, never on.
-- Text width is `COLUMNS` when it is a number from 40 to 300, else 100. It
+- By default, only `text` on a terminal uses colour. `--no-color`,
+  a non-empty `NO_COLOR` or `TERM=dumb` turns it off. `report --color`
+  forces colour even in a pipe. Leave out `--no-color` with it.
+- `report --width=N` sets the text width to 40 to 300 columns.
+  Otherwise the width is `COLUMNS` when it is a number from 40 to 300, else 100. It
   applies to reports, fleet views and every help page (`help`, `--explain`,
   `--list-checks`). FleetRune does not ask the terminal for its size, and
   most shells do not export `COLUMNS`, so `export COLUMNS` if you want the

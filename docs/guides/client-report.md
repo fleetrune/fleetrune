@@ -8,7 +8,7 @@ weight: 90
 
 ## One directory for all clients
 
-[Give sites a client name](scan-many-sites.md#group-sites-by-client)
+[Give sites a client ID](scan-many-sites.md#group-sites-by-client)
 in `sites.txt` or `hosting.txt`. For a single scan use `--client`.
 Keep the inventories together. Try it with two clients and three site labels.
 Use the long age limit only for these fixed sample dates.
@@ -27,9 +27,10 @@ fleetrune report "$work/scans" --audience=client --client=north --client-name="N
 
 Only `shop` and `news` appear. Look for `acme-premium` under `news`.
 The two scans of `standard` exit 1 because one plugin has no version.
-`--client` matches the stored name exactly. `--client-name` changes the heading only.
+`--client` matches the stored client ID exactly. `--client-name` sets
+the display name in the heading only.
 
-To save one file for each named client on Linux or macOS, use `--out-dir`
+To save one file per client ID on Linux or macOS, use `--out-dir`
 in place of `--client` and `--client-name`.
 
 ```sh
@@ -38,9 +39,9 @@ ls "$work/reports"
 ```
 
 This writes `0001-north.md` and `0002-south.md`. Numbers follow the
-names in byte order and can change when the list changes. Check the
+client IDs in byte order and can change when the list changes. Check the
 heading and every site before sending a file. Anyone who can edit an
-inventory can change its client.
+inventory can change its client ID.
 
 To put a display name in each heading, use `--client-names=FILE` with
 `--out-dir`. Give one `id<TAB>Display Name` per line. Use a real tab and
@@ -59,15 +60,15 @@ from the file stays in the heading. The same option works with
 `fleet diff` and `fleet updates` for clients.
 
 Use a private UTF-8 file outside the sites, up to 1 MiB and 5,000 lines.
-Give each ID once and use 1 to 100 printable characters for the name.
+Give each ID once and use 1 to 100 printable characters for the display name.
 Spaces instead of a tab on line 2 give
 `--client-names: line 2: expected a client ID, a tab and a display name`.
 A bad line stops the command before it writes any reports (exit 2).
 
 Give a new or empty directory outside all sites. Keep its parent private.
 Each file is written separately. If the run fails, check for missing
-reports and try again with a new directory. Sites without a client are
-skipped with a warning. A run with none named fails. With neither option
+reports and try again with a new directory. Sites without a client ID are
+skipped with a warning. A run with no IDs fails. With neither option
 the command refuses mixed groups, including a named group mixed with
 unnamed sites. A directory of untagged sites still works as one group.
 
@@ -87,7 +88,7 @@ lists. The lists changed too. A finding that disappears from a list on
 unchanged software is no proof of a fix. Neither is a finding the later
 scan could not check. Both stay apart from fixes.
 
-Give each site the same unique label both times. With named clients,
+Give each site the same unique label both times. With client IDs,
 select one or save all the reports. Each month is split by client
 before the sites are paired. If a site changes hands, neither client
 gets the other client's scan.
@@ -98,7 +99,7 @@ fleetrune fleet diff november december --audience=client --client=north > north.
 fleetrune fleet diff november december --audience=client --out-dir=monthly
 ```
 
-Without client names in the inventories, keep just that client's sites
+Without client IDs in the inventories, keep just that client's sites
 in the two directories.
 
 <!-- docs-check: skip (two monthly directories for one client) -->
@@ -222,7 +223,7 @@ Check these points for each client.
   output has an `attribution` field, and the CSV of `fleet findings` and
   `fleet diff` an `attribution` column.
 - If you scan with [`--accepted`](accept-findings.md), the Markdown report has a
-  section "Accepted vulnerabilities" with the reason for each finding, word for
+  section "Accepted findings" with the reason for each finding, word for
   word. Clients read it, so write the reasons for them: what protects the site, and
   nothing internal. Give both scans the same accepted file. Then `diff` also
   lists what was accepted since the last scan, and which acceptances expired.

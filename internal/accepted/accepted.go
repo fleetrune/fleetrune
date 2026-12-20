@@ -1,4 +1,4 @@
-// Package accepted reads the accepted vulnerabilities file (scan and scan-all
+// Package accepted reads the accepted file (scan and scan-all
 // --accepted) and marks the findings it covers. Its format is
 // schemas/accepted-v1.json.
 //
@@ -94,7 +94,7 @@ type scope struct {
 	byLabel map[string]int // label -> index
 }
 
-// File is a valid accepted vulnerabilities file, and what Apply has seen of
+// File is a valid accepted file, and what Apply has seen of
 // it so far. It is not safe for concurrent use.
 type File struct {
 	path    string // resolved; "" when made by Parse
@@ -230,7 +230,7 @@ func checkHead(data []byte) error {
 		return problem("the accepted file is invalid: it must be a JSON object", hints...)
 	}
 	if doc["format"] != Format {
-		return problem(`this is not an accepted vulnerabilities file: format must be "`+Format+`"`, convert)
+		return problem(`this is not an accepted file: format must be "`+Format+`"`, convert)
 	}
 	if ver, ok := doc["version"].(string); ok && ver != Version {
 		return problem(`the accepted file has a version this FleetRune cannot read: version must be "` + Version + `"`)

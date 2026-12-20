@@ -173,12 +173,14 @@ For [client reports](../guides/client-report.md), leave sites unmounted
 and mount the inventories read-only. One report needs only stdout.
 For `--out-dir=/out/reports` on Linux or macOS, give the container
 one private writable directory at `/out`. Keep networking disabled.
-A client name selects sites in a report. Anyone with access to the
+Mount the display name file for `--client-names` read-only. The client
+ID selects sites in a report. Anyone with access to the
 mounted directory can still read every client's inventories. Mount
 only one client's files when that matters.
 
 For [rematch](../reference/cli/rematch.md), leave all sites unmounted.
-Mount just the inventories and data files read-only. Keep networking off.
+Mount the inventories and datasets read-only, including the package
+dataset for `--composer-advisories`. Keep networking off.
 For individual JSON files, give the container one writable directory as
 above and use `--out-dir=/out/after`. Choose a new or empty directory
 outside every site. Without the option, stdout and stderr are enough.
@@ -186,6 +188,10 @@ On Windows use stdout only. Keep the results separate from the directory
 of original scans for upload. The uploader refuses rematched reports.
 Mount the originals read-only when comparing or uploading. The checks
 on build versions and dates cannot detect every edit to an unsigned file.
+
+For `fleet updates --since` mount both inventory directories read-only.
+Leave sites and keys unmounted. A client filter still allows the command
+to read all the earlier files.
 
 A layout hint checks file types inside the same read-only site mount.
 Keep the parent unmounted. For an unreadable folder such as

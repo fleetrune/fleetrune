@@ -18,7 +18,7 @@ Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
+A rematch keeps the client ID and activation states in 1.3. Otherwise it writes 1.2.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -34,6 +34,7 @@ A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2
                               Markdown still print full reports.
   --format=text|json|markdown report on stdout (default text). JSON is one
                               inventory for a file, an array for a directory.
+                              --format=md is short for --format=markdown.
 
 Give the files for every check you want. Earlier findings, marks and advisory
 data are replaced. Without stored packages Composer is not checked. File
@@ -125,7 +126,7 @@ releases, scan again with `--releases`.
   counts. Without it, text shows each full report. Markdown and JSON
   keep their full output either way. The directory holds individual
   inventories in [1.2](../inventory-schema.md#what-12-adds) or
-  [1.3](../inventory-schema.md#what-13-adds). A rematch keeps the client
+  [1.3](../inventory-schema.md#what-13-adds). A rematch keeps the client ID
   and activation states from the original scan.
   An array on stdout is for a JSON reader.
   Give the individual files to `report`, `validate` and `fleet`.

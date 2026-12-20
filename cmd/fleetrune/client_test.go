@@ -70,7 +70,7 @@ func TestClientUpdatesAndReport(t *testing.T) {
 		checkClient(t, runCmd(args...), "Updates available", "6.9", "shop", "2026-12-15")
 	}
 	args := append([]string{"report"}, flags...)
-	checkClient(t, runCmd(args...), "Open findings", "Accepted risks", "Form disabled.", "2026-12-31", "Updates available", "6.9", "What was checked")
+	checkClient(t, runCmd(args...), "Open findings", "Accepted findings", "Form disabled.", "2026-12-31", "Updates available", "6.9", "What was checked")
 	later := runAt(at("2027-01-01", "00:00:00"), nil, false, args...)
 	checkClient(t, later, "expired", "2026-12-31")
 	if strings.Contains(later.stdout, "Form disabled.") {

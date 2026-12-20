@@ -37,7 +37,8 @@ Check the plugin's origin first when its own Update URI makes a match doubtful.
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
-                                for tickets and maintenance reports
+                                for tickets and maintenance reports. --format=md
+                                is short for --format=markdown.
   --plugin-coverage             with --advisories, list plugin and theme slugs
                                 without WordPress advisory records. Add --releases
                                 to see only those missing from the public directory
@@ -48,7 +49,7 @@ Output:
                                 counts the rest by severity. json and markdown
                                 always hold them all.
   --label=TEXT                  site name stored in the inventory (fleet views use it)
-  --client=NAME                 group this site with others for one client (format 1.3).
+  --client=ID                   store the client ID for this site (format 1.3).
                                 Use 1 to 100 letters A-Z or a-z, digits, dots,
                                 underscores or hyphens. No leading dot or hyphen.
                                 Case matters. The site label stays separate.
@@ -208,9 +209,9 @@ See 'fleetrune help exit-codes'.
   On Linux and macOS `DIR` may itself be a symbolic link (deploy tools use `current`
   links); it is resolved once, and no link below it is followed. `/`, your home
   directory and any directory above it are refused.
-- **`--client`** stores a [client name](../../guides/scan-many-sites.md#group-sites-by-client)
+- **`--client`** stores a [client ID](../../guides/scan-many-sites.md#group-sites-by-client)
   in format 1.3. Use 1 to 100 ASCII letters, digits, dots, underscores or
-  hyphens. No leading dot or hyphen. Names are case-sensitive.
+  hyphens. No leading dot or hyphen. Client IDs are case-sensitive.
 - **`--label`** takes 1 to 100 printable characters, without control or
   invisible formatting characters. Without it the label is `null`.
 - **`--advisories`**: without it the vulnerability check is `skipped` with
@@ -252,7 +253,7 @@ See 'fleetrune help exit-codes'.
   `--releases`, `--core-checksums` or `--no-composer-dev`, when
   `--include-composer=if-present` finds no lockfile, when the report
   lists advisories to check by hand, or instead of 1.1
-  when `update_advice` says more than `update_to`. A client name or any
+  when `update_advice` says more than `update_to`. A client ID or any
   known state from `--wp-cli` needs [1.3](../inventory-schema.md#what-13-adds).
   A [rematch](rematch.md) keeps those fields and otherwise writes 1.2. A plain scan without data still gives 1.0.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in

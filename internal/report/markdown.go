@@ -67,7 +67,7 @@ func (r *mdReport) header(asOf time.Time) {
 	}
 	r.p("## %s (%s)\n\n", title, FormatDate(inv.CollectedAt))
 	if inv.Client != "" {
-		r.p("Client: %s\n\n", md(inv.Client))
+		r.p("Client ID: %s\n\n", md(inv.Client))
 	}
 	if inv.Rematched {
 		for _, line := range comparisonLines(inv, asOf) {
@@ -122,7 +122,7 @@ func (r *mdReport) header(asOf time.Time) {
 			r.p("- **Known to be exploited:** %s\n", pick(n > 0, FormatInt(n)+" of them; deal with "+pick(n == 1, "it", "them")+" first", "none of them is on the list that was used"))
 		}
 		if len(accepted) > 0 {
-			r.p("- **Accepted vulnerabilities:** %s (%s)\n", FormatInt(len(accepted)), CountFindings(accepted).FullBreakdown())
+			r.p("- **Accepted findings:** %s (%s)\n", FormatInt(len(accepted)), CountFindings(accepted).FullBreakdown())
 		}
 	}
 	inc := IncompleteChecks(inv)
@@ -321,7 +321,7 @@ func (r *mdReport) accepted() {
 	if len(fs) == 0 {
 		return
 	}
-	r.p("### Accepted vulnerabilities\n\n%s\n\n", md(mdAccepted))
+	r.p("### Accepted findings\n\n%s\n\n", md(mdAccepted))
 	t := tf.MarkdownTable{
 		Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Related", "Title"},
 		OmitEmpty: []bool{false, true, false, false, false, false, true, false, false, true, false},

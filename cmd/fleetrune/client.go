@@ -20,7 +20,7 @@ import (
 func clientFlag(fs *flag.FlagSet, dest *string) {
 	fs.Func("client", "", func(s string) error {
 		if *dest != "" || !report.ValidClient(s) {
-			return errors.New("invalid or repeated client")
+			return errors.New("invalid or repeated client ID")
 		}
 		*dest = s
 		return nil
@@ -37,7 +37,7 @@ func (c *clientFlags) register(fs *flag.FlagSet) {
 	clientFlag(fs, &c.name)
 	fs.Func("client-names", "", func(s string) error {
 		if c.namesFile != "" || strings.TrimSpace(s) == "" || strings.HasPrefix(s, "-") {
-			return errors.New("invalid or repeated client names file")
+			return errors.New("invalid or repeated display name file")
 		}
 		c.namesFile = s
 		return nil
@@ -124,9 +124,9 @@ func unknownClient[V any](e env, groups map[string]V) int {
 		names = names[1:]
 	}
 	if len(names) == 0 {
-		return fail(e, exitFatal, "no inventory has a client name")
+		return fail(e, exitFatal, "no inventory has a client ID")
 	}
-	hint := "Known clients: " + strings.Join(names[:min(len(names), 10)], ", ")
+	hint := "Known client IDs: " + strings.Join(names[:min(len(names), 10)], ", ")
 	if len(names) > 10 {
 		hint += fmt.Sprintf(", %d more", len(names)-10)
 	}
@@ -141,7 +141,7 @@ func parseClientNames(data []byte) (map[string]string, error) {
 		id, display, ok := strings.Cut(strings.TrimSuffix(row, "\r"), "\t")
 		switch {
 		case line > fleet.MaxFiles:
-			return nil, errors.New("more than 5,000 names")
+			return nil, errors.New("more than 5,000 display names")
 		case !ok || !report.ValidClient(id):
 			return nil, fmt.Errorf("line %d: expected a client ID, a tab and a display name", line)
 		case names[id] != "":
@@ -177,15 +177,15 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 	var dest *outdir.Dir
 	if c.outDir == "" {
 		if len(names) != 1 {
-			return fail(e, exitUsage, "mixed client names: use --client=NAME or --out-dir=DIR")
+			return fail(e, exitUsage, "mixed client IDs: use --client=ID or --out-dir=DIR")
 		}
 	} else {
 		if names[""] {
 			delete(names, "")
-			warn(e, "", "skipped inventories without a client")
+			warn(e, "", "skipped inventories without a client ID")
 		}
 		if len(names) == 0 {
-			return fail(e, exitFatal, "no inventory has a client name")
+			return fail(e, exitFatal, "no inventory has a client ID")
 		}
 		if c.namesFile != "" {
 			data, _, err := optionfile.ReadNoFollow(c.namesFile, nil, policy.MaxClientNamesBytes)

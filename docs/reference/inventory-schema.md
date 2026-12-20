@@ -28,7 +28,7 @@ with the same meaning, and adds four at the top and eleven in each finding
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). [1.3](#what-13-adds) keeps the fields of 1.2 and adds a
-client name and known activation states. `schemas/inventory-v1.json` covers all four.
+client ID and known activation states. `schemas/inventory-v1.json` covers all four.
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
 is the schema shipped with 0.3.1.
@@ -108,7 +108,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Since 1.2, rematch only. FleetRune build that made the latest comparison and wrote the inventory. |
 | `rematched` | boolean | no | always `true` | Since 1.2, rematch only. The site was last read at collected\_at. |
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
-| `client` | string | no | 1 to 100 characters; excluded pattern, see the schema file; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.3 only. Client name from `--client`. Absent when not given. |
+| `client` | string | no | 1 to 100 characters; excluded pattern, see the schema file; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.3 only. Client ID from `--client`. Absent when not given. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
 | `release_data` | object | no |  |  |
@@ -121,13 +121,13 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
 | `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
 | `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
-| `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted vulnerabilities file, whether or not an entry matched. |
+| `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted file, whether or not an entry matched. |
 | `findings` | array of object | yes, nullable | at most 20000 items |  |
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Since 1.2. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Since 1.2. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
-Only format 1.3 allows a client name or a known plugin or theme state. Earlier formats require null for active.
+Only format 1.3 allows a client ID or a known plugin or theme state. Earlier formats require null for active.
 
 Format 1.2 or later can name an unreadable directory. The prefix is wp-content/ for standard, web/app/ for Bedrock and empty for a custom layout.
 
@@ -395,7 +395,7 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].installed_as` | object | no, nullable |  | Format 1.1 only. For a Composer package, the installed plugin or theme it probably provides (the folder has the package's name); entry\_id is null. |
 | `findings[].also_reported` | array of object | no | at most 20 items | Format 1.1 only. Reports of the same vulnerability (a common CVE number) about the Composer package that provides this plugin or theme. They are part of this finding. |
 | `findings[].known_exploited` | object | no, nullable |  | Format 1.1 only. The list's entry for one of this finding's CVE numbers. null when none is on the list, when the finding has no CVE number, or when the scan was given no list: it never means "not exploited". |
-| `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted vulnerabilities file that accepts this finding; null when none does. |
+| `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted file that accepts this finding; null when none does. |
 | `findings[].expired_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when its last day was before the day of the scan; otherwise null. The finding counts again. |
 | `findings[].suspended_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when the vulnerability is known to be exploited and the entry does not say accept\_exploited; otherwise null. The finding counts. |
 
@@ -440,7 +440,7 @@ Fields of `findings[].known_exploited`. One entry of the list of vulnerabilities
 | `findings[].known_exploited.date_added` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | When the publisher added it to the list. |
 | `findings[].known_exploited.ransomware` | boolean | yes |  | true when the list says that ransomware campaigns use it; false when it does not know of any. |
 
-Fields of `findings[].accepted`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+Fields of `findings[].accepted`. An entry of the accepted file. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -448,7 +448,7 @@ Fields of `findings[].accepted`. An entry of the accepted vulnerabilities file. 
 | `findings[].accepted.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
 | `findings[].accepted.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
-Fields of `findings[].expired_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+Fields of `findings[].expired_acceptance`. An entry of the accepted file. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -456,7 +456,7 @@ Fields of `findings[].expired_acceptance`. An entry of the accepted vulnerabilit
 | `findings[].expired_acceptance.expires` | string | yes | exactly 10 characters; format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | The last day the entry counts, in UTC. |
 | `findings[].expired_acceptance.accept_exploited` | boolean | yes |  | true when the entry says that it also covers a vulnerability known to be exploited. |
 
-Fields of `findings[].suspended_acceptance`. An entry of the accepted vulnerabilities file. No other fields are allowed.
+Fields of `findings[].suspended_acceptance`. An entry of the accepted file. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
@@ -788,11 +788,11 @@ still `null` where it was.
 Reading inventory 1.3 needs FleetRune 0.5.0 or later.
 
 `client` is an optional top-level string. Only a site given
-[`--client=NAME`](../guides/scan-many-sites.md#group-sites-by-client)
+[`--client=ID`](../guides/scan-many-sites.md#group-sites-by-client)
 has it. Use 1 to 100 ASCII letters, digits, underscores, dots or hyphens.
-A dot or hyphen cannot come first. Compare names exactly. An empty
+A dot or hyphen cannot come first. Compare client IDs exactly. An empty
 string, `null` and the field in earlier formats are invalid. A rematch keeps
-the name. The site `label` still identifies the site.
+the ID. The site `label` still identifies the site.
 
 ```console
 $ fleetrune scan testdata/sites/bedrock --client=north --format=json | jq -c '[.schema_version, .client]'
@@ -807,7 +807,7 @@ stay `null`. Without the input every state stays `null`. If no state
 is known, this option alone does not change the format. A rematch keeps
 the states. There is no new check. Findings and severity are unchanged.
 
-[Briefs](brief-and-answer.md) leave out both the client and activation.
+[Briefs](brief-and-answer.md) leave out both the client ID and activation.
 The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` removes
 `client` and sets every `active` to `null` before sending 1.2.
 

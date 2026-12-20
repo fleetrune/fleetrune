@@ -1521,7 +1521,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("\n- **Composer packages:**%s", strings.TrimPrefix(strings.TrimPrefix(s, " Composer packages"), " were"))
 		}
 		if n := t.AcceptedFindings.Total(); n > 0 {
-			p("\n- **Accepted vulnerabilities, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
+			p("\n- **Accepted findings, not counted above:** %s (%s)", report.FormatInt(n), t.AcceptedFindings.FullBreakdown())
 		}
 		p("\n\n")
 		if x.ReleaseCoverage != nil {
@@ -1756,7 +1756,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			p("%s\n\n", md(s))
 		}
 		if !x.WorkOnly && x.BySite == nil && len(x.Accepted) > 0 {
-			p("### Accepted vulnerabilities\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
+			p("### Accepted findings\n\nAccepted when the sites were scanned, and not counted above. The affected code is still installed.\n\n")
 			mdFindings(&b, names, x.Accepted, []string{"Severity", "Known to be exploited", "Site", "Component", "Installed", "Fixed in", "Update to", "Advisory", "Confidence", "Related", "Accepted until", "Reason", "Title"},
 				func(f FleetFinding) []string {
 					return []string{md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))}

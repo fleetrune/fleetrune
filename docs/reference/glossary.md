@@ -11,7 +11,10 @@ Short explanations, with a link to the page that has the details.
 ## Accepted finding
 
 A [finding](#finding) you have looked at and decided to live with, with a reason and an end
-date. It stays in every report but does not count for `--fail-on`.
+date. It stays in the report. It counts for `--fail-on` again when the
+acceptance expires or is suspended. FleetRune suspends it when a finding
+is [known to be exploited](#known-exploited) unless the entry says
+`"accept_exploited": true`.
 [Accept findings](../guides/accept-findings.md).
 
 ## Advisory
@@ -39,6 +42,19 @@ Read the advisory and take the newest version without a known vulnerability.
 One JSON file with the findings of saved [inventories](#inventory), without the names of sites,
 paths or reasons: the sites are `site-01`, `site-02` and so on. `fleetrune fleet brief` writes it for
 an AI assistant or another tool. [Work with an AI assistant](../guides/ai-assistant.md).
+
+## Check by hand
+
+FleetRune could not tell whether an advisory applies. Find the installed
+version and compare it with the affected versions in the advisory.
+These items count separately from findings.
+[Read the work list](../start/read-a-report.md#the-work-list).
+
+## Client ID
+
+The value of `--client`, such as `north`. The inventory stores it in
+`client`. Use the same ID, including case, to [group sites](../guides/scan-many-sites.md#group-sites-by-client)
+or select a group. Each site still has its own label.
 
 ## Component
 
@@ -77,6 +93,12 @@ critical. It says nothing about whether attackers use the vulnerability; for tha
 
 A file of vulnerability data that a scan reads without a network. FleetRune contains none:
 `fleetrune-advisories` fetches it. [Get vulnerability data](../guides/vulnerability-data.md).
+
+## Display name
+
+The text in a [client report](../guides/client-report.md) heading.
+Give it with `--client-name` or list it beside the [client ID](#client-id)
+in `--client-names`. It never selects sites or changes file names.
 
 ## Drop-in
 

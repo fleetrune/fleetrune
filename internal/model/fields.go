@@ -31,7 +31,7 @@ var Fields = []Field{
 	{"matched_by", "string", "(1.2, rematch only) FleetRune version that made the latest comparison and wrote the inventory."},
 	{"rematched", "boolean", "(1.2, rematch only) Always true. The site was last read at collected_at."},
 	{"collection_stale", "boolean", "(1.2, rematch only) Present and true when the collection was older than --max-collection-age. Coverage is partial."},
-	{"client", "string", "(1.3) Client name from --client. Absent when not given. A rematch keeps the name."},
+	{"client", "string", "(1.3) Client ID from --client. Absent when not given. A rematch keeps the ID."},
 	{"label", "string|null", "Your --label text (for example a site name); null when not given. For a site without a label, scan-all uses the name of its directory, with names above it when needed. Never read from the site's files."},
 	{"status", "string", `"complete", or "partial" when any check is partial or failed: lists may be missing items.`},
 	{"release_data", "object", "(1.2) Present only with --releases. A rematch keeps it and every release object as collected."},

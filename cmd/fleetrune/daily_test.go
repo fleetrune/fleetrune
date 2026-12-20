@@ -131,7 +131,7 @@ func TestReport(t *testing.T) {
 		{[]string{filepath.Join(dir, "none.json")}, exitFatal, "none.json: file not found"},
 		{[]string{filepath.Join(dir, "bad.json")}, exitFatal, "bad.json: not valid JSON"},
 		{[]string{sample}, exitFatal, "not a valid FleetRune inventory"},
-		{[]string{accepted}, exitFatal, "is an accepted vulnerabilities file, not an inventory"},
+		{[]string{accepted}, exitFatal, "is an accepted file, not an inventory"},
 	} {
 		r := runCmd(append([]string{"report"}, c.args...)...)
 		if r.code != c.code || r.stdout != "" || !strings.Contains(r.stderr, c.want) {

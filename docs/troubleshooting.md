@@ -15,9 +15,9 @@ Every error has the same shape: `fleetrune: error: <message>` (or
 not print the exit code; `echo $?` shows it.
 
 - **Usage errors** end with "Run 'fleetrune help ...' for usage.": the
-  command line is wrong. Exit code 2. Nothing was read.
+  command line is wrong. Exit code 2. Some commands check their input files before reporting it.
 - **Other errors** have hints about the cause: the command was understood
-  but could not complete. Nothing was written to stdout.
+  but could not complete. Check for partial output before using it.
 
 Warnings (`fleetrune: warning: ...`) go to stderr while the command still
 produces a result. The text report of `scan` says the same in the report
@@ -49,6 +49,11 @@ All exit 2.
 | `--explain describes the tool and takes no directory; to see what a scan of a directory would read, use: fleetrune scan DIR --dry-run` | `fleetrune scan --explain DIR` | use `--dry-run` for a directory |
 | `use one of --explain, --list-checks and --list-data-fields at a time` | two of them | one |
 | `--explain cannot be combined with --format` | | `--explain` prints text only |
+| `--plugin-coverage needs --advisories` | no WordPress dataset, or JSON output for `scan` | give the dataset and use text or Markdown |
+| `--no-composer-dev needs --include-composer` | the scan would skip the lockfile | add `--include-composer` |
+| `--fail-on with checksums needs --core-checksums` | no comparison requested | supply a [checksum file](#core-checksum-errors) or directory |
+| `give --wp-cli once, with both lists in one file` | separate exports given twice | combine the lists in one [WP-CLI file](#wp-cli-lists) |
+| `--max-release-age must be a positive duration` | invalid [release data](#release-data) age | use a duration such as `7d` or `36h` |
 | `--no-color takes no value` | `--no-color=yes` | `--no-color` |
 
 ## fleetrune scan: errors
@@ -261,15 +266,22 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
 ## fleetrune accept
 
-- **No matching finding.** Copy the advisory ID from the saved inventory.
-  If several components match, give both `--type` and `--slug`. For an
-  inventory without a label, choose `--site` or `--all-sites`.
-- **The entries overlap.** List them with `fleetrune accept --list`.
-  Even an expired entry still owns its place. Remove it before renewing.
-- **Cannot save the file.** Use an existing directory you own outside
-  the sites. Check the [permissions](reference/cli/scan-all.md#the-output-directory)
-  and use the actual path without links. Wait for another edit to finish.
-  On Windows use the [jq recipe](guides/accept-findings.md#start-with-jq).
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `accept takes flags only` / `use --list with --file only` | 2 | For a list use `fleetrune accept --list --file=accepted.json`. Leave out the edit flags |
+| `give --file with the path of the accepted file` / `--file needs a simple name ending in .json` / `use paths without a leading ~` | 2 | Use a path such as `"$HOME/fleetrune/accepted.json"` in an existing directory |
+| `give --advisory with the advisory ID` / `no finding in the inventory matches that advisory and component` | 2 | Copy `advisory_id` from the saved finding. A CVE number alone may only give a hint |
+| `give --type and --slug together` / `give --type and --slug or use --from-report` / `the advisory affects several components in the inventory` | 2 | Give the exact pair, such as `--type=core --slug=wordpress`. A report can supply it if there is only one match |
+| `give --site or --all-sites` / `use one of --site and --all-sites` / `--site differs from the label in the inventory` | 2 | Check the site label. Use `--all-sites` only for a decision that applies everywhere |
+| `give a reason on one line` / `--by needs a name on one line` / `--expires is before today in UTC` | 2 | Give a reason of up to 500 characters including the review credit. The last day is today through 12 months ahead in UTC, written `YYYY-MM-DD` |
+| `leave out --reason, --expires and --by with --remove` / `no entry matches that advisory, component and site` | 2 | List the entries first. Match the advisory, component and scope. Even an expired entry can overlap a new one. Remove the old entry before renewing |
+| `--from-report: ...` | 4 | Run `fleetrune validate FILE` on the one inventory you gave |
+| `could not save the accepted file: ...` | 4 | Check [directory permissions](reference/cli/scan-all.md#the-output-directory), space and the 1 MiB file limit. Keep the file outside sites. Use a regular file and a path without links |
+| `could not lock the output directory for editing` / `the file changed during the edit` | 4 | Wait for the other edit to finish. List the decisions again before retrying |
+| `editing an accepted file needs Linux or macOS` | 4 | On Windows use the [jq recipe](guides/accept-findings.md#start-with-jq) |
+
+For a bad entry see [accepted file errors](#accepted-file-errors). An
+invalid list gives 2 during an edit and 4 with `--list`.
 
 ## Accepted file errors
 
@@ -297,7 +309,7 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 | `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
 | `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
 | `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
-| `this is not an accepted vulnerabilities file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
+| `this is not an accepted file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
 | `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
 | `entry 3: unknown field "cve"` | a field the format does not have; a hint says what to write instead | |
 | `entries 1 and 4 are for the same advisory and component (...) and can apply to the same site` | a duplicate, or one entry with `labels` and one without | keep one, or give both different `labels` |
@@ -449,18 +461,49 @@ A custom update source gives low confidence even for a
 [local notice](guides/premium-and-custom-plugins.md#why-a-local-finding-says-low-confidence).
 Check the installed edition and version. The star leaves severity unchanged.
 
+## fleetrune report
+
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `report needs the inventory file of one site` / `report shows exactly one inventory, got N arguments` | 2 | Give one JSON file. For several files use `fleetrune fleet summary` |
+| `is a directory; report shows one inventory file` | 4 | Pick a file, use `fleet summary DIR` or give `report DIR --audience=client` for [client Markdown](#client-reports) |
+| `is an accepted file, not an inventory` | 4 | Use `fleetrune validate FILE` to check it. For a report use the JSON saved by a scan |
+| `--format must be text or markdown` / `--width must be a number from 40 to 300` / `use one of --color and --no-color` | 2 | The inventory itself is the JSON. For [text output](reference/cli/report.md), give a width in columns and one colour option at most |
+
+For other file errors see the [inventory checks](#fleetrune-validate-schema-help-version).
+
 ## Client reports
 
-If `--client-names` gives exit 2, check the line number. Separate the
-exact ID and display name with one tab. Remove repeated IDs. Use
-[`--out-dir`](guides/client-report.md#one-directory-for-all-clients)
-and keep the names file outside it.
+Run `fleetrune fleet summary DIR --by=client` to see the client IDs.
+Check the spelling and case. A display name changes only the heading.
+These checks apply to `report`, `fleet updates` and `fleet diff`.
+
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `invalid value for --client` / `--client needs a client ID` | 2 | Give one [valid ID](reference/cli/scan.md#details). In `sites.txt` put a tab after the label and after the directory |
+| `no inventory matches --client` | 4 | Copy a stored client ID. The hint lists up to ten. Check that you gave the right directory |
+| `no inventory has a client ID` / `skipped inventories without a client ID` | 4 if none, warning otherwise | Scan the sites under “No client ID” again with `--client=ID`. For one group of untagged sites, keep its files together and leave out `--client` and `--out-dir` |
+| `mixed client IDs: use --client=ID or --out-dir=DIR` | 2 | Select one ID or save separate files. Untagged sites form a separate group |
+| `the two inventories have different client IDs` | 4 | For a monthly report from two files check that both belong to the same site and have the same ID. For two directories the command groups by ID before pairing labels |
+| `the client report needs a unique label for each site` / `the client report needs matching site labels` / `the client report needs the earlier scan first` | 4 | Give the older scan first. Use the same label for the site both times, once per directory |
+| `--client needs --audience=client` / `--client-name and --agency-name need --audience=client` | 2 | For a client report add `--audience=client`. Use one line of up to 100 printable characters for each display name or credit |
+| `--audience must be client` / `--audience=client needs Markdown output` | 2 | Give `--audience=client` and leave out `--format`. Leave out filters for [client Markdown](reference/cli/fleet.md#client-markdown) except `--client` |
+| `--client-names needs --out-dir` / `leave out --client and --client-name with --out-dir` | 2 | Use `--client-name` for one display name. For separate files give `--client-names=FILE` |
+| `--client-names: ...` / `duplicate client ID` | 2 | Use a regular file up to 1 MiB outside the output directory. Give up to 5,000 lines, each with a unique ID, a tab and a display name of 1 to 100 printable characters |
+| `could not load every inventory for the client report` / `could not load every inventory` | 4 | Check the whole directory with `fleetrune validate DIR`. A file that failed to load could belong to any client |
+| `--out-dir: ...` / `the client report exceeds the output limit` | 4 | Use a new or empty private directory outside sites, without symbolic links. Check for files already written. For a report over 8 MiB split the sites into smaller groups. On Windows print one report at a time |
+
+See [one directory for all clients](guides/client-report.md#one-directory-for-all-clients).
 
 ## fleetrune rematch
 
 | Message | Exit | What to do |
 | --- | --- | --- |
+| `rematch needs one inventory file or directory` / `give --advisories=FILE once and --composer-advisories=FILE at most once` | 2 | Give one input and one WordPress dataset. Add a separate Composer dataset if needed |
+| `the inventory path is a symbolic link` / `the inventory directory could not be read` / `no inventory files in the directory` | 4 | Give the real path. Check for regular `.json` files directly in the directory and run `fleetrune validate DIR` |
 | `This comparison used a stale collection` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
+| `--max-collection-age must be a positive duration` | 2 | Give a limit such as `7d`. It applies to the time since the site was read |
+| `--out-dir is unavailable on this platform` / `could not write FILE into --out-dir` | 4 | Use stdout on Windows. On Linux or macOS check space and write permissions before trying a new directory |
 | `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
 | `--composer-advisories must cover Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
 | `collection time is more than 24 hours in the future` | 4 | Check both clocks and the named file. The rest of the directory is still compared |
@@ -477,6 +520,12 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | --- | --- | --- | --- |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
+| `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` needs Linux or macOS | use `scan DIR --format=json` for each site on Windows |
+| `the folder given as --out could not be read` | 4 | `--missing` needs the results folder | give the dated folder and check permissions |
+| `No result in this folder for` | 1 | missing, invalid, old or wrongly labelled inventory | check the reason beside each site. Run `fleetrune validate FILE` on an unreadable result and scan again |
+| `--missing scans nothing` | 2 | a scan option such as `--advisories` with `--missing` | give the site list or directories and `--out` alone to check for missing results |
+| `too many sites: at most 5,000 per run` | 2 | directories and all site lists together exceed the limit | split the run and use separate output directories |
+| `--sites-file line N: the directory starts with ~, which is not replaced in a file` | 2 | only a shell expands `~` | write the whole path on that line |
 | `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
 | `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
@@ -488,12 +537,17 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
 | `SITE: not scanned, because the copy of this site failed` | 4 (run continues) | the copy before the scan failed (`--copy-failed` in `--sites-file`, as `check-sites.sh` writes it) | the error of the copy is above the scan, after `copying SITE` |
 | `SITE: could not write SITE.json into the output directory` | 4 (run continues) | disk full, or `--out` changed during the run | free space; the other sites' files are complete |
+
+| Warning | What to do |
+| --- | --- |
+| `earlier inventories were renamed to NAME.json.old` | The run did not replace those results. Fleet views skip them. Fix the scan or write error and scan again |
+| `what is there from an earlier run could not be renamed` | Move the old JSON out of the directory before running a fleet view. It can still look current |
 
 A site that fails does not stop the run; the exit code is the most serious
 outcome over all sites (5 > 4 > 6 > 1 > 0). An invalid dataset or accepted file stops
@@ -649,19 +703,11 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
-**No client report.** Run `fleet summary DIR --by=client`. Check the
-spelling and case. A site under “No client” needs another scan with
-`--client=NAME`. In `sites.txt` use a tab after the label and after the
-directory. `--client-name` changes the heading only. With several groups,
-use `--client=NAME` or `--out-dir=DIR`. Use a new or empty directory
-outside every site, without symbolic links. On Windows print one client
-at a time. See [client reports](guides/client-report.md).
-
-**No monthly report.** Give `fleet diff` the older scan first. Check that
-the site labels match and occur once per directory. Fix unreadable
-inventories before trying again. For [client Markdown](guides/client-report.md)
-leave out `--min-severity`, `--new-only`, `--since` and `--fail-on`. Check that both names fit on
-one line of at most 100 characters.
+For `--client` and `--audience=client` see [client reports](#client-reports).
+For a monthly report give `fleet diff` the older directory first. Check
+that each site label occurs only once per directory. Leave out
+`--min-severity`, `--new-only` and `--fail-on`. Keep each display name
+and agency credit on one line of at most 100 characters.
 
 **Different numbers of findings.** A plugin can have several entry files. Inventory JSON keeps a record for
 each match. The report, `scan-all` and the fleet totals count an advisory
@@ -718,6 +764,10 @@ Usage errors (exit 2):
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
 | `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3, >=4.0,<5.3.2)` | a comparison, or up to four joined by commas, each with a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
+| `--by must be site or client` / `--by must be client` | Only `findings` takes `--by=site`. For `summary` and `updates` use `--by=client` |
+| `use only one of --active and --inactive` / `leave out --active and --inactive for a client report` | Choose one [activation filter](reference/cli/fleet.md#activation). Leave both out for client Markdown |
+| `fleet find needs a slug or glob` / `fleet find: the plugin name comes first` | Give the slug or quoted pattern before the inventories |
+| `--work-list needs text or markdown` / `--advisory needs an advisory ID or CVE number` | For a [work list](reference/cli/fleet.md#findings) leave out CSV and JSON. Copy the advisory ID or CVE from the finding |
 | `--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'` | give one `--version` with the comparisons that must all hold |
 
 Files that cannot be loaded are skipped with a line each, and the view is
@@ -763,7 +813,7 @@ They name the first field they do not know. For 1.2 that can be
 on a release comparison or `unknown field "composer_development_left_out"`
 on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
-A client name or a known state from `--wp-cli` needs 1.3.
+A client ID or a known state from `--wp-cli` needs 1.3.
 Reading 1.3 needs FleetRune 0.5.0 or later.
 [Upgrade the reader](start/upgrade.md#from-04-to-05) before scanning again.
 
@@ -804,15 +854,38 @@ fleetrune: error: fleet diff needs both inventories to load
 
 These exit 4.
 
+### fleet updates --since
+
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `--since needs a directory of earlier inventories` | 2 | Give `--since=DIR`. An empty directory works for the first run |
+| `--since needs text or Markdown output` / `leave out --since for a client report` | 2 | Choose text or Markdown without `--audience=client` |
+| `--since needs a readable inventory with release data for each site` | 2 | Fix skipped inputs. Scan each current site with `--releases`. A rematch keeps the original release data |
+| `--since: could not read the inventory directory` | 4 | Check access to the earlier folder. Keep at most 5,000 regular inventories with lower-case `.json` endings. Move links and special files out |
+| `--since: FILE: not valid JSON` (or another file error) | 4 | Check the named earlier inventory with `fleetrune validate FILE`. One bad file stops the comparison |
+
+For exit 3 see [release data](#release-data).
+
 ### Briefs and answers
 
 | Message | Exit | Cause |
 | --- | --- | --- |
+| `fleet brief needs at least one inventory file or directory` / `--format must be json or markdown for fleet brief` | 2 | Give a saved inventory or a folder of them. Use JSON for `check-answer` |
+| `--names-for cannot be combined with --format or --min-severity` | 2 | Give the saved JSON brief and the same inputs. The brief already records the filter |
+| `fleet check-answer takes exactly two files` / `--format is about the work list` / `--for-client cannot be combined with --work-list or --format` | 2 | Give the brief first and the answer second. Choose `--work-list` for text or Markdown, or `--for-client` alone for a Markdown draft |
+| `the brief is large: about N tokens` | 0 or 1 | Split the inventories or use `--min-severity=high` for a shorter brief. The filter leaves findings out |
+| `the brief is larger than the 8 MiB limit` | 4 | Make smaller briefs. Keep the original inputs for each |
 | `--names-for prints the names of sites, and does that only in a terminal` (also `--names-from`) | 2 | stdout and stderr both go somewhere else: probably an AI assistant or a script runs the command. Run it yourself in a terminal window; `> FILE` is fine |
-| `the answer does not match the brief (3 problems):` | 4 | every problem is listed below it. Let the assistant correct the answer, not the brief |
+| `the answer does not match the brief (3 problems):` | 4 | Read the problems below the message. Ask the assistant to correct the answer. Keep the original brief |
 | `the file given as the brief cannot be used: ...` (also `the answer`) | 4 | the first file has to be a brief in JSON, the second the answer. The message does not name the file, because the name of an inventory could be that of a client |
 | `the brief was changed after FleetRune made it` | 4 | the file was edited or reformatted with other content. Make a new one |
-| `these inventories do not make this brief` | 4 | other files, or an inventory replaced by a new scan. Give the files that the brief was made from, or make a new brief |
+| `these inventories do not make this brief, so their names may belong to other sites` | 4 | Use the original inventories and FleetRune version. After a new scan make a new brief and answer |
+| `the answer on standard input` or `the file given as the answer` followed by `cannot be used: ...` | 4 | Give one JSON document up to 1 MiB. Check `fleetrune schema answer` |
+| `a report for a client is about one` / `the brief was made with --min-severity` / `nothing on this site was compared` | 4 | For `--for-client` use one site's scan with vulnerability data. Make a brief without a severity filter |
+| `the texts are not for a client` | 4 | Remove internal notes and references to brief IDs. See [the draft rules](reference/brief-and-answer.md#the-draft-for-a-client) |
+| `probably bad advice in N places` | 0 | Check the top of the work list. A matching answer can still give poor advice |
+| `not in the draft, because it is about your own work` | 0 | Read the omitted warnings on stderr. Follow up on missing checks before sharing |
+| `not in the tables of the draft` / `not said in the draft` | 0 | The draft counts accepted findings separately. Use `--work-list` to review findings that count again after expiry or suspension |
 | `probably bad advice, ...` (a warning) | 0 | the answer matches the brief, but the plan looks wrong: [the three cases](reference/brief-and-answer.md#warnings-about-bad-advice) |
 | `the brief does not answer for everything: ...` (a warning) | 0 or 1 | not an error: the brief says in `coverage` what was not checked ([what each means](reference/brief-and-answer.md#what-was-not-checked)) |
 
@@ -827,6 +900,7 @@ exit 4 with `validate` and is held back by the uploader (exit 1).
 
 | Message | Exit | Cause |
 | --- | --- | --- |
+| `validate needs at least one inventory file or directory` / `more than 5,000 files; validate them in smaller groups` | 2 or 4 | Give one or more files or directories. Missing arguments give 2. More than 5,000 files give 4 |
 | `FILE: invalid: not a valid FleetRune inventory (unknown field "format")` | 4 | not an inventory, or from a newer FleetRune |
 | `FILE: cannot read: file not found` (and the other fleet skip reasons) | 4 | |
 | `FILE: invalid: not a valid FleetRune inventory (<field>: <rule>)` | 4 | a schema rule broken, e.g. `(status: must be "partial" when a check is partial or failed)` after hand-editing, or a consistency rule (`findings[0].installed_version: differs from the component's version`) |
@@ -858,6 +932,9 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `--out is required` / `--in is required` | 2 | | |
 | `several sources need --out-dir=DIR, which gets one file for each` | 2 | `--source=all` or a list, with `--out` | `--out-dir=DIR` |
 | `--out and --out-dir cannot be used together` | 2 | | use one |
+| `--source names ... twice` | 2 | repeated feed | list each source once. Fetch releases separately from `all` |
+| `invalid arguments for convert: invalid value for --fetched-at` | 2 | repeated, invalid or future download time | give one RFC 3339 time with zone. See [convert](reference/cli/fleetrune-advisories.md#convert) |
+| `--max-age must be a positive duration` | 2 | invalid age for `inspect` | use `7d` or `36h` |
 | `--timeout must be between 1s and 1h` | 2 | | |
 | `inspect takes exactly one dataset file` | 2 | | |
 | `output path exists and is not a regular file (directory, symlink or device); refusing to replace it` | 2 | `--out` is a directory or a symlink | give a file path; remove the symlink |
@@ -877,11 +954,14 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `download failed` | 4 | any other download error | retry |
 | `feed exceeds size limits` | 5 | over 1 GiB decompressed, or too deep | report it: the feed has grown past FleetRune's limits |
 | `feed content is not in the format of this source` | 5 | an error page, a cut-off download, the wrong file or `--source` for `convert`, or the source has changed its format. A catalogue or export with one wrong entry is refused as a whole | download it again; if it persists, please report it |
+| `the release file exceeds 32 MiB` | 5 | the converted release data is too large | keep the earlier file and check its date. If this persists report it with the fetcher version |
 | `the normalized dataset exceeds the scanner's limits (...)` | 5 | more than 500,000 records or 256 MiB after conversion | report it |
 | `the normalized dataset failed validation: ...` "This is a bug; please report it." | 5 | a bug | report with the FleetRune version |
 | `writing the output file failed; the previous dataset, if any, is unchanged` | 6 | disk full, an I/O error or permissions changed during the write (the `--out` checks happen before downloading; this is a later failure) | free space; the previous dataset is untouched |
+| `FILE: more than 8 symbolic links in a row, or a loop` | 2 | `inspect` cannot resolve the path | give the dataset file itself or a direct link to it |
 | `FILE: cannot read the file (missing, not a regular file, or no permission)` | 2 | `inspect` | |
-| `FILE: not a valid FleetRune advisory dataset: the file is incomplete ...` | 5 | `inspect` on a truncated file | copy it again or re-fetch |
+| `FILE: the dataset has no records, and the scanner refuses it` | 5 | empty dataset | check the source, then fetch or convert it again |
+| `FILE: the dataset file is incomplete: it ends in the middle ...` | 5 | `inspect` on a truncated file | copy it again or re-fetch |
 | `FILE: not a valid FleetRune advisory dataset: advisory dataset invalid (record 3, field "severity")` | 5 | `inspect` on a broken dataset (records counted from 1) | |
 
 A failed `fetch` never replaces an existing dataset at `--out`. With several sources, each is

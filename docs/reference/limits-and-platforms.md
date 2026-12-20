@@ -27,7 +27,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |
 | [Release file](../guides/find-updates.md) | 32 MiB and 150,000 plugin and theme entries together |
 | List of known exploited vulnerabilities | 8 MiB, 50,000 entries |
-| Accepted vulnerabilities file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
+| Accepted file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
 | Version comparisons per scan | 50,000,000 |
 | Findings per inventory | 20,000 |
 | JSON output | 8 MiB |

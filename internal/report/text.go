@@ -83,7 +83,7 @@ func (r *textReport) header(asOf time.Time) {
 	}
 	r.b.WriteString(r.paint(tf.Truncate(title, r.width), tf.Bold) + "\n")
 	if inv.Client != "" {
-		r.para("Client: "+inv.Client, "", "", tf.Plain)
+		r.para("Client ID: "+inv.Client, "", "", tf.Plain)
 	}
 
 	wp := "WordPress version unknown"
@@ -281,7 +281,7 @@ func (r *textReport) accepted() {
 	}
 	names := NamesIn(r.inv)
 	fs = names.rows(fs)
-	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(names.Distinct(fs)))))
+	r.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", FormatInt(len(names.Distinct(fs)))))
 	r.para(textAccepted, "  ", "  ", tf.Plain)
 	for _, f := range fs {
 		r.b.WriteString("\n")

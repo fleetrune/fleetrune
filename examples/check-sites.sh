@@ -29,8 +29,8 @@
 # take only the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
-# To group sites, use LABEL<TAB>DIR<TAB>--client=NAME in sites.txt or
-# LABEL rsync --client=NAME FROM in hosting.txt (also with sftp).
+# To group sites, use LABEL<TAB>DIR<TAB>--client=ID in sites.txt or
+# LABEL rsync --client=ID FROM in hosting.txt (also with sftp).
 # For either list add --wp-cli=FILE for a saved list outside every site.
 # In hosting.txt give it before FROM, with an absolute local path. It goes
 # only to the scan, never to the copy. Neither script runs WP-CLI.
@@ -48,7 +48,7 @@
 # A relative path starts in the working directory. A missing override stops the run.
 #
 # With data/osv-packagist.json the automatic Composer check needs at least
-# inventory 1.2 for sites without composer.lock. A client name or a known
+# inventory 1.2 for sites without composer.lock. A client ID or a known
 # activation state needs 1.3. Upgrade readers before scanning.
 #
 # DIR/accepted.json, if it is there, names the findings you have accepted.
@@ -231,7 +231,7 @@ if [ -f "$base/hosting.txt" ]; then
           if [ -n "$client" ]; then die "$label: --client is there twice"; fi
           client="${word#*=}"
           if [ -z "$client" ] || [ "${#client}" -gt 100 ] || bad_label "$client"; then
-            die "$label: --client needs 1 to 100 letters, digits, dots, underscores or hyphens, no dot or hyphen first"
+            die "$label: --client needs a client ID of 1 to 100 letters, digits, dots, underscores or hyphens, no dot or hyphen first"
           fi
           continue ;;
         --wp-cli=*)
@@ -243,7 +243,7 @@ if [ -f "$base/hosting.txt" ]; then
           esac
           continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --client=NAME and --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --client=ID and --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then

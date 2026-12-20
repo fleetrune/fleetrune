@@ -184,7 +184,7 @@ func Limits() []string {
 		"directory entries listed per scan: " + itoa(policy.MaxDirEntries),
 		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
 		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),
-		"accepted vulnerabilities file: " + mib(policy.MaxAcceptedBytes) + ", " + itoa(policy.MaxAcceptedEntries) + " entries, expiry at most " + itoa(policy.MaxAcceptedMonths) + " months ahead",
+		"accepted file: " + mib(policy.MaxAcceptedBytes) + ", " + itoa(policy.MaxAcceptedEntries) + " entries, expiry at most " + itoa(policy.MaxAcceptedMonths) + " months ahead",
 		"WP-CLI list: " + mib(policy.MaxWPCLIBytes) + ", " + itoa(policy.MaxComponents) + " entries",
 		"list of known exploited vulnerabilities: " + mib(policy.MaxExploitedBytes) + ", " + itoa(policy.MaxExploitedEntries) + " entries",
 		"JSON output: " + mib(policy.MaxOutputBytes),

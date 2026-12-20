@@ -302,14 +302,14 @@ func TestAcceptedScanAll(t *testing.T) {
 func TestAcceptedDryRun(t *testing.T) {
 	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	r := runCmd("scan", "somewhere", "--dry-run", "--advisories=elsewhere.json", "--accepted=accepted.json")
-	if r.code != exitOK || !strings.Contains(oneLine(r.stdout), "Accepted vulnerabilities file: accepted.json, whole file") {
+	if r.code != exitOK || !strings.Contains(oneLine(r.stdout), "Accepted file: accepted.json, whole file") {
 		t.Errorf("%+v", r)
 	}
 	r = runCmd("scan", "somewhere", "--dry-run", "--advisories=elsewhere.json", "--accepted=somewhere/accepted.json")
 	if r.code != exitOK || !strings.Contains(oneLine(r.stdout), "accepted.json is inside the scan directory; the scan would refuse it") {
 		t.Errorf("%+v", r)
 	}
-	if r := runCmd("scan", "somewhere", "--dry-run"); !strings.Contains(r.stdout, "Accepted vulnerabilities file: none") {
+	if r := runCmd("scan", "somewhere", "--dry-run"); !strings.Contains(r.stdout, "Accepted file: none") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -462,7 +462,7 @@ func TestValidateAcceptedFile(t *testing.T) {
 	e := func(id, expires string) string { return entry(id, "plugin", "x", expires, "") }
 	file := acceptedFile(t, e("a", "2026-12-14"), e("b", "2026-12-15"), e("c", "2027-01-14"), e("d", "2027-01-15"), e("f", "2027-12-15"))
 	r := runCmd("validate", file)
-	if r.code != exitOK || r.stdout != "accepted.json: valid accepted vulnerabilities file (5 entries: 4 current, 2 of them expiring within 30 days; 1 expired)\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "accepted.json: valid accepted file (5 entries: 4 current, 2 of them expiring within 30 days; 1 expired)\n" || r.stderr != "" {
 		t.Errorf("%+v", r)
 	}
 	if r := runCmd("validate", acceptedFile(t)); r.code != exitOK || !strings.Contains(r.stdout, "(no entries)") {
@@ -493,7 +493,7 @@ func TestValidateAcceptedFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "accepted.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if r := runCmd("validate", dir); r.code != exitOK || !strings.Contains(r.stdout, "valid accepted vulnerabilities file") || !strings.Contains(r.stdout, "valid FleetRune inventory") {
+	if r := runCmd("validate", dir); r.code != exitOK || !strings.Contains(r.stdout, "valid accepted file") || !strings.Contains(r.stdout, "valid FleetRune inventory") {
 		t.Errorf("directory: %+v", r)
 	}
 }

@@ -68,7 +68,7 @@ func cmdReport(args []string, e env) int {
 			reason = loadReason(errs[0].Err)
 			switch {
 			case accepted.Recognise(path):
-				reason, hints = "is an accepted vulnerabilities file, not an inventory", []string{"Check it with: fleetrune validate " + fileArg(path)}
+				reason, hints = "is an accepted file, not an inventory", []string{"Check it with: fleetrune validate " + fileArg(path)}
 			case !errors.Is(errs[0].Err, fleet.ErrNotFound):
 				hints = []string{"An inventory is what fleetrune scan DIR --format=json and fleetrune scan-all write."}
 			}

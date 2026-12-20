@@ -24,7 +24,7 @@ func TestScanClient(t *testing.T) {
 	path := tempFile(t, "a.json", r.stdout)
 	for _, format := range []string{"text", "markdown"} {
 		r := runCmd("report", path, "--format="+format)
-		if r.code != 0 || !strings.Contains(r.stdout, "Client: North") {
+		if r.code != 0 || !strings.Contains(r.stdout, "Client ID: North") {
 			t.Error(r)
 		}
 	}
@@ -123,7 +123,7 @@ func TestFleetClients(t *testing.T) {
 					t.Fatal(err, r)
 				}
 			default:
-				if !strings.Contains(r.stdout, "2 sites") || !strings.Contains(r.stdout, "No client") {
+				if !strings.Contains(r.stdout, "2 sites") || !strings.Contains(r.stdout, "No client ID") {
 					t.Fatal(r)
 				}
 			}
@@ -148,12 +148,12 @@ func TestNamedClientReports(t *testing.T) {
 		if cmd[1] == "diff" && (!strings.Contains(r.stdout, "## earlier") || !strings.Contains(r.stdout, "no earlier scan")) {
 			t.Fatal(r)
 		}
-		if r := runCmd(args...); r.code == 0 || r.stdout != "" {
+		if r := runCmd(args...); r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, "mixed client IDs") {
 			t.Fatal("mixed report", r)
 		}
 		out := filepath.Join(t.TempDir(), "reports")
 		r = runCmd(append(args, "--out-dir="+out)...)
-		if r.code != 0 || !strings.Contains(r.stderr, "without a client") {
+		if r.code != 0 || !strings.Contains(r.stderr, "without a client ID") {
 			t.Fatal(r)
 		}
 		files, err := os.ReadDir(out)
@@ -173,6 +173,23 @@ func TestNamedClientReports(t *testing.T) {
 		}
 		if r := runCmd(append(args, "--out-dir="+out)...); r.code == 0 {
 			t.Fatal("overwrote reports", r)
+		}
+	}
+}
+
+func TestClientIDErrors(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north", "plain": ""})
+	shop, plain := filepath.Join(dir, "shop.json"), filepath.Join(dir, "plain.json")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"report", plain, "--audience=client", "--client=north"}, "no inventory has a client ID"},
+		{[]string{"fleet", "diff", shop, plain, "--audience=client"}, "the two inventories have different client IDs"},
+	} {
+		if r := runCmd(tc.args...); r.code != exitFatal || r.stdout != "" || !strings.Contains(r.stderr, tc.want) {
+			t.Errorf("%v: %+v", tc.args, r)
 		}
 	}
 }
@@ -326,7 +343,7 @@ func TestClientHints(t *testing.T) {
 	dir := clientFolder(t, labels)
 	for _, cmd := range [][]string{{"report", dir, "--audience=client"}, {"fleet", "summary", dir}, {"fleet", "diff", clientFolder(t, labels), dir, "--audience=client"}} {
 		r := runCmd(append(cmd, "--client=absent")...)
-		if r.code != exitFatal || !strings.Contains(r.stderr, "a, b, c, d, e, f, g, h, i, j") || strings.Contains(r.stderr, "last") {
+		if r.code != exitFatal || !strings.Contains(r.stderr, "Known client IDs: a, b, c, d, e, f, g, h, i, j") || strings.Contains(r.stderr, "last") {
 			t.Errorf("%v: %+v", cmd, r)
 		}
 	}

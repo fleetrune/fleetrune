@@ -34,7 +34,7 @@ the page with the details. For `jq` over saved results, see the
 | List packages if there is a lockfile | `fleetrune scan DIR --include-composer=if-present` |
 | [Leave out development packages](../guides/check-composer-packages.md) | `fleetrune scan DIR --include-composer --no-composer-dev` |
 | [Also Composer packages](../guides/check-composer-packages.md) and [exploited](../guides/known-exploited.md) | `fleetrune scan DIR --include-composer --advisories="$D/wordfence.json" --advisories="$D/osv-packagist.json" --exploited="$D/cisa-kev.json"` |
-| [Name the client](../guides/scan-many-sites.md#group-sites-by-client) | `fleetrune scan DIR --label=shop --client=north --format=json > shop.json` |
+| [Set the client ID](../guides/scan-many-sites.md#group-sites-by-client) | `fleetrune scan DIR --label=shop --client=north --format=json > shop.json` |
 | Save the result | `fleetrune scan DIR --label=NAME --advisories="$D/wordfence.json" --format=json > NAME.json` |
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
 | [Require complete coverage](../guides/ci.md#require-complete-coverage) (exit 6 on a gap) | `fleetrune scan DIR --advisories=FILE --fail-on=high,incomplete` |
