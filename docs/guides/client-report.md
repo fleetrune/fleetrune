@@ -42,6 +42,28 @@ names in byte order and can change when the list changes. Check the
 heading and every site before sending a file. Anyone who can edit an
 inventory can change its client.
 
+To put a display name in each heading, use `--client-names=FILE` with
+`--out-dir`. Give one `id<TAB>Display Name` per line. Use a real tab and
+the exact client ID from the inventory. Try it with the same scans.
+
+```sh
+printf 'north\tNorth team\nsouth\tSouth team\n' > "$work/names.tsv"
+fleetrune report "$work/scans" --audience=client --out-dir="$work/named" \
+  --client-names="$work/names.tsv"
+grep -Fx '# Website maintenance report for North team' "$work/named/0001-north.md"
+grep -Fx '# Website maintenance report for South team' "$work/named/0002-south.md"
+```
+
+The IDs still select the sites and supply the file names. An ID missing
+from the file stays in the heading. The same option works with
+`fleet diff` and `fleet updates` for clients.
+
+Use a private UTF-8 file outside the sites, up to 1 MiB and 5,000 lines.
+Give each ID once and use 1 to 100 printable characters for the name.
+Spaces instead of a tab on line 2 give
+`--client-names: line 2: expected a client ID, a tab and a display name`.
+A bad line stops the command before it writes any reports (exit 2).
+
 Give a new or empty directory outside all sites. Keep its parent private.
 Each file is written separately. If the run fails, check for missing
 reports and try again with a new directory. Sites without a client are

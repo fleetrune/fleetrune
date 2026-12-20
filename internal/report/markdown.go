@@ -233,8 +233,8 @@ func (r *mdReport) vulnerabilities() {
 		}
 		t.Render(&r.b)
 		r.p("\n")
-		if hasLowConfidence(fs) {
-			r.p("%s\n\n", md(textLowConfidence))
+		if note := lowConfidenceNote(fs); note != "" {
+			r.p("%s\n\n", md(note))
 		}
 		if len(info) > 0 {
 			r.p("%s\n\n", md(informationalText(inv)))
@@ -332,8 +332,8 @@ func (r *mdReport) accepted() {
 	}
 	t.Render(&r.b)
 	r.p("\n")
-	if hasLowConfidence(fs) {
-		r.p("%s\n\n", md(textLowConfidence))
+	if note := lowConfidenceNote(fs); note != "" {
+		r.p("%s\n\n", md(note))
 	}
 }
 

@@ -225,7 +225,9 @@ advisory records. This also applies to a file you wrote. The
 `match: exact` field. A source name cannot prove identity. No setting
 makes a match exact. Check the installed files against a trusted copy
 of the publisher's release, then check the version against the notice.
-Use the installed slug in your local record.
+Use the installed slug in your local record. For a source named `local`,
+the [report note](../guides/premium-and-custom-plugins.md#why-a-local-finding-says-low-confidence)
+asks you to check that record. Severity and thresholds stay the same.
 
 **Undetermined.** A component that has advisories but whose version is
 unknown (`null`) cannot be ruled in or out. It is listed in

@@ -76,6 +76,20 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+func TestLocalLowConfidence(t *testing.T) {
+	inv := completeWithFindings()
+	inv.Advisories.Source = "local"
+	for i := range inv.Findings {
+		inv.Findings[i].Source = "local"
+	}
+	for _, format := range []Format{FormatText, FormatMarkdown} {
+		out := strings.Join(strings.Fields(string(render(t, inv, format, Options{}))), " ")
+		if !strings.Contains(out, "Low confidence:") || !strings.Contains(out, "Check the installed plugin against your local advisory") || strings.Contains(out, "may be a premium") {
+			t.Errorf("%s: missing local confidence note", format)
+		}
+	}
+}
+
 func TestNarrowWidth(t *testing.T) {
 	got := render(t, completeWithFindings(), FormatText, Options{Width: 72})
 	golden(t, "complete-findings.w72.txt", got)

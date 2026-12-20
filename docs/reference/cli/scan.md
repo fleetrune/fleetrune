@@ -80,7 +80,9 @@ Plugin and theme activation:
                                 Use wp plugin list --format=json or wp theme list
                                 --format=json, or one object with plugins and themes
                                 arrays. A plain list of active plugin names also works.
-                                Match exact slugs. Unlisted entries stay unknown.
+                                Match exact slugs. For hello.php use hello.
+                                Unlisted entries stay unknown. Truncated JSON
+                                errors give the line and byte column at the end.
                                 A warning counts names missing from the inventory
                                 and lists up to five. Must-use plugins count as
                                 active. The scanner never runs WP-CLI.
@@ -268,6 +270,10 @@ five. Check that the export came from this site and that the scan found
 all its files. The warning leaves the exit code unchanged. If a PHP
 warning or notice precedes the JSON, export again on the trusted host
 with `--skip-plugins --skip-themes` and redirect stderr separately.
+A name such as `hello.php` can prompt a reminder to drop `.php` when the
+shorter slug matches a plugin or the site has a single-file plugin.
+The scanner never changes the name for you. For truncated JSON, the line
+and byte column start at 1 and point just past the last byte.
 For an unexpected column, export only `--fields=name,status`.
 
 - Give the JSON array from `wp plugin list --format=json --skip-plugins --skip-themes`

@@ -139,6 +139,7 @@ For a client (updates and diff only):
   --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
                            Up to 1 MiB and 5,000 lines. A missing ID uses
                            its own name. Only the heading changes.
+                           A bad line stops the command before writing (exit 2).
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).

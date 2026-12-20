@@ -69,7 +69,7 @@ func parse(data []byte) (*File, error) {
 		return nil, errors.New("empty file")
 	}
 	f := &File{}
-	d := json.NewDecoder(bytes.NewReader(data))
+	d := &decoder{json.NewDecoder(bytes.NewReader(data)), data}
 	left := policy.MaxComponents
 	switch trimmed[0] {
 	case '[':
@@ -83,7 +83,7 @@ func parse(data []byte) (*File, error) {
 		for d.More() {
 			key, err := d.Token()
 			if err != nil {
-				return nil, jsonProblem(d, data, err)
+				return nil, d.problem(err)
 			}
 			var typ string
 			switch key {
@@ -111,7 +111,7 @@ func parse(data []byte) (*File, error) {
 			}
 		}
 		if end, err := d.Token(); err != nil || end != json.Delim('}') {
-			return nil, jsonProblem(d, data, err)
+			return nil, d.problem(err)
 		}
 		if f.plugins == nil && f.themes == nil {
 			return nil, errors.New("expected a plugins or themes list")
@@ -146,22 +146,39 @@ func parse(data []byte) (*File, error) {
 		return f, nil
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return nil, jsonProblem(d, data, err)
+		return nil, d.problem(err)
 	}
 	return f, nil
 }
 
-// Decoder errors can quote file contents. Report only fixed descriptions.
-func jsonProblem(d *json.Decoder, data []byte, err error) error {
-	line := 1 + bytes.Count(data[:d.InputOffset()], []byte("\n"))
-	return fmt.Errorf("line %d: %s", line, jsonReason(err))
+type decoder struct {
+	*json.Decoder
+	data []byte
 }
 
-func jsonReason(err error) string {
-	switch err {
-	case io.EOF, io.ErrUnexpectedEOF:
-		return "truncated JSON"
-	case nil:
+// Decoder errors can quote file contents. Report only fixed descriptions.
+func (d *decoder) problem(err error) error {
+	if truncated(err) {
+		return errors.New(d.reason(err))
+	}
+	line := 1 + bytes.Count(d.data[:d.InputOffset()], []byte("\n"))
+	return fmt.Errorf("line %d: %s", line, d.reason(err))
+}
+
+func truncated(err error) bool {
+	// More can turn an unexpected EOF into a SyntaxError.
+	syntax, ok := err.(*json.SyntaxError)
+	return err == io.EOF || err == io.ErrUnexpectedEOF || ok && syntax.Error() == "unexpected end of JSON input"
+}
+
+func (d *decoder) reason(err error) string {
+	switch {
+	case truncated(err):
+		// InputOffset can still point at the previous token.
+		line := 1 + bytes.Count(d.data, []byte("\n"))
+		column := len(d.data) - bytes.LastIndexByte(d.data, '\n')
+		return fmt.Sprintf("truncated JSON at line %d, column %d", line, column)
+	case err == nil:
 		return "unexpected value"
 	default:
 		return "invalid JSON"
@@ -170,9 +187,9 @@ func jsonReason(err error) string {
 
 // Read tokens at a fixed depth. Reject duplicate keys, including escaped
 // spellings, and discard the other columns of the default list.
-func readList(d *json.Decoder, typ string, left *int) (map[string]state, error) {
+func readList(d *decoder, typ string, left *int) (map[string]state, error) {
 	if tok, err := d.Token(); err != nil || tok != json.Delim('[') {
-		return nil, fmt.Errorf("list: %s, expected an array", jsonReason(err))
+		return nil, fmt.Errorf("list: %s, expected an array", d.reason(err))
 	}
 	rows := map[string]state{}
 	for d.More() {
@@ -191,22 +208,25 @@ func readList(d *json.Decoder, typ string, left *int) (map[string]state, error) 
 		rows[name] = value
 	}
 	if tok, err := d.Token(); err != nil || tok != json.Delim(']') {
-		return nil, fmt.Errorf("after row %d: %s, expected ]", len(rows), jsonReason(err))
+		return nil, fmt.Errorf("after row %d: %s, expected ]", len(rows), d.reason(err))
 	}
 	return rows, nil
 }
 
-func readRow(d *json.Decoder, typ string) (string, state, error) {
+func readRow(d *decoder, typ string) (string, state, error) {
 	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return "", state{}, fmt.Errorf("%s, expected an object", jsonReason(err))
+		return "", state{}, fmt.Errorf("%s, expected an object", d.reason(err))
 	}
 	seen := map[string]bool{}
 	var name, status string
 	for d.More() {
 		k, err := d.Token()
 		key, ok := k.(string)
+		if truncated(err) {
+			return "", state{}, errors.New(d.reason(err))
+		}
 		if err != nil || !ok {
-			return "", state{}, fmt.Errorf("column %d: %s", len(seen)+1, jsonReason(err))
+			return "", state{}, fmt.Errorf("column %d: %s", len(seen)+1, d.reason(err))
 		}
 		switch key {
 		case "name", "status", "version", "update", "update_version", "auto_update":
@@ -219,7 +239,7 @@ func readRow(d *json.Decoder, typ string) (string, state, error) {
 		seen[key] = true
 		v, err := d.Token()
 		if err != nil {
-			return "", state{}, fmt.Errorf("%s: %s", key, jsonReason(err))
+			return "", state{}, fmt.Errorf("%s: %s", key, d.reason(err))
 		}
 		switch key {
 		case "name", "status":
@@ -241,7 +261,7 @@ func readRow(d *json.Decoder, typ string) (string, state, error) {
 		}
 	}
 	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
-		return "", state{}, fmt.Errorf("%s, expected }", jsonReason(err))
+		return "", state{}, fmt.Errorf("%s, expected }", d.reason(err))
 	}
 	// Only themes can have a grouping directory.
 	kind := typ
@@ -276,32 +296,44 @@ func readRow(d *json.Decoder, typ string) (string, state, error) {
 }
 
 // Unmatched returns distinct names absent from the corresponding list
-// of installed software. An ambiguous bare name is still installed.
-func (f *File) Unmatched(inv *model.Inventory) []string {
+// of installed software and whether to suggest dropping .php.
+// An ambiguous bare name is still installed.
+func (f *File) Unmatched(inv *model.Inventory) ([]string, bool) {
+	single := false
 	plugins, themes := map[string]bool{}, map[string]bool{}
 	for _, p := range inv.Plugins {
 		plugins[p.Slug] = true
+		if !strings.Contains(p.EntryID, "/") {
+			single = true
+		}
 	}
 	for _, t := range inv.Themes {
 		themes[t.Slug] = true
 	}
 	missing := map[string]bool{}
+	dropPHP := false
+	miss := func(name string, plugin bool) {
+		missing[name] = true
+		if slug, ok := strings.CutSuffix(name, ".php"); plugin && ok && (plugins[slug] || single) {
+			dropPHP = true
+		}
+	}
 	for name := range f.plugins {
 		if !plugins[name] {
-			missing[name] = true
+			miss(name, true)
 		}
 	}
 	for name := range f.themes {
 		if !themes[name] {
-			missing[name] = true
+			miss(name, false)
 		}
 	}
 	for name, row := range f.untyped {
 		if (row.kind == model.ComponentTheme || !plugins[name]) && (row.kind == model.ComponentPlugin || !themes[name]) {
-			missing[name] = true
+			miss(name, row.kind != model.ComponentTheme)
 		}
 	}
-	return slices.Sorted(maps.Keys(missing))
+	return slices.Sorted(maps.Keys(missing)), dropPHP
 }
 
 // Apply matches exact installed names. A bare array cannot disambiguate a

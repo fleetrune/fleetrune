@@ -105,7 +105,9 @@ Plugin and theme activation:
                                 Use wp plugin list --format=json or wp theme list
                                 --format=json, or one object with plugins and themes
                                 arrays. A plain list of active plugin names also works.
-                                Match exact slugs. Unlisted entries stay unknown.
+                                Match exact slugs. For hello.php use hello.
+                                Unlisted entries stay unknown. Truncated JSON
+                                errors give the line and byte column at the end.
                                 A warning counts names missing from the inventory
                                 and lists up to five. Must-use plugins count as
                                 active. The scanner never runs WP-CLI.
@@ -475,6 +477,7 @@ For a client (updates and diff only):
   --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
                            Up to 1 MiB and 5,000 lines. A missing ID uses
                            its own name. Only the heading changes.
+                           A bad line stops the command before writing (exit 2).
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
@@ -781,6 +784,7 @@ Flags:
   --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
                            Up to 1 MiB and 5,000 lines. A missing ID uses
                            its own name. Only the heading changes.
+                           A bad line stops the command before writing (exit 2).
   --client-name=TEXT       client heading only, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
@@ -980,8 +984,8 @@ this one is itself inside an affected range: it fixes its own branch only,
 so read the advisory before moving to a newer branch.
 
 Confidence "low" (marked * in text output): the plugin declares a custom
-update source, so it may be a premium or forked plugin that merely shares a
-slug with the one in the advisory. Check the vendor before acting.
+Update URI. A fork can share the same slug. Check the edition and version
+even for a local advisory. The severity and --fail-on stay the same.
 
 "Could not be checked": the component has advisories but its version is
 unknown or not comparable (and core is always listed when its version is

@@ -121,6 +121,27 @@ Use `fleetrune validate` for the resulting inventory. Neither can verify the pub
 claim. Keep licence and attribution text with the records. Never put a
 private download link or licence key in a reference.
 
+## Why a local finding says low confidence
+
+Look for `high*` beside `LOCAL-1`. The severity is high. The star means
+low confidence that the installed plugin is the one in the notice.
+A fork or another edition can use the same slug and version. Even if
+you wrote the file, the scanner cannot verify which package is on disk.
+
+The [header reader](../../internal/wordpress/header.go) sets
+`origin_hint: custom_update_source` for a nonempty `Update URI` outside
+the recognised update hosts. This includes `false`. The
+[matcher](../../internal/advisory/match.go) sets confidence to `low`
+for that hint and `slug_and_version` otherwise, before it reads any
+records. A file marked `"source": "local"` changes the note in the report
+only. There is no override. The finding still counts for `--fail-on`.
+
+Compare the installed files with a trusted copy of the publisher's
+release. Check the edition, slug and affected versions in your file.
+Correct a wrong record and scan again. If the notice applies, get the
+fix from the publisher. For a different edition or a verified backport,
+[record a reviewed exception](#record-a-reviewed-exception).
+
 ## Keep it fresh
 
 - Assign someone to follow the publisher's security notices and release

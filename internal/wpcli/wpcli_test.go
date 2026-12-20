@@ -76,7 +76,25 @@ func TestListBudget(t *testing.T) {
 	}
 }
 
+const truncatedList = `[{"name":"x","status":"active"},
+  {"name":"y","status":"active",
+    "sec`
+
+func TestTruncatedJSON(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{truncatedList, "row 2: truncated JSON at line 3, column 9"},
+		{`{"plugins":[{"name":"secret`, "plugins row 1: name: truncated JSON at line 1, column 28"},
+		{"[\n  ", "truncated JSON at line 2, column 3"},
+		{"{\"themes\":[]\n", "truncated JSON at line 2, column 1"},
+	} {
+		if _, err := parse([]byte(tc.input)); err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("want %q, got %v", tc.want, err)
+		}
+	}
+}
+
 func FuzzParse(f *testing.F) {
+	f.Add([]byte(truncatedList))
 	for _, s := range []string{"hello\n", `[{"name":"hello","status":"active"}]`, `{"plugins":[],"themes":[]}`, "[null]"} {
 		f.Add([]byte(s))
 	}
@@ -97,10 +115,10 @@ func TestUnmatched(t *testing.T) {
 		t.Fatal(err)
 	}
 	inv := &model.Inventory{Plugins: []model.Plugin{{Slug: "both"}, {Slug: "plugin"}}, Themes: []model.Theme{{Slug: "both"}, {Slug: "theme"}}}
-	if got := strings.Join(f.Unmatched(inv), ","); got != "plugin,theme" {
+	if got, hint := f.Unmatched(inv); strings.Join(got, ",") != "plugin,theme" || hint {
 		t.Error(got)
 	}
-	if got := strings.Join(f.Unmatched(&model.Inventory{}), ","); got != "both,plugin,theme" {
+	if got, hint := f.Unmatched(&model.Inventory{}); strings.Join(got, ",") != "both,plugin,theme" || hint {
 		t.Error(got)
 	}
 }

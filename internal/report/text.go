@@ -189,11 +189,12 @@ func (r *textReport) vulnerabilities() {
 	}
 	if len(all) > 0 {
 		r.findings(fs, names)
-		if hasLowConfidence(fs) || len(info) > 0 {
+		note := lowConfidenceNote(fs)
+		if note != "" || len(info) > 0 {
 			r.b.WriteString("\n")
 		}
-		if hasLowConfidence(fs) {
-			r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
+		if note != "" {
+			r.para("* "+note, "  ", "    ", tf.Plain)
 		}
 		if len(info) > 0 {
 			r.para(informationalText(inv), "  ", "  ", tf.Plain)
@@ -286,9 +287,9 @@ func (r *textReport) accepted() {
 		r.b.WriteString("\n")
 		r.finding(f, names)
 	}
-	if hasLowConfidence(fs) {
+	if note := lowConfidenceNote(fs); note != "" {
 		r.b.WriteString("\n")
-		r.para("* "+textLowConfidence, "  ", "    ", tf.Plain)
+		r.para("* "+note, "  ", "    ", tf.Plain)
 	}
 }
 

@@ -163,15 +163,17 @@ version 1.1.
   before copying. A failed post keeps the previous comparison.
 - [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
   Count plugin slugs without advisory records and check local notices.
+  Explain low confidence for a local match.
 
 - [Group sites by client](../guides/scan-many-sites.md#group-sites-by-client).
   Tag local and copied sites in `sites.txt` and `hosting.txt`. Filter
   the fleet views or get totals per client. Make one Markdown file per
-  client and add client sections to the nightly mail.
+  client with an optional display name and add client sections to the nightly mail.
 
 - [Plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation)
   from an optional WP-CLI export per site. Mark inactive plugins in the
-  work list. Filter fleet views by state. The scanner stays offline.
+  work list. Suggest dropping `.php` from plugin names and show where
+  a truncated list ends. Filter fleet views by state. The scanner stays offline.
 
 - [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
   the last scan up to seven days old against the night's advisory data.

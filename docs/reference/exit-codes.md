@@ -181,6 +181,7 @@ The sections below add the exact conditions.
 
 An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
 gives 2 before scanning. This also stops `scan-all` before the first site.
+Truncated JSON gives 2. A name with no match gives a warning only.
 An unknown state does not make the scan partial. Activation never changes
 severity, coverage or `--fail-on`.
 

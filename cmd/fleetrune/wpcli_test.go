@@ -270,6 +270,36 @@ func TestWPCLIDiagnostics(t *testing.T) {
 	}
 }
 
+func TestWPCLIPHPHint(t *testing.T) {
+	scanSupported(t)
+	folders := newGapSite(t).dir
+	for _, tc := range []struct {
+		site, input string
+		hint        bool
+	}{
+		{sites + "/standard", "hello.php", true},
+		{folders, `[{"name":"foo.php","status":"active"}]`, true},
+		{sites + "/standard", "other.php", true},
+		{folders, "other.php", false},
+		{sites + "/standard", "gone", false},
+		{sites + "/standard", `{"themes":[{"name":"hello.php","status":"active"}]}`, false},
+	} {
+		r := runCmd("scan", tc.site, "--wp-cli="+tempFile(t, "list", tc.input), "--format=json")
+		if r.code != 0 || !strings.Contains(r.stderr, "1 name with no match") || strings.Contains(r.stderr, "drop .php") != tc.hint {
+			t.Errorf("%s %s: %d %s", tc.site, tc.input, r.code, r.stderr)
+		}
+		var inv model.Inventory
+		if err := json.Unmarshal([]byte(r.stdout), &inv); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range inv.Plugins {
+			if p.Kind == model.PluginStandard && p.Active != nil {
+				t.Errorf("%s marked %s", tc.input, p.Slug)
+			}
+		}
+	}
+}
+
 func TestWPCLIUnmatched(t *testing.T) {
 	scanSupported(t)
 	list := tempFile(t, "list", "gone6\nhello\ngone5\ngone4\ngone3\ngone2\ngone1\n")

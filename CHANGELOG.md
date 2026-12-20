@@ -93,6 +93,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- A [saved WP-CLI list](docs/reference/cli/scan.md#wp-cli-lists) with
+  an unmatched plugin name such as `hello.php` can prompt a reminder to
+  drop `.php`. Truncated JSON errors give the line and byte column at
+  the end of the file.
+- [Local plugin advisories](docs/guides/premium-and-custom-plugins.md#why-a-local-finding-says-low-confidence)
+  get a clearer low confidence note. Matching and severity stay the same.
+- The [client report guide](docs/guides/client-report.md) shows how to
+  set headings with `--client-names` and correct a bad line.
+
 - `nightly.sh --notify` checks settings before copying or scanning.
   Bad settings give 2. Like the uploader's token file, the URL file
   must belong to the job user or root with no group or other permissions.

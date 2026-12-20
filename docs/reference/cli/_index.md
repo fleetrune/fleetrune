@@ -284,8 +284,8 @@ this one is itself inside an affected range: it fixes its own branch only,
 so read the advisory before moving to a newer branch.
 
 Confidence "low" (marked * in text output): the plugin declares a custom
-update source, so it may be a premium or forked plugin that merely shares a
-slug with the one in the advisory. Check the vendor before acting.
+Update URI. A fork can share the same slug. Check the edition and version
+even for a local advisory. The severity and --fail-on stay the same.
 
 "Could not be checked": the component has advisories but its version is
 unknown or not comparable (and core is always listed when its version is

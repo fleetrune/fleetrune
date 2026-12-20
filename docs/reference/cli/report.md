@@ -48,6 +48,7 @@ Flags:
   --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
                            Up to 1 MiB and 5,000 lines. A missing ID uses
                            its own name. Only the heading changes.
+                           A bad line stops the command before writing (exit 2).
   --client-name=TEXT       client heading only, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line

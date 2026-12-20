@@ -326,9 +326,13 @@ func warnWPCLI(e env, subject string, list *wpcli.File, inv *model.Inventory) {
 	if list == nil {
 		return
 	}
-	names := list.Unmatched(inv)
+	names, dropPHP := list.Unmatched(inv)
 	if n := len(names); n > 0 {
-		warn(e, subject, "--wp-cli: "+plural(n, "name", "names")+" with no match in the inventory: "+strings.Join(names[:min(n, 5)], ", ")+". Check that the list is for this site.")
+		msg := "--wp-cli: " + plural(n, "name", "names") + " with no match in the inventory: " + strings.Join(names[:min(n, 5)], ", ") + ". Check that the list is for this site."
+		if dropPHP {
+			msg += " For a single-file plugin, drop .php from the name."
+		}
+		warn(e, subject, msg)
 	}
 }
 

@@ -623,13 +623,17 @@ func duplicateSlugs(ps []model.Plugin) map[string]bool {
 	return d
 }
 
-func hasLowConfidence(fs []model.Finding) bool {
+func lowConfidenceNote(fs []model.Finding) string {
+	var note string
 	for _, f := range fs {
 		if f.Confidence == model.ConfidenceLow {
-			return true
+			if f.Source != "local" {
+				return textLowConfidence
+			}
+			note = "Low confidence: the plugin declares its own update source (Update URI). A slug alone cannot identify the plugin. Check the installed plugin against your local advisory."
 		}
 	}
-	return false
+	return note
 }
 
 // ParseTime parses a validated RFC 3339 timestamp.

@@ -182,6 +182,10 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Keep warnings out of stdout. If a custom column or a repeated key
   causes trouble, export only `--fields=name,status --format=json`.
   Combine lists in one object. Do not concatenate two arrays.
+- **Truncated JSON.** The line and byte column mark the end of the
+  file. Save the full export again and check that the copy finished.
+- **No match for `hello.php`.** Use the slug `hello` in the list. For a
+  single-file plugin, drop `.php`. The warning leaves the state unknown.
 - **No matches with `--inactive`.** Check `active` in the inventory.
   A list of active names leaves the others unknown. Check the folder
   spelling and case. Give separate `plugins` and `themes` arrays for
@@ -438,6 +442,19 @@ publisher's notice. On `next`, try `scan --plugin-coverage` with
 a usage error for this option. With only a Composer dataset there is
 no plugin count. See [Premium and custom plugins](guides/premium-and-custom-plugins.md)
 for a separate local check.
+
+### My own advisory has a star
+
+A custom update source gives low confidence even for a
+[local notice](guides/premium-and-custom-plugins.md#why-a-local-finding-says-low-confidence).
+Check the installed edition and version. The star leaves severity unchanged.
+
+## Client reports
+
+If `--client-names` gives exit 2, check the line number. Separate the
+exact ID and display name with one tab. Remove repeated IDs. Use
+[`--out-dir`](guides/client-report.md#one-directory-for-all-clients)
+and keep the names file outside it.
 
 ## fleetrune rematch
 
