@@ -125,7 +125,7 @@ func CoverageGaps(inv *model.Inventory) []string {
 
 func (o Options) coverageLines(inv *model.Inventory) []string {
 	c := coverageOf(inv)
-	if len(c.gaps) == 0 && c.mustUse == 0 && o.PluginsWithoutRecords == nil {
+	if len(c.gaps) == 0 && c.mustUse == 0 && o.MissingRecords.Plugins == nil && o.MissingRecords.Themes == nil {
 		return nil
 	}
 	inventory := "complete"
@@ -192,16 +192,70 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 	}
 	lines := []string{"Inventory: " + inventory, "Versions: " + versions,
 		"Vulnerability data: " + data + "."}
-	if slugs := o.PluginsWithoutRecords; slugs != nil {
-		if len(slugs) == 0 {
-			return append(lines, "Plugin slugs with no advisory record (0). A record does not confirm the plugin’s identity.")
+	return append(lines, o.PluginCoverage(inv)...)
+}
+
+// PluginCoverage is shared by scan and scan-all. The absence of a
+// finding does not establish that the dataset had no record for a slug.
+func (o Options) PluginCoverage(inv *model.Inventory) []string {
+	missing := o.MissingRecords
+	if missing.Plugins == nil && missing.Themes == nil {
+		return nil
+	}
+	var lines []string
+	list := func(title string, names []string) {
+		s := title + " (" + FormatInt(len(names)) + ")"
+		if len(names) > 0 {
+			shown := min(10, len(names))
+			s += ": " + strings.Join(names[:shown], ", ")
+			if shown < len(names) {
+				s += ", " + FormatInt(len(names)-shown) + " more"
+			}
 		}
-		shown := min(10, len(slugs))
-		list := strings.Join(slugs[:shown], ", ")
-		if shown < len(slugs) {
-			list += ", " + FormatInt(len(slugs)-shown) + " more"
+		lines = append(lines, s+".")
+	}
+	if inv.ReleaseData == nil {
+		if missing.Plugins != nil {
+			list("Plugin slugs with no advisory record", missing.Plugins)
 		}
-		lines = append(lines, "Plugin slugs with no advisory record ("+FormatInt(len(slugs))+"): "+list+". Check with the publishers.")
+		if missing.Themes != nil {
+			list("Theme slugs with no advisory record", missing.Themes)
+		}
+		return append(lines, "Public directories were not checked. Add --releases to narrow the list. A slug alone cannot identify the software.")
+	}
+
+	// An extra file in a listed folder says nothing about the publisher.
+	// Keep an explicit custom source separate from a missing directory row.
+	states := map[string]string{}
+	for x := range inv.Installations() {
+		if x.Release == nil || x.Type != model.ComponentPlugin && x.Type != model.ComponentTheme {
+			continue
+		}
+		name := x.Type + " " + x.Slug
+		if x.Release.State == model.ReleaseNotListed || deref(x.Release.Reason) == model.ReleaseCustom {
+			states[name] = x.Release.State
+		}
+	}
+	var absent, custom []string
+	add := func(typ string, slugs []string) {
+		for _, slug := range slugs {
+			name := typ + " " + slug
+			switch states[name] {
+			case model.ReleaseNotListed:
+				absent = append(absent, name)
+			case model.ReleaseOwnSource:
+				custom = append(custom, name)
+			}
+		}
+	}
+	add(model.ComponentPlugin, missing.Plugins)
+	add(model.ComponentTheme, missing.Themes)
+	list("Missing from the public directory and advisory data", absent)
+	if len(custom) > 0 {
+		list("Custom update source and no advisory record", custom)
+	}
+	if len(absent)+len(custom) > 0 {
+		lines = append(lines, "These may be premium or custom components. Check with their publishers. The directory snapshot can miss entries.")
 	}
 	return lines
 }

@@ -38,9 +38,11 @@ Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
                                 for tickets and maintenance reports
-  --plugin-coverage             text and Markdown with --advisories: count plugin
-                                slugs missing from the WordPress dataset and
-                                name up to 10. Does not change --fail-on.
+  --plugin-coverage             with --advisories, list plugin and theme slugs
+                                without WordPress advisory records. Add --releases
+                                to see only those missing from the public directory
+                                or with a custom update source. Up to 10 per list.
+                                Text and Markdown only. No effect on --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -79,7 +81,9 @@ Plugin and theme activation:
                                 --format=json, or one object with plugins and themes
                                 arrays. A plain list of active plugin names also works.
                                 Match exact slugs. Unlisted entries stay unknown.
-                                Must-use plugins count as active. No WP-CLI is run.
+                                A warning counts names missing from the inventory
+                                and lists up to five. Must-use plugins count as
+                                active. The scanner never runs WP-CLI.
                                 Up to 2 MiB and 5,000 entries. Known states need
                                 format 1.3. Severity and --fail-on stay the same.
 
@@ -213,10 +217,16 @@ See 'fleetrune help exit-codes'.
   Composer dataset needs `--include-composer`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
 - **`--plugin-coverage`** on `next` needs `--advisories` and text or Markdown.
-  With WordPress data and a plugin list, it counts distinct installed
-  slugs without a record and names the first ten in byte order.
-  [Check these plugins](../../guides/premium-and-custom-plugins.md)
-  with the publisher. A saved inventory cannot supply the count.
+  It counts plugin and theme slugs without a record in the WordPress
+  dataset, even for another version. Each list shows up to ten names.
+  Without release data this includes free software. Add `--releases`
+  to list only slugs [missing from the public directory](../../guides/find-updates.md)
+  (`not_listed`) and, separately, those with a custom update source.
+  A directory snapshot can miss entries. Neither list proves a component
+  is private. [Check the source](../../guides/premium-and-custom-plugins.md).
+  Saved inventories lack the record counts per slug needed to repeat
+  this check in `fleet`. A component with no findings can have records
+  for other versions.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
 - **`--fail-on`**: one severity, `exploited`, `checksums`, `incomplete` or a comma-separated
@@ -252,6 +262,13 @@ See 'fleetrune help exit-codes'.
 file outside every site. A final symlink is refused. The limit is 2 MiB
 and 5,000 rows. One bad row refuses the file (exit 2). The scanner
 never runs WP-CLI. See [how to save the lists](../../guides/scan-a-snapshot.md#plugin-and-theme-activation).
+
+A warning counts names with no match in the inventory and lists up to
+five. Check that the export came from this site and that the scan found
+all its files. The warning leaves the exit code unchanged. If a PHP
+warning or notice precedes the JSON, export again on the trusted host
+with `--skip-plugins --skip-themes` and redirect stderr separately.
+For an unexpected column, export only `--fields=name,status`.
 
 - Give the JSON array from `wp plugin list --format=json --skip-plugins --skip-themes`
   or `wp theme list --format=json --skip-plugins --skip-themes`.

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/exploited"
@@ -43,13 +44,14 @@ type siteArg struct {
 
 // scanAllRequest is a validated scan-all command line.
 type scanAllRequest struct {
-	out      string
-	sites    []siteArg
-	failOn   threshold
-	opts     scanner.Options // shared options; site options are set for each job
-	composer bool
-	dryRun   bool
-	missing  bool
+	out            string
+	sites          []siteArg
+	failOn         threshold
+	opts           scanner.Options // shared options; site options are set for each job
+	composer       bool
+	dryRun         bool
+	missing        bool
+	pluginCoverage bool
 }
 
 func parseScanAll(args []string) (scanAllRequest, bool, error) {
@@ -58,6 +60,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	out := fs.String("out", "", "")
 	var advisories listFlag
 	fs.Var(&advisories, "advisories", "")
+	fs.BoolVar(&req.pluginCoverage, "plugin-coverage", false, "")
 	acceptedPath := fs.String("accepted", "", "")
 	checksumPath := fs.String("core-checksums", "", "")
 	releasePath := fs.String("releases", "", "")
@@ -121,6 +124,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		case req.failOn.exploited && *exploitedPath == "":
 			return req, false, errors.New(failOnNeedsList)
 		}
+	}
+	if req.pluginCoverage && len(advisories) == 0 {
+		return req, false, errors.New("--plugin-coverage needs --advisories")
 	}
 	if *acceptedPath != "" && len(advisories) == 0 {
 		return req, false, errors.New(acceptedNeedsDataset)
@@ -643,6 +649,10 @@ func cmdScanAll(args []string, e env) int {
 		opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 		opts.Now = e.now()
+		var missing advisory.MissingRecords
+		if req.pluginCoverage {
+			opts.MissingRecords = &missing
+		}
 		inv, err := scanner.Run(opts)
 		if err != nil {
 			var se *scanner.Error
@@ -679,6 +689,7 @@ func cmdScanAll(args []string, e env) int {
 			continue
 		}
 		written[j.file] = true
+		warnWPCLI(e, subject, opts.WPCLI, inv)
 		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject, refreshDirs(opts))
 		if opts.Accepted != nil {
 			warnSeveral(e, subject, opts.Accepted)
@@ -689,6 +700,11 @@ func cmdScanAll(args []string, e env) int {
 		sites = append(sites, fleet.Site{Path: j.file, Name: fleet.SafeName(j.label), Inv: inv})
 		if !say("%s: %s -> %s\n", subject, siteLine(inv), j.file) {
 			return exitFatal
+		}
+		for _, line := range (report.Options{MissingRecords: missing}).PluginCoverage(inv) {
+			if !say("  %s\n", line) {
+				return exitFatal
+			}
 		}
 	}
 

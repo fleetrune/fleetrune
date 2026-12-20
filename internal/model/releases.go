@@ -194,28 +194,29 @@ type Installation struct {
 	EntryID, Version *string
 	Release          *Release
 	Active           *bool
+	Plugin           *Plugin // for grouping entry files, nil for other types
 }
 
 // Installations visits components in inventory order.
 func (inv *Inventory) Installations() iter.Seq[Installation] {
 	return func(yield func(Installation) bool) {
-		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison(), nil}) {
+		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison(), nil, nil}) {
 			return
 		}
 		for i := range inv.Plugins {
 			p := &inv.Plugins[i]
-			if !yield(Installation{ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Release, p.Active}) {
+			if !yield(Installation{ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Release, p.Active, p}) {
 				return
 			}
 		}
 		for _, t := range inv.Themes {
-			if !yield(Installation{ComponentTheme, t.Slug, nil, t.Version, t.Release, t.Active}) {
+			if !yield(Installation{ComponentTheme, t.Slug, nil, t.Version, t.Release, t.Active, nil}) {
 				return
 			}
 		}
 		for i := range inv.Composer {
 			p := &inv.Composer[i]
-			if !yield(Installation{ComponentComposer, p.Name, nil, &p.Version, p.Release, nil}) {
+			if !yield(Installation{ComponentComposer, p.Name, nil, &p.Version, p.Release, nil, nil}) {
 				return
 			}
 		}

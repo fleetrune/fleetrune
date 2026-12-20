@@ -51,7 +51,9 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
-  components FILES...                 every component and the versions in use
+  components FILES...                 every component and the versions in use.
+                                      Counts sites with a matching component.
+               --client=NAME          select one client by exact name
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
@@ -110,6 +112,8 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+If --client matches nothing, the error lists up to ten known names.
+
 For summary, findings and updates:
   --client=NAME            select sites by the exact client name in the inventory.
                            This also selects which sites --fail-on checks.
@@ -131,6 +135,10 @@ For a client (updates and diff only):
                            Give a new or empty directory outside all sites.
                            Leave out --client and --client-name. Sites without
                            a client are skipped with a warning.
+                           Prints each file name on stdout after writing it.
+  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
+                           Up to 1 MiB and 5,000 lines. A missing ID uses
+                           its own name. Only the heading changes.
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
@@ -299,6 +307,8 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 On `next`, `summary`, `findings` and `updates` take `--client=NAME`
 and `--by=client`. Use the [name saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
+`components` also accepts `--client=NAME`. A name that matches nothing
+gives exit 4 and a list of up to ten names from the inventories.
 Case matters. A filter selects the sites before counting or checking
 `--fail-on`. Files that cannot be read still count as failures.
 With `--since` and either option, both the site and client must match
@@ -537,12 +547,29 @@ With mixed groups, select one or use `--out-dir=DIR` to save each
 named group separately. Leave out `--by`. Use `--agency-name` for a
 shared credit. Leave out `--client-name` when writing several files.
 
+For separate headings with `--out-dir`, add `--client-names=FILE`.
+Give one client ID, a tab and a display name on each line. For example,
+use `north`, a tab and `North Gallery`. IDs match exactly. A missing
+name leaves the ID in the heading. The names are plain text, escaped
+for Markdown. They never select sites or supply file names.
+
+Use a regular UTF-8 file outside the sites, up to 1 MiB and 5,000 lines.
+The reader refuses a final symbolic link. A repeated ID, a missing field
+or a name outside 1 to 100 printable characters stops the command before
+it writes any reports (exit 2). Keep the file private and check the
+headings before sharing reports.
+
+Client tables group changes and available updates by installed component
+on each site. When entry files disagree, the row shows each version pair.
+Findings keep distinct warnings and acceptance decisions.
+
 On Linux and macOS, `--out-dir` needs a new or empty directory under
 the [same permission rules as scan-all](scan-all.md#the-output-directory).
 No symbolic links. Files are private (0600), one per client in byte
 order, for example `0001-north.md`. Sites without a client are skipped
 with a warning. A bad inventory stops the command before writing.
-A later error can leave earlier reports in the directory.
+Each successful write prints the file name on stdout. A later error
+can leave earlier reports in the directory.
 
 For [one monthly report](../../guides/client-report.md), give `diff` two
 files for the same site or two directories. Each client gets only the
@@ -1063,7 +1090,7 @@ installed release. JSON groups those releases under `versions`.
 | --- | --- |
 | All fields of [Activation filter](#activation-filter) | In this same object |
 | `drift_only` | Whether only components with more than one release were requested. |
-| `site_count` | Inventories included in the view. |
+| `site_count` | Sites with at least one component shown after filtering. |
 | `components[]` | Plugins and themes grouped by type and slug. [Component in use](#component-in-use) |
 | `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
 | `incomplete_lists[]` | Lists that were searched but may lack entries. [Incomplete list](#incomplete-list) |

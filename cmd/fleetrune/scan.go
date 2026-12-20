@@ -279,9 +279,9 @@ func cmdScan(args []string, e env) int {
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
-	var missing []string
+	var missing advisory.MissingRecords
 	if req.pluginCoverage {
-		req.opts.PluginsWithoutRecords = &missing
+		req.opts.MissingRecords = &missing
 	}
 	inv, err := scanner.Run(req.opts)
 	if err != nil {
@@ -290,7 +290,7 @@ func cmdScan(args []string, e env) int {
 	elapsed := time.Since(start)
 
 	dirs := refreshDirs(req.opts)
-	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates, PluginsWithoutRecords: missing}
+	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates, MissingRecords: missing}
 	if req.format == report.FormatText {
 		ropts.Color = useColor(e.stdoutTTY, req.noColor, e.getenv)
 	}
@@ -307,6 +307,7 @@ func cmdScan(args []string, e env) int {
 	} else {
 		staleWarnings(e, inv, siteSubject(deref(inv.Label), ""), dirs)
 	}
+	warnWPCLI(e, siteSubject(deref(inv.Label), ""), req.opts.WPCLI, inv)
 	if req.opts.Accepted != nil {
 		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
 		for _, w := range req.opts.Accepted.Warnings(true) {
@@ -320,6 +321,16 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+func warnWPCLI(e env, subject string, list *wpcli.File, inv *model.Inventory) {
+	if list == nil {
+		return
+	}
+	names := list.Unmatched(inv)
+	if n := len(names); n > 0 {
+		warn(e, subject, "--wp-cli: "+plural(n, "name", "names")+" with no match in the inventory: "+strings.Join(names[:min(n, 5)], ", ")+". Check that the list is for this site.")
+	}
+}
 
 func wpCLIFailure(e env, err error, where string) int {
 	if where != "" {

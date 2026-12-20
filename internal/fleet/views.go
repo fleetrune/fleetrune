@@ -857,11 +857,12 @@ func (filter Activation) Components(sites []Site, driftOnly bool) ComponentMatri
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{Activation: filter, missed: missedOf(sites), DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	m := ComponentMatrix{Activation: filter, missed: missedOf(sites), DriftOnly: driftOnly, Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
 	for _, s := range sites {
 		missing, incomplete := listGaps(s, true, true, false)
 		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
 	}
+	matched := map[string]bool{}
 	for _, k := range keys {
 		a := idx[k]
 		u := ComponentUsage{ComponentType: a.typ, Slug: a.slug, Sites: len(a.sites), Versions: countVersions(a.typ, a.pairs)}
@@ -869,7 +870,11 @@ func (filter Activation) Components(sites []Site, driftOnly bool) ComponentMatri
 			continue
 		}
 		m.Components = append(m.Components, u)
+		for site := range a.sites {
+			matched[site] = true
+		}
 	}
+	m.SiteCount = len(matched)
 	sortUsage(m.Components, strings.Compare)
 	return m
 }
@@ -1064,6 +1069,8 @@ type Change struct {
 	// version is unknown or the order cannot be told.
 	Direction     string `json:"direction"`
 	NotComparable bool   `json:"not_comparable"`
+
+	plugin *model.Plugin // distinguish plugin directories in client reports
 }
 
 // DiffResult compares two scans of one site.
@@ -1123,23 +1130,24 @@ type item struct {
 	typ, slug string
 	entry     *string
 	version   *string
+	plugin    *model.Plugin
 }
 
 func items(inv *model.Inventory, composer bool) map[string]item {
 	m := map[string]item{}
-	for _, p := range inv.Plugins {
-		e := p.EntryID
-		m["plugin\x00"+p.Kind+"\x00"+p.EntryID] = item{model.ComponentPlugin, p.Slug, &e, p.Version}
+	for i := range inv.Plugins {
+		p := &inv.Plugins[i]
+		m["plugin\x00"+p.Kind+"\x00"+p.EntryID] = item{model.ComponentPlugin, p.Slug, &p.EntryID, p.Version, p}
 	}
 	for _, t := range inv.Themes {
-		m["theme\x00"+t.Slug] = item{model.ComponentTheme, t.Slug, nil, t.Version}
+		m["theme\x00"+t.Slug] = item{model.ComponentTheme, t.Slug, nil, t.Version, nil}
 	}
 	for _, c := range inv.Composer {
 		if !composer {
 			break
 		}
 		v := c.Version
-		m["composer\x00"+strings.ToLower(c.Name)] = item{TypeComposer, c.Name, nil, &v}
+		m["composer\x00"+strings.ToLower(c.Name)] = item{TypeComposer, c.Name, nil, &v, nil}
 	}
 	return m
 }
@@ -1244,18 +1252,18 @@ func Diff(before, after Site) DiffResult {
 		y, ok := bi[k]
 		switch {
 		case !ok:
-			c, to := Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, New: x.version}, &d.Added
+			c, to := Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, plugin: x.plugin, New: x.version}, &d.Added
 			if !listComplete(b, x.typ) {
 				to = &d.NotKnown
 			}
 			*to = append(*to, c)
 		default:
-			d.changedVersion(Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, Old: y.version, New: x.version})
+			d.changedVersion(Change{ComponentType: x.typ, Slug: x.slug, EntryID: x.entry, plugin: x.plugin, Old: y.version, New: x.version})
 		}
 	}
 	for k, y := range bi {
 		if _, ok := ai[k]; !ok {
-			c, to := Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, Old: y.version}, &d.Removed
+			c, to := Change{ComponentType: y.typ, Slug: y.slug, EntryID: y.entry, plugin: y.plugin, Old: y.version}, &d.Removed
 			if !listComplete(a, y.typ) {
 				to = &d.NotSeen
 			}

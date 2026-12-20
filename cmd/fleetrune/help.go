@@ -63,9 +63,11 @@ Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
                                 for tickets and maintenance reports
-  --plugin-coverage             text and Markdown with --advisories: count plugin
-                                slugs missing from the WordPress dataset and
-                                name up to 10. Does not change --fail-on.
+  --plugin-coverage             with --advisories, list plugin and theme slugs
+                                without WordPress advisory records. Add --releases
+                                to see only those missing from the public directory
+                                or with a custom update source. Up to 10 per list.
+                                Text and Markdown only. No effect on --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -104,7 +106,9 @@ Plugin and theme activation:
                                 --format=json, or one object with plugins and themes
                                 arrays. A plain list of active plugin names also works.
                                 Match exact slugs. Unlisted entries stay unknown.
-                                Must-use plugins count as active. No WP-CLI is run.
+                                A warning counts names missing from the inventory
+                                and lists up to five. Must-use plugins count as
+                                active. The scanner never runs WP-CLI.
                                 Up to 2 MiB and 5,000 entries. Known states need
                                 format 1.3. Severity and --fail-on stay the same.
 
@@ -266,6 +270,8 @@ The status line names stale data even on a complete scan.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
+  --plugin-coverage             as for scan, below each site on stdout. Add
+                                --releases to narrow the list. JSON stays the same.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
@@ -381,7 +387,9 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
-  components FILES...                 every component and the versions in use
+  components FILES...                 every component and the versions in use.
+                                      Counts sites with a matching component.
+               --client=NAME          select one client by exact name
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
@@ -440,6 +448,8 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+If --client matches nothing, the error lists up to ten known names.
+
 For summary, findings and updates:
   --client=NAME            select sites by the exact client name in the inventory.
                            This also selects which sites --fail-on checks.
@@ -461,6 +471,10 @@ For a client (updates and diff only):
                            Give a new or empty directory outside all sites.
                            Leave out --client and --client-name. Sites without
                            a client are skipped with a warning.
+                           Prints each file name on stdout after writing it.
+  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
+                           Up to 1 MiB and 5,000 lines. A missing ID uses
+                           its own name. Only the heading changes.
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
@@ -703,7 +717,9 @@ const helpAccept = `Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --re
        fleetrune accept --file=FILE --remove --advisory=ID SCOPE
        fleetrune accept --list [--file=FILE]
 
-Record one decision for scan --accepted. Give the advisory ID, not a CVE.
+Record one decision for scan --accepted. Give the advisory ID.
+With --from-report, a CVE that matches only by number gives a hint
+with the advisory IDs. No decision is saved in that case.
 For the scope, give --type and --slug with --site or --all-sites, or use
 --from-report to take them from a saved inventory.
 
@@ -761,6 +777,10 @@ Flags:
                            empty directory outside every site. Leave out
                            --client and --client-name. Sites without a client
                            are skipped with a warning.
+                           Prints each file name on stdout after writing it.
+  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
+                           Up to 1 MiB and 5,000 lines. A missing ID uses
+                           its own name. Only the heading changes.
   --client-name=TEXT       client heading only, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
@@ -938,13 +958,15 @@ does not count: v3.4.1 is 3.4.1.
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
 bundles and manual uploads do, misses advisories under the original slug.
-Use scan --plugin-coverage with a WordPress dataset to see which plugin
-slugs have no record. A record for another version still counts. This
-list is not in saved inventories. Check the publisher's security notices.
+Use --plugin-coverage with scan or scan-all and a WordPress dataset.
+A record for another version still counts. Saved inventories lack this
+information. Add --releases to narrow the list of plugins and themes.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Run a separate scan with it.
-Only one WordPress dataset can be used at a time. An accepted file marks
-reviewed findings. It cannot supply an advisory.
+Only one WordPress dataset can be used at a time. Local records also
+match by slug and version. They cannot specify a publisher or override
+low confidence. Compare the installed files with the publisher's copy.
+An accepted file marks reviewed findings. It cannot supply an advisory.
 
 Informational notices: advisories without a severity rating (CVSS 0 or
 rating None in the source) are listed last as "informational", are not
@@ -1061,8 +1083,9 @@ The file (schema: fleetrune schema accepted):
 Every field except the last two is required. An entry covers one advisory for one
 component, in every installed version the advisory applies to. Components with
 the same type and slug share it, such as a plugin folder and a must-use plugin
-of the same name; a warning lists them. There are no wildcards and no rules by
-severity.
+of the same name. A warning lists separate installations. A plugin decision
+covers all entry files in one folder without a warning. A Composer decision
+can still warn about several files it covers. There are no wildcards.
 
 To check the file without a scan: fleetrune validate accepted.json
 
@@ -1164,7 +1187,7 @@ fleetrune fleet ...
      plugin or theme that composer.lock names and the scan did not find.
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
-  2  Invalid usage, or no subcommand.
+  2  Invalid usage, no subcommand or an invalid --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded, none matched --client or --since failed.
      Also 4 if no client was named for --out-dir or a report could not be saved.
@@ -1197,7 +1220,8 @@ fleetrune accept
 
 fleetrune report FILE or DIR
   0  The reports were printed or saved, whatever they say.
-  2  Invalid usage, including mixed clients without --client or --out-dir.
+  2  Invalid usage, including mixed clients without --client or --out-dir,
+     or an invalid --client-names file.
   4  Missing or invalid inventory, no matching client or output failure.
 
 fleetrune validate FILE

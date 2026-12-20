@@ -12,7 +12,11 @@ import (
 // A finding for one entry ID and version can cover both plugin directories.
 type component struct{ typ, slug, kind, file string }
 
-func pluginComponent(p *model.Plugin) component {
+// ComponentKey lets other views group entries by the same rule as Groups.
+type ComponentKey = component
+
+// PluginKey identifies the installation independently of its version.
+func PluginKey(p *model.Plugin) ComponentKey {
 	k := component{typ: model.ComponentPlugin, slug: p.Slug, kind: p.Kind}
 	if !strings.Contains(p.EntryID, "/") {
 		k.file = p.EntryID
@@ -26,7 +30,7 @@ func (n ComponentNames) components(typ, slug string, id *string, version string)
 		if deref(p.Version) != version {
 			continue
 		}
-		keys = append(keys, pluginComponent(p))
+		keys = append(keys, PluginKey(p))
 	}
 	if len(keys) == 0 {
 		return []component{{typ: typ, slug: slug}}
@@ -167,7 +171,7 @@ func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity 
 		}
 		for _, p := range ps {
 			if unusableVersion(p) || !slices.ContainsFunc(ps, unusableVersion) {
-				add(pluginComponent(p), pluginName(*p, false))
+				add(PluginKey(p), pluginName(*p, false))
 			}
 		}
 	}

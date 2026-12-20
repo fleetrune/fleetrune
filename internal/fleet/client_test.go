@@ -92,3 +92,67 @@ func TestClientMissingLaterScan(t *testing.T) {
 		t.Fatalf("%s: %v", out, err)
 	}
 }
+
+func TestClientMainFiles(t *testing.T) {
+	b, a := twoMainFiles(oldScan, "2.0.0"), twoMainFiles(newScan, "2.0.1")
+	h := ClientHeader{}
+	monthly := func(before, after *model.Inventory) string {
+		t.Helper()
+		out, err := h.Monthly(DiffFleets(sites(before), sites(after), false, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, changes, _ := strings.Cut(string(out), "### Updates made")
+		changes, _, _ = strings.Cut(changes, "\n### ")
+		return changes
+	}
+	for name, out := range map[string]string{
+		"updated": monthly(b, a),
+		"added":   monthly(inv("acme", oldScan, "6.6.1"), a),
+		"removed": monthly(b, inv("acme", newScan, "6.6.1")),
+	} {
+		if strings.Count(out, "| tools (plugin) |") != 1 {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+	a.Plugins[1].Version = ptr("2.0.2")
+	if out := monthly(b, a); !strings.Contains(out, "2.0.1") || !strings.Contains(out, "2.0.2") || strings.Count(out, "| tools (plugin) |") != 1 {
+		t.Error(out)
+	}
+	b.ReleaseData = &model.ReleaseMeta{GeneratedAt: oldScan}
+	b.WordPress.Release = &model.CoreRelease{Latest: "6.6.1", State: model.ReleaseCurrent}
+	for i := range b.Plugins {
+		b.Plugins[i].Release = &model.Release{State: model.ReleaseAvailable, Latest: ptr("2.1"), Note: ptr(model.ReleaseMainUnknown)}
+	}
+	for name, out := range map[string][]byte{
+		"report": h.Report(sites(b)[0]), "client": h.Reports(sites(b)),
+		"updates": h.Updates(sites(b), false), "all": h.Updates(sites(b), true),
+	} {
+		if strings.Count(string(out), "several files") != 1 || strings.Count(string(out), "CVE-2026-90010") > 1 {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+}
+
+func TestClientSeparateInstallations(t *testing.T) {
+	v := twinSite(oldScan, "1.0", "1.0")
+	out := string((ClientHeader{}).Report(sites(v)[0]))
+	if strings.Count(out, "| foo (single-file plugin) |") != 1 || strings.Count(out, "| foo (must-use plugin) |") != 1 {
+		t.Error(out)
+	}
+}
+
+func TestClientMainFileVersions(t *testing.T) {
+	v := twoMainFiles(oldScan, "2.0.0")
+	v.Plugins[1].Version = ptr("1.9")
+	v.Findings[1].InstalledVersion = "1.9"
+	v.ReleaseData = &model.ReleaseMeta{GeneratedAt: oldScan}
+	v.WordPress.Release = &model.CoreRelease{Latest: "6.6.1", State: model.ReleaseCurrent}
+	for i := range v.Plugins {
+		v.Plugins[i].Release = &model.Release{State: model.ReleaseNotListed}
+	}
+	out := string((ClientHeader{}).Report(sites(v)[0]))
+	if strings.Count(out, "| tools (plugin) |") != 1 || !strings.Contains(out, "2.0.0") || !strings.Contains(out, "1.9") || !strings.Contains(out, "1 item needed an update") {
+		t.Error(out)
+	}
+}

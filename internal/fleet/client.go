@@ -216,12 +216,81 @@ func (r *clientReport) dates(when string, inv *model.Inventory) {
 	}
 }
 
+// A client sees the component, without its entry paths. Keep different
+// version pairs together on the same row, in the order they were seen.
+type clientTable struct {
+	headers []string
+	rows    []clientRow
+	plugins map[report.ComponentKey]int
+}
+
+type clientRow struct {
+	label   string
+	seen    map[string]bool
+	columns [][]string
+}
+
+func (t *clientTable) add(p *model.Plugin, label string, cells ...string) {
+	i := len(t.rows)
+	if p != nil {
+		if t.plugins == nil {
+			t.plugins = map[report.ComponentKey]int{}
+		}
+		k := report.PluginKey(p)
+		if j, ok := t.plugins[k]; ok {
+			i = j
+		} else {
+			t.plugins[k] = i
+			label = report.PluginLabel(*p)
+		}
+	}
+	if i == len(t.rows) {
+		t.rows = append(t.rows, clientRow{label: md(label)})
+	}
+	t.rows[i].add(cells...)
+}
+
+func (row *clientRow) add(cells ...string) {
+	if row.seen == nil {
+		row.seen = map[string]bool{}
+		row.columns = make([][]string, len(cells))
+	}
+	key := strings.Join(cells, "\x00")
+	if row.seen[key] {
+		return
+	}
+	row.seen[key] = true
+	for j, v := range cells {
+		row.columns[j] = append(row.columns[j], v)
+	}
+}
+
+func (row *clientRow) cells() []string {
+	cells := []string{row.label}
+	for _, column := range row.columns {
+		// Keep differing values aligned. A common value needs no repetition.
+		if !slices.ContainsFunc(column, func(s string) bool { return s != column[0] }) {
+			column = column[:1]
+		}
+		cells = append(cells, strings.Join(column, "<br>"))
+	}
+	return cells
+}
+
+func (t *clientTable) render(b *strings.Builder) {
+	table := tf.MarkdownTable{Headers: t.headers}
+	for _, row := range t.rows {
+		table.Add(row.cells()...)
+	}
+	table.Render(b)
+}
+
 func (r *clientReport) changes(s SiteDiff) {
 	r.WriteString("### Updates made\n\n")
 	if s.SameCollection {
 		r.WriteString("Both checks used the same list of installed software. They cannot show updates or fixes on the site.\n\n")
 	} else {
-		rows := tf.MarkdownTable{Headers: []string{"Software", "From", "To", "Change"}}
+		rows := clientTable{headers: []string{"Software", "From", "To", "Change"}}
 		changes := slices.Clone(s.Updated)
 		sortChanges(changes, tf.NaturalCompare)
 		if s.Core != nil {
@@ -229,18 +298,18 @@ func (r *clientReport) changes(s SiteDiff) {
 		}
 		for _, c := range changes {
 			kind := cmp.Or(c.Direction, "could not compare versions")
-			rows.Add(md(mdChangeLabel(c)), md(cmp.Or(deref(c.Old), "unknown")), md(cmp.Or(deref(c.New), "unknown")), kind)
+			rows.add(c.plugin, mdChangeLabel(c), md(cmp.Or(deref(c.Old), "unknown")), md(cmp.Or(deref(c.New), "unknown")), kind)
 		}
 		for _, c := range s.Added {
-			rows.Add(md(mdChangeLabel(c)), "", md(cmp.Or(deref(c.New), "unknown")), "added")
+			rows.add(c.plugin, mdChangeLabel(c), "", md(cmp.Or(deref(c.New), "unknown")), "added")
 		}
 		for _, c := range s.Removed {
-			rows.Add(md(mdChangeLabel(c)), md(cmp.Or(deref(c.Old), "unknown")), "", "removed")
+			rows.add(c.plugin, mdChangeLabel(c), md(cmp.Or(deref(c.Old), "unknown")), "", "removed")
 		}
 		if len(changes)+len(s.Added)+len(s.Removed) == 0 {
 			r.WriteString("No changes were confirmed in the software compared.\n")
 		} else {
-			rows.Render(&r.Builder)
+			rows.render(&r.Builder)
 		}
 		r.WriteString("\n")
 	}
@@ -285,21 +354,16 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 	names := report.NamesIn(inv)
 	fs = report.SortFindingsDisplay(fs)
 	for _, g := range names.Groups(fs) {
-		// Collapse identical rows from several plugin files. Keep every
-		// distinct version, warning and decision visible.
-		seen := map[[7]string]bool{}
+		row := clientRow{label: md(names.GroupLabel(g, fs[g.Entries[0]]))}
 		for _, i := range g.Entries {
-			row := clientFinding(names, fs[i])
-			if !seen[row] {
-				seen[row] = true
-				t.Add(row[:]...)
-			}
+			row.add(clientFinding(fs[i])...)
 		}
+		t.Add(row.cells()...)
 	}
 	t.Render(&r.Builder)
 }
 
-func clientFinding(names report.ComponentNames, f model.Finding) [7]string {
+func clientFinding(f model.Finding) []string {
 	ref := tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference)
 	if id := report.AdvisoryIDNote(f); id != "" {
 		ref += " (" + md(id) + ")"
@@ -324,7 +388,7 @@ func clientFinding(names report.ComponentNames, f model.Finding) [7]string {
 	if f.Accepted != nil {
 		until, reason = md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))
 	}
-	return [7]string{md(names.Group(f)), md(f.InstalledVersion), md(report.SeverityLabel(f.Severity)), title, ref, until, reason}
+	return []string{md(f.InstalledVersion), md(report.SeverityLabel(f.Severity)), title, ref, until, reason}
 }
 
 // Updates lists releases site by site so a private copy and a public
@@ -358,25 +422,40 @@ func (r *clientReport) updates(inv *model.Inventory, all bool) {
 	if inv.Status == model.StatusPartial {
 		r.WriteString("The scan was incomplete. Some software may be missing.\n\n")
 	}
-	var c report.ReleaseCoverage
-	c.Add(inv)
-	if n := c.NotListed + c.OwnSource + c.Unknown + c.NotComparable; n > 0 {
+	unknown := map[report.ComponentKey]bool{}
+	other, updates := 0, 0
+	for x := range inv.Installations() {
+		switch x.Release.State {
+		case model.ReleaseAvailable:
+			updates++
+		case model.ReleaseNotListed, model.ReleaseOwnSource, model.ReleaseUnknown, model.ReleaseNotComparable:
+			if x.Plugin != nil {
+				unknown[report.PluginKey(x.Plugin)] = true
+			} else {
+				other++
+			}
+		}
+	}
+	if n := len(unknown) + other; n > 0 {
 		fmt.Fprintf(r, "The scan could not tell whether %s needed an update. Check with the publisher.\n\n", plural(n, "item", "items"))
 	}
-	if c.Updates == 0 {
+	if updates == 0 {
 		r.WriteString("No newer releases were found among the versions compared.\n")
 	}
-	if c.Updates == 0 && !all {
+	if updates == 0 && !all {
 		return
 	}
-	t := tf.MarkdownTable{Headers: []string{"Software", "Installed", "Public release"}}
+	t := clientTable{headers: []string{"Software", "Installed", "Public release"}}
 	names := report.NamesIn(inv)
 	for x := range inv.Installations() {
 		v := x.Release
 		if !all && v.State != model.ReleaseAvailable {
 			continue
 		}
-		label := names.Finding(model.Finding{ComponentType: x.Type, Slug: x.Slug, EntryID: x.EntryID, InstalledVersion: deref(x.Version)})
+		var label string
+		if x.Plugin == nil {
+			label = names.Finding(model.Finding{ComponentType: x.Type, Slug: x.Slug, InstalledVersion: deref(x.Version)})
+		}
 		latest := deref(v.Latest)
 		switch v.State {
 		case model.ReleaseNotListed:
@@ -399,7 +478,7 @@ func (r *clientReport) updates(inv *model.Inventory, all bool) {
 		if x.Type == model.ComponentCore && inv.WordPress.Release.BranchLatest != nil {
 			latest += " (latest in the installed series is " + *inv.WordPress.Release.BranchLatest + ")"
 		}
-		t.Add(md(label), md(cmp.Or(deref(x.Version), "unknown")), md(latest))
+		t.add(x.Plugin, label, md(cmp.Or(deref(x.Version), "unknown")), md(latest))
 	}
-	t.Render(&r.Builder)
+	t.render(&r.Builder)
 }

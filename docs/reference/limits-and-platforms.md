@@ -35,6 +35,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | `--label` | 100 characters |
 | Inventories per `fleet` or `rematch` command | 5,000 files |
 | `scan-all --sites-file` | 1 MiB, 5,000 lines |
+| [`--client-names`](cli/fleet.md#client-markdown) | 1 MiB, 5,000 lines, 100 characters per display name |
 
 The fetcher has its own: 1 GiB after decompression for Wordfence; 64 MiB, and 512 MiB
 unpacked, for OSV; 32 MiB for CISA. [Release requests](cli/fleetrune-advisories.md#release-data) allow 4 MiB per page and 512 MiB in total.

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/fleet"
+	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -27,13 +28,20 @@ func clientFlag(fs *flag.FlagSet, dest *string) {
 }
 
 type clientFlags struct {
-	name, outDir string
-	audience     string
-	header       fleet.ClientHeader
+	name, outDir, namesFile string
+	audience                string
+	header                  fleet.ClientHeader
 }
 
 func (c *clientFlags) register(fs *flag.FlagSet) {
 	clientFlag(fs, &c.name)
+	fs.Func("client-names", "", func(s string) error {
+		if c.namesFile != "" || strings.TrimSpace(s) == "" || strings.HasPrefix(s, "-") {
+			return errors.New("invalid or repeated client names file")
+		}
+		c.namesFile = s
+		return nil
+	})
 	fs.StringVar(&c.outDir, "out-dir", "", "")
 	fs.StringVar(&c.audience, "audience", "", "")
 	fs.StringVar(&c.header.Client, "client-name", "", "")
@@ -43,6 +51,9 @@ func (c *clientFlags) register(fs *flag.FlagSet) {
 func (c clientFlags) enabled() bool { return c.audience == "client" }
 
 func (c clientFlags) check(fs *flag.FlagSet, format *string) string {
+	if c.namesFile != "" && !flagSet(fs, "out-dir") {
+		return "--client-names needs --out-dir"
+	}
 	if !flagSet(fs, "audience") {
 		if flagSet(fs, "out-dir") {
 			return "--out-dir needs --audience=client"
@@ -107,6 +118,42 @@ func clientInputs(e env, paths []string) ([]fleet.Site, int) {
 	return sites, exitOK
 }
 
+func unknownClient[V any](e env, groups map[string]V) int {
+	names := slices.Sorted(maps.Keys(groups))
+	if len(names) > 0 && names[0] == "" {
+		names = names[1:]
+	}
+	if len(names) == 0 {
+		return fail(e, exitFatal, "no inventory has a client name")
+	}
+	hint := "Known clients: " + strings.Join(names[:min(len(names), 10)], ", ")
+	if len(names) > 10 {
+		hint += fmt.Sprintf(", %d more", len(names)-10)
+	}
+	return fail(e, exitFatal, "no inventory matches --client", hint)
+}
+
+func parseClientNames(data []byte) (map[string]string, error) {
+	names := map[string]string{}
+	line := 0
+	for row := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
+		line++
+		id, display, ok := strings.Cut(strings.TrimSuffix(row, "\r"), "\t")
+		switch {
+		case line > fleet.MaxFiles:
+			return nil, errors.New("more than 5,000 names")
+		case !ok || !report.ValidClient(id):
+			return nil, fmt.Errorf("line %d: expected a client ID, a tab and a display name", line)
+		case names[id] != "":
+			return nil, fmt.Errorf("line %d: duplicate client ID", line)
+		case !report.ValidLabel(display) || !report.ValidReason(display):
+			return nil, fmt.Errorf("line %d: expected 1 to 100 printable characters for the display name", line)
+		}
+		names[id] = display
+	}
+	return names, nil
+}
+
 type clientRenderer func(fleet.ClientHeader, []fleet.Site, []fleet.Site) ([]byte, error)
 
 // write separates both months before matching sites. A label that changed
@@ -122,10 +169,11 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 	}
 	if c.name != "" {
 		if !names[c.name] {
-			return fail(e, exitFatal, "no inventory matches --client")
+			return unknownClient(e, names)
 		}
 		names = map[string]bool{c.name: true}
 	}
+	var display map[string]string
 	var dest *outdir.Dir
 	if c.outDir == "" {
 		if len(names) != 1 {
@@ -139,6 +187,16 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 		if len(names) == 0 {
 			return fail(e, exitFatal, "no inventory has a client name")
 		}
+		if c.namesFile != "" {
+			data, _, err := optionfile.ReadNoFollow(c.namesFile, nil, policy.MaxClientNamesBytes)
+			if err != nil {
+				return fail(e, exitUsage, "--client-names: "+err.Error(), "Use a regular file up to 1 MiB.")
+			}
+			display, err = parseClientNames(data)
+			if err != nil {
+				return fail(e, exitUsage, "--client-names: "+err.Error())
+			}
+		}
 		dir, err := outdir.OpenReports(c.outDir)
 		if err != nil {
 			return fail(e, exitFatal, "--out-dir: "+err.Error())
@@ -148,7 +206,9 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 	}
 	for i, name := range slices.Sorted(maps.Keys(names)) {
 		h := c.header
-		if h.Client == "" {
+		if display[name] != "" {
+			h.Client = display[name]
+		} else if h.Client == "" {
 			h.Client = name
 		}
 		data, err := render(h, old[name], now[name])
@@ -165,6 +225,9 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 		file := fmt.Sprintf("%04d-%s.md", i+1, name)
 		if err := dest.WriteReport(file, data); err != nil {
 			return fail(e, exitFatal, "--out-dir: "+err.Error())
+		}
+		if code := e.write([]byte("Wrote " + file + "\n")); code != exitOK {
+			return code
 		}
 	}
 	return exitOK

@@ -14,17 +14,20 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   webhook or ntfy. The script uses curl. A failed post gives 2 and keeps
   the previous comparison.
 - [Premium and custom plugins](docs/guides/premium-and-custom-plugins.md)
-  explains how to check a local advisory file. `scan --plugin-coverage`
-  counts plugin slugs without a record in the WordPress dataset in text
-  and Markdown. Inventory formats and scan exit codes stay the same.
+  explains how to check a local advisory file. With `--plugin-coverage`,
+  `scan` and `scan-all` list plugins and themes without advisory records.
+  Add `--releases` to narrow the list to possible premium or custom software.
+  Inventory formats and scan exit codes stay the same.
 
 - [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
   Use `--client=NAME` in `scan`, `sites.txt` or `hosting.txt`. Only tagged
   inventories have `client` in format 1.3. Filter fleet summaries,
   findings and updates or use `--by=client` for totals. Save one
   [Markdown report per client](docs/guides/client-report.md) with
-  `--audience=client --out-dir=DIR`. `BY_CLIENT=1` adds sections to
-  nightly mail. Briefs and uploads leave out the client field.
+  `--audience=client --out-dir=DIR`. Use `--client-names=FILE` for
+  display names. The command prints each file name on stdout.
+  `BY_CLIENT=1` adds sections to nightly mail. Briefs and uploads leave
+  out the client field.
 
 - [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
   from a local file with `scan --wp-cli=FILE` or per site in a scan list.
@@ -95,6 +98,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   must belong to the job user or root with no group or other permissions.
 - With `BY_CLIENT=1`, nightly mail gives the table key and each full
   attribution once at the end.
+
+- Client reports group updates from several entry files in one plugin
+  folder. Accepting a plugin finding in that folder no longer gives a
+  warning unless the decision also covers another installation.
+- WP-CLI errors identify bad rows and fields. A warning counts names
+  missing from the inventory and lists up to five.
+- `fleet components` accepts `--client` and counts sites with matching
+  components. A client filter that matches nothing lists up to ten names.
+- With `--from-report`, `accept` suggests advisory IDs for a CVE number.
 - Scan status lines name stale data. Text scans warn on stderr too.
   Refresh hints give the source and output directory. Path errors name
   the input, with only the last name of an absolute path.

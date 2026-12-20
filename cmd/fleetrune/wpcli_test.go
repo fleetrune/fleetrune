@@ -249,3 +249,53 @@ func FuzzSiteOptions(f *testing.F) {
 		}
 	})
 }
+
+func TestWPCLIDiagnostics(t *testing.T) {
+	scanSupported(t)
+	for _, tc := range []struct{ input, want string }{
+		{"", "empty"},
+		{"[\n{\"name\":\"x\",\"status\":", "row 1: status: truncated JSON"},
+		{`[{"name":"x","status":"secret"}]`, "row 1: status: unknown"},
+		{`[{"name":"x","status":"inactive","secret":false}]`, "row 1: unexpected column"},
+		{`{"themes":[{"name":"x","status":"active"},{"name":"x","status":"parent"}]}`, "themes row 2: name: duplicate"},
+		{"hello\nhello", "line 2: name: duplicate"},
+		{"PHP Warning: secret\n[]", "PHP warning"},
+		{"Notice: secret\n[]", "PHP notice"},
+	} {
+		r := runCmd("scan", sites+"/standard", "--wp-cli="+tempFile(t, "list", tc.input))
+		if r.code != exitUsage || !strings.Contains(r.stderr, tc.want) || strings.Contains(r.stderr, "secret") ||
+			strings.HasPrefix(tc.want, "PHP") && (!strings.Contains(r.stderr, "--skip-plugins --skip-themes") || !strings.Contains(r.stderr, "stderr")) {
+			t.Errorf("%q: %+v", tc.want, r)
+		}
+	}
+}
+
+func TestWPCLIUnmatched(t *testing.T) {
+	scanSupported(t)
+	list := tempFile(t, "list", "gone6\nhello\ngone5\ngone4\ngone3\ngone2\ngone1\n")
+	file := tempFile(t, "sites", "shop\t"+sites+"/standard\t--wp-cli="+list+"\n")
+	for _, args := range [][]string{
+		{"scan", sites + "/standard", "--wp-cli=" + list, "--format=json"},
+		{"scan-all", "--sites-file=" + file, "--out=" + t.TempDir()},
+	} {
+		r := runCmd(args...)
+		if r.code != 0 || !strings.Contains(r.stderr, "6 names") || !strings.Contains(r.stderr, "gone1, gone2, gone3, gone4, gone5") || strings.Contains(r.stderr, "gone6") {
+			t.Errorf("%s: %d %s", args[0], r.code, r.stderr)
+		}
+	}
+}
+
+func TestComponentSiteCount(t *testing.T) {
+	scanSupported(t)
+	dir := t.TempDir()
+	list := tempFile(t, "sites", "shop\t"+sites+"/standard\t--client=north --wp-cli="+tempFile(t, "list", wpList)+"\nother\t"+sites+"/bedrock\t--client=south\n")
+	if r := runCmd("scan-all", "--sites-file="+list, "--out="+dir); r.code != 0 {
+		t.Fatal(r)
+	}
+	for _, flag := range []string{"--inactive", "--active", "--client=north"} {
+		r := runCmd("fleet", "components", dir, flag)
+		if r.code != 0 || !strings.Contains(r.stdout, "on 1 site") {
+			t.Errorf("%s: %+v", flag, r)
+		}
+	}
+}

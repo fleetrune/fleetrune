@@ -44,6 +44,10 @@ Flags:
                            empty directory outside every site. Leave out
                            --client and --client-name. Sites without a client
                            are skipped with a warning.
+                           Prints each file name on stdout after writing it.
+  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
+                           Up to 1 MiB and 5,000 lines. A missing ID uses
+                           its own name. Only the heading changes.
   --client-name=TEXT       client heading only, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
@@ -92,7 +96,8 @@ since an earlier scan, use `fleet diff OLD NEW --audience=client`.
 With `--audience=client` you can also give one directory of inventories.
 Use `--client=NAME` to select one group or `--out-dir=DIR` to write
 [one file per named client](../../guides/client-report.md#one-directory-for-all-clients).
-`--client-name` changes the heading only. `--agency-name` works for
+Use `--client-name` for one heading or `--client-names=FILE` with
+`--out-dir`. Each saved file name goes to stdout. `--agency-name` works for
 one report or all of them. The same [rules for client Markdown](fleet.md#client-markdown)
 apply to all three commands.
 

@@ -80,6 +80,7 @@ func cmdFleet(args []string, e env) int {
 		fs.BoolVar(&all, "all", false, "")
 		fs.StringVar(&since, "since", "", "")
 	case "components":
+		clientFlag(fs, &client.name)
 		drift = fs.Bool("drift", false, "")
 	case "summary", "findings":
 		clientFlag(fs, &client.name)
@@ -215,9 +216,10 @@ func cmdFleet(args []string, e env) int {
 	// A diff compares the scans as they were.
 	sites = fleet.AsOf(sites, e.now())
 	if client.name != "" {
-		sites = fleet.Clients(sites)[client.name]
+		groups := fleet.Clients(sites)
+		sites = groups[client.name]
 		if len(sites) == 0 {
-			return fail(e, exitFatal, "no inventory matches --client")
+			return unknownClient(e, groups)
 		}
 	}
 	var previous []fleet.Site

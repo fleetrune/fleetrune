@@ -503,7 +503,7 @@ func NamesIn(inv *model.Inventory) ComponentNames {
 	n.active = map[component]*bool{}
 	for i := range inv.Plugins {
 		p := &inv.Plugins[i]
-		k := pluginComponent(p)
+		k := PluginKey(p)
 		if a, ok := n.active[k]; ok && (a == nil || p.Active == nil || *a != *p.Active) {
 			n.active[k] = nil
 		} else {
@@ -532,6 +532,23 @@ func withActivation(name string, active *bool) string {
 
 func (n ComponentNames) plugin(p model.Plugin) string {
 	return pluginName(p, n.shared[p.Kind+"/"+p.Slug])
+}
+
+// GroupLabel names just this installation, even when a finding also
+// applies to a plugin in the other directory with the same entry ID.
+func (n ComponentNames) GroupLabel(g FindingGroup, f model.Finding) string {
+	if g.kind == "" {
+		return n.Group(f)
+	}
+	return PluginLabel(model.Plugin{Kind: g.kind, Slug: g.slug, EntryID: g.file, Active: n.active[g.component]})
+}
+
+// PluginLabel names a plugin without its entry paths.
+func PluginLabel(p model.Plugin) string {
+	if p.Kind == model.PluginStandard && p.EntryID == p.Slug+".php" {
+		return typedName(p.Slug, "single-file plugin", p.Active)
+	}
+	return pluginName(p, false)
 }
 
 func pluginName(p model.Plugin, entry bool) string {

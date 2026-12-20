@@ -219,6 +219,14 @@ for `--fail-on` (except for `exploited`); `fleet findings --min-severity` shows 
 | `slug_and_version` | default | slug and type equal, version in range |
 | `low` | plugin whose `Update URI` header points away from WordPress.org (`origin_hint: custom_update_source`) | probably a premium or custom plugin that may only share the slug with the one in the advisory |
 
+The scanner sets confidence from the installed plugin before reading
+advisory records. This also applies to a file you wrote. The
+[advisory format](advisory-dataset.md) has no plugin URI, author or
+`match: exact` field. A source name cannot prove identity. No setting
+makes a match exact. Check the installed files against a trusted copy
+of the publisher's release, then check the version against the notice.
+Use the installed slug in your local record.
+
 **Undetermined.** A component that has advisories but whose version is
 unknown (`null`) cannot be ruled in or out. It is listed in
 `advisories.undetermined` and the advisories check is `partial
@@ -355,9 +363,9 @@ False negatives (vulnerable, not reported):
   listed. No check becomes `partial` and the report does not mention them.
 - **Not in the feed.** Wordfence can have records for commercial plugins.
   A publisher may disclose a problem only to customers, or use a
-  different slug for a paid edition. On `next`, `scan --plugin-coverage`
-  counts distinct installed plugin slugs without a record in the supplied
-  WordPress dataset. It uses the same case and alias rules as matching,
+  different slug for a paid edition. On `next`, `scan` and `scan-all` with
+  [`--plugin-coverage`](cli/scan.md) count plugin and theme slugs without a record in the supplied
+  WordPress dataset. The check uses the same case and alias rules as matching,
   before comparing versions. It cannot detect a missing advisory for a
   slug that has other records. A missing slug alone gives no finding or
   `undetermined` entry. See [Premium and custom plugins](../guides/premium-and-custom-plugins.md)

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -52,10 +54,51 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 		}
 	}
 	if match == (key{}) {
-		return problem("no finding in the inventory matches that advisory and component")
+		const missing = "no finding in the inventory matches that advisory and component"
+		if hint := e.cveHint(inv); hint != "" {
+			return problem(missing, hint)
+		}
+		return problem(missing)
 	}
 	e.ComponentType, e.Slug = match.typ, spelling
 	return nil
+}
+
+// A CVE can name several records. Never choose one for the user.
+func (e Edit) cveHint(inv *model.Inventory) string {
+	cve := strings.ToUpper(e.AdvisoryID)
+	if !advisory.ValidCVE(cve) {
+		return ""
+	}
+	ids := map[string]bool{}
+	add := func(id, typ, slug string) {
+		if e.ComponentType == "" || keyOf(typ, slug, id) == keyOf(e.ComponentType, e.Slug, id) {
+			ids[id] = true
+		}
+	}
+	for _, f := range inv.Findings {
+		if deref(f.CVE) == cve || slices.Contains(f.OtherCVEs, cve) {
+			add(f.AdvisoryID, f.ComponentType, f.Slug)
+			for _, r := range f.AlsoReported {
+				add(r.AdvisoryID, r.ComponentType, r.Slug)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	var options []string
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		if len(options) == maxListed {
+			options = append(options, report.FormatInt(len(ids)-maxListed)+" more")
+			break
+		}
+		if strings.Trim(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != "" {
+			id = "'" + strings.ReplaceAll(id, "'", "'\\''") + "'"
+		}
+		options = append(options, "--advisory="+id)
+	}
+	return "Use an advisory ID for this CVE: " + strings.Join(options, ", ")
 }
 
 // Apply validates both the original file and the exact bytes to be saved.
