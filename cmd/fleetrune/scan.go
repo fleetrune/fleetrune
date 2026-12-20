@@ -325,6 +325,22 @@ func cmdScan(args []string, e env) int {
 	} else {
 		staleWarnings(e, inv, siteSubject(deref(inv.Label), ""), dirs)
 	}
+	switch inv.WordPress.SlugSource {
+	case model.SlugFolder:
+		if !req.failOn.incomplete { // otherwise warnIncomplete names this gap
+			warn(e, siteSubject(deref(inv.Label), ""), report.SlugGuess+".")
+		}
+	case model.SlugHeader:
+		var slug string
+		if len(inv.Plugins) == 1 {
+			slug = inv.Plugins[0].Slug
+		} else {
+			slug = inv.Themes[0].Slug
+		}
+		if folder := req.opts.ComponentFolder(); folder != slug {
+			fmt.Fprintf(e.stderr, "fleetrune: note: using Text Domain %q as the slug. The folder name is %q.\n", slug, report.Sanitize(folder))
+		}
+	}
 	warnWPCLI(e, siteSubject(deref(inv.Label), ""), req.opts.WPCLI, inv)
 	if req.opts.Accepted != nil {
 		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)

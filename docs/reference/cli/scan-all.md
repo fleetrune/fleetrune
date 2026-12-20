@@ -189,7 +189,8 @@ The summary shows coverage for both directories.
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
   You can also repeat `--composer-unversioned=vendor/package` on a site
   line for [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
-  It needs `--include-composer` and a Composer dataset.
+  It needs `--include-composer` and a Composer dataset. Keep the review
+  reason in a `#` comment on its own line above the site.
   `--client=ID` follows the [scan rules](scan.md#details).
   It groups sites without changing labels or file names.
   See [group sites by client](../../guides/scan-many-sites.md#group-sites-by-client).

@@ -1,6 +1,7 @@
 package wordpress
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -8,17 +9,30 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
+// ErrComponentSlug means neither a header nor the folder gave a usable slug.
+var ErrComponentSlug = errors.New("no usable component slug")
+
+func componentSlug(data []byte, folder, flag string) (string, string) {
+	if flag != "" {
+		return flag, model.SlugFlag
+	}
+	domain := fileData(data, []string{"Text Domain"})[0]
+	if validIdentifier(domain) {
+		return domain, model.SlugHeader
+	}
+	return folder, model.SlugFolder
+}
+
 // ScanComponent reads one repository. The slug supplies the installed
 // identity only. It never selects a file to open.
-func ScanComponent(fs fsread.FS, slug string) (Result, error) {
-	if !validIdentifier(slug) || hasCore(fs, ".") || hasCore(fs, bedrockCore) {
+func ScanComponent(fs fsread.FS, folder, flag string) (Result, error) {
+	if hasCore(fs, ".") || hasCore(fs, bedrockCore) {
 		return Result{}, ErrUnsupportedLayout
 	}
 	entries, err := fs.ReadDir(".")
 	if err != nil {
 		return Result{}, err
 	}
-	s := scanner{fs: fs}
 	var t tally
 	result := Result{WordPress: model.WordPress{Layout: model.LayoutCustom, Component: true}}
 	for _, e := range entries {
@@ -36,29 +50,45 @@ func ScanComponent(fs fsread.FS, slug string) (Result, error) {
 		case fsread.KindDir:
 			continue
 		}
-		if theme {
-			data, _, err := fs.ReadHead(e.Name, policy.MaxHeaderBytes)
-			if err != nil {
-				t.skipErr(err)
-				continue
+		if !theme && !validIdentifier(e.Name) {
+			t.skip(model.ReasonUnsafeEntry)
+			continue
+		}
+		data, _, err := fs.ReadHead(e.Name, policy.MaxHeaderBytes)
+		if err != nil {
+			t.skipErr(err)
+			if errors.Is(err, fsread.ErrDeadline) {
+				break
 			}
-			th, named, reasons := parseTheme(data, slug)
+			continue
+		}
+		slug, source := componentSlug(data, folder, flag)
+		var reasons []string
+		if theme {
+			th, named, problems := parseTheme(data, slug)
 			if !named {
 				continue
 			}
-			for _, r := range reasons {
-				t.add(r)
-			}
 			result.Themes = append(result.Themes, th)
+			reasons = problems
 		} else {
 			entry := slug + "/" + e.Name
-			if !validIdentifier(e.Name) || len(entry) > policy.MaxIdentifierLen {
-				t.skip(model.ReasonUnsafeEntry)
+			p, named, problems := parsePlugin(data, slug, entry, model.PluginStandard)
+			if !named {
 				continue
 			}
-			if s.readPlugin(e.Name, slug, entry, model.PluginStandard, &result.Plugins, &t) {
-				break
+			if len(entry) > policy.MaxIdentifierLen {
+				return Result{}, ErrComponentSlug
 			}
+			result.Plugins = append(result.Plugins, p)
+			reasons = problems
+		}
+		if !validIdentifier(slug) {
+			return Result{}, ErrComponentSlug
+		}
+		result.WordPress.SlugSource = source
+		for _, r := range reasons {
+			t.add(r)
 		}
 		if len(result.Plugins)+len(result.Themes) > 1 {
 			return Result{}, ErrAmbiguousLayout

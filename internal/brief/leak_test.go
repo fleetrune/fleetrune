@@ -44,7 +44,7 @@ var decisions = map[string]string{
 	"plugin_coverage.not_listed": out, "plugin_coverage.not_listed.plugins": out, "plugin_coverage.not_listed.themes": out,
 	"wp_cli": out, "wp_cli.file": out, "wp_cli.exported_at": out, "wp_cli.unmatched": out, "wp_cli.warning": out, "wp_cli.stale": out,
 	"label":  used, // only: do two inventories have the same one
-	"status": used, "wordpress": used, "wordpress.layout": out, "wordpress.component": out, "wordpress.version": version,
+	"status": used, "wordpress": used, "wordpress.layout": out, "wordpress.component": out, "wordpress.slug_source": out, "wordpress.version": version,
 	// Components without a finding are counted. Their names can be private.
 	"plugins": used, "plugins[].slug": out, "plugins[].entry_id": out, "plugins[].kind": out, "plugins[].version": out, "plugins[].requires_php": out,
 	"plugins[].requires_wordpress": out, "plugins[].origin_hint": out, "plugins[].active": out,

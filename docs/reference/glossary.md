@@ -211,7 +211,8 @@ from the scan. Scan again to confirm a fix.
 
 The folder name of a plugin or theme: `akismet`, `contact-form-7`. WordPress.org uses the same name
 in the address of the plugin's page. FleetRune finds advisories by slug, so a plugin in a renamed
-folder cannot be matched.
+folder can miss a match. For [one repository](cli/scan.md#component-repositories),
+set `--slug` or check the `Text Domain` header.
 
 ## Snapshot
 

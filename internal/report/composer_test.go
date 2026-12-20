@@ -209,3 +209,14 @@ func TestComposerReports(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageReviewWithFinding(t *testing.T) {
+	inv := composerSite()
+	r := &inv.ComposerAdvisories.Undetermined[0]
+	r.CheckedByHand = true
+	p := model.ComposerPackage{Name: r.Slug, Version: *r.InstalledVersion}
+	note := packageNote(inv, p, []model.Finding{{Severity: model.SeverityHigh}})
+	if !strings.Contains(note, "checked by hand") || !strings.Contains(note, "1 advisory") {
+		t.Fatal(note)
+	}
+}

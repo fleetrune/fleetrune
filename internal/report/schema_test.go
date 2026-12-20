@@ -822,7 +822,7 @@ func TestComponentAndReviewSchema(t *testing.T) {
 	root := loadSchema(t)
 	component := emptySite()
 	component.ScannerVersion = "0.5.0-dev"
-	component.WordPress = model.WordPress{Layout: model.LayoutCustom, Component: true}
+	component.WordPress = model.WordPress{Layout: model.LayoutCustom, Component: true, SlugSource: model.SlugHeader}
 	component.Plugins = nil
 	component.Themes = []model.Theme{theme("sample", "1.2")}
 	component.Checks = checks(model.CheckCore, "skipped:not_enabled", model.CheckPlugins, "skipped:not_enabled", model.CheckThemes, "ok", model.CheckComposer, "skipped:optional_not_found", model.CheckAdvisories, "ok")

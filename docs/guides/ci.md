@@ -31,12 +31,22 @@ No PHP or Composer install is needed. A private slug can have no public
 records. Check [your own notices](premium-and-custom-plugins.md) too.
 
 Copy [the component example](../../examples/github-actions-component.yml)
-to `.github/workflows/component.yml`. Use a private, disposable runner
-for trusted pushes only. Install a build from `next` and put fresh
-datasets on the runner outside the checkout. Change `SLUG` to the
-installed folder name. The same job works for a plugin. It fails on
-high, critical or exploited findings and gaps in coverage. It prints
-the report in the job log. Keep access private.
+to `.github/workflows/component.yml`. It runs on `ubuntu-latest`.
+
+1. Set the repository variable `FLEETRUNE_REF` to the full 40-character
+   SHA of a reviewed FleetRune commit with `wordpress.slug_source`.
+   No release has this yet. The job builds both programs at that commit.
+2. Add the secret `WORDFENCE_API_KEY` as [below](#github-actions).
+3. Set `COMPONENT_SLUG` in the workflow to the installed slug. Leave it
+   empty to use `Text Domain` in `style.css` or the main plugin file.
+   Check the note if the header differs from the checkout name. Set
+   the slug yourself if a pull request could change the header.
+
+The default `FAIL_ON` is `high,exploited,incomplete`. A guess from the
+folder name fails the job. The daily cache, missing key and
+`MAX_DATA_AGE` rules are the same as for a site. The job names old
+datasets, puts the report in the job summary and saves the inventory
+as `component-inventory`, including on a finding. Keep both private.
 
 ## Set it up
 
@@ -109,7 +119,7 @@ With Wordfence data, `medium` fails for every site, also a fully updated one, un
 With private Composer packages, also set `COMPOSER_AUTH` to the content of an `auth.json` file:
 as a secret on GitHub, as a masked variable on GitLab.
 
-The templates need FleetRune 0.4.0 or later. They check the age of both
+The site templates need FleetRune 0.4.0 or later. They check the age of both
 advisory datasets with `inspect --fail-if-stale`.
 
 The job’s own `composer install --no-dev` only puts
@@ -275,11 +285,16 @@ cache has data of an earlier run. Otherwise it fails. It never passes without a 
 
 ## What was tested
 
-The test suite runs the scripts of both templates in a shell, with test data and a stand-in for the
+The test suite runs the scripts of both site templates in a shell, with test data and a stand-in for the
 fetch: a clean site, findings, accepted findings, a partial scan, a failed fetch with and without
 earlier data, old data, with and without `composer.lock`.
 
-The GitHub template was also run on GitHub on 20 December 2026, in a
+The same shell test runs the component template with a clean theme,
+a finding, a slug override, a guess, a missing key and old data. It
+checks the commit setting. The component template has not run on a
+hosted runner yet.
+
+The GitHub site template was also run on GitHub on 20 December 2026, in a
 private repository with a sample site and real data from all three sources,
 with `FLEETRUNE_REF: v0.5.0`. The first three rows used the template as
 released in 0.5.0. The other rows used this version of the template: in

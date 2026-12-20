@@ -115,7 +115,8 @@ be chosen with `--core-dir`.
 
 `scan .` expects a site. In a theme or plugin repository use
 [`scan --component .`](cli/scan.md#component-repositories) on `next`.
-Set `--slug` if the checkout directory has a different name from the installed folder.
+Set `--slug` to the installed folder name or check `Text Domain` in the
+header. A guess from the checkout name gives a warning.
 
 ## Not WordPress
 

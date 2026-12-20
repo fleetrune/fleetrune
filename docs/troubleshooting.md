@@ -96,6 +96,26 @@ snapshot ([Scan a snapshot](guides/scan-a-snapshot.md)).
 Scanning that home directory as another user (one who does not own it)
 also works; the scan reads only the fixed WordPress paths.
 
+## Component slugs
+
+For `using Text Domain ... as the slug`, compare both names in the note
+with the installed folder. For `the component slug is a guess from the
+folder name`, no usable `Text Domain` was found. Check the first 8 KiB
+of the theme stylesheet or main plugin file. Give `--slug=NAME` to set
+the installed slug. A guess gives 6 with `--fail-on=incomplete` even
+if no advisory matched.
+
+For `needs a usable plugin or theme slug` (exit 2), check the
+[slug rules](reference/cli/scan.md#component-repositories). For a plugin
+count the slash and file name in the 200 bytes of the entry ID.
+
+In the [component workflow](guides/ci.md#theme-and-plugin-repositories),
+set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF
+to the full SHA” or “Choose a FleetRune commit with Text Domain support”,
+use a reviewed 40-character commit SHA with `wordpress.slug_source`.
+For “Not checked”, check the fetch log, key and daily cache. If the
+job names data older than `MAX_DATA_AGE`, renew the named dataset.
+
 ## Layout errors (exit 3)
 
 In a theme or plugin repository, `scan .` looks for a site.
@@ -287,6 +307,9 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 | `give --site or --all-sites` / `use one of --site and --all-sites` / `--site differs from the label in the inventory` | 2 | Check the site label. Use `--all-sites` only for a decision that applies everywhere |
 | `give a reason on one line` / `--by needs a name on one line` / `--expires is before today in UTC` | 2 | Give a reason of up to 500 characters including the review credit. The last day is today through 12 months ahead in UTC, written `YYYY-MM-DD` |
 | `leave out --reason, --expires and --by with --remove` / `no entry matches that advisory, component and site` | 2 | List the entries first. Match the advisory, component and scope. Even an expired entry can overlap a new one. Remove the old entry before renewing |
+| `could not check for known exploitation` | note | The edit can still succeed. Use `--from-report` with a current scan made with `--exploited`. For a direct addition give both the advisory dataset and the exploited list. Check the advisory ID, type, slug and CVE |
+| `use --exploited and --advisories only when adding without --from-report` | 2 | For a saved report use the data at scan time. Leave the data flags out with `--remove` and `--list` |
+| `give --advisories=FILE once per dataset, at most twice` | 2 | Give one WordPress dataset, one Composer dataset or both. Check that the paths are set |
 | `this finding is known to be exploited` | 2 | The accepted file is unchanged. Review the finding before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities). Leave the flag out with `--remove` |
 | `--from-report: ...` | 4 | Run `fleetrune validate FILE` on the one inventory you gave |
 | `could not save the accepted file: ...` | 4 | Check [directory permissions](reference/cli/scan-all.md#the-output-directory), space and the 1 MiB file limit. Keep the file outside sites. Use a regular file and a path without links |
@@ -360,7 +383,9 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 
 If `dev-main` makes every scan partial, check the locked commit against
 the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
-with `--composer-unversioned=vendor/package`. An incomplete advisory
+with `--composer-unversioned=vendor/package`. “Checked by hand” still
+leaves the branch in `undetermined`. Keep the reason in a `#` comment
+above the site line. An incomplete advisory
 or another unchecked package still counts.
 
 A partial scan normally exits 1 and still writes a valid inventory. The

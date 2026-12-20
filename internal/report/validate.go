@@ -337,6 +337,9 @@ func Validate(inv *model.Inventory) error {
 	if err := validateScanDetails(inv); err != nil {
 		return err
 	}
+	if !inv.WordPress.Component && inv.WordPress.SlugSource != "" {
+		return bad("wordpress.slug_source", "requires a component scan")
+	}
 	if inv.WordPress.Component {
 		if err := validateComponent(inv); err != nil {
 			return err
@@ -414,6 +417,11 @@ func validateScanDetails(inv *model.Inventory) error {
 
 func validateComponent(inv *model.Inventory) error {
 	const path = "wordpress.component"
+	switch inv.WordPress.SlugSource {
+	case model.SlugFlag, model.SlugHeader, model.SlugFolder:
+	default:
+		return bad("wordpress.slug_source", "expected flag, header or folder")
+	}
 	if !model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionCoverage) || inv.WordPress.Layout != model.LayoutCustom ||
 		inv.WordPress.Version != nil || inv.ReleaseData != nil || inv.WPCLI != nil || inv.ChecksumsRequested() {
 		return bad(path, "requires format 1.4, a custom layout and no core, release or activation data")

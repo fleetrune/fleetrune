@@ -138,6 +138,7 @@ Vulnerability check:
                                 unknown version, a requested check that did not
                                 run, packages listed without Composer advisories or
                                 a plugin or theme found only in composer.lock.
+                                A guessed component slug counts too.
                                 A missing must-use version header alone does not count.
                                 Works alone or with other values, for example
                                 --fail-on=high,incomplete. Exit 5 wins over 6.
@@ -161,12 +162,16 @@ What to read:
                                 one top-level PHP file. Read composer.lock if present.
                                 No layout, checksum, release or WP-CLI options.
                                 Writes inventory 1.4.
-  --slug=NAME                   with --component, use the installed slug if the
-                                repository directory has another name
+  --slug=NAME                   with --component, set the installed slug.
+                                Otherwise use Text Domain in the header. If it
+                                differs from the folder name, print both. Without
+                                a usable value, warn and guess from the folder
+                                name. That gives 6 with --fail-on=incomplete.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
                                 Give vendor/package once per reviewed package.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
+                                Keep the reason in a comment above the site line.
   --include-composer            also read DIR/composer.lock (up to 16 MiB).
                                 Off by default for sites. Package names can reveal
                                 private code. To check them
@@ -284,11 +289,22 @@ requires one nonempty `Theme Name` in `style.css` or `Plugin Name` in
 a PHP file. It checks the first 8 KiB. No header or several candidates
 give exit 3. A missing or invalid version makes the scan partial.
 
-Use the installed directory name as the slug. By default the scanner
-takes the last part of `DIR`. Override it with `--slug=NAME`. Use 1 to
+Use the installed directory name as the slug. The scanner tries these
+in order and saves the choice in `wordpress.slug_source`.
+
+1. `flag` means you gave `--slug=NAME`.
+2. `header` means the theme stylesheet or main plugin file gave a valid
+   `Text Domain`. If it differs from the folder name, stderr names both.
+3. `folder` means the scanner guessed from the last part of `DIR`. It
+   warns even if no advisory matches. With `--fail-on=incomplete` the
+   guess gives exit 6 unless a finding already gives 5.
+
+Use 1 to
 200 ASCII letters, digits, underscores, dots or hyphens. A dot or hyphen
 cannot come first. The plugin entry ID including the slug must fit in
-200 bytes. A header name identifies the file and stays out of the report.
+200 bytes. The plugin or theme name identifies the file and stays out of
+the report. A translation domain can differ from the installed slug.
+Set `--slug` when you know it.
 
 ```sh
 fleetrune scan --component testdata/components/forms --slug=acme-forms \

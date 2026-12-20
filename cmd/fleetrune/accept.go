@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/outdir"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -15,7 +17,8 @@ import (
 func cmdAccept(args []string, e env) int {
 	fs := newFlags("accept")
 	var change accepted.Edit
-	var path, from, by string
+	var path, from, by, listPath string
+	var datasets listFlag
 	// A repeated flag must not silently change a decision or its destination.
 	value := func(name string, dest *string) {
 		fs.Func(name, "", func(s string) error {
@@ -28,6 +31,8 @@ func cmdAccept(args []string, e env) int {
 	}
 	value("file", &path)
 	value("from-report", &from)
+	value("exploited", &listPath)
+	fs.Var(&datasets, "advisories", "")
 	value("advisory", &change.AdvisoryID)
 	value("type", &change.ComponentType)
 	value("slug", &change.Slug)
@@ -76,6 +81,10 @@ func cmdAccept(args []string, e env) int {
 		return usage("use one of --site and --all-sites")
 	case (change.ComponentType == "") != (change.Slug == ""):
 		return usage("give --type and --slug together")
+	case (from != "" || change.Remove) && (listPath != "" || len(datasets) > 0):
+		return usage("use --exploited and --advisories only when adding without --from-report")
+	case datasets.blank() || len(datasets) > 2:
+		return usage("give --advisories=FILE once per dataset, at most twice")
 	case change.Remove && change.AcceptExploited:
 		return usage("leave out --accept-exploited with --remove")
 	case change.Remove && (change.Reason != "" || change.Expires != "" || by != ""):
@@ -102,6 +111,21 @@ func cmdAccept(args []string, e env) int {
 	}
 	if !*all && change.Label == "" {
 		return usage("give --site or --all-sites, or use an inventory with a label")
+	}
+	if from == "" && !change.Remove {
+		var list *exploited.File
+		if listPath != "" {
+			list, err = exploited.Load(listPath, nil)
+			if err != nil {
+				return fail(e, exitUsage, err.Error())
+			}
+		}
+		if err := change.CheckData(datasets, list); err != nil {
+			return acceptError(e, err)
+		}
+	}
+	if !change.Remove && !change.ExploitationChecked {
+		fmt.Fprintln(e.stderr, "fleetrune: note: could not check for known exploitation. Use --from-report with an inventory made with --exploited.")
 	}
 	err = outdir.EditJSON(path, policy.MaxAcceptedBytes, func(data []byte) ([]byte, error) { return change.Apply(data, now) })
 	if err != nil {

@@ -59,6 +59,7 @@ var Fields = []Field{
 	{"release_data.themes.results", "integer", "Largest theme total reported during the fetch."},
 	{"wordpress", "object", "WordPress core."},
 	{"wordpress.component", "boolean", "(1.4) True for one plugin or theme repository. Absent for a site."},
+	{"wordpress.slug_source", "string", "(1.4) How a component scan chose the slug: flag (--slug), header (Text Domain) or folder (a guess). Absent for a site."},
 	{"wordpress.release", "object", "(1.2) Published release comparison, only with --releases."},
 	{"wordpress.release.latest", "string", "Newest core release across all branches."},
 	{"wordpress.release.branch_latest", "string", "Newest release on the installed major.minor branch, when listed."},

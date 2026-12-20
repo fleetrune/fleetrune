@@ -29,7 +29,7 @@ with the same meaning, and adds four at the top and eleven in each finding
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). [1.3](#what-13-adds) keeps the fields of 1.2 and adds a
-client ID and known activation states. [1.4](#what-14-adds) adds four optional
+client ID and known activation states. [1.4](#what-14-adds) adds five
 fields. `schemas/inventory-v1.json` covers all five.
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
@@ -218,6 +218,7 @@ Fields of `wordpress`. No other fields are allowed.
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
 | `wordpress.component` | boolean | no | always `true` | Since 1.4. One plugin or theme repository. |
+| `wordpress.slug_source` | string | no | one of `flag`, `header`, `folder` | Since 1.4. How the component slug was chosen. |
 | `wordpress.release` | object | no |  |  |
 | `wordpress.layout` | string | yes | one of `standard`, `bedrock`, `custom` |  |
 | `wordpress.version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Parsed core version; null when unknown. |
@@ -860,7 +861,7 @@ The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next`
 ## What 1.4 adds
 
 Format 1.4 is in development on `next`. It keeps the six checks of 1.3.
-All four fields are optional. Leave them out when absent. None can be
+Leave out fields that do not apply. None of the new fields can be
 `null`. The two marks take only `true`.
 
 - [`plugin_coverage`](../guides/premium-and-custom-plugins.md) needs
@@ -888,6 +889,10 @@ All four fields are optional. Leave them out when absent. None can be
   There is no core, release or checksum comparison. The scope carries
   over to a rematch. Absence from this list cannot prove that a site
   removed a plugin or theme.
+- `wordpress.slug_source` is required with `wordpress.component` and
+  forbidden on a site. Values are `flag` for `--slug`, `header` for
+  `Text Domain` and `folder` for a guess from the checkout name. A rematch
+  keeps the source. A guess counts for `--fail-on=incomplete`.
 - `composer_advisories.undetermined[].checked_by_hand` records the
   [operator's review](../guides/check-composer-packages.md#check-a-branch-by-hand)
   of the named branch. It needs a `dev-` branch or a numeric branch such
@@ -901,7 +906,7 @@ A rematch writes 1.4 for a component scan, saved coverage or a saved
 WP-CLI list. Otherwise it writes 1.3 with a client ID or known activation
 state and 1.2 without either.
 
-Briefs leave out all four fields. The [uploader](../guides/upload-to-cloud.md#report-formats)
+Briefs leave out these fields. The [uploader](../guides/upload-to-cloud.md#report-formats)
 refuses component scans. For a site it leaves out the other three fields,
 the client ID and activation states. With Composer packages included,
 a branch without its mark makes the advisory check partial again.

@@ -145,7 +145,9 @@ The usual causes, in rough order:
    `fleet findings` shows the findings saved in the inventory.
 2. **No dataset was used** (`findings: null`). Check for `--advisories`.
 3. **The folder name differs from the advisory slug** (renamed or premium
-   copy, `plugin-name-pro`). Matching is by folder name (slug).
+   copy, `plugin-name-pro`). Check the installed folder name. For
+   [one repository](reference/cli/scan.md#component-repositories), check
+   `Text Domain` or set `--slug`.
 4. **The version header says it is fixed** (edited or backported).
 5. **The version is unknown**: with a matching record it is in `advisories.undetermined`,
    not in findings.

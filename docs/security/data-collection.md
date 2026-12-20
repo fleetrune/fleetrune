@@ -43,7 +43,9 @@ or file changes them. Nine flags decide what they are applied to:
 - [`--component`](../reference/cli/scan.md#component-repositories) lists
   the repository root only. It checks the two core paths by type and
   reads the headers below and `composer.lock` if present. The slug
-  comes from `--slug` or the directory name. Header names stay private.
+  comes from `--slug`, a valid `Text Domain` or the directory name, in
+  that order. A note can name the domain and checkout folder. Plugin
+  and theme display names stay private.
 - `--composer-unversioned` records a branch review. It adds no reads.
   The scanner never reads a commit from the lockfile for this decision.
 - `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
@@ -97,7 +99,10 @@ documentation site records.
 ## What is opened
 
 The separate [accept command](../reference/cli/accept.md) reads the
-accepted file and, with `--from-report`, one inventory. Before an edit,
+accepted file and, with `--from-report`, one inventory. For a direct
+addition it can read the local `--exploited` list and up to two
+`--advisories` datasets under the same file limits as a scan. It never
+searches for these files. Before an edit,
 it checks directory handles and the types of `wp-includes`, `wp-content`
 and `web/wp/wp-includes` in the output directory and its parents. This
 guards against writing in a site. It reads no file contents for that
@@ -212,6 +217,7 @@ Only these headers are parsed, with WordPress's own header grammar
 
 | File | Header | Kept as | Output |
 | --- | --- | --- | --- |
+| plugin entry or `style.css` | `Text Domain` | only for `--component` without `--slug`, under the slug rules | plugin or theme slug, also in a plugin entry ID |
 | plugin entry | `Plugin Name` | presence only (decides whether the file is a plugin) | never |
 | plugin entry | `Version` | string if it matches the version grammar, else unknown | `plugins[].version` |
 | plugin entry | `Requires PHP` | same; from "5.6 or later" or "5.6+" only `5.6` is kept | `plugins[].requires_php` |
@@ -299,10 +305,11 @@ Where the values come from:
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `checks[].reason_detail` | fixed name of an unreadable content subdirectory. A custom path is never copied |
 | `wordpress.component` | `--component` on a repository scan |
+| `wordpress.slug_source` | `flag`, `header` or `folder` on that scan |
 | `composer_advisories.undetermined[].checked_by_hand` | `--composer-unversioned` for that package on this scan or site |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
-| `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names or, for a repository, the slug given with `--slug` |
+| `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names or the chosen repository slug |
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
@@ -437,6 +444,10 @@ wordpress  (object)
 
 wordpress.component  (boolean)
     (1.4) True for one plugin or theme repository. Absent for a site.
+
+wordpress.slug_source  (string)
+    (1.4) How a component scan chose the slug: flag (--slug), header (Text Domain) or folder (a
+    guess). Absent for a site.
 
 wordpress.release  (object)
     (1.2) Published release comparison, only with --releases.
@@ -1065,7 +1076,7 @@ information about a client's site:
 - **The component list itself.** Which plugins and versions a site runs,
   and which are vulnerable, is exactly what an attacker wants. Treat
   inventories and reports as confidential client data.
-- **Plugin and theme slugs** come from folder names. Custom plugins are
+- **Plugin and theme slugs** can name a folder or a repository’s text domain. Custom plugins are
   often named after the client or a project (`acme-crm-sync`), and must-use
   plugins can reveal hosting setup.
 - **Composer package names** (`--include-composer`) can name private
@@ -1098,6 +1109,7 @@ more than the scripts copy. Never put the key in a snapshot.
 
 | Script | Reads and writes | What leaves the machine |
 | --- | --- | --- |
+| [Component workflow](../../examples/github-actions-component.yml) | Reads the checkout and cached datasets. Builds a pinned commit. Only the fetch step gets the feed key. | Downloads the programs and data. Stores the daily cache, report summary and inventory artifact on the CI service. |
 | [`snapshot-rsync.sh`](../../examples/snapshot-rsync.sh) | Lists folders and copies [whole files](../guides/scan-a-snapshot.md#what-is-copied) into a replacement local snapshot. `--composer` adds `composer.lock`. | For a remote source, rsync sends paths and copy requests over SSH. `--identity` selects the site key and disables the agent. A jump login uses its own key. A local copy needs no SSH. |
 | [`snapshot-sftp.sh`](../../examples/snapshot-sftp.sh) | Lists the standard layout and replaces the local snapshot with the version file, plugin files and theme stylesheets. `--composer` adds `composer.lock`. | Sends list and read requests over SFTP. SSH uses your usual settings, keys or agent. A local source uses a local SFTP server. Neither copy script writes to the remote site. |
 | [`setup-collector.sh`](../../examples/setup-collector.sh) | `keygen` writes a local key pair without a passphrase. `authorize` reads the public key and prints a restricted login line. `verify` reads the remote version file into a temporary directory. | Only `verify` connects. It uses the specified SSH key without an agent. It tests a read and asks the server to refuse a dry-run upload, a parent listing, a command, forwarding and a terminal. The private key stays local. |
@@ -1184,8 +1196,9 @@ opens a network connection and never asks a question.
 
 With --component, check both core paths below by type and refuse core.
 List DIR only. Read the first 8 KiB of style.css and eligible *.php files
-except wp-config.php. Require one Theme Name or Plugin Name. Use the
-directory name or --slug for matching. Read composer.lock if present.
+except wp-config.php. Require one Theme Name or Plugin Name. Use --slug,
+then Text Domain, then the directory name for matching. Warn on the last
+choice. Read composer.lock if present.
 
 1. Which WordPress (nothing is read for this, only file types are checked)
    Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
@@ -1229,8 +1242,9 @@ directory name or --slug for matching. Read composer.lock if present.
                                      numbers known to be exploited
    The --accepted file               outside DIR, whole file up to 1 MiB: the
                                      findings you accept, with reason and expiry
-   From headers only Version, Requires PHP, Requires at least, Template and
-   whether an Update URI points away from WordPress.org are kept. Plugin and
+   Component scans can keep Text Domain as the slug. Other header fields
+   kept are Version, Requires PHP, Requires at least, Template and
+   whether an Update URI points away from WordPress.org. Plugin and
    theme names, descriptions, authors, URLs and licence keys are read past,
    never output. Directory listings count against a budget of 10,000
    entries. Run 'fleetrune scan DIR --dry-run' for the exact paths.

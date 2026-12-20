@@ -158,7 +158,7 @@ func ValidateOptions(opts Options) error {
 		if opts.CoreDir != "" || opts.ContentDir != "" || opts.CoreChecksumsPath != "" || opts.WPCLIPath != "" || opts.ReleasesPath != "" {
 			return usage("component", "cannot be combined with --core-dir, --content-dir, --core-checksums, --wp-cli or --releases")
 		}
-		if !advisory.ValidIdentifier(componentSlug(opts)) {
+		if opts.Slug != "" && !advisory.ValidIdentifier(opts.Slug) {
 			return usage("slug", "needs a plugin or theme slug. Give --slug=NAME if the directory name is unsuitable")
 		}
 	} else if opts.Slug != "" {
@@ -204,10 +204,8 @@ func ValidateOptions(opts Options) error {
 	return nil
 }
 
-func componentSlug(opts Options) string {
-	if opts.Slug != "" {
-		return opts.Slug
-	}
+// ComponentFolder gives the checkout name even when the argument is ".".
+func (opts Options) ComponentFolder() string {
 	path, err := filepath.Abs(opts.Root)
 	if err != nil {
 		return ""
@@ -339,7 +337,10 @@ func Run(opts Options) (*model.Inventory, error) {
 
 	var wp wordpress.Result
 	if opts.Component {
-		wp, err = wordpress.ScanComponent(root, componentSlug(opts))
+		wp, err = wordpress.ScanComponent(root, opts.ComponentFolder(), opts.Slug)
+		if errors.Is(err, wordpress.ErrComponentSlug) {
+			return nil, usage("slug", "needs a usable plugin or theme slug. Give --slug=NAME")
+		}
 		if err != nil {
 			return nil, &Error{Kind: KindUnsupported, Reason: "could not identify a single plugin or theme", Cause: err}
 		}

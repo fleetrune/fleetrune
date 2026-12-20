@@ -205,10 +205,14 @@ version 1.1.
   Clearer wording for plugin files and missing release comparisons.
 - [Check one theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories)
   with `scan --component`. Include locked packages when present.
+  Read `Text Domain`, record the slug source and count a guess as a
+  gap. Run the component workflow on a hosted runner with a daily cache.
 - [Record a branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
-  per package and site. Keep it in the work list.
+  per package and site. Keep it in the work list and show the review
+  in package tables and `fleet find`.
 - [Refuse an exploited finding](../guides/accept-findings.md#known-exploited-vulnerabilities)
-  when adding a decision without `--accept-exploited`.
+  when adding a decision without `--accept-exploited`. Use a saved
+  inventory or local advisory and exploitation data.
 
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted

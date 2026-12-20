@@ -607,6 +607,9 @@ type Hit struct {
 	// when Findings is, or when the site was scanned without the list.
 	KnownExploited *int `json:"known_exploited"`
 
+	// A review does not give the scanner a comparable version or a finding count.
+	CheckedByHand bool `json:"checked_by_hand,omitempty"`
+
 	corePackage bool // installs WordPress core, on a site whose packages were checked
 }
 
@@ -692,6 +695,7 @@ func Search(sites []Site, q Query) FindResult {
 				for _, u := range meta.Undetermined {
 					if u.ComponentType == typ && u.Slug == slug && (u.InstalledVersion == nil || *u.InstalledVersion == deref(version)) && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
 						h.Undetermined = true
+						h.CheckedByHand = u.CheckedByHand
 					}
 				}
 			}

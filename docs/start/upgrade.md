@@ -78,6 +78,11 @@ alone still gives 1.3. Scan again to save coverage for `fleet coverage`.
 A saved WP-CLI list now puts its file name and modification time in
 the inventory, even when no name matched. Check the name before sharing.
 
+If you tried component scans on `next` before `wordpress.slug_source`,
+scan those repositories again. Component inventories now require the
+field. Check the last column of `fleet find` CSV if you import it by
+position. It now ends in `checked_by_hand`.
+
 ## From 0.4 to 0.5
 
 Upgrade readers before using [client groups](../guides/scan-many-sites.md#group-sites-by-client)

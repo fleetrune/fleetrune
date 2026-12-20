@@ -43,8 +43,8 @@ should show those files are never opened.
 opted in, but these fields must never reach the output.
 
 The [component fixtures](../components/) have no core. `acme-theme`
-has a theme header and a lockfile. `forms` has one plugin header in
-`start.php`. Use `--slug=acme-forms` to match the sample dataset.
+has a theme header with `Text Domain` and a lockfile. `forms` has one plugin header in
+`start.php` without `Text Domain`. Use `--slug=acme-forms` to match the sample dataset.
 
 ## Fixtures
 

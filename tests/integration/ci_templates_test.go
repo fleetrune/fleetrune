@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The steps of both CI templates, run in a shell the way GitHub and GitLab run
+// The steps of the CI templates, run in a shell the way GitHub and GitLab run
 // them, with a stand-in for the download. What this cannot show is what the
 // two services do themselves: caches, artifacts, secrets and rules.
 func TestCITemplates(t *testing.T) {
@@ -138,47 +138,110 @@ cp "$here/fresh/wordfence.json" "$out/"
 		}
 	}
 
+	runGitHub := func(t *testing.T, github string, c templateCase) {
+		base := t.TempDir()
+		work := filepath.Join(base, "work")
+		c.site(t, work)
+		cache := filepath.Join(base, "fleetrune-data")
+		if c.cached > 0 {
+			sampleData(t, cache, c.cached)
+		}
+		summary, output := filepath.Join(base, "summary"), filepath.Join(base, "output")
+		env := append(settings(t, github), "RUNNER_TEMP="+base, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_OUTPUT="+output, "GITHUB_REPOSITORY=acme/bakery-site", "ACCEPTED="+c.accepted)
+		log, code := run(t, c, block(t, github, "- name: Fetch the vulnerability data", "run: |"), work, env, "-e")
+		complete, _ := os.ReadFile(output)
+		if got := strings.Contains(string(complete), "complete=true"); got != (c.fetch == "ok") {
+			t.Errorf("the data is kept for today: %v", got)
+		}
+		if c.fetch != "ok" && code == 0 && !strings.Contains(log, "::warning::Some vulnerability data could not be renewed") {
+			t.Errorf("no warning about the failed fetch:\n%s", log)
+		}
+		scanned := code == 0
+		if scanned {
+			log, code = run(t, c, block(t, github, "- name: Scan", "run: |"), work, env, "-e")
+		}
+		if (code == 0) != c.passes {
+			t.Errorf("exit code %d\n%s", code, log)
+		}
+		text, err := os.ReadFile(summary)
+		if err != nil {
+			t.Fatalf("no summary: %v\n%s", err, log)
+		}
+		judge(t, c, string(text))
+		if scanned && !strings.Contains(string(text), "not scanned (exit code") {
+			if data, err := os.ReadFile(filepath.Join(base, "inventory.json")); err != nil || len(data) == 0 {
+				t.Error("missing inventory", err)
+			}
+		}
+		if strings.Count(string(text), "Vulnerability data: Wordfence") > 1 {
+			t.Errorf("the attribution is there twice:\n%s", text)
+		}
+		if got := strings.Contains(log, "::warning::Passed, but"); got != c.partial {
+			t.Errorf("warning about a partial scan: %v\n%s", got, log)
+		}
+		if got := strings.Contains(log, "::error::"); got == c.passes {
+			t.Errorf("error message: %v\n%s", got, log)
+		}
+	}
+	component := readTemplate(t, "github-actions-component.yml")
+	for _, want := range []string{"runs-on: ubuntu-latest", "actions/cache/restore@", "actions/cache/save@", "actions/upload-artifact@", "go install -trimpath", "COMPONENT_SLUG:"} {
+		if !strings.Contains(component, want) {
+			t.Errorf("component template lacks %q", want)
+		}
+	}
+	if !strings.Contains(component, "FLEETRUNE_REF: ${{ vars.FLEETRUNE_REF }}") ||
+		!strings.Contains(component, "${FLEETRUNE_REF}") {
+		t.Error("component build needs the pinned commit")
+	}
+	build := block(t, component, "- name: Build FleetRune", "run: |")
+	// Run only the local build checks. The old scanner had --component
+	// but silently used the checkout name.
+	build = "go() { return 0; }\n" + build
+	sha := strings.Repeat("a", 40)
+	for _, pin := range []struct {
+		ref        string
+		old, valid bool
+	}{{"", false, false}, {"next", false, false}, {sha, true, false}, {sha, false, true}} {
+		base := t.TempDir()
+		if err := os.Mkdir(filepath.Join(base, "bin"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		bin := scanBin
+		if pin.old {
+			bin = filepath.Join(base, "old")
+			writeFile(t, bin, "#!/bin/sh\necho 'wordpress.component  (boolean)'\n")
+			if err := os.Chmod(bin, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(bin, filepath.Join(base, "bin", "fleetrune")); err != nil {
+			t.Fatal(err)
+		}
+		env := []string{"RUNNER_TEMP=" + base, "GITHUB_PATH=" + filepath.Join(base, "path"), "FLEETRUNE_REF=" + pin.ref}
+		if log, code := run(t, templateCase{}, build, base, env, "-e"); (code == 0) != pin.valid {
+			t.Errorf("pin %+v: exit %d: %s", pin, code, log)
+		}
+	}
+	theme := func(domain string) func(*testing.T, string) {
+		return func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, "style.css"), "Theme Name: Base\nVersion: 4.2.0\nText Domain: "+domain+"\n")
+		}
+	}
+	for _, c := range []templateCase{
+		{name: "clean", site: theme("plain"), fetch: "ok", passes: true, want: []string{"no open finding counts", "plain"}},
+		{name: "finding", site: theme("agency-base"), fetch: "ok", settings: map[string]string{"FAIL_ON": "low,incomplete"}, want: []string{"open findings count", "agency-base"}},
+		{name: "override", site: theme("plain"), fetch: "ok", settings: map[string]string{"COMPONENT_SLUG": "agency-base", "FAIL_ON": "low"}, want: []string{"open findings count", "agency-base"}},
+		{name: "guess", site: theme(""), fetch: "ok", want: []string{"incomplete coverage", "guess"}},
+		{name: "missing key", site: theme("plain"), fetch: "nokey", want: []string{"not checked", "from wordfence."}, wantNot: []string{"passed"}},
+		{name: "old data", site: theme("plain"), fetch: "nokey", cached: 9 * 24 * time.Hour, want: []string{"older than 7d: wordfence"}, wantNot: []string{"passed"}},
+	} {
+		t.Run("component/"+c.name, func(t *testing.T) { runGitHub(t, component, c) })
+	}
 	github := readTemplate(t, "github-actions.yml")
 	gitlab := readTemplate(t, "gitlab-ci.yml")
 	for _, c := range cases {
 		t.Run("github/"+c.name, func(t *testing.T) {
-			base := t.TempDir()
-			work := filepath.Join(base, "work")
-			c.site(t, work)
-			cache := filepath.Join(base, "fleetrune-data")
-			if c.cached > 0 {
-				sampleData(t, cache, c.cached)
-			}
-			summary, output := filepath.Join(base, "summary"), filepath.Join(base, "output")
-			env := append(settings(t, github), "RUNNER_TEMP="+base, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_OUTPUT="+output, "GITHUB_REPOSITORY=acme/bakery-site", "ACCEPTED="+c.accepted)
-			log, code := run(t, c, block(t, github, "- name: Fetch the vulnerability data", "run: |"), work, env, "-e")
-			complete, _ := os.ReadFile(output)
-			if got := strings.Contains(string(complete), "complete=true"); got != (c.fetch == "ok") {
-				t.Errorf("the data is kept for today: %v", got)
-			}
-			if c.fetch != "ok" && code == 0 && !strings.Contains(log, "::warning::Some vulnerability data could not be renewed") {
-				t.Errorf("no warning about the failed fetch:\n%s", log)
-			}
-			if code == 0 {
-				log, code = run(t, c, block(t, github, "- name: Scan", "run: |"), work, env, "-e")
-			}
-			if (code == 0) != c.passes {
-				t.Errorf("exit code %d\n%s", code, log)
-			}
-			text, err := os.ReadFile(summary)
-			if err != nil {
-				t.Fatalf("no summary: %v\n%s", err, log)
-			}
-			judge(t, c, string(text))
-			if strings.Count(string(text), "Vulnerability data: Wordfence") > 1 {
-				t.Errorf("the attribution is there twice:\n%s", text)
-			}
-			if got := strings.Contains(log, "::warning::Passed, but"); got != c.partial {
-				t.Errorf("warning about a partial scan: %v\n%s", got, log)
-			}
-			if got := strings.Contains(log, "::error::"); got == c.passes {
-				t.Errorf("error message: %v\n%s", got, log)
-			}
+			runGitHub(t, github, c)
 		})
 		t.Run("gitlab/"+c.name, func(t *testing.T) {
 			base := t.TempDir()

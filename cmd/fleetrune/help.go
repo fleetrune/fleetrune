@@ -164,6 +164,7 @@ Vulnerability check:
                                 unknown version, a requested check that did not
                                 run, packages listed without Composer advisories or
                                 a plugin or theme found only in composer.lock.
+                                A guessed component slug counts too.
                                 A missing must-use version header alone does not count.
                                 Works alone or with other values, for example
                                 --fail-on=high,incomplete. Exit 5 wins over 6.
@@ -187,12 +188,16 @@ What to read:
                                 one top-level PHP file. Read composer.lock if present.
                                 No layout, checksum, release or WP-CLI options.
                                 Writes inventory 1.4.
-  --slug=NAME                   with --component, use the installed slug if the
-                                repository directory has another name
+  --slug=NAME                   with --component, set the installed slug.
+                                Otherwise use Text Domain in the header. If it
+                                differs from the folder name, print both. Without
+                                a usable value, warn and guess from the folder
+                                name. That gives 6 with --fail-on=incomplete.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
                                 Give vendor/package once per reviewed package.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
+                                Keep the reason in a comment above the site line.
   --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `).
                                 Off by default for sites. Package names can reveal
                                 private code. To check them
@@ -780,10 +785,12 @@ For the scope, give --type and --slug with --site or --all-sites, or use
   --from-report=FILE   fill in the component and label. Give --type and --slug
                        if several components match. For an inventory without a
                        label give --site or --all-sites
-  --accept-exploited   also accept the risk of known exploitation. Required
-                       to add a finding marked as exploited in --from-report.
-                       Writes accept_exploited as true. Without a report,
-                       accept cannot check for exploitation.
+  --exploited=FILE     without --from-report, check CVEs against this local
+                       list when adding a decision
+  --advisories=FILE    look up the advisory ID, type and slug for that check.
+                       Give once per dataset, as for scan
+  --accept-exploited   required to add a finding marked as exploited in the
+                       report or found on the list. Sets accept_exploited to true
   --reason=TEXT        one line, visible in reports, at most 500 characters
   --by=NAME            append "Reviewed by NAME." within the same limit
   --expires=DATE       last day in UTC (YYYY-MM-DD), today to 12 months ahead
@@ -791,6 +798,9 @@ For the scope, give --type and --slug with --site or --all-sites, or use
                        for --list is accepted.json in this directory
   --remove             remove just this site, or with --all-sites only an
                        entry that applies everywhere
+
+No data files are found automatically. If exploitation cannot be checked,
+accept prints a note. Use --from-report with a scan made with --exploited.
 
 On Linux and macOS, creates or replaces the file atomically (0600). The
 directory must pass the same permission checks as scan-all --out. An entry
@@ -1213,10 +1223,11 @@ fleetrune scan
      partial, 5 wins over 1: the threshold is the signal a pipeline acts on.
   6  With --fail-on=incomplete, a partial scan, no vulnerability check,
      stale data (including the exploited list), an unknown version, a
-     requested check skipped, Composer packages listed but not checked
-     or a plugin or theme found only in composer.lock. A missing must-use
-     version header alone does not count. A missing composer.lock counts
-     with --include-composer, but not with --include-composer=if-present.
+     requested check skipped, a guessed component slug, Composer packages
+     listed but not checked or a plugin or theme found only in composer.lock.
+     A missing must-use version header alone does not count.
+     A missing composer.lock counts with --include-composer, but not
+     with --include-composer=if-present.
      The report is written. Exit 5 wins over 6, and 6 over 1.
 
 fleetrune scan-all
@@ -1278,8 +1289,9 @@ pipe), so a truncated file is never taken for a success.
 
 fleetrune accept
   0  Listed or saved the decisions.
-  2  Invalid flags, decision or accepted file during an edit. Includes adding
-     a finding marked as exploited without --accept-exploited.
+  2  Invalid flags, decision, dataset, exploited list or accepted file during
+     an edit. Includes adding a finding known to be exploited from a report
+     or local data without --accept-exploited.
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
@@ -1456,8 +1468,10 @@ Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
 with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
 Use --include-composer=if-present when a site need not have a lockfile.
-For a theme or plugin repository, use scan --component DIR --slug=NAME.
-It reads composer.lock if present. See examples/github-actions-component.yml.
+For one theme or plugin use scan --component DIR. It reads composer.lock
+if present. In examples/github-actions-component.yml pin FLEETRUNE_REF
+to a full commit SHA. Set COMPONENT_SLUG to the installed slug or leave
+it empty to use Text Domain. A folder guess fails the default job.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
@@ -1594,8 +1608,9 @@ opens a network connection and never asks a question.
 
 With --component, check both core paths below by type and refuse core.
 List DIR only. Read the first 8 KiB of style.css and eligible *.php files
-except wp-config.php. Require one Theme Name or Plugin Name. Use the
-directory name or --slug for matching. Read composer.lock if present.
+except wp-config.php. Require one Theme Name or Plugin Name. Use --slug,
+then Text Domain, then the directory name for matching. Warn on the last
+choice. Read composer.lock if present.
 
 1. Which WordPress (nothing is read for this, only file types are checked)
    Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
@@ -1639,8 +1654,9 @@ directory name or --slug for matching. Read composer.lock if present.
                                      numbers known to be exploited
    The --accepted file               outside DIR, whole file up to ` + mibText(policy.MaxAcceptedBytes) + `: the
                                      findings you accept, with reason and expiry
-   From headers only Version, Requires PHP, Requires at least, Template and
-   whether an Update URI points away from WordPress.org are kept. Plugin and
+   Component scans can keep Text Domain as the slug. Other header fields
+   kept are Version, Requires PHP, Requires at least, Template and
+   whether an Update URI points away from WordPress.org. Plugin and
    theme names, descriptions, authors, URLs and licence keys are read past,
    never output. Directory listings count against a budget of ` + report.FormatInt(policy.MaxDirEntries) + `
    entries. Run 'fleetrune scan DIR --dry-run' for the exact paths.

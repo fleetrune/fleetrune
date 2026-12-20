@@ -253,3 +253,25 @@ func TestBranchWithSavedCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchReviewViews(t *testing.T) {
+	scanSupported(t)
+	r := runCmd(append(exploitedScan, "--composer-unversioned=acme/private-toolkit", "--format=json")...)
+	if r.code != 0 {
+		t.Fatal(r)
+	}
+	path := writeFile(t, "reviewed.json", r.stdout)
+	for _, format := range []string{"text", "markdown"} {
+		view := runCmd("report", path, "--format="+format)
+		if view.code != 0 || !strings.Contains(view.stdout, "checked by hand") || strings.Contains(view.stdout, "could not be checked") {
+			t.Error(view)
+		}
+	}
+	for format, want := range map[string]string{"text": "checked by hand", "markdown": "checked by hand", "csv": "checked_by_hand", "json": `"checked_by_hand": true`} {
+		view := runCmd("fleet", "find", "acme/private-toolkit", path, "--format="+format)
+		if view.code != 0 || !strings.Contains(view.stdout, want) || strings.Contains(view.stdout, "check by hand") || strings.Contains(view.stdout, "not checked") ||
+			format == "csv" && !strings.HasSuffix(strings.TrimSpace(view.stdout), ",true") {
+			t.Error(view)
+		}
+	}
+}

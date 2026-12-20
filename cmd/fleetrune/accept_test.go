@@ -15,7 +15,7 @@ func TestAcceptCommand(t *testing.T) {
 	}
 	from := []string{"--from-report=" + fleetDir + "/gallery-after.json", "--advisory=wf-redir-0001"}
 	add := append(from, "--expires=2026-12-15", "--reason=Form disabled.", "--by=Web team")
-	if r := run(add...); r.code != 0 {
+	if r := run(add...); r.code != 0 || !strings.Contains(r.stderr, "--exploited") {
 		t.Fatal(r)
 	}
 	st, err := os.Stat(path)
@@ -168,5 +168,93 @@ func TestAcceptExploited(t *testing.T) {
 	}
 	if r := runCmd("accept", "--file="+path, "--list"); !strings.Contains(r.stdout, "also if known to be exploited") {
 		t.Fatal(r)
+	}
+}
+
+func TestAcceptExploitedWithoutReport(t *testing.T) {
+	scanSupported(t)
+	const id = "00000000-0000-4000-8000-000000000009"
+	kev, data := "--exploited="+exploitedData, "--advisories="+wordpress
+	for _, tc := range []struct {
+		name, advisory string
+		flags          []string
+		code           int
+		want           string
+	}{
+		{"listed", id, []string{data, kev}, 2, "--accept-exploited"},
+		{"CVE", "CVE-2026-90009", []string{kev}, 2, "--accept-exploited"},
+		{"override", id, []string{data, kev, "--accept-exploited"}, 0, ""},
+		{"no list", id, nil, 0, "--from-report"},
+		{"no data", id, []string{kev}, 0, "--from-report"},
+		{"no record", "missing", []string{kev, data}, 0, "--from-report"},
+		{"not listed", "CVE-2026-90001", []string{kev}, 0, ""},
+		{"invalid list", id, []string{data, "--exploited=" + wordpress}, 2, "advisory dataset"},
+		{"invalid data", id, []string{kev, "--advisories=" + exploitedData, "--accept-exploited"}, 2, "advis"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "accepted.json")
+			args := []string{"accept", "--file=" + path, "--site=shop", "--type=core", "--slug=wordpress", "--advisory=" + tc.advisory, "--expires=2026-12-31", "--reason=Offline copy."}
+			r := runCmd(append(args, tc.flags...)...)
+			if r.code != tc.code || !strings.Contains(r.stderr, tc.want) {
+				t.Error(r)
+			}
+			if tc.code == 0 && (strings.Contains(r.stderr, "note:") != (tc.want != "")) {
+				t.Error(r.stderr)
+			}
+			b, err := os.ReadFile(path)
+			if tc.code != 0 && !os.IsNotExist(err) || tc.code == 0 && err != nil || tc.name == "override" && !strings.Contains(string(b), `"accept_exploited": true`) {
+				t.Fatal(string(b), err)
+			}
+		})
+	}
+}
+
+func TestAcceptOtherCVE(t *testing.T) {
+	scanSupported(t)
+	b, err := os.ReadFile(packageData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := strings.Replace(string(b), `"CVE-2026-91003","other_cves":[]`, `"CVE-2026-91003","other_cves":["CVE-2026-91001"]`, 1)
+	path := filepath.Join(t.TempDir(), "accepted.json")
+	r := runCmd("accept", "--file="+path, "--all-sites", "--type=composer", "--slug=Acme/private-toolkit", "--advisory=GHSA-0000-0000-0003", "--expires=2026-12-31", "--reason=Offline copy.", "--exploited="+exploitedData, "--advisories="+wordpress, "--advisories="+writeFile(t, "packages.json", data))
+	if r.code != 2 || !strings.Contains(r.stderr, "--accept-exploited") {
+		t.Fatal(r)
+	}
+}
+
+func TestAcceptPluginAlias(t *testing.T) {
+	scanSupported(t)
+	b, err := os.ReadFile(wordpress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := strings.ReplaceAll(string(b), `"slug":"agency-tools"`, `"slug":"hello-dolly"`)
+	path := acceptedFile(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runCmd("accept", "--file="+path, "--site=shop", "--type=plugin", "--slug=hello", "--advisory=00000000-0000-4000-8000-000000000010", "--expires=2026-12-31", "--reason=Offline copy.", "--exploited="+exploitedData, "--advisories="+writeFile(t, "data.json", data))
+	if r.code != 2 || !strings.Contains(r.stderr, "--accept-exploited") {
+		t.Error(r)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Fatal("changed the accepted file", err)
+	}
+}
+
+func TestAcceptReportWithoutCVE(t *testing.T) {
+	scanSupported(t)
+	scan := runCmd("scan", sites+"/standard", "--label=shop", "--advisories="+wordpress, "--exploited="+exploitedData, "--format=json")
+	if scan.code != exitPartial {
+		t.Fatal(scan)
+	}
+	from := writeFile(t, "shop.json", scan.stdout)
+	for id, note := range map[string]bool{"00000000-0000-4000-8000-000000000011": true, "00000000-0000-4000-8000-000000000015": false} {
+		r := runCmd("accept", "--file="+acceptedFile(t), "--from-report="+from, "--advisory="+id, "--expires=2026-12-31", "--reason=Offline copy.")
+		if r.code != 0 || strings.Contains(r.stderr, "could not check for known exploitation") != note {
+			t.Error(id, r)
+		}
 	}
 }

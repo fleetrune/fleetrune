@@ -104,10 +104,11 @@ fleetrune scan
      acts on.
   6  With --fail-on=incomplete, a partial scan, no vulnerability check,
      stale data (including the exploited list), an unknown version, a
-     requested check skipped, Composer packages listed but not checked
-     or a plugin or theme found only in composer.lock. A missing must-use
-     version header alone does not count. A missing composer.lock counts
-     with --include-composer, but not with --include-composer=if-present.
+     requested check skipped, a guessed component slug, Composer packages
+     listed but not checked or a plugin or theme found only in composer.lock.
+     A missing must-use version header alone does not count.
+     A missing composer.lock counts with --include-composer, but not
+     with --include-composer=if-present.
      The report is written. Exit 5 wins over 6, and 6 over 1.
 
 fleetrune scan-all
@@ -169,8 +170,9 @@ pipe), so a truncated file is never taken for a success.
 
 fleetrune accept
   0  Listed or saved the decisions.
-  2  Invalid flags, decision or accepted file during an edit. Includes adding
-     a finding marked as exploited without --accept-exploited.
+  2  Invalid flags, decision, dataset, exploited list or accepted file during
+     an edit. Includes adding a finding known to be exploited from a report
+     or local data without --accept-exploited.
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
@@ -198,8 +200,10 @@ option gives 2. Core present, no usable name or several headers give 3.
 A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
 alone no longer gives 1 or 6. Findings still count.
 
-`accept --from-report` gives 2 before writing if a finding is marked
-as exploited and you add it without [`--accept-exploited`](cli/accept.md).
+[`accept`](cli/accept.md) gives 2 before writing if the inventory or the
+local data shows exploitation and you omit `--accept-exploited`. Bad
+data also gives 2. A note that exploitation could not be checked does
+not change the exit code.
 
 An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
 gives 2 before scanning. This also stops `scan-all` before the first site.
@@ -278,6 +282,8 @@ these holds for a result:
   A file that could not be read still counts.
 - A plugin or theme named in `composer.lock` was missing on disk. A
   positive `missing_software` counts even in a copy without package names.
+- A component scan guessed the slug from the folder name. Set `--slug`
+  or check the `Text Domain` header.
 - A version was unknown, even for a plugin or theme without an advisory.
   A missing Version header on a must-use plugin alone is information.
   WordPress does not require it and advisories rarely cover those plugins.

@@ -41,7 +41,9 @@ data back to the scanner. Keep the scanner offline.
 For a [theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories),
 mount just its top-level header files and any `composer.lock` under
 `/site`, read-only. Use `scan --component /site --slug=sample-theme`
-with the installed slug. Keep secrets and the parent checkout unmounted.
+with the installed slug. Otherwise the scanner uses `Text Domain` or
+guesses `site` from the mount name. Use `--fail-on=incomplete` to stop
+on a guess. Keep secrets and the parent checkout unmounted.
 Mount advisory files outside `/site`. Leave the network disabled.
 
 For [plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
@@ -175,8 +177,10 @@ its own rules could not write to them.
 For [accept](../reference/cli/accept.md), leave sites unmounted.
 On Linux or macOS give the editor one private, writable directory for
 the accepted file. The temporary file and the final one share that
-directory. Mount the inventory for `--from-report` read-only. Mount the
-accepted file read-only for a scan. Keep the network off.
+directory. Mount the inventory for `--from-report` read-only. For a
+direct addition, mount the files for `--advisories` and `--exploited`
+read-only outside the writable directory. Mount the accepted file
+read-only for a scan. Keep the network off.
 
 For [client reports](../guides/client-report.md), leave sites unmounted
 and mount the inventories read-only. For `--sites`, mount that run's

@@ -138,3 +138,104 @@ func TestComponentCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentSlug(t *testing.T) {
+	scanSupported(t)
+	for _, tc := range []struct {
+		folder, file, header, flag, slug, source string
+		code                                     int
+	}{
+		{"theme-repo", "style.css", "Theme Name: Base\nVersion: 4.2.0\n * Text Domain: agency-base */", "", "agency-base", "header", 5},
+		{"plugin-repo", "main.php", "Plugin Name: Forms\nVersion: 2.3.1\rtext domain: acme-forms", "", "acme-forms", "header", 5},
+		{"agency-base", "style.css", "Theme Name: Base\nVersion: 5.0\nText Domain: agency-base", "", "agency-base", "header", 0},
+		{"other", "style.css", "Theme Name: Base\nVersion: 4.2.0\nText Domain: agency-base", "fixed", "fixed", "flag", 0},
+		{"repo", "style.css", "Theme Name: Base\nVersion: 4.2.0", "", "repo", "folder", 6},
+		{"repo", "main.php", "Plugin Name: Forms\nVersion: 2.3.1\nText Domain: ../secret", "", "repo", "folder", 6},
+		{"bad folder", "main.php", "Plugin Name: Forms\nVersion: 2.3.1\nText Domain: acme-forms", "", "acme-forms", "header", 5},
+	} {
+		t.Run(tc.folder, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), tc.folder)
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.header), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"scan", "--component", dir, "--advisories=" + wordpress, "--fail-on=low,incomplete", "--format=json"}
+			if tc.flag != "" {
+				args = append(args, "--slug="+tc.flag)
+			}
+			r := runCmd(args...)
+			if r.code != tc.code || !strings.Contains(r.stdout, `"slug_source": "`+tc.source+`"`) || !strings.Contains(r.stdout, `"slug": "`+tc.slug+`"`) {
+				t.Fatalf("exit %d, want %d with %s from %s: %s", r.code, tc.code, tc.slug, tc.source, r.stderr)
+			}
+			if tc.file == "main.php" && !strings.Contains(r.stdout, `"entry_id": "`+tc.slug+`/main.php"`) {
+				t.Error(r.stdout)
+			}
+			if strings.Contains(r.stderr, "secret") || strings.Contains(r.stderr, dir) {
+				t.Error(r.stderr)
+			}
+			switch {
+			case tc.source == "folder":
+				if strings.Count(r.stderr, "guess") != 1 {
+					t.Error(r.stderr)
+				}
+				for _, want := range []string{"warning:", "guess", "folder name", "--slug"} {
+					if !strings.Contains(r.stderr, want) {
+						t.Errorf("missing %q: %s", want, r.stderr)
+					}
+				}
+				file := writeFile(t, "scan.json", r.stdout)
+				if view := runCmd("report", file, "--format=markdown"); !strings.Contains(view.stdout, "guess") {
+					t.Error(view.stdout)
+				}
+				if view := runCmd("fleet", "findings", file, "--fail-on=incomplete"); view.code != 6 {
+					t.Error(view)
+				}
+			case tc.source == "header" && tc.folder != tc.slug:
+				for _, want := range []string{"note:", "Text Domain", tc.folder, tc.slug} {
+					if !strings.Contains(r.stderr, want) {
+						t.Errorf("missing %q: %s", want, r.stderr)
+					}
+				}
+			default:
+				if strings.Contains(r.stderr, "Text Domain") || strings.Contains(r.stderr, "guess") {
+					t.Error(r.stderr)
+				}
+			}
+		})
+	}
+}
+
+func TestSlugSourceValidation(t *testing.T) {
+	scanSupported(t)
+	r := runCmd("scan", "--component", componentsDir+"/forms", "--format=json")
+	const field = `"slug_source": "folder"`
+	if !strings.Contains(r.stdout, field) || !strings.Contains(r.stderr, "guess") || r.code != 0 {
+		t.Fatal("missing slug source or warning", r.stderr)
+	}
+	for _, doc := range []string{
+		strings.Replace(r.stdout, field, `"slug_source": "other"`, 1),
+		strings.Replace(r.stdout, ",\n    "+field, "", 1),
+		strings.Replace(runCmd("scan", sites+"/standard", "--client=group", "--format=json").stdout, `"wordpress": {`, `"wordpress": {`+field+",", 1),
+	} {
+		if _, err := report.Decode(strings.NewReader(doc)); err == nil {
+			t.Error("accepted invalid slug source")
+		}
+	}
+}
+
+func TestComponentHelp(t *testing.T) {
+	for topic, words := range map[string][]string{
+		"scan":   {"Text Domain", "guess", "incomplete"},
+		"ci":     {"COMPONENT_SLUG", "FLEETRUNE_REF"},
+		"accept": {"--exploited=FILE", "--advisories=FILE", "--from-report", "--accept-exploited"},
+	} {
+		r := runCmd("help", topic)
+		for _, word := range words {
+			if r.code != 0 || !strings.Contains(r.stdout, word) {
+				t.Errorf("help %s lacks %q", topic, word)
+			}
+		}
+	}
+}

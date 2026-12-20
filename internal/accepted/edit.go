@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -19,6 +20,7 @@ type Edit struct {
 	AdvisoryID, ComponentType, Slug string
 	Label, Reason, Expires          string
 	Remove, AcceptExploited         bool
+	ExploitationChecked             bool // set by FromInventory or CheckData, never saved
 }
 
 // FromInventory fills in one component, even if several files in its
@@ -32,8 +34,9 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 	}
 	var match key
 	var spelling string
-	var exploited bool
-	consider := func(id, typ, slug string, known bool) error {
+	var known bool
+	e.ExploitationChecked = false
+	consider := func(id, typ, slug string, f *model.Finding) error {
 		k := keyOf(typ, slug, id)
 		if id != e.AdvisoryID || e.ComponentType != "" && keyOf(e.ComponentType, e.Slug, id) != k {
 			return nil
@@ -42,15 +45,18 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 			return problem("the advisory affects several components in the inventory", "Give --type and --slug to choose one.")
 		}
 		match, spelling = k, slug
-		exploited = exploited || known
+		known = known || f.KnownExploited != nil
+		if inv.KnownExploited != nil && f.CVE != nil {
+			e.ExploitationChecked = true
+		}
 		return nil
 	}
 	for _, f := range inv.Findings {
-		if err := consider(f.AdvisoryID, f.ComponentType, f.Slug, f.KnownExploited != nil); err != nil {
+		if err := consider(f.AdvisoryID, f.ComponentType, f.Slug, &f); err != nil {
 			return err
 		}
 		for _, r := range f.AlsoReported {
-			if err := consider(r.AdvisoryID, r.ComponentType, r.Slug, f.KnownExploited != nil); err != nil {
+			if err := consider(r.AdvisoryID, r.ComponentType, r.Slug, &f); err != nil {
 				return err
 			}
 		}
@@ -62,11 +68,66 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 		}
 		return problem(missing)
 	}
-	if exploited && !e.Remove && !e.AcceptExploited {
-		return problem("this finding is known to be exploited", "Review the risk. To accept it anyway, add --accept-exploited.")
+	if err := e.checkExploited(known); err != nil {
+		return err
 	}
 	e.ComponentType, e.Slug = match.typ, spelling
 	return nil
+}
+
+func (e Edit) checkExploited(known bool) error {
+	if known && !e.Remove && !e.AcceptExploited {
+		return problem("this finding is known to be exploited", "Review the risk. To accept it anyway, add --accept-exploited.")
+	}
+	return nil
+}
+
+// CheckData checks a decision made without an inventory. Never infer
+// exploitation from the component name or stop validating at the first hit.
+func (e *Edit) CheckData(paths []string, list *exploited.File) error {
+	e.ExploitationChecked = false
+	var known bool
+	lookup := func(cve string) {
+		if list != nil && advisory.ValidCVE(cve) {
+			e.ExploitationChecked = true
+			known = known || list.Contains(cve)
+		}
+	}
+	lookup(strings.ToUpper(e.AdvisoryID))
+	slug := model.MatchSlug(e.ComponentType, e.Slug)
+	record := func(r *model.AdvisoryRecord) error {
+		if r.ID != e.AdvisoryID || r.Type != e.ComponentType || r.CVE == nil {
+			return nil
+		}
+		// A decision for hello can also cover the single file hello.php.
+		name := model.MatchSlug(r.Type, r.Slug)
+		if name != slug && !(r.Type == model.ComponentPlugin && slug == "hello" && name == model.HelloDollySlug) {
+			return nil
+		}
+		lookup(*r.CVE)
+		for _, cve := range r.OtherCVEs {
+			lookup(cve)
+		}
+		return nil
+	}
+	seen := map[string]bool{}
+	header := func(h advisory.Header) error {
+		if seen[h.Covers] {
+			return problem("two --advisories datasets cover the same components")
+		}
+		seen[h.Covers] = true
+		return nil
+	}
+	for _, path := range paths {
+		resolved, err := advisory.ResolvePath(path)
+		if err == nil {
+			_, err = advisory.ReadFile(resolved, advisory.Limits{}, header, record)
+		}
+		if err != nil {
+			return problem("--advisories: " + err.Error())
+		}
+	}
+	return e.checkExploited(known)
 }
 
 // A CVE can name several records. Never choose one for the user.

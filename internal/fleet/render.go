@@ -141,6 +141,8 @@ func versionList(vs []VersionCount) string {
 
 func hitFindings(h Hit) string {
 	switch {
+	case h.CheckedByHand:
+		return "checked by hand"
 	case h.Undetermined:
 		return "not checked"
 	case h.Findings == nil:
@@ -787,6 +789,8 @@ func gapLines(missed []PartlyChecked, missing []NotChecked, incomplete []Incompl
 // hitNote says why a hit has no answer, or where to find it.
 func hitNote(h Hit) string {
 	switch {
+	case h.CheckedByHand:
+		return ""
 	case h.VersionUnknown && h.Version != nil:
 		return "not comparable: check by hand"
 	case h.Undetermined && h.ComponentType == TypeComposer:
@@ -2058,10 +2062,10 @@ func csvRows(v any, opts report.Options, row func(...string)) error {
 			}
 		}
 	case FindResult:
-		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited")
+		row("site", "component_type", "slug", "entry_id", "version", "kind", "findings", "worst_severity", "undetermined", "version_unknown", "accepted_findings", "known_exploited", "checked_by_hand")
 		for _, h := range x.Hits {
 			row(h.Site, h.ComponentType, h.Slug, optStr(h.EntryID), optStr(h.Version), h.Kind, optInt(h.Findings), h.Worst,
-				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown), optInt(h.AcceptedFindings), optInt(h.KnownExploited))
+				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown), optInt(h.AcceptedFindings), optInt(h.KnownExploited), strconv.FormatBool(h.CheckedByHand))
 		}
 	case CoverageList:
 		row("component_type", "slug", "site", "directory")

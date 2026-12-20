@@ -321,6 +321,7 @@ var fleetMeanings = map[string]string{
 	"kind":                                   "Plugin kind or Composer group, otherwise empty.",
 	"Hit.findings":                           "Open finding count, null if unchecked.",
 	"FindResultCSV.findings":                 "Open finding count, blank if unchecked.",
+	"checked_by_hand":                        "Whether a Composer branch was checked by hand. The automatic comparison remains undetermined.",
 	"Hit.undetermined":                       "Whether the advisory check could not compare this entry.",
 	"FindResultCSV.undetermined":             "Whether the advisory check could not compare this entry.",
 	"version_unknown":                        "Whether the version filter could not be applied.",

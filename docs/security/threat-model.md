@@ -229,8 +229,13 @@ same confined reader. A top-level PHP file can contain secrets. Keep
 the copy small. Hidden files and `wp-config.php` in any letter case
 are excluded. A refused candidate can make the check partial.
 A second header can stop the scan. The slug never selects a path.
-A misleading slug or version can hide a match. See `TestComponentReads`,
-`TestComponentRefusals` and `TestComponentScope`.
+A misleading slug or version can hide a match. The scanner accepts a
+`Text Domain` only under the slug rules and only from the selected file.
+A different folder name gives a note. A guess from that name counts as
+a gap. A pull request can change the header. Pin the installed slug
+with `--slug` or `COMPONENT_SLUG` in a trusted workflow. Protect the
+commit setting, cache, job summary and inventory. See `TestComponentReads`,
+`TestComponentRefusals`, `TestComponentSlug` and `TestCITemplates`.
 
 A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
 can make a scan complete. Anyone who controls the arguments or site
@@ -244,8 +249,14 @@ See `TestManualBranchCheck` and `TestComposerCheckedPerSite`.
 [`accept`](../reference/cli/accept.md) writes only the file you name.
 Neither a label nor any other field in an inventory can choose the path.
 A matching exploitation mark blocks an addition without `--accept-exploited`.
-An omitted mark cannot warn you. Use a current scan and exploited list.
-See `TestAcceptExploited` and `TestExploitedOtherReport`.
+Without a report, the editor checks CVEs against the local list. It
+streams only the datasets named on the command line. The same file
+limits and validation apply as for a scan. Bad input stops the edit.
+Missing data can leave the decision unchecked. A note allows the edit
+to proceed. A valid but old or altered list can miss a match. Use a
+current scan and exploited list. See `TestAcceptExploited`,
+`TestExploitedOtherReport`, `TestAcceptExploitedWithoutReport`,
+`TestAcceptOtherCVE` and `TestAcceptPluginAlias`.
 An inventory is unsigned. Check the component and label before relying
 on them. Review the list again after the edit. A reason or reviewer
 name can appear in shell history, process arguments and client reports.

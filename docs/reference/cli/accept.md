@@ -34,10 +34,12 @@ For the scope, give --type and --slug with --site or --all-sites, or use
   --from-report=FILE   fill in the component and label. Give --type and --slug
                        if several components match. For an inventory without a
                        label give --site or --all-sites
-  --accept-exploited   also accept the risk of known exploitation. Required
-                       to add a finding marked as exploited in --from-report.
-                       Writes accept_exploited as true. Without a report,
-                       accept cannot check for exploitation.
+  --exploited=FILE     without --from-report, check CVEs against this local
+                       list when adding a decision
+  --advisories=FILE    look up the advisory ID, type and slug for that check.
+                       Give once per dataset, as for scan
+  --accept-exploited   required to add a finding marked as exploited in the
+                       report or found on the list. Sets accept_exploited to true
   --reason=TEXT        one line, visible in reports, at most 500 characters
   --by=NAME            append "Reviewed by NAME." within the same limit
   --expires=DATE       last day in UTC (YYYY-MM-DD), today to 12 months ahead
@@ -45,6 +47,9 @@ For the scope, give --type and --slug with --site or --all-sites, or use
                        for --list is accepted.json in this directory
   --remove             remove just this site, or with --all-sites only an
                        entry that applies everywhere
+
+No data files are found automatically. If exploitation cannot be checked,
+accept prints a note. Use --from-report with a scan made with --exploited.
 
 On Linux and macOS, creates or replaces the file atomically (0600). The
 directory must pass the same permission checks as scan-all --out. An entry
@@ -66,8 +71,21 @@ removing a decision. Removing the last label removes the entry.
 `--from-report` checks the exploitation mark on every matching finding,
 including one selected by a second ID. Adding a marked finding without
 `--accept-exploited` gives exit 2 and leaves the file alone. The flag
-sets `accept_exploited` to `true` even without a report. An ID alone
-carries no exploitation data. See [known exploitation](../../guides/accept-findings.md#known-exploited-vulnerabilities).
+sets `accept_exploited` to `true` even without a report.
+
+When adding without a report, use `--exploited=FILE` with
+`--advisories=FILE` for WordPress, Composer or both (one file each).
+The command checks every CVE on records matching the ID, type and slug.
+If the ID itself is a CVE, the list alone can check that number. The
+entry still needs the actual advisory ID to match a finding.
+A hit on the list also requires `--accept-exploited`. An invalid input
+file stops the edit even with that flag. Leave the data options out
+with `--remove`, `--list` or `--from-report`.
+
+There is no default data directory. Without a list or a CVE to look up,
+the command prints a note and can still save the entry. Use
+`--from-report` with a current inventory made with `--exploited`.
+See [known exploitation](../../guides/accept-findings.md#known-exploited-vulnerabilities).
 
 ## Saving the file
 

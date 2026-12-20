@@ -510,6 +510,10 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   `>2.0` does not make `2.0.0` newer. A Composer branch or a plugin version
   with a build name such as `1.0+abc` has no order in fleet views.
   `find --version` lists it to check by hand (`version_unknown` is true).
+  A [reviewed branch](../../guides/check-composer-packages.md#check-a-branch-by-hand)
+  says "checked by hand". CSV and JSON give `checked_by_hand` as true.
+  The automatic result stays `undetermined` and the finding count stays
+  unknown. JSON omits the mark for other entries.
   For WordPress, plugins and themes, [advisory matching](../matching.md#version-comparison)
   still reads `+` as a separator, as PHP does.
 - A site whose list for the asked type is not available is reported, for
@@ -1136,6 +1140,7 @@ installed release. JSON groups those releases under `versions`.
 | `version_unknown` | Whether the version filter could not be applied. |
 | `accepted_findings` | Accepted finding count, blank if unchecked. |
 | `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `checked_by_hand` | Whether a Composer branch was checked by hand. The automatic comparison remains undetermined. |
 
 | JSON field | Meaning |
 | --- | --- |
@@ -1537,6 +1542,7 @@ installed release. JSON groups those releases under `versions`.
 | `version_unknown` | Whether the version filter could not be applied. |
 | `accepted_findings` | Accepted finding count, null if unchecked. |
 | `known_exploited` | Open findings on the list of known exploited vulnerabilities. |
+| `checked_by_hand` | Whether a Composer branch was checked by hand. The automatic comparison remains undetermined. |
 
 ### Missing list
 

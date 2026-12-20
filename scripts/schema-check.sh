@@ -307,9 +307,14 @@ for name in ("theme", "plugin", "reviewed"):
         control(inv, "false review", result, lambda d: d["composer_advisories"]["undetermined"][0].update(checked_by_hand=False))
         control(inv, "review of a release", result, lambda d: d["composer_advisories"]["undetermined"][0].update(installed_version="2.0"))
     else:
+        if result["wordpress"]["slug_source"] != ("flag" if name == "plugin" else "header"):
+            sys.exit("schema-check: unexpected slug source")
+        control(inv, "invalid slug source", result, lambda d: d["wordpress"].update(slug_source="other"))
+        control(inv, "missing slug source", result, lambda d: d["wordpress"].pop("slug_source"))
         control(inv, "component with core", result, lambda d: d["wordpress"].update(version="6.0"))
         control(inv, "component without a header", result, lambda d: d.update(plugins=None, themes=None))
 combined = load(pathlib.Path(sys.argv[2]) / "combined.json")
+control(inv, "slug source on a site", combined, lambda d: d["wordpress"].update(slug_source="folder"))
 sent = load(pathlib.Path(sys.argv[2]) / "upload-combined.json")
 branch = combined["composer_advisories"]["undetermined"][0]
 if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combined["wp_cli"] or combined["client"] != "north":
@@ -319,7 +324,7 @@ if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["chec
         or sent["composer_advisories"] != combined["composer_advisories"] or {"client", "wp_cli", "plugin_coverage"}.intersection(sent)):
     sys.exit("schema-check: unexpected change in upload of a branch checked by hand")
 component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
-if not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
+if component["wordpress"]["slug_source"] != "folder" or not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
     sys.exit("schema-check: expected plugin coverage for one component")
 control(inv, "activation list on a component", component, lambda d: d.update(wp_cli=combined["wp_cli"]))
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")

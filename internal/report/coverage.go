@@ -8,6 +8,9 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
+// SlugGuess explains the coverage gap in a component scan.
+const SlugGuess = "the component slug is a guess from the folder name. Pass --slug=NAME"
+
 // Count the entries the inventory actually lists, including each plugin
 // header. Two headers in one folder can disagree or one can lack a version.
 type coverage struct {
@@ -32,6 +35,9 @@ func coverageOf(inv *model.Inventory) coverage {
 	}
 	if inv.WordPress.Component {
 		c.total--
+		if inv.WordPress.SlugSource == model.SlugFolder {
+			c.gaps = append(c.gaps, SlugGuess)
+		}
 	} else if inv.WordPress.Version == nil {
 		add("WordPress core", false)
 	}
@@ -195,6 +201,9 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 	}
 	lines := []string{"Inventory: " + inventory, "Versions: " + versions,
 		"Vulnerability data: " + data + "."}
+	if inv.WordPress.SlugSource == model.SlugFolder {
+		lines = append(lines, "Warning: "+SlugGuess+".")
+	}
 	if note := ActivationList(inv); note != "" {
 		lines = append(lines, note)
 	}

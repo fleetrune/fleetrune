@@ -25,6 +25,7 @@ For each record, every installed component with the same **type** and
 | Component | Slug used |
 | --- | --- |
 | WordPress core | `wordpress` |
+| [Component repository](cli/scan.md#component-repositories) | `--slug`, then the header's `Text Domain`, then the folder name with a warning |
 | Plugin in a folder | the folder name (`woocommerce` for `plugins/woocommerce/woocommerce.php`) |
 | Single-file plugin | file name without `.php` (`hello` for `plugins/hello.php`). One alias is built in: `plugins/hello.php` is also matched against `hello-dolly`, the name WordPress.org and the feed use for it |
 | Must-use plugin | file name without `.php`; matched like any plugin |

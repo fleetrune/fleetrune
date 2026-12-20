@@ -137,8 +137,10 @@ fleetrune scan testdata/sites/bedrock --include-composer \
   --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
 ```
 
-The sample now exits 0. The work list says "Checked by hand" and keeps
-the advisory ID and severity. The scanner still cannot order the branch.
+The sample now exits 0. The package table and `fleet find` say "checked
+by hand". The work list keeps the advisory ID and severity. Client
+reports count reviewed items separately. Look for `checked_by_hand` in
+JSON and in the `fleet find` CSV. The scanner still cannot order the branch.
 [Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps the
 ranges and fixes in `composer_advisories.undetermined`.
 
@@ -149,6 +151,10 @@ It needs a Composer dataset. It applies to `dev-` branches and numeric
 branches such as `2.x-dev`. An incomplete advisory still needs checking.
 An advisory for every version still gives a finding. Other packages,
 failures and thresholds keep their usual rules.
+
+Keep the reason on a separate line starting with `#` just above the
+site in `sites.txt`. A trailing comment becomes part of the site line.
+The option takes only the package name. The reason stays out of reports.
 
 The option records your review for this scan. It cannot verify the
 commit. Review again when the lockfile or data changes. A saved option

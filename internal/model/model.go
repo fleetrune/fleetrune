@@ -53,6 +53,13 @@ const (
 	StatusPartial  = "partial"
 )
 
+// Source of the installed slug in a component scan.
+const (
+	SlugFlag   = "flag"
+	SlugHeader = "header"
+	SlugFolder = "folder"
+)
+
 // Layout values.
 const (
 	LayoutStandard = "standard"
@@ -300,10 +307,11 @@ func (x *CoreChecksums) Changes() int {
 
 // WordPress holds core metadata.
 type WordPress struct {
-	Component bool         `json:"component,omitempty" since:"1.4" optional:"true"`
-	Release   *CoreRelease `json:"release,omitempty" since:"1.2" optional:"true"`
-	Layout    string       `json:"layout"`
-	Version   *string      `json:"version"`
+	Component  bool         `json:"component,omitempty" since:"1.4" optional:"true"`
+	SlugSource string       `json:"slug_source,omitempty" since:"1.4" optional:"true"`
+	Release    *CoreRelease `json:"release,omitempty" since:"1.2" optional:"true"`
+	Layout     string       `json:"layout"`
+	Version    *string      `json:"version"`
 }
 
 // Plugin is one plugin entry point (a PHP file with a Plugin Name header).

@@ -24,7 +24,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   in chat alerts for failed copies, new findings and stale data.
 - [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
   checks one theme or plugin repository and reads `composer.lock` if
-  present. Use `--slug` when the checkout has a different name.
+  present. The [component workflow](examples/github-actions-component.yml)
+  builds a pinned commit on a hosted runner, caches data daily and saves
+  the report and inventory.
 - [`--composer-unversioned=vendor/package`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
   records a branch checked by hand for one scan or one site in a list.
   The item stays in the work list and no longer makes the scan partial.
@@ -44,6 +46,17 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `fleetrune-upload` shows available updates by component type, the age
   of the release data and whether it was stale at scan time. It shows a
   missing optional `composer.lock` even with `--remove-composer`.
+
+### Fixed
+
+- A component scan uses `--slug`, then `Text Domain`, then the folder
+  name. It names a difference, warns on a guess and saves
+  `wordpress.slug_source` in 1.4. A guess counts for `--fail-on=incomplete`.
+- Without a report, `accept` can check the local `--advisories` and
+  `--exploited` files. A match needs `--accept-exploited`. A note says
+  when exploitation could not be checked.
+- The package table and `fleet find` show branches checked by hand.
+  `fleet find` adds `checked_by_hand` to CSV and JSON.
 
 ### Docs
 

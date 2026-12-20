@@ -389,18 +389,24 @@ func IsCorePackage(name string) bool { return slices.Contains(corePackages, stri
 // packageNote is the note about a Composer package in the package lists: its
 // advisories, or why there may be more than the list shows.
 func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Finding) string {
-	if v := vulnNote(fs); v != "" || inv.ComposerAdvisories == nil {
+	v := vulnNote(fs)
+	if inv.ComposerAdvisories == nil {
 		return v
 	}
-	if IsCorePackage(p.Name) {
+	if v == "" && IsCorePackage(p.Name) {
 		return "not checked here: see WordPress core"
 	}
-	if slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r model.ComponentRef) bool {
-		return r.Slug == p.Name && deref(r.InstalledVersion) == p.Version
-	}) {
-		return "could not be checked"
+	for _, r := range inv.ComposerAdvisories.Undetermined {
+		if r.Slug == p.Name && deref(r.InstalledVersion) == p.Version {
+			if v == "" {
+				return pick(r.CheckedByHand, "checked by hand", "could not be checked")
+			}
+			if r.CheckedByHand {
+				return v + ", checked by hand"
+			}
+		}
 	}
-	return ""
+	return v
 }
 
 // missingSoftware says which plugins and themes composer.lock names and the scan

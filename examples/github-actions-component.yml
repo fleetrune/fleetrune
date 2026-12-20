@@ -1,28 +1,176 @@
-# Use a private, disposable runner with FleetRune from next on PATH.
-# Supply fresh datasets outside the checkout. No feed key is needed here.
-name: Check the theme
+# Copy to .github/workflows/component.yml in a theme or plugin repository.
+# Set the repository variable FLEETRUNE_REF to the full commit SHA of a
+# reviewed FleetRune build with Text Domain support. No release has it yet.
+# Add WORDFENCE_API_KEY as a secret only in a repository you administer.
+# Keep pull requests from forks away from the key. Never use pull_request_target.
+
+name: fleetrune
+
 on:
+  pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 6 * * *"   # daily, to catch newly published advisories
   workflow_dispatch:
+
+env:
+  # --- Settings ---------------------------------------------------------------
+  FLEETRUNE_REF: ${{ vars.FLEETRUNE_REF }}
+  # The installed slug. Leave empty to read Text Domain from the header.
+  COMPONENT_SLUG: ""
+  SITE_DIR: .
+  FAIL_ON: high,exploited,incomplete
+  # For example, --no-composer-dev if your deploy leaves out development packages.
+  SCAN_OPTIONS: ""
+  # Data older than this fails the job: nothing newer was checked.
+  MAX_DATA_AGE: 7d
+  # Optional, not set here: the repository variable FLEETRUNE_ACCEPTED with the
+  # findings you have accepted.
+  # ----------------------------------------------------------------------------
 
 permissions:
   contents: read
 
 jobs:
   scan:
-    runs-on: [self-hosted, linux, fleetrune]
-    env:
-      SLUG: sample-theme
-      DATA: /srv/fleetrune/data
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # Actions are pinned to full commit SHAs, which cannot be moved like a
+      # tag; the version is in the comment. Dependabot can update both.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the theme and any locked packages
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Build FleetRune
         run: |
-          fleetrune scan --component . --slug="$SLUG" \
-            --advisories="$DATA/wordfence.json" \
-            --advisories="$DATA/osv-packagist.json" \
-            --exploited="$DATA/cisa-kev.json" \
-            --fail-on=high,exploited,incomplete
+          if ! [[ "$FLEETRUNE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Set FLEETRUNE_REF to the full SHA of a reviewed FleetRune commit."
+            exit 1
+          fi
+          GOBIN="$RUNNER_TEMP/bin" go install -trimpath \
+            "github.com/fleetrune/fleetrune/cmd/fleetrune@${FLEETRUNE_REF}" \
+            "github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@${FLEETRUNE_REF}"
+          if ! "$RUNNER_TEMP/bin/fleetrune" scan --list-data-fields | grep -F 'wordpress.slug_source ' >/dev/null; then
+            echo "::error::Choose a FleetRune commit with Text Domain support."
+            exit 1
+          fi
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Date for the cache key
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # Today's data, or else the newest there is, in case the fetch fails.
+      - name: Restore the vulnerability data
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleetrune-data
+          key: fleetrune-data-${{ steps.day.outputs.day }}
+          restore-keys: fleetrune-data-
+
+      # A step of its own, so that the key is never in the scanner's environment.
+      - name: Fetch the vulnerability data
+        id: fetch
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          WORDFENCE_API_KEY: ${{ secrets.WORDFENCE_API_KEY }}
+        run: |
+          data="$RUNNER_TEMP/fleetrune-data"
+          mkdir -p "$data"
+          if fleetrune-advisories fetch --source=all --out-dir="$data" --timeout=15m; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A source that failed keeps the file of an earlier day, if there is one.
+          missing=
+          for source in wordfence osv-packagist cisa-kev; do
+            [ -f "$data/$source.json" ] || missing="$missing $source"
+          done
+          if [ -n "$missing" ]; then
+            message="Not checked: there is no vulnerability data from$missing. The log of the fetch says why."
+            echo "### FleetRune: $message" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::warning::Some vulnerability data could not be renewed. The scan uses the data of an earlier day."
+
+      # Saved here, not at the end of the job: a job that fails on findings
+      # would not save it, and every run would fetch again.
+      - name: Keep the vulnerability data
+        if: steps.fetch.outputs.complete == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleetrune-data
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # The data, the accepted file and the result are outside the checkout:
+      # FleetRune refuses the first two inside the directory it scans.
+      - name: Scan
+        env:
+          ACCEPTED: ${{ vars.FLEETRUNE_ACCEPTED }}
+        run: |
+          data="$RUNNER_TEMP/fleetrune-data"
+          inventory="$RUNNER_TEMP/inventory.json"
+          accepted=
+          if [ -n "$ACCEPTED" ]; then
+            accepted="$RUNNER_TEMP/accepted.json"
+            printf '%s\n' "$ACCEPTED" > "$accepted"
+          fi
+          code=0
+          # shellcheck disable=SC2086 # SCAN_OPTIONS can hold several
+          fleetrune scan --component "$SITE_DIR" ${COMPONENT_SLUG:+--slug="$COMPONENT_SLUG"} \
+            --label="${GITHUB_REPOSITORY#*/}" \
+            --advisories="$data/wordfence.json" --advisories="$data/osv-packagist.json" \
+            --exploited="$data/cisa-kev.json" --max-advisory-age="$MAX_DATA_AGE" \
+            ${accepted:+--accepted="$accepted"} $SCAN_OPTIONS \
+            --fail-on="$FAIL_ON" --format=json > "$inventory" || code=$?
+
+          old=
+          for source in wordfence osv-packagist; do
+            if ! fleetrune-advisories inspect "$data/$source.json" --max-age="$MAX_DATA_AGE" \
+              --fail-if-stale > /dev/null; then old="$old $source"; fi
+          done
+          case "$code,$FAIL_ON," in
+            0,*) result="Passed: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
+            1,*) result="Passed, but the scan is partial: something could not be checked." ;;
+            6,*) result="Failed: incomplete coverage. See the report for the checks and versions." ;;
+            5,*) result="Failed: open findings count for FAIL_ON ($FAIL_ON)." ;;
+            *) result="Failed: not scanned (exit code $code). The log of this step says why." ;;
+          esac
+          if [ "$code" -le 1 ] && [ -n "$old" ]; then
+            result="Failed: the vulnerability data is older than $MAX_DATA_AGE:$old. Newer vulnerabilities were not checked."
+            code=1 partial=
+          elif [ "$code" -eq 1 ]; then
+            code=0 partial=yes
+          elif [ -n "$old" ]; then
+            result="$result The vulnerability data is also older than $MAX_DATA_AGE:$old, so newer vulnerabilities were not checked."
+          fi
+          {
+            echo "### FleetRune: $result"
+            echo
+            if [ -s "$inventory" ]; then fleetrune report "$inventory" --format=markdown; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::$result"
+          elif [ -n "${partial:-}" ]; then
+            echo "::warning::$result See the job summary."
+          else
+            echo "$result"
+          fi
+          [ -s "$inventory" ] || rm -f "$inventory"
+          exit "$code"
+
+      - name: Keep the inventory
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-inventory
+          path: ${{ runner.temp }}/inventory.json
+          if-no-files-found: ignore

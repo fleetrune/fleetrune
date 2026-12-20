@@ -56,6 +56,8 @@ fleetrune accept --file="$file" --remove --from-report="$HOME/fleetrune-acme.jso
 For either action you can replace `--from-report` with
 `--site=acme --type=plugin --slug=agency-tools`. If the advisory matches
 several components in the report, add `--type` and `--slug` to choose one.
+When adding without a report, give the [local data](#known-exploited-vulnerabilities)
+to check for exploitation.
 
 Use `--all-sites` only if the decision applies everywhere you use this file.
 With `--remove` it selects an entry without labels. Removing one label
@@ -250,8 +252,32 @@ without labels: [a command writes the entry](shared-hosting.md#the-finding-that-
 
 On `next`, `accept --from-report` stops before writing if the finding
 is marked as exploited (exit 2). Check the affected version and the
-reason again. Use a report made with `--exploited`. Without that mark,
-or with just an advisory ID, type and slug, `accept` cannot tell.
+reason again. Use a report made with `--exploited`.
+
+Without a report, give the same files you use for the scan. This
+example stops before writing. The advisory for `agency-tools` has a
+CVE on the sample list. The edit checks the supplied files regardless
+of age. Use fresh files for your own decisions.
+
+```sh
+data=testdata/advisories
+```
+
+<!-- docs-check: exit 2 (known exploitation) -->
+```sh
+fleetrune accept --file="$file" --site=acme --type=plugin --slug=agency-tools \
+  --advisory=00000000-0000-4000-8000-000000000010 \
+  --advisories="$data/sample-advisories.json" \
+  --exploited="$data/sample-exploited.json" \
+  --reason="The web server blocks the settings page." --expires="$end"
+```
+
+Use a Composer dataset for a package. You can give both datasets.
+FleetRune checks all CVEs of the matching records. It reads only the
+files you name. If it cannot check exploitation, it prints a note and
+can still save the decision. Repeat the scan with current data and
+`--exploited`, then use `--from-report` to check the finding before
+accepting it. A missing CVE on the list cannot rule out attacks.
 
 If you still accept the risk, add `--accept-exploited` to the command
 that records the decision. It writes `"accept_exploited": true`.
