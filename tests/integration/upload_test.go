@@ -427,7 +427,7 @@ func TestUploadComponentRefused(t *testing.T) {
 	writeFile(t, filepath.Join(work, "component.json"), r.stdout)
 	for _, mode := range []string{"--print-body", "--details"} {
 		u := runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: work}, "component.json", mode)
-		if u.code != 1 || !strings.Contains(u.stdout+u.stderr, "Cloud has no site for a component scan") || mode == "--print-body" && u.stdout != "" {
+		if u.code != 1 || !strings.Contains(u.stdout+u.stderr, "a component scan has no site in FleetRune Cloud") || mode == "--print-body" && u.stdout != "" {
 			t.Errorf("%s: exit %d: %s\n%s", mode, u.code, u.stderr, u.stdout)
 		}
 	}

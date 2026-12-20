@@ -61,7 +61,7 @@ var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3", "1.4"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
-	ErrComponent = errors.New("Cloud has no site for a component scan. Upload a WordPress site scan instead")
+	ErrComponent = errors.New("a component scan has no site in FleetRune Cloud: upload a WordPress site scan instead")
 	ErrSchema    = errors.New("the report has a newer format than this version of fleetrune-upload can describe")
 	errRedact    = errors.New("the details could not be removed; this is a bug, please report it")
 )

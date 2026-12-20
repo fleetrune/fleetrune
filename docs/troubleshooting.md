@@ -1014,7 +1014,7 @@ FleetRune Cloud is not publicly available yet.
 each one with the site's ID or mark the row `skip` before `--send`.
 A preview needs no `--url` and opens no connection.
 
-**Cloud has no site for a component scan.** The uploader exits 1.
+**"a component scan has no site in FleetRune Cloud".** The uploader exits 1.
 Keep the repository report local. Scan the installed site for Cloud.
 
 **A complete scan looks partial in the preview.** Cloud reads through
