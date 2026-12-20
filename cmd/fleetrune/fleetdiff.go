@@ -77,6 +77,19 @@ func cmdFleetDiff(args []string, e env) int {
 		if sameFile(pos[0], pos[1]) {
 			return usageErr(e, "fleet diff was given the same directory twice; give the older one first and then the newer one", "fleet")
 		}
+		if client.enabled() {
+			old, code := clientInputs(e, pos[:1])
+			if code != exitOK {
+				return code
+			}
+			now, code := clientInputs(e, pos[1:])
+			if code != exitOK {
+				return code
+			}
+			return client.write(e, old, now, func(h fleet.ClientHeader, before, after []fleet.Site) ([]byte, error) {
+				return h.Monthly(fleet.DiffFleets(before, after, false, nil))
+			})
+		}
 		var sites [2][]fleet.Site
 		var notLoaded []string
 		for i, dir := range pos {
@@ -107,6 +120,14 @@ func cmdFleetDiff(args []string, e env) int {
 		if len(sites) != 2 {
 			return fail(e, exitFatal, "fleet diff needs both inventories to load")
 		}
+		if client.enabled() {
+			if sites[0].Inv.Client != sites[1].Inv.Client {
+				return fail(e, exitFatal, "the two inventories have different clients")
+			}
+			return client.write(e, sites[:1], sites[1:], func(h fleet.ClientHeader, before, after []fleet.Site) ([]byte, error) {
+				return h.Monthly(fleet.DiffSites(before[0], after[0], false))
+			})
+		}
 		one := fleet.Diff(sites[0], sites[1])
 		for _, w := range one.Warnings {
 			warn(e, "", w)
@@ -120,16 +141,6 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
-	if client.enabled() {
-		if failed > 0 {
-			return fail(e, exitFatal, "could not load every inventory for the client report")
-		}
-		out, err := client.header.Monthly(d)
-		if err != nil {
-			return fail(e, exitFatal, err.Error())
-		}
-		return e.write(out)
-	}
 	if code := writeView(e, view, f, *noColor, limit.findings(), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}

@@ -15,7 +15,7 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 ```
 
 A scan writes **1.0** by default or **1.1** with `--accepted`, `--exploited`
-or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
+or a Composer dataset. It writes **1.2** with `--client`, `--releases`, `--core-checksums`
 or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it names an unreadable directory, when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
@@ -96,13 +96,14 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--client`, `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
 | `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Format 1.2, rematch only. FleetRune build that made the latest comparison and wrote the 1.2 inventory. |
 | `rematched` | boolean | no | always `true` | Format 1.2, rematch only. The site was last read at collected\_at. |
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
+| `client` | string | no | 1 to 100 characters; excluded pattern, see the schema file; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.2 only. Client name from `--client`. Absent when not given. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
 | `release_data` | object | no |  |  |
@@ -587,6 +588,18 @@ or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
 
+`client` is an optional top-level string. Only a site given
+[`--client=NAME`](../guides/scan-many-sites.md#group-sites-by-client)
+has it. Use 1 to 100 ASCII letters, digits, underscores, dots or hyphens.
+A dot or hyphen cannot come first. Compare names exactly. An empty
+string, `null` and the field in 1.0 or 1.1 are invalid. A rematch keeps
+the name. The site `label` still identifies the site.
+
+```console
+$ fleetrune scan testdata/sites/bedrock --client=north --format=json | jq -c '[.schema_version, .client]'
+["1.2","north"]
+```
+
 `checks[].reason_detail` names an unreadable `plugins`, `mu-plugins`
 or `themes` directory. The prefix is `wp-content/` for standard and
 `web/app/` for Bedrock. A custom layout gives only the directory name
@@ -962,7 +975,9 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   constraints, or a changed sort order.
 - **Format 1.2 is not frozen.** The sixth check and its result were added
   before publication. Scan again if you saved an earlier 1.2 file without
-  them. The released formats 1.0 and 1.1 are unchanged.
+  them. The optional `client` field on `next` uses the same minor version.
+  Earlier builds can reject it as unknown. Use the same build to read
+  tagged scans. The released formats 1.0 and 1.1 are unchanged.
 - **Before 0.1.0**, schema 1.0 was not frozen: pre-release
   builds added the required fields `advisories.stale`, `checks[].skipped`
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from

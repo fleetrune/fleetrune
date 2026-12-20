@@ -122,3 +122,19 @@ func TestMessagesAreBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestClientTotalsAfterFailedCheck(t *testing.T) {
+	i := inv("shop", newScan, "6.8")
+	i.Client, i.Status = "north", model.StatusPartial
+	i.Checks[4] = chk(model.CheckAdvisories, model.CheckFailed, model.ReasonLimitReached)
+	i.Findings = []model.Finding{}
+	for name, build := range map[string]func(string, []Site) any{
+		"summary":  func(_ string, group []Site) any { return Summary(group, testNow) },
+		"findings": func(_ string, group []Site) any { return Findings(group, "") },
+	} {
+		c := ByClient(sites(i), build).ByClient[0]
+		if c.Open != nil || c.Accepted != nil {
+			t.Errorf("%s: counts for a failed check", name)
+		}
+	}
+}

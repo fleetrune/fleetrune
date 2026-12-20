@@ -71,12 +71,17 @@ func cmdFleet(args []string, e env) int {
 		})
 	case "updates":
 		client.register(fs)
+		fs.StringVar(&by, "by", "", "")
 		fs.BoolVar(&all, "all", false, "")
 		fs.StringVar(&since, "since", "", "")
 	case "components":
 		drift = fs.Bool("drift", false, "")
-	case "findings":
+	case "summary", "findings":
+		clientFlag(fs, &client.name)
 		fs.StringVar(&by, "by", "", "")
+		if sub == "summary" {
+			break
+		}
 		fs.BoolVar(&workList, "work-list", false, "")
 		fs.StringVar(&advisoryID, "advisory", "", "")
 		minSev = fs.String("min-severity", "", "")
@@ -97,6 +102,12 @@ func cmdFleet(args []string, e env) int {
 		return usageErr(e, "--format must be text, markdown, csv or json", "fleet")
 	}
 
+	if flagSet(fs, "by") && by != "client" && !(sub == "findings" && by == "site") {
+		if sub == "findings" {
+			return usageErr(e, "--by must be site or client", "fleet")
+		}
+		return usageErr(e, "--by must be client", "fleet")
+	}
 	var query fleet.Query
 	var limit threshold // --fail-on
 	if sub == "updates" && flagSet(fs, "since") {
@@ -136,9 +147,6 @@ func cmdFleet(args []string, e env) int {
 		if workList && f != fleet.FormatText && f != fleet.FormatMarkdown {
 			return usageErr(e, "--work-list needs text or markdown", "fleet")
 		}
-		if flagSet(fs, "by") && by != "site" {
-			return usageErr(e, "--by must be site", "fleet")
-		}
 		if flagSet(fs, "advisory") && !report.ValidAdvisoryID(advisoryID) {
 			return usageErr(e, "--advisory needs an advisory ID or CVE number", "fleet")
 		}
@@ -159,6 +167,15 @@ func cmdFleet(args []string, e env) int {
 		return usageErr(e, "fleet "+sub+" needs at least one inventory file or directory", "fleet")
 	}
 
+	if client.enabled() {
+		sites, code := clientInputs(e, pos)
+		if code != exitOK {
+			return code
+		}
+		return client.write(e, nil, fleet.AsOf(sites, e.now()), func(h fleet.ClientHeader, _, group []fleet.Site) ([]byte, error) {
+			return h.Updates(group, all), nil
+		})
+	}
 	files, failed := expandPaths(e, pos)
 	sites, loadErrs := fleet.Load(files)
 	for _, le := range loadErrs {
@@ -182,49 +199,71 @@ func cmdFleet(args []string, e env) int {
 	// An acceptance that has run out since a site was scanned no longer counts.
 	// A diff compares the scans as they were.
 	sites = fleet.AsOf(sites, e.now())
-	if client.enabled() {
-		if failed > 0 {
-			return fail(e, exitFatal, "could not load every inventory for the client report")
+	if client.name != "" {
+		sites = fleet.Clients(sites)[client.name]
+		if len(sites) == 0 {
+			return fail(e, exitFatal, "no inventory matches --client")
 		}
-		return e.write(client.header.Updates(sites, all))
+	}
+	var previous []fleet.Site
+	if sub == "updates" && since != "" {
+		if failed > 0 || slices.ContainsFunc(sites, func(s fleet.Site) bool { return s.Inv.ReleaseData == nil }) {
+			return fail(e, exitUsage, "--since needs a readable inventory with release data for each site")
+		}
+		list, ok := listJSON(since, fleet.MaxFiles, maxOdd)
+		if !ok || len(list.odd) > 0 || len(list.names) > fleet.MaxFiles {
+			return fail(e, exitFatal, "--since: could not read the inventory directory")
+		}
+		for i, name := range list.names {
+			list.names[i] = filepath.Join(since, name)
+		}
+		before, errs := fleet.Load(list.names)
+		if len(errs) != 0 {
+			return fail(e, exitFatal, "--since: "+displayPath(errs[0].Path)+": "+loadReason(errs[0].Err))
+		}
+		// An empty directory is the baseline on the first night.
+		previous = append([]fleet.Site{}, before...)
+	}
+	var earlier map[string][]fleet.Site
+	if since != "" && (by == "client" || client.name != "") {
+		earlier = fleet.Clients(previous)
+	}
+	var hasNew, hasStale bool
+	build := func(name string, sites []fleet.Site) any {
+		switch sub {
+		case "updates":
+			old := previous
+			if earlier != nil {
+				old = earlier[name]
+				if old == nil {
+					old = []fleet.Site{}
+				}
+			}
+			l := fleet.SelectUpdates(sites, old, all)
+			hasNew = hasNew || l.HasNew()
+			hasStale = hasStale || l.HasStale()
+			return l
+		case "summary":
+			return fleet.Summary(sites, e.now())
+		case "find":
+			return fleet.Search(sites, query)
+		case "components":
+			return fleet.Components(sites, *drift)
+		default:
+			l := fleet.SelectFindings(sites, *minSev, advisoryID, by == "site")
+			l.Given = givenSev
+			l.WorkOnly = workList
+			if limit.checksums {
+				l.CoreFiles = fleet.CoreFiles(sites)
+			}
+			return l
+		}
 	}
 	var view any
-	switch sub {
-	case "updates":
-		var previous []fleet.Site
-		if since != "" {
-			if failed > 0 || slices.ContainsFunc(sites, func(s fleet.Site) bool { return s.Inv.ReleaseData == nil }) {
-				return fail(e, exitUsage, "--since needs a readable inventory with release data for each site")
-			}
-			list, ok := listJSON(since, fleet.MaxFiles, maxOdd)
-			if !ok || len(list.odd) > 0 || len(list.names) > fleet.MaxFiles {
-				return fail(e, exitFatal, "--since: could not read the inventory directory")
-			}
-			for i, name := range list.names {
-				list.names[i] = filepath.Join(since, name)
-			}
-			before, errs := fleet.Load(list.names)
-			if len(errs) != 0 {
-				return fail(e, exitFatal, "--since: "+displayPath(errs[0].Path)+": "+loadReason(errs[0].Err))
-			}
-			// An empty directory is the baseline on the first night.
-			previous = append([]fleet.Site{}, before...)
-		}
-		view = fleet.SelectUpdates(sites, previous, all)
-	case "summary":
-		view = fleet.Summary(sites, e.now())
-	case "find":
-		view = fleet.Search(sites, query)
-	case "components":
-		view = fleet.Components(sites, *drift)
-	case "findings":
-		l := fleet.SelectFindings(sites, *minSev, advisoryID, by == "site")
-		l.Given = givenSev
-		l.WorkOnly = workList
-		if limit.checksums {
-			l.CoreFiles = fleet.CoreFiles(sites)
-		}
-		view = l
+	if by == "client" {
+		view = fleet.ByClient(sites, build)
+	} else {
+		view = build(client.name, sites)
 	}
 	// findings carries the attribution in its last column; the other views
 	// hold only counts.
@@ -240,13 +279,11 @@ func cmdFleet(args []string, e env) int {
 	if failed > 0 {
 		code = exitPartial
 	}
-	if l, ok := view.(fleet.ReleaseList); ok {
-		if l.HasNew() {
-			return exitThreshold
-		}
-		if l.HasStale() {
-			return exitStale
-		}
+	if hasNew {
+		return exitThreshold
+	}
+	if hasStale {
+		return exitStale
 	}
 	if r, ok := view.(fleet.FindResult); ok && f == fleet.FormatCSV && len(r.Hits) == 0 {
 		// The header alone does not say whether anything was searched.
@@ -354,6 +391,13 @@ func warnNotChecked(e env, sites []fleet.Site, limit threshold) bool {
 // attributionOf returns a view's attribution texts.
 func attributionOf(v any) []string {
 	switch x := v.(type) {
+	case fleet.ClientViews:
+		var texts []string
+		for _, c := range x.ByClient {
+			texts = append(texts, attributionOf(c.View)...)
+		}
+		slices.Sort(texts)
+		return slices.Compact(texts)
 	case fleet.FleetSummary:
 		return x.Attribution
 	case fleet.FindResult:

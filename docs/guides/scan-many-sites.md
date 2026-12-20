@@ -48,6 +48,40 @@ becomes part of the path, and the site is not found. `~` is not expanded: write 
 whole path. With `--dry-run` you see each site's paths and file name without scanning
 or writing.
 
+## Group sites by client
+
+On `next`, put `--client=NAME` on each line that belongs to a client.
+Use a tab after the site label and another after the directory. This is
+a [per-site option](#sites-with-an-unusual-layout). Move a line and
+the client goes with it. A line without the option still works.
+
+Try two sites for one client and one for another. `printf` writes each
+`\t` as a tab. Use the long age limits only with the sample files.
+
+```sh
+groups=$(mktemp -d)
+printf 'shop\ttestdata/sites/bedrock\t--client=north\n' > "$groups/sites.txt"
+printf 'news\ttestdata/sites/standard\t--client=north\n' >> "$groups/sites.txt"
+printf 'gallery\ttestdata/sites/subdir\t--client=south --core-dir=wp --content-dir=content\n' >> "$groups/sites.txt"
+fleetrune scan-all --sites-file="$groups/sites.txt" --out="$groups/scans" \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
+  --releases=testdata/advisories/sample-releases.json --max-release-age=3650d
+fleetrune fleet summary "$groups/scans" --by=client
+fleetrune fleet findings "$groups/scans" --client=north
+fleetrune fleet updates "$groups/scans" --by=client
+```
+
+Use 1 to 100 letters `A-Z` or `a-z`, digits, dots, underscores or
+hyphens. No leading dot or hyphen. Case matters. Keep site labels unique
+across the whole list. File names, comparisons and accepted findings
+still use the site label.
+
+All three views take either option or both. `--client=north` selects
+those sites, also for `--fail-on`. `--by=client` gives totals and details
+for each group. Sites without a client come last under “No client”.
+[Make a report per client](client-report.md#one-directory-for-all-clients)
+or [add the groups to nightly mail](schedule.md#client-sections).
+
 ## Make a place for the inventories
 
 `--out` is created if missing, but its parent must
@@ -188,7 +222,7 @@ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/ad
 
 `cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
 become part of the directory and the site ends with "the scan directory does not exist", with a
-hint that they must follow a tab. Only `--core-dir`, `--content-dir`, `--core-checksums` and
+hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums` and
 `--copy-failed` can be given per site; the other flags apply to the whole run.
 
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options

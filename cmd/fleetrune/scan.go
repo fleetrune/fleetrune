@@ -27,6 +27,7 @@ import (
 )
 
 type scanFlags struct {
+	client                                                                             string
 	releasePath, releaseAge                                                            string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories                                                                         listFlag
@@ -63,6 +64,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.maxAge, "max-advisory-age", "7d", "")
 	fs.StringVar(&f.coreDir, "core-dir", "", "")
 	fs.StringVar(&f.contentDir, "content-dir", "", "")
+	clientFlag(fs, &f.client)
 	fs.StringVar(&f.label, "label", "", "")
 	composerFlag(fs, &f.includeComposer, &f.composerIfPresent)
 	fs.BoolVar(&f.noComposerDev, "no-composer-dev", false, "")
@@ -198,7 +200,7 @@ func parseScan(args []string) (scanRequest, error) {
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
 		ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge, Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
-		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Version: buildinfo.Version,
+		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Client: f.client, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
 	return req, nil

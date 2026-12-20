@@ -158,6 +158,10 @@ version 1.1.
 
 ## In development
 
+- [Group sites by client](../guides/scan-many-sites.md#group-sites-by-client).
+  Filter the fleet views or get totals per client. Make one Markdown
+  file per client and add client sections to the nightly mail.
+
 - [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
   the last scan up to seven days old against the night's advisory data.
   Keep the copy date in the mail and the result separate from scans.

@@ -46,7 +46,7 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
                        ├─> internal/fleet ──> internal/report (Decode, Validate)
                        ├─> internal/brief ──> internal/fleet, internal/report
                        ├─> internal/report
-                       ├─> internal/outdir (scan-all, rematch, accept) ──> internal/pathid
+                       ├─> internal/outdir (scan-all, rematch, accept, client reports) ──> internal/pathid
                        └─> internal/safeopen, internal/pathid, internal/buildinfo
                                    all ──> internal/model, internal/policy
 
@@ -78,7 +78,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
 | `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
-| `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). `EditJSON` locks an existing directory for `accept` and uses the same atomic writer. Writes are relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
+| `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). `OpenReports` checks a new or empty directory for client Markdown. `EditJSON` locks an existing directory for `accept` and uses the same atomic writer. Writes are relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by all three programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.4.0-dev`). |
 | `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `brief-v1.json` stays at 1.0. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
@@ -93,7 +93,7 @@ argv ─> cmd/fleetrune: parse flags (strict), build scanner.Options
         │  root, valid as a whole ─> else exit 2
         v
 scanner.Run
-  1. ValidateOptions (label grammar, override grammar, max age)
+  1. ValidateOptions (client and label grammar, override grammar, max age)
   2. dataset path must be outside the root ─> else exit 2
   3. fsread.Open(root): resolve the root once; refuse /, $HOME and above ─> exit 4;
      unsupported OS ─> exit 4; missing / not a dir ─> exit 2
@@ -149,6 +149,11 @@ identifies the matcher for version checks. `scanner_version` stays with
 the collection. The uploader checks the rematch mark before redaction.
 `outdir.OpenEmpty` requires a new or empty destination. Each report must
 fit the JSON limit before the command writes it or its array separator.
+
+`--client` supplies a name for one site in format 1.2. `fleet.Clients`
+partitions saved inventories by that field. Client reports split both
+months before comparing site labels. The uploader removes the field
+and briefs never include it.
 
 ## Rules and how they are enforced
 

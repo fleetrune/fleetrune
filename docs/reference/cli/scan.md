@@ -42,6 +42,10 @@ Output:
                                 counts the rest by severity. json and markdown
                                 always hold them all.
   --label=TEXT                  site name stored in the inventory (fleet views use it)
+  --client=NAME                 group this site with others for one client (format 1.2).
+                                Use 1 to 100 letters A-Z or a-z, digits, dots,
+                                underscores or hyphens. No leading dot or hyphen.
+                                Case matters. The site label stays separate.
   --no-color                    no ANSI colour (also: NO_COLOR=1, TERM=dumb, or
                                 output that is not a terminal)
 
@@ -184,6 +188,9 @@ See 'fleetrune help exit-codes'.
   On Linux and macOS `DIR` may itself be a symbolic link (deploy tools use `current`
   links); it is resolved once, and no link below it is followed. `/`, your home
   directory and any directory above it are refused.
+- **`--client`** stores a [client name](../../guides/scan-many-sites.md#group-sites-by-client)
+  in format 1.2. Use 1 to 100 ASCII letters, digits, dots, underscores or
+  hyphens. No leading dot or hyphen. Names are case-sensitive.
 - **`--label`** takes 1 to 100 printable characters, without control or
   invisible formatting characters. Without it the label is `null`.
 - **`--advisories`**: without it the vulnerability check is `skipped` with
@@ -289,6 +296,7 @@ The samples have fixed dates. Use the ten-year limit only for these files.
 fleetrune scan testdata/sites/standard
 fleetrune scan testdata/sites/standard --format=json
 fleetrune scan testdata/sites/standard --format=markdown --label="Standard demo"
+fleetrune scan testdata/sites/bedrock --label=shop --client=north --format=json
 fleetrune scan testdata/sites/standard --no-color
 fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 fleetrune scan testdata/sites/bedrock --include-composer

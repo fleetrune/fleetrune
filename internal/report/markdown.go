@@ -66,6 +66,9 @@ func (r *mdReport) header(asOf time.Time) {
 		title += ": " + md(*inv.Label)
 	}
 	r.p("## %s (%s)\n\n", title, FormatDate(inv.CollectedAt))
+	if inv.Client != "" {
+		r.p("Client: %s\n\n", md(inv.Client))
+	}
 	if inv.Rematched {
 		for _, line := range comparisonLines(inv, asOf) {
 			r.p("%s\n\n", md(line))

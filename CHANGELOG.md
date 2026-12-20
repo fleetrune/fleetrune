@@ -9,6 +9,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
+  Use `--client=NAME` in `scan` or on a line of `sites.txt`. Only tagged
+  inventories have `client` in format 1.2. Filter fleet summaries,
+  findings and updates or use `--by=client` for totals. Save one
+  [Markdown report per client](docs/guides/client-report.md) with
+  `--audience=client --out-dir=DIR`. `BY_CLIENT=1` adds sections to
+  nightly mail. Briefs and uploads leave out the client field.
 - [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
   scan up to seven days old against new advisory data when a copy fails.
   The mail gives the copy date. A new finding at your level gives 5.
@@ -45,8 +52,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `fleetrune-upload` together on `next`.
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
-- `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. Every field
-  of 1.2 is sent as the scanner wrote it, and a report with a field that the format does not have
+- `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. The local
+  `client` field is always removed, and a report with a field that the format does not have
   is invalid, as before. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
   compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`

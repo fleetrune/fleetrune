@@ -450,7 +450,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -579,6 +579,7 @@ there. Use [the separate collection service](guides/collect.md#with-systemd) or 
 
 | `nightly.sh` says | Exit | Cause | Fix |
 | --- | --- | --- | --- |
+| `nightly.sh: BY_CLIENT must be 0 or 1` | 2 | invalid setting | use `BY_CLIENT=1` for [client sections](guides/schedule.md#client-sections) or leave it out |
 | `FleetRune: DATE, no site could be checked.` and `NOT CHECKED:` | 4 | every copy or scan failed | the lines below each site; [a copy failed](#a-copy-failed) |
 | `FleetRune: DATE, the check could not run (exit code N).` | 2 | `check-sites.sh` or `scan-all` stopped before the first scan: a list, the data or the accepted file is missing or invalid | the lines below it, and `last-run.log` |
 | `FleetRune: another nightly.sh is still running for DIR (process N), so this run checked nothing (exit code 2).` | 2 | a run waited for another one longer than `WAIT_MINUTES` (180) | `ps -ww -p N` shows what it does; a copy that hangs on a server is the usual reason |
@@ -590,10 +591,18 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+**No client report.** Run `fleet summary DIR --by=client`. Check the
+spelling and case. A site under “No client” needs another scan with
+`--client=NAME`. In `sites.txt` use a tab after the label and after the
+directory. `--client-name` changes the heading only. With several groups,
+use `--client=NAME` or `--out-dir=DIR`. Use a new or empty directory
+outside every site, without symbolic links. On Windows print one client
+at a time. See [client reports](guides/client-report.md).
+
 **No monthly report.** Give `fleet diff` the older scan first. Check that
 the site labels match and occur once per directory. Fix unreadable
 inventories before trying again. For [client Markdown](guides/client-report.md)
-leave out filters, `--since` and `--fail-on`. Check that both names fit on
+leave out `--min-severity`, `--new-only`, `--since` and `--fail-on`. Check that both names fit on
 one line of at most 100 characters.
 
 **Different numbers of findings.** A plugin can have several entry files. Inventory JSON keeps a record for

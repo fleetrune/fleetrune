@@ -106,6 +106,7 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
+  The local client field is always left out, even when sending the label.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment

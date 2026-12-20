@@ -50,6 +50,10 @@ per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.m
 and the data files you name. It opens no site files. Only `--out-dir` saves
 files, one per site in a new or empty directory outside every site.
 
+[Client reports](../guides/client-report.md) read saved inventories.
+With `--out-dir` they check for site directories as `accept` does
+and save one Markdown file per named client.
+
 The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
 They list remote directories and copy whole files. The [collection key](../guides/collect.md)
 can read more than they copy. Neither the key nor the SSH login goes into an inventory.
@@ -248,6 +252,7 @@ Where the values come from:
 | `matched_by` | build that rematched the inventory. Absent on scans |
 | `collected_at` | the local clock at collection. Kept on rematch |
 | `matched_at`, `rematched`, `collection_stale` | on rematch only, the local clock, the command and the age test |
+| `client` | you (`--client` or a per-site option in `--sites-file`). Absent unless given |
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `checks[].reason_detail` | fixed name of an unreadable content subdirectory. A custom path is never copied |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
@@ -274,8 +279,8 @@ null means unknown or not checked, never "none" or "safe"; [] means checked, non
 
 schema_version  (string)
     A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It
-    writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
-    unreadable directory, when --include-composer=if-present finds no lockfile, when there are
+    writes 1.2 with --client, --releases, --core-checksums or --no-composer-dev, when a check names
+    an unreadable directory, when --include-composer=if-present finds no lockfile, when there are
     advisory records to check by hand, or instead of 1.1 when update_advice says more than
     update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields
     marked (1.2) only in 1.2.
@@ -299,6 +304,9 @@ rematched  (boolean)
 collection_stale  (boolean)
     (1.2, rematch only) Present and true when the collection was older than --max-collection-age.
     Coverage is partial.
+
+client  (string)
+    (1.2) Client name from --client. Absent when not given. A rematch keeps the name.
 
 label  (string|null)
     Your --label text (for example a site name); null when not given. For a site without a label,
@@ -973,6 +981,8 @@ information about a client's site:
 - **Composer package names** (`--include-composer`) can name private
   repositories and internal packages (`acme/private-toolkit` in the
   fixture). That is why it is opt-in.
+- **`--client`** names a group in the inventory, reports, output file names
+  and optional nightly sections. Use a short code if the name is private.
 - **`--label`** is whatever you type; if it is a domain, the inventory now
   contains a domain.
 - **Default labels of `scan-all`** are made from the path. For
@@ -996,9 +1006,9 @@ The scanner sends nothing. `fleetrune-upload`, an unreleased program on `next` f
 service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 
-- one inventory, with the fields [listed above](#output-field-by-field) and
-  nothing else. That includes the label, which can be the name of a client or an
-  account. The label, the Composer packages with the findings about them, and the
+- one inventory with the [fields listed above](#output-field-by-field).
+  The uploader always removes `client`. The site label can also name a client
+  or an account. The label, the Composer packages with the findings about them, and the
   reasons of accepted findings can be left out. The last two are not sent before you
   decide. The titles and links of findings come from the vulnerability data that you
   scanned with, and the marks of known exploited vulnerabilities from CISA's public list.

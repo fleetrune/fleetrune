@@ -275,6 +275,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/path":                                 patternPath,
 		"$defs/version":                              patternVersion,
 		"$defs/timestamp":                            patternTimestamp,
+		"properties/client":                          patternIdentifier,
 		"properties/scanner_version":                 patternScannerVersion,
 		"properties/matched_by":                      patternScannerVersion,
 		"$defs/wordpress/properties/version":         patternVersion,
@@ -309,6 +310,7 @@ func TestSchemaPatternsAndLimitsMatchCode(t *testing.T) {
 		"$defs/version/maxLength":                                    policy.MaxVersionLen,
 		"properties/scanner_version/maxLength":                       policy.MaxVersionLen,
 		"properties/matched_by/maxLength":                            policy.MaxVersionLen,
+		"properties/client/maxLength":                                policy.MaxLabelLen,
 		"properties/label/maxLength":                                 policy.MaxLabelLen,
 		"$defs/plugin/properties/version/maxLength":                  policy.MaxVersionLen,
 		"$defs/theme/properties/parent/maxLength":                    policy.MaxIdentifierLen,
@@ -708,6 +710,31 @@ func TestDirectoryReasonSchema(t *testing.T) {
 		}
 		if err := schemaValidate(t, root, data); (err == nil) != tc.valid {
 			t.Errorf("%s %q: schema: %v", tc.layout, tc.dir, err)
+		}
+	}
+}
+
+func TestClientSchema(t *testing.T) {
+	root := loadSchema(t)
+	inv := baseInventory()
+	inv.ScannerVersion = "0.4.0-dev"
+	for _, version := range []string{"1.0", "1.1", "1.2"} {
+		switch version {
+		case "1.1":
+			inv.Extend()
+		case "1.2":
+			inv.Extend12()
+		}
+		doc := string(render(t, inv, FormatJSON, Options{}))
+		for _, value := range []string{`"North_2-a.b"`, `""`, "null", `"../x"`, `"x\n"`, `"a b"`, `"` + strings.Repeat("x", 101) + `"`} {
+			data := strings.Replace(doc, "{", `{"client":`+value+",", 1)
+			ok := version == "1.2" && value == `"North_2-a.b"`
+			if _, err := Decode(strings.NewReader(data)); (err == nil) != ok {
+				t.Errorf("Decode %s %s: %v", version, value, err)
+			}
+			if err := schemaValidate(t, root, []byte(data)); (err == nil) != ok {
+				t.Errorf("schema %s %s: %v", version, value, err)
+			}
 		}
 	}
 }

@@ -54,17 +54,21 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	switch f {
 	case FormatJSON:
 		switch v.(type) {
-		case ReleaseList, FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
+		case ClientViews, ReleaseList, FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
 		default:
 			return fmt.Errorf("unsupported view")
 		}
 		out, err = report.MarshalJSON(v)
 	case FormatCSV:
 		out, err = renderCSV(v, opts)
-	case FormatText:
-		out, err = renderText(displayOrder(v), opts)
-	case FormatMarkdown:
-		out, err = renderMarkdown(displayOrder(v), opts)
+	case FormatText, FormatMarkdown:
+		if groups, ok := v.(ClientViews); ok {
+			out, err = groups.render(f, opts)
+		} else if f == FormatText {
+			out, err = renderText(displayOrder(v), opts)
+		} else {
+			out, err = renderMarkdown(displayOrder(v), opts)
+		}
 	default:
 		return fmt.Errorf("unknown format")
 	}
@@ -1910,6 +1914,17 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		}
 		_ = w.Write(cells)
 	}
+	if err := csvRows(v, opts, row); err != nil {
+		return nil, err
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, fmt.Errorf("could not write CSV")
+	}
+	return buf.Bytes(), nil
+}
+
+func csvRows(v any, opts report.Options, row func(...string)) error {
 	// once returns an attribution text the first time it is asked for, and ""
 	// after that. The data licence wants the notice in every copy, so the
 	// views that show advisory content carry it in their last column.
@@ -1926,6 +1941,8 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	}
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
+	case ClientViews:
+		return x.csv(row, opts)
 	case FleetSummary:
 		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",
@@ -2076,13 +2093,9 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	case FleetDiff:
 		fleetDiffCSV(x, row, once)
 	default:
-		return nil, fmt.Errorf("unsupported view")
+		return fmt.Errorf("unsupported view")
 	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return nil, fmt.Errorf("could not write CSV")
-	}
-	return buf.Bytes(), nil
+	return nil
 }
 
 func checksumWarning(s FleetSummary) string {

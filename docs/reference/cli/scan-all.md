@@ -51,7 +51,8 @@ The status line names stale data even on a complete scan.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
+                                --client=NAME (as for scan), --core-dir=PATH,
+                                --content-dir=PATH, --core-checksums=FILE
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
@@ -175,8 +176,11 @@ The summary shows coverage for both directories.
   `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
   the options become part of the directory, and the error then says that they must follow a tab
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
-  A site takes `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE` and
+  A site takes `--client=NAME`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
+  `--client=NAME` follows the [scan rules](scan.md#details).
+  It groups sites without changing labels or file names.
+  See [group sites by client](../../guides/scan-many-sites.md#group-sites-by-client).
   A checksum file or directory on the line replaces the default given to `scan-all`.
   No spaces in option values. Relative file names start at the current directory.
   The scanner checks each distinct file before writing anything, up to 256 files

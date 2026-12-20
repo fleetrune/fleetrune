@@ -791,3 +791,16 @@ func TestNightlyUnreadableDirectory(t *testing.T) {
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	n.check("unreadable themes", []string{"FAIL_ON_INCOMPLETE=1"}, 4, []string{"INCOMPLETE COVERAGE:", "shop: themes failed (unreadable): wp-content/themes"}, nil)
 }
+
+func TestNightlyClientSections(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.list("shop\t"+site("bedrock")+"\t--client=north", "gallery\t"+site("standard")+"\t--client=south")
+	env := []string{"BY_CLIENT=1"}
+	n.check("sections", env, 5, []string{"Client: north", "Client: south"}, nil)
+	n.next()
+	n.check("nothing new", env, 0, nil, nil)
+	if out, code := n.run([]string{"BY_CLIENT=yes"}, n.base); code != 2 || !strings.Contains(out, "BY_CLIENT must be 0 or 1") {
+		t.Fatalf("bad option: exit %d: %s", code, out)
+	}
+}

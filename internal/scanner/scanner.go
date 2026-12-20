@@ -59,6 +59,7 @@ type Options struct {
 	Releases       *releases.File
 	MaxReleaseAge  time.Duration
 	MaxAdvisoryAge time.Duration // 0 = policy default
+	Client         string        // "" = no client
 	Label          string        // "" = no label
 	Version        string        // scanner version; "" = buildinfo.Version
 	Now            time.Time     // collection time; zero = time.Now()
@@ -101,6 +102,7 @@ const (
 
 // Fields named in usage errors.
 const (
+	FieldClient     = "client"
 	FieldLabel      = "label"
 	FieldCoreDir    = "core-dir"
 	FieldContentDir = "content-dir"
@@ -142,6 +144,9 @@ func usage(field, reason string) *Error {
 func ValidateOptions(opts Options) error {
 	if opts.Root == "" || strings.IndexByte(opts.Root, 0) >= 0 {
 		return usage(FieldRoot, "a scan directory is required")
+	}
+	if opts.Client != "" && !report.ValidClient(opts.Client) {
+		return usage(FieldClient, "use 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore")
 	}
 	if opts.Label != "" && !ValidLabel(opts.Label) {
 		return usage(FieldLabel, "must be 1 to 100 printable characters (no control or invisible formatting characters)")
@@ -301,6 +306,7 @@ func Run(opts Options) (*model.Inventory, error) {
 		SchemaVersion:  model.SchemaVersion,
 		ScannerVersion: version,
 		CollectedAt:    now.UTC().Truncate(time.Second).Format(time.RFC3339),
+		Client:         opts.Client,
 		WordPress:      wp.WordPress,
 		Plugins:        wp.Plugins,
 		Themes:         wp.Themes,
@@ -409,9 +415,10 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
-	if inv.ComposerDevelopmentLeftOut || needsCheckDetail(inv) || includeUncheckedRecords(inv) {
-		// Only 1.2 can say what was left out. Without --core-checksums
-		// its sixth check is skipped. A rematch keeps the stored reason.
+	if inv.ComposerDevelopmentLeftOut || needsCheckDetail(inv) || includeUncheckedRecords(inv) || inv.Client != "" {
+		// Only 1.2 records the client or what was left out.
+		// Without --core-checksums its sixth check is skipped.
+		// A rematch keeps the stored reason.
 		inv.Extend12()
 	}
 	if opts.Releases != nil && hints != nil {
