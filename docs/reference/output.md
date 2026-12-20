@@ -102,7 +102,7 @@ last. Each has a status and a reason.
 | `ok` | Finished. Reason is `null`. | no |
 | `partial` | Finished, but something eligible was skipped, limited or could not be compared. The list may be incomplete. | yes |
 | `failed` | No usable result for this check. | yes |
-| `skipped` | Not requested, or no `composer.lock` for `composer`. Applies to `composer`, `advisories` and, in 1.2, `core_checksums`. | no |
+| `skipped` | Not requested, or no `composer.lock` for `composer`. Applies to `composer`, `advisories` and, since 1.2, `core_checksums`. | no |
 | `stale` | `advisories` only: the dataset was fetched, or the feed last updated, longer ago than `--max-advisory-age`. It was still used. | no |
 
 The inventory `status` is `partial` exactly when some check is `partial` or
@@ -220,7 +220,7 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
               At most 20,000 findings.
               status: ok, partial, failed, stale; skipped without --advisories
 
-  core_checksums In format 1.2. Listed core files under CORE, only with --core-checksums. Up to
+  core_checksums Since format 1.2. Listed core files under CORE, only with --core-checksums. Up to
               128 MiB in total.
               status: ok, partial, skipped when not requested
 

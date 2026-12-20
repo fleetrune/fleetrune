@@ -4,6 +4,9 @@ Synthetic WordPress-like trees for scanner tests. Everything here was written
 for FleetRune; nothing is copied from WordPress, plugins or customer sites.
 Version numbers are realistic but fictional.
 
+[wp-cli.json](../wp-cli.json) gives a few plugin and theme states for
+`standard`. Unlisted ordinary plugins stay unknown.
+
 The trees contain only regular files and directories. Symlinks, FIFOs, device
 files and unreadable entries do not survive Git or zip reliably, so integration
 tests must create those at run time (for example in a copy of a fixture).

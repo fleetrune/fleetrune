@@ -31,6 +31,9 @@ or file changes them. Eight flags decide what they are applied to:
   name or additional site file is needed.
   Public update times, duplicate and invalid row counts and reasons for
   skipped rows stay in the release file.
+- [`--wp-cli`](../reference/cli/scan.md#wp-cli-lists) reads the saved list
+  outside every site. Only the activation state of installed plugins and
+  themes enters the report. The file name and extra columns stay out.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
@@ -104,6 +107,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
 | `--releases` outside every site | stream once before scanning | 32 MiB and 150,000 directory entries | public release data |
+| `--wp-cli` outside every site | whole file | 2 MiB and 5,000 entries | plugin and theme names and statuses |
 | `--core-checksums` outside every site | list at most 1,024 directory entries, read only `checksums-*.json` in a directory | 256 files and 32 MiB per run, 2 MiB and 10,000 entries each | paths and expected MD5 sums |
 | listed files under `CORE` with that flag | read whole through the confined reader | 16 MiB each, 64 KiB for `version.php`, 128 MiB total | compare MD5 sums |
 
@@ -225,7 +229,7 @@ The scanner does not open, and so cannot output:
   settings or keys in such a file (`plugins/NAME/config.php`), its first 8 KiB
   are read into memory, and only header values can be output
 - anything outside the scan directory, except the files you name with
-  `--advisories`, `--releases`, `--exploited`, `--accepted` and `--core-checksums`
+  `--advisories`, `--releases`, `--exploited`, `--accepted`, `--wp-cli` and `--core-checksums`
 - anything reached through a symbolic link below the scan directory
 - FIFOs, sockets, device files
 
@@ -257,7 +261,8 @@ Where the values come from:
 
 | Fields | Source |
 | --- | --- |
-| `schema_version`, every `active` | constants of the program |
+| `schema_version` | oldest format for the result |
+| `plugins[].active`, `themes[].active` | saved WP-CLI list and plugin kind when requested, otherwise null |
 | `scanner_version` | build that collected the components. Kept on rematch |
 | `matched_by` | build that rematched the inventory. Absent on scans |
 | `collected_at` | the local clock at collection. Kept on rematch |
@@ -289,11 +294,11 @@ null means unknown or not checked, never "none" or "safe"; [] means checked, non
 
 schema_version  (string)
     A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It
-    writes 1.2 with --client, --releases, --core-checksums or --no-composer-dev, when a check names
-    an unreadable directory, when --include-composer=if-present finds no lockfile, when there are
+    writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
+    unreadable directory, when --include-composer=if-present finds no lockfile, when there are
     advisory records to check by hand, or instead of 1.1 when update_advice says more than
-    update_to. A rematch always writes 1.2. Fields marked (1.1) are there in 1.1 and 1.2, fields
-    marked (1.2) only in 1.2.
+    update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A rematch keeps those
+    fields and otherwise writes 1.2. The number in parentheses is the first format with that field.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.
@@ -305,8 +310,7 @@ matched_at  (string)
     (1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC.
 
 matched_by  (string)
-    (1.2, rematch only) FleetRune version that made the latest comparison and wrote the 1.2
-    inventory.
+    (1.2, rematch only) FleetRune version that made the latest comparison and wrote the inventory.
 
 rematched  (boolean)
     (1.2, rematch only) Always true. The site was last read at collected_at.
@@ -316,7 +320,7 @@ collection_stale  (boolean)
     Coverage is partial.
 
 client  (string)
-    (1.2) Client name from --client. Absent when not given. A rematch keeps the name.
+    (1.3) Client name from --client. Absent when not given. A rematch keeps the name.
 
 label  (string|null)
     Your --label text (for example a site name); null when not given. For a site without a label,
@@ -435,8 +439,8 @@ plugins[].origin_hint  (string)
     "custom_update_source" when an Update URI header points somewhere other than WordPress.org, else
     "unknown". The URI itself is never exported.
 
-plugins[].active  (null)
-    Always null: activation is stored in the database, which FleetRune never reads.
+plugins[].active  (boolean|null)
+    Format 1.3 can give the state from --wp-cli. Must-use plugins are then active. Otherwise null.
 
 themes  (array|null)
     Installed themes; null when the themes directory could not be read.
@@ -477,8 +481,8 @@ themes[].requires_php  (string|null)
 themes[].requires_wordpress  (string|null)
     Requires at least header; null when absent or not a version.
 
-themes[].active  (null)
-    Always null: the active theme is stored in the database.
+themes[].active  (boolean|null)
+    Format 1.3 can give the state from --wp-cli. Otherwise null.
 
 composer  (array|null)
     Packages from composer.lock; null unless --include-composer was given and the file could be
@@ -517,7 +521,7 @@ composer[].group  (string)
 composer_development_left_out  (boolean)
     (1.2) true when --no-composer-dev left the development packages of composer.lock out of composer
     and out of the check for vulnerabilities, whether or not there were any. A scan with the option
-    writes 1.2.
+    needs at least 1.2.
 
 missing_software  (integer|null)
     (1.1) How many plugins and themes composer.lock names for the live site (packages
@@ -562,7 +566,7 @@ advisories.undetermined[].entry_id  (string|null)
     Plugin entry_id; null for core and themes.
 
 advisories.undetermined[].details  (array)
-    Advisories to check by hand, in dataset order. Only in 1.2 when there are records to check.
+    Advisories to check by hand, in dataset order. Since 1.2, only when there are records to check.
 
 advisories.undetermined[].details[].advisory_id  (string)
     Advisory ID from the dataset.
@@ -636,7 +640,7 @@ composer_advisories.undetermined[].composer_group  (string)
     "runtime" or "development"; "runtime" when both groups have the package in this version.
 
 composer_advisories.undetermined[].details  (array)
-    Advisories to check by hand, in dataset order. Only in 1.2 when there are records to check.
+    Advisories to check by hand, in dataset order. Since 1.2, only when there are records to check.
 
 composer_advisories.undetermined[].details[].advisory_id  (string)
     Advisory ID from the dataset.
@@ -748,7 +752,7 @@ findings[].update_to  (string|null)
     update. The same on each of its findings that has a fix, accepted or not. null when one covers
     that version, or may cover it, so that a later one can be needed, and on a finding without a
     fix, an informational one and one with malicious true. Another finding of a malicious package
-    can have a value: do not offer it. In 1.2, update_advice says which later one.
+    can have a value: do not offer it. Since 1.2, update_advice says which later one.
 
 findings[].update_advice  (object|null)
     (1.2) The version to update this component to as the text report of the scan names it, also when
@@ -1017,7 +1021,8 @@ service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 
 - one inventory with the [fields listed above](#output-field-by-field).
-  The uploader always removes `client`. The site label can also name a client
+  The uploader sends 1.3 scans as 1.2. It removes `client` and sets
+  `active` to `null` for every plugin and theme. The site label can also name a client
   or an account. The label, the Composer packages with the findings about them, and the
   reasons of accepted findings can be left out. The last two are not sent before you
   decide. The titles and links of findings come from the vulnerability data that you
@@ -1105,6 +1110,8 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      16 MiB: package name, version, group
+   The --wp-cli file                outside DIR, at most 2 MiB and 5,000 entries.
+                                    Read names and statuses. Never run WP-CLI.
    The --core-checksums files       outside DIR, up to 256 files and 32 MiB in total.
                                     Each up to 2 MiB and 10,000 entries. List up to
                                     1,024 directory entries. Read checksums-*.json.
@@ -1137,8 +1144,8 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --releases, --exploited, --accepted and --core-checksums),
-   and anything behind a symbolic link below DIR.
+   (except the files you name: datasets, --releases, --exploited, --accepted, --wp-cli and
+   --core-checksums), and anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
 4. What is output (to stdout only; scan creates no files. scan-all writes
@@ -1153,7 +1160,7 @@ opens a network connection and never asks a question.
    for the findings you accept. With --releases, the file name, age,
    directory counts, latest versions, requirements, the newest release
    on the installed core branch and reasons for unchecked sources.
-   With --core-checksums, the release, counts
+   With --wp-cli, activation where known. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
@@ -1161,7 +1168,8 @@ opens a network connection and never asks a question.
    Fields: fleetrune scan --list-data-fields
 
 5. What FleetRune cannot know
-   - Whether a plugin or theme is active: that is in the database.
+   - Whether a plugin or theme is active from files alone. A saved
+     --wp-cli list can be wrong or out of date.
    - Whether files are genuine. Only --core-checksums compares files, and
      only listed core files against the checksums you supply.
    - Whether a slug is the WordPress.org plugin of that name: premium and

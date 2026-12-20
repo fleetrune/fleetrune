@@ -37,6 +37,49 @@ fleetrune scan "$HOME/fleetrune/snapshots/example.com" --label=example.com --inc
 [Composer packages](check-composer-packages.md). A site without one is fine. Without the option, the
 script says when the site has one.
 
+## Plugin and theme activation
+
+On `next`, save a list when you make the copy. The files alone cannot
+tell which plugins or themes WordPress uses. The scanner reads the saved
+list and never runs WP-CLI or reads the database.
+
+Use a separate, trusted login that can run WP-CLI. Keep the restricted
+copy key as it is. The list commands ask only for information, but WP-CLI
+loads WordPress and can run site code. Use a read-only copy and read-only
+database access where possible. Skip this step on an untrusted site.
+For multisite, choose the site with `--url` on both commands.
+
+<!-- docs-check: skip (your SSH login, WP-CLI and local copy) -->
+```sh
+set -e
+umask 077
+cd "$HOME/fleetrune"
+mkdir -p lists
+ssh example.com 'wp --path=/var/www/example.com plugin list --format=json' > lists/plugins.json
+ssh example.com 'wp --path=/var/www/example.com theme list --format=json' > lists/themes.json
+jq -s '{plugins: .[0], themes: .[1]}' lists/plugins.json lists/themes.json > lists/shop.json
+fleetrune scan snapshots/example.com --wp-cli=lists/shop.json --advisories=data/wordfence.json
+```
+
+For just one list, pass `--wp-cli=lists/plugins.json` or
+`--wp-cli=lists/themes.json` directly. Keep each site's list private and
+separate. Refresh it with the copy. If the export fails, stop the job or
+leave the option out. FleetRune cannot check its age or which site it came from.
+
+Try a [made-up list](../../testdata/wp-cli.json) in a source checkout.
+
+<!-- docs-check: exit 1 (one must-use plugin has no version) -->
+```sh
+fleetrune scan testdata/sites/standard --wp-cli=testdata/wp-cli.json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
+```
+
+The work list marks `acme-premium` inactive. Check the site before you
+delete it. If you need the plugin, update it. An inactive plugin can
+still have files that someone can reach directly. Its severity and
+`--fail-on` result stay the same. See the [input rules](../reference/cli/scan.md#wp-cli-lists)
+and [fleet filters](../reference/cli/fleet.md#activation).
+
 ## A moved content directory
 
 Without `--content-dir`, the rsync script stops if the copy lacks the

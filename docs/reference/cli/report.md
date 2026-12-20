@@ -56,7 +56,7 @@ Flags:
 
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An
-inventory of schema 1.2 holds what the scan said also when that is not the
+inventory of schema 1.2 or later holds what the scan said also when that is not the
 highest "fixed in" version ("6.7.2, not 6.7.1"), or when no version is clean.
 One of schema 1.0 does not hold it, and one made by 0.2.0 can have it wrong. For
 these, and for one of schema 1.1 where the highest "fixed in" version is
@@ -117,7 +117,7 @@ findings](../matching.md#two-spellings-of-one-release). The report says so above
 
 The headline counts an advisory once per component. Matching entries
 with the same findings share a row. The inventory keeps each entry.
-When a version could not be checked, a 1.2 report can show the advisory
+When a version could not be checked, a 1.2 or 1.3 report can show the advisory
 ID, severity, affected versions and fixes saved in `details`.
 
 `report` uses only the findings already saved. Use [rematch](rematch.md)

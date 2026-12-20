@@ -177,7 +177,7 @@ share of each directory saved. A gap within the limit gives no warning.
 
 **1. Start with the work list.** Run `fleetrune fleet findings DIR` on
 the inventories. Check known exploitation first, then severity. Read
-"Update to" for each site. In a 1.2 inventory, read `update_advice.state`
+"Update to" for each site. In a 1.2 or 1.3 inventory, read `update_advice.state`
 with `update_advice.version` when present. A fix can be older than
 `latest`. In the sample, core has a fix in 6.7.2 and the release file
 lists 6.9. With `none_known`, even the version named needs a later fix.

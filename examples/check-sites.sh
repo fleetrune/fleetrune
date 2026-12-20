@@ -30,6 +30,9 @@
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
 # To group sites, use LABEL<TAB>DIR<TAB>--client=NAME in sites.txt.
+# For either list add --wp-cli=FILE for a saved list outside every site.
+# In hosting.txt give it before FROM, with an absolute local path. It goes
+# only to the scan, never to the copy. Neither script runs WP-CLI.
 #
 # Use fetch --source=all for vulnerability data and a separate fetch
 # --source=releases for releases.json, both with --out-dir=DIR/data:
@@ -43,9 +46,9 @@
 # Set FLEETRUNE_WORDFENCE=/path/to/file.json to use that dataset instead.
 # A relative path starts in the working directory. A missing override stops the run.
 #
-# With data/osv-packagist.json the automatic Composer check writes inventory
-# 1.2 for sites without composer.lock. Earlier releases cannot read those
-# files.
+# With data/osv-packagist.json the automatic Composer check needs at least
+# inventory 1.2 for sites without composer.lock. A client name or a known
+# activation state needs 1.3. Upgrade readers before scanning.
 #
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #
@@ -197,6 +200,7 @@ if [ -f "$base/hosting.txt" ]; then
     # The options of the copy: words before FROM. No line of earlier versions
     # had one there, as no copy can start with '-'.
     given=""
+    wp_cli=""
     login=""
     identity=""
     port=""
@@ -221,8 +225,16 @@ if [ -f "$base/hosting.txt" ]; then
           fi
           login="${login:+$login }$word"
           continue ;;
+        --wp-cli=*)
+          if [ -n "$wp_cli" ]; then die "$label: --wp-cli is there twice"; fi
+          case "${word#*=}" in
+            *[!a-zA-Z0-9._/-]* | /) die "$label: --wp-cli needs an absolute local file name" ;;
+            /*) wp_cli="$word" ;;
+            *) die "$label: --wp-cli needs an absolute local file name" ;;
+          esac
+          continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then
@@ -243,7 +255,7 @@ if [ -f "$base/hosting.txt" ]; then
     case "$src" in *:*) need ssh ssh "add its directory to PATH" ;; esac
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
-    printf '%s\t%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "${src%/}" || cannot_write
+    printf '%s\t%s\t+%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "$wp_cli" "${src%/}" || cannot_write
   done < "$base/hosting.txt" > "$scan_list.new" || cannot_write
 fi
 
@@ -284,14 +296,16 @@ copy_notes() {
       else print line
     }'
 }
-while IFS=$'\t' read -r label how login given src; do
+while IFS=$'\t' read -r label how login given wp_cli src; do
   login="${login#+}"
   given="${given#+}"
+  wp_cli="${wp_cli#+}"
   extra=()
   if [ -n "$given$login" ]; then IFS=' ' read -r -a extra <<< "$given $login"; fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
   if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null 2>&1 | copy_notes "$label" >&2; then
+    if [ -n "$wp_cli" ]; then given="${given:+$given }$wp_cli"; fi
     if [ -n "$given" ]; then copy="$copy"$'\t'"$given"; fi
     printf '%s\t%s\n' "$label" "$copy" >> "$scan_list" || cannot_write
   else

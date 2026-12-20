@@ -12,7 +12,8 @@
 # The other fleet views have no published schema and are skipped.
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
-# and what fleetrune-upload sends of them.
+# and what fleetrune-upload sends of them. Format 1.3 with a client,
+# activation or both, and the 1.2 reports sent to Cloud.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -111,6 +112,9 @@ done
 sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
 scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
 
+scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
+scan grouped 1 testdata/sites/standard --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
+"$work/fleetrune" rematch "$work/docs/grouped.json" --advisories="$ds" --format=json >"$work/docs/grouped-rematch.json" || [[ $? == 1 ]]
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
 sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
 scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
@@ -202,6 +206,9 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
+for name in activation client grouped; do
+	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
+done
 for name in core-differences wrong-release nodev branches; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
 	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
@@ -223,6 +230,7 @@ cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=osv-packagist --in="$work/all.zip" --out="$work/data/converted-packages.json" >/dev/null
 "$work/fleetrune-advisories" convert --source=cisa-kev \
 	--in=testdata/advisories/cisa-kev-sample.json --out="$work/exploited/converted.json" >/dev/null
+"$work/fleetrune" fleet brief "$work/docs/grouped.json" >"$work/brief/grouped.json" 2>/dev/null
 "$work/fleetrune" fleet brief testdata/inventories >"$work/brief/testdata.json" 2>/dev/null
 "$work/fleetrune" fleet brief testdata/inventories --min-severity=low >"$work/brief/rated.json" 2>/dev/null
 "$work/fleetrune" fleet brief "$work/all" >"$work/brief/scan-all.json" 2>/dev/null
@@ -298,8 +306,8 @@ control(inv, "inventory with a bad timestamp", doc, lambda d: d.update(collected
 control(inv, "finding without fixed_version_branch_dependent", doc,
         lambda d: d["findings"][0].pop("fixed_version_branch_dependent"))
 client = load(pathlib.Path(sys.argv[2]) / "client.json")
-if client["schema_version"] != "1.2" or client["client"] != "North_2":
-    sys.exit("schema-check: expected a client in 1.2")
+if client["schema_version"] != "1.3" or client["client"] != "North_2":
+    sys.exit("schema-check: expected a client in 1.3")
 for value in (None, "", "../x", "x\n", "x" * 101):
     control(inv, f"invalid client {value!r}", client, lambda d: d.update(client=value))
 control(inv, "client in 1.0", load(pathlib.Path(sys.argv[2]) / "bedrock.json"), lambda d: d.update(client="north"))
@@ -326,8 +334,41 @@ control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].u
 control(adv, "dataset record without affected ranges", ds, lambda d: d["records"][0].update(affected=[]))
 
 marked = load(pathlib.Path(sys.argv[2]) / "accepted-11.json")
+activation = load(pathlib.Path(sys.argv[2]) / "activation.json")
+if (activation["schema_version"] != "1.3" or
+        not any(p["active"] is False for p in activation["plugins"]) or
+        not any(t["active"] is True for t in activation["themes"])):
+    sys.exit("schema-check: expected activation in 1.3")
+plain = load(pathlib.Path(sys.argv[2]) / "standard.json")
+for key in ("plugins", "themes"):
+    for earlier in (plain, marked, unchecked):
+        control(inv, key + " active in " + earlier["schema_version"], earlier,
+                lambda d: d[key][0].update(active=True))
+    control(inv, key + " string active", activation, lambda d: d[key][0].update(active="false"))
+    control(inv, key + " missing active", activation, lambda d: d[key][0].pop("active"))
+control(inv, "inactive must-use plugin", activation,
+        lambda d: next(p for p in d["plugins"] if p["kind"] == "must_use").update(active=False))
 if marked["schema_version"] != "1.1":
     sys.exit("schema-check: expected a 1.1 inventory without manual checks")
+control(inv, "client in 1.2", unchecked, lambda d: d.update(client="north"))
+released = Draft202012Validator(load("schemas/inventory-v1.2.json"), format_checker=checker)
+for path in pathlib.Path(sys.argv[2]).glob("*.json"):
+    report = load(path)
+    if report["schema_version"] != "1.3":
+        released.validate(report)
+for name in ("activation", "client", "grouped"):
+    original = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
+    sent = load(pathlib.Path(sys.argv[2]) / ("upload-" + name + ".json"))
+    original.pop("client", None)
+    original["schema_version"] = "1.2"
+    for entry in original["plugins"] + original["themes"]:
+        entry["active"] = None
+    if sent != original:
+        sys.exit("schema-check: unexpected change in upload of " + name)
+for name in ("grouped", "grouped-rematch"):
+    report = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
+    if report["schema_version"] != "1.3" or report["client"] != "North_2" or not any(p["active"] is False for p in report["plugins"]):
+        sys.exit("schema-check: missing client or activation in " + name)
 control(inv, "client in 1.1", marked, lambda d: d.update(client="north"))
 control(inv, "details before 1.2", marked,
         lambda d: d["advisories"].update(undetermined=unchecked["advisories"]["undetermined"]))

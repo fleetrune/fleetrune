@@ -19,6 +19,7 @@ type workItem struct {
 	advisories, unfixed                  int
 	entries                              int
 	low, exploited, malicious, different bool
+	active                               *bool
 	manual                               *ManualCheck
 	advice                               componentUpdate // of the last entry, for comparing spellings
 }
@@ -81,6 +82,9 @@ func (w workItem) line() string {
 	}
 	if w.low {
 		s += " — check the plugin's origin first (its Update URI points elsewhere, so the name may match another plugin)"
+	}
+	if w.active != nil && !*w.active && w.advice.typ == model.ComponentPlugin {
+		s += ". Delete it if not needed."
 	}
 	return s
 }
@@ -168,7 +172,7 @@ func (l *WorkList) AddSite(site string, inv *model.Inventory, shown []model.Find
 }
 
 func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding, updates []componentUpdate) {
-	names := NamesOf(inv.Plugins)
+	names := NamesIn(inv)
 	items := map[component]*workItem{}
 	for _, group := range names.Groups(shown) {
 		f := group.Counted(shown)
@@ -180,9 +184,9 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 		if w == nil {
 			name := names.Finding(f)
 			if k.kind != "" {
-				name = names.plugin(model.Plugin{Slug: k.slug, Kind: k.kind, EntryID: deref(f.EntryID)})
+				name = names.plugin(model.Plugin{Slug: k.slug, Kind: k.kind, EntryID: deref(f.EntryID), Active: names.active[k]})
 			}
-			w = &workItem{site: site, name: name, installed: f.InstalledVersion}
+			w = &workItem{site: site, name: name, installed: f.InstalledVersion, active: names.active[k]}
 			items[k] = w
 			l.items = append(l.items, w)
 		}
@@ -220,7 +224,7 @@ func (l *WorkList) add(site string, inv *model.Inventory, shown []model.Finding,
 			if w.entries > 0 {
 				w.different = w.different || w.target != target && !sameAdvice(u.typ, w.advice, u)
 				if k.kind != "" {
-					w.name = pluginName(model.Plugin{Slug: k.slug, Kind: k.kind}, false)
+					w.name = pluginName(model.Plugin{Slug: k.slug, Kind: k.kind, Active: w.active}, false)
 				}
 			}
 			w.entries++

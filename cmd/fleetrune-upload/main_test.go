@@ -1233,7 +1233,7 @@ func TestInvalidReportsStayHere(t *testing.T) {
 	dir, sites := fleet(t)
 	write(t, filepath.Join(dir, "acme.json"), `{"password": "\u001b[2J"}`)
 	b, _ := os.ReadFile(filepath.Join(dir, "blog.json"))
-	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.3"`, 1))
+	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.4"`, 1))
 	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
 	want(t, o, 1, "acme.json", "blog.json: not sent: the report has a newer format than this version of fleetrune-upload can describe", "1 stored", "2 not sent")
 	if s.requests() != 1 || strings.Contains(o.stderr, "\x1b") {
@@ -1871,5 +1871,23 @@ func TestCompactPreviewDecisions(t *testing.T) {
 	want(t, removed, 0, "label: removed", "Composer removed", "reasons removed")
 	if strings.Contains(removed.stdout, "Blocked at") {
 		t.Error(removed)
+	}
+}
+
+func TestUploadActivation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	inv := releaseReport(t, path, time.Hour)
+	inv.SchemaVersion, inv.Client = "1.3", "private-team"
+	inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
+	data, err := report.MarshalJSON(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(data))
+	want(t, details(t, path, "--site="+idA), 0, "activation: 1 active, 1 inactive", "not sent")
+	body := exec(t, path, "--print-body", "--remove-label")
+	want(t, body, 0, `"schema_version": "1.2"`, `"active": null`)
+	if strings.Contains(body.stdout, "private-team") || strings.Contains(body.stdout, `"active": false`) || strings.Contains(body.stdout, `"active": true`) {
+		t.Fatal(body)
 	}
 }

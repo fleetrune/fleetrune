@@ -169,14 +169,18 @@ func Messages(v any, failOn bool) []Message {
 		}
 	case FleetSummary:
 		add(true, missedText(x.missed, someNames))
+	case ReleaseList:
+		add(false, x.note())
 	case FindResult:
+		add(false, x.Query.note())
 		add(true, missedText(x.missed, someNames))
 		add(true, listGapText(x.NotChecked, x.IncompleteLists, someNames)...)
 	case ComponentMatrix:
+		add(false, x.note())
 		add(true, missedText(x.missed, someNames))
 		add(true, listGapText(x.NotChecked, x.IncompleteLists, someNames)...)
 	case FindingList:
-		add(false, leftOutText(x))
+		add(false, x.note(), leftOutText(x))
 		gaps, other := notCheckedText(x, someNames)
 		if !failOn {
 			add(true, gaps...)

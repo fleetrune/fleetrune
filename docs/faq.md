@@ -119,8 +119,8 @@ dataset file to the server, or scan a snapshot at home
 
 Activation is stored in the database (`active_plugins` in `wp_options`,
 and per-site in multisite), and FleetRune never reads the database or
-`wp-config.php`. Guessing from files would be wrong in both directions, so
-`active` is always `null`. Inactive plugins are still checked: their files
+`wp-config.php`. Without a [saved WP-CLI list](guides/scan-a-snapshot.md#plugin-and-theme-activation),
+`active` stays `null`. Inactive plugins are still checked. Their files
 are on the server and some vulnerable code is reachable without
 activation.
 

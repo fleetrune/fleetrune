@@ -20,11 +20,19 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
   Use `--client=NAME` in `scan` or on a line of `sites.txt`. Only tagged
-  inventories have `client` in format 1.2. Filter fleet summaries,
+  inventories have `client` in format 1.3. Filter fleet summaries,
   findings and updates or use `--by=client` for totals. Save one
   [Markdown report per client](docs/guides/client-report.md) with
   `--audience=client --out-dir=DIR`. `BY_CLIENT=1` adds sections to
   nightly mail. Briefs and uploads leave out the client field.
+
+- [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
+  from a local file with `scan --wp-cli=FILE` or per site in a scan list.
+  Known states use inventory 1.3. Reports mark inactive plugins and
+  suggest deleting unused vulnerable ones. Severity stays the same.
+  Filter fleet findings, components, updates and searches with `--active`
+  or `--inactive`. The full upload preview counts the states. They stay local.
+
 - [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
   scan up to seven days old against new advisory data when a copy fails.
   The mail gives the copy date. A new finding at your level gives 5.
@@ -61,9 +69,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `fleetrune-upload` together on `next`.
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
-- `fleetrune-upload` sends inventory schema 1.2; FleetRune Cloud accepts format 1.2. The local
-  `client` field is always removed, and a report with a field that the format does not have
-  is invalid, as before. The full preview counts the components that have `update_advice` (version
+- `fleetrune-upload` reads original scans through 1.3. FleetRune Cloud
+  accepts through 1.2. The uploader sends a 1.3 scan as 1.2 after
+  removing `client` and setting each `active` to `null`.
+  Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
   compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
   while the report says it, and says why the report has format 1.2, including `--core-checksums`
@@ -72,7 +81,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
   `false` together with the Composer check, as in a scan without `--include-composer`; a check
   that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
-  1.3, is refused as one ("the report has a newer format than this version of fleetrune-upload
+  1.4, is refused as one ("the report has a newer format than this version of fleetrune-upload
   can describe"), not as an invalid report because of its first unknown field.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.

@@ -222,13 +222,28 @@ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/ad
 
 `cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
 become part of the directory and the site ends with "the scan directory does not exist", with a
-hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums` and
+hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums`, `--wp-cli` and
 `--copy-failed` can be given per site; the other flags apply to the whole run.
 
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options
 too, or give `scan-all` a directory with `--core-checksums=DIR`. A site with no matching release
 or locale has a partial scan (exit 1). A site without that option uses the file given to
 `scan-all`, if any.
+
+### Add a saved WP-CLI list
+
+Put [the export](scan-a-snapshot.md#plugin-and-theme-activation) outside every site.
+In `sites.txt`, put a tab before the directory and another before the options.
+Use absolute paths without spaces for scheduled jobs. Leave the option
+out on sites without a list.
+
+<!-- docs-check: skip (your paths, exports and output directory) -->
+```sh
+printf 'shop\t/srv/copies/shop\t--client=north --wp-cli=/srv/lists/shop.json\n' > shop-sites.txt
+fleetrune scan-all --sites-file=shop-sites.txt --out=reports
+fleetrune fleet findings reports --client=north --inactive --work-list
+fleetrune fleet components reports --active
+```
 
 ## Sites on many servers
 
@@ -322,7 +337,7 @@ No result in this folder for 1 of 3 sites on the list:
 - **Composer packages** are checked when `data/osv-packagist.json` exists: the scripts then
   copy each site's `composer.lock` if present. Use the scanner from the same
   release as the scripts. They pass `--include-composer=if-present`
-  so a missing lockfile leaves no gap. This automatic check writes inventory 1.2
+  so a missing lockfile leaves no gap. This automatic check needs at least inventory 1.2
   for sites without `composer.lock`. Reading those files needs FleetRune 0.4.0 or later.
   `sftp` supports the standard WordPress layout only,
   so use `rsync` for Bedrock.

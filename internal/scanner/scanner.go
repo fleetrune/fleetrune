@@ -7,12 +7,12 @@
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
 // accepted vulnerabilities file, the list of known exploited ones and
-// the release and core checksums files
+// the release, core checksums and WP-CLI files
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
 // what it is (rawFeedHint).
-// The caller reads the last four (internal/accepted, internal/exploited,
-// internal/releases, internal/checksums). The scanner never writes and has no network or
+// The caller reads the last five (internal/accepted, internal/exploited,
+// internal/releases, internal/checksums, internal/wpcli). The scanner never writes and has no network or
 // subprocess code.
 package scanner
 
@@ -41,6 +41,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 	"github.com/fleetrune/fleetrune/internal/wordpress"
+	"github.com/fleetrune/fleetrune/internal/wpcli"
 )
 
 // Options selects what one scan does.
@@ -81,6 +82,9 @@ type Options struct {
 	// by checksums.Budget.Load and shared by sites that use the same file.
 	CoreChecksumsPath string
 	CoreChecksums     *checksums.Source
+	// WPCLI is a saved list for this site only.
+	WPCLIPath string
+	WPCLI     *wpcli.File
 }
 
 // Kind classifies a scan error. The CLI maps kinds to exit codes; the
@@ -239,6 +243,12 @@ func Run(opts Options) (*model.Inventory, error) {
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
+	if (opts.WPCLIPath != "") != (opts.WPCLI != nil) {
+		return nil, &Error{Kind: KindFatal, Reason: "internal error: the WP-CLI list was not read"}
+	}
+	if opts.WPCLI != nil && opts.WPCLI.CheckOutside(opts.Root) != nil {
+		return nil, usage("wp-cli", "must be outside the scan directory")
+	}
 	if (opts.ReleasesPath != "") != (opts.Releases != nil) {
 		return nil, &Error{Kind: KindFatal, Reason: "internal error: the release file was not read"}
 	}
@@ -341,6 +351,9 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	inv.Checks = append(inv.Checks, check)
 
+	if opts.WPCLI != nil {
+		opts.WPCLI.Apply(inv)
+	}
 	if opts.CoreChecksums != nil {
 		inv.Extend12()
 		result, check := wordpress.VerifyChecksums(root, wp, opts.CoreChecksums)
@@ -416,8 +429,10 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 		// acceptance can depend on what is known to be exploited.
 		opts.Accepted.Apply(inv)
 	}
-	if inv.ComposerDevelopmentLeftOut || needsCheckDetail(inv) || includeUncheckedRecords(inv) || inv.Client != "" {
-		// Only 1.2 records the client or what was left out.
+	if inv.Client != "" {
+		inv.Extend13()
+	}
+	if inv.ComposerDevelopmentLeftOut || needsCheckDetail(inv) || includeUncheckedRecords(inv) {
 		// Without --core-checksums its sixth check is skipped.
 		// A rematch keeps the stored reason.
 		inv.Extend12()
@@ -443,7 +458,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	return inv, nil
 }
 
-// needsCheckDetail reports a check that only format 1.2 can describe.
+// needsCheckDetail reports a check that needs at least format 1.2.
 func needsCheckDetail(inv *model.Inventory) bool {
 	for _, c := range inv.Checks {
 		if c.ReasonDetail != nil || c.NoLockfile() && *c.Reason == model.ReasonOptionalNotFound {

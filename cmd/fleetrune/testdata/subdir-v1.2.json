@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.2",
+  "scanner_version": "0.4.0-dev",
+  "collected_at": "2026-12-15T10:00:00Z",
+  "label": null,
+  "status": "complete",
+  "wordpress": {
+    "layout": "custom",
+    "version": "6.5.5"
+  },
+  "plugins": [
+    {
+      "slug": "akismet",
+      "entry_id": "akismet/akismet.php",
+      "kind": "standard",
+      "version": "5.3.3",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    },
+    {
+      "slug": "hello",
+      "entry_id": "hello.php",
+      "kind": "standard",
+      "version": "1.7.2",
+      "requires_php": null,
+      "requires_wordpress": null,
+      "origin_hint": "unknown",
+      "active": null
+    }
+  ],
+  "themes": [
+    {
+      "slug": "twentytwentyfour",
+      "version": "1.2",
+      "parent": null,
+      "requires_php": "7.0",
+      "requires_wordpress": "6.4",
+      "active": null
+    }
+  ],
+  "composer": null,
+  "composer_development_left_out": false,
+  "missing_software": null,
+  "advisories": null,
+  "composer_advisories": null,
+  "known_exploited": null,
+  "accepted_file": false,
+  "findings": null,
+  "mismatched_checksum_version": null,
+  "core_checksums": null,
+  "checks": [
+    {
+      "id": "core",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "plugins",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "themes",
+      "status": "ok",
+      "reason": null,
+      "skipped": []
+    },
+    {
+      "id": "composer",
+      "status": "skipped",
+      "reason": "optional_not_found",
+      "skipped": []
+    },
+    {
+      "id": "advisories",
+      "status": "skipped",
+      "reason": "no_dataset",
+      "skipped": []
+    },
+    {
+      "id": "core_checksums",
+      "status": "skipped",
+      "reason": "not_enabled",
+      "skipped": []
+    }
+  ]
+}

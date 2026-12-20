@@ -106,7 +106,8 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
-  The local client field is always left out, even when sending the label.
+  Cloud reads through format 1.2. The uploader leaves out the local client
+  field and activation states and sends a 1.3 scan as 1.2.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment

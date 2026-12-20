@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -107,5 +108,23 @@ func TestTwinNotRepeated(t *testing.T) {
 		if n := repeated(report.NamesOf(plugins), tc.fs); n != tc.want {
 			t.Errorf("%d findings: %d repeated, want %d", len(tc.fs), n, tc.want)
 		}
+	}
+}
+
+func TestActivationTwins(t *testing.T) {
+	in := twinSite(oldScan, "1", "1")
+	in.Plugins[0].Active, in.Plugins[1].Active = new(false), new(true)
+	for _, active := range []bool{false, true} {
+		l := Activation{Active: &active}.SelectFindings(sites(in), "", "", true)
+		if len(l.BySite) != 1 || len(l.BySite[0].Components) != 1 || l.LeftOut != 1 {
+			t.Fatalf("%v: %+v", active, l)
+		}
+		line := l.BySite[0].Components[0].Line()
+		if strings.Contains(line, "must-use") != active || strings.Contains(line, "Delete it if not needed") == active {
+			t.Errorf("%v: %s", active, line)
+		}
+	}
+	if len(in.Plugins) != 2 {
+		t.Fatal("changed the original inventory")
 	}
 }

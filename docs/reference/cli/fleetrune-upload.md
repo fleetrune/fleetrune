@@ -86,7 +86,8 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
-  The local client field is always left out, even when sending the label.
+  Cloud reads through format 1.2. The uploader leaves out the local client
+  field and activation states and sends a 1.3 scan as 1.2.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -125,14 +126,15 @@ Exit codes:
 
 The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
-valid inventory in format 1.0, 1.1 or 1.2, as `fleetrune validate` checks it, and at most
+valid inventory in format 1.0, 1.1, 1.2 or 1.3, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
 preview. A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited`
 or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
 `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it lists advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
-A rematch always writes 1.2.
+With a client name or a known activation state the scan writes
+[1.3](../inventory-schema.md#what-13-adds).
 
 Preview works without `--url`. It warns for each `SITE-ID` left in
 the template. `--send` requires the address and a completed list.
@@ -144,14 +146,17 @@ entry files match, the full preview also gives the number of records
 in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
 
-The local `client` field always stays out of the upload and `--print-body`.
+FleetRune Cloud accepts scans through 1.2. For a 1.3 scan, the uploader
+removes `client`, sets each plugin and theme's `active` to `null` and sends
+1.2. The full preview counts the original states. `--print-body` shows
+the result after removal.
 Check the site label separately. It can name the same client.
 
 A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
-needs `--include-composer` or `--remove-composer`. It keeps its format whatever is removed:
+needs `--include-composer` or `--remove-composer`. These options leave the format alone.
 1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
-takes original scans in all three formats. The uploader refuses a report
+takes original scans in 1.0, 1.1 and 1.2. The uploader refuses a report
 with `rematched: true` (exit 1). The message gives the comparison date and
 the collection date. Upload the original scan.
 

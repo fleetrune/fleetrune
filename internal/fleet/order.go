@@ -189,7 +189,7 @@ func displayOrder(v any) any {
 					if len(d.Undetermined) == 0 {
 						continue
 					}
-					checks := report.NamesOf(inv.Plugins).ManualChecks(d.Undetermined, x.Advisory, x.MinSeverity)
+					checks := report.NamesIn(inv).ManualChecks(d.Undetermined, x.Advisory, x.MinSeverity)
 					if len(checks) != 0 {
 						x.manual[site] = append(x.manual[site], checks...)
 						x.manualSummary.Add(checks)

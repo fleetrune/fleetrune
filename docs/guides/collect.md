@@ -419,6 +419,13 @@ Try one copy of each kind. The `./` means the root in the forced command. With
 
 ## List all the sites
 
+For a [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation),
+use a line like `shop rsync --wp-cli=/srv/lists/shop.json example.com:public_html`.
+Give an absolute path **on the scanning machine**, outside every site.
+Use letters, digits, dots, underscores, hyphens and slashes. The option
+also works with SFTP. Only a successful copy passes the option to the
+scan. The restricted copy login cannot run WP-CLI. Keep the export separate.
+
 For a **new list**, keep just the lines you have set up. This writes out the absolute
 paths. In an existing [hosting.txt](scan-many-sites.md#sites-on-many-servers) add lines
 with an editor. The scripts do not expand variables or quotes in the file.

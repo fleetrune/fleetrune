@@ -43,9 +43,10 @@ type item struct {
 	// named one, before any removal.
 	aboutPackages, namePackages int
 	unchecked                   []string // packages that could not be checked, before any removal
-	wasPartial                  bool     // before any removal
-	because                     string   // why the report has format 1.1 or 1.2; "" = 1.0
-	advised                     int      // components with update_advice in what would be sent
+	active, inactive            int
+	wasPartial                  bool   // before any removal
+	because                     string // why the report has format 1.1 or 1.2; "" = 1.0
+	advised                     int    // components with update_advice in what would be sent
 	reasons                     reasonState
 	sum                         [sha256.Size]byte // of the bytes that would be sent
 	size                        int
@@ -77,6 +78,7 @@ type loaded struct {
 	// As in item.
 	aboutPackages, namePackages int
 	unchecked                   []string
+	active, inactive            int
 	wasPartial                  bool
 	because                     string
 	advised                     int
@@ -93,7 +95,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if err != nil {
 		return loaded{}, safeopen.ErrUnreadable
 	}
-	_, before, err := upload.Redact(data, upload.Removal{})
+	before, err := upload.Decode(data)
 	if err != nil {
 		return loaded{}, err
 	}
@@ -106,6 +108,15 @@ func load(path string, r upload.Removal) (loaded, error) {
 		l.inv = before
 		return l, fmt.Errorf("this report was rematched locally on %s from a collection made on %s; upload the original scan instead (Cloud does not yet store rematched reports)",
 			report.FormatDate(before.MatchedAt), report.FormatDate(before.CollectedAt))
+	}
+	for item := range before.Installations() {
+		if item.Active != nil {
+			if *item.Active {
+				l.active++
+			} else {
+				l.inactive++
+			}
+		}
 	}
 	l.aboutPackages, l.namePackages = packageFindings(before)
 	l.unchecked, l.wasPartial = uncheckedPackages(before), before.Status == model.StatusPartial
@@ -209,6 +220,9 @@ func whyExtended(inv *model.Inventory, more int) string {
 	if inv.Rematched {
 		return "it records a new comparison of a saved inventory"
 	}
+	if inv.SchemaVersion == model.SchemaVersionSite {
+		return "Cloud reads through 1.2. The local client field and activation states are not sent"
+	}
 	var with []string
 	if inv.AcceptedFile {
 		with = append(with, "--accepted")
@@ -216,7 +230,7 @@ func whyExtended(inv *model.Inventory, more int) string {
 	if inv.KnownExploited != nil {
 		with = append(with, "--exploited")
 	}
-	formatOptions := 0 // of those that only 1.2 has
+	formatOptions := 0 // options that need at least 1.2
 	if inv.ReleaseData != nil {
 		with, formatOptions = append(with, "--releases"), formatOptions+1
 	}
@@ -460,6 +474,7 @@ func (it *item) read(req request) {
 	it.inv, it.hadList = l.inv, l.composer
 	it.aboutPackages, it.namePackages, it.because, it.advised = l.aboutPackages, l.namePackages, l.because, l.advised
 	it.unchecked, it.wasPartial = l.unchecked, l.wasPartial
+	it.active, it.inactive = l.active, l.inactive
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	switch {
 	case !l.reasons:

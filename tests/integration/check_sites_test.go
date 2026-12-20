@@ -353,3 +353,27 @@ func TestCheckSitesPrograms(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckSitesWPCLI(t *testing.T) {
+	run := exampleScript(t, "check-sites.sh")
+	base := filepath.Join(t.TempDir(), "fleetrune")
+	sampleData(t, filepath.Join(base, "data"), time.Hour)
+	file := filepath.Join(base, "list.json")
+	writeFile(t, file, `[{"name":"hello","status":"inactive"}]`)
+	hosting := filepath.Join(base, "hosting.txt")
+	writeFile(t, hosting, "shop rsync --wp-cli="+file+" --core-dir=wp --content-dir=content "+site("subdir")+"\n")
+	out, code := run(nil, base)
+	if code != 0 && code != 1 {
+		t.Fatalf("%d: %s", code, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(base, "inventories", time.Now().Format("2006-01-02"), "shop.json"))
+	if err != nil || !strings.Contains(string(raw), `"active": false`) {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	for _, bad := range []string{"--wp-cli=", "--wp-cli=--other", "--wp-cli=/one --wp-cli=/two", "--wp-cli=$(bad)"} {
+		writeFile(t, hosting, "shop rsync "+bad+" "+site("standard")+"\n")
+		if out, code := run(nil, base); code != 2 || strings.Contains(out, "copying shop") {
+			t.Errorf("%s: %d %s", bad, code, out)
+		}
+	}
+}

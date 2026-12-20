@@ -224,6 +224,10 @@ func describe(b *strings.Builder, it *item) {
 	}
 	line("WordPress %s (%s layout), %s, %s", report.Sanitize(wp), inv.WordPress.Layout,
 		count(len(inv.Plugins), inv.Plugins == nil, "plugin"), count(len(inv.Themes), inv.Themes == nil, "theme"))
+	active, inactive := it.active, it.inactive
+	if active+inactive > 0 {
+		line("activation: %d active, %d inactive, %d unknown (plugin and theme entries, not sent)", active, inactive, len(inv.Plugins)+len(inv.Themes)-active-inactive)
+	}
 	// The names most likely to say something about a client.
 	var own []string
 	for _, p := range inv.Plugins {

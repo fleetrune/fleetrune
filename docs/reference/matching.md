@@ -288,7 +288,7 @@ the search would take more than 5 million comparisons. Real data is far below bo
 
 The JSON has `fixed_version` for every finding. In [format 1.1](inventory-schema.md#which-version-to-update-to)
 each finding also has `update_to`: the version from the table when it is the highest `fixed_version`, and `null`
-for every other cell. When the answer is anything else, the scan writes format 1.2, in which `update_advice`
+for every other cell. When the answer is anything else, the scan needs at least format 1.2, in which `update_advice`
 holds every cell of the table: the version, the one after "not", and which row it is.
 
 Other than the table, both look at accepted findings too. When an accepted finding has the highest fix, the
@@ -296,7 +296,7 @@ table, which is about the open findings, says "at least" and their highest fix i
 ([in the JSON](inventory-schema.md#which-version-to-update-to)).
 
 The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_advice` and
-`update_to` with the same rule. From a file of format 1.2 they say what the scan said; from one of format 1.1
+`update_to` with the same rule. From a file of format 1.2 or 1.3 they say what the scan said; from one of format 1.1
 they say "at least 6.7.1" where the scan itself said "6.7.2, not 6.7.1".
 
 ## Findings without a fix
@@ -333,7 +333,7 @@ False positives (reported, not actually vulnerable):
 - **Backported fixes.** A host or vendor patches 5.3.1 in place without
   changing the version header. FleetRune reads the header.
 - **Edited version headers** in forks.
-- **Inactive plugins.** Activation is in the database, which is never read.
+- **Inactive plugins.** A [saved WP-CLI list](../guides/scan-a-snapshot.md#plugin-and-theme-activation) can mark these.
   An inactive vulnerable plugin is still reported (and is still a risk if
   its files are reachable over the web).
 - **A plugin or theme that writes `2.0` for `2.0.0`.** When an advisory is fixed in `2.0.0`, the version

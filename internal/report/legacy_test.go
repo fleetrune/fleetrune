@@ -61,12 +61,12 @@ func TestInventoryV10InStep(t *testing.T) {
 }
 
 // TestInventoryV11InStep: the 1.1 writer has the fields of model.Inventory
-// and model.Finding in the same order, except the fields added in 1.2.
+// and model.Finding in the same order, except the fields added after 1.1.
 func TestInventoryV11InStep(t *testing.T) {
 	var want []string
 	invType := reflect.TypeFor[model.Inventory]()
 	for i := range invType.NumField() {
-		if invType.Field(i).Tag.Get("since") != model.SchemaVersionAdvice {
+		if model.HasFieldsOf("1.1", invType.Field(i).Tag.Get("since")) {
 			want = append(want, jsonName(invType.Field(i)))
 		}
 	}
@@ -86,7 +86,7 @@ func TestInventoryV11InStep(t *testing.T) {
 	ft := reflect.TypeFor[model.Finding]()
 	for i := range ft.NumField() {
 		name, since := jsonName(ft.Field(i)), ft.Field(i).Tag.Get("since")
-		if _, ok := got[name]; ok != (since != model.SchemaVersionAdvice) {
+		if _, ok := got[name]; ok != model.HasFieldsOf("1.1", since) {
 			t.Errorf("a 1.1 finding has %s: %v", name, ok)
 		}
 	}

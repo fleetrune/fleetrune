@@ -200,7 +200,7 @@ func fill(v reflect.Value, path string, text func(path string) string, numbers m
 		v.SetFloat(float64(8880+len(numbers)) / 1000)
 		numbers[path] = fmt.Sprint(v.Float())
 	case reflect.Interface, reflect.Map:
-		// Plugin.Active is always null.
+		// No free text to plant here.
 	default:
 		panic("fill: " + path + " is a " + v.Kind().String())
 	}
@@ -223,6 +223,19 @@ func outputs(t testing.TB, sites ...fleet.Site) string {
 	}
 	all := bytes.Join([][]byte{js, b.Markdown(), b.Markdown(sites...), WorkList(b, a, nil, false, report.Options{Width: 200}), WorkList(b, a, nil, true, report.Options{})}, []byte("\n"))
 	return strings.ReplaceAll(string(all), `\`, "") // Markdown escapes
+}
+
+func TestActivationStaysOutOfBrief(t *testing.T) {
+	s := site("shop", finding("sample", "1.0", "00000000-0000-4000-8000-000000000001", "high", "1.1"))
+	s.Inv.Extend12()
+	before := outputs(t, s)
+	for i := range s.Inv.Plugins {
+		s.Inv.Plugins[i].Active = new(false)
+	}
+	s.Inv.Themes[0].Active = new(true)
+	if outputs(t, s) != before {
+		t.Fatal("activation changed the brief")
+	}
 }
 
 // TestNoTextReachesTheBrief puts a canary into every text field of an inventory,

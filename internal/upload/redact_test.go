@@ -137,7 +137,7 @@ func TestRedactRefuses(t *testing.T) {
 		"trailing data":   good + "{}",
 		"duplicate label": strings.Replace(good, `"status"`, `"label": null, "status"`, 1),
 		"unknown field":   strings.Replace(good, `"status"`, `"password": "x", "status"`, 1),
-		"newer format":    strings.Replace(good, `"1.0"`, `"1.3"`, 1),
+		"newer format":    strings.Replace(good, `"1.0"`, `"1.4"`, 1),
 	} {
 		if out, _, err := Redact([]byte(in), Removal{Label: true}); err == nil || out != nil {
 			t.Errorf("%s: accepted", name)
@@ -756,12 +756,12 @@ func TestRedactNewerFormat(t *testing.T) {
 	v12 := string(advisedSample(t, nil))
 	v10 := string(sample(t, nil))
 	for name, in := range map[string]string{
-		"1.3":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1),
-		"1.3, 1.0 body":  strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.3"`, 1),
+		"1.4":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1),
+		"1.4, 1.0 body":  strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.4"`, 1),
 		"1.10":           strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.10"`, 1),
 		"2.0":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "2.0"`, 1),
-		"escaped 1.3":    strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1\u002e3"`, 1),
-		"1.3 with a key": strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3", "new": {"x": [1]}`, 1),
+		"escaped 1.4":    strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1\u002e4"`, 1),
+		"1.4 with a key": strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4", "new": {"x": [1]}`, 1),
 	} {
 		if out, inv, err := Redact([]byte(in), Removal{Label: true}); !errors.Is(err, ErrSchema) || out != nil || inv != nil {
 			t.Errorf("%s: %v", name, err)
@@ -773,15 +773,15 @@ func TestRedactNewerFormat(t *testing.T) {
 		"1.3.0":     strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3.0"`, 1),
 		"01.3":      strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "01.3"`, 1),
 		"a number":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": 1.3`, 1),
-		"not JSON":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3",,`, 1),
-		"no object": `"1.3"`,
+		"not JSON":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4",,`, 1),
+		"no object": `"1.4"`,
 	} {
 		if _, _, err := Redact([]byte(in), Removal{}); err == nil || errors.Is(err, ErrSchema) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// The size limit comes first.
-	big := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1) + strings.Repeat(" ", policy.MaxOutputBytes)
+	big := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1) + strings.Repeat(" ", policy.MaxOutputBytes)
 	if _, _, err := Redact([]byte(big), Removal{}); !errors.Is(err, report.ErrTooLarge) {
 		t.Errorf("9 MiB: %v", err)
 	}
@@ -805,6 +805,11 @@ func FuzzRedact(f *testing.F) {
 	f.Add([]byte(`{"label":"x"}`), true, true, true)
 	f.Add(composerSample(f, nil), true, true, true)
 	f.Add(advisedSample(f, nil), true, true, true)
+	f.Add(advisedSample(f, func(inv *model.Inventory) {
+		inv.Extend13()
+		inv.Client = "north"
+		inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
+	}), true, true, true)
 	f.Add(advisedPackages(f, true), true, true, true)
 	f.Add(checkedSample(f, false, nil), true, true, true)
 	f.Add(checkedSample(f, true, nil), true, true, true)
@@ -817,7 +822,7 @@ func FuzzRedact(f *testing.F) {
 			return
 		}
 		got := decode(t, out)
-		if !reflect.DeepEqual(got, inv) || label && got.Label != nil || composer && got.Composer != nil {
+		if got.SchemaVersion == "1.3" || got.Client != "" || !reflect.DeepEqual(got, inv) || label && got.Label != nil || composer && got.Composer != nil {
 			t.Fatal("redaction incomplete")
 		}
 		for _, f := range got.Findings {
@@ -860,7 +865,7 @@ func TestRedactInconsistentScan(t *testing.T) {
 }
 
 func TestRedactClient(t *testing.T) {
-	original := string(advisedSample(t, nil))
+	original := strings.Replace(string(advisedSample(t, nil)), `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1)
 	for _, data := range []string{
 		strings.Replace(original, "{", `{"client":"private-team",`, 1),
 		strings.Replace(original, `"label":`, `"clie\u006et":"private-team","label":`, 1),
@@ -870,6 +875,29 @@ func TestRedactClient(t *testing.T) {
 			out, _, err := Redact([]byte(data), Removal{Label: remove})
 			if err != nil || strings.Contains(string(out), "private-team") {
 				t.Fatalf("client in upload or error: %v", err)
+			}
+		}
+	}
+}
+
+func TestRedact13(t *testing.T) {
+	original := advisedSample(t, nil)
+	for _, client := range []string{"", "private-team"} {
+		inv := decode(t, original)
+		inv.SchemaVersion, inv.Client = "1.3", client
+		inv.Plugins[0].Active = new(false)
+		data, err := report.MarshalJSON(inv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range []Removal{{}, {Label: true, Composer: true, Reasons: true}} {
+			want, _, err := Redact(original, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, got, err := Redact(data, r)
+			if err != nil || got.SchemaVersion != "1.2" || !bytes.Equal(out, want) {
+				t.Fatalf("client %q, %+v: %v\n%s", client, r, err, out)
 			}
 		}
 	}

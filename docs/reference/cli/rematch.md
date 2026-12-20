@@ -18,6 +18,7 @@ Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
+A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -26,7 +27,7 @@ Every inventory is validated first. Keep the originals for fleet diff.
   --max-advisory-age=AGE      mark old data stale as for scan (default 7d)
   --max-collection-age=AGE    older collections count as partial (default 7d,
                               also 36h or 90m).
-  --out-dir=DIR               save one 1.2 inventory per site as LABEL.json.
+  --out-dir=DIR               save one inventory per site as LABEL.json.
                               Use a new or empty directory outside every site.
                               Same permissions as scan-all. Unavailable on Windows.
                               Text prints one status line per site. JSON and
@@ -98,6 +99,9 @@ that needed site files keeps its original result, including skipped entries,
 core differences and failures. With no saved packages, or no dataset for
 them, `composer_advisories` is null. A supplied file must still be valid.
 
+A rematch keeps plugin and theme activation from the collection.
+Use `scan --wp-cli=FILE` on a fresh copy to change it.
+
 A rematch compares advisories only. It keeps `release_data` and every
 `release` object exactly as collected: they describe the
 [release file](../../guides/find-updates.md) at scan time, and
@@ -106,7 +110,7 @@ releases, scan again with `--releases`.
 
 ## Inputs and output
 
-- Give one inventory of format 1.0, 1.1 or 1.2, or a directory with up
+- Give one inventory of format 1.0, 1.1, 1.2 or 1.3, or a directory with up
   to 5,000 of them. The limit is 8 MiB per inventory on input and output.
   Newer formats are refused. Each file passes [validation](validate-and-schema.md).
   The program cannot prove who made an inventory. Protect the originals.
@@ -120,7 +124,9 @@ releases, scan again with `--releases`.
 - With `--out-dir`, text gives one line per saved file with status and
   counts. Without it, text shows each full report. Markdown and JSON
   keep their full output either way. The directory holds individual
-  [1.2 inventories](../inventory-schema.md#what-12-adds).
+  inventories in [1.2](../inventory-schema.md#what-12-adds) or
+  [1.3](../inventory-schema.md#what-13-adds). A rematch keeps the client
+  and activation states from the original scan.
   An array on stdout is for a JSON reader.
   Give the individual files to `report`, `validate` and `fleet`.
 - The parent must exist. Use the [permissions of scan-all](scan-all.md)

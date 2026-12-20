@@ -170,7 +170,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				if ft.Kind() == reflect.Pointer {
 					ft = ft.Elem()
 				}
-				if fp == "plugins[].active" || fp == "themes[].active" || fp == "composer_advisories.undetermined[].entry_id" {
+				if fp == "composer_advisories.undetermined[].entry_id" {
 					if !slices.Equal(typesOf(fn), []string{"null"}) {
 						t.Errorf("%s: must be type null", fp)
 					}
@@ -718,22 +718,71 @@ func TestClientSchema(t *testing.T) {
 	root := loadSchema(t)
 	inv := baseInventory()
 	inv.ScannerVersion = "0.4.0-dev"
-	for _, version := range []string{"1.0", "1.1", "1.2"} {
+	for _, version := range []string{"1.0", "1.1", "1.2", "1.3"} {
 		switch version {
 		case "1.1":
 			inv.Extend()
 		case "1.2":
 			inv.Extend12()
+		case "1.3":
+			inv.Extend13()
 		}
+		inv.Client = "North_2-a.b"
+		if err := Validate(inv); (err == nil) != (version == "1.3") {
+			t.Errorf("Validate %s: %v", version, err)
+		}
+		inv.Client = ""
 		doc := string(render(t, inv, FormatJSON, Options{}))
 		for _, value := range []string{`"North_2-a.b"`, `""`, "null", `"../x"`, `"x\n"`, `"a b"`, `"` + strings.Repeat("x", 101) + `"`} {
 			data := strings.Replace(doc, "{", `{"client":`+value+",", 1)
-			ok := version == "1.2" && value == `"North_2-a.b"`
+			ok := version == "1.3" && value == `"North_2-a.b"`
 			if _, err := Decode(strings.NewReader(data)); (err == nil) != ok {
 				t.Errorf("Decode %s %s: %v", version, value, err)
 			}
 			if err := schemaValidate(t, root, []byte(data)); (err == nil) != ok {
 				t.Errorf("schema %s %s: %v", version, value, err)
+			}
+		}
+	}
+}
+
+func TestActivationSchema(t *testing.T) {
+	root := loadSchema(t)
+	for _, v := range []string{"1.0", "1.1", "1.2", "1.3"} {
+		for _, tc := range []struct {
+			kind   string
+			active bool
+		}{{"standard", false}, {"must_use", true}, {"must_use", false}, {"theme", false}, {"theme", true}} {
+			inv := baseInventory()
+			inv.ScannerVersion = "0.4.0-dev"
+			if v == "1.1" {
+				inv.Extend()
+			}
+			if v == "1.2" {
+				inv.Extend12()
+			} else if v == "1.3" {
+				inv.Extend13()
+			}
+			if tc.kind == "theme" {
+				inv.Themes = []model.Theme{theme("example", "1")}
+				inv.Themes[0].Active = &tc.active
+			} else {
+				inv.Plugins = []model.Plugin{plugin("example", "1")}
+				inv.Plugins[0].Kind, inv.Plugins[0].Active = tc.kind, &tc.active
+			}
+			valid := v == "1.3" && (tc.kind != "must_use" || tc.active)
+			if err := Validate(inv); (err == nil) != valid {
+				t.Errorf("%s %+v Validate: %v", v, tc, err)
+			}
+			data, err := MarshalJSON(inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Decode(bytes.NewReader(data)); (err == nil) != valid {
+				t.Errorf("%s %+v Decode: %v", v, tc, err)
+			}
+			if err := schemaValidate(t, root, data); (err == nil) != valid {
+				t.Errorf("%s %+v schema: %v", v, tc, err)
 			}
 		}
 	}

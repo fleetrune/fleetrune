@@ -6,6 +6,10 @@ package optionfile
 
 import (
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
@@ -30,6 +34,72 @@ func Read(path string, roots []string, max int64) (data []byte, resolved string,
 		return nil, "", err
 	}
 	return read(resolved, roots, max)
+}
+
+// ReadNoFollow refuses a final link. On Unix check both the supplied
+// directories and the resolved parent. A link below a site must not
+// lead back out to an option file. Windows checks each handle on open.
+func ReadNoFollow(path string, roots []string, max int64) ([]byte, string, error) {
+	if runtime.GOOS != "windows" {
+		dir, base := filepath.Split(path)
+		if dir == "" {
+			dir = "."
+		}
+		if base == "" || base == "." || base == ".." {
+			return nil, "", safeopen.ErrNotRegular
+		}
+		real, err := outsideDir(dir, roots)
+		if err != nil {
+			return nil, "", err
+		}
+		path = filepath.Join(real, base)
+	}
+	return read(path, roots, max)
+}
+
+// Resolve one Unix directory at a time. Do not clean away a link followed
+// by ".." or follow a chain of links through a site and back out again.
+func outsideDir(dir string, roots []string) (string, error) {
+	parent := "."
+	if filepath.IsAbs(dir) {
+		parent = "/"
+	}
+	links := 0
+	for dir != "" {
+		var part string
+		part, dir, _ = strings.Cut(dir, "/")
+		if part == "" || part == "." {
+			continue
+		}
+		next := filepath.Join(parent, part)
+		info, err := os.Lstat(next)
+		if err != nil {
+			return "", safeopen.ErrUnreadable
+		}
+		if info.IsDir() {
+			parent = next
+			continue
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return "", safeopen.ErrNotRegular
+		}
+		if err := CheckOutside(parent, roots); err != nil {
+			return "", err
+		}
+		if links == safeopen.MaxLinks {
+			return "", safeopen.ErrTooManyLinks
+		}
+		links++
+		to, err := os.Readlink(next)
+		if err != nil {
+			return "", safeopen.ErrUnreadable
+		}
+		if filepath.IsAbs(to) {
+			parent = "/"
+		}
+		dir = to + "/" + dir
+	}
+	return parent, nil
 }
 
 func read(resolved string, roots []string, max int64) ([]byte, string, error) {

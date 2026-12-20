@@ -62,7 +62,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 		}
 	}
 	// WordPress data alone can leave a finding in 1.0 form even when
-	// the input was 1.2. Fill the extended lists on those findings too.
+	// the input was 1.2 or 1.3. Fill the extended lists on those findings too.
 	if inv.Advised() {
 		inv.Extend()
 	} else {

@@ -73,6 +73,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
 | `internal/releases` | Streams and validates the local release file once before scanning, then compares installed versions with public releases. Uses `advisory.CompareReleases`. |
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
+| `internal/wpcli` | Reads a saved list outside every site. Matches exact names to installed plugins and themes. A known state needs inventory 1.3. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
 | `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
@@ -80,7 +81,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). `OpenReports` checks a new or empty directory for client Markdown. `EditJSON` locks an existing directory for `accept` and uses the same atomic writer. Writes are relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by all three programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.4.0-dev`). |
-| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `brief-v1.json` stays at 1.0. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `inventory-v1.2.json` is the schema from 0.4.0. `brief-v1.json` stays at 1.0. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
 ## Data flow of a scan
@@ -110,14 +111,15 @@ scanner.Run
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
+     wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
      no matching file or version.php differs ─> partial
      compare the remaining eligible files even if version.php differs
      status = partial if any check partial/failed
      exploited.List marks findings if --exploited
   8. accepted.File.Apply(inventory) if --accepted: after everything else is
-     settled, so it cannot change it; sets schema version 1.1
-     advisory.SetUpdates(inventory) if 1.1: update_to, and update_advice with
+     settled, so it cannot change it; needs at least schema version 1.1
+     advisory.SetUpdates(inventory) if 1.1 or later: update_to, and update_advice with
      schema version 1.2 when update_to cannot say what the table names
      releases.File.Apply if --releases, schema 1.2, independent of findings
   9. report.Validate(inventory) ─> internal error if it ever fails
@@ -150,10 +152,11 @@ the collection. The uploader checks the rematch mark before redaction.
 `outdir.OpenEmpty` requires a new or empty destination. Each report must
 fit the JSON limit before the command writes it or its array separator.
 
-`--client` supplies a name for one site in format 1.2. `fleet.Clients`
+`--client` supplies a name for one site in format 1.3. `fleet.Clients`
 partitions saved inventories by that field. Client reports split both
-months before comparing site labels. The uploader removes the field
-and briefs never include it.
+months before comparing site labels. Briefs leave out the client name and
+activation states. The uploader removes the name and restores `active: null`
+for Cloud. The six checks and update advice still need 1.2.
 
 ## Rules and how they are enforced
 
@@ -191,7 +194,7 @@ and briefs never include it.
 - More than one distinct problem in one check gives reason `multiple`.
 - `status` is `partial` iff any check is `partial` or `failed`.
 - Core is type `core`, slug `wordpress` in findings and references.
-- Findings include inactive plugins (activation is unknown). Plugins with
+- Findings include inactive plugins at full severity. Plugins with
   `origin_hint: custom_update_source` get confidence `low`.
 - In the advisories check, partial wins over stale (reason `multiple` when
   both apply); `advisories.stale` keeps the staleness either way. Stale

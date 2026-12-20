@@ -4,8 +4,9 @@ FleetRune is an offline command-line scanner for WordPress. It lists core,
 plugins, must-use plugins and themes in local site folders. It can also
 list Composer packages. With data you supply, it can check for known
 vulnerabilities, find updates and compare core files against checksums.
-It runs no site code and never writes to a site. It cannot tell which
-plugins are active, detect malware or prove that a site is safe.
+It runs no site code and never writes to a site. Site files alone cannot tell which plugins are active.
+On `next`, you can supply a [saved WP-CLI list](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation).
+FleetRune cannot detect malware or prove that a site is safe.
 
 ## Install
 

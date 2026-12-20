@@ -150,6 +150,26 @@ What the code must hold to. Comments in the code and tests use these IDs.
 
 ## Threats, mitigations, tests, residual risk
 
+### Saved WP-CLI lists
+
+The [optional export](../guides/scan-a-snapshot.md#plugin-and-theme-activation)
+is untrusted. It must be outside every site. The scanner refuses a final
+link and special files. Keep the parent directories under your control.
+The same limits on hard links, mounts and concurrent changes as for
+datasets apply. Each list has a 2 MiB limit and at most 5,000 rows.
+Distinct lists together have a 32 MiB limit and at most 100,000 rows.
+One invalid row stops the run before scanning. The parser reads a fixed
+shape and rejects duplicate keys. Names never select files to open.
+See `TestWPCLIRefusals`, `TestWPCLIOutside` and `TestWPCLIScanAll` in
+`cmd/fleetrune`, and `TestRefuseFIFO`, `TestListBudget` and `FuzzParse`
+in `internal/wpcli`.
+
+The export can lie about activation. That can mislead someone using a
+filter or deciding to delete a plugin. Check first. The list cannot
+remove findings or lower severity or a threshold. Uploads and briefs leave out
+the states. Running WP-CLI separately can execute
+site code. Keep that step away from the scanner and the copy key.
+
 ### A1: malicious site content
 
 | Threat | Mitigation | Tests | Residual risk |
@@ -248,7 +268,7 @@ also holds when a fresh scan checks unchanged versions with different data
 (`TestRescanNarrowerDataset`). The source, dates and record count can
 all be copied. No digest of the records is stored.
 
-All readers of 1.2 check the age of a numbered writer and refuse a scan
+All readers of 1.2 and 1.3 check the age of a numbered writer and refuse a scan
 with an advisory fetch more than 24 hours after collection
 (`TestInventoryWriter`, `TestInventoryFetchTime`). This can catch a removed
 rematch mark. It cannot prove the site was read. A writer can change the
@@ -468,7 +488,7 @@ who can write to the upload directory.
 | Sending without wanting to | A preview is the default. `--send` on the command line is the only switch; no variable or file sets it. New sites, changed labels, Composer packages and reasons of accepted findings nobody decided on, and newer report formats are held back | `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestComposerNeedsADecision`, `TestReasonsNeedADecision`, `TestRedactRefuses` | a scheduled run sends whatever the next report of an approved site holds, such as a new custom plugin; with `--site` no label is checked, so a label added later is sent; titles and links come from the dataset, also from one you wrote yourself |
 | One client's report under another client's site | Ids come only from you. The sites file pins the label of each report; one doubtful line refuses the whole file; reports that share a label, or whose labels `scan-all` of 0.1 may have numbered, are not sent | `TestParseSitesRefuses`, `TestLabelsAreComparedExactly`, `TestSameLabelTwice`, `TestNumberedLabelsAreHeldBack`, `TestNumberedLabelsOfNewScans`, `TestScanThenUpload` (tests/integration) | an id that you typed wrong but that exists; a site that later gets the name and label of another one; a report without a label is sent with a warning only |
 | Reports for a wrong address | The run ends at the first answer that is not in the form the service uses, also for a 404 | `TestWrongAddressStopsTheRun`, `TestSendAnswers` | that address has got the token and one report, or up to three when it answers with server errors or not at all; a server that imitates the service gets all |
-| Redaction that makes a site look safer | The local client field always stays out (`TestRedactClient`). The label, the Composer packages with the findings about them, and the reasons of accepted findings can be left out. The Composer check then says it was skipped, and if nothing else was checked, the list of findings is "not checked", never empty. The full preview counts what is missing, names the packages that could not be checked and says when a partial report is sent as complete. An accepted finding stays, with its end date and `null` as the reason. The number of plugins and themes that only `composer.lock` has stays too. Every other byte stays, which is checked after each redaction. Leaving out plugins, themes or findings is refused | `TestRedact`, `TestRedactComposerFindings`, `TestRedactComposerCheck`, `TestRedactOnlyComposerChecked`, `TestUploadWithoutComposerIsAScanWithout` (tests/integration), `TestPreviewOfPackageFindings`, `TestPreviewOfUncheckedPackages`, `TestRedactReasons`, `TestReasonsIncludedOrRemoved`, `TestRedactKeepsProblems`, `TestPluginsCannotBeRemoved`, `FuzzRedact` | the service cannot tell that findings about packages, or packages that could not be checked, were left out. That a list was left out shows only in `missing_software` of format 1.1; you can edit a JSON file by hand before sending |
+| Redaction that makes a site look safer | The client field stays out and activation goes back to null in 1.2 (`TestRedactClient`, `TestRedact13`). The label, the Composer packages with the findings about them, and the reasons of accepted findings can be left out. The Composer check then says it was skipped, and if nothing else was checked, the list of findings is "not checked", never empty. The full preview counts what is missing, names the packages that could not be checked and says when a partial report is sent as complete. An accepted finding stays, with its end date and `null` as the reason. The number of plugins and themes that only `composer.lock` has stays too. Every other byte stays, which is checked after each redaction. Leaving out plugins, themes or findings is refused | `TestRedact`, `TestRedactComposerFindings`, `TestRedactComposerCheck`, `TestRedactOnlyComposerChecked`, `TestUploadWithoutComposerIsAScanWithout` (tests/integration), `TestPreviewOfPackageFindings`, `TestPreviewOfUncheckedPackages`, `TestRedactReasons`, `TestReasonsIncludedOrRemoved`, `TestRedactKeepsProblems`, `TestPluginsCannotBeRemoved`, `FuzzRedact` | the service cannot tell that findings about packages, or packages that could not be checked, were left out. That a list was left out shows only in `missing_software` of format 1.1; you can edit a JSON file by hand before sending |
 | Token leaking | Never a flag; from the environment or a file with no access for others (owner and mode are checked on the open file); one address per run; no redirect followed; HTTP/2 is off because Go's debug output for it prints headers; connections are not reused and Go's standard logger is off, because Go logs what a server adds to an answer; every test run of the program searches its output for the token | `TestToken`, `TestReadTokenFile`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestNoHTTP2`, `TestExtraBytesAfterTheAnswer`, `TestUploadPrintsNothingAServerAdds` (tests/integration) | the same user and root can read it; an ACL on the file is not seen on macOS; a mistyped https address with a valid certificate gets the token |
 | Network attacker | HTTPS only (TLS 1.2+, system roots), no flag to turn the check off; plain http only to loopback | `TestParseDestination`, `TestUnreachableAndCertificate` | like the fetcher it trusts `HTTPS_PROXY` and, on Linux, `SSL_CERT_FILE` and `SSL_CERT_DIR` |
 | Hostile answers | At most 64 KiB read, one minute per attempt, 3 attempts, waits of at most 2 minutes; text is cleaned, cut short and marked as the service's words, and nothing else a server sends is printed; a success needs the expected status and an id | `TestSendAnswers`, `TestRetryWaits`, `TestSlowReplies`, `TestHostileDetails` | a service that lies about having stored a report is believed |
@@ -517,8 +537,8 @@ Stated plainly:
 - **Without a confined reader** the scanner refuses to run (exit 4).
   On [Windows](../start/install.md#windows) the reader requires local NTFS.
   `scan-all` is unavailable.
-- **Activation status is unknown.** It lives in the database, which is never
-  read, so inactive plugins are reported and matched like active ones.
+- **Activation cannot be verified.** It lives in the database. The scanner
+  never reads it. A saved list can be stale or belong to another site.
 - **A compromised host, OS, container runtime, toolchain or release** is
   outside what the scanner can protect against.
 - **It does not judge what an AI assistant writes.** `check-answer` compares IDs, counts,

@@ -73,7 +73,7 @@ files = ["*.json"]
 # stops if the inventory schema moves on first (layouts/_partials/checks.html).
 [[module.mounts]]
 source = "../schemas/inventory-v1.json"
-target = "static/schemas/inventory-v1.2.json"
+target = "static/schemas/inventory-v1.3.json"
 [[module.mounts]]
 source = "../schemas/accepted-v1.json"
 target = "static/schemas/accepted-v1.0.json"

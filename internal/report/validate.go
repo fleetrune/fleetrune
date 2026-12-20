@@ -261,7 +261,7 @@ func Validate(inv *model.Inventory) error {
 	}
 	if inv.Rematched || inv.MatchedAt != "" || inv.MatchedBy != "" || inv.CollectionStale {
 		if !inv.Advised() || !inv.Rematched || !validTimestamp(inv.MatchedAt) {
-			return bad("matched_at", "requires format 1.2, rematched true and a UTC timestamp")
+			return bad("matched_at", "requires format 1.2 or later, rematched true and a UTC timestamp")
 		}
 		collected, _ := ParseTime(inv.CollectedAt)
 		matched, _ := ParseTime(inv.MatchedAt)
@@ -276,10 +276,11 @@ func Validate(inv *model.Inventory) error {
 		}
 	}
 	if inv.Advised() && reBefore12.MatchString(inv.MatcherVersion()) {
-		return bad(pick(inv.Rematched, "matched_by", "scanner_version"), "inconsistent with format 1.2: this FleetRune version predates 0.3.1")
+		return bad(pick(inv.Rematched, "matched_by", "scanner_version"), "inconsistent with format "+inv.SchemaVersion+": this FleetRune version predates 0.3.1")
 	}
-	if inv.Client != "" && (!inv.Advised() || !ValidClient(inv.Client)) {
-		return bad("client", "expected a client name in format 1.2")
+	siteFields := model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionSite)
+	if inv.Client != "" && (!siteFields || !ValidClient(inv.Client)) {
+		return bad("client", "expected a client name in format 1.3")
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")
@@ -297,12 +298,12 @@ func Validate(inv *model.Inventory) error {
 		return bad("", fmt.Sprintf("too many components (plugins, themes and composer packages together; limit %d)", policy.MaxComponents))
 	}
 	for i := range inv.Plugins {
-		if err := validatePlugin(&inv.Plugins[i], fmt.Sprintf("plugins[%d]", i)); err != nil {
+		if err := validatePlugin(&inv.Plugins[i], siteFields, fmt.Sprintf("plugins[%d]", i)); err != nil {
 			return err
 		}
 	}
 	for i := range inv.Themes {
-		if err := validateTheme(&inv.Themes[i], fmt.Sprintf("themes[%d]", i)); err != nil {
+		if err := validateTheme(&inv.Themes[i], siteFields, fmt.Sprintf("themes[%d]", i)); err != nil {
 			return err
 		}
 	}
@@ -457,7 +458,7 @@ func validateReferences(inv *model.Inventory) error {
 	return nil
 }
 
-func validatePlugin(p *model.Plugin, path string) error {
+func validatePlugin(p *model.Plugin, siteFields bool, path string) error {
 	switch {
 	case !matchLen(reIdentifier, p.Slug, policy.MaxIdentifierLen):
 		return bad(path+".slug", "invalid identifier")
@@ -473,13 +474,15 @@ func validatePlugin(p *model.Plugin, path string) error {
 		return bad(path+".requires_wordpress", "invalid version")
 	case !oneOf(p.OriginHint, enumOriginHints):
 		return bad(path+".origin_hint", "invalid value")
-	case p.Active != nil:
-		return bad(path+".active", "must be null in schema 1.0")
+	case p.Active != nil && !siteFields:
+		return bad(path+".active", "must be null before format 1.3")
+	case p.Kind == model.PluginMustUse && p.Active != nil && !*p.Active:
+		return bad(path+".active", "a must-use plugin cannot be inactive")
 	}
 	return nil
 }
 
-func validateTheme(t *model.Theme, path string) error {
+func validateTheme(t *model.Theme, siteFields bool, path string) error {
 	switch {
 	case !matchLen(rePath, t.Slug, policy.MaxIdentifierLen):
 		return bad(path+".slug", "invalid identifier")
@@ -491,8 +494,8 @@ func validateTheme(t *model.Theme, path string) error {
 		return bad(path+".requires_php", "invalid version")
 	case !optVersion(t.RequiresWordPress):
 		return bad(path+".requires_wordpress", "invalid version")
-	case t.Active != nil:
-		return bad(path+".active", "must be null in schema 1.0")
+	case t.Active != nil && !siteFields:
+		return bad(path+".active", "must be null before format 1.3")
 	}
 	return nil
 }
@@ -621,7 +624,7 @@ func validateUpdates(fs []model.Finding) error {
 	return nil
 }
 
-// validateAdvice checks update_advice: only in schema 1.2, and there the same on
+// validateAdvice checks update_advice: since schema 1.2, the same on
 // all findings of a component that an update clears or on none. It names the
 // highest fixed_version of them, as version or, when that is a later one, as
 // instead_of, and says the same as update_to where that is set.
@@ -699,7 +702,7 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) er
 	for i, r := range a.Undetermined {
 		field := fmt.Sprintf("%s.undetermined[%d].details", path, i)
 		if r.Details != nil && (!advised || len(r.Details) == 0 || len(r.Details) > a.Records) {
-			return bad(field, "expected one or more records in format 1.2")
+			return bad(field, "expected one or more records in format 1.2 or later")
 		}
 		details += len(r.Details)
 		for j, d := range r.Details {
@@ -1018,9 +1021,9 @@ func validateChecks(inv *model.Inventory) error {
 		case c.Reason != nil && !oneOf(*c.Reason, enumReasonValues):
 			return bad(p+".reason", "invalid value")
 		case c.ReasonDetail != nil && !validDirectoryDetail(inv, c):
-			return bad(p+".reason_detail", "expected an unreadable directory for this check and layout in format 1.2")
+			return bad(p+".reason_detail", "expected an unreadable directory for this check and layout in format 1.2 or later")
 		case deref(c.Reason) == model.ReasonOptionalNotFound && (!inv.Advised() || !c.NoLockfile() || len(c.Skipped) > 0 || inv.Composer != nil || inv.MissingSoftware != nil):
-			return bad(p+".reason", "only for a missing optional composer.lock in format 1.2")
+			return bad(p+".reason", "only for a missing optional composer.lock in format 1.2 or later")
 		case c.Status == model.CheckOK && c.Reason != nil:
 			return bad(p+".reason", `must be null when status is "ok"`)
 		case c.Status != model.CheckOK && c.Reason == nil:

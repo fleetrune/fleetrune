@@ -37,7 +37,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 
 | Program | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fleetrune scan` | complete | partial | usage, or a release file, dataset, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
+| `fleetrune scan` | complete | partial | usage, or a release file, dataset, WP-CLI list, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped; with `--fail-on`, not everything checked | usage | stale release data with `updates --since` | no inventory read or unreadable `--since` | finding or checksum threshold hit, or new update from fresh data with `updates --since` | `findings --fail-on=incomplete` hit |
@@ -75,9 +75,9 @@ fleetrune scan
      report says which check and why. Also when a requested core comparison
      has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file
-     or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
-     Nothing is written to stdout.
+     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
+     --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or
+     oversized. Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
      for and which --core-dir/--content-dir to try.
@@ -104,7 +104,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list, --releases file, accepted file or --core-checksums file.
+     --exploited list, --releases file, accepted file, --wp-cli list or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  Finding or checksum threshold hit on at least one site.
@@ -178,6 +178,11 @@ The sections below add the exact conditions.
 
 ## fleetrune scan
 
+An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
+gives 2 before scanning. This also stops `scan-all` before the first site.
+An unknown state does not make the scan partial. Activation never changes
+severity, coverage or `--fail-on`.
+
 Stale data on the status line is a warning. A scan can still exit 0.
 Stale advisory data or an old exploited list counts for `--fail-on=incomplete`.
 An unconfirmed advisory in the work list never trips a severity threshold.
@@ -187,7 +192,7 @@ An undetermined version can still make the check partial.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`/`--client`; a release file, dataset, exploited list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`/`--client`; a release file, dataset, exploited list, WP-CLI list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
 | 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 6 and 1. | report |
@@ -285,6 +290,10 @@ An accepted file never makes a scan pass that is partial: code 1 stays 1. Withou
 `--fail-on` it changes no exit code, except to 2 when the file cannot be used.
 
 ## fleetrune fleet
+
+Giving both `--active` and `--inactive` gives 2. Either filter alone
+changes what you see. `fleet findings --fail-on` still counts all states
+on the selected sites.
 
 An invalid client name or grouping gives 2. `--client` selects the sites
 for `--fail-on` and `--since`. No matching inventory gives 4. A client

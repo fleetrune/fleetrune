@@ -53,6 +53,9 @@ const (
 	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
 	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file
 	MaxSitesFileLines     = 5000      // scan-all --sites-file
+	MaxWPCLIBytes         = 2 << 20   // one WP-CLI export
+	MaxWPCLITotalBytes    = 32 << 20  // distinct exports in one scan-all
+	MaxWPCLITotalEntries  = 100000    // rows across those exports
 	MaxAcceptedBytes      = 1 << 20   // --accepted file
 	MaxAcceptedEntries    = 5000      // entries in an accepted file, and labels in one entry
 	MaxExploitedBytes     = 8 << 20   // --exploited file (the real list makes about 130 KiB)

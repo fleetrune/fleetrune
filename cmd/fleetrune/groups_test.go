@@ -18,7 +18,7 @@ func TestScanClient(t *testing.T) {
 		}
 	}
 	r := runCmd("scan", sites+"/bedrock", "--client=North_2", "--format=json")
-	if r.code != 0 || !strings.Contains(r.stdout, `"client": "North_2"`) || !strings.Contains(r.stdout, `"schema_version": "1.2"`) {
+	if r.code != 0 || !strings.Contains(r.stdout, `"client": "North_2"`) || !strings.Contains(r.stdout, `"schema_version": "1.3"`) {
 		t.Fatal(r)
 	}
 	path := tempFile(t, "a.json", r.stdout)

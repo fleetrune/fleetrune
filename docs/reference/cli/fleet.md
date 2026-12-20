@@ -21,6 +21,11 @@ subdirectories. Files that fail to load are listed on stderr and skipped, and so
 are directories without such a file (exit code 1); if nothing loads, the exit
 code is 4.
 
+For find, components, findings and updates, add --active or --inactive
+to show only plugins and themes in that state. Both leave out unknowns,
+core and Composer packages. Collect states with scan --wp-cli=FILE.
+The filter never narrows --fail-on. Leave it out for client reports.
+
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
   find       SLUG-OR-GLOB FILES...    which sites have a component, at which version
@@ -178,7 +183,7 @@ before".
 
 "Update to" is the version that clears all findings of a component that have a
 fix and brings no other known vulnerability. Findings that nobody has a fix for
-remain ("unfixed"). An inventory of schema 1.2 can name a later version than the
+remain ("unfixed"). An inventory of schema 1.2 or later can name a later version than the
 highest fix ("6.7.2, not 6.7.1"), or say that every fix in the data has a known
 vulnerability ("later than 6.7.1"). It says "at least" when that version may
 bring another one, when the sites need different versions, or when an inventory
@@ -304,6 +309,22 @@ not change that match.
 order. JSON and CSV use byte order. Sites without a client form one
 last group, “No client”, with an empty name in JSON and CSV.
 
+## Activation
+
+Give `--active` or `--inactive` to `find`, `components`, `findings` or
+`updates`. Both require a known state in the [saved inventory](../inventory-schema.md#what-13-adds).
+They leave out core, Composer packages and unknown states. An empty
+result can mean that no site had [a list](scan.md#wp-cli-lists).
+Give only one filter. Client reports cover the whole site.
+
+`findings` applies the filter to open and accepted findings and to the
+work list. Coverage and `--fail-on` still use every site selected by
+`--client`, or all supplied sites without it.
+An inactive critical finding still gives exit 5 with `--fail-on=critical`,
+even with `--active`. In `updates --since` the filter selects current
+entries. The comparison still checks the earlier version whatever
+its activation at the time. CSV columns stay the same.
+
 ## summary
 
 It starts with the totals: critical and high findings and the sites that have them, all possible
@@ -366,7 +387,7 @@ not reveal your home directory.
 UPDATE TO in the list of vulnerable components is the version that clears all findings of the component that
 have a fix, on every site that has it, and that brings no other known vulnerability. A scan or rematch checks that. An
 inventory of [schema 1.1](../inventory-schema.md#which-version-to-update-to) has the answer when it is the highest
-fixed version, and one of schema 1.2 also when it is not. The view then names the version as the scan did, and
+fixed version, and one of schema 1.2 or later also when it is not. The view then names the version as the scan did, and
 explains it below the table:
 
 - "6.7.2, not 6.7.1": the highest fix, 6.7.1, has a known vulnerability itself, and 6.7.2 does not.
@@ -390,7 +411,7 @@ always has [one](../matching.md#findings-without-a-fix).
 
 "At least 6.7.1" is no advice to install 6.7.1. Take the newest release, or scan one of the sites: the
 text of `scan` [names a later version](../matching.md#what-to-update-the-action-table) when the data has one, and
-so does its JSON when it is of schema 1.2.
+so does its JSON when it is of schema 1.2 or later.
 
 In JSON, each finding of `findings` and `diff` has the field
 [`update_advice`](../inventory-schema.md#which-version-to-update-to) of its site, `null` for inventories of schema
@@ -993,6 +1014,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `coverage` | Counts across all sites. [Release coverage](#release-coverage) |
 | `components[]` | Entries grouped by component, release data and coverage. [Release comparison](#release-comparison) |
 | `partial_sites` | Sites with partial inventories. Components may be missing. |
@@ -1039,6 +1061,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `drift_only` | Whether only components with more than one release were requested. |
 | `site_count` | Inventories included in the view. |
 | `components[]` | Plugins and themes grouped by type and slug. [Component in use](#component-in-use) |
@@ -1082,6 +1105,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `advisory` | ID or CVE number given with --advisory. Absent without that filter. |
 | `by_site[]` | Sites with open findings shown, in priority order. Only with --by=site. [Work on a site](#work-on-a-site) |
 | `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
@@ -1338,6 +1362,12 @@ installed release. JSON groups those releases under `versions`.
 | `expires` | Last day the acceptance counts, in UTC. |
 | `sites[]` | Site names for this entry. |
 
+### Activation filter
+
+| JSON field | Meaning |
+| --- | --- |
+| `active` | Only with an activation filter. True for --active, false for --inactive. Both leave out unknown entries. |
+
 ### Release comparison
 
 | JSON field | Meaning |
@@ -1356,6 +1386,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `type` | Requested component type or any. |
 | `slug` | Slug or pattern to match. |
 | `constraint` | Version filter. [Version comparison](#version-comparison) |

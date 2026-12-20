@@ -24,13 +24,14 @@ import (
 	"github.com/fleetrune/fleetrune/internal/releases"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/scanner"
+	"github.com/fleetrune/fleetrune/internal/wpcli"
 )
 
 type scanFlags struct {
 	client                                                                             string
 	releasePath, releaseAge                                                            string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
-	advisories                                                                         listFlag
+	advisories, wpCLI                                                                  listFlag
 	includeComposer, composerIfPresent, noComposerDev, offline, dryRun, noColor        bool
 	explain, listChecks, listFields, allFindings, pluginCoverage                       bool
 	set                                                                                map[string]bool
@@ -56,6 +57,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
+	fs.Var(&f.wpCLI, "wp-cli", "")
 	fs.StringVar(&f.checksums, "core-checksums", "", "")
 	fs.StringVar(&f.releasePath, "releases", "", "")
 	fs.StringVar(&f.releaseAge, "max-release-age", "7d", "")
@@ -161,6 +163,12 @@ func parseScan(args []string) (scanRequest, error) {
 	if err != nil {
 		return req, err
 	}
+	if len(f.wpCLI) > 1 {
+		return req, errors.New("give --wp-cli once, with both lists in one file")
+	}
+	if len(f.wpCLI) == 1 && (f.wpCLI.blank() || strings.HasPrefix(f.wpCLI[0], "-")) {
+		return req, errors.New("--wp-cli needs a file (--wp-cli=FILE)")
+	}
 	if strings.HasPrefix(f.checksums, "-") {
 		return req, errors.New("--core-checksums needs a file or directory (--core-checksums=FILE or DIR)")
 	}
@@ -209,6 +217,9 @@ func parseScan(args []string) (scanRequest, error) {
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Client: f.client, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
+	if len(f.wpCLI) == 1 {
+		req.opts.WPCLIPath = f.wpCLI[0]
+	}
 	return req, nil
 }
 
@@ -238,6 +249,12 @@ func cmdScan(args []string, e env) int {
 		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
 	}
 	req.opts.Now = e.now()
+	if path := req.opts.WPCLIPath; path != "" {
+		var budget wpcli.Budget
+		if req.opts.WPCLI, err = budget.Load(path, []string{req.dir}); err != nil {
+			return wpCLIFailure(e, err, "")
+		}
+	}
 	if path := req.opts.ReleasesPath; path != "" {
 		if req.opts.Releases, err = releases.Load(path, []string{req.dir}, req.opts.Now); err != nil {
 			return releaseFailure(e, err, path)
@@ -303,6 +320,14 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+func wpCLIFailure(e env, err error, where string) int {
+	if where != "" {
+		where += ": "
+	}
+	return fail(e, exitUsage, where+"--wp-cli: "+err.Error(),
+		"Use a regular file outside every site, up to 2 MiB and 5,000 entries. Save the list with wp plugin list --format=json or wp theme list --format=json.")
+}
 
 func checksumFailure(e env, err error, where, path string) int {
 	if where != "" {

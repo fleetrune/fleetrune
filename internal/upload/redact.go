@@ -32,7 +32,7 @@ import (
 // and paths that only a checksum file can list, under wp-admin/, wp-includes/
 // and the named files at the core root. Without it the site could look safer.
 //
-// The local client name is always removed, even when keeping the label.
+// The local client name and known activation states are always removed.
 // Nothing else changes, and nothing unknown is sent: the report is decoded
 // strictly, every field of the format is known, and the bytes that are sent
 // must decode to the original with exactly the removed values changed.
@@ -45,7 +45,7 @@ type Removal struct {
 	Reasons  bool // what you wrote about accepted findings
 }
 
-// knownSchemas are the inventory formats this program sends. Written out here
+// knownSchemas are the inventory formats this program reads. Written out here
 // and not taken from the model on purpose: a newer format can hold data that
 // the preview does not describe, so it is refused until the preview does.
 // 1.1 adds the reasons of accepted findings, findings about Composer packages
@@ -53,8 +53,9 @@ type Removal struct {
 // version numbers and a state, which the preview counts; the core comparison,
 // which it sums up in one line; and composer_development_left_out, which it
 // names. It also counts advisory records to check by hand. Removing Composer
-// removes these records with the rest of composer_advisories. Oldest first.
-var knownSchemas = []string{"1.0", "1.1", "1.2"}
+// removes these records with the rest of composer_advisories. Format 1.3
+// adds a client name and activation. Neither goes to Cloud. Oldest first.
+var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
@@ -62,26 +63,46 @@ var (
 	errRedact = errors.New("the details could not be removed; this is a bug, please report it")
 )
 
-// Redact validates a report and returns the bytes to send and what is in
-// them. Only the removed values change; every other byte is as in the file.
-// The same input always gives the same output, which is how the service
-// recognises a report it already has.
-func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
+// Decode checks the original report before any fields are removed.
+func Decode(data []byte) (*model.Inventory, error) {
 	inv, err := report.Decode(bytes.NewReader(data))
 	if err != nil {
 		// A newer format fails on its first field that the decoder does not
 		// know. Say why.
 		if !errors.Is(err, report.ErrTooLarge) && newer(data) {
-			return nil, nil, ErrSchema
+			return nil, ErrSchema
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	if !slices.Contains(knownSchemas, inv.SchemaVersion) {
-		return nil, nil, ErrSchema
+		return nil, ErrSchema
+	}
+	return inv, nil
+}
+
+// Redact validates a report and returns the bytes to send and what is in
+// them. Outside the removed values and the format number every byte stays.
+// The same input always gives the same output, which is how the service
+// recognises a report it already has.
+func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
+	inv, err := Decode(data)
+	if err != nil {
+		return nil, nil, err
 	}
 	want := *inv
 	e := &editor{data: data}
 	top := e.object(span{0, len(data)})
+	if inv.SchemaVersion == model.SchemaVersionSite {
+		// Cloud reads through 1.2. Keep all six checks and the advice.
+		want.SchemaVersion = model.SchemaVersionAdvice
+		e.set(top["schema_version"], `"`+want.SchemaVersion+`"`)
+		if len(inv.Plugins) > 0 {
+			e.clearActivation(top["plugins"], len(inv.Plugins), func(i int) **bool { return &want.Plugins[i].Active })
+		}
+		if len(inv.Themes) > 0 {
+			e.clearActivation(top["themes"], len(inv.Themes), func(i int) **bool { return &want.Themes[i].Active })
+		}
+	}
 	if inv.Client != "" {
 		// Remove the member with its preceding comma, or the following
 		// comma if first. Use decoded keys even for escaped field names.
@@ -126,6 +147,20 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 		return nil, nil, errRedact
 	}
 	return out, got, nil
+}
+
+// clearActivation restores the required null in each entry with a known state.
+func (e *editor) clearActivation(at span, n int, active func(int) **bool) {
+	places := e.array(at, n)
+	if e.failed {
+		return
+	}
+	for i, place := range places {
+		if state := active(i); *state != nil {
+			*state = nil
+			e.set(e.object(place)["active"], "null")
+		}
+	}
 }
 
 // schemaNumber is a format version: major and minor, without leading zeros.

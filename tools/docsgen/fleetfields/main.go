@@ -134,6 +134,7 @@ func fleetRow(b *strings.Builder, owner, name, link string) error {
 }
 
 var objectNames = map[string]string{
+	"Activation":         "Activation filter",
 	"SiteWork":           "Work on a site",
 	"ComponentWork":      "Work on a component",
 	"SiteSummary":        "Site summary",
@@ -169,6 +170,7 @@ var objectNames = map[string]string{
 
 // Qualify a name when the same key means something else in another table.
 var fleetMeanings = map[string]string{
+	"active":                                 "Only with an activation filter. True for --active, false for --inactive. Both leave out unknown entries.",
 	"advisory":                               "ID or CVE number given with --advisory. Absent without that filter.",
 	"by_site":                                "Sites with open findings shown, in priority order. Only with --by=site.",
 	"SiteWork.components":                    "Work for the rated open findings shown on this site.",

@@ -20,18 +20,20 @@ import (
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 // Such a scan writes SchemaVersionAdvice instead when update_to cannot
 // say which version to update to: the highest fix is vulnerable itself, or no
-// version is known to be clean. A scan with a client name or core checksums, or one that
+// version is known to be clean. A scan with core checksums, or one that
 // leaves out the development packages of composer.lock, writes it too. All of
-// them include the fields tagged since:"1.2".
+// them include the fields tagged since:"1.2". A client name or a known
+// plugin or theme state needs SchemaVersionSite.
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
 	SchemaVersionAdvice   = "1.2"
+	SchemaVersionSite     = "1.3"
 )
 
 // SchemaVersions are the inventory versions, oldest first. Each has every field
 // of the one before it, with the same meaning.
-var SchemaVersions = []string{SchemaVersion, SchemaVersionExtended, SchemaVersionAdvice}
+var SchemaVersions = []string{SchemaVersion, SchemaVersionExtended, SchemaVersionAdvice, SchemaVersionSite}
 
 // HasFieldsOf reports whether an inventory of format version has the fields
 // tagged since:"since". An unknown version has none of them.
@@ -160,7 +162,7 @@ type Inventory struct {
 	MatchedBy       string            `json:"matched_by,omitempty" since:"1.2" optional:"true"`
 	Rematched       bool              `json:"rematched,omitempty" since:"1.2" optional:"true"`
 	CollectionStale bool              `json:"collection_stale,omitempty" since:"1.2" optional:"true"`
-	Client          string            `json:"client,omitempty" since:"1.2" optional:"true"`
+	Client          string            `json:"client,omitempty" since:"1.3" optional:"true"`
 	Label           *string           `json:"label"` // opaque, user-supplied via --label; null if not given
 	Status          string            `json:"status"`
 	ReleaseData     *ReleaseMeta      `json:"release_data,omitempty" since:"1.2" optional:"true"`
@@ -170,8 +172,7 @@ type Inventory struct {
 	Composer        []ComposerPackage `json:"composer"`
 	// ComposerDevelopmentLeftOut: the scan was told to leave the development
 	// packages of composer.lock out (--no-composer-dev), so Composer and the
-	// findings have none of them. Only in schema 1.2, which the option makes
-	// the scan write.
+	// findings have none of them. The option needs at least schema 1.2.
 	ComposerDevelopmentLeftOut bool `json:"composer_development_left_out" since:"1.2"`
 	// MissingSoftware is the number of plugins and themes that composer.lock
 	// names and that are not in Plugins and Themes (see the function
@@ -256,7 +257,7 @@ type Plugin struct {
 	RequiresPHP       *string  `json:"requires_php"`
 	RequiresWordPress *string  `json:"requires_wordpress"`
 	OriginHint        string   `json:"origin_hint"`
-	Active            *bool    `json:"active"` // always null in schema 1.0
+	Active            *bool    `json:"active"` // null unless known from --wp-cli (1.3)
 }
 
 // Theme is one theme directory with a style.css header.
@@ -267,7 +268,7 @@ type Theme struct {
 	Parent            *string  `json:"parent"`
 	RequiresPHP       *string  `json:"requires_php"`
 	RequiresWordPress *string  `json:"requires_wordpress"`
-	Active            *bool    `json:"active"` // always null in schema 1.0
+	Active            *bool    `json:"active"` // null unless known from --wp-cli (1.3)
 }
 
 // ComposerPackage is one entry from composer.lock.
@@ -523,7 +524,7 @@ func (inv *Inventory) ChecksumsRequested() bool {
 
 // Extend makes inv an inventory with the fields tagged since:"1.1". Lists that
 // nothing has filled become [], "none found", and the missing software is
-// counted. Calling it again is harmless, also on an inventory of version 1.2.
+// counted. Calling it again is harmless, also on newer inventories.
 func (inv *Inventory) Extend() {
 	if !inv.Extended() {
 		inv.SchemaVersion = SchemaVersionExtended
@@ -543,7 +544,7 @@ func (inv *Inventory) Extend() {
 	}
 }
 
-// Extend12 makes inv one of format 1.2 and adds the check that only 1.2 has,
+// Extend12 adds the fields of format 1.2, including the sixth check,
 // skipped until --core-checksums fills it in. ComposerDevelopmentLeftOut keeps
 // what the scan set: false unless --no-composer-dev was given.
 func (inv *Inventory) Extend12() {
@@ -553,6 +554,12 @@ func (inv *Inventory) Extend12() {
 	inv.Extend()
 	inv.SchemaVersion = SchemaVersionAdvice
 	inv.Checks = append(inv.Checks, Check{ID: CheckCoreChecksums, Status: CheckSkipped, Reason: Str(ReasonNotEnabled), Skipped: []SkippedCount{}})
+}
+
+// Extend13 adds the fields of format 1.3 for a client or a known state.
+func (inv *Inventory) Extend13() {
+	inv.Extend12()
+	inv.SchemaVersion = SchemaVersionSite
 }
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and

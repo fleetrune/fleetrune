@@ -175,6 +175,18 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   component. A slug may have been closed or never listed. Check for renamed
   folders. See [Find updates](guides/find-updates.md).
 
+## WP-CLI lists
+
+- **Exit 2 with `--wp-cli`.** Give one regular file outside all sites.
+  Check the [size and row limits](reference/cli/scan.md#wp-cli-lists).
+  Keep warnings out of stdout. If a custom column or a repeated key
+  causes trouble, export only `--fields=name,status --format=json`.
+  Combine lists in one object. Do not concatenate two arrays.
+- **No matches with `--inactive`.** Check `active` in the inventory.
+  A list of active names leaves the others unknown. Check the folder
+  spelling and case. Give separate `plugins` and `themes` arrays for
+  shared names. Scan again to refresh old states.
+
 ## Core checksum errors
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
@@ -459,7 +471,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -726,10 +738,12 @@ They name the first field they do not know. For 1.2 that can be
 on a release comparison or `unknown field "composer_development_left_out"`
 on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
+A client name or a known state from `--wp-cli` needs 1.3.
+[Upgrade the reader](start/upgrade.md#from-04-to-the-next-release) before scanning again.
 
 The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
-fail today. With the Composer dataset, `check-sites.sh` writes 1.2 for sites
+fail today. With the Composer dataset, `check-sites.sh` needs at least 1.2 for sites
 without `composer.lock`.
 Use the same FleetRune version everywhere, or at least a reader that is not older
 than the scanner. `jq -r .schema_version FILE` shows what a file is.
@@ -778,7 +792,7 @@ These exit 4.
 
 ## fleetrune validate, schema, help, version
 
-In format 1.2, "inconsistent with format 1.2" means the named build is
+In 1.2 and 1.3, "inconsistent with format" means the named build is
 too old to have written the inventory. On a rematch check `matched_by`.
 "More than 24 hours after collected_at" means the file claims a scan
 with later advisory data. Check both clocks and use the original file.
@@ -877,7 +891,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
 - **"check the clocks"** next to the dataset date: the dataset's
   `fetched_at` is later than the scan time, by at most 24 hours: one of the
   clocks is wrong. Beyond 24 hours the dataset counts as stale in formats
-  1.0 and 1.1. A 1.2 scan refuses that fetch time (exit 2).
+  1.0 and 1.1. A 1.2 or 1.3 scan refuses that fetch time (exit 2).
 - **"in the future by"** next to the collection date on a rematch means
   the collection clock was ahead. The difference is rounded up to whole hours.
 - **The sample dataset is stale** from 21 December 2026, 7 days after its
@@ -904,5 +918,5 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.
-- **Inactive plugins have findings.** Activation is in the database, which
-  FleetRune never reads.
+- **Inactive plugins have findings.** A file can still be reached directly.
+  Check that the plugin is unused before deleting it. Otherwise update it.

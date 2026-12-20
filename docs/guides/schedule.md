@@ -63,7 +63,8 @@ core differences you want. The default is `FAIL_ON_INCOMPLETE=0`.
 Use the scripts and scanner from the same checkout. When the data directory
 includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-present`.
 A refused or broken lockfile still counts. An absent one leaves no gap
-and gives inventory 1.2. Reading those files needs FleetRune 0.4.0 or later.
+and needs at least inventory 1.2. A client or known activation state
+needs [1.3](../reference/inventory-schema.md#what-13-adds).
 
 If the coverage step fails, the report includes a warning and the other
 results. The next run uses the last successful list of gaps for this
@@ -139,6 +140,16 @@ confirmed updates from updates seen only in stale data.
 Stale data alone gives 3.
 A new update on a site with fresh data still gives 5. Scans have no
 update threshold.
+
+## Activation in the nightly report
+
+Refresh each [WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
+separately. In [sites.txt](scan-many-sites.md#add-a-saved-wp-cli-list) put
+`--wp-cli=FILE` after the directory and a tab. For a remote copy, put it
+before the source in [hosting.txt](collect.md#list-all-the-sites).
+The scripts pass the local file name to the scanner. They never run WP-CLI.
+An invalid list stops the run with exit 2. A change of activation alone
+does not trigger mail. A rematch keeps the state from the earlier scan.
 
 ## Core file alerts
 

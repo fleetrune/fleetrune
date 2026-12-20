@@ -203,7 +203,7 @@ func TestRematchRefusals(t *testing.T) {
 		{[]string{old, "--advisories=" + sample, "--accepted=" + old}, 2},
 		{[]string{old, "--advisories=" + sample, "--exploited=" + old}, 2},
 		{[]string{writeFile(t, "large.json", strings.Repeat(" ", policy.MaxOutputBytes+1)), "--advisories=" + sample}, 4},
-		{[]string{writeFile(t, "new.json", strings.Replace(string(b), `"1.0"`, `"1.3"`, 1)), "--advisories=" + sample}, 4},
+		{[]string{writeFile(t, "new.json", strings.Replace(string(b), `"1.0"`, `"1.4"`, 1)), "--advisories=" + sample}, 4},
 		{[]string{writeFile(t, "bad.json", strings.Replace(string(b), "akismet/akismet.php", "../"+secret, 1)), "--advisories=" + sample}, 4},
 		{[]string{writeFile(t, "bad.json", strings.Replace(string(b), "akismet/akismet.php", "unrelated/main.php", 1)), "--advisories=" + sample}, 4},
 	} {

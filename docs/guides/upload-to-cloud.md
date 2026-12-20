@@ -392,17 +392,19 @@ When nothing was compared, it says why, such as
 ### Report formats
 
 FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
-No `--remove-` flag changes the format. You do not need a separate scan
-for upload.
+The uploader reads original scans through [1.3](../reference/inventory-schema.md#what-13-adds).
+Use the same scan for local reports and upload.
 
-A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or
-a Composer dataset, even when nothing is accepted or marked. It writes
-1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when
-`--include-composer=if-present` finds no lockfile, when the report lists advisories
-to check by hand, or instead of 1.1 when
-[`update_advice` says more than `update_to`](../reference/inventory-schema.md#what-12-adds).
-A [rematch](../reference/cli/rematch.md) always writes 1.2. Upload only
-the original scan.
+A client name or a known state from [a saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
+gives 1.3. The uploader removes `client` and sets every plugin and theme's
+`active` to `null`. It sends 1.2, the oldest format that holds the six
+checks and update advice. The full preview counts active, inactive and
+unknown entries. Activation is not sent yet. The export and its path stay
+local. Check `--print-body` in private.
+
+Earlier formats keep their version. No `--remove-` flag changes it.
+Upload only the original scan. The uploader refuses a
+[rematch](../reference/cli/rematch.md).
 
 The full preview counts advisories to check by hand. The report sends their
 IDs, severity, affected versions and fixes. `--remove-composer` removes
@@ -439,7 +441,7 @@ plugin or theme keeps its own. It also sets `composer_development_left_out` to `
 scan without `--include-composer`, unless the check of `composer.lock` had a problem: that check
 stays, and so does what the field says about it. The report keeps format 1.2, also when the only
 thing that needed it was about a package. A newer format than this version of `fleetrune-upload`
-knows, such as 1.3, is not sent: it says that the report has a newer format than it can describe.
+knows, such as 1.4, is not sent: it says that the report has a newer format than it can describe.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with

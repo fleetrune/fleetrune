@@ -181,6 +181,11 @@ the scan partial.
 Each line is one job for one site. Deal with exploited findings first.
 The list then goes by highest severity, action and name.
 
+With a [saved WP-CLI list](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
+look for “inactive”. Check before you delete a plugin. If the site still
+needs it, apply the update. Direct access to a file can still put the site
+at risk. Activation does not change severity or the order of work.
+
 “Check by hand” means the match is unconfirmed. Compare the installed
 version with the ranges under “Could not be checked”. The severity comes
 from the advisory. These jobs count separately from findings. An older
