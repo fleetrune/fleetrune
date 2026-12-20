@@ -1,15 +1,18 @@
 ---
 title: "Command-line reference"
-description: "Every command of both programs, how arguments are parsed, the environment variables they read, and the built-in help topics."
+description: "Every command of the programs, how arguments are parsed, the environment variables they read, and the built-in help topics."
 weight: 10
 ---
 
 # Command-line reference
 
-Both programs of FleetRune, command by command. The help text on these
+The programs of FleetRune, command by command. The help text on these
 pages is the output of the programs themselves. The examples run from the root
 of a clone, against the made-up sites in `testdata/`. The commands that you need most are on one
 page in the [cheat sheet](../cheat-sheet.md).
+
+Build `fleetrune-upload` from `next`. No release includes it yet.
+FleetRune Cloud is not publicly available yet.
 
 ## Commands
 
@@ -31,6 +34,8 @@ page in the [cheat sheet](../cheat-sheet.md).
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download from one or more sources, write a file for each | network, the `--out` file or `--out-dir` |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
 | [`fleetrune-advisories inspect FILE`](fleetrune-advisories.md) | Validate and summarize a dataset | that file |
+| [`fleetrune-upload DIR`](fleetrune-upload.md) | Show what would be sent to FleetRune Cloud (not publicly available yet) | the inventories, the sites file |
+| [`fleetrune-upload DIR --send`](fleetrune-upload.md) | Send the approved inventories | the same, the token, network |
 
 `fleetrune` with no arguments prints this overview and exits 0, as
 `fleetrune help` does:
@@ -87,6 +92,8 @@ What the commands print and where: [output](../output.md). What they return:
 - `fleetrune-advisories` uses Go's standard flag parsing (only `inspect`
   also accepts flags after its file). Its error for a bad flag names the flag, not
   the value ("invalid arguments for fetch: unknown flag --sourc"), but suggests nothing.
+  `fleetrune-upload` uses the same parsing, accepts flags before and after its argument,
+  and its error for a bad flag is generic.
 
 ## Environment variables
 
@@ -97,8 +104,9 @@ What the commands print and where: [output](../output.md). What they return:
 | `COLUMNS` | `fleetrune` | Text width for reports, help tables and fleet views, if 40 to 300; otherwise 100. |
 | `HOME` | `fleetrune scan`, `scan-all` | Your home directory, and every directory above it, is refused as a scan directory (compared by device and inode). Without relying on `HOME`, `/root`, the usual home parents (`/home`, `/Users`, `/var/home`, `/usr/home`) and any directory directly below them owned by you are refused too, so unsetting or changing `HOME` does not get round it. |
 | `WORDFENCE_API_KEY` | `fleetrune-advisories fetch` | The API key. Required to fetch the source `wordfence`, and not used for the others; printable ASCII without spaces, up to 1024 characters. Never printed. `convert` and `inspect` ignore it. |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch` | Standard Go proxy settings for the download. |
-| `SSL_CERT_FILE`, `SSL_CERT_DIR` | `fleetrune-advisories fetch`, on Linux | A file, or directories separated by `:`, with the CA certificates to trust instead of the system's. Whoever sets them decides which servers the fetcher trusts. |
+| `FLEETRUNE_CLOUD_TOKEN` | `fleetrune-upload --send` | The token, unless `--token-file` is given. Both together are an error. Never printed. |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and lower-case forms) | `fleetrune-advisories fetch`, `fleetrune-upload --send` | Standard Go proxy settings for the connection. |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | `fleetrune-advisories fetch` and `fleetrune-upload --send`, on Linux | A file, or directories separated by `:`, with the CA certificates to trust instead of the system's. Whoever sets them decides which servers these programs trust. |
 
 Nothing else configures FleetRune: no config file, no other variables. No
 variable can widen what the scanner reads or raise a limit. Variables of
@@ -114,11 +122,11 @@ The scanner ignores these variables. Set them in the job that runs the
 
 | Variable | Default | Read by | Effect |
 | --- | --- | --- | --- |
-| `ALERT_ON` | `high,exploited` | `nightly.sh` | Which changes to report. Use `updates` alone for new releases. Each value has its own folder under `reported/`. |
+| `ALERT_ON` | `high,exploited` | `nightly.sh`, `upload-nightly.sh` | Which changes to report. Use `updates` alone for new releases. Each value has its own folder under `reported/`. |
 | `FAIL_ON_INCOMPLETE` | `0` | `nightly.sh` | `1` reports gaps that appear or go away. |
 | `BY_CLIENT` | `0` | `nightly.sh` | `1` adds [client sections](../../guides/schedule.md#client-sections) to the mail. |
 | `ALERT_COPY_WARNINGS` | `0` | `nightly.sh` | `1` reports [copy warnings](../../guides/schedule.md#copy-warnings) even on an otherwise quiet night. |
-| `REMATCH_FAILED` | `1` | `nightly.sh` | Check the last scan up to seven days old [after a failed copy](../../guides/schedule.md#when-a-copy-fails). Set to `0` to skip it. |
+| `REMATCH_FAILED` | `1` | `nightly.sh`, `upload-nightly.sh` | Check the last scan up to seven days old [after a failed copy](../../guides/schedule.md#when-a-copy-fails). Set to `0` to skip it. |
 | `REMATCH_KEEP_DAYS` | `7` | `nightly.sh` | Remove older [rematch folders](../../guides/schedule.md#when-a-copy-fails) on each run. Give 0 to 99999 days. `0` keeps them all. |
 | `FLEETRUNE_NOTIFY_URL_FILE` | unset | `notify.sh` | Private file holding the [webhook URL](../../guides/schedule.md#without-mail). Owner must be the job user or root, with no permissions for group or others. |
 | `FLEETRUNE_NOTIFY_URL` | unset | `nightly.sh`, `notify.sh` | Secret URL from the job environment. Leave unset when using the file. |
@@ -126,15 +134,18 @@ The scanner ignores these variables. Set them in the job that runs the
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
-| `FLEETRUNE_WORDFENCE` | `DIR/data/wordfence.json`, then `DIR/advisories.json` | `check-sites.sh`, also via `nightly.sh` | [Another path](../../start/first-night.md#if-the-data-has-another-name) for the WordPress dataset. Relative to the working directory. A missing file stops the job. |
+| `FLEETRUNE_WORDFENCE` | `DIR/data/wordfence.json`, then `DIR/advisories.json` | `check-sites.sh`, also via `nightly.sh` and `upload-nightly.sh` | [Another path](../../start/first-night.md#if-the-data-has-another-name) for the WordPress dataset. Relative to the working directory. A missing file stops the job. |
 | `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
 | `RSYNC_LINKS` | unset, copy links as links | `snapshot-rsync.sh` | `drop` leaves links out of the copy. The scanner then cannot report them. |
 | `RUN_DATE` | today's local date | `check-sites.sh` | Inventory folder date (`YYYY-MM-DD`). `nightly.sh` sets it so a run across midnight uses one date. |
 
-Only `nightly.sh --notify=SERVICE` enables notifications.
+`upload-nightly.sh` passes the environment to `nightly.sh`. Only
+`nightly.sh --notify=SERVICE` enables notifications. The upload script
+does not take that option.
 
 When a site asks for core checksums, `nightly.sh` adds `checksums` to its
-default.
+default. Set `ALERT_ON=high,exploited,checksums` explicitly for
+`upload-nightly.sh` in that case so both scripts use the same folder.
 
 ## Help topics
 
@@ -152,9 +163,8 @@ The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
 Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download it with the separate
-fleetrune-advisories program (the only FleetRune program that uses the
-network; it never reads website files), then scans match against that file
-offline.
+fleetrune-advisories program (it uses the network and never reads website
+files), then scans match against that file offline.
 
 1. Get a Wordfence Intelligence API key (free)
    Sign in at wordfence.com, open your account's Integrations section and

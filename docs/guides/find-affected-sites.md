@@ -190,6 +190,8 @@ morning. Scan a fresh copy to confirm what is installed now.
 
 A failed copy still needs attention. Keep this
 comparison separate from the results of [the nightly scan](schedule.md).
+For [Cloud](upload-to-cloud.md), upload the original scan. The uploader
+refuses rematched reports (exit 1).
 
 ## Next
 

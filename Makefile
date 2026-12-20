@@ -23,7 +23,7 @@ REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/fleetrune/fleetrune/internal/buildinfo.Version=$(VERSION)
 BUILD_FLAGS := -trimpath -ldflags "$(LDFLAGS)"
 BIN := bin
-CMDS := fleetrune fleetrune-advisories
+CMDS := fleetrune fleetrune-advisories fleetrune-upload
 # Windows stays source-only until native CI passes and release verification covers .exe archives.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
@@ -51,7 +51,7 @@ help: ## Show this list of targets
 		awk 'BEGIN {FS = ":.*## "} {printf "  %-17s %s\n", $$1, $$2}'
 	@echo "Variables: VERSION, GO, FUZZTIME (default $(FUZZTIME)), IMAGE, ADVISORIES_IMAGE"
 
-build: ## Build both binaries into ./bin (static, -trimpath, stripped)
+build: ## Build the binaries into ./bin (static, -trimpath, stripped)
 	@mkdir -p $(BIN)
 	@for c in $(CMDS); do \
 		echo "go build $$c ($(VERSION))"; \
@@ -92,10 +92,10 @@ lint: ## staticcheck for linux and darwin (pinned; downloads on first run)
 vuln: ## govulncheck (pinned; needs network for the vulnerability database)
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-guard: ## Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
+guard: ## Fail if the scanner links net, os/exec, plugin, internal/feed, internal/upload or raw socket/exec calls, or writes outside internal/outdir
 	GO=$(GO) scripts/guard.sh
 
-cross: ## Build both binaries for every release platform into ./bin/cross
+cross: ## Build the binaries for every release platform into ./bin/cross
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		for c in $(CMDS); do \

@@ -46,13 +46,14 @@ This is the index for readers on GitHub. Start with
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What to copy and how to add [plugin and theme activation](guides/scan-a-snapshot.md#plugin-and-theme-activation) |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
+| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Build the unreleased uploader from `next` (service not publicly available yet) |
 
 ## Reference
 
 | Page | What is in it |
 | --- | --- |
 | [Cheat sheet](reference/cheat-sheet.md) | The commands you need most, on one page; for `jq`, the [jq cheat sheet](../examples/jq-cheatsheet.md) |
-| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [rematch](reference/cli/rematch.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md) |
+| [Command line](reference/cli/_index.md) | [scan](reference/cli/scan.md), [scan-all](reference/cli/scan-all.md), [rematch](reference/cli/rematch.md), [report](reference/cli/report.md), [fleet](reference/cli/fleet.md), [validate, schema, version](reference/cli/validate-and-schema.md), [fleetrune-advisories](reference/cli/fleetrune-advisories.md), [fleetrune-upload](reference/cli/fleetrune-upload.md) |
 | [Glossary](reference/glossary.md) | Slug, inventory, dataset, advisory and the other words |
 | [Layouts](reference/layouts.md) | Which directory layouts are recognised |
 | [Output](reference/output.md) | Formats, streams, partial results and reason codes |

@@ -9,7 +9,8 @@ body:
         subprocess code by design (see docs/security/threat-model.md). Requests that
         need the scanner to connect to anything, run PHP or WP-CLI, or read
         files outside the fixed check list are out of scope for it; the
-        separate fleetrune-advisories program is the only networked part.
+        network is used only by separate programs, such as
+        fleetrune-advisories.
 
         Do not include real credentials, customer files or customer domain
         names; use synthetic examples.

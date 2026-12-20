@@ -1,5 +1,5 @@
 // Command docsgen fills the generated blocks in docs/ with the real help
-// output of both programs and with field tables made from schemas/*.json.
+// output of the programs and with field tables made from schemas/*.json.
 //
 // A block is a pair of comment lines in a Markdown file:
 //
@@ -10,13 +10,14 @@
 //
 //	help [COMMAND|TOPIC]                                 fleetrune help ...
 //	advisories-help                                      fleetrune-advisories --help
+//	upload-help                                          fleetrune-upload --help
 //	scan --explain | --list-checks | --list-data-fields  fleetrune scan ...
 //	skill-checksums                                      SHA-256 of the skill and its references
 //	fleet-fields                                         tables from the fleet views
 //	schema-fields inventory|advisories|exploited|accepted  tables from schemas/*-v1.json
 //
 // docsgen also fails when a command or topic named by `fleetrune help`, the
-// help of fleetrune-advisories, or one of the schemas has no block in docs/.
+// help of the other two programs, or one of the schemas has no block in docs/.
 //
 // It also writes the number of the current release, which site/hugo.toml names,
 // into the commands and samples of README.md, docs/ and examples/ (versions.go).
@@ -103,13 +104,13 @@ func schemaFile(name string) string {
 	return name + "-v1.json"
 }
 
-// buildBinaries builds both programs into dir with the fixed version.
+// buildBinaries builds the programs into dir with the fixed version.
 func buildBinaries(root, dir string) error {
 	goTool := os.Getenv("GO")
 	if goTool == "" {
 		goTool = "go"
 	}
-	for _, pkg := range []string{"./cmd/fleetrune", "./cmd/fleetrune-advisories", "./tools/docsgen/fleetfields"} {
+	for _, pkg := range []string{"./cmd/fleetrune", "./cmd/fleetrune-advisories", "./cmd/fleetrune-upload", "./tools/docsgen/fleetfields"} {
 		name := filepath.Base(pkg)
 		cmd := exec.Command(goTool, "build", "-trimpath", "-buildvcs=false",
 			"-ldflags", "-X "+modulePath+"/internal/buildinfo.Version="+docsVersion,

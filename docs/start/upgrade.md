@@ -7,6 +7,8 @@ weight: 40
 # Upgrade and uninstall
 
 Upgrade the scanner and fetcher together.
+The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
+No release includes it yet. FleetRune Cloud is not publicly available yet.
 FleetRune has no database to migrate or background process to restart.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
@@ -69,6 +71,11 @@ FleetRune 0.4.0 reports
 Reading 1.3 needs FleetRune 0.5.0 or later. Keep your saved inventories.
 Plain scans still write 1.0. Without either addition a scan writes the
 same format as before. A rematch keeps the client and activation states.
+
+FleetRune Cloud accepts original scans through 1.2. The
+[uploader](../guides/upload-to-cloud.md#report-formats) sends a 1.3 scan
+as 1.2 without the client name or activation states. Check the label
+separately. It can name a client.
 
 - **Scheduled scans.** Copy `notify.sh` beside `nightly.sh` for
   [notifications](../guides/schedule.md#without-mail). Check the URL

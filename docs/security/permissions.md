@@ -84,6 +84,11 @@ the following hosts.
 The fetcher needs write access to the directory of `--out` or to `--out-dir`.
 It writes a temporary file there and renames it. It never needs access to a site.
 
+`fleetrune-upload`, if you use it, also runs on a machine you control. It needs
+read access to the inventories, the sites file and the token file, and outbound
+HTTPS to the address you give. It writes no files and needs no access to any
+site.
+
 The [snapshot collector](../guides/collect.md) needs SSH access to the server and write
 access to the snapshot directory. Keep the key private to the collector. The server
 account needs read and directory search access to the exported site only.
