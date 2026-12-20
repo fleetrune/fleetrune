@@ -101,6 +101,7 @@ const (
 	ReasonSpecialFile      = "special_file"       // FIFO, socket or device; never opened
 	ReasonLimitReached     = "limit_reached"      // entry, record, size or time bound hit
 	ReasonMalformed        = "malformed"          // metadata present but not parseable
+	ReasonSlugGuess        = "slug_guess"         // component slug taken from the folder name
 	ReasonUnknownVersion   = "unknown_version"    // version missing or outside the grammar
 	ReasonUndetermined     = "undetermined"       // advisories: some versions could not be compared
 	ReasonDeadline         = "deadline_exceeded"  // scan deadline hit
@@ -391,6 +392,7 @@ type AdvisoryMeta struct {
 // ComponentRef points at one inventory component.
 type ComponentRef struct {
 	CheckedByHand bool    `json:"checked_by_hand,omitempty" since:"1.4" optional:"true" within:"composer_advisories"`
+	Until         string  `json:"until,omitempty" since:"1.4" optional:"true" within:"composer_advisories"`
 	ComponentType string  `json:"component_type"`
 	Slug          string  `json:"slug"`     // "wordpress" for core
 	EntryID       *string `json:"entry_id"` // plugins only

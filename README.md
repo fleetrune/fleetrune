@@ -70,7 +70,8 @@ fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence
 On `next`, use [`fleetrune scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
 to check a theme or plugin repository without installing WordPress.
 Give the installed slug with `--slug` or check the `Text Domain` header.
-Use `--fail-on=incomplete` to stop on a guess from the folder name.
+A guess from the folder name makes the scan partial (exit 1).
+Use `--fail-on=incomplete` for exit 6 on a gap.
 
 <a id="fleet-workflow-in-six-lines"></a>
 

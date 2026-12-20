@@ -93,7 +93,9 @@ Plugin and theme activation:
                                 and warning code. Severity and --fail-on stay the same.
   --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
                                 Use a positive duration such as 36h or 14d.
-                                Age comes from the file modification time.
+                                Compare the file modification time and scan
+                                time in whole seconds.
+                                A later second counts as after the scan.
                                 Copy with cp -p or rsync -t to keep it.
 
 Core files:
@@ -168,9 +170,14 @@ What to read:
                                 Otherwise use Text Domain in the header. If it
                                 differs from the folder name, print both. Without
                                 a usable value, warn and guess from the folder
-                                name. That gives 6 with --fail-on=incomplete.
+                                name. A guess makes the scan partial (exit 1).
+                                With --fail-on=incomplete it gives 6. A finding
+                                that counts still gives 5.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
-                                Give vendor/package once per reviewed package.
+                                Give vendor/package@YYYY-MM-DD. The last day
+                                counts in UTC. After it the branch needs checking
+                                again. Without a date the review never expires
+                                and the scan warns. Repeat for other packages.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
                                 Keep the reason in a comment above the site line.
@@ -298,8 +305,10 @@ in order and saves the choice in `wordpress.slug_source`.
 2. `header` means the theme stylesheet or main plugin file gave a valid
    `Text Domain`. If it differs from the folder name, stderr names both.
 3. `folder` means the scanner guessed from the last part of `DIR`. It
-   warns even if no advisory matches. With `--fail-on=incomplete` the
-   guess gives exit 6 unless a finding already gives 5.
+   warns and makes the scan partial (exit 1), even with no matches.
+   The plugin or theme check gives `slug_guess`, or `multiple` with
+   another problem. With `--fail-on=incomplete` the guess gives 6.
+   A finding that counts gives 5 in either case.
 
 Use 1 to
 200 ASCII letters, digits, underscores, dots or hyphens. A dot or hyphen
@@ -318,7 +327,10 @@ the repository. [Cloud](../../guides/upload-to-cloud.md#report-formats)
 has no site for component scans. Keep these reports local.
 
 The scan reads `composer.lock` if present. Add a Composer dataset to
-check its packages. Use `--include-composer` to count a missing file as
+check its packages. To record a
+[branch checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand),
+use `--composer-unversioned=vendor/package@YYYY-MM-DD` as for a site.
+Use `--include-composer` to count a missing file as
 a gap. Leave out `--core-dir`, `--content-dir`, `--core-checksums`,
 `--releases` and `--wp-cli`. See [CI for a theme](../../guides/ci.md#theme-and-plugin-repositories).
 
@@ -332,7 +344,9 @@ never runs WP-CLI. See [how to save the lists](../../guides/scan-a-snapshot.md#p
 The inventory keeps the file name without directories, modification time,
 unmatched count, warning code and whether the list was stale at the scan.
 `--max-wp-cli-age=AGE` sets the limit (default `7d`, positive, up to 3,650
-days). A list exactly that old still counts as current.
+days). A list exactly that old still counts as current. Both times
+are compared in whole seconds. A later second shows as “after the scan”.
+There is no extra allowance for clock differences.
 
 A warning counts names with no match in the inventory and lists up to
 five. Check that the export came from this site and that the scan found

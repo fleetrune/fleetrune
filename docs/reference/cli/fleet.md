@@ -396,6 +396,8 @@ and output directory. That check can also explain a file kept as `.json.old`.
 
 For a saved list in 1.4, the views show its date, age at the scan and
 number of unmatched names, even with a filter. The scan marks stale lists.
+The comparison ignores fractions of a second. A later second shows as
+“after the scan”.
 JSON keeps the original wording in `activation_lists`, including
 `(stale)`. CSV keeps the same columns and gives the notes on stderr.
 A comparison uses the later scan. Client reports omit these notes.
@@ -533,7 +535,8 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   with a build name such as `1.0+abc` has no order in fleet views.
   `find --version` lists it to check by hand (`version_unknown` is true).
   A [reviewed branch](../../guides/check-composer-packages.md#check-a-branch-by-hand)
-  says "checked by hand". CSV and JSON give `checked_by_hand` as true.
+  says "checked by hand" with the last day if given. CSV and JSON give
+  `checked_by_hand` as true. Read the date from the saved inventory.
   The automatic result stays `undetermined` and the finding count stays
   unknown. JSON omits the mark for other entries.
   For WordPress, plugins and themes, [advisory matching](../matching.md#version-comparison)

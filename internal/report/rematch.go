@@ -29,6 +29,9 @@ func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
 		line += "; compared with advisory data from " + FormatDate(inv.Advisories.FetchedAt) + "."
 	}
 	lines := []string{line, "Component versions, plugin entry details and any Composer and core checksum results are from the collection on " + date + ". No site files were read again."}
+	if inv.WordPress.Component {
+		lines[1] = "The " + Subject(inv) + " and any locked packages are from the collection on " + date + ". No repository files were read again."
+	}
 	if inv.ComposerAdvisories == nil {
 		lines = append(lines, "Composer packages were not checked against advisory data.")
 	} else {
@@ -43,7 +46,7 @@ func comparisonBuilds(inv *model.Inventory) string {
 
 // CollectionWarning says when a comparison used a list older than allowed.
 func CollectionWarning(inv *model.Inventory) string {
-	return "This comparison used a stale collection from " + FormatDate(inv.CollectedAt) + ". Scan the site again."
+	return "This comparison used a stale collection from " + FormatDate(inv.CollectedAt) + ". Scan the " + pick(inv.WordPress.Component, "repository", "site") + " again."
 }
 
 func comparisonWording(inv *model.Inventory, s string) string {

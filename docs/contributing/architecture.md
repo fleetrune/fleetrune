@@ -106,7 +106,8 @@ scanner.Run
      With --component, wordpress.ScanComponent(fs) reads one header
      from the repository root and skips core and the other type.
      Use the explicit slug, then Text Domain, then the checkout name.
-     Keep the source in 1.4 for coverage checks on saved inventories.
+     Keep the source in 1.4. A folder guess makes the selected check
+     partial with reason slug_guess or multiple.
   5. composer.Scan(fs) if --include-composer or --component
   6. advisory.Match(datasets, inventory) if --advisories: one dataset after
      the other; join reports of one vulnerability; stream records,
@@ -114,7 +115,8 @@ scanner.Run
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
-     entries. Keep branch reviews on these entries for one scan only
+     entries. Keep branch reviews on these entries for one scan only.
+     Compare the last day, if given, with the UTC day of collection
      ─> advisories Check; bad dataset ─> exit 2
      wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2

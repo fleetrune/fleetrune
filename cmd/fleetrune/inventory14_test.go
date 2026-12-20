@@ -258,3 +258,22 @@ func TestActivationListMatched(t *testing.T) {
 		has(t, cmd, r.stdout, "modification time", "cp -p", "rsync -t")
 	}
 }
+
+func TestActivationListSameSecond(t *testing.T) {
+	scanSupported(t)
+	path := tempFile(t, "list.json", "missing\n")
+	for _, delta := range []time.Duration{900 * time.Millisecond, time.Second} {
+		exported := bedrockNow.Add(delta)
+		if err := os.Chtimes(path, exported, exported); err != nil {
+			t.Fatal(err)
+		}
+		r := runAt(bedrockNow, nil, false, "scan", sites+"/bedrock", "--wp-cli="+path, "--format=json")
+		file := tempFile(t, "scan.json", r.stdout)
+		for _, view := range []result{r, runCmd("report", file), runCmd("fleet", "summary", file, "--format=json")} {
+			out := view.stderr + view.stdout
+			if view.code != 0 || !strings.Contains(out, "activation list from") || strings.Contains(out, "after the scan") != (delta >= time.Second) || strings.Contains(out, "-1 days") {
+				t.Errorf("%v: %s", delta, out)
+			}
+		}
+	}
+}

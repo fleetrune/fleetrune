@@ -36,7 +36,7 @@ func coverageOf(inv *model.Inventory) coverage {
 	if inv.WordPress.Component {
 		c.total--
 		if inv.WordPress.SlugSource == model.SlugFolder {
-			c.gaps = append(c.gaps, SlugGuess)
+			c.inventory = append(c.inventory, SlugGuess)
 		}
 	} else if inv.WordPress.Version == nil {
 		add("WordPress core", false)
@@ -72,6 +72,9 @@ func coverageOf(inv *model.Inventory) coverage {
 			if deref(check.Reason) == model.ReasonOptionalNotFound || check.ID != model.CheckAdvisories && deref(check.Reason) == model.ReasonNotEnabled {
 				continue
 			}
+		}
+		if deref(check.Reason) == model.ReasonSlugGuess {
+			continue // already counted as a gap above
 		}
 		if check.ID == model.CheckAdvisories && check.Status != model.CheckPartial {
 			c.used = false
@@ -201,13 +204,17 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 	}
 	lines := []string{"Inventory: " + inventory, "Versions: " + versions,
 		"Vulnerability data: " + data + "."}
-	if inv.WordPress.SlugSource == model.SlugFolder {
-		lines = append(lines, "Warning: "+SlugGuess+".")
-	}
 	if note := ActivationList(inv); note != "" {
 		lines = append(lines, note)
 	}
 	return append(lines, PluginCoverage(inv)...)
+}
+
+// ActivationTimes compares the list and the scan at the precision of collected_at.
+func ActivationTimes(inv *model.Inventory) (exported, collected time.Time) {
+	exported, _ = ParseTime(inv.WPCLI.ExportedAt)
+	collected, _ = ParseTime(inv.CollectedAt)
+	return exported.Truncate(time.Second), collected.Truncate(time.Second)
 }
 
 // ActivationList uses the collection time even after a rematch.
@@ -216,8 +223,7 @@ func ActivationList(inv *model.Inventory) string {
 	if m == nil {
 		return ""
 	}
-	collected, _ := ParseTime(inv.CollectedAt)
-	exported, _ := ParseTime(m.ExportedAt)
+	exported, collected := ActivationTimes(inv)
 	age := Age(exported, collected) + " old"
 	if exported.After(collected) {
 		age = "after the scan"

@@ -421,7 +421,7 @@ func TestUploadComponentRefused(t *testing.T) {
 	work := privateDir(t)
 	r := scan(t, "--component", filepath.Join(repoRoot, "testdata", "components", "forms"), "--plugin-coverage",
 		"--advisories="+filepath.Join(repoRoot, "testdata", "advisories", "sample-advisories.json"), "--format=json")
-	if r.code != 0 || !strings.Contains(r.stdout, `"component": true`) || !strings.Contains(r.stdout, `"plugin_coverage"`) {
+	if r.code != 1 || !strings.Contains(r.stdout, `"component": true`) || !strings.Contains(r.stdout, `"plugin_coverage"`) {
 		t.Fatalf("component scan: %d %s\n%s", r.code, r.stderr, r.stdout)
 	}
 	writeFile(t, filepath.Join(work, "component.json"), r.stdout)

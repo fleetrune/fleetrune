@@ -940,7 +940,8 @@ func TestRedactBranchReview(t *testing.T) {
 			r.CheckedByHand = true
 			r.Details = []model.UncheckedAdvisory{{AdvisoryID: "test", Severity: "high", Affected: []model.AffectedRange{}, AffectedVersions: []string{"1.0"}, FixedVersions: []string{}}}
 		})
-		for _, data := range [][]byte{in, bytes.Replace(in, []byte(`"checked_by_hand": true,`), []byte(`"checked_by_\u0068and": true,`), 1)} {
+		dated := bytes.Replace(in, []byte(`"checked_by_hand": true`), []byte(`"checked_by_hand": true, "until": "2030-01-01"`), 1)
+		for _, data := range [][]byte{in, dated, bytes.Replace(in, []byte(`"checked_by_hand": true,`), []byte(`"checked_by_\u0068and": true,`), 1)} {
 			for _, remove := range []bool{false, true} {
 				out, inv, err := Redact(data, Removal{Composer: remove})
 				if err != nil || inv.SchemaVersion != "1.2" || inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil || inv.HasBranchReview() {

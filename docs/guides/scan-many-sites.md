@@ -249,6 +249,11 @@ hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`
 [`--composer-unversioned`](check-composer-packages.md#check-a-branch-by-hand) and
 `--copy-failed` can be given per site. Other flags apply to the whole run.
 
+For a branch reviewed on one site, put
+`--composer-unversioned=vendor/package@YYYY-MM-DD` after the second
+tab. The last day counts in UTC. A review on the command line applies
+to every site unless its line gives another review for that package.
+
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options
 too, or give `scan-all` a directory with `--core-checksums=DIR`. A site with no matching release
 or locale has a partial scan (exit 1). A site without that option uses the file given to

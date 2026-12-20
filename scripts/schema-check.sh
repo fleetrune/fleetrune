@@ -117,8 +117,8 @@ scan theme 0 --component testdata/components/acme-theme --advisories="$ds" --adv
 scan plugin 0 --component testdata/components/forms --slug=acme-forms
 scan reviewed 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
 scan combined 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d \
-	--composer-unversioned=acme/private-toolkit --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
-scan component-coverage 0 --component testdata/components/forms --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
+	--composer-unversioned=acme/private-toolkit@2099-12-31 --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
+scan component-coverage 1 --component testdata/components/forms --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
 scan coverage 1 testdata/sites/standard --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan grouped 1 testdata/sites/standard --plugin-coverage --releases=testdata/advisories/sample-releases.json --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
@@ -319,6 +319,10 @@ sent = load(pathlib.Path(sys.argv[2]) / "upload-combined.json")
 branch = combined["composer_advisories"]["undetermined"][0]
 if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combined["wp_cli"] or combined["client"] != "north":
     sys.exit("schema-check: expected saved coverage, a list, a client ID and a branch checked by hand")
+control(inv, "invalid review date", combined, lambda d: d["composer_advisories"]["undetermined"][0].update(until="2099-02-29"))
+control(inv, "date without review", combined, lambda d: d["composer_advisories"]["undetermined"][0].pop("checked_by_hand"))
+if branch.pop("until") != "2099-12-31":
+    sys.exit("schema-check: expected the last day of the review")
 branch.pop("checked_by_hand")
 if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["checks"][4]["reason"] != "undetermined"
         or sent["composer_advisories"] != combined["composer_advisories"] or {"client", "wp_cli", "plugin_coverage"}.intersection(sent)):
@@ -326,6 +330,10 @@ if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["chec
 component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
 if component["wordpress"]["slug_source"] != "folder" or not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
     sys.exit("schema-check: expected plugin coverage for one component")
+if component["checks"][1]["reason"] != "slug_guess":
+    sys.exit("schema-check: expected a guessed slug")
+control(inv, "complete guess", component, lambda d: d.update(status="complete"))
+control(inv, "guess with explicit slug", component, lambda d: d["wordpress"].update(slug_source="flag"))
 control(inv, "activation list on a component", component, lambda d: d.update(wp_cli=combined["wp_cli"]))
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):

@@ -97,9 +97,11 @@ func AdvisoryIDNote(f model.Finding) string {
 }
 
 // noneOpenText follows a headline without open vulnerabilities.
-func noneOpenText(accepted []model.Finding) string {
-	if rated, _ := SplitInformational(accepted); len(rated) > 0 {
-		return textAllAccepted
+func noneOpenText(inv *model.Inventory, accepted []model.Finding) string {
+	rated, _ := SplitInformational(accepted)
+	if !inv.WordPress.Component {
+		return pick(len(rated) > 0, textAllAccepted, textNoFindings)
 	}
-	return textNoFindings
+	s := pick(len(rated) > 0, "The accepted findings are listed below.", "No known vulnerabilities matched.")
+	return s + " This is not proof the " + Subject(inv) + " is secure."
 }

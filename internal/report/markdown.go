@@ -62,6 +62,9 @@ func (r *mdReport) p(format string, args ...any) { fmt.Fprintf(&r.b, format, arg
 func (r *mdReport) header(asOf time.Time) {
 	inv := r.inv
 	title := "WordPress maintenance report"
+	if inv.WordPress.Component {
+		title = tf.Capitalize(Subject(inv)) + " repository report"
+	}
 	if inv.Label != nil {
 		title += ": " + md(*inv.Label)
 	}
@@ -77,6 +80,9 @@ func (r *mdReport) header(asOf time.Time) {
 			r.p("> **Warning:** %s\n\n", md(CollectionWarning(inv)))
 		}
 		r.p("Rematched %s · %s.\n\n", FormatTime(inv.MatchedAt), md(comparisonBuilds(inv)))
+	} else if inv.WordPress.Component {
+		r.p("Scanned %s with FleetRune %s. The scan reads files only and runs no code from the repository.\n\n",
+			FormatTime(inv.CollectedAt), md(inv.ScannerVersion))
 	} else {
 		r.p("Scanned %s with FleetRune %s. The scan reads files only; it does not log in to the site or run its code.\n\n",
 			FormatTime(inv.CollectedAt), md(inv.ScannerVersion))
@@ -184,7 +190,7 @@ func (r *mdReport) vulnerabilities() {
 		return
 	}
 	if inv.Advisories == nil {
-		r.p("> **Not checked:** %s\n\n", md(textComposerOnly))
+		r.p("> **Not checked:** %s\n\n", md(composerOnlyText(inv)))
 	}
 	if s := missedCoreText(inv); s != "" {
 		r.p("> **Warning:** %s\n\n", md(s))
@@ -194,7 +200,7 @@ func (r *mdReport) vulnerabilities() {
 	fs, accepted := SplitAccepted(all)
 	rated, info := SplitInformational(fs)
 	if len(rated) == 0 {
-		r.p("%s\n\n", md(noneOpenText(accepted)))
+		r.p("%s\n\n", md(noneOpenText(inv, accepted)))
 	}
 	if len(all) > 0 {
 		r.p("%s.\n\n", md(names.Headline(all)))
@@ -226,7 +232,7 @@ func (r *mdReport) vulnerabilities() {
 	}
 	if len(fs) > 0 {
 		t := tf.MarkdownTable{
-			Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
+			Headers:   []string{"Severity", "Known to be exploited", "Component", pick(r.inv.WordPress.Component, "Version", "Installed"), "Fixed in", "Advisory", "Confidence", "Acceptance", "Related", "Title"},
 			OmitEmpty: []bool{false, true, false, false, false, false, true, true, true, false},
 		}
 		for _, f := range fs {
@@ -264,7 +270,7 @@ func (r *mdReport) vulnerabilities() {
 		if len(labels) > 1 {
 			head += " (" + FormatInt(len(labels)) + ")"
 		}
-		r.p("**%s:** %s. %s\n\n", head, strings.Join(labels, ", "), undeterminedText(a.Composer, len(labels)))
+		r.p("**%s:** %s. %s\n\n", head, strings.Join(labels, ", "), undeterminedText(inv, a.Composer, len(labels)))
 		if lines := uncheckedLines(names, pending); len(lines) > 0 {
 			for _, line := range lines {
 				r.p("- %s\n", md(line))
@@ -330,9 +336,9 @@ func (r *mdReport) accepted() {
 	if len(fs) == 0 {
 		return
 	}
-	r.p("### Accepted findings\n\n%s\n\n", md(mdAccepted))
+	r.p("### Accepted findings\n\n%s\n\n", md(pick(r.inv.WordPress.Component, "These findings were reviewed and accepted for the reasons given. They are not counted above.", mdAccepted)))
 	t := tf.MarkdownTable{
-		Headers:   []string{"Severity", "Known to be exploited", "Component", "Installed", "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Related", "Title"},
+		Headers:   []string{"Severity", "Known to be exploited", "Component", pick(r.inv.WordPress.Component, "Version", "Installed"), "Fixed in", "Advisory", "Confidence", "Accepted until", "Reason", "Related", "Title"},
 		OmitEmpty: []bool{false, true, false, false, false, false, true, false, false, true, false},
 	}
 	for _, f := range fs {
@@ -349,7 +355,7 @@ func (r *mdReport) accepted() {
 // updateTable writes the action table: what to update, to which version.
 func (r *mdReport) updateTable(us []componentUpdate, names ComponentNames) {
 	t := tf.MarkdownTable{
-		Headers:   []string{"Component", "Installed", "Known to be exploited", "Critical", "High", "Medium", "Low", "No fix", "Update to"},
+		Headers:   []string{"Component", pick(r.inv.WordPress.Component, "Version", "Installed"), "Known to be exploited", "Critical", "High", "Medium", "Low", "No fix", "Update to"},
 		OmitEmpty: []bool{false, false, true, false, false, false, false, false, false},
 	}
 	for _, u := range us {

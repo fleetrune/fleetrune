@@ -60,7 +60,8 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	var req scanAllRequest
 	fs := newFlags("scan-all")
 	out := fs.String("out", "", "")
-	var advisories listFlag
+	var advisories, unversioned listFlag
+	fs.Var(&unversioned, "composer-unversioned", "")
 	fs.Var(&advisories, "advisories", "")
 	fs.BoolVar(&req.pluginCoverage, "plugin-coverage", false, "")
 	acceptedPath := fs.String("accepted", "", "")
@@ -107,6 +108,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if advisories.blank() {
 		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
+	}
+	if _, ok := advisory.BranchReviews(unversioned); !ok {
+		return req, false, errors.New("--composer-unversioned needs vendor/package or vendor/package@YYYY-MM-DD")
 	}
 	if req.verbose && !*dryRun {
 		return req, false, errors.New("--verbose needs --dry-run")
@@ -193,7 +197,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		if !*missing && req.sites[i].pluginCoverage && len(advisories) == 0 {
 			return req, false, fmt.Errorf("%s: --plugin-coverage needs --advisories", req.sites[i].where)
 		}
-		if len(req.sites[i].unversioned) > 0 && !*missing && (!composer || len(advisories) == 0) {
+		if (len(unversioned) > 0 || len(req.sites[i].unversioned) > 0) && !*missing && (!composer || len(advisories) == 0) {
 			return req, false, fmt.Errorf("%s: --composer-unversioned needs --include-composer and --advisories", req.sites[i].where)
 		}
 		if req.sites[i].checksumsPath == "" {
@@ -205,7 +209,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, composer, *dryRun, *missing
 	req.opts = scanner.Options{
-		MaxWPCLIAge: wpAge, ReleasesPath: *releasePath, MaxReleaseAge: releaseAge,
+		ComposerUnversioned: unversioned, MaxWPCLIAge: wpAge, ReleasesPath: *releasePath, MaxReleaseAge: releaseAge,
 		IncludeComposer: composer, ComposerIfPresent: optional, NoComposerDev: *noDev,
 		AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath,
 		MaxAdvisoryAge: age, Version: buildinfo.Version,
@@ -323,8 +327,8 @@ func (s *siteArg) siteOptions(text string) error {
 	for _, w := range strings.Fields(text) {
 		name, value, hasValue := strings.Cut(w, "=")
 		if name == "--composer-unversioned" {
-			if !advisory.ValidPackageName(value) {
-				return fmt.Errorf("%s: --composer-unversioned needs vendor/package", s.where)
+			if _, ok := advisory.BranchReviews([]string{value}); !ok {
+				return fmt.Errorf("%s: --composer-unversioned needs vendor/package or vendor/package@YYYY-MM-DD", s.where)
 			}
 			s.unversioned = append(s.unversioned, value)
 			continue
@@ -622,7 +626,7 @@ func cmdScanAll(args []string, e env) int {
 		for i, j := range jobs {
 			opts := req.opts
 			opts.Client = j.client
-			opts.ComposerUnversioned = j.unversioned
+			opts.ComposerUnversioned = slices.Concat(req.opts.ComposerUnversioned, j.unversioned)
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 			opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 			opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
@@ -681,7 +685,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 		opts := req.opts
 		opts.Client = j.client
-		opts.ComposerUnversioned = j.unversioned
+		opts.ComposerUnversioned = slices.Concat(req.opts.ComposerUnversioned, j.unversioned)
 		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 		opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
@@ -724,6 +728,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 		written[j.file] = true
 		warnWPCLI(e, subject, opts.WPCLI, inv)
+		warnReviews(e, subject, opts.ComposerUnversioned, inv)
 		scanNotes(env{stdout: io.Discard, stderr: e.stderr, getenv: e.getenv}, inv, 0, subject, refreshDirs(opts))
 		if opts.Accepted != nil {
 			warnSeveral(e, subject, opts.Accepted)

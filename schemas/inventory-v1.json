@@ -316,6 +316,21 @@
       "else": { "properties": { "wordpress": { "properties": { "slug_source": false } } } }
     },
     {
+      "description": "A guess from the folder name makes the plugin or theme check partial.",
+      "if": { "properties": { "wordpress": { "required": ["slug_source"], "properties": { "slug_source": { "const": "folder" } } } } },
+      "then": {
+        "properties": {
+          "status": { "const": "partial" },
+          "checks": { "contains": { "properties": {
+            "id": { "enum": ["plugins", "themes"] },
+            "status": { "const": "partial" },
+            "reason": { "enum": ["slug_guess", "multiple"] }
+          } } }
+        }
+      },
+      "else": { "properties": { "checks": { "items": { "not": { "properties": { "reason": { "const": "slug_guess" } } } } } } }
+    },
+    {
       "description": "Format 1.3 or later allows a client ID or a known plugin or theme state. Earlier formats require null for active.",
       "if": { "properties": { "schema_version": { "enum": ["1.3", "1.4"] } } },
       "else": {
@@ -1153,6 +1168,10 @@
             "details": { "items": { "properties": { "incomplete": { "const": false } } } }
           }
         }
+      }, {
+        "description": "Only a package marked as checked by hand can have an expiry date.",
+        "if": { "required": ["until"] },
+        "then": { "required": ["checked_by_hand"] }
       }],
       "description": "A Composer package that could not be compared, in one version. When both groups have it in that version, the runtime one stands for both.",
       "type": "object",
@@ -1165,6 +1184,12 @@
         "composer_group"
       ],
       "properties": {
+        "until": {
+          "description": "Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day.",
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
         "checked_by_hand": { "type": "boolean", "const": true, "description": "Since 1.4. The operator reviewed this branch for this scan." },
         "component_type": {
           "type": "string",
@@ -1887,6 +1912,7 @@
             "special_file",
             "limit_reached",
             "malformed",
+            "slug_guess",
             "unknown_version",
             "undetermined",
             "deadline_exceeded",
@@ -1929,6 +1955,11 @@
               "reason_detail": { "enum": ["wp-content/themes", "web/app/themes", "themes"] }
             } }
           ] }
+        },
+        {
+          "description": "slug_guess applies only to a partial plugin or theme check.",
+          "if": { "properties": { "reason": { "const": "slug_guess" } } },
+          "then": { "properties": { "id": { "enum": ["plugins", "themes"] }, "status": { "const": "partial" } } }
         },
         {
           "description": "optional_not_found applies only to a skipped Composer check with no refused entries.",

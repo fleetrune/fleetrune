@@ -355,7 +355,7 @@ func (f *File) Metadata(inv *model.Inventory, maxAge time.Duration) *model.WPCLI
 	}
 	collected, _ := report.ParseTime(inv.CollectedAt)
 	missing, drop := f.Unmatched(inv)
-	m := &model.WPCLIMeta{File: name, ExportedAt: f.exported.Format(time.RFC3339Nano), Unmatched: len(missing), Stale: collected.Sub(f.exported) > maxAge}
+	m := &model.WPCLIMeta{File: name, ExportedAt: f.exported.Format(time.RFC3339Nano), Unmatched: len(missing), Stale: collected.Truncate(time.Second).Sub(f.exported.Truncate(time.Second)) > maxAge}
 	if drop {
 		m.Warning = model.Str(model.WPCLIDropPHP)
 	} else if m.Unmatched > 0 {

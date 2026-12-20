@@ -34,7 +34,8 @@ Copy [the component example](../../examples/github-actions-component.yml)
 to `.github/workflows/component.yml`. It runs on `ubuntu-latest`.
 
 1. Set the repository variable `FLEETRUNE_REF` to the full 40-character
-   SHA of a reviewed FleetRune commit with `wordpress.slug_source`.
+   SHA of a reviewed FleetRune commit with `wordpress.slug_source`
+   in `scan --list-data-fields` and `slug_guess` in `scan --list-checks`.
    No release has this yet. The job builds both programs at that commit.
 2. Add the secret `WORDFENCE_API_KEY` as [below](#github-actions).
 3. Set `COMPONENT_SLUG` in the workflow to the installed slug. Leave it
@@ -43,7 +44,12 @@ to `.github/workflows/component.yml`. It runs on `ubuntu-latest`.
    the slug yourself if a pull request could change the header.
 
 The default `FAIL_ON` is `high,exploited,incomplete`. A guess from the
-folder name fails the job. The daily cache, missing key and
+folder name makes the scan partial and fails the default job (exit 6).
+With `high,exploited` alone and no finding that counts, the scanner
+exits 1 and the workflow passes with a warning. A finding that counts
+still fails the job (exit 5). Check the installed slug and scan again.
+
+The daily cache, missing key and
 `MAX_DATA_AGE` rules are the same as for a site. The job names old
 datasets, puts the report in the job summary and saves the inventory
 as `component-inventory`, including on a finding. Keep both private.

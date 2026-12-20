@@ -602,3 +602,26 @@ func TestManualBranchCheck(t *testing.T) {
 		}
 	}
 }
+
+func FuzzBranchReviews(f *testing.F) {
+	for _, value := range []string{"acme/http", "Acme/HTTP@2028-02-29", "acme/http@", "acme/http@2027-02-29", "acme/*", "acme/http@2028-01-01\n"} {
+		f.Add(value)
+	}
+	f.Fuzz(func(t *testing.T, value string) {
+		reviews, ok := BranchReviews([]string{value})
+		if !ok {
+			return
+		}
+		name, date, dated := strings.Cut(value, "@")
+		until, found := reviews[model.LowerASCII(name)]
+		if !ValidPackageName(name) || !found || len(reviews) != 1 || until != date {
+			t.Fatal("invalid package review")
+		}
+		if dated {
+			day, err := time.Parse(time.DateOnly, until)
+			if err != nil || day.Format(time.DateOnly) != until {
+				t.Fatal("invalid last day")
+			}
+		}
+	})
+}

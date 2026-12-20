@@ -386,6 +386,14 @@ var corePackages = []string{"johnpbloch/wordpress", "johnpbloch/wordpress-core",
 // core.
 func IsCorePackage(name string) bool { return slices.Contains(corePackages, strings.ToLower(name)) }
 
+// ReviewText gives the last day when the operator supplied one.
+func ReviewText(until string) string {
+	if until != "" {
+		return "checked by hand until " + until
+	}
+	return "checked by hand"
+}
+
 // packageNote is the note about a Composer package in the package lists: its
 // advisories, or why there may be more than the list shows.
 func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Finding) string {
@@ -394,15 +402,15 @@ func packageNote(inv *model.Inventory, p model.ComposerPackage, fs []model.Findi
 		return v
 	}
 	if v == "" && IsCorePackage(p.Name) {
-		return "not checked here: see WordPress core"
+		return pick(inv.WordPress.Component, "not checked as a package", "not checked here: see WordPress core")
 	}
 	for _, r := range inv.ComposerAdvisories.Undetermined {
 		if r.Slug == p.Name && deref(r.InstalledVersion) == p.Version {
 			if v == "" {
-				return pick(r.CheckedByHand, "checked by hand", "could not be checked")
+				return pick(r.CheckedByHand, ReviewText(r.Until), "could not be checked")
 			}
 			if r.CheckedByHand {
-				return v + ", checked by hand"
+				return v + ", " + ReviewText(r.Until)
 			}
 		}
 	}
@@ -798,6 +806,21 @@ func (n ComponentNames) Headline(fs []model.Finding) string {
 		s += "; " + acceptedPhrase(accepted)
 	}
 	return s
+}
+
+// Subject names what was scanned, including a repository without a site.
+func Subject(inv *model.Inventory) string {
+	if inv.WordPress.Component {
+		return pick(len(inv.Plugins) == 1, "plugin", "theme")
+	}
+	return "site"
+}
+
+func composerOnlyText(inv *model.Inventory) string {
+	if inv.WordPress.Component {
+		return "No advisory dataset was given for the " + Subject(inv) + ". Only packages in composer.lock can be checked."
+	}
+	return textComposerOnly
 }
 
 // Wording shared by the text and markdown reports.

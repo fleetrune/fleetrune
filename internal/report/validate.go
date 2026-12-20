@@ -103,7 +103,7 @@ var (
 	enumLayoutValues     = []string{model.LayoutStandard, model.LayoutBedrock, model.LayoutCustom}
 	enumCheckIDValues    = []string{model.CheckCore, model.CheckPlugins, model.CheckThemes, model.CheckComposer, model.CheckAdvisories, model.CheckCoreChecksums}
 	enumCheckStatuses    = []string{model.CheckOK, model.CheckPartial, model.CheckSkipped, model.CheckFailed, model.CheckStale}
-	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleCollection, model.ReasonStaleDataset, model.ReasonOptionalNotFound, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
+	enumReasonValues     = []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleCollection, model.ReasonStaleDataset, model.ReasonOptionalNotFound, model.ReasonNotFound, model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached, model.ReasonMalformed, model.ReasonSlugGuess, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	enumPluginKinds      = []string{model.PluginStandard, model.PluginMustUse}
 	enumOriginHints      = []string{model.OriginUnknown, model.OriginCustomUpdateSource}
 	enumComposerGroups   = []string{model.ComposerRuntime, model.ComposerDevelopment}
@@ -441,6 +441,10 @@ func validateComponent(inv *model.Inventory) error {
 	}
 	for _, c := range inv.Checks[:3] {
 		if c.ID == selected {
+			if inv.WordPress.SlugSource == model.SlugFolder && (c.Status != model.CheckPartial ||
+				deref(c.Reason) != model.ReasonSlugGuess && deref(c.Reason) != model.ReasonMultipleReasons) {
+				return bad(path, "a guessed slug requires a partial component check")
+			}
 			if c.Status != model.CheckOK && c.Status != model.CheckPartial {
 				return bad(path, "expected the component check to have run")
 			}
@@ -567,6 +571,9 @@ func validateReferences(inv *model.Inventory) error {
 	}
 	if inv.ComposerAdvisories != nil {
 		for i, r := range inv.ComposerAdvisories.Undetermined {
+			if r.Until != "" && (!r.CheckedByHand || !ValidDate(r.Until) || r.Until < FormatDate(inv.CollectedAt)) {
+				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].until", i), "requires a branch review and a valid date on or after the scan day")
+			}
 			if r.CheckedByHand && (!model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionCoverage) || inv.Rematched || !advisory.Reviewable(r)) {
 				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].checked_by_hand", i), "requires a dev branch with advisory details in an original scan in format 1.4")
 			}
@@ -837,7 +844,7 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) er
 		if err := validateRef(r.ComponentType, r.Slug, r.EntryID, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
 			return err
 		}
-		if !composer && r.CheckedByHand {
+		if !composer && (r.CheckedByHand || r.Until != "") {
 			return bad(field, "only a Composer package can be marked as checked by hand")
 		}
 		if (r.ComponentType == model.ComponentComposer) != composer {
@@ -1145,6 +1152,9 @@ func validateChecks(inv *model.Inventory) error {
 			return bad(p+".reason", "invalid value")
 		case c.ReasonDetail != nil && !validDirectoryDetail(inv, c):
 			return bad(p+".reason_detail", "expected an unreadable directory for this check and layout in format 1.2 or later")
+		case deref(c.Reason) == model.ReasonSlugGuess && (inv.WordPress.SlugSource != model.SlugFolder ||
+			c.Status != model.CheckPartial || c.ID != model.CheckPlugins && c.ID != model.CheckThemes):
+			return bad(p+".reason", "only for a partial plugin or theme check with a guessed slug")
 		case deref(c.Reason) == model.ReasonOptionalNotFound && (!inv.Advised() || !c.NoLockfile() || len(c.Skipped) > 0 || inv.Composer != nil || inv.MissingSoftware != nil):
 			return bad(p+".reason", "only for a missing optional composer.lock in format 1.2 or later")
 		case c.Status == model.CheckOK && c.Reason != nil:

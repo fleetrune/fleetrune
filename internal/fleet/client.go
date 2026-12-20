@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -51,9 +52,17 @@ func (h ClientHeader) Report(s Site) []byte {
 	return h.Reports([]Site{s})
 }
 
+func repositoriesOnly(sites []Site) bool {
+	return len(sites) > 0 && !slices.ContainsFunc(sites, func(s Site) bool { return s.Inv == nil || !s.Inv.WordPress.Component })
+}
+
 // Reports shares one heading and one set of credits across the client's sites.
 func (h ClientHeader) Reports(sites []Site) []byte {
-	r := h.start("Website maintenance report")
+	title := "Website maintenance report"
+	if repositoriesOnly(sites) {
+		title = "Component repository report"
+	}
+	r := h.start(title)
 	h.summary(r, sites, nil)
 	for _, s := range clientSites(sites) {
 		r.site(SiteDiff{Site: s.Name, after: s.Inv})
@@ -178,6 +187,7 @@ func (h ClientHeader) summary(r *clientReport, sites []Site, changes []SiteDiff)
 	case !releases:
 		status = "No open findings were found in the software checked."
 	}
+	repositories := repositoriesOnly(sites)
 	var counts []string
 	if comparedFixes {
 		counts = append(counts, report.FormatInt(fixed)+" fixed")
@@ -189,12 +199,12 @@ func (h ClientHeader) summary(r *clientReport, sites []Site, changes []SiteDiff)
 	}
 	if compared {
 		counts = append(counts, plural(made, "update made", "updates made"))
-	} else {
+	} else if !repositories {
 		counts = append(counts, "Fixes and updates made need two scans to compare")
 	}
 	if releases {
 		counts = append(counts, plural(available, "update available", "updates available"))
-	} else {
+	} else if !repositories {
 		counts = append(counts, "Updates available are unknown")
 	}
 	fmt.Fprintf(r, "\n%s\n\n%s. Data date (oldest): %s.\n", status, strings.Join(counts, ". "), cmp.Or(date, "unknown"))
@@ -225,6 +235,13 @@ func (r *clientReport) site(s SiteDiff) {
 		r.changes(s)
 	}
 	r.WriteString("### What was checked\n\n" + clientCoverage(inv) + "\n")
+	if inv.WordPress.Component {
+		kind := report.Subject(inv)
+		fmt.Fprintf(r, "\nThe scan covered one %s repository. This is not proof the %s is secure.\n", kind, kind)
+		if inv.WordPress.SlugSource == model.SlugFolder {
+			r.WriteString("\nThe name used to match vulnerabilities is a guess from the folder name. Check it by hand.\n")
+		}
+	}
 	if c := inv.PluginCoverage; c != nil && len(c.Plugins)+len(c.Themes) > 0 {
 		var missing []string
 		if n := len(c.Plugins); n > 0 {
@@ -246,23 +263,26 @@ func (r *clientReport) site(s SiteDiff) {
 	} else {
 		r.WriteString("\nThe scan could not establish which vulnerabilities are open or accepted.\n")
 	}
-	r.updates(inv, false)
+	if !inv.WordPress.Component {
+		r.updates(inv, false)
+	}
 }
 
 func (r *clientReport) manualChecks(inv *model.Inventory) {
 	names := report.NamesIn(inv)
-	count, reviewed := 0, 0
+	count := 0
+	reviewed := map[string]int{}
 	for _, d := range report.Datasets(inv) {
 		for _, c := range names.ManualChecks(d.Undetermined, "", "") {
 			if c.CheckedByHand {
-				reviewed++
+				reviewed[c.Until]++
 			} else {
 				count++
 			}
 		}
 	}
-	if reviewed > 0 {
-		fmt.Fprintf(r, "\n%s checked by hand.\n", plural(reviewed, "item", "items"))
+	for _, until := range slices.Sorted(maps.Keys(reviewed)) {
+		fmt.Fprintf(r, "\n%s %s.\n", plural(reviewed[until], "item", "items"), report.ReviewText(until))
 	}
 	if count > 0 {
 		fmt.Fprintf(r, "\n%s to check by hand.\n", plural(count, "item", "items"))
@@ -288,6 +308,8 @@ func clientCoverage(inv *model.Inventory) string {
 				gaps = append(gaps, part.name+" could not be checked")
 			}
 		}
+	} else if inv.WordPress.Component {
+		gaps = append(gaps, "the "+report.Subject(inv)+" was outside the check")
 	} else {
 		gaps = append(gaps, "WordPress, plugins and themes were outside the check")
 	}
@@ -545,11 +567,19 @@ func clientFinding(f model.Finding) []string {
 // Updates lists releases site by site so a private copy and a public
 // plugin with the same name never share a version.
 func (h ClientHeader) Updates(sites []Site, all bool) []byte {
-	r := h.start("Website updates")
+	title := "Website updates"
+	if repositoriesOnly(sites) {
+		title = "Component repositories"
+	}
+	r := h.start(title)
 	h.summary(r, sites, nil)
 	for _, s := range clientSites(sites) {
 		r.WriteString("\n## " + md(s.Name) + "\n\nScanned on " + report.FormatTime(s.Inv.CollectedAt) + ".\n")
-		r.updates(s.Inv, all)
+		if s.Inv.WordPress.Component {
+			r.WriteString("\nRepository scans do not compare public releases.\n")
+		} else {
+			r.updates(s.Inv, all)
+		}
 	}
 	return r.finish()
 }

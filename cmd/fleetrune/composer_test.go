@@ -275,3 +275,71 @@ func TestBranchReviewViews(t *testing.T) {
 		}
 	}
 }
+
+func TestComposerReviewExpiry(t *testing.T) {
+	scanSupported(t)
+	const mark = "--composer-unversioned=acme/private-toolkit"
+	scan := func(date, suffix string) result {
+		return runAt(at(date, "23:59:59"), nil, false, append(exploitedScan, mark+suffix, "--format=json")...)
+	}
+	if r := scan("2026-12-15", ""); r.code != 0 || !strings.Contains(r.stderr, "review never expires") {
+		t.Error(r.code, r.stderr)
+	}
+	for _, bad := range []string{"@", "@2026-02-29", "@2026-1-01", "@2026-12-15@2026-12-16", "@secret"} {
+		if r := scan("2026-12-15", bad); r.code != exitUsage || strings.Contains(r.stderr, "secret") {
+			t.Error(bad, r.code, r.stderr)
+		}
+	}
+	const end = "@2026-12-15"
+	expired := scan("2026-12-16", end)
+	if expired.code != exitPartial || !strings.Contains(expired.stdout, `"schema_version": "1.2"`) || strings.Contains(expired.stdout, "checked_by_hand") || strings.Contains(expired.stdout, `"until"`) {
+		t.Error(expired.code, expired.stderr)
+	}
+	for _, want := range []string{"warning:", "acme/private-toolkit", "expired", "2026-12-15"} {
+		if !strings.Contains(expired.stderr, want) {
+			t.Error(want, expired.stderr)
+		}
+	}
+	r := scan("2026-12-15", end)
+	if r.code != 0 || !strings.Contains(r.stdout, `"until": "2026-12-15"`) || !strings.Contains(r.stdout, `"checked_by_hand": true`) || strings.Contains(r.stderr, "expires") {
+		t.Fatal(r.code, r.stderr)
+	}
+	for _, doc := range []string{
+		strings.Replace(r.stdout, `"checked_by_hand": true,`, "", 1),
+		strings.Replace(r.stdout, `"until": "2026-12-15"`, `"until": "2026-12-14"`, 1),
+		strings.Replace(r.stdout, `"until": "2026-12-15"`, `"until": "2027-02-29"`, 1),
+		strings.Replace(r.stdout, `"until": "2026-12-15"`, `"until": null`, 1),
+	} {
+		if _, err := report.Decode(strings.NewReader(doc)); err == nil {
+			t.Error("accepted invalid review date")
+		}
+	}
+	path := writeFile(t, "reviewed.json", r.stdout)
+	for _, args := range [][]string{{"report", path}, {"report", path, "--format=markdown"}, {"report", path, "--audience=client"}, {"fleet", "find", "acme/private-toolkit", path}, {"fleet", "find", "acme/private-toolkit", path, "--format=markdown"}, {"fleet", "findings", path, "--work-list"}} {
+		view := runCmd(args...)
+		if view.code != 0 || !strings.Contains(strings.ToLower(strings.Join(strings.Fields(view.stdout), " ")), "checked by hand until 2026-12-15") {
+			t.Error(args, view.code, view.stderr)
+		}
+	}
+	again := runCmd("rematch", path, "--advisories="+wordpress, "--composer-advisories="+packageData, "--format=json")
+	if again.code != exitPartial || strings.Contains(again.stdout, `"until"`) {
+		t.Error(again.code, again.stderr)
+	}
+}
+
+func TestComposerReviewScanAll(t *testing.T) {
+	scanSupported(t)
+	const mark = "--composer-unversioned=acme/private-toolkit@"
+	list := writeFile(t, "sites.txt", "one\t"+sites+"/bedrock\ntwo\t"+sites+"/bedrock\t"+mark+"2026-12-14\n")
+	out := filepath.Join(t.TempDir(), "out")
+	r := runAt(bedrockNow, nil, false, "scan-all", "--out="+out, "--sites-file="+list, "--include-composer", "--advisories="+wordpress, "--advisories="+packageData, mark+"2026-12-15")
+	if r.code != exitPartial || !strings.Contains(r.stderr, "two") || !strings.Contains(r.stderr, "expired") || !strings.Contains(r.stderr, "2026-12-14") {
+		t.Fatal(r.code, r.stderr)
+	}
+	for name, want := range map[string]bool{"one": true, "two": false} {
+		b, err := os.ReadFile(filepath.Join(out, name+".json"))
+		if err != nil || bytes.Contains(b, []byte(`"until": "2026-12-15"`)) != want || bytes.Contains(b, []byte("checked_by_hand")) != want {
+			t.Error(name, err)
+		}
+	}
+}

@@ -27,7 +27,7 @@ type workItem struct {
 func (w workItem) action() string {
 	switch {
 	case w.manual != nil && w.manual.CheckedByHand:
-		return "Checked by hand"
+		return textfmt.Capitalize(ReviewText(w.manual.Until))
 	case w.manual != nil:
 		return "Check by hand"
 	case w.malicious:

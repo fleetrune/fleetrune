@@ -194,22 +194,22 @@ cp "$here/fresh/wordfence.json" "$out/"
 		t.Error("component build needs the pinned commit")
 	}
 	build := block(t, component, "- name: Build FleetRune", "run: |")
-	// Run only the local build checks. The old scanner had --component
-	// but silently used the checkout name.
+	// Run only the local build checks. Earlier builds either silently
+	// used the checkout name or warned but still reported a complete scan.
 	build = "go() { return 0; }\n" + build
 	sha := strings.Repeat("a", 40)
 	for _, pin := range []struct {
-		ref        string
-		old, valid bool
-	}{{"", false, false}, {"next", false, false}, {sha, true, false}, {sha, false, true}} {
+		ref, oldField string
+		valid         bool
+	}{{"", "", false}, {"next", "", false}, {sha, "wordpress.component", false}, {sha, "wordpress.slug_source", false}, {sha, "", true}} {
 		base := t.TempDir()
 		if err := os.Mkdir(filepath.Join(base, "bin"), 0700); err != nil {
 			t.Fatal(err)
 		}
 		bin := scanBin
-		if pin.old {
+		if pin.oldField != "" {
 			bin = filepath.Join(base, "old")
-			writeFile(t, bin, "#!/bin/sh\necho 'wordpress.component  (boolean)'\n")
+			writeFile(t, bin, "#!/bin/sh\necho '"+pin.oldField+"  (field)'\n")
 			if err := os.Chmod(bin, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -231,6 +231,7 @@ cp "$here/fresh/wordfence.json" "$out/"
 		{name: "clean", site: theme("plain"), fetch: "ok", passes: true, want: []string{"no open finding counts", "plain"}},
 		{name: "finding", site: theme("agency-base"), fetch: "ok", settings: map[string]string{"FAIL_ON": "low,incomplete"}, want: []string{"open findings count", "agency-base"}},
 		{name: "override", site: theme("plain"), fetch: "ok", settings: map[string]string{"COMPONENT_SLUG": "agency-base", "FAIL_ON": "low"}, want: []string{"open findings count", "agency-base"}},
+		{name: "guess without incomplete", site: theme(""), fetch: "ok", settings: map[string]string{"FAIL_ON": "high,exploited"}, passes: true, partial: true, want: []string{"scan is partial", "guess", "COMPONENT_SLUG"}, wantNot: []string{"no open finding counts"}},
 		{name: "guess", site: theme(""), fetch: "ok", want: []string{"incomplete coverage", "guess"}},
 		{name: "missing key", site: theme("plain"), fetch: "nokey", want: []string{"not checked", "from wordfence."}, wantNot: []string{"passed"}},
 		{name: "old data", site: theme("plain"), fetch: "nokey", cached: 9 * 24 * time.Hour, want: []string{"older than 7d: wordfence"}, wantNot: []string{"passed"}},

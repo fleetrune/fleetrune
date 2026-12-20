@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -147,10 +148,8 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			missing[compKey{model.ComponentTheme, t.Slug}] = true
 		}
 	}
-	reviewed := make(map[string]bool, len(opts.ComposerUnversioned))
-	for _, name := range opts.ComposerUnversioned {
-		reviewed[model.LowerASCII(name)] = true
-	}
+	reviewed, _ := BranchReviews(opts.ComposerUnversioned)
+	day := now.UTC().Format(time.DateOnly)
 	var stale, limited, incomplete bool
 	var findings []model.Finding
 	var known *knownRecords
@@ -217,8 +216,8 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		for _, r := range m.undetermined {
 			// Keep the records and every confirmed finding. Only a named
 			// branch with complete records can be marked as checked by hand.
-			if reviewed[model.LowerASCII(r.Slug)] && Reviewable(r) {
-				r.CheckedByHand = true
+			if until, ok := reviewed[model.LowerASCII(r.Slug)]; ok && (until == "" || until >= day) && Reviewable(r) {
+				r.CheckedByHand, r.Until = true, until
 			} else {
 				incomplete = true
 			}
@@ -310,6 +309,25 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		c.Reason = model.Str(reasons[0])
 	}
 	return c, nil
+}
+
+// BranchReviews maps each package to its last day in UTC, or "" without
+// an expiry. A later entry (including an expired site override) wins.
+func BranchReviews(values []string) (map[string]string, bool) {
+	reviews := make(map[string]string, len(values))
+	for _, value := range values {
+		name, until, dated := strings.Cut(value, "@")
+		if !ValidPackageName(name) {
+			return nil, false
+		}
+		if dated {
+			if _, err := time.Parse(time.DateOnly, until); err != nil {
+				return nil, false
+			}
+		}
+		reviews[model.LowerASCII(name)] = until
+	}
+	return reviews, true
 }
 
 // Reviewable reports whether a dev branch can be marked as checked by hand.

@@ -46,7 +46,9 @@ or file changes them. Nine flags decide what they are applied to:
   comes from `--slug`, a valid `Text Domain` or the directory name, in
   that order. A note can name the domain and checkout folder. Plugin
   and theme display names stay private.
-- `--composer-unversioned` records a branch review. It adds no reads.
+- `--composer-unversioned` records a branch review and its last day if given.
+  It adds no reads. An expired or undated review can name the package
+  on stderr.
   The scanner never reads a commit from the lockfile for this decision.
 - `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
   components and one for Composer packages.
@@ -307,6 +309,7 @@ Where the values come from:
 | `wordpress.component` | `--component` on a repository scan |
 | `wordpress.slug_source` | `flag`, `header` or `folder` on that scan |
 | `composer_advisories.undetermined[].checked_by_hand` | `--composer-unversioned` for that package on this scan or site |
+| `composer_advisories.undetermined[].until` | last UTC day of the review, if given |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names or the chosen repository slug |
@@ -710,6 +713,9 @@ composer_advisories.undetermined  (array)
 
 composer_advisories.undetermined[].checked_by_hand  (boolean)
     (1.4) True when the operator checked this branch by hand for this scan. Otherwise absent.
+
+composer_advisories.undetermined[].until  (string)
+    (1.4) Last day of the branch review in UTC (YYYY-MM-DD). Absent without an expiry.
 
 composer_advisories.undetermined[].component_type  (string)
     Always "composer".
@@ -1281,6 +1287,8 @@ choice. Read composer.lock if present.
    unmatched count and warning code. With --plugin-coverage, slugs with
    no advisory record. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
+   A component scan saves the slug source. A Composer branch review
+   saves the last day if given. Warnings can name the package.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
    reason code. No absolute paths, hostnames, contents or secrets.

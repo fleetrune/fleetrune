@@ -130,6 +130,7 @@ func CountedFindings(inv *model.Inventory) (open, accepted []model.Finding) {
 // inventories may name only the component, without an ID or severity.
 type ManualCheck struct {
 	CheckedByHand      bool
+	Until              string
 	Name, ID, Severity string
 }
 
@@ -158,7 +159,7 @@ func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity 
 					return
 				}
 				seen[k] = len(out)
-				out = append(out, ManualCheck{r.CheckedByHand, name, d.AdvisoryID, d.Severity})
+				out = append(out, ManualCheck{r.CheckedByHand, r.Until, name, d.AdvisoryID, d.Severity})
 			}
 			if len(r.Details) == 0 {
 				record(model.UncheckedAdvisory{})
