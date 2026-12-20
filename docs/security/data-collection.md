@@ -60,10 +60,15 @@ the count and up to ten names. The inventory is unchanged.
 
 With [`nightly.sh --notify=SERVICE`](../guides/schedule.md#without-mail),
 a separate script reads the webhook URL. It posts the reason, counts,
-up to five component rows and an optional report link. Keep the receiver
+up to five component rows and an optional report link. With
+`NOTIFY_SITES=1` it can send up to five site labels with client IDs.
+Keep the receiver
 private. The scanner has no part in delivery.
 
 [Client reports](../guides/client-report.md) read saved inventories.
+With `--sites=FILE`, fleet views and client reports also read the
+scan list for labels and client IDs of sites without results.
+No listed site is scanned. A directory can supply a default label.
 With `--out-dir` they check for site directories as `accept` does
 and save one Markdown file per named client.
 

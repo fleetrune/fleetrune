@@ -15,7 +15,7 @@ inventory as `DIR/LABEL.json` and prints a fleet summary. A walk-through is in
 ```text {class=flow}
 Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
-       fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+       fleetrune scan-all --out=DIR --dry-run [--verbose] SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
 On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
@@ -86,9 +86,11 @@ The status line names stale data even on a complete scan.
                                 The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
-  --dry-run                     print, per site, the layouts looked for, the paths
-                                that would be read and the output file name; opens
-                                no site and writes nothing, not even DIR
+  --dry-run                     one line per site with label, client, directory,
+                                options and what would happen. Opens no site and
+                                writes nothing, not even DIR
+  --verbose                     with --dry-run, show layout candidates and every
+                                path the scan would check
   --missing                     scan nothing, and name the sites on the list that
                                 have no result in DIR, one on each line. Also a file
                                 that cannot be read or is of another site. It does
@@ -284,17 +286,16 @@ Check the list and the file names first with `--dry-run`:
 ```console
 $ fleetrune scan-all --dry-run --out="$HOME/fleetrune-demo/new" testdata/sites/standard testdata/sites/bedrock
 Dry run for: fleetrune scan-all (2 sites)
-Nothing was opened, read or written. This explains what a run would do; it is not a guarantee that
-WordPress will be found in each directory.
 Output directory: new (would be created with mode 0700)
-
-Site 1 of 2: standard -> standard.json
-Directory: testdata/sites/standard
-[...]
+Label   Client  Directory   Options Action
+standard    -   testdata/sites/standard -   scan and write standard.json
+bedrock -   testdata/sites/bedrock  -   scan and write bedrock.json
 ```
 
-The layout is listed as candidates, not as a result: finding out which one a
-site uses means looking into the site, and a dry run does not.
+The columns are separated by tabs. A dash means no client or no
+site options. Absolute paths show only the last name. A failed copy
+says “not scanned”. Add `--verbose` to see the layouts and paths for
+each site. Only a scan can tell which layout the site uses.
 
 ## Output and failures
 

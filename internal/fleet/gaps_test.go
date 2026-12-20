@@ -132,7 +132,7 @@ func TestClientTotalsAfterFailedCheck(t *testing.T) {
 		"summary":  func(_ string, group []Site) any { return Summary(group, testNow) },
 		"findings": func(_ string, group []Site) any { return Findings(group, "") },
 	} {
-		c := ByClient(sites(i), build).ByClient[0]
+		c := ByClient(sites(i), nil, build).ByClient[0]
 		if c.Open != nil || c.Accepted != nil {
 			t.Errorf("%s: counts for a failed check", name)
 		}

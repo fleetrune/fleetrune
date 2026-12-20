@@ -64,7 +64,7 @@ func cmdRematch(args []string, e env) int {
 			return usageErr(e, "--max-collection-age must be a positive duration such as 7d, 36h or 90m", "rematch")
 		}
 	}
-	paths, dir, problem := collectionPaths(pos[0])
+	paths, dir, problem := collectionPaths(pos[0], false)
 	if problem != "" {
 		return fail(e, exitFatal, problem)
 	}
@@ -179,7 +179,7 @@ func cmdRematch(args []string, e env) int {
 	return code
 }
 
-func collectionPaths(path string) ([]string, bool, string) {
+func collectionPaths(path string, allowEmpty bool) ([]string, bool, string) {
 	name := strings.TrimRightFunc(path, func(r rune) bool {
 		return r < 128 && os.IsPathSeparator(uint8(r))
 	})
@@ -199,7 +199,7 @@ func collectionPaths(path string) ([]string, bool, string) {
 		return nil, true, "the inventory directory could not be read"
 	case len(list.odd) > 0:
 		return nil, true, "could not load every inventory: " + firstFew(list.odd)
-	case len(list.names) == 0:
+	case len(list.names) == 0 && !allowEmpty:
 		return nil, true, "no inventory files in the directory"
 	case len(list.names) > fleet.MaxFiles:
 		return nil, true, fleet.ErrTooManyFiles.Error()

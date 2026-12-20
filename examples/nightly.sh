@@ -80,6 +80,8 @@
 #   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
 #              on the first run. Sites without a new inventory are listed
 #              separately. Skipped entries have counts only. Default: 0.
+#   NOTIFY_SITES  1 to include up to five site labels and client IDs in
+#              chat alerts. Off by default: names can identify clients.
 #   BY_CLIENT  1 to add a summary per client to the mail (default: 0)
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
@@ -330,7 +332,57 @@ tell() {
     FLEETRUNE_NOTIFY_URL="${FLEETRUNE_NOTIFY_URL:-}" "$here/notify.sh" "$notify" "$2" <<< "$(notice "$2")" || return 1
   fi
 }
+# Use only the list passed to scan-all and fields written by the scanner.
+# A copy error or advisory title can look like a site name in the mail.
+# Keep the records before the report so notify.sh can stop at the first
+# other line. A second comparison is needed only for a new finding.
+notice_sites() {
+  failed_copies notify
+  if [ -z "${compare:-}" ]; then return; fi
+  {
+    cat "$new"/*.json
+    if [ "$compare" -eq 5 ] && [ -n "$severity" ] && [ "$alert_on" != updates ]; then
+      echo "FLEET"
+      if [ -n "$since" ]; then
+        "$scanner" fleet diff "$work/old" "$new" --new-only --min-severity="$severity" --format=json
+      else
+        "$scanner" fleet findings "$new" --min-severity="$severity" --format=json
+      fi
+    fi
+  } 2>> "$log" | LC_ALL=C awk -F '"' -v level="$alert_on" '
+    # The scanner writes one field per line. Indentation distinguishes
+    # inventory fields from the two fleet views. Never decode free text.
+    /^[{]/ { client = "-"; label = ""; next }
+    /^  "client": / { client = $4 }
+    /^  "label": / { label = $4; clients[label] = client }
+    /^  "release_data": / { release = 1 }
+    /^  [}]/ { release = 0 }
+    /^    "stale": true/ && (!release || level == "updates") && !old[label]++ {
+      print "stale data\t" label "\t" client
+    }
+    /^FLEET$/ { fleet = 1 }
+    !fleet { next }
+    /^  "findings": \[$/ { first = 1 }
+    /^  \]/ { first = 0 }
+    /^      "site": / { label = $4 }
+    /^      "(findings_new|findings_now_exploited|acceptances_suspended|severity_raised|acceptances_expired|acceptances_withdrawn)": \[$/ { changes = 1 }
+    /^      \]/ { changes = 0 }
+    (first && /^      "accepted": null/ || changes && /^          "accepted": null/) && label in clients && !seen[label]++ {
+      print "new findings\t" label "\t" clients[label]
+    }'
+}
 notice() {
+  if [ "${NOTIFY_SITES:-0}" = 1 ] && [ "$1" -ne 2 ]; then
+    # Give each reason a place before repeating one. Bound the sample
+    # here too, so names cannot displace the counts in a long report.
+    notice_sites | LC_ALL=C awk -F '\t' '
+      $2 ~ /^[A-Za-z0-9_][A-Za-z0-9_. -]*$/ && length($2) <= 100 {
+        if (!seen[$1]++) print
+        else if (n < 4) more[++n] = $0
+      }
+      END { for (i = 1; i <= n; i++) print more[i] }'
+    echo "END SITES"
+  fi
   if [ -n "$warnings" ]; then echo "COPY WARNINGS:"; fi
   if [ "$1" -eq 2 ]; then return; fi
   if [ -n "${coverage_error:-}" ]; then echo "COVERAGE CHECK FAILED"; fi
@@ -405,6 +457,14 @@ client_mail() {
     }'
 }
 
+client_summary() {
+  if [ "${BY_CLIENT:-0}" = 1 ]; then
+    echo
+    echo "Current scans by client (all levels):"
+    "$scanner" fleet summary "$new" --by=client --sites="$base/scan-list.txt" 2>&1
+    case $? in 0 | 1) ;; *) echo "Could not summarise every inventory." ;; esac
+  fi
+}
 mail_details() {
   if [ "${BY_CLIENT:-0}" = 1 ]; then
     details "$@" | client_mail
@@ -415,16 +475,13 @@ mail_details() {
 details() {
   if [ "${1:-}" = no_site ]; then
     if [ -n "$rematches" ]; then printf '%s\n' "$rematches"; fi
+    client_summary
     echo
     logged
     return
   fi
   printf '%s\n' "$news$rematches"
-  if [ "${BY_CLIENT:-0}" = 1 ]; then
-    echo
-    echo "Current scans by client (all levels):"
-    "$scanner" fleet summary "$new" --by=client 2>&1 || echo "Could not summarise every inventory."
-  fi
+  client_summary
   case "$compare" in
     0 | 1 | 3 | 5) ;;
     *) echo
@@ -511,10 +568,20 @@ seconds='
 # The copy log can contain any text from a server. Take failed labels
 # only from the list that scan-all just read, also with a separate collector.
 failed_copies() {
-  LC_ALL=C awk -F '\t' '
+  LC_ALL=C awk -v mode="${1:-}" -F '\t' '
     /^[[:space:]]*#/ { next }
-    $1 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/ {
-      for (i = 3; i <= NF; i++) if ($i ~ /(^|[[:space:]])--copy-failed([[:space:]]|$)/) print $1
+    {
+      failed = 0; client = "-"
+      for (i = 3; i <= NF; i++) {
+        n = split($i, opts, /[[:space:]]+/)
+        for (j = 1; j <= n; j++) {
+          if (opts[j] == "--copy-failed") failed = 1
+          if (opts[j] ~ /^--client=/) client = substr(opts[j], 10)
+        }
+      }
+      if (!failed) next
+      if (mode == "notify") print "copy failed\t" $1 "\t" client
+      else if ($1 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/) print $1
     }' "$base/scan-list.txt"
 }
 

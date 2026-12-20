@@ -160,3 +160,17 @@ func TestInstalledCountsFit(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseWording(t *testing.T) {
+	l := ReleaseList{Coverage: report.ReleaseCoverage{Total: 20, NotListed: 2, OwnSource: 18}}
+	for _, want := range []string{"2 missing from the WordPress.org list", "18 items could not be checked"} {
+		if !strings.Contains(l.rest(), want) {
+			t.Error(l.rest())
+		}
+	}
+	for state, want := range map[string]string{model.ReleaseOwnSource: "could not be checked", model.ReleaseNotListed: "missing from the WordPress.org list"} {
+		if got := (ComponentRelease{Coverage: state}).listedText(); got != want {
+			t.Error(got)
+		}
+	}
+}

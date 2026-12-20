@@ -19,7 +19,7 @@ A directory argument stands for the *.json files directly in it: sorted,
 regular files only (symlinks are not followed), hidden files skipped, no
 subdirectories. Files that fail to load are listed on stderr and skipped, and so
 are directories without such a file (exit code 1); if nothing loads, the exit
-code is 4.
+code is 4. With --sites, an empty directory can show missing sites.
 
 For find, components, findings and updates, add --active or --inactive
 to show only plugins and themes in that state. Both leave out unknowns,
@@ -112,7 +112,14 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-If --client matches nothing, the error lists up to ten known names.
+For summary, findings, updates, components, find and diff:
+  --sites=FILE             use the scan-all list to name sites not scanned.
+                           Match by label and client in the current results
+                           (NEW for diff). Exit 1 for missing sites. For a
+                           nightly run use scan-list.txt.
+
+If --client matches nothing, check the list with scan-all --missing.
+The error lists up to ten known names.
 
 For summary, findings and updates:
   --client=NAME            select sites by the exact client name in the inventory.
@@ -126,8 +133,9 @@ For a client (updates and diff only):
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           risks, items to check by hand and updates. Give two
-                           files or two directories. Leave out --by.
+                           risks and updates. Start with counts and a data
+                           date. Count items for manual review separately.
+                           Give two files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
   --client=NAME            one client, also with diff. Selects both months.
@@ -319,6 +327,24 @@ not change that match.
 `--by=client` groups the selected sites. Text and Markdown use natural
 order. JSON and CSV use byte order. Sites without a client form one
 last group, “No client”, with an empty name in JSON and CSV.
+
+### Sites without a scan
+
+Give `--sites=FILE` to `summary`, `findings`, `updates`, `find`, `components`
+or `diff`. Use the [list given to scan-all](scan-all.md#labels-and-file-names).
+For a nightly job use that run's `scan-list.txt`. A regular file up to
+1 MiB and 5,000 lines is allowed. Give it once. Keep it outside the sites.
+
+The view matches the exact label and client against loaded inventories.
+For `diff` it uses the later set. A missing pair or a failed copy appears
+as “not scanned”, even in a client group with no scans. A readable
+current directory can be empty. A missing site gives exit 1 unless
+another error or threshold takes precedence. The list never assigns
+an inventory to a client. Inventories outside the list still count.
+Use a fresh directory per run. A matching label says nothing about age.
+
+For a file check by name, run `scan-all --missing` with the same list
+and output directory. That check can also explain a file kept as `.json.old`.
 
 ## Activation
 
@@ -559,6 +585,14 @@ The reader refuses a final symbolic link. A repeated ID, a missing field
 or a name outside 1 to 100 printable characters stops the command before
 it writes any reports (exit 2). Keep the file private and check the
 headings before sharing reports.
+
+The summary gives counts for the software checked and the oldest date
+of the current data. Only a comparison can show fixes and upgrades.
+Open findings exclude accepted risks and informational notices.
+Items for manual review have a count only. Use the ordinary report
+for advisory IDs and affected versions. The required attribution stays.
+With [`--sites`](#sites-without-a-scan), a named client can get a report
+even if every scan failed.
 
 Client tables group changes and available updates by installed component
 on each site. When entry files disagree, the row shows each version pair.
@@ -959,6 +993,13 @@ the view or without data is omitted. CSV adds `client`, `client_sites`,
 `client_open`, `client_accepted` and `client_updates` before the usual
 columns. The counts repeat on every row. Without matches, one row has
 just the group and its counts. Missing counts are blank.
+
+With both `--sites` and `--by=client`, a group with missing scans has
+a JSON array `not_scanned` of site labels. CSV adds `not_scanned` after
+`client_updates` and one row per missing label with the usual view
+columns blank. Site counts cover loaded inventories only. Without
+grouping, JSON and CSV keep their usual fields. Missing sites are named
+on stderr.
 
 Without grouping the summary CSV has 38 columns. The site counts for updates and core files
 are blank without those results. Fleet counts repeat on each row and are

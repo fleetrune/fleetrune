@@ -153,7 +153,9 @@ the collection. The uploader checks the rematch mark before redaction.
 fit the JSON limit before the command writes it or its array separator.
 
 `--client` supplies a name for one site in format 1.3. `fleet.Clients`
-partitions saved inventories by that field. Client reports split both
+partitions saved inventories by that field. With `--sites`, the CLI
+matches the current inventories by client and label. It passes missing
+labels separately so they cannot count as clean scans. Client reports split both
 months before comparing site labels. Briefs leave out the client name and
 activation states. The uploader removes the name and restores `active: null`
 for Cloud. The six checks and update advice still need 1.2.

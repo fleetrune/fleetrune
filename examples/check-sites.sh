@@ -323,7 +323,7 @@ while IFS=$'\t' read -r label how login given scan_only src; do
     [ "${PIPESTATUS[1]}" -eq 0 ] || cannot_write
     echo "$label: COPY FAILED" >&2 # nightly.sh looks for this line too
     # scan-all says that the copy failed, and never opens a directory for it.
-    printf '%s\t%s\t--copy-failed\n' "$label" "$base/snapshots/FAILED/$label" >> "$scan_list" || cannot_write
+    printf '%s\t%s\t--copy-failed%s\n' "$label" "$base/snapshots/FAILED/$label" "${scan_only:+ $scan_only}" >> "$scan_list" || cannot_write
   fi
 done < "$scan_list.new" || cannot_write
 

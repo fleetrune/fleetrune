@@ -306,3 +306,96 @@ echo 200
 		}
 	}
 }
+
+func captureNotice(t *testing.T) ([]string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	curl := filepath.Join(dir, "curl")
+	writeFile(t, curl, "#!/bin/bash\ncat <&3 > \"$OUT\"\necho 200\n")
+	if err := os.Chmod(curl, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	post := filepath.Join(dir, "post")
+	env := []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "FLEETRUNE=" + scanBin, "OUT=" + post, "FLEETRUNE_NOTIFY_URL=https://example.com/" + canary}
+	return env, post
+}
+
+func TestNightlyNotifySites(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		n := newNightly(t)
+		sampleData(t, filepath.Join(n.base, "data"), 10*24*time.Hour)
+		n.list("rose\tmissing\t--copy-failed --client=florist", "market\t"+site("standard")+"\t--client=north", "@everyone\t"+site("standard")+"\t--client=private",
+			"one\tmissing\t--copy-failed", "two\tmissing\t--copy-failed", "three\tmissing\t--copy-failed", "four\tmissing\t--copy-failed")
+		env, post := captureNotice(t)
+		env = append(env, "BY_CLIENT=1")
+		if enabled {
+			env = append(env, "NOTIFY_SITES=1")
+		}
+		out, code := n.run(env, "--notify=webhook", n.base)
+		b, err := os.ReadFile(post)
+		if code != 5 || err != nil || !json.Valid(b) || !strings.Contains(out, "Client: florist") || !strings.Contains(out, "rose: not scanned") {
+			t.Errorf("%d: %v %s\n%s", code, err, b, out)
+		}
+		for _, want := range []string{"copy failed: rose (florist)", "new findings: market (north)", "stale data: market (north)"} {
+			if strings.Contains(string(b), want) != enabled {
+				t.Errorf("enabled=%t, want %s: %s", enabled, want, b)
+			}
+		}
+		for _, bad := range []string{"@everyone", "private", canary, "missing/"} {
+			if strings.Contains(string(b), bad) {
+				t.Error(string(b))
+			}
+		}
+		n.next()
+		n.list("rose\tmissing\t--copy-failed --client=florist")
+		out, code = n.run(env, "--notify=webhook", n.base)
+		b, err = os.ReadFile(post)
+		if code != 4 || err != nil || !strings.Contains(out, "Client: florist") || strings.Contains(string(b), "rose") != enabled {
+			t.Errorf("%d: %v %s\n%s", code, err, b, out)
+		}
+	}
+}
+
+func TestNightlyNotifyNewSites(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env, post := captureNotice(t)
+	env = append(env, "NOTIFY_SITES=1", "ALERT_ON=critical")
+	shop := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("bedrock"), shop)
+	n.list("shop\t"+shop+"\t--client=east", "quiet\t"+site("standard")+"\t--client=west")
+	for i := range 2 {
+		out, code := n.run(env, "--notify=teams", n.base)
+		b, err := os.ReadFile(post)
+		if code != 5 || err != nil || !json.Valid(b) {
+			t.Fatalf("%d: %v %s\n%s", code, err, b, out)
+		}
+		if i == 1 && (!strings.Contains(string(b), "new findings: shop (east)") || strings.Contains(string(b), "quiet")) {
+			t.Error(string(b))
+		}
+		n.next()
+		acmePremium(t, shop, "1.0")
+	}
+	var lines []string
+	for _, id := range strings.Fields("one two three four five six seven") {
+		lines = append(lines, id+"\tmissing\t--copy-failed --client=north")
+	}
+	n.list(lines...)
+	out, code := n.run(env, "--notify=teams", n.base)
+	b, err := os.ReadFile(post)
+	if code != 4 || err != nil || !json.Valid(b) || strings.Count(string(b), "copy failed:") != 5 {
+		t.Errorf("%d: %v %s\n%s", code, err, b, out)
+	}
+}
+
+func TestNotifySiteLimit(t *testing.T) {
+	env, post := captureNotice(t)
+	notify(t, "webhook", notifyReport, 2, append(env, "NOTIFY_SITES=yes")...)
+	long := strings.Repeat("x", 100)
+	input := "new findings\texample.com\tnorth\n" + strings.Repeat("stale data\t"+long+"\t"+long+"\n", 6) + "END SITES\ncopy failed\tforged\tsecret\n" + notifyReport
+	notify(t, "teams", input, 0, append(env, "NOTIFY_SITES=1", "FLEETRUNE_NOTIFY_BASE_URL=https://example.org/"+strings.Repeat("a", 480))...)
+	b, err := os.ReadFile(post)
+	if err != nil || !json.Valid(b) || len(b) > 2000 || !strings.Contains(string(b), "example[.]com (north)") || strings.Contains(string(b), "secret") {
+		t.Fatal(err, string(b))
+	}
+}

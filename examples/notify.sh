@@ -13,6 +13,9 @@
 # public link to your report page. A URL file must belong to you or root
 # with no access for group or others (chmod 600). See docs/guides/schedule.md.
 #
+# NOTIFY_SITES=1 includes up to five site labels and client IDs supplied
+# by nightly.sh. Off by default because the receiver can identify clients.
+#
 # Exit 0 on HTTP 2xx or a quiet night, 1 if delivery was not confirmed,
 # 2 for bad settings or missing curl.
 set +x
@@ -32,6 +35,10 @@ case "${1:-}" in
   *) bad ;;
 esac
 [ "$#" -eq 2 ] || bad
+case "${NOTIFY_SITES:-0}" in
+  0 | 1) ;;
+  *) bad "NOTIFY_SITES must be 0 or 1" ;;
+esac
 case "$2" in
   --check) ;;
   0) exit 0 ;;
@@ -74,13 +81,18 @@ fi
 command -v curl > /dev/null || bad "cannot find curl on PATH"
 if [ "$2" = --check ]; then exit 0; fi
 
-# Read only counts and component names in the fleet views. Never copy a
-# title, reference, site label, path, log line or error into the message.
+# Read only counts and component names in the fleet views. Site names
+# come only from the optional lines before the report. Never send a
+# title, reference, path, log line or error.
 # Limit the sample as well as the post. A long report stays on this machine.
 sample=""
 IFS= read -r -d '' -n 65536 sample || :
 counts=""
 items=""
+names=""
+named=0
+prefix="${NOTIFY_SITES:-0}"
+record=$'^(copy failed|new findings|stale data)\t([a-zA-Z0-9_][a-zA-Z0-9_. -]{0,99})\t(-|[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99})$'
 shown=0
 section=""
 number='([0-9][0-9,]{0,8})'
@@ -110,6 +122,26 @@ item() {
 }
 
 while IFS= read -r line; do
+  if [ "$prefix" = 1 ]; then
+    if [[ "$line" =~ $record ]]; then
+      if [ "$named" -lt 5 ]; then
+        entry="${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}"
+        if [ "${BASH_REMATCH[3]}" != - ]; then entry="$entry (${BASH_REMATCH[3]})"; fi
+        # Break host names. Leave room for the card, counts and link.
+        entry="${entry//./[.]}"
+        if [ $((${#names} + ${#entry})) -le 850 ]; then
+          names="$names
+- $entry"
+          named=$((named + 1))
+        fi
+      fi
+      continue
+    fi
+    case "$line" in
+      'copy failed'$'\t'* | 'new findings'$'\t'* | 'stale data'$'\t'*) continue ;;
+    esac
+    prefix=0
+  fi
   case "$line" in
     FINDINGS | 'NEW FINDINGS ('* | 'NOW KNOWN TO BE EXPLOITED ('*) section=findings; continue ;;
     'FLEET CHANGES:'*) section=changes; continue ;;
@@ -153,6 +185,10 @@ while IFS= read -r line; do
   esac
   [ ${#counts} -lt 250 ] || break
 done <<< "$sample"
+if [ -n "$names" ]; then
+  if [ $((${#items} + ${#names} + ${#base})) -gt 1370 ]; then items=""; fi
+  items="$names$items"
+fi
 if [ -n "$base" ]; then items="$items
 $base"; fi
 

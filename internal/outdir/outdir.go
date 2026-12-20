@@ -172,8 +172,8 @@ func OpenEmpty(path string) (*Dir, error) {
 
 // OpenReports requires a new or empty directory outside recognisable
 // sites. As for accept, refuse symbolic links in the path.
-func OpenReports(path string) (*Dir, error) {
-	return openDir(path, nil, reports)
+func OpenReports(path string, roots []string) (*Dir, error) {
+	return openDir(path, roots, reports)
 }
 
 type purpose int

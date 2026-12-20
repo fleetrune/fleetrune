@@ -78,7 +78,7 @@ UPDATES
   WordPress core 6.7.1 → 6.9
   agency-tools (plugin, agency-tools/agency-tools.php) 2.0.0 → 2.1, requires WordPress 6.8
     (installed core is older), requires PHP 8.1
-  agency-tools/agency-tools-cli.php (plugin): second entry file of agency-tools (compared above);
+  agency-tools/agency-tools-cli.php (plugin): second plugin file of agency-tools (compared above);
     not compared separately.
   Compared with WordPress.org: 4 · Not in the directory: 5 · Not checked (own update source,
     must-use, uncertain): 4. Release data: 100% of the plugin directory, 100% of the theme
@@ -109,7 +109,8 @@ UPDATES
   3 updates on 2 sites. To list the rest, run fleetrune fleet updates DIR --all. Release data: 100%
   of the plugin directory, 100% of the theme directory. Partial sites: 1. Some components may be
   missing.
-  Other entries: 2 current or ahead, 9 not listed, 7 unchecked, 0 unknown, 0 no data.
+  Other entries: 2 current or ahead, 9 missing from the WordPress.org list, 7 items could not be checked,
+  0 versions unknown or not comparable, 0 without release data.
   COMPONENT            LATEST  INSTALLED (SITES)     SITES BEHIND
   WordPress core       6.9     6.7.1 (1), 6.6.2 (1)  bedrock, standard
   plugin agency-tools  2.1     2.0.0 (1)             standard
@@ -216,8 +217,8 @@ $ fleetrune fleet updates testdata/inventories/acme-shop.json --all
 | Latest in `fleet updates` | `components[].coverage` | What it means |
 | --- | --- | --- |
 | A version | `compared` | The inventory's `release.state` is `update_available`, `up_to_date` or `newer_than_listed`. Only the first puts a site in `sites_behind`. |
-| unchecked | `not_checked_source` | Check the source or identity below. |
-| not listed | `not_listed` | This copy lacks the slug. It may be private, closed or missed by the fetch. |
+| could not be checked | `not_checked_source` | Check the source or identity below. |
+| missing from the WordPress.org list | `not_listed` | This copy lacks the slug. It may be private, closed or missed by the fetch. |
 | A version and "installed unknown" | `version_unknown` | Check the installed version by hand. |
 | A version and "not comparable" | `not_comparable` | The versions have no reliable order. |
 | no data | `no_data` | The scan had no release file. There is no `release` object. |
@@ -245,7 +246,7 @@ choosing an update. FleetRune skips the public comparison for these entries.
   `hello-dolly`.
 - Extra plugin entries when exactly one file matches `folder/folder.php`,
   ignoring letter case. Only the matching file counts as main.
-  When it was compared, the report identifies the second entry file
+  When it was compared, the report identifies the second plugin file
   and explains why it has no separate comparison.
 - A theme below a grouping folder, such as `themes/group/base/`.
 - A child theme whose folder matches a public slug. The `Template` header

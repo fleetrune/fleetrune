@@ -9,6 +9,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- `--sites=FILE` on fleet views and client reports names sites without
+  a current scan. Nightly client sections use the scan list even when
+  every copy failed. Failed copies keep their client ID.
+- Set `NOTIFY_SITES=1` to include up to five site labels with client IDs
+  in chat alerts for failed copies, new findings and stale data.
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -27,6 +32,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- Client Markdown starts with the status, counts and data date. It
+  counts items for manual review and keeps the required attribution.
+- `scan-all --dry-run` shows one row per site with the client. Add
+  `--verbose` for the full plan.
+- Reports say “plugin files” and explain when a release was missing
+  from the saved directory or could not be checked.
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and

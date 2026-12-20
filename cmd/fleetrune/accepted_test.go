@@ -378,7 +378,7 @@ func TestExpiredNamedOnce(t *testing.T) {
 	if r.code != exitPartial || !strings.Contains(r.stderr, want) {
 		t.Errorf("%+v", r)
 	}
-	if r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file); !strings.Contains(r.stdout, "1 finding counts again, as its acceptance has expired") || !strings.Contains(r.stdout, "2 entry files") {
+	if r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file); !strings.Contains(r.stdout, "1 finding counts again, as its acceptance has expired") || !strings.Contains(r.stdout, "2 plugin files") {
 		t.Errorf("text: %+v", r)
 	}
 }

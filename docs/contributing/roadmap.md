@@ -189,6 +189,14 @@ version 1.1.
 
 ## In development
 
+- [Sites without scans](../guides/scan-many-sites.md#if-a-site-has-no-inventory)
+  in client groups, reports and nightly mail. Optional site labels and
+  client IDs in [chat alerts](../guides/schedule.md#without-mail).
+- [Client reports](../guides/client-report.md) start with a status,
+  counts and a data date. Count items for manual review separately.
+- A short `scan-all --dry-run` table with `--verbose` for the full plan.
+  Clearer wording for plugin files and missing release comparisons.
+
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.

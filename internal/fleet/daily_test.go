@@ -63,7 +63,7 @@ func TestSummaryManySites(t *testing.T) {
 	}
 	f := flat(out)
 	for _, want := range []string{
-		"300 sites: 300 critical findings on 300 sites. 300 possible known vulnerabilities in all on 300 sites, 0 without a fix. 300 repeats from other plugin entry files are excluded",
+		"300 sites: 300 critical findings on 300 sites. 300 possible known vulnerabilities in all on 300 sites, 0 without a fix. 300 repeats from other plugin files are excluded",
 		"300 findings are known to be exploited by attackers. Deal with them first:", "workshop-009.client-site.example and 290 more.",
 	} {
 		if !strings.Contains(f, want) {

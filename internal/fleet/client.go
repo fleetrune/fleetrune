@@ -15,6 +15,7 @@ import (
 // ClientHeader supplies display text only. It never selects sites.
 type ClientHeader struct {
 	Client, Agency string
+	NotScanned     []string
 }
 
 type clientReport struct {
@@ -53,6 +54,7 @@ func (h ClientHeader) Report(s Site) []byte {
 // Reports shares one heading and one set of credits across the client's sites.
 func (h ClientHeader) Reports(sites []Site) []byte {
 	r := h.start("Website maintenance report")
+	h.summary(r, sites, nil)
 	for _, s := range clientSites(sites) {
 		r.site(SiteDiff{Site: s.Name, after: s.Inv})
 	}
@@ -63,6 +65,7 @@ func (h ClientHeader) Reports(sites []Site) []byte {
 // keep the decisions in effect on their respective dates.
 func (h ClientHeader) Monthly(d FleetDiff) ([]byte, error) {
 	r := h.start("Monthly maintenance report")
+	h.summary(r, nil, d.Sites)
 	for _, s := range displayOrder(d).(FleetDiff).Sites {
 		switch {
 		case slices.Contains(s.Problems, ProblemDuplicateLabel):
@@ -77,6 +80,131 @@ func (h ClientHeader) Monthly(d FleetDiff) ([]byte, error) {
 	return r.finish(), nil
 }
 
+// summary counts only confirmed changes. A single scan, or a comparison
+// of one collection against two datasets, says nothing about work done.
+func (h ClientHeader) summary(r *clientReport, sites []Site, changes []SiteDiff) {
+	var open, fixed, made int
+	var findings, releases, compared, comparedFixes, partial, stale bool
+	var coverage report.ReleaseCoverage
+	var date string
+	oldest := func(stamp string) {
+		if stamp != "" {
+			day := report.FormatDate(stamp)
+			if date == "" || day < date {
+				date = day
+			}
+		}
+	}
+	add := func(inv *model.Inventory) {
+		if inv == nil {
+			partial = true
+			return
+		}
+		partial = partial || inv.Status == model.StatusPartial || !checked(inv) || hasMissing(inv) || len(report.CoverageGaps(inv)) > 0
+		stale = stale || report.IsStale(inv)
+		if x := inv.KnownExploited; x != nil {
+			oldest(x.ReleasedAt)
+			oldest(x.FetchedAt)
+			stale = stale || x.Stale
+		}
+		if checked(inv) {
+			findings = true
+			fs, _ := report.CountedFindings(inv)
+			rated, _ := report.SplitInformational(fs)
+			open += len(rated)
+		}
+		for _, a := range report.Datasets(inv) {
+			if a.Attribution != "" {
+				r.credits = addTexts(r.credits, []string{a.Attribution})
+			}
+			oldest(a.FetchedAt)
+			if a.FeedUpdatedAt != nil {
+				oldest(*a.FeedUpdatedAt)
+			}
+		}
+		if m := inv.ReleaseData; m != nil {
+			releases = true
+			coverage.Add(inv)
+			oldest(m.GeneratedAt)
+			stale = stale || m.Stale
+		}
+	}
+	for _, s := range sites {
+		add(s.Inv)
+	}
+	earlier := map[string]bool{}
+	for _, s := range changes {
+		add(s.after)
+		if s.after == nil {
+			earlier[s.Site] = true
+		}
+		if s.before == nil || s.after == nil || s.SameCollection {
+			continue
+		}
+		compared = true
+		if s.State == StateCompared {
+			comparedFixes = true
+			fs, _ := report.SplitInformational(report.NamesIn(s.before).Distinct(s.Resolved))
+			fixed += len(fs)
+		}
+		if s.Core != nil && s.Core.Direction == "upgrade" {
+			made++
+		}
+		plugins := map[report.ComponentKey]bool{}
+		for _, c := range s.Updated {
+			if c.Direction == "upgrade" {
+				if c.plugin != nil {
+					plugins[report.PluginKey(c.plugin)] = true
+				} else {
+					made++
+				}
+			}
+		}
+		made += len(plugins)
+	}
+	available, _ := coverage.UpdateCounts()
+	status := "No open findings or updates were found in the checks made."
+	switch {
+	case len(h.NotScanned) > 0:
+		status = "Some sites were not scanned."
+	case stale:
+		status = "Some of the data may be out of date."
+	case partial:
+		status = "The scan could not finish every check."
+	case open > 0:
+		status = "Open findings need attention."
+	case available > 0:
+		status = "Software updates are available."
+	case !releases:
+		status = "No open findings were found in the software checked."
+	}
+	var counts []string
+	if comparedFixes {
+		counts = append(counts, report.FormatInt(fixed)+" fixed")
+	}
+	if findings {
+		counts = append(counts, report.FormatInt(open)+" open")
+	} else {
+		counts = append(counts, "Open findings are unknown")
+	}
+	if compared {
+		counts = append(counts, plural(made, "update made", "updates made"))
+	} else {
+		counts = append(counts, "Fixes and updates made need two scans to compare")
+	}
+	if releases {
+		counts = append(counts, plural(available, "update available", "updates available"))
+	} else {
+		counts = append(counts, "Updates available are unknown")
+	}
+	fmt.Fprintf(r, "\n%s\n\n%s. Data date (oldest): %s.\n", status, strings.Join(counts, ". "), cmp.Or(date, "unknown"))
+	for _, label := range h.NotScanned {
+		if !earlier[label] {
+			fmt.Fprintf(r, "\n- %s: not scanned.\n", md(label))
+		}
+	}
+}
+
 func (r *clientReport) site(s SiteDiff) {
 	r.WriteString("\n## " + md(s.Site) + "\n\n")
 	inv := s.after
@@ -84,7 +212,7 @@ func (r *clientReport) site(s SiteDiff) {
 		if s.BeforeAt != nil {
 			fmt.Fprintf(r, "Earlier scan on %s.\n\n", report.FormatTime(*s.BeforeAt))
 		}
-		r.WriteString("There is no later scan for this site. Its current findings and updates are unknown.\n")
+		r.WriteString("This site was not scanned. There is no later scan for this site. Its current findings and updates are unknown.\n")
 		return
 	}
 	if s.before != nil {
@@ -113,20 +241,12 @@ func (r *clientReport) site(s SiteDiff) {
 
 func (r *clientReport) manualChecks(inv *model.Inventory) {
 	names := report.NamesIn(inv)
-	t := tf.MarkdownTable{
-		Headers:   []string{"Software", "Advisory", "Severity"},
-		OmitEmpty: []bool{false, true, true},
-	}
-	hasChecks := false
+	count := 0
 	for _, d := range report.Datasets(inv) {
-		for _, c := range names.ManualChecks(d.Undetermined, "", "") {
-			hasChecks = true
-			t.Add(md(c.Name), md(c.ID), md(c.Severity))
-		}
+		count += len(names.ManualChecks(d.Undetermined, "", ""))
 	}
-	if hasChecks {
-		r.WriteString("\n### Check by hand\n\nThe scan could not confirm whether these vulnerabilities affect the installed software.\n\n")
-		t.Render(&r.Builder)
+	if count > 0 {
+		fmt.Fprintf(r, "\n%s our manual review.\n", plural(count, "item needs", "items need"))
 	}
 }
 
@@ -150,7 +270,7 @@ func clientCoverage(inv *model.Inventory) string {
 		gaps = append(gaps, "WordPress, plugins and themes were outside the check")
 	}
 	if inv.ComposerAdvisories != nil && inv.Composer != nil {
-		areas = append(areas, "software packages managed by Composer")
+		areas = append(areas, "additional software packages")
 	}
 	if len(areas) == 0 {
 		return "The scan could not check any software for known vulnerabilities."
@@ -170,7 +290,7 @@ func clientCoverage(inv *model.Inventory) string {
 		gaps = append(gaps, plural(unknown, "version was unknown", "versions were unknown"))
 	}
 	if ComposerUnchecked(inv) {
-		gaps = append(gaps, "Composer packages were outside the check")
+		gaps = append(gaps, "Additional software packages were outside the check")
 	}
 	if inv.Status == model.StatusPartial || hasMissing(inv) || report.MissedCore(inv) != "" || len(report.CoverageGaps(inv)) > 0 {
 		gaps = append(gaps, "some findings may be missing")
@@ -190,9 +310,9 @@ func (r *clientReport) dates(when string, inv *model.Inventory) {
 	for _, a := range data {
 		name := "WordPress"
 		if a.Composer {
-			name = "Composer"
+			name = "Additional software"
 		}
-		fmt.Fprintf(r, "- %s vulnerabilities from %s (%s records), downloaded %s", name, md(a.Source), report.FormatInt(a.Records), report.FormatTime(a.FetchedAt))
+		fmt.Fprintf(r, "- %s vulnerability list downloaded %s", name, report.FormatTime(a.FetchedAt))
 		if a.FeedUpdatedAt != nil {
 			r.WriteString(", updated " + report.FormatTime(*a.FeedUpdatedAt))
 		}
@@ -230,6 +350,15 @@ type clientRow struct {
 	columns [][]string
 }
 
+// Only component labels use these descriptions. Leave titles, reasons
+// and the required attribution as supplied.
+var clientKinds = strings.NewReplacer(
+	"(must-use plugin", "(always-on plugin",
+	"(composer, development)", "(development package)",
+	"(composer)", "(software package)",
+	"WordPress core", "WordPress",
+)
+
 func (t *clientTable) add(p *model.Plugin, label string, cells ...string) {
 	i := len(t.rows)
 	if p != nil {
@@ -245,7 +374,7 @@ func (t *clientTable) add(p *model.Plugin, label string, cells ...string) {
 		}
 	}
 	if i == len(t.rows) {
-		t.rows = append(t.rows, clientRow{label: md(label)})
+		t.rows = append(t.rows, clientRow{label: md(clientKinds.Replace(label))})
 	}
 	t.rows[i].add(cells...)
 }
@@ -324,9 +453,9 @@ func (r *clientReport) changes(s SiteDiff) {
 		return
 	}
 	if s.before.Advisories == nil || s.after.Advisories == nil {
-		r.WriteString("Only software packages managed by Composer could be compared for fixes.\n")
+		r.WriteString("Only additional software packages could be compared for fixes.\n")
 	} else if (s.before.ComposerAdvisories == nil) != (s.after.ComposerAdvisories == nil) {
-		r.WriteString("The scans could not confirm fixes for software packages managed by Composer.\n")
+		r.WriteString("The scans could not confirm fixes for additional software packages.\n")
 	}
 	r.findings("Fixed findings", s.before, s.Resolved, "No fixes were confirmed.")
 	if len(s.NoLongerInData) > 0 {
@@ -354,7 +483,7 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 	names := report.NamesIn(inv)
 	fs = report.SortFindingsDisplay(fs)
 	for _, g := range names.Groups(fs) {
-		row := clientRow{label: md(names.GroupLabel(g, fs[g.Entries[0]]))}
+		row := clientRow{label: md(clientKinds.Replace(names.GroupLabel(g, fs[g.Entries[0]])))}
 		for _, i := range g.Entries {
 			row.add(clientFinding(fs[i])...)
 		}
@@ -395,6 +524,7 @@ func clientFinding(f model.Finding) []string {
 // plugin with the same name never share a version.
 func (h ClientHeader) Updates(sites []Site, all bool) []byte {
 	r := h.start("Website updates")
+	h.summary(r, sites, nil)
 	for _, s := range clientSites(sites) {
 		r.WriteString("\n## " + md(s.Name) + "\n\nScanned on " + report.FormatTime(s.Inv.CollectedAt) + ".\n")
 		r.updates(s.Inv, all)
@@ -437,7 +567,7 @@ func (r *clientReport) updates(inv *model.Inventory, all bool) {
 		}
 	}
 	if n := len(unknown) + other; n > 0 {
-		fmt.Fprintf(r, "The scan could not tell whether %s needed an update. Check with the publisher.\n\n", plural(n, "item", "items"))
+		fmt.Fprintf(r, "The scan could not tell whether %s needed an update.\n\n", plural(n, "item", "items"))
 	}
 	if updates == 0 {
 		r.WriteString("No newer releases were found among the versions compared.\n")
@@ -461,7 +591,7 @@ func (r *clientReport) updates(inv *model.Inventory, all bool) {
 		case model.ReleaseNotListed:
 			latest = "Missing from the public directory"
 		case model.ReleaseOwnSource:
-			latest = "Check with the publisher"
+			latest = "Public release unknown"
 		case model.ReleaseNotComparable:
 			latest += " (versions could not be compared)"
 		case model.ReleaseAvailable:

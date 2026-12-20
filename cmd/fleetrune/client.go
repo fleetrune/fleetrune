@@ -30,10 +30,14 @@ func clientFlag(fs *flag.FlagSet, dest *string) {
 type clientFlags struct {
 	name, outDir, namesFile string
 	audience                string
+	sitesFile               string
+	expected                []siteArg
+	labels                  []siteName
 	header                  fleet.ClientHeader
 }
 
 func (c *clientFlags) register(fs *flag.FlagSet) {
+	c.registerSites(fs)
 	clientFlag(fs, &c.name)
 	fs.Func("client-names", "", func(s string) error {
 		if c.namesFile != "" || strings.TrimSpace(s) == "" || strings.HasPrefix(s, "-") {
@@ -50,7 +54,34 @@ func (c *clientFlags) register(fs *flag.FlagSet) {
 
 func (c clientFlags) enabled() bool { return c.audience == "client" }
 
-func (c clientFlags) check(fs *flag.FlagSet, format *string) string {
+func (c *clientFlags) registerSites(fs *flag.FlagSet) {
+	fs.Func("sites", "", func(path string) error {
+		if c.sitesFile != "" || strings.TrimSpace(path) == "" || strings.HasPrefix(path, "-") {
+			return errors.New("invalid or repeated sites file")
+		}
+		c.sitesFile = path
+		return nil
+	})
+}
+
+func (c *clientFlags) check(fs *flag.FlagSet, format *string) string {
+	if c.sitesFile != "" {
+		if fs.Name() == "report" && !c.enabled() {
+			return "--sites needs --audience=client with report"
+		}
+		sites, err := readSitesFile(c.sitesFile, "--sites", false)
+		if err != nil {
+			return err.Error()
+		}
+		if len(sites) == 0 {
+			return "--sites needs at least one site"
+		}
+		labels, _, problem := nameSites(sites)
+		if problem != "" {
+			return problem
+		}
+		c.expected, c.labels = sites, labels
+	}
 	if c.namesFile != "" && !flagSet(fs, "out-dir") {
 		return "--client-names needs --out-dir"
 	}
@@ -97,12 +128,69 @@ func (c clientFlags) check(fs *flag.FlagSet, format *string) string {
 	return ""
 }
 
+// missing matches only the current scans. A label in another client's
+// inventory cannot stand in for this one. Count duplicate labels separately.
+func (c clientFlags) missing(sites []fleet.Site) map[string][]string {
+	if c.expected == nil {
+		return nil
+	}
+	type key struct{ client, label string }
+	counts := map[key]int{}
+	for _, s := range sites {
+		if s.Inv.Label != nil {
+			counts[key{s.Inv.Client, *s.Inv.Label}]++
+		}
+	}
+	missing := map[string][]string{}
+	for i, s := range c.expected {
+		if c.name != "" && c.name != s.client {
+			continue
+		}
+		label := c.labels[i].label
+		k := key{s.client, label}
+		if counts[k] > 0 && !s.copyFailed {
+			counts[k]--
+			continue
+		}
+		missing[s.client] = append(missing[s.client], fleet.SafeName(label))
+	}
+	for _, labels := range missing {
+		slices.Sort(labels)
+	}
+	return missing
+}
+
+const missingHint = "Use --sites=FILE for expected sites. " + scanMissingHint
+const scanMissingHint = "Check the list with fleetrune scan-all --missing --sites-file=FILE --out=DIR."
+
+func warnMissing(e env, name string, labels []string) {
+	if name != "" {
+		name = "client " + name
+	}
+	warn(e, name, "not scanned: "+firstFew(labels)+". "+scanMissingHint)
+}
+
+// Grouped views include missing labels in their own rows. Other JSON
+// and CSV formats keep their columns and give the warning on stderr.
+func (c clientFlags) showMissing(e env, missing map[string][]string, f fleet.Format, grouped bool) int {
+	machine := f == fleet.FormatCSV || f == fleet.FormatJSON
+	if !grouped || c.name != "" || machine {
+		for _, name := range slices.Sorted(maps.Keys(missing)) {
+			warnMissing(e, name, missing[name])
+		}
+	}
+	if !grouped && !machine {
+		return e.write(fleet.NotScanned(missing, f))
+	}
+	return exitOK
+}
+
 // clientInputs checks the whole input before selecting a client. A file
 // that could not be read could belong to any of them.
-func clientInputs(e env, paths []string) ([]fleet.Site, int) {
+func clientInputs(e env, paths []string, allowEmpty bool) ([]fleet.Site, int) {
 	var files []string
 	for _, path := range paths {
-		names, _, problem := collectionPaths(path)
+		names, _, problem := collectionPaths(path, allowEmpty)
 		if problem != "" {
 			return nil, fail(e, exitFatal, problem)
 		}
@@ -124,13 +212,13 @@ func unknownClient[V any](e env, groups map[string]V) int {
 		names = names[1:]
 	}
 	if len(names) == 0 {
-		return fail(e, exitFatal, "no inventory has a client name")
+		return fail(e, exitFatal, "no inventory has a client name", missingHint)
 	}
 	hint := "Known clients: " + strings.Join(names[:min(len(names), 10)], ", ")
 	if len(names) > 10 {
 		hint += fmt.Sprintf(", %d more", len(names)-10)
 	}
-	return fail(e, exitFatal, "no inventory matches --client", hint)
+	return fail(e, exitFatal, "no inventory matches --client", hint, missingHint)
 }
 
 func parseClientNames(data []byte) (map[string]string, error) {
@@ -160,7 +248,11 @@ type clientRenderer func(fleet.ClientHeader, []fleet.Site, []fleet.Site) ([]byte
 // hands must never bring the earlier client's findings into the new report.
 func (c clientFlags) write(e env, before, after []fleet.Site, render clientRenderer) int {
 	old, now := fleet.Clients(before), fleet.Clients(after)
+	missing := c.missing(after)
 	names := map[string]bool{}
+	for name := range missing {
+		names[name] = true
+	}
 	for name := range old {
 		names[name] = true
 	}
@@ -173,6 +265,7 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 		}
 		names = map[string]bool{c.name: true}
 	}
+	code := exitOK
 	var display map[string]string
 	var dest *outdir.Dir
 	if c.outDir == "" {
@@ -183,6 +276,10 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 		if names[""] {
 			delete(names, "")
 			warn(e, "", "skipped inventories without a client")
+			if len(missing[""]) > 0 {
+				warnMissing(e, "", missing[""])
+				code = exitPartial
+			}
 		}
 		if len(names) == 0 {
 			return fail(e, exitFatal, "no inventory has a client name")
@@ -197,7 +294,11 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 				return fail(e, exitUsage, "--client-names: "+err.Error())
 			}
 		}
-		dir, err := outdir.OpenReports(c.outDir)
+		var roots []string
+		for _, site := range c.expected {
+			roots = append(roots, site.dir)
+		}
+		dir, err := outdir.OpenReports(c.outDir, roots)
 		if err != nil {
 			return fail(e, exitFatal, "--out-dir: "+err.Error())
 		}
@@ -206,6 +307,11 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 	}
 	for i, name := range slices.Sorted(maps.Keys(names)) {
 		h := c.header
+		h.NotScanned = missing[name]
+		if len(h.NotScanned) > 0 {
+			warnMissing(e, name, h.NotScanned)
+			code = exitPartial
+		}
 		if display[name] != "" {
 			h.Client = display[name]
 		} else if h.Client == "" {
@@ -219,7 +325,10 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 			return fail(e, exitFatal, "the client report exceeds the output limit")
 		}
 		if dest == nil {
-			return e.write(data)
+			if rc := e.write(data); rc != exitOK {
+				return rc
+			}
+			return code
 		}
 		// The number also distinguishes names on a case-insensitive disk.
 		file := fmt.Sprintf("%04d-%s.md", i+1, name)
@@ -230,5 +339,5 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 			return code
 		}
 	}
-	return exitOK
+	return code
 }

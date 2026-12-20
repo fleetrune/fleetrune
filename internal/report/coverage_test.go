@@ -277,7 +277,7 @@ func TestSharedAdvisories(t *testing.T) {
 	}
 	names := NamesOf(nil)
 	rows := names.rows(fs)
-	if len(rows) != 4 || !strings.Contains(names.Finding(rows[0]), "2 entry files") || strings.Contains(names.Finding(rows[2]), "entry files") {
+	if len(rows) != 4 || !strings.Contains(names.Finding(rows[0]), "2 plugin files") || strings.Contains(names.Finding(rows[2]), "plugin files") {
 		t.Errorf("got %d rows, first %s", len(rows), names.Finding(rows[0]))
 	}
 }

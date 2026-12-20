@@ -451,6 +451,10 @@ Check the installed edition and version. The star leaves severity unchanged.
 
 ## Client reports
 
+For a count of items needing manual review, run `fleetrune report FILE`
+without `--audience=client` to see the advisories. A missing comparison
+or release list leaves the corresponding counts unknown.
+
 If `--client-names` gives exit 2, check the line number. Separate the
 exact ID and display name with one tab. Remove repeated IDs. Use
 [`--out-dir`](guides/client-report.md#one-directory-for-all-clients)
@@ -615,6 +619,10 @@ there. Use [the separate collection service](guides/collect.md#with-systemd) or 
 
 ### The chat alert is missing
 
+For site names, set [`NOTIFY_SITES=1`](guides/schedule.md#without-mail)
+on the nightly job. Only the first five names that fit are sent.
+`BY_CLIENT=1` affects the mail only. Check `last-report.txt` for the rest.
+
 Check stderr first. With `--notify`, bad settings give 2 before copying
 or scanning. `last-report.txt` can still be from an earlier run.
 Run `notify.sh SERVICE --check` as the job user. Set exactly one of
@@ -649,7 +657,14 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
-**No client report.** Run `fleet summary DIR --by=client`. Check the
+For the full list of paths in a scan plan, add `--verbose` to
+`scan-all --dry-run`. The short table has one row per site.
+
+**No client report.** For `no inventory matches --client`, use
+`fleetrune fleet summary DIR --by=client --sites=FILE` with the list
+from that run. Use `scan-list.txt` for a nightly job. For “not scanned”,
+run `fleetrune scan-all --missing --sites-file=FILE --out=DIR`.
+Check the copy and scan errors in the log. Check the
 spelling and case. A site under “No client” needs another scan with
 `--client=NAME`. In `sites.txt` use a tab after the label and after the
 directory. `--client-name` changes the heading only. With several groups,

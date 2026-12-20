@@ -374,3 +374,135 @@ func TestClientNamesFile(t *testing.T) {
 		}
 	}
 }
+
+func TestExpectedClients(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north", "rose": "other"})
+	list := tempFile(t, "sites", "shop\tmissing\t--client=north\nnews\tmissing\t--client=north\nrose\tprivate-dir\t--client=florist --copy-failed\n")
+	for _, sub := range []string{"summary", "findings", "updates"} {
+		for _, format := range []string{"text", "markdown", "json", "csv"} {
+			r := runCmd("fleet", sub, dir, "--by=client", "--sites="+list, "--format="+format)
+			if r.code != exitPartial || !strings.Contains(r.stdout, "florist") || !strings.Contains(r.stdout, "news") || strings.Contains(r.stdout, "private-dir") {
+				t.Fatalf("%s %s: %+v", sub, format, r)
+			}
+			switch format {
+			case "json":
+				var v struct {
+					Groups []struct {
+						Client        string
+						Sites         int
+						Open, Updates *int
+						Missing       []string `json:"not_scanned"`
+					} `json:"by_client"`
+				}
+				if err := json.Unmarshal([]byte(r.stdout), &v); err != nil || len(v.Groups) != 3 || v.Groups[0].Sites != 0 || v.Groups[0].Open != nil || v.Groups[0].Updates != nil || strings.Join(v.Groups[0].Missing, ",") != "rose" || strings.Join(v.Groups[1].Missing, ",") != "news" {
+					t.Fatal(err, r)
+				}
+			case "csv":
+				rows, err := csv.NewReader(strings.NewReader(r.stdout)).ReadAll()
+				if err != nil || len(rows) < 4 || rows[0][5] != "not_scanned" || rows[1][5] != "rose" {
+					t.Fatal(err, r)
+				}
+			default:
+				if !strings.Contains(r.stdout, "rose: not scanned") || !strings.Contains(r.stdout, "news: not scanned") {
+					t.Fatal(r)
+				}
+			}
+		}
+	}
+	for _, sub := range []string{"summary", "findings", "updates", "components"} {
+		r := runCmd("fleet", sub, dir, "--client=florist", "--sites="+list)
+		if r.code != exitPartial || !strings.Contains(r.stdout, "rose: not scanned") || !strings.Contains(r.stderr, "scan-all --missing") || strings.Contains(r.stdout+r.stderr, "north") {
+			t.Error(sub, r)
+		}
+	}
+	if r := runCmd("fleet", "summary", dir, "--client=absent"); r.code != exitFatal || !strings.Contains(r.stderr, "scan-all --missing") {
+		t.Error(r)
+	}
+	if r := runCmd("fleet", "findings", dir, "--client=north", "--sites="+list, "--fail-on=low"); r.code != exitThreshold || !strings.Contains(r.stdout, "news: not scanned") {
+		t.Error(r)
+	}
+}
+
+func TestExpectedClientReports(t *testing.T) {
+	scanSupported(t)
+	old := clientFolder(t, map[string]string{"rose": "florist"})
+	empty := t.TempDir()
+	list := tempFile(t, "sites", "rose\tmissing\t--client=florist\nshop *two*\tprivate\t--client=florist\nshop\tmissing\t--client=north\n")
+	for _, args := range [][]string{{"report", empty}, {"fleet", "updates", empty}, {"fleet", "diff", old, empty}} {
+		r := runCmd(append(args, "--client=florist", "--sites="+list, "--audience=client")...)
+		if r.code != exitPartial || !strings.Contains(r.stdout, `shop \*two\*`) || strings.Count(r.stdout, "rose") != 1 || !strings.Contains(r.stdout, "not scanned") || !strings.Contains(r.stderr, "scan-all --missing") {
+			t.Error(args, r)
+		}
+		for _, bad := range []string{"north", "private", "fleetrune ", "No open findings"} {
+			if strings.Contains(r.stdout, bad) {
+				t.Error(args, r)
+			}
+		}
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	r := runCmd("report", empty, "--audience=client", "--sites="+list, "--out-dir="+out)
+	data, err := os.ReadFile(filepath.Join(out, "0001-florist.md"))
+	if err != nil || r.code != exitPartial || !strings.Contains(string(data), "rose: not scanned") {
+		t.Fatal(r, err, string(data))
+	}
+	if r := runCmd("fleet", "summary", empty, "--sites="+list, "--by=client"); r.code != exitPartial || !strings.Contains(r.stdout, "rose: not scanned") {
+		t.Fatal(r)
+	}
+}
+
+func TestExpectedSitesRefusals(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"rose": "florist"})
+	link := filepath.Join(t.TempDir(), "list")
+	if err := os.Symlink(tempFile(t, "sites", "rose\tmissing\t--client=florist"), link); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{"", link, tempFile(t, "sites", "rose\tmissing\t--client=../secret"), tempFile(t, "sites", "# empty")} {
+		if r := runCmd("fleet", "summary", dir, "--sites="+arg); r.code != exitUsage || r.stdout != "" || strings.Contains(r.stderr, "secret") {
+			t.Error(r)
+		}
+	}
+}
+
+func TestExpectedReportOutsideSites(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north"})
+	root := t.TempDir()
+	list := tempFile(t, "sites", "shop\t"+root+"\t--client=north")
+	out := filepath.Join(root, "reports")
+	r := runCmd("report", dir, "--sites="+list, "--audience=client", "--out-dir="+out)
+	if _, err := os.Stat(out); !os.IsNotExist(err) || r.code != exitFatal {
+		t.Fatal(err, r)
+	}
+}
+
+func TestExpectedSiteComparisons(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north"})
+	old := clientFolder(t, map[string]string{"shop": "north"})
+	file := "shop\tmissing\t--client=north\n"
+	list := "--sites=" + tempFile(t, "sites", file+"rose\tmissing\t--client=florist\n")
+	for _, args := range [][]string{{"fleet", "updates", dir, "--since=" + old, "--by=client"}, {"fleet", "diff", old, dir}, {"fleet", "diff", old, t.TempDir()}, {"fleet", "find", "foo", dir}} {
+		r := runCmd(append(args, list)...)
+		if r.code != exitPartial || !strings.Contains(r.stdout, "rose: not scanned") {
+			t.Error(args, r)
+		}
+	}
+	for _, arg := range []string{list, "--sites=" + tempFile(t, "sites", file)} {
+		r := runCmd("fleet", "summary", dir, "--client=north", "--by=client", "--format=csv", arg)
+		if r.code != 0 || !strings.HasPrefix(r.stdout, "client,client_sites,client_open,client_accepted,client_updates,not_scanned,") || strings.Contains(r.stdout+r.stderr, "rose") {
+			t.Error(r)
+		}
+	}
+}
+
+func TestExpectedSiteWithoutClient(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north"})
+	list := tempFile(t, "sites", "rose\tmissing\n")
+	r := runCmd("report", dir, "--sites="+list, "--audience=client", "--out-dir="+t.TempDir())
+	if r.code != exitPartial || !strings.Contains(r.stderr, "rose") || !strings.Contains(r.stderr, "scan-all --missing") {
+		t.Error(r)
+	}
+}

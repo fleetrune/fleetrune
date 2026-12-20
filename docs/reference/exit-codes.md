@@ -121,7 +121,8 @@ fleetrune rematch
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files or directories skipped (listed on stderr). With fleet findings
+  1  Some files or directories skipped, or sites missing with --sites.
+     With fleet findings
      --fail-on also: a site has no advisory result, its scan was partial, its
      Composer packages were listed but not checked, or, for exploited, it was
      scanned without --exploited. With fleet diff --fail-on also: any of these
@@ -130,9 +131,9 @@ fleetrune fleet ...
      plugin or theme that composer.lock names and the scan did not find.
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
-  2  Invalid usage, no subcommand or an invalid --client-names file.
+  2  Invalid usage, no subcommand or an invalid --sites or --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
-  4  No inventory could be loaded, none matched --client or --since failed.
+  4  No usable input, unknown client or --since failed.
      Also 4 if no client was named for --out-dir or a report could not be saved.
      For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
@@ -162,9 +163,10 @@ fleetrune accept
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
-  0  The reports were printed or saved, whatever they say.
+  0  The reports were printed or saved.
+  1  With --sites, a site had no current scan.
   2  Invalid usage, including mixed clients without --client or --out-dir,
-     or an invalid --client-names file.
+     or an invalid --sites or --client-names file.
   4  Missing or invalid inventory, no matching client or output failure.
 
 fleetrune validate FILE
@@ -297,8 +299,13 @@ Giving both `--active` and `--inactive` gives 2. Either filter alone
 changes what you see. `fleet findings --fail-on` still counts all states
 on the selected sites.
 
+With [`--sites=FILE`](cli/fleet.md#sites-without-a-scan), a site without
+a current inventory gives 1, even when the current directory is empty.
+Thresholds and stale release data with `--since` take precedence.
+An invalid list gives 2.
+
 An invalid client name, grouping or `--client-names` file gives 2. `--client` selects the sites
-for `--fail-on` and `--since`. No matching inventory gives 4. A client
+for `--fail-on` and `--since`. A client absent from both inputs and list gives 4. A client
 report with mixed groups needs `--client` or `--out-dir` (exit 2).
 With `--out-dir`, untagged sites give a warning. No named group or a
 failure to save gives 4. Earlier files can remain.
@@ -373,7 +380,7 @@ the [check for advice below the update target](brief-and-answer.md#what-check-an
 
 ## fleetrune report
 
-0 when the report was printed or saved, whatever it says. 2 for invalid
+0 when the report was printed or saved. With `--sites`, a missing scan gives 1. 2 for invalid
 usage. 4 for an invalid inventory, a directory without `--audience=client`
 or an output failure. [Client groups](#fleetrune-fleet) have the same
 exit codes as for `fleet`.

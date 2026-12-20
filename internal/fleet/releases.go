@@ -269,8 +269,8 @@ func (l ReleaseList) rest() string {
 	c := l.Coverage
 	unknown := c.Unknown + c.NotComparable
 	current := c.Total - c.Updates - c.NotListed - c.OwnSource - c.NoData - unknown
-	return fmt.Sprintf("Other entries: %d current or ahead, %d not listed, %d unchecked, %d unknown, %d no data.",
-		current, c.NotListed, c.OwnSource, unknown, c.NoData)
+	return fmt.Sprintf("Other entries: %d current or ahead, %d missing from the WordPress.org list, %s could not be checked, %d versions unknown or not comparable, %d without release data.",
+		current, c.NotListed, plural(c.OwnSource, "item", "items"), unknown, c.NoData)
 }
 
 // releaseRows keeps conflicting public releases, branches and private
@@ -325,9 +325,9 @@ func (c ComponentRelease) listedText() string {
 	case "no_data":
 		return "no data"
 	case model.ReleaseNotListed:
-		return "not listed"
+		return "missing from the WordPress.org list"
 	case model.ReleaseOwnSource:
-		return "unchecked"
+		return "could not be checked"
 	case model.ReleaseUnknown:
 		return verText(c.Latest) + " (installed unknown)"
 	case model.ReleaseNotComparable:

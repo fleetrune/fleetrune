@@ -45,8 +45,9 @@ list changes, and they keep account names out of the inventories.
 
 A line that starts with `#` is a comment. Do not put a comment after the directory: it
 becomes part of the path, and the site is not found. `~` is not expanded: write the
-whole path. With `--dry-run` you see each site's paths and file name without scanning
-or writing.
+whole path. With `--dry-run` you see the label, client, directory, options
+and planned action on one line per site. Add `--verbose` for the layouts
+and paths. Neither form scans or writes.
 
 ## Group sites by client
 
@@ -67,7 +68,7 @@ printf 'gallery\ttestdata/sites/subdir\t--client=south --core-dir=wp --content-d
 fleetrune scan-all --sites-file="$groups/sites.txt" --out="$groups/scans" \
   --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d \
   --releases=testdata/advisories/sample-releases.json --max-release-age=3650d
-fleetrune fleet summary "$groups/scans" --by=client
+fleetrune fleet summary "$groups/scans" --by=client --sites="$groups/sites.txt"
 fleetrune fleet findings "$groups/scans" --client=north
 fleetrune fleet updates "$groups/scans" --by=client
 ```
@@ -82,6 +83,26 @@ those sites, also for `--fail-on`. `--by=client` gives totals and details
 for each group. Sites without a client come last under “No client”.
 [Make a report per client](client-report.md#one-directory-for-all-clients)
 or [add the groups to nightly mail](schedule.md#client-sections).
+
+### If a site has no inventory
+
+Save the list with each run. Without it a view knows only the clients
+in the inventories. Try adding a site whose copy failed.
+
+```sh
+printf 'rose\tmissing\t--client=florist --copy-failed\n' >> "$groups/sites.txt"
+```
+
+<!-- docs-check: exit 1 (no inventory for rose) -->
+```sh
+fleetrune fleet summary "$groups/scans" --by=client --sites="$groups/sites.txt"
+fleetrune fleet findings "$groups/scans" --client=florist --sites="$groups/sites.txt"
+fleetrune scan-all --missing --out="$groups/scans" --sites-file="$groups/sites.txt"
+```
+
+Look for `rose: not scanned` under `florist`. The site contributes no
+findings or updates to the totals. Check the scan log for the cause.
+For nightly jobs save `scan-list.txt` before the next run replaces it.
 
 ## Make a place for the inventories
 
@@ -176,7 +197,7 @@ FINDINGS
   standard
   - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
     origin first (its Update URI points elsewhere, so the name may match another plugin)
-  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 entry files
+  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 plugin files
 [...]
 
   hostile
