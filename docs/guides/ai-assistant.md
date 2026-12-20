@@ -269,6 +269,49 @@ A pseudo-terminal also passes this check.
 The list ends with what was not checked: which check failed as a whole and on which sites, and how many sites
 the list knows. Step 2 shows how to find a site that is missing.
 
+## Read the warnings and actions
+
+Compare `totals.sites` with your list first. A site with no inventory can
+be missing even when there are no warnings. In the answer, check that
+`coverage` repeats each warning ID and count from `coverage.warnings`.
+
+| Warning ID | What it means |
+| --- | --- |
+| `inventories_not_read` | These files or folders could not be used. The count is of inputs. |
+| `sites_not_scanned_again` | Only an older inventory remains after a failed scan. The brief leaves it out. |
+| `not_checked` | There is no vulnerability result for the site. |
+| `only_composer_checked` | Only Composer packages were compared with advisories. |
+| `composer_listed_not_checked` | Packages were listed without a vulnerability check. |
+| `core_check_failed` | The scan could not read the core version. |
+| `plugins_check_failed` | The scan could not list plugins. |
+| `themes_check_failed` | The scan could not list themes. |
+| `composer_check_failed` | The scan could not list Composer packages. |
+| `partial_scan` | A check did not finish. See `incomplete_checks` for the reason. |
+| `core_findings_missing` | An older or unidentified scanner may have missed core findings. Scan again. |
+| `versions_not_compared` | At least one installed version could not be compared with the advisory data. |
+| `software_not_found` | The scan missed a plugin or theme named in `composer.lock`. |
+| `old_data` | The vulnerability data was stale at scan time. |
+| `old_scan` | The scan was over seven days old when the brief was made. |
+| `scan_in_future` | The scan date is after the brief date. Check both clocks. |
+| `composer_not_looked_at` | The scan skipped Composer. |
+| `exploited_not_checked` | The scan had no list of known exploited vulnerabilities. |
+| `old_exploited_list` | The list of known exploited vulnerabilities was stale. |
+| `same_name_twice` | Two inventories share a name. Check for double counting. |
+| `acceptance_ends_soon` | An acceptance expires within 30 days. |
+| `findings_left_out` | The severity filter left out open findings. |
+
+Each batch proposes one action. Review it for every site in the batch.
+The checker runs no updates and changes no decisions.
+
+| Action | What the assistant proposes |
+| --- | --- |
+| `update` | Install a fixed version. Every finding needs a listed fix on each affected site. |
+| `remove` | Take the affected software off the site. |
+| `replace` | Switch to other software. |
+| `investigate` | Check the finding or installation before deciding. |
+| `accept` | Keep the risk after review. [Record the decision](accept-findings.md) separately. |
+| `wait` | Defer the work. Check when to look again. |
+
 ## A report for one client
 
 This makes a draft in plain words from a brief of one site. Give it a folder of its own: the brief and the answer

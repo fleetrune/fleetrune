@@ -198,7 +198,9 @@ version 1.1.
   with new findings and sites without a fresh scan.
 
 - [Command help](../reference/cli/_index.md) and [troubleshooting](../troubleshooting.md)
-  cover more options and errors. The [security guide](../security/data-collection.md#example-scripts)
+  cover more options and errors. Tests check new messages, script
+  variables and the [brief warnings and actions](../guides/ai-assistant.md#read-the-warnings-and-actions)
+  against the guides and reference. The [security guide](../security/data-collection.md#example-scripts)
   lists what each example script reads, writes and sends.
 - [Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps
   plugin and theme slugs without advisory records. List them with

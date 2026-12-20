@@ -44,17 +44,24 @@ All exit 2.
 | `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | a severity without data | add `--advisories=FILE` |
 | `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums; scan, scan-all and fleet findings also take incomplete` | e.g. `--fail-on=severe` | |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
-| `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
+| `invalid --core-dir or --content-dir` / `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
 | `--explain describes the tool and takes no directory; to see what a scan of a directory would read, use: fleetrune scan DIR --dry-run` | `fleetrune scan --explain DIR` | use `--dry-run` for a directory |
 | `use one of --explain, --list-checks and --list-data-fields at a time` | two of them | one |
 | `--explain cannot be combined with --format` | | `--explain` prints text only |
 | `--plugin-coverage needs --advisories` | no WordPress dataset | give `--advisories=FILE` for WordPress. Use `--format=json` to save coverage with `scan` |
-| `--no-composer-dev needs --include-composer` | the scan would skip the lockfile | add `--include-composer` |
-| `--fail-on with checksums needs --core-checksums` | no comparison requested | supply a [checksum file](#core-checksum-errors) or directory |
+| `--no-composer-dev needs --include-composer: without it composer.lock is not read` | the scan would skip the lockfile | add `--include-composer` |
+| `--fail-on with checksums needs --core-checksums=FILE or DIR` | no comparison requested | supply a [checksum file](#core-checksum-errors) or directory |
 | `give --wp-cli once, with both lists in one file` | separate exports given twice | combine the lists in one [WP-CLI file](#wp-cli-lists) |
 | `--max-wp-cli-age must be a positive duration such as 7d, 36h or 90m` | invalid age for a [WP-CLI list](#wp-cli-lists) | use `7d` or `36h` |
-| `--max-release-age must be a positive duration` | invalid [release data](#release-data) age | use a duration such as `7d` or `36h` |
+| `--max-release-age must be a positive duration such as 7d, 36h or 90m` | invalid [release data](#release-data) age | use a duration such as `7d` or `36h` |
+| `a scan directory is required` / `a path starts with ~, which the shell replaces only at the start of a word without quotes; write "$HOME/..." instead` | missing or literal path | use `"$HOME/sites/shop"` |
+| `invalid arguments` / `invalid value for ...` / `did you mean --...` | flag spelling or value | check `fleetrune help scan` and give each flag its own value |
+| `--wp-cli needs a file` / `--core-checksums needs a file or directory` / `--advisories needs a value` / `--releases needs a file` | empty path | check the variable and give the path after `=` |
+| `must not be negative` | invalid age limit | use a positive duration such as `7d` |
+| `use --include-composer or --include-composer=if-present` | invalid lockfile option | use the first to require the file or the second to allow a missing file |
+| `--composer-unversioned needs vendor/package` / `--composer-unversioned needs --include-composer and --advisories` / `--composer-unversioned needs a Composer advisory dataset` | incomplete [branch review](guides/check-composer-packages.md#check-a-branch-by-hand) | give the full package name, read the lockfile and supply the package dataset with `--advisories` |
+| `--client use 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore` | invalid client ID | use a short ID such as `shop_1` |
 | `--no-color takes no value` | `--no-color=yes` | `--no-color` |
 
 ## fleetrune scan: errors
@@ -67,11 +74,12 @@ All exit 2.
 | `the scan directory path is longer than the operating system accepts` | 4 | a path component over 255 bytes or a path over the OS limit; usually a pasted value or a missing quote | check the path |
 | `the scan directory could not be opened (permission denied)` | 4 | your user cannot read it | run as the site's user (`sudo -u www-data fleetrune scan ...`) or scan a snapshot ([Permissions](security/permissions.md)) |
 | `the scan directory could not be opened` | 4 | a Windows reparse point in the path or another I/O error | retry; scan a local snapshot |
-| `scanning is not supported on this operating system` | 4 | OS without confined opens | use a Linux container or WSL |
+| `scanning is not supported on this operating system` / `confined, read-only file access is not supported on this operating system` | 4 | OS without confined opens | use a Linux container or WSL |
 | `the scan directory is not a safe local NTFS path` | 4 | refused root, drive or name, or the scanner could not check the long path on the handle | give the site itself on local NTFS without `..`. Check [Windows path limits](reference/limits-and-platforms.md#windows) and [permissions](security/permissions.md) |
 | `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` is unavailable, including previews | use `scan` once per site and save stdout outside every site |
 | `the inventory is larger than the 8 MiB output limit; nothing was written` | 4 | thousands of components with long names, or a huge number of findings | scan a snapshot without unrelated directories; report it if it happens on a real site |
 | `could not render the report; nothing was written` / `could not write the output` | 4 | stdout closed or disk full (for example `> /full/disk/file`), or a pipe whose reader stopped early (`\| head` on a long output) | check the redirect target; in a pipeline, let the reader consume everything (`\| sed -n 1,20p` instead of `head`) |
+| `the scan failed` / `internal error: the accepted file was not read` / `internal error: the list of known exploited vulnerabilities was not read` / `internal error: the WP-CLI list was not read` / `internal error: the release file was not read` / `internal error: the core checksums file was not read` | 4 | the scan stopped before it could use its inputs | check the build and report the command with made-up files |
 | `internal error: the inventory failed validation (...); please report this` | 4 | a bug | please open an issue with a synthetic reproduction ([CONTRIBUTING.md](../CONTRIBUTING.md#reporting-bugs)) |
 
 Example:
@@ -98,16 +106,16 @@ also works; the scan reads only the fixed WordPress paths.
 
 ## Component slugs
 
-For `using Text Domain ... as the slug`, compare both names in the note
-with the installed folder. For `the component slug is a guess from the
-folder name`, no usable `Text Domain` was found. Check the first 8 KiB
-of the theme stylesheet or main plugin file. Give `--slug=NAME` to set
-the installed slug. A guess gives 6 with `--fail-on=incomplete` even
-if no advisory matched.
-
-For `needs a usable plugin or theme slug` (exit 2), check the
-[slug rules](reference/cli/scan.md#component-repositories). For a plugin
-count the slash and file name in the 200 bytes of the entry ID.
+| Message | Exit | What to do |
+| --- | --- | --- |
+| `--slug needs --component` | 2 | For one repository use `scan --component DIR --slug=NAME`. For a site leave out `--slug`. |
+| `give --slug once with a plugin or theme slug` | 2 | Remove a repeated flag or fill in the empty value. Use the installed name. |
+| `--slug needs a plugin or theme slug` / `--slug needs a usable plugin or theme slug` | 2 | Check the [slug rules](reference/cli/scan.md#component-repositories). For plugins count the slash and file name in the 200 bytes of the entry ID. |
+| `--component cannot be combined with --core-dir, --content-dir, --core-checksums, --wp-cli or --releases` | 2 | Leave site options out of a repository scan. |
+| `--component reads composer.lock when present` | 2 | Leave out `--include-composer=false`. The lockfile is optional by default. |
+| `could not identify a single plugin or theme` | 3 | Give a folder without WordPress core. Check for one `Theme Name` in `style.css` or one `Plugin Name` in a top-level PHP file. |
+| `using Text Domain ... as the slug. The folder name is ...` | note | Compare the header with the installed folder. Override it with `--slug=NAME` if needed. |
+| `the component slug is a guess from the folder name. Pass --slug=NAME` | warning | No usable `Text Domain` was found in the first 8 KiB. Give the installed slug and scan again. A guess gives 6 with `--fail-on=incomplete` unless a finding gives 5. |
 
 In the [component workflow](guides/ci.md#theme-and-plugin-repositories),
 set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF
@@ -117,6 +125,11 @@ For “Not checked”, check the fetch log, key and daily cache. If the
 job names data older than `MAX_DATA_AGE`, renew the named dataset.
 
 ## Layout errors (exit 3)
+
+| Message | What to do |
+| --- | --- |
+| `no supported WordPress layout found` / `no WordPress core found` / `the --core-dir directory does not contain wp-includes/version.php` | Look for `wp-includes/version.php` under the core directory. For a plugin or theme alone see [component slugs](#component-slugs). |
+| `found two WordPress installations in this directory` / `more than one WordPress installation found` | Select one layout with `--core-dir` and `--content-dir`. |
 
 In a theme or plugin repository, `scan .` looks for a site.
 Use [`scan --component .`](reference/cli/scan.md#component-repositories) on `next`.
@@ -173,6 +186,11 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 
 ## Release data
 
+| Message | What to do |
+| --- | --- |
+| `invalid or incomplete release data` / `release generated_at is before 2003-01-01 or more than 24 hours in the future` | Check both clocks and copy the full release file again. Use `fleetrune-advisories inspect FILE` to check it. |
+| `the release data is older than the allowed age` / `not counted: release data is stale` | Fetch releases separately, then scan again. An old comparison can miss new releases. |
+
 - **No Updates section.** Give `--releases=FILE` to the scan. Use it once
   for the whole fleet. An old inventory needs a fresh scan.
 - **Exit 2.** Check that the release file is outside every site and run
@@ -209,6 +227,18 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 
 ## WP-CLI lists
 
+| Message | What to do |
+| --- | --- |
+| `list exceeds 2 MiB` / `too many names` / `too many entries` / `WP-CLI lists together exceed 32 MiB or 100,000 entries` | Export only the fields you need. Check the per-site limit of 5,000 entries. Split a large fleet into runs. |
+| `list modification time outside the supported years` / `activation list from ... over the age limit` | Export again with the snapshot. Check the modification time after copying. |
+| `empty file` / `expected UTF-8` / `PHP ... before the list` / `truncated JSON at line ...` / `invalid JSON` | Check the export command and keep its errors separate. Copy the complete UTF-8 file. |
+| `expected an array or an object with plugins or themes` / `expected a plugins or themes list` / `expected only plugins and themes lists` / `duplicate plugins list` / `duplicate themes list` | Give one array or one object with each list at most once. |
+| `unexpected value` / `expected an array` / `expected an object` / `expected ]` / `expected }` | Check the brackets at the named row or column. Each JSON row must be an object. |
+| `unexpected column` / `duplicate field` / `expected a string` / `expected text, true, false or null` | Export just `name` and `status`. Use strings for both. |
+| `name: missing field` / `name: invalid slug` / `name: invalid plugin slug` / `name: duplicate entry` / `name: duplicate plugin` | Use the installed slug once per list. In a plain text list give one plugin name per line. |
+| `status: missing field` / `status: unknown status` / `status: plugin status in a theme list` / `status: theme status in a plugin list` | Check the status column. Keep plugins and themes in their own lists. |
+| `did not match a plugin or theme` / `Check that the list is for this site` / `For a single-file plugin, drop .php from the name` | Check the unmatched names against the installed slugs. Export from the same site and date. |
+
 - **Exit 2 with `--wp-cli`.** Give one regular file outside all sites.
   Check the [size and row limits](reference/cli/scan.md#wp-cli-lists).
   Keep warnings out of stdout. If a custom column or a repeated key
@@ -233,6 +263,19 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   shared names. Scan again to refresh old states.
 
 ## Core checksum errors
+
+| Message | What to do |
+| --- | --- |
+| `invalid core checksums file` / `the checksum file must list at least one core path FleetRune compares` | Save the whole checksum response for one release. Check the path names and sums. |
+| `expected checksums-VERSION.json or checksums-VERSION-LOCALE.json for a response without a version` / `more than one checksum file for the same version and locale` | Check the source of each file and keep one correctly named response per release and locale. |
+| `too many directory entries` / `too many checksum files` / `give at most 256 different --core-checksums files per run` / `checksum files exceed 32 MiB in total` | Use a separate directory with at most 1,024 entries and 256 checksum files. Split the run if needed. |
+| `MD5 is disabled by the runtime` | This build cannot compare the supplied sums. Follow your system's policy and leave out the comparison if necessary. |
+| `The checksum file is for another release` / `WordPress is ... now. The supplied checksum file is for ...` / `WordPress was ... at collection` | Check the installed version and use that release's file. |
+| `No checksum file matches the package locale` / `The directory has no checksum file for the installed version` / `The directory has no checksum file for WordPress ...` | Check the version and locale in the file name. |
+| `The installed core version is unknown` / `wp-includes/version.php differs from the supplied file` | Verify the release and locale independently before relying on the comparison. |
+| `listed core file was skipped because it is a special file` / `listed core files were skipped because they are special files` / `because the scanner never follows links in a site` | Compare a local copy with regular files. |
+| `listed core path was unsafe` / `listed core paths were unsafe` / `listed core file could not be read` / `listed core files could not be read` / `Several problems prevented a full core comparison` | Check the saved path lists, permissions and [read rules](security/data-collection.md#what-is-opened). |
+| `core file differs or is missing` / `core files differ or are missing on ...` / `Core comparison incomplete` | Check the full lists in the JSON inventory before replacing files. A difference alone cannot tell what changed them. |
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
   outside every site. Check the named file. It must list at least one core
@@ -308,13 +351,15 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 | `give --file with the path of the accepted file` / `--file needs a simple name ending in .json` / `use paths without a leading ~` | 2 | Use a path such as `"$HOME/fleetrune/accepted.json"` in an existing directory |
 | `give --advisory with the advisory ID` / `no finding in the inventory matches that advisory and component` | 2 | Copy `advisory_id` from the saved finding. A CVE number alone may only give a hint |
 | `give --type and --slug together` / `give --type and --slug or use --from-report` / `the advisory affects several components in the inventory` | 2 | Give the exact pair, such as `--type=core --slug=wordpress`. A report can supply it if there is only one match |
-| `give --site or --all-sites` / `use one of --site and --all-sites` / `--site differs from the label in the inventory` | 2 | Check the site label. Use `--all-sites` only for a decision that applies everywhere |
-| `give a reason on one line` / `--by needs a name on one line` / `--expires is before today in UTC` | 2 | Give a reason of up to 500 characters including the review credit. The last day is today through 12 months ahead in UTC, written `YYYY-MM-DD` |
+| `give --site or --all-sites, or use an inventory with a label` / `--site needs a valid site label` / `use one of --site and --all-sites` / `--site differs from the label in the inventory` | 2 | Check the site label. Use `--all-sites` only for a decision that applies everywhere |
+| `give a reason on one line with --reason and a last day with --expires=YYYY-MM-DD` / `--by needs a name on one line` / `--expires is before today in UTC` | 2 | Give a reason of up to 500 characters including the review credit. The last day is today through 12 months ahead in UTC, written `YYYY-MM-DD` |
+| `leave out --accept-exploited with --remove` | 2 | Omit the override when removing a decision. Removal makes the finding count again. |
+| `could not encode the accepted file` | 2 | Check the old list with `fleetrune validate FILE`. Report the failure with a made-up entry. |
 | `leave out --reason, --expires and --by with --remove` / `no entry matches that advisory, component and site` | 2 | List the entries first. Match the advisory, component and scope. Even an expired entry can overlap a new one. Remove the old entry before renewing |
-| `could not check for known exploitation` | note | The edit can still succeed. Use `--from-report` with a current scan made with `--exploited`. For a direct addition give both the advisory dataset and the exploited list. Check the advisory ID, type, slug and CVE |
+| `could not check for known exploitation. Use --from-report with an inventory made with --exploited.` | note | The edit can still succeed. Use `--from-report` with a current scan made with `--exploited`. For a direct addition give both the advisory dataset and the exploited list. Check the advisory ID, type, slug and CVE. Without a CVE to look up, the note can still appear |
 | `use --exploited and --advisories only when adding without --from-report` | 2 | For a saved report use the data at scan time. Leave the data flags out with `--remove` and `--list` |
 | `give --advisories=FILE once per dataset, at most twice` | 2 | Give one WordPress dataset, one Composer dataset or both. Check that the paths are set |
-| `this finding is known to be exploited` | 2 | The accepted file is unchanged. Review the finding before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities). Leave the flag out with `--remove` |
+| `this finding is known to be exploited` / `Review the risk. To accept it anyway, add --accept-exploited.` | 2 | The accepted file is unchanged. Review the finding before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities). Leave the flag out with `--remove` |
 | `--from-report: ...` | 4 | Run `fleetrune validate FILE` on the one inventory you gave |
 | `could not save the accepted file: ...` | 4 | Check [directory permissions](reference/cli/scan-all.md#the-output-directory), space and the 1 MiB file limit. Keep the file outside sites. Use a regular file and a path without links |
 | `could not lock the output directory for editing` / `the file changed during the edit` | 4 | Wait for the other edit to finish. List the decisions again before retrying |
@@ -342,17 +387,27 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 
 | Message | Cause | Fix |
 | --- | --- | --- |
-| `--accepted needs --advisories=FILE: ...` | `--accepted` alone | add the dataset: without one there are no findings |
-| `the accepted file was not found` / `is not a regular file` / `could not be read` | wrong path, a directory or no permission | check the path |
+| `--accepted needs --advisories=FILE: without a dataset there are no findings to accept (see 'fleetrune help accepted')` | `--accepted` alone | add the dataset: without one there are no findings |
+| `the accepted file was not found` / `the accepted file is not a regular file` / `the accepted file could not be read` | wrong path, a directory or no permission | check the path |
 | `the accepted file must be outside the scan directory`; in `scan-all` `SITE: the accepted file is inside this site directory` | the file is in a site, also through a link or another spelling | move it, e.g. to `~/fleetrune/accepted.json`. In CI, [copy it out of the checkout](guides/ci.md#accept-a-finding-you-have-reviewed) |
 | `the accepted file is not valid JSON: there is more text after the end of the document (line 9)` | two documents in one file, or a bracket too many | put all entries into one `accepted` list |
-| `entry 3: reason: must be 1 to 500 characters on one line, not blank, ...` | no reason written yet, or only characters that cannot be seen | say why |
+| `entry 3: reason: must be 1 to 500 characters on one line, not blank, and without control or invisible characters` | no reason written yet, or only characters that cannot be seen | say why |
 | `entry 2 (...) is limited to the label acme, which more than one site has (...)` | two lines of `--sites-file` have that label | give each site its own |
 | `the accepted file is not valid JSON (line 12)` | often a comma after the last entry, or a comment | fix that line |
 | `this is not an accepted file: format must be "fleetrune-accepted"` | another JSON file, or a list for `accepted-gate.jq` | [the format](reference/accepted-file.md) |
 | `entry 3: reason: missing required field` | `advisory_id`, `component_type`, `slug`, `reason` and `expires` are all required | add it |
 | `entry 3: unknown field "cve"` | a field the format does not have; a hint says what to write instead | |
 | `entries 1 and 4 are for the same advisory and component (...) and can apply to the same site` | a duplicate, or one entry with `labels` and one without | keep one, or give both different `labels` |
+
+| Message | What to do |
+| --- | --- |
+| `the accepted file is larger than 1 MiB` / `the accepted file has more than 5,000 entries` | Review expired and unused decisions before adding more. Check the [file limits](reference/accepted-file.md). |
+| `the accepted file path leads through more than 8 symbolic links, or they form a loop` / `keep the accepted file outside every site directory` / `use an existing directory without symbolic links` | Use the direct path to a private directory outside the site. |
+| `the accepted file starts with a byte order mark` / `the accepted file is not UTF-8 text` / `the accepted file is not valid JSON: it is nested too deeply` | Save a single UTF-8 object without a byte order mark. Follow the structure of `examples/accepted.json`. |
+| `the accepted file has a version this FleetRune cannot read` / `the accepted file is invalid: it must be a JSON object` / `accepted: must be a list of entries ([] when there are none)` | Check `fleetrune schema accepted`. Start an empty list with `[]`. |
+| `must be core, plugin, theme or composer` / `must be "wordpress" for component_type core` / `wildcards are not supported` / `is not a valid slug` / `is not a valid advisory ID` | Copy the exact component type, slug and advisory ID from the finding. |
+| `must be a calendar date written YYYY-MM-DD` | Give the last day in UTC. Check the month and day. |
+| `is empty` / `names the same label twice` / `has more than 5,000 labels` | List each affected site once. Omit `labels` only for a decision that applies everywhere. |
 
 ### Errors about two datasets and the exploited list
 
@@ -362,11 +417,20 @@ All stop the scan with exit code 2.
 | --- | --- | --- |
 | `an --advisories dataset covers Composer packages, but the scan does not read them` | the Composer dataset without `--include-composer` | add the flag |
 | `two --advisories datasets cover the same components (...)` | the same kind of dataset twice | `fleetrune-advisories inspect FILE` says what each covers |
-| `--exploited needs --advisories=FILE: ...` | the list alone | add a dataset: the list only marks findings |
+| `--exploited needs --advisories=FILE: without a dataset there are no findings to mark (see 'fleetrune help exploited')` | the list alone | add a dataset: the list only marks findings |
 | `--fail-on with exploited needs --exploited=FILE: ...` | no list | add it |
 | `the list of known exploited vulnerabilities was not found` | wrong path | check the path |
 | `the --exploited file is CISA's own file, which has to be converted first` | the downloaded JSON given directly | `fleetrune-advisories convert --source=cisa-kev` |
-| `the --exploited file is an advisory dataset, ...` / `the advisory dataset is not a valid FleetRune dataset (header field "format")` | the two files are swapped | datasets go to `--advisories`, the list to `--exploited` |
+| `the --exploited file is an advisory dataset, not a list of known exploited vulnerabilities` / `the advisory dataset is not a valid FleetRune dataset (header field "format")` | the two files are swapped | datasets go to `--advisories`, the list to `--exploited` |
+
+| Message | What to do |
+| --- | --- |
+| `the list of known exploited vulnerabilities must be outside the scan directory` / `the file must be outside the scan directory` | Keep all lists and datasets outside every site, including the target of any link. |
+| `the list of known exploited vulnerabilities is not a regular file` / `the list of known exploited vulnerabilities could not be read` / `the path of the list of known exploited vulnerabilities leads through more than 8 symbolic links, or they form a loop` | Check the direct path and the scan user's read access. |
+| `the list of known exploited vulnerabilities is larger than 8 MiB` / `the list of known exploited vulnerabilities is not UTF-8 text` / `the list of known exploited vulnerabilities is not valid JSON, or incomplete` | Check that the entire converted file arrived. Copy it again. |
+| `the --exploited file is not a list of known exploited vulnerabilities` / `the list of known exploited vulnerabilities has a version this FleetRune cannot read` / `format or version` | Use the [converted list](reference/exploited-list.md). Check `fleetrune schema exploited`. |
+| `the list of known exploited vulnerabilities is invalid` / `source: invalid identifier` / `released_at: not an RFC 3339 time` / `fetched_at: not an RFC 3339 time` | Check the source and both timestamps. Fetch a fresh copy. |
+| `entries: the list is empty` / `entries: more than 50000` / `entries[0].cve: not a CVE number` / `entries[0].cve: listed twice` / `entries[0].date_added: not a date (YYYY-MM-DD)` | Replace the whole list. Removing entries can hide a known attack. |
 
 ### An accepted finding still counts
 
@@ -374,6 +438,9 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 
 | Warning | Meaning |
 | --- | --- |
+| `this inventory has no label` / `no site here has its label` | Check the scope against the original scan labels. A rematch keeps those labels. |
+| `Something could not be checked, so do not remove an entry for that reason alone` | Check the failed or partial checks before dropping a decision. |
+| `accepted findings are known to be exploited, so they count` / `findings count again, as their acceptance has expired` | Review the named findings. Check the CVEs and expiry dates. |
 | `1 finding counts again, as its acceptance has expired: ...` | review the finding and set a new date |
 | `an accepted finding is known to be exploited, so it counts: ...` | it is on the list given with `--exploited`. Fix it, or [accept it knowing that](guides/known-exploited.md#accepted-findings) |
 | `accepted file: matched nothing: entry 2 (...; use advisory_id ... instead of the CVE number)` | the entry names the CVE; copy the ID from the warning |
@@ -384,6 +451,20 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 
 ## Partial results and warnings
+
+| Warning | What to do |
+| --- | --- |
+| `scanning ... (read-only, offline)` / `done in ...` | These are progress lines on a terminal. Check the final status and exit code. |
+| `This optional check was not requested` / `The site has no composer.lock` | Give `--include-composer` to require a lockfile. Check the scan root. |
+| `No advisory dataset was given, so no vulnerability check was run` / `No advisory dataset for WordPress core, plugins and themes was given, so only Composer packages were checked` | Supply the WordPress dataset with `--advisories`. Give the option twice to check packages too. |
+| `An expected file or directory was not found` / `A file or directory could not be read` / `wp-content was not found next to wp-includes` | Check the layout, copy log and directory permissions. |
+| `One or more symbolic links were not followed` / `One or more special files` / `One or more entries were skipped because their name has characters outside the safe set, or because a folder stands where a file should be` | Check the entry types and names on a local copy. See the [read rules](security/data-collection.md#what-is-opened). |
+| `A size, count or time limit was reached, so the list may be incomplete` / `The scan ran out of time before this check finished` | Check the [limits](reference/limits-and-platforms.md) and scan a local snapshot. |
+| `Metadata was present but could not be parsed` / `One or more versions are missing or not in a recognised format` / `Some installed versions could not be compared with the advisory data` | Check the headers, lockfile and installed versions. Review `undetermined` by hand. |
+| `More than one kind of problem occurred, such as skipped symlinks, special files or unsafe names, unreadable files, limits or unknown versions` | Check the skipped counts and each incomplete check. Use the [reason codes](reference/output.md#partial-results-and-reason-codes). |
+| `The collection is older than the allowed age` / `A stale collection and other problems left the comparison incomplete` | Make a fresh copy and scan again. A new comparison keeps the original collection time. |
+| `The advisory dataset is older than the allowed age` / `the list of known exploited vulnerabilities is older than the allowed age (fetched ...` / `feed updated ...` / `To refresh` | Check the fetch date and the publisher's date. Refresh on the machine that downloads data. |
+| `dataset is dated more than 24 hours after this scan's time` / `the list of known exploited vulnerabilities is dated more than 24 hours after this scan's time` / `is dated more than 24 hours after this comparison` | Check both machines' clocks. Fetch again and scan again. |
 
 If `dev-main` makes every scan partial, check the locked commit against
 the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
@@ -425,10 +506,9 @@ What each reason means, its usual cause and what to do is in one table:
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
 `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
-If a check or an incomplete coverage alert names `wp-content/themes` or another unreadable directory,
-run the scan as the site's user. Check read and search permissions on
-the directory and search permissions on its parents. With a custom layout
-look under your content directory. Individual refused names stay private.
+| Warning | What to do |
+| --- | --- |
+| `Could not read ... Run the scan as the site's user or check directory permissions.` | Check read and search permissions on the directory and search permissions on its parents. With a custom layout look under your content directory. Individual refused names stay private. |
 
 When a standard site has neither `wp-content/plugins` nor `wp-content/themes`, wp-content is
 probably somewhere else: `wp-config.php` can move it with `WP_CONTENT_DIR`. FleetRune never
@@ -468,6 +548,14 @@ plugin without a version. Read **Coverage**. A severity alone can pass
 in the last two cases. [Add `incomplete`](guides/ci.md#require-complete-coverage)
 to stop on gaps. If a finding also counts, expect 5 and read stderr.
 
+| Warning | What to do |
+| --- | --- |
+| `--fail-on=...` / `none open ...` / `accepted and not counted` | Read the open count for the selected level and the accepted count separately. Check expiry dates before relying on an acceptance. |
+| `component not checked` / `core/plugins/themes not checked` / `Composer package not checked` | Check which datasets were used. Supply the one for the items you want to check. |
+| `list of known exploited vulnerabilities is stale` | Refresh the list and scan again. |
+| `unknown version` / `version could not be compared` | Verify the installed release and compare the affected ranges by hand. |
+| `named in composer.lock but not found on disk` | Check the deployment, folder name and content directory. The plugin or theme was not compared with the WordPress dataset. Scan the deployed copy again. |
+
 - **Data not used**. Give the local dataset for core, plugins and themes.
   Add the Composer dataset when listing packages.
 - **Stale**. Check both dates and the clocks, refresh the data and scan
@@ -479,9 +567,6 @@ to stop on gaps. If a finding also counts, expect 5 and read stderr.
 - **Composer skipped**. Check the scan root for `composer.lock`. If you
   scan a mixed fleet, use `--include-composer=if-present`. A missing
   lockfile is then optional. A refused file still needs attention.
-- **Named in composer.lock but not found on disk**. Check the deployment,
-  folder name and content directory. The plugin or theme was not compared
-  with the WordPress dataset. Scan the deployed copy again.
 - **Core comparison incomplete**. Check the installed release and locale
   against the [checksum file](guides/core-checksums.md).
 
@@ -512,10 +597,10 @@ Check the installed edition and version. The star leaves severity unchanged.
 
 | Message | Exit | What to do |
 | --- | --- | --- |
-| `report needs the inventory file of one site` / `report shows exactly one inventory, got N arguments` | 2 | Give one JSON file. For several files use `fleetrune fleet summary` |
+| `report needs the inventory file of one site: fleetrune report FILE.json` / `report shows exactly one inventory, got N arguments; for several sites use: fleetrune fleet summary` | 2 | Give one JSON file. For several files use `fleetrune fleet summary` |
 | `is a directory; report shows one inventory file` | 4 | Pick a file, use `fleet summary DIR` or give `report DIR --audience=client` for [client Markdown](#client-reports) |
 | `is an accepted file, not an inventory` | 4 | Use `fleetrune validate FILE` to check it. For a report use the JSON saved by a scan |
-| `--format must be text or markdown` / `--width must be a number from 40 to 300` / `use one of --color and --no-color` | 2 | The inventory itself is the JSON. For [text output](reference/cli/report.md), give a width in columns and one colour option at most |
+| `--format must be text or markdown` / `--format must be text or markdown; the inventory file itself is the JSON` / `--width must be a number from 40 to 300` / `use one of --color and --no-color` | 2 | The inventory itself is the JSON. For [text output](reference/cli/report.md), give a width in columns and one colour option at most |
 
 For other file errors see the [inventory checks](#fleetrune-validate-schema-help-version).
 
@@ -527,6 +612,11 @@ These checks apply to `report`, `fleet updates` and `fleet diff`.
 
 | Message | Exit | What to do |
 | --- | --- | --- |
+| `--out-dir needs --audience=client` / `--out-dir needs a directory` / `keep client reports outside every site directory` | 2 or 4 | Choose a new or empty private directory outside all sites for `--audience=client`. |
+| `leave out --by for a client report` / `leave out --new-only, --min-severity and --fail-on for a client report` | 2 | Run the filtered fleet view separately. |
+| `--client-name needs 1 to 100 printable characters on one line` / `expected 1 to 100 printable characters for the display name` | 2 | Use one short line for each client or agency name. |
+| `more than 5,000 display names` / `expected a client ID, a tab and a display name` | 2 | Give one row per client with a single tab between fields. |
+| `not scanned: ... Check the list with fleetrune scan-all --missing --sites-file=FILE --out=DIR.` | warning | Check the label, client ID and inventory folder for the same run. |
 | `invalid value for --client` / `--client needs a client ID` | 2 | Give one [valid ID](reference/cli/scan.md#details). In `sites.txt` put a tab after the label and after the directory |
 | `no inventory matches --client` | 4 | Copy a stored client ID. The hint lists up to ten. Check that you gave the right directory |
 | `no inventory has a client ID` / `skipped inventories without a client ID` | 4 if none, warning otherwise | Scan the sites under “No client ID” again with `--client=ID`. For one group of untagged sites, keep its files together and leave out `--client` and `--out-dir` |
@@ -551,13 +641,15 @@ or release list leaves the corresponding counts unknown.
 
 | Message | Exit | What to do |
 | --- | --- | --- |
+| `--out-dir needs a path` | 2 | Check for an empty variable. Give a path for each file and directory flag. |
+| `Stopped after ...` / `inventory output would exceed the ...` | 4 | Keep the original inputs. Check how many reports were written before using any output. |
 | `rematch needs one inventory file or directory` / `give --advisories=FILE once and --composer-advisories=FILE at most once` | 2 | Give one input and one WordPress dataset. Add a separate Composer dataset if needed |
 | `the inventory path is a symbolic link` / `the inventory directory could not be read` / `no inventory files in the directory` | 4 | Give the real path. Check for regular `.json` files directly in the directory and run `fleetrune validate DIR` |
-| `This comparison used a stale collection` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
-| `--max-collection-age must be a positive duration` | 2 | Give a limit such as `7d`. It applies to the time since the site was read |
+| `This comparison used a stale collection from ...` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
+| `--max-collection-age must be a positive duration such as 7d, 36h or 90m` | 2 | Give a limit such as `7d`. It applies to the time since the site was read |
 | `--out-dir is unavailable on this platform` / `could not write FILE into --out-dir` | 4 | Use stdout on Windows. On Linux or macOS check space and write permissions before trying a new directory |
 | `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
-| `--composer-advisories must cover Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
+| `--composer-advisories must cover Composer packages` / `--advisories must cover core, plugins and themes` / `give a WordPress dataset and optionally one for Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
 | `collection time is more than 24 hours in the future` | 4 | Check both clocks and the named file. The rest of the directory is still compared |
 | `output limit` | 4 | The named inventory was too large. Earlier reports remain. Check the count before using them |
 | `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
@@ -570,27 +662,32 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 
 | Message | Exit | Cause | Fix |
 | --- | --- | --- | --- |
+| `--verbose needs --dry-run` | 2 | full plan requested for a scan | add `--dry-run` to see the plan or leave out `--verbose` |
+| `--sites-file needs a value` / `the site directory must not be empty` | 2 | missing path | check the named argument and any shell variable |
+| `--sites-file line N: --composer-unversioned needs vendor/package` / `--composer-unversioned needs --include-composer and --advisories` | 2 | branch review on that line | give `--composer-unversioned=vendor/package` after a tab. Give `--include-composer` and the Composer dataset with `--advisories` on the command line |
+| `--client needs a client ID of 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore` | 2 | invalid site option | give `--client=shop_1` after a tab |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
 | `scan-all cannot check the owner and permissions of --out on Windows` | 4 | `scan-all` needs Linux or macOS | use `scan DIR --format=json` for each site on Windows |
 | `the folder given as --out could not be read` | 4 | `--missing` needs the results folder | give the dated folder and check permissions |
 | `No result in this folder for` | 1 | missing, invalid, old or wrongly labelled inventory | check the reason beside each site. Run `fleetrune validate FILE` on an unreadable result and scan again |
-| `--missing scans nothing` | 2 | a scan option such as `--advisories` with `--missing` | give the site list or directories and `--out` alone to check for missing results |
+| `--missing scans nothing: it takes only --out, --sites-file and site directories, not --...` | 2 | a scan option such as `--advisories` with `--missing` | give the site list or directories and `--out` alone to check for missing results |
 | `too many sites: at most 5,000 per run` | 2 | directories and all site lists together exceed the limit | split the run and use separate output directories |
 | `--sites-file line N: the directory starts with ~, which is not replaced in a file` | 2 | only a shell expands `~` | write the whole path on that line |
 | `2 sites would get the same label, acme-shop: argument 1, argument 3` | 2 | no labels, and the paths differ only more than three levels up, or the same directory is given twice | [give each site a label](reference/cli/scan-all.md#labels-and-file-names) in `--sites-file` |
 | `--out is inside a site directory that would be scanned` | 2 | `--out` below one of the sites (also via a symlink or another letter case) | choose a directory outside every site |
-| `--out: the output directory belongs to another user` / `can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
-| `--out: a directory above the output directory belongs to another user or can be written by group or others, ...` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |
+| `--out: the output directory belongs to another user` / `the output directory can be written by group or others` | 2 | others could change or replace the inventories | use a directory under your home, or `chmod go-w` it |
+| `--out: a directory above the output directory belongs to another user or can be written by group or others, so other users could replace the output directory` | 2 | another user could rename the output directory and put their own in its place | the same; a sticky directory (`/tmp`) above it is accepted |
 | `--out: the output directory's parent does not exist` | 2 | only the last component of `--out` is created | create the parent first |
 | `--out: the output directory is not writable` | 4 | no permission | fix the permissions or choose another `--out` |
 | `--sites-file could not be read` | 2 | the user running the scan may not read the file or enter its directory | fix the permissions; for `/var/lib/fleetrune` see [Schedule nightly scans](guides/schedule.md#install-the-units) |
 | `--out: the output path exists and is not a directory` | 2 | `--out` names a file | give a directory |
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
-| `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | only `--composer-unversioned` can repeat |
+| `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (at most 100 characters, no control or invisible characters)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, using '/' ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | only `--composer-unversioned` can repeat |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
+| `SITE: the list of known exploited vulnerabilities is inside this site directory` | 2 | site could supply the list | keep it outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
 | `SITE: not scanned, because the copy of this site failed` | 4 (run continues) | the copy before the scan failed (`--copy-failed` in `--sites-file`, as `check-sites.sh` writes it) | the error of the copy is above the scan, after `copying SITE` |
@@ -598,12 +695,22 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 
 | Warning | What to do |
 | --- | --- |
-| `earlier inventories were renamed to NAME.json.old` | The run did not replace those results. Fleet views skip them. Fix the scan or write error and scan again |
-| `what is there from an earlier run could not be renamed` | Move the old JSON out of the directory before running a fleet view. It can still look current |
+| `an earlier site has the same file name` / `the label is used by an earlier site too` / `its file is SITE.json, and the order of the sites decides which file is which` | Give each site a unique label and check the file names before comparing runs. |
+| `written before the dataset error are still in the output directory` | The run stopped part way through. Check the dataset and scan again into a fresh directory. |
+| `no file` / `the last scan failed, and only an earlier result is there` | Check the site list and the last scan log. Scan the site again. |
+| `the file cannot be read as a result; see fleetrune validate` / `the file is the result of another site, with another label` | Validate the named inventory. Check the label against the sites file before using the result. |
+| `not scanned or not written now, so their earlier inventories were renamed to NAME.json.old, which the fleet views do not read` | The run did not replace those results. Fleet views skip them. Fix the scan or write error and scan again |
+| `not scanned or not written now, and what is there from an earlier run could not be renamed` | Move the old JSON out of the directory before running a fleet view. It can still look current |
 
 A site that fails does not stop the run; the exit code is the most serious
 outcome over all sites (5 > 4 > 6 > 1 > 0). An invalid dataset or accepted file stops
 the run before the first site (exit 2), since it would fail every site.
+
+| Message | What to do |
+| --- | --- |
+| `the output directory must not be empty` / `the output directory is inside a site directory that will be scanned` | Give a directory path outside all sites. |
+| `invalid output file name` / `the file could not be written` / `the earlier file could not be renamed` | Check the names, space and permissions. Keep old results separate. |
+| `could not render the fleet summary` / `could not render the view` | Check the inventories with `fleetrune validate`. Report a failure on valid inputs using made-up data. |
 
 ## check-sites.sh, nightly.sh and the copying scripts
 
@@ -843,12 +950,14 @@ Usage errors (exit 2):
 | `fleet needs a subcommand: summary, find, components, coverage, updates, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
 | `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
+| `--type needs a value (--type=VALUE)` / `--version needs a value (--version=VALUE)` | Check empty variables. Give a type and version such as `--type=plugin --version=2.0`. |
+| `invalid version constraint: at most 4 comparisons joined by commas` / `a version cannot hold x or *` | Give exact versions or bounds such as `--version='>=2,<3'`. |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
 | `fleet find: invalid slug pattern (letters, digits, . _ - / and * only)` | `*` is the only wildcard; quote it in the shell: `'woo*'` |
 | `fleet find: invalid version constraint (examples: 8.2, <8.2.1, >=6.0, !=1.2.3, >=4.0,<5.3.2)` | a comparison, or up to four joined by commas, each with a version starting with a digit; quote it: `--version='<8.2.1'` (unquoted `<` is a shell redirect) |
 | `--by must be site or client` / `--by must be client` | Only `findings` takes `--by=site`. For `summary` and `updates` use `--by=client` |
 | `use only one of --active and --inactive` / `leave out --active and --inactive for a client report` | Choose one [activation filter](reference/cli/fleet.md#activation). Leave both out for client Markdown |
-| `fleet find needs a slug or glob` / `fleet find: the plugin name comes first` | Give the slug or quoted pattern before the inventories |
+| `fleet find needs a slug or glob and at least one inventory file or directory` / `fleet find: the plugin name comes first, then the inventories: fleetrune fleet find SLUG ...` | Give the slug or quoted pattern before the inventories |
 | `--work-list needs text or markdown` / `--advisory needs an advisory ID or CVE number` | For a [work list](reference/cli/fleet.md#findings) leave out CSV and JSON. Copy the advisory ID or CVE from the finding |
 | `--version can be given only once; for a range, join the comparisons with a comma: --version='>=4.0,<5.3.2'` | give one `--version` with the comparisons that must all hold |
 
@@ -877,7 +986,42 @@ fleetrune: warning: skipped nope.json: file not found
 | `not valid JSON` | truncated or not JSON (a text report saved as `.json`, for example) |
 | `not a valid FleetRune inventory (unknown field "format")` | another JSON file in the directory (an advisory dataset, `package.json`), or an inventory from a newer FleetRune ([mixed versions](#mixed-fleetrune-versions)). Only a field name the schema could know is shown; `fleetrune validate FILE` gives the same answer |
 | `not a valid FleetRune inventory (schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune)` | an inventory from a newer FleetRune | update FleetRune on this machine |
-| `not a valid FleetRune inventory (...)` with another reason | a rule from [Inventory schema](reference/inventory-schema.md) is broken, often after hand-editing |
+| `not a valid FleetRune inventory (...)` with another reason | Look up the field and [validation message](#when-an-inventory-fails-validation). |
+
+| Warning | What to do |
+| --- | --- |
+| `no inventory files found (a directory contributes its *.json files)` / `no inventory could be loaded, so there is nothing to compare` / `fleet diff needs both inventories to load` / `could not be loaded` | Give the dated folders or two readable files. Run `fleetrune validate` on each input. |
+| `no match in ...` / `sites have it in another version` / `no inventory has the list that was asked for, so this says nothing` | For an empty CSV, check the number searched. Try without the version filter. Check that the scan listed the requested type. |
+| `attribution required by the advisory data source` | Keep the attribution with the findings when sharing an export. |
+| `Only ... plugins and themes are shown` / `No open finding is left out because of ...` / `1 other open finding is not shown because of ...` / `other open findings are not shown because of ...` | Check the filter. Drop it to include other findings and components whose activation is unknown. |
+| `list is missing` / `so something may be missing from this answer` / `No saved coverage for ...` | Check the incomplete lists in each scan. For coverage scan again with `--plugin-coverage` and WordPress data. |
+| `Not checked for vulnerabilities` / `Only Composer packages checked, not core, plugins and themes` | Give the WordPress dataset as well as any package dataset. |
+| `Composer packages listed but not checked for vulnerabilities` / `Composer packages not listed or checked` | Read the lockfile and give the package dataset with `--advisories`. |
+| `No site was compared with the list of known exploited vulnerabilities, so this says nothing about them` / `Not compared with the list of known exploited vulnerabilities` / `scanned without --exploited, so nothing is known about exploited findings there` | Give `--exploited` with the current list. Check the date on the list. |
+
+### Comparing two scans
+
+| Warning | What to do |
+| --- | --- |
+| `left out because of --min-severity=...` / `what got better, what was accepted and changes of components are left out because of --new-only` | Run the comparison without these filters to see changes outside the selection. |
+| `The two inventories have different labels` / `Not compared, because several inventories in one folder have this label` | Check that each label identifies the same single site in both runs. |
+| `The "before" inventory is newer than the "after" inventory` / `Not compared, because the old scan is newer than the new one` | Give the earlier scan first. Check collection dates and clocks. |
+| `Both reports for each site use the same collection` / `Both reports use the same collection for ...` | A rematch compares data. Scan the site again to confirm a change. |
+| `The two reports used different advisory data on ...` / `The two scans used different advisory data, so some changes in findings may come from the data rather than from the site` / `Findings for unchanged versions are no longer in the advisory data` | Compare both collections with the same data. Check removed advisories with the source. |
+| `New, with nothing to compare with, so every finding there counts as new` / `could not be compared and may be new` | Check the old folder for a missing inventory or a changed label. |
+| `Not checked for vulnerabilities now` / `Not compared, because the old scan did not check for vulnerabilities` / `Findings were not compared` | Check the advisory result of each scan. Compare two scans made with the required data. |
+| `new core file difference` / `new core file differences` | Compare the paths and both releases. A new difference counts with `--fail-on=checksums`. |
+| `Only partly checked now` / `At least one scan is partial, so changes may be missing here` / `Core comparison incomplete` | Review the partial checks before counting fixes. |
+| `1 finding of the "before" scan is gone, but the "after" scan could not check the component` / `findings of the "before" scan are gone, but the "after" scan could not check the components` / `of the old scan could not be checked now, so not shown as resolved` | Check that the new snapshot includes the component and its version. |
+| `list could not be read` / `Not seen now, not known before` / `not seen now, but the list` / `would have been in was incomplete` | Restore the missing list before deciding that a component was added or removed. |
+| `In the "after" scan` / `composer.lock names plugins or themes that were not found, so not checked` | Check the new deployment and content directory against the lockfile. |
+| `Only Composer packages checked now, not core, plugins and themes` / `Only findings about Composer packages were compared` / `Core, plugins and themes not compared, because the old scan did not check them` | Use a WordPress dataset for both scans. |
+| `Composer packages listed but not checked now` / `Composer packages no longer checked` / `Composer packages not compared, because the old scan did not check them` / `Composer packages were not compared` / `Findings about Composer packages were not compared` | Compare two scans that both read the lockfile and used package advisories. |
+| `The "after" scan ran without --accepted, so findings that were accepted before count again` | Check which decisions still apply and give the reviewed file to the new scan. |
+| `The "before" scan ran without --exploited, so findings shown as now known to be exploited may have been exploited before` / `Scanned before without --exploited, so what is shown as now exploited may have been so then` | Check when the CVE was added to the list. |
+| `The "after" scan ran without --exploited, so it does not say which findings are known to be exploited` / `Scanned now without --exploited, so nothing is known about exploited findings` | Repeat the new scan with the current list. |
+| `Checked now with data that is too old or has a date in the future, so recent vulnerabilities can be missing` | Check the clocks and fetch fresh data. |
+| `The "before" scan is from ...` / `The old scan is from ...` / `Scanned now with FleetRune 0.2.0 or earlier, or a build that does not say its version, which can miss vulnerabilities of a WordPress version such as 6.9` | Check the scanner versions below. Scan again with a current build. |
 
 ### Mixed FleetRune versions
 
@@ -912,6 +1056,7 @@ than the scanner. `jq -r .schema_version FILE` shows what a file is.
 | --- | --- |
 | `not a regular file` | a directory, FIFO, device or symlink given as a file (fleet input files are opened without following a symlink and without blocking) |
 | `file could not be read` | permissions or I/O |
+| `not read: ...` / `a symbolic link` / `hidden` / `the name must end in ".json"` / `from an earlier scan` | Use regular files with visible names ending in lower-case `.json`. Scan again for a current result before including an old site. |
 | `no inventory files in it` | an empty directory, or one whose files are not read: a symbolic link, a hidden file, a name that does not end in `.json` (`a.JSON`), or the `.json.old` file that `scan-all` made of an [earlier result](reference/cli/scan-all.md#output-and-failures). The line names them. Exit 4 when nothing else loads, else 1 |
 | `directory could not be read` | you may not list that directory, usually because the inventories belong to another user: a scheduled scan creates its directory for its own user only. Run `fleet` as that user ([schedule nightly scans](guides/schedule.md)). Exit 4 when nothing else loads, else 1 |
 | `file changed while it was being opened` | the file was replaced during loading (a scan writing into the same directory) |
@@ -955,16 +1100,18 @@ For exit 3 see [release data](#release-data).
 | Message | Exit | Cause |
 | --- | --- | --- |
 | `fleet brief needs at least one inventory file or directory` / `--format must be json or markdown for fleet brief` | 2 | Give a saved inventory or a folder of them. Use JSON for `check-answer` |
-| `--names-for cannot be combined with --format or --min-severity` | 2 | Give the saved JSON brief and the same inputs. The brief already records the filter |
-| `fleet check-answer takes exactly two files` / `--format is about the work list` / `--for-client cannot be combined with --work-list or --format` | 2 | Give the brief first and the answer second. Choose `--work-list` for text or Markdown, or `--for-client` alone for a Markdown draft |
+| `--names-for needs a value (--names-for=BRIEF.json)` / `--names-from needs a value (--names-from=INVENTORY-DIR)` | 2 | For `brief` give the saved brief with `--names-for`. For `check-answer` give its original inventories with `--names-from`. |
+| `--format must be text or markdown for fleet check-answer` | 2 | Choose `--work-list --format=markdown` or `--work-list --format=text`. |
+| `--names-for cannot be combined with --format or --min-severity: it prints only the list of names` | 2 | Give the saved JSON brief and the same inputs. The brief already records the filter |
+| `fleet check-answer takes exactly two files: the brief and the answer` / `--format is about the work list: add --work-list or --names-from=INVENTORY-DIR` / `--for-client cannot be combined with --work-list or --format: it prints a draft in Markdown` | 2 | Give the brief first and the answer second. Choose `--work-list` for text or Markdown, or `--for-client` alone for a Markdown draft |
 | `the brief is large: about N tokens` | 0 or 1 | Split the inventories or use `--min-severity=high` for a shorter brief. The filter leaves findings out |
 | `the brief is larger than the 8 MiB limit` | 4 | Make smaller briefs. Keep the original inputs for each |
 | `--names-for prints the names of sites, and does that only in a terminal` (also `--names-from`) | 2 | stdout and stderr both go somewhere else: probably an AI assistant or a script runs the command. Run it yourself in a terminal window; `> FILE` is fine |
 | `the answer does not match the brief (3 problems):` | 4 | Read the problems below the message. Ask the assistant to correct the answer. Keep the original brief |
 | `the file given as the brief cannot be used: ...` (also `the answer`) | 4 | the first file has to be a brief in JSON, the second the answer. The message does not name the file, because the name of an inventory could be that of a client |
-| `the brief was changed after FleetRune made it` | 4 | the file was edited or reformatted with other content. Make a new one |
+| `the brief was changed after FleetRune made it (brief_id does not match the content)` | 4 | the file was edited or reformatted with other content. Make a new one |
 | `these inventories do not make this brief, so their names may belong to other sites` | 4 | Use the original inventories and FleetRune version. After a new scan make a new brief and answer |
-| `the answer on standard input` or `the file given as the answer` followed by `cannot be used: ...` | 4 | Give one JSON document up to 1 MiB. Check `fleetrune schema answer` |
+| `the answer on standard input cannot be used: ...` / `the file given as the answer cannot be used: ...` | 4 | Give one JSON document up to 1 MiB. Check `fleetrune schema answer` |
 | `a report for a client is about one` / `the brief was made with --min-severity` / `nothing on this site was compared` | 4 | For `--for-client` use one site's scan with vulnerability data. Make a brief without a severity filter |
 | `the texts are not for a client` | 4 | Remove internal notes and references to brief IDs. See [the draft rules](reference/brief-and-answer.md#the-draft-for-a-client) |
 | `probably bad advice in N places` | 0 | Check the top of the work list. A matching answer can still give poor advice |
@@ -972,6 +1119,29 @@ For exit 3 see [release data](#release-data).
 | `not in the tables of the draft` / `not said in the draft` | 0 | The draft counts accepted findings separately. Use `--work-list` to review findings that count again after expiry or suspension |
 | `probably bad advice, ...` (a warning) | 0 | the answer matches the brief, but the plan looks wrong: [the three cases](reference/brief-and-answer.md#warnings-about-bad-advice) |
 | `the brief does not answer for everything: ...` (a warning) | 0 or 1 | not an error: the brief says in `coverage` what was not checked ([what each means](reference/brief-and-answer.md#what-was-not-checked)) |
+
+| Message | What to do |
+| --- | --- |
+| `Coverage: ... scans complete, ... versions known, vulnerability data used on ...` | Check the gaps in the brief before planning work. The counts cover only the inventories that were read. |
+| `The answer matches brief ...` / `the brief has no coverage warnings` / `the coverage warning` / `all ... coverage warnings` / `Also checked: ...` | The counts and IDs agree. Review the advice yourself. Check the warning counts and any informational notices. |
+| `The brief was made with --min-severity=...` | Make a brief without the filter to cover all open findings. |
+| `the brief has ...` / `One whose scan failed may have no inventory and is then not in it` / `to see which files were not read and why, run fleetrune validate or fleet summary on the same folder` | Compare the count with your site list. Run `scan-all --missing` in private. See the [warning IDs](guides/ai-assistant.md#read-the-warnings-and-actions). |
+| `this output has the real site names` / `this draft has the real name of the site` / `an AI assistant wrote the order and the texts of this draft` | Keep the output out of the chat. Review the site, advice and order before sharing. |
+| `not a FleetRune brief: format must be "fleetrune-brief"` / `not an answer to a brief: format must be "fleetrune-answer"` / `made for another version of FleetRune` / `not UTF-8 text` / `larger than the 1 MiB limit` | Use one JSON brief and its JSON answer. Check the two formats and the answer size. |
+| `the brief cannot be used: made_on is not a date` / `the list of sites is not valid` / `the list of findings is not valid` / `a finding names a site that is not in the list of sites` / `the totals do not match the lists` | Make a fresh brief from the original inventories. Keep it unchanged. |
+| `notices require brief version 1.1` / `notices must be positive` / `spellings require brief version 1.1` | Use a build that writes these fields. Do not copy them into an older brief. |
+| `batches and coverage must be lists` / `more than 1,000 batches` / `... is empty` / `characters; the limit is ...` | Ask for shorter text and lists of batches and warnings. Use `[]` for an empty list. |
+| `action must be one of ...` / `findings is empty` / `sites is empty: leave it out for all sites where the findings are open` | Choose one [action](guides/ai-assistant.md#read-the-warnings-and-actions) per batch. List open finding IDs. Omit `sites` to cover all affected sites. |
+| `brief_id is ... but this brief is ...: the answer is about another brief` / `but the brief has ...` / `is not in the brief` / `is listed twice` | Check `brief_id` and totals against the original. Use each site and finding ID once per batch. |
+| `is accepted on every site, so it does not belong into a batch` / `is not open on any of the sites of this batch` / `none of its findings is open on ...` / `but its findings are open on ...` | List only sites with open findings in the batch. Count each site once. |
+| `is already in batch ...` / `is in no batch for ...` | Cover every open finding once on each affected site. |
+| `is itself malware, so updating it is wrong: remove it` / `so an update is not known to help: put it into a batch with another action` / `below update_to` | Check the suggested action and target on each site. A listed fix for one finding may leave others open. |
+| `coverage: the warning ...` / `coverage: the count of ...` / `is not a warning of this brief` | Copy every warning ID and its count exactly once from this brief. |
+| `has a web address` / `which does not belong to the findings and sites of this batch` / `which is not in the brief` | Leave out links. Keep each batch about its own findings. Put wider comparisons in the summary. |
+| `which is no version or score of the findings and sites of this batch` / `which is no version or score in the brief` | Copy versions and scores exactly. Write dates as `YYYY-MM-DD`. |
+| `WordPress core cannot be removed or replaced` / `is known to be exploited, and the action is to ...` / `is itself malware, and the action is to ...` / `it has a finding that is known to be exploited, but comes after batch ...` | Review the plan even if the answer passed. Check the action and put known exploitation first. |
+| `which can leave out findings that the client has to know about` / `nothing on this site was compared with a list of known vulnerabilities, so there is nothing to report to a client` | Start from one site's vulnerability scan. Make an unfiltered brief. |
+| `has a number of the brief` / `has internal words, "..."` / `which only an accepted finding has` / `"...", and the brief has accepted findings` | Remove internal IDs, work notes and references to accepted findings from the client text. |
 
 ## fleetrune validate, schema, help, version
 
@@ -995,6 +1165,60 @@ exit 4 with `validate` and is held back by the uploader (exit 1).
 | `could not write the output` | 4 | stdout closed or disk full, for any command | see [scan errors](#fleetrune-scan-errors) |
 | `version takes no arguments` | 2 | |
 
+### When an inventory fails validation
+
+Read the field name before the reason. Keep the original file. If a
+copy or conversion changed it, try the original. If the original fails
+with the build that wrote it, [report a bug](../CONTRIBUTING.md#reporting-bugs)
+with a made-up example. Editing a status or removing a finding can hide
+a problem.
+
+| Message | What to do |
+| --- | --- |
+| `could not read inventory` / `file is larger than the limit` / `too many symbolic links` | Check the input size and give the direct path to a readable regular file. |
+| `not valid JSON (at byte ...)` / `unexpected end of input` / `unexpected data after the ...` | Copy one complete document. Keep stderr and other reports out of the JSON. |
+| `unsupported schema version` / `invalid version` / `unknown field` / `duplicate field` / `missing required field` | Check the type of file, the reader version and the named field. |
+| `must not be null` / `must have a nonzero value or be left out` / `must not be null; leave the field out instead` / `must not be empty; null says that there is none` / `must be an array` | Check whether the schema permits an omitted field, `null` or an empty list. |
+| `number out of range` / `value out of range for its type` | Check that a conversion preserved integers and decimal scores. |
+| `inventory is null` / `invalid version` / `invalid value` / `invalid entry id` / `invalid package name` / `invalid advisory id` | Check the named field against the [inventory schema](reference/inventory-schema.md). A plugin entry ID is relative to the plugins folder. |
+| `invalid timestamp (RFC 3339 UTC required)` / `invalid timestamp (RFC 3339 UTC)` / `invalid date (YYYY-MM-DD)` / `expected a UTC timestamp` / `invalid collection time` | Check calendar dates. Inventory timestamps use UTC with a final `Z`. |
+| `expected a FleetRune version` / `inconsistent with format ...: this FleetRune version predates 0.3.1` / `expected a client ID in format 1.3 or later` / `invalid label (1 to 100 printable characters)` | Check the writing build and the client and label fields. Use a reader that supports the saved format. |
+| `requires format 1.2 or later, rematched true and a UTC timestamp` / `more than 24 hours before collected_at` / `requires stored packages for a rematch` / `inconsistent with a scan: more than 24 hours after collected_at without a rematch` / `collection time is more than 24 hours in the future, check the clocks` | Check collection, comparison and fetch times on both machines. Start a rematch with the original inventory and include stored packages for package checks. |
+| `too many components (plugins, themes and composer packages together; limit ...)` / `too many findings (limit ...)` / `too many records or versions` / `too many entries` | Check the [size and count limits](reference/limits-and-platforms.md). Use one complete inventory per site. |
+| `requires a component scan` / `expected flag, header or folder` / `requires format 1.4, a custom layout and no core, release or activation data` / `expected one plugin or theme and null for the other list` | Check the repository scan and slug source. A component scan has one type of software and no site data. |
+| `expected one standard plugin entry without activation data` / `expected one theme without activation data` / `expected the component check to have run` / `expected checks outside the repository to be skipped` | Run `scan --component` again on the repository. Check the header file and keep the original checks. |
+| `needs format 1.4 or later` / `expected a file name` / `expected 0 to 5000 names` / `expected a warning code only for unmatched names` / `unknown warning code` | Check the saved WP-CLI list name, time, unmatched count and warning code together. |
+| `needs format 1.4 or later and WordPress advisory data` / `inconsistent with the installed list` / `expected sorted distinct installed slugs without advisory records` / `inconsistent with release data` | Recreate coverage with the installed list and the same WordPress and release data. |
+| `needs schema version ...` / `is true, but composer lists a development package` / `is true, but a finding is about a development package` / `is true, but composer_advisories.undetermined has a development package` | Check whether development packages were excluded. The package list, findings and unchecked entries must agree. |
+| `must be a number when plugins, themes and composer are arrays` / `must be null when plugins or themes is null` / `out of range` / `is not the number of such packages in composer` | Compare the missing software count with the lockfile and the plugin and theme lists. A missing list leaves the count unknown. |
+| `differs from the component's version` / `refers to a package that is not in the inventory` / `refers to a package that is not in the inventory with this version and group` / `refers to a component that is not in the inventory` | A finding or unchecked entry must refer to an installed item in this inventory. Check the exact version and package group. |
+| `requires a dev branch with advisory details in an original scan in format 1.4` / `only a Composer package can be marked as checked by hand` | A manual review belongs to one original scan of a Composer branch. Check it again after a rematch. |
+| `must be null before format 1.3` / `a must-use plugin cannot be inactive` | Check the activation data. Older scans have no activation states and must-use plugins cannot be inactive. |
+| `core slug must be "wordpress"` / `must be null for non-plugin components` / `expected a distinct PHP entry for this slug and kind` / `duplicate theme` | Check component identities. Each theme slug and each plugin entry of a given kind must identify one installation. |
+| `composer_advisories, known_exploited and accepted_file need schema version ...` / `other_cves, severity_source, update_to, composer_group, malicious, installed_as and also_reported need schema version ...` / `accepted, expired_acceptance and suspended_acceptance need schema version ...` / `needs schema version 1.2` | Keep the schema version written by the scanner. Upgrade the reader before using newer fields. |
+| `must be null when advisories is null` / `must be an array when advisories is present` / `invalid value in schema version ...` / `no dataset of this inventory covers it` / `this dataset does not cover it` | Check dataset coverage. An absent check and a check with no findings have different results. |
+| `must be null on a finding that no update clears` / `is not the highest fixed_version of the component's findings` / `is there on some findings of the component only` | Check the proposed target against every finding for the component, including accepted ones. |
+| `must say update_to, as clean, when update_to is set` / `is not the same on all findings of the component` / `is not the highest fixed_version of the component's findings, and instead_of is null` | Compare `update_advice` across all findings and check the target against `update_to`. |
+| `is none_known, which names the highest fixed_version itself, but instead_of is set` / `is not later than instead_of` / `true without a fixed_version` | Check the highest fix and the alternative. Keep the scanner's advice with the whole set of findings. |
+| `invalid text (UTF-8, at most ... characters)` / `expected one or more records in format 1.2 or later` / `invalid advisory or version list` | Check the source text and lists of affected versions. Inspect the dataset and repeat the comparison. |
+| `installed_version and composer_group are only for packages in composer_advisories` / `must be set for a Composer package and null for anything else` / `must be null unless the finding is about a Composer package` / `must name a plugin or theme, without an entry_id` / `only for unchecked components` | Check package groups and the link from a package to its installed plugin or theme. |
+| `too many entries, or cve is null` / `must be empty unless the finding is about a plugin or theme` / `invalid CVE id` / `must be a report about a Composer package, with its group` | Check the main CVE, the other CVEs and any package reports about this plugin or theme. |
+| `is lower than in also_reported` / `must be null unless the finding is about a plugin or theme` / `must be null when it is the finding's own source` / `no report in also_reported has this source, severity and cvss` | Check the chosen severity against the other reports. Its source must support the saved rating and score. |
+| `out of range (0 to 10)` / `must be "" or an https URL` / `out of range (1 to ...)` | Check the score, reference and list size in the source files. Inspect the data before scanning again. |
+| `must be null when the inventory's known_exploited is null` / `is not a CVE number of this finding` / `must be null when known_exploited is null` | Compare the CVEs of the finding with the supplied list. A mark needs a matching CVE. |
+| `accepted, expired_acceptance and suspended_acceptance need accepted_file to be true` / `only one of accepted, expired_acceptance and suspended_acceptance can be set` / `must be false: the entry would cover this finding` / `must be true when known_exploited is set` | Check the decision and the exploitation mark. A finding can have only one acceptance state. |
+| `invalid text (one line, 1 to 500 printable characters)` / `is before the day of the scan` / `is more than 12 months after the scan` / `is not before the day of the scan` | Check the reason and the last day against the UTC date of the scan or comparison. |
+| `duplicate check id` / `checks must be in the order ...` / `must list all ... checks` / `duplicate or out of order` / `must be at least 1` | Check the required order and number of checks. Each skipped reason occurs once with a positive count. |
+| `"stale" applies only to the advisories check` / `must be null when status is "ok"` / `required when status is not "ok"` / `must be "partial" when a check is partial or failed` / `must be "complete" when no check is partial or failed` | Check each status against its reason and the overall scan status. |
+| `expected an unreadable directory for this check and layout in format 1.2 or later` / `only for a missing optional composer.lock in format 1.2 or later` / `only for core checksums` | Check the layout and the options used for the lockfile and core checksums. |
+| `only for a partial comparison of a stale collection` / `a rematch needs a WordPress dataset or a failed comparison` / `a stale collection makes the comparison partial` | Check the collection age and the result of the advisory comparison in the rematch. |
+| `expected a different release` / `expected the supplied release` / `missing comparison` / `expected the installed release` / `expected release mismatch` | Compare the supplied core release with the installed version and review the checksum result. |
+| `invalid totals or path set` / `invalid file counts` / `does not agree with the counts` / `invalid path list` / `invalid or repeated path` | Check the lists of paths and their counts against the original checksum comparison. |
+| `unexpected outcome` / `too many skipped files` / `unaccounted files` / `check status or reason does not agree with the comparison` | Check the skipped and unread counts. Every eligible core file needs an outcome. |
+| `invalid release metadata or schema version` / `inconsistent with release_data: this FleetRune version predates 0.3.1` / `invalid directory counts` / `inconsistent with the scan time` | Check the writing build, directory totals and release file date. Compare with `fleetrune-advisories inspect FILE`. |
+| `inconsistent release state` / `release and release_data must be present together` / `invalid core release` / `invalid release for the installed branch` | Check the saved release metadata and both the latest core and branch versions. |
+| `inconsistent release note` / `invalid release version or requirement` / `inconsistent update source` / `unlisted release has version or requirements` | Check the update source and whether the public directory listed the component. |
+
 ## fleetrune-advisories
 
 **The file date is wrong.** Copying a feed can change its modification
@@ -1002,6 +1226,14 @@ time. Run `convert` again with the time of download, for example
 `--fetched-at=2026-12-15T00:50:42Z`. Check the clock and time zone
 if it says the time is in the future. If you do not know the time,
 get a fresh copy.
+
+`inspect` gives 1 for stale data with `--fail-if-stale` and 0 without it.
+
+| Message | What to do |
+| --- | --- |
+| `STALE: generated more than ...` / `STALE: fetched more than ...` / `STALE: fetched, and the feed last updated, more than ...` | Fetch fresh data. Check the age limit and the date of the last successful job. |
+| `STALE: the feed was last updated more than ... ago, although the file was fetched recently` / `STALE: released more than ... ago, although the file was fetched recently` | Check the source date. A new download can still hold old data. |
+| `STALE: dated more than 24 hours in the future, so its age is unknown` | Check the clocks on both machines. Fetch or convert again. |
 
 Errors print `fleetrune-advisories: error: <message>` and indented hints.
 
@@ -1012,13 +1244,13 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 | `invalid arguments for fetch: unknown flag --key` | 2 | unknown flag; `--key` in particular: the key is accepted only from the environment (`WORDFENCE_API_KEY`) | |
 | `invalid arguments for fetch: --source needs a value (--source=VALUE)` | 2 | a flag without its value, or (`takes no value`) a value for `--fail-if-stale` | |
 | `fetch takes no positional arguments` | 2 | e.g. a site path. The fetcher never reads sites | |
-| `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (...)` | 2 | `convert` takes one source, not `all` | name a source |
+| `--source is required (supported: wordfence, osv-packagist, cisa-kev)` / `unsupported --source (supported: ...)` | 2 | `convert` takes one source, not `all` | name a source |
 | `--out is required` / `--in is required` | 2 | | |
 | `several sources need --out-dir=DIR, which gets one file for each` | 2 | `--source=all` or a list, with `--out` | `--out-dir=DIR` |
 | `--out and --out-dir cannot be used together` | 2 | | use one |
 | `--source names ... twice` | 2 | repeated feed | list each source once. Fetch releases separately from `all` |
 | `invalid arguments for convert: invalid value for --fetched-at` | 2 | repeated, invalid or future download time | give one RFC 3339 time with zone. See [convert](reference/cli/fleetrune-advisories.md#convert) |
-| `--max-age must be a positive duration` | 2 | invalid age for `inspect` | use `7d` or `36h` |
+| `--max-age must be a positive duration such as 7d, 36h or 90m` | 2 | invalid age for `inspect` | use `7d` or `36h` |
 | `--timeout must be between 1s and 1h` | 2 | | |
 | `inspect takes exactly one dataset file` | 2 | | |
 | `output path exists and is not a regular file (directory, symlink or device); refusing to replace it` | 2 | `--out` is a directory or a symlink | give a file path; remove the symlink |
@@ -1050,6 +1282,16 @@ Errors print `fleetrune-advisories: error: <message>` and indented hints.
 
 A failed `fetch` never replaces an existing dataset at `--out`. With several sources, each is
 tried, the good ones are written, the others keep their old file, and the exit code is not 0.
+
+| Message | What to do |
+| --- | --- |
+| `unknown flag or bad value` | Check the command and flags with `fleetrune-advisories --help`. Give the key only through the environment. |
+| `Downloading ...` / `page ... of ...` / `sources failed` | Wait for the final exit code. Check each failed source separately. Its file can still be from the last run. |
+| `directory incomplete` / `rows invalid` | The release directory failed the coverage or row checks. Try again later and check the counts with `inspect`. |
+| `more than ... fixed versions` / `lowest were left out` / `with affected versions that cannot be compared` | Check the installed branch and the publisher's advisory by hand. |
+| `reading the feed failed` / `interrupted before the dataset was complete` / `feed endpoint must be an https URL` | Retry with the supported source. Check the build if its built-in address fails. |
+| `advisory dataset unreadable` / `advisory dataset path has too many symbolic links` / `advisory dataset over limits` | Use the direct path to a readable dataset. Check the [limits](reference/limits-and-platforms.md). |
+| `the advisory dataset has no records, so every site would look as if nothing were known against it` / `advisory dataset write failed` | Check the conversion and output directory. Inspect the new file before scanning. |
 
 ## fleetrune-upload
 

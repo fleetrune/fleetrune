@@ -117,7 +117,7 @@ and diagnostics, not what is read or written (`TestEnvironmentIgnored` in
 
 ## Script variables
 
-The scanner ignores these variables. Set them in the job that runs the
+Set these variables in the job that runs the
 [example scripts](../../guides/schedule.md#programs-on-path).
 
 | Variable | Default | Read by | Effect |
@@ -131,11 +131,18 @@ The scanner ignores these variables. Set them in the job that runs the
 | `FLEETRUNE_NOTIFY_URL_FILE` | unset | `notify.sh` | Private file holding the [webhook URL](../../guides/schedule.md#without-mail). Owner must be the job user or root, with no permissions for group or others. |
 | `FLEETRUNE_NOTIFY_URL` | unset | `nightly.sh`, `notify.sh` | Secret URL from the job environment. Leave unset when using the file. |
 | `FLEETRUNE_NOTIFY_BASE_URL` | unset | `notify.sh` | Optional HTTPS link to your report page. The channel can see it. |
+| `NOTIFY_SITES` | `0` | `nightly.sh`, `notify.sh` | `1` shares up to five site labels with client IDs in [chat alerts](../../guides/schedule.md#without-mail). Leave it off if the channel must not see names. |
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
 | `FLEETRUNE_WORDFENCE` | `DIR/data/wordfence.json`, then `DIR/advisories.json` | `check-sites.sh`, also via `nightly.sh` and `upload-nightly.sh` | [Another path](../../start/first-night.md#if-the-data-has-another-name) for the WordPress dataset. Relative to the working directory. A missing file stops the job. |
 | `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
+| `RSYNC_RSH` | rsync's default remote shell | `snapshot-rsync.sh` via rsync | Remote shell for the copy. With `--identity` the script sets its own SSH command. `setup-collector.sh` also sets its own for verification. |
+| `TMPDIR` | `/tmp` | `setup-collector.sh` | Parent of the temporary directory for verification. |
+| `HOME` | job user's home | `check-sites.sh`, `nightly.sh`, `upload-nightly.sh`, `fetch-data.sh` | The first three use `$HOME/fleetrune` when you omit the directory. The fetch job reads `wordfence.env` there and writes to `data/` there. |
+| `PATH` | inherited | all scripts | Where to find programs. `fetch-data.sh`, `nightly.sh` and `upload-nightly.sh` append `/usr/local/bin` and `/opt/homebrew/bin`. |
+| `WORDFENCE_API_KEY` | unset | `fetch-data.sh` via the fetcher | Set the feed key in `wordfence.env`. |
+| `FLEETRUNE_CLOUD_TOKEN` | unset | `upload-nightly.sh` via the uploader | Token for `--send`. Leave unset with `--token-file`. |
 | `RSYNC_LINKS` | unset, copy links as links | `snapshot-rsync.sh` | `drop` leaves links out of the copy. The scanner then cannot report them. |
 | `RUN_DATE` | today's local date | `check-sites.sh` | Inventory folder date (`YYYY-MM-DD`). `nightly.sh` sets it so a run across midnight uses one date. |
 
@@ -146,6 +153,20 @@ does not take that option.
 When a site asks for core checksums, `nightly.sh` adds `checksums` to its
 default. Set `ALERT_ON=high,exploited,checksums` explicitly for
 `upload-nightly.sh` in that case so both scripts use the same folder.
+
+The [CI examples](../../guides/ci.md) have their own settings.
+
+| Variable | Default | Read by | Effect |
+| --- | --- | --- | --- |
+| `FLEETRUNE_REF` | pinned release for site scans, unset for a component | all three workflows | Build this revision. The component workflow needs a full commit SHA from the repository settings. |
+| `SITE_DIR` | `.` | all three workflows | Directory to scan in the checkout. |
+| `COMPONENT_SLUG` | unset | `github-actions-component.yml` | Installed plugin or theme slug. Overrides the header and folder name. |
+| `FAIL_ON` | `high,exploited` | all three workflows | Threshold for the scan. The component workflow also includes `incomplete` by default. |
+| `SCAN_OPTIONS` | empty | all three workflows | Extra scan flags separated by spaces. |
+| `MAX_DATA_AGE` | `7d` | all three workflows | Oldest advisory data the job accepts. |
+| `FLEETRUNE_ACCEPTED` | unset | all three workflows | Accepted file contents in the two Actions workflows (passed as `ACCEPTED`). File path in `gitlab-ci.yml`. |
+| `COMPOSER_INSTALL` | `false` | `github-actions.yml`, `gitlab-ci.yml` | Set to `true` to install dependencies in a separate step. |
+| `COMPOSER_AUTH` | unset | Composer in the install step | Credentials for private packages. Keep them out of the scan. |
 
 ## Help topics
 

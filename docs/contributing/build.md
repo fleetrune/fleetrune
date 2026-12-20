@@ -416,6 +416,15 @@ fixtures under `testdata/`. Give it file names to check only those:
   the [skill files](../guides/ai-assistant.md#1-install-the-skill).
   Never edit the text between the markers.
 
+For a new error, warning or note, quote the fixed words in the first
+column of a `Message` or `Warning` table in
+[troubleshooting](../troubleshooting.md). Uploader messages can go in
+[the upload guide](../guides/upload-to-cloud.md#if-something-goes-wrong).
+Use `...` for a value supplied at run time. `go test ./tools/docsgen`
+checks the quotations against the programs and looks for messages
+without an entry. If you add a helper that builds messages, include
+it in that test.
+
 The header of the script has the complete rules. It needs `git`, Go,
 Python 3 and `jq`, writes only below a temporary directory that it removes,
 and runs on Linux and macOS. CI runs it on both. In a container, mark the

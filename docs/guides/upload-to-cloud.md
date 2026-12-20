@@ -590,15 +590,83 @@ not run the step for pull requests from others.
 
 ## If something goes wrong
 
+Find the words after the report name. For `not sent`, fix the problem
+and preview again. For `not confirmed`, check the service before you
+retry. Keep reports, tokens and service replies out of tickets.
+
+### Command and destination
+
+| Message | What to do |
+| --- | --- |
+| `a report or a directory of reports is required` / `give one report or one directory` | Give one inventory JSON file or the folder that holds the files. |
+| `unknown flag or bad value` / `--url needs a value (--url=VALUE)` | Check `fleetrune-upload --help`. Give each value with its flag. |
+| `--send needs --url=URL, the address of the service` / `--url must be an https address without a path, such as https://cloud.example.com` | Copy the service address. Leave off the path, query and fragment. Plain HTTP works only on this computer. |
+| `--send needs --sites=FILE, which says which report belongs to which site` / `--site is for one report; a directory needs --sites=FILE` | For a folder, [make the upload list](#2-make-two-lists) and fill in the IDs. |
+| `--send needs --site=ID, the site this report belongs to` / `--site must be the site id from FleetRune Cloud (26 letters and digits)` / `choose --site or --sites, not both` | For one file give the site's ID with `--site`. Check the label yourself. |
+| `--details is for the preview only` / `--send, --print-body and --sites-template cannot be combined` | Preview with `--details` first. Print a body, make a template or send in separate runs. |
+| `--print-body needs one report, not a directory` / `--sites-template needs a directory of reports` | Give one file for the body and a folder for the list. |
+| `choose --include-composer or --remove-composer, not both` / `choose --include-reasons or --remove-reasons, not both` | Make one choice for packages and one for reasons. Check the preview. |
+| `plugins, themes and the findings about them cannot be left out` | Mark the whole report `skip` if these details must stay private. |
+
+### Token
+
+| Message | What to do |
+| --- | --- |
+| `no token: FLEETRUNE_CLOUD_TOKEN is not set and there is no --token-file` / `there are both FLEETRUNE_CLOUD_TOKEN and --token-file; use one of them` | Give the sending job one token source. For a preview leave out `--send`. |
+| `there is a token on the command line, where other users and the shell history can see it` / `the token is never accepted as a flag` | Replace an exposed token. Give `--token-file` the path to the new one. |
+| `does not hold a FleetRune Cloud token (frc_, 8 characters, _ and 40 characters)` / `the service did not accept the token` | Check the destination and copy a current collector token again. |
+| `--token-file is not a readable regular file (a symbolic link is not followed)` / `belongs to another user` / `can be read or changed by other users` | Use a private file owned by the sending user with mode 0600. |
+| `--token-file cannot be checked for safe permissions on this operating system` | Use `FLEETRUNE_CLOUD_TOKEN` in the sending job's private environment. |
+
+### Files and labels
+
+| Message | What to do |
+| --- | --- |
+| `not found or not readable` / `the directory could not be read` / `not a valid report` | Check the job's permissions. Run `fleetrune validate FILE` on the original inventory. |
+| `there are no reports (*.json) in the directory` / `there are no usable reports (*.json) in the directory` | Give the dated folder itself. Check for readable inventories ending in lower-case `.json` and read any refusals above the message. |
+| `more than 5,000 reports in the directory` | Split the folder and the list into smaller groups. |
+| `--sites: names no site` / `invalid or invisible characters` | Save a UTF-8 list with one report per line. Use tabs between columns. |
+| `a file with this name cannot be in a sites file; rename it` / `the first column must be the name of a report, such as acme.json, without a directory` | Use a simple name ending in `.json`. Copy the name into the first column. |
+| `the second column must be the site id from FleetRune Cloud (26 letters and digits), or skip` / `no site id` | Replace every `SITE-ID` before sending. Mark reports to leave out with `skip`. |
+| `the same report as line ...` / `the same site id as line ...` / `the same label as line ...` | Check both rows. Use each report, ID and label once. Letter case alone cannot distinguish files. |
+| `not in the sites file` / `in the sites file, but not in the directory` | Compare the list with this run. Check the spelling and case of the file name and look for a failed scan. |
+| `the sites file names no label for it, so a mixed-up file would not be noticed` / `has another label than the sites file says` | Verify the site first. Put its exact label after the ID. |
+| `the report has no label, so a mixed-up file would not be noticed; scan with a label` | This warning allows sending. Give the site a label and scan again to check the mapping. |
+| `another report has the same label, so it is not certain which site this is` | Give each site a distinct label in the scan list and scan again. |
+| `has a list of Composer packages, and nobody has decided whether to send it` / `has reasons of accepted findings, and nobody has decided whether to send them` / `has a list of Composer packages and reasons of accepted findings, and nobody has decided whether to send them` | [Choose what to leave out](#4-leave-things-out) for each kind of data. |
+| `a component scan has no site in FleetRune Cloud: upload a WordPress site scan instead` | Scan the installed site. Keep repository results local. |
+| `the report has a newer format than this version of fleetrune-upload can describe` | Use an uploader that knows this format. Keep the original file. |
+| `the details could not be removed` / `the report holds control or invisible characters that could change this terminal` | Keep the file private. Check the source of the inventory. Report a reproducible failure with made-up data. |
+| `not sent: the file changed while the program was running` | The uploader could not read the same body again. Wait until the scan finishes and preview the finished files again. |
+| `could not write the output` | Check free space and the receiving end of the pipe. Sending may have stopped part way through. |
+
+### Replies and connection errors
+
+| Message | What to do |
+| --- | --- |
+| `the service redirected to another address, which is never followed` / `the certificate of the service could not be verified` | Check the address, clock and certificate chain before trying again. |
+| `the proxy asks for a login` / `the service could not be reached` | Check the sending job's network and proxy settings. |
+| `the connection to the service was lost` / `the service did not answer in time` / `interrupted` / `the answer does not confirm that the report was stored` | Check which reports arrived. You can repeat the same command with the same files. |
+| `the service asked to send less often` / `the service reported an error of its own` | Wait before retrying. Follow the delay in the message if given. |
+| `the service refused the report as too large` | Check the service limit. Review what can be left out or keep this report local. |
+
 | Message says | Reason |
 | --- | --- |
-| `this report was rematched locally` | use the original inventory from `scan` or `scan-all`. The dates in the message identify the comparison and collection |
+| `this report was rematched locally on ...` | use the original inventory from `scan` or `scan-all`. The dates in the message identify the comparison and collection |
 | `the service has no such site for this token` | the id is wrong, or the site is not assigned to this token's collector. The service does not say which |
 | `the service already has a report of this site that is as new or newer` | you sent an older report, or the same scan with other flags. Scan again |
 | `the service refused the report as invalid` | the service's reasons follow, marked as its words. If they are about the format (`schema_version`): [report formats](#report-formats). If they are about the date (`collected_at`): check the clock of the computer that made the scan, and scan again |
 | `the answer is not one that FleetRune Cloud gives` | `--url` is wrong, or a proxy, login page or web server in front of the service answers |
 | `has a label that scan-all may have numbered` | reports of `shop` and `shop-2` are only sent if both are there and made by FleetRune 0.2 or newer. Scan both again, or give them other labels |
 | `not confirmed` | there was no clear answer, so the service may have stored the report. Run the same command again |
+
+### Stopped early
+
+| Message | What to do |
+| --- | --- |
+| `every other report would be refused too` | Check the token before sending the rest. |
+| `the other reports would go to the same address` / `every other report would end the same way` | Check the address, proxy and certificate. Read the first failure above the counts. |
+| `the limit counts for every report` / `the service does not seem to work now` | Wait before sending the remaining files. Check the delay in the service reply. |
 
 All flags, limits and rules: [fleetrune-upload](../reference/cli/fleetrune-upload.md).
 What a report can reveal:

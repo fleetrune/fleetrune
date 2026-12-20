@@ -59,7 +59,7 @@ func quotedMessages(page string) []quoted {
 		}
 		cell := strings.Split(strings.ReplaceAll(l[1:], `\|`, "\x00"), "|")[0]
 		switch strings.TrimSpace(cell) {
-		case "Message", "Warning", "Skip reason", "You see":
+		case "Message says", "Message", "Warning", "Skip reason", "Other skip reasons", "You see":
 			in = true
 			continue
 		}
@@ -77,42 +77,49 @@ func quotedMessages(page string) []quoted {
 // where a value is filled in.
 func messagePieces(t *testing.T, root string) []string {
 	t.Helper()
-	verb := regexp.MustCompile(`%[-+# 0]*[0-9*]*(?:\.[0-9*]+)?[a-zA-Z]|\n`)
 	seen := map[string]bool{}
 	var out []string
 	add := func(s string) {
-		for _, p := range verb.Split(s, -1) {
+		for _, p := range substitution.Split(s, -1) {
 			if p = strings.TrimSpace(p); len(p) >= 4 && !seen[p] {
 				seen[p] = true
 				out = append(out, p)
 			}
 		}
 	}
+	walkPrograms(t, root, func(_ string, _ *token.FileSet, file *ast.File) {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if e, ok := n.(ast.Expr); ok {
+				if s, ok := textOf(e); ok {
+					add(s)
+					return false
+				}
+			}
+			return true
+		})
+	})
+	return out
+}
+
+func walkPrograms(t *testing.T, root string, visit func(string, *token.FileSet, *ast.File)) {
+	t.Helper()
 	for _, dir := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			set := token.NewFileSet()
+			file, err := parser.ParseFile(set, path, nil, 0)
 			if err != nil {
 				return err
 			}
-			ast.Inspect(file, func(n ast.Node) bool {
-				if e, ok := n.(ast.Expr); ok {
-					if s, ok := textOf(e); ok {
-						add(s)
-						return false
-					}
-				}
-				return true
-			})
+			visit(filepath.ToSlash(path), set, file)
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	return out
 }
 
 // textOf returns the text of a string literal, or of several joined with +.

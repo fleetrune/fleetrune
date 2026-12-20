@@ -186,7 +186,7 @@ fix from the publisher. For a different edition or a verified backport,
 If a finding belongs to another edition or you verified a backport,
 [accept that finding](accept-findings.md) with its advisory ID, type,
 slug, a site label where possible, a reason and an expiry date. Use
-`--accepted=FILE` on the relevant check. Recheck after upgrades. A rule
+`--accepted=FILE` on the relevant check. Scan again after upgrades. A rule
 can apply to a later version too. The finding stays visible. An
 [accepted file](../reference/accepted-file.md) cannot add a missing
 advisory, map a slug or attest that a plugin is safe.

@@ -9,6 +9,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- Look up scanner, fetcher and uploader messages in
+  [troubleshooting](docs/troubleshooting.md) and the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
+  The [AI guide](docs/guides/ai-assistant.md#read-the-warnings-and-actions)
+  explains each brief warning and answer action.
+
 - [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
   `--plugin-coverage` for plugins and themes. Give the option to
   `scan-all` or to individual sites. [Fleet coverage](docs/reference/cli/fleet.md#coverage)
