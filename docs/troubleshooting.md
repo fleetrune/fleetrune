@@ -598,8 +598,15 @@ there. Use [the separate collection service](guides/collect.md#with-systemd) or 
 
 ### The chat alert is missing
 
-Check `last-report.txt` and stderr. A quiet run does not post the last
-report again. Check the [service name and secret file](guides/schedule.md#without-mail),
+Check stderr first. With `--notify`, bad settings give 2 before copying
+or scanning. `last-report.txt` can still be from an earlier run.
+Run `notify.sh SERVICE --check` as the job user. Set exactly one of
+`FLEETRUNE_NOTIFY_URL_FILE` and `FLEETRUNE_NOTIFY_URL`. Use HTTPS except
+for tests on `127.0.0.1`. The file must belong to the job user or root.
+Use `chmod 600` and replace the URL if others could read it.
+
+A quiet run does not post the last report again. Check the
+[service name and secret file](guides/schedule.md#without-mail),
 the job's read access and whether curl is on its path. Keep tracing off.
 The isolated scan service has no network. Run the sender separately.
 
@@ -613,7 +620,8 @@ have arrived. Check the channel before retrying. `nightly.sh` returns
 | `nightly.sh` says | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `nightly.sh: BY_CLIENT must be 0 or 1` | 2 | invalid setting | use `BY_CLIENT=1` for [client sections](guides/schedule.md#client-sections) or leave it out |
-| `FleetRune: DATE, no site could be checked.` and `NOT CHECKED:` | 4 | every copy or scan failed | the lines below each site; [a copy failed](#a-copy-failed) |
+| `nightly.sh: REMATCH_KEEP_DAYS must be 0 to 99999` | 2 | invalid setting | give whole days or leave it out for [seven days](guides/schedule.md#when-a-copy-fails) |
+| `FleetRune: DATE, no site could be checked.` and `NOT CHECKED:` | 4 or 5 | every copy or scan failed | check [the copy](#a-copy-failed) and look for new findings from an earlier scan |
 | `FleetRune: DATE, the check could not run (exit code N).` | 2 | `check-sites.sh` or `scan-all` stopped before the first scan: a list, the data or the accepted file is missing or invalid | the lines below it, and `last-run.log` |
 | `FleetRune: another nightly.sh is still running for DIR (process N), so this run checked nothing (exit code 2).` | 2 | a run waited for another one longer than `WAIT_MINUTES` (180) | `ps -ww -p N` shows what it does; a copy that hangs on a server is the usual reason |
 | `FleetRune: cannot write to DIR, so nothing was checked (exit code 2).` | 2 | a full disk, or a folder of another user | free space, or fix the owner |

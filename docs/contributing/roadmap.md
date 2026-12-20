@@ -159,13 +159,15 @@ version 1.1.
 ## In development
 
 - [Nightly alerts](../guides/schedule.md#without-mail) with curl for chat,
-  a JSON webhook or ntfy. A failed post keeps the previous comparison.
+  a JSON webhook or ntfy. Check the settings and URL file permissions
+  before copying. A failed post keeps the previous comparison.
 - [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
   Count plugin slugs without advisory records and check local notices.
 
 - [Group sites by client](../guides/scan-many-sites.md#group-sites-by-client).
-  Filter the fleet views or get totals per client. Make one Markdown
-  file per client and add client sections to the nightly mail.
+  Tag local and copied sites in `sites.txt` and `hosting.txt`. Filter
+  the fleet views or get totals per client. Make one Markdown file per
+  client and add client sections to the nightly mail.
 
 - [Plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation)
   from an optional WP-CLI export per site. Mark inactive plugins in the
@@ -174,6 +176,7 @@ version 1.1.
 - [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
   the last scan up to seven days old against the night's advisory data.
   Keep the copy date in the mail and the result separate from scans.
+  Remove old rematch folders after a configurable number of days.
 
 - [Reports](../start/read-a-report.md) flag stale data beside the scan
   status. Work lists include unconfirmed advisories to check by hand.

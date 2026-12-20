@@ -151,6 +151,9 @@ chmod +x ./*.sh
 ```
 
 Read them before you run them. Keep `collector.inc` beside the scripts.
+For [notifications](../guides/schedule.md#without-mail) on `next`,
+use the scripts from that checkout and copy [notify.sh](../../examples/notify.sh)
+beside `nightly.sh`. The 0.4 scripts above do not include it.
 
 | Script | What it does |
 | --- | --- |
@@ -177,6 +180,7 @@ in it:
 | `accepted.json` | the findings you have [accepted](../guides/accept-findings.md), if any |
 | `inventories/DATE/` | the results of each day, one file for each site |
 | `reported/` | what [nightly.sh](../guides/schedule.md#what-it-compares-with) compares with the next time |
+| `rematch.XXXXXXXX/` | on `next`, a [comparison after a failed copy](../guides/schedule.md#when-a-copy-fails), kept for seven days by default |
 | `last-report.txt`, `last-run.log` | the last thing `nightly.sh` printed, and the complete output of its last run |
 | `snapshots/` | the copies of the sites in `hosting.txt` |
 | `scripts/` | the scripts above, if you downloaded them |

@@ -20,13 +20,16 @@ unpack the new programs in a folder of their own and continue with step 2.
 
    ```sh
    fleetrune --version
-   CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+   make build
    bin/fleetrune --version
    ```
 
-   (Start in a [clone of the release tag](install.md#build-from-source). Plain builds all say
-   `0.4.0-dev`; [build](../contributing/build.md#build) shows how to embed a version, and
-   `go version -m bin/fleetrune` shows the commit.)
+   Start in a [clone of the release tag](install.md#build-from-source).
+   [`make build`](../contributing/build.md#build) takes the version from
+   `git describe` and drops the leading `v`. After a tag you can see a
+   commit count and hash, as in `0.4.0-14-g98cf279`. Local changes can
+   add `-dirty`. Without Git information the default is `0.4.0-dev`,
+   as for a plain `go build`.
 
 2. Replace each program where you use it. Upgrade the machines that read
    inventories before the machines that scan. The fetcher
@@ -73,6 +76,16 @@ FleetRune Cloud accepts original scans through 1.2. The
 [uploader](../guides/upload-to-cloud.md#report-formats) sends a 1.3 scan
 as 1.2 without the client name or activation states. Check the label
 separately. It can name a client.
+
+- **Scheduled scans.** Copy `notify.sh` beside `nightly.sh` for
+  [notifications](../guides/schedule.md#without-mail). Check the URL
+  file permissions before the first run. After a [failed copy](../guides/schedule.md#when-a-copy-fails),
+  `nightly.sh` now checks the last scan up to seven days old against
+  tonight's data. A new finding at your level can give **5** where
+  the failed copy alone gave **4**. Check any job that reads this code.
+  Set `REMATCH_FAILED=0` to skip the comparison. The script removes
+  `rematch.XXXXXXXX` folders older than seven days by default.
+  Set `REMATCH_KEEP_DAYS` to change that time or to `0` to keep them all.
 
 ## From 0.3 to 0.4
 

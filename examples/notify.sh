@@ -3,13 +3,15 @@
 #
 # Usage:
 #   notify.sh SERVICE CODE < REPORT
+#   notify.sh SERVICE --check   check settings without sending
 #   notify.sh --help
 #
 # SERVICE is slack, teams, chat, discord, webhook or ntfy.
 # CODE is the nightly exit code (0 sends nothing).
 # Set FLEETRUNE_NOTIFY_URL_FILE or FLEETRUNE_NOTIFY_URL. Never give the
 # address on the command line. FLEETRUNE_NOTIFY_BASE_URL is an optional
-# public link to your report page. See docs/guides/schedule.md.
+# public link to your report page. A URL file must belong to you or root
+# with no access for group or others (chmod 600). See docs/guides/schedule.md.
 #
 # Exit 0 on HTTP 2xx or a quiet night, 1 if delivery was not confirmed,
 # 2 for bad settings or missing curl.
@@ -22,7 +24,7 @@ url="${FLEETRUNE_NOTIFY_URL:-}"
 unset FLEETRUNE_NOTIFY_URL
 file="${FLEETRUNE_NOTIFY_URL_FILE:-}"
 base="${FLEETRUNE_NOTIFY_BASE_URL:-}"
-bad() { echo "notify.sh: check the service, nightly exit code and URL settings" >&2; exit 2; }
+bad() { echo "notify.sh: ${1:-check the service and nightly exit code}" >&2; exit 2; }
 
 case "${1:-}" in
   -h | --help) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0 ;;
@@ -31,6 +33,7 @@ case "${1:-}" in
 esac
 [ "$#" -eq 2 ] || bad
 case "$2" in
+  --check) ;;
   0) exit 0 ;;
   2) reason="check failed" ;;
   3) reason="check data dates" ;;
@@ -39,21 +42,37 @@ case "$2" in
   6) reason="coverage changed" ;;
   *) bad ;;
 esac
-if [ -n "$file" ]; then
-  [ -z "$url" ] && [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] || bad
+# Check the open file, as for the upload token. BSD stat without a
+# file name uses standard input. GNU stat follows /dev/stdin to it.
+read_url() {
+  local info
+  info="$(stat -Lc '%u %a' /dev/stdin 2> /dev/null || stat -f '%u %Lp')" || bad "cannot check the URL file"
+  case "${info% *}" in 0 | "$EUID") ;; *) bad "the URL file must belong to you or root" ;; esac
+  case "${info#* }" in *00) ;; *) bad "the URL file allows group or other access, use chmod 600" ;; esac
   # Read through the last newline. Reject NUL, extra lines and oversized files.
-  if { IFS= read -r -d '' -n 8194 url < "$file"; } 2> /dev/null; then bad; fi
+  if IFS= read -r -d '' -n 8194 url; then bad "the URL file must contain one URL"; fi
   url="${url%$'\n'}"
+}
+if [ -n "$file" ]; then
+  [ -z "$url" ] || bad "set only one of FLEETRUNE_NOTIFY_URL_FILE and FLEETRUNE_NOTIFY_URL"
+  [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] || bad "FLEETRUNE_NOTIFY_URL_FILE must name a readable regular file, no symbolic link"
+  read_url < "$file" || bad "cannot read the URL file"
+elif [ -z "$url" ]; then
+  bad "set FLEETRUNE_NOTIFY_URL_FILE or FLEETRUNE_NOTIFY_URL"
 fi
 # No quotes, backslashes, controls, user info or second curl config line.
 # Allow plain HTTP only for a local receiver.
 address='^(https://[a-zA-Z0-9][a-zA-Z0-9.-]*|http://127\.0\.0\.1)(:[0-9]{1,5})?(/[a-zA-Z0-9._~%/:?&=+,-]*)?$'
-[[ ${#url} -le 8192 && "$url" =~ $address ]] || bad
+if ! [[ ${#url} -le 8192 && "$url" =~ $address ]]; then
+  case "$url" in http://*) bad "use HTTPS for the notification URL, HTTP only for 127.0.0.1" ;; esac
+  bad "invalid notification URL"
+fi
 if [ -n "$base" ]; then
   link='^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]{1,5})?(/[a-zA-Z0-9._~%/-]*)?$'
-  [[ ${#base} -le 512 && "$base" =~ $link && "$base" != "$url" ]] || bad
+  [[ ${#base} -le 512 && "$base" =~ $link && "$base" != "$url" ]] || bad "invalid FLEETRUNE_NOTIFY_BASE_URL"
 fi
-command -v curl > /dev/null || bad
+command -v curl > /dev/null || bad "cannot find curl on PATH"
+if [ "$2" = --check ]; then exit 0; fi
 
 # Read only counts and component names in the fleet views. Never copy a
 # title, reference, site label, path, log line or error into the message.

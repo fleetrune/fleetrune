@@ -84,7 +84,7 @@ below the alert level can call for a later version.
 ## Client sections
 
 On `next`, [tag each site](scan-many-sites.md#group-sites-by-client)
-in `sites.txt`. Set `BY_CLIENT=1` to add the current fleet summary
+in `sites.txt` or `hosting.txt`. Set `BY_CLIENT=1` to add the current fleet summary
 by client to a mail. The default is `0`.
 
 <!-- docs-check: skip (your nightly job and local data) -->
@@ -93,7 +93,8 @@ BY_CLIENT=1 examples/nightly.sh "$HOME/fleetrune"
 ```
 
 The sections include all levels and only this run's scans. Sites without
-a name appear under “No client”. The alert level, the comparison with the
+a name appear under “No client”. The table key and each source's full
+attribution appear once at the end. The alert level, the comparison with the
 last run and quiet nights stay the same. Keep this mail within your team.
 For separate files use [client reports](client-report.md).
 
@@ -222,6 +223,13 @@ Until a new scan, the same advisory can therefore appear again.
 Set `REMATCH_FAILED=0` to report the failed copy alone. The default is
 `1`. With `ALERT_ON=updates`, the script saves the rematch but leaves it
 out of `fleet updates --since`. Only a fresh scan can give a new update alert.
+
+On each run, `nightly.sh` removes rematch folders older than seven days.
+It uses the folder's modification time. Set `REMATCH_KEEP_DAYS=30` to
+keep them for 30 days or `REMATCH_KEEP_DAYS=0` to keep them all. This
+also applies with `REMATCH_FAILED=0`. It never changes the seven-day
+limit on the original scan. Keep these folders for rematches only.
+The script skips links and folders with extra files.
 
 ### When a mail comes
 
@@ -404,7 +412,9 @@ vi "$HOME/fleetrune/hook"
 ```
 
 Paste the complete HTTPS URL on one line, without quotes or a variable
-name. Use a regular file, no symbolic link. Set `FLEETRUNE_NOTIFY_URL_FILE`
+name. Use a regular file, no symbolic link. It must belong to the job
+user or root. The script refuses any group or other permissions, even
+read access. Use `chmod 600`. Set `FLEETRUNE_NOTIFY_URL_FILE`
 to its path. A job that injects secrets can instead set
 `FLEETRUNE_NOTIFY_URL`. Give only one. The account and administrators can
 read the environment. Keep tracing off. The sender passes the URL to
@@ -412,12 +422,20 @@ curl on standard input, ignores curl's startup file and proxy settings,
 discards replies and follows no redirects. Plain HTTP works only on
 `127.0.0.1` for local tests.
 
-Replace `slack` below with the service you chose. First try a made-up
-report from the machine that will send it. Check the destination.
+Replace `slack` below with the service you chose. Check the settings
+without sending anything. With `--notify`, `nightly.sh` runs this check
+before copying or scanning, even on quiet nights. Bad settings give 2.
+
+<!-- docs-check: skip (your private URL file) -->
+```sh
+export FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook"
+"$HOME/fleetrune/scripts/notify.sh" slack --check
+```
+
+Then try a made-up report from the machine that will send it. Check the destination.
 
 <!-- docs-check: skip (posts to your service) -->
 ```sh
-export FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook"
 printf 'FINDINGS\n  1 possible known vulnerability on 1 site.\n  high          sample (plugin)\n' |
   "$HOME/fleetrune/scripts/notify.sh" slack 5
 ```
@@ -454,7 +472,7 @@ post arrived but the answer did not. Duplicates are possible.
 
 | `notify.sh SERVICE CODE` exit | Meaning |
 | --- | --- |
-| 0 | HTTP 2xx, or nightly code 0 and nothing sent |
+| 0 | HTTP 2xx, nightly code 0 or a successful `--check` |
 | 1 | Delivery unconfirmed |
 | 2 | Bad arguments, URL settings or missing curl |
 

@@ -457,7 +457,8 @@ to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
 The scan service can read the snapshots and write only in its own `run` directory
 on persistent storage. That holds the inventories, comparison state, lock and logs.
 On `next`, the same account writes [rematches after failed copies](../guides/schedule.md#when-a-copy-fails)
-to separate `rematch.XXXXXXXX` directories there. It needs no further access
+to separate `rematch.XXXXXXXX` directories there. It removes them after
+seven days by default (`REMATCH_KEEP_DAYS`). It needs no further access
 to the snapshots or the network for this step.
 With `FAIL_ON_INCOMPLETE=1` the comparison state includes site labels and
 names of components with gaps. It can include a fixed directory name
@@ -473,6 +474,8 @@ Keep `PrivateNetwork=yes` and the socket restrictions on the scan.
 Leave the webhook file and environment variable off that machine.
 For [chat alerts](../guides/schedule.md#without-mail), pass the current
 report and its exit code to a separate account with network access.
+Give the sender its own URL file with mode 0600. Run
+`notify.sh SERVICE --check` as that user to check the settings offline.
 Run `notify.sh SERVICE CODE` there with that report on standard input.
 Give it no site mount, inventories or collection key. Use a private
 transfer. The report can contain names, paths and untrusted copy errors.

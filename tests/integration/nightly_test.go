@@ -798,10 +798,42 @@ func TestNightlyClientSections(t *testing.T) {
 	n.list("shop\t"+site("bedrock")+"\t--client=north", "gallery\t"+site("standard")+"\t--client=south")
 	env := []string{"BY_CLIENT=1"}
 	n.check("sections", env, 5, []string{"Client: north", "Client: south"}, nil)
+	mail, err := os.ReadFile(filepath.Join(n.base, "last-report.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat := strings.Join(strings.Fields(string(mail)), " ")
+	legend := "- means not available:"
+	if strings.Count(flat, legend) != 1 || strings.Index(flat, legend) < strings.LastIndex(flat, "WORDPRESS VERSIONS") {
+		t.Error("want one legend after all clients")
+	}
+	for _, file := range []string{"wordfence.json", "osv-packagist.json"} {
+		raw, err := os.ReadFile(filepath.Join(n.base, "data", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		credit := decodeOne(t, string(raw))["attribution"].(string)
+		if strings.Count(flat, credit) != 1 || strings.Index(flat, credit) < strings.Index(flat, legend) {
+			t.Errorf("want one full attribution for %s after the legend", file)
+		}
+	}
 	n.next()
 	n.check("nothing new", env, 0, nil, nil)
 	if out, code := n.run([]string{"BY_CLIENT=yes"}, n.base); code != 2 || !strings.Contains(out, "BY_CLIENT must be 0 or 1") {
 		t.Fatalf("bad option: exit %d: %s", code, out)
+	}
+	// A new core advisory affects both sites on a night with no fresh scans.
+	path := filepath.Join(n.base, "data", "wordfence.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, strings.ReplaceAll(string(raw), "000000000009", "000000000099"))
+	n.list("shop\t"+site("bedrock")+"\t--copy-failed", "gallery\t"+site("standard")+"\t--copy-failed")
+	out, code := n.run(env, n.base)
+	if code != 5 || strings.Count(out, "Saved in ") != 2 || strings.Count(out, "Attribution required by the advisory data source:") != 1 ||
+		strings.Index(out, "Attribution required") < strings.LastIndex(out, "Saved in ") {
+		t.Errorf("want one notice per dataset after both rematches, exit %d\n%s", code, out)
 	}
 }
 

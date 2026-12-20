@@ -370,6 +370,54 @@ func TestNightlyRematchAge(t *testing.T) {
 	}
 }
 
+func TestNightlyRematchCleanup(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	n.list("shop " + site("standard"))
+	put := func(name string, days int) string {
+		t.Helper()
+		dir := filepath.Join(n.base, name)
+		writeFile(t, filepath.Join(dir, "shop.json"), "{\n  \"rematched\": true\n}\n")
+		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		if err := os.Chtimes(dir, at, at); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	old := put("rematch.aB012345", 9)
+	recent := put("rematch.01234567", 3)
+	other := put("rematch.archive", 10)
+	writeFile(t, filepath.Join(n.base, "rematch.12345678", "notes"), "keep")
+	extra := put("rematch.12345678", 10)
+	link := filepath.Join(n.base, "rematch.abcdefgh")
+	if err := os.Symlink(other, link); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := n.run([]string{"REMATCH_KEEP_DAYS=-1"}, n.base); code != 2 || !strings.Contains(out, "REMATCH_KEEP_DAYS") {
+		t.Errorf("invalid retention: exit %d: %s", code, out)
+	}
+	n.check("keep all", []string{"REMATCH_KEEP_DAYS=0"}, 5, nil, nil)
+	if _, err := os.Stat(old); err != nil {
+		t.Error(err)
+	}
+	n.check("default", nil, 0, nil, nil)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("old rematch still there")
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Error(err)
+	}
+	n.check("shorter", []string{"REMATCH_KEEP_DAYS=2"}, 0, nil, nil)
+	if _, err := os.Stat(recent); !os.IsNotExist(err) {
+		t.Error("three-day-old rematch still there")
+	}
+	for _, dir := range []string{other, link, extra} {
+		if _, err := os.Stat(filepath.Join(dir, "shop.json")); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestNightlyRematchCoverage(t *testing.T) {
 	n := newNightly(t)
 	data, plain := filepath.Join(n.base, "data"), t.TempDir()

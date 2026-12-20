@@ -284,8 +284,12 @@ failed copies from the scan list. A server message in the log cannot
 select a site to rematch. Keep the job directory private and outside
 every site. Use each label for only one site. A reused label can match
 a previous site's inventory. The mail gives the collection date and
-still counts the copy as failed. See `TestNightlyRematchFailed`,
-`TestNightlyRematchAge` and `TestUploadNightlyRematch` in `tests/integration`.
+still counts the copy as failed. Under the job lock the script removes
+old `rematch.XXXXXXXX` folders by modification time. It skips symbolic
+links and leaves folders with unexpected contents alone. Someone with
+write access to the job directory can replace a file or change its date.
+See `TestNightlyRematchFailed`, `TestNightlyRematchAge`,
+`TestNightlyRematchCleanup` and `TestUploadNightlyRematch` in `tests/integration`.
 
 ### Core checksums
 
@@ -452,6 +456,13 @@ the account and its environment. A changed destination can receive the
 whole alert. Administrators and processes under the same account may
 read an environment secret. Check file permissions and receiver logs.
 
+Before copying and again before posting, `notify.sh` checks the settings.
+It refuses a final symbolic link and checks the owner and mode of the open
+URL file. Only the job user or root may own it. Group and other permissions
+must be zero. Mode bits do not catch every ACL. Keep the directory private.
+The shell checks the path before opening it. Anyone able to change it
+can swap the file between those steps or between the two checks.
+
 The script keeps the URL out of scanner subprocesses. `notify.sh` gives
 curl the URL on standard input, disables its startup file, URL globbing
 and proxies, refuses redirects and discards responses. Only loopback
@@ -462,8 +473,8 @@ The script selects counts, severities and short component names from
 bounded input. It leaves out links unless you set the report address.
 Names can still identify a client or carry misleading text. A false
 header can hide an issue. Keep the report private and check it before
-acting. See `TestNotifyArguments`, `TestNotifyServices`, `TestNotifyRetry`
-and `TestNightlyNotify` in `tests/integration`.
+acting. See `TestNotifyArguments`, `TestNotifyServices`, `TestNotifyRetry`,
+`TestNightlyNotifySettings` and `TestNightlyNotify` in `tests/integration`.
 
 ### Uploading reports
 

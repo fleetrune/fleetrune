@@ -44,9 +44,12 @@ tell which plugins or themes WordPress uses. The scanner reads the saved
 list and never runs WP-CLI or reads the database.
 
 Use a separate, trusted login that can run WP-CLI. Keep the restricted
-copy key as it is. The list commands ask only for information, but WP-CLI
-loads WordPress and can run site code. Use a read-only copy and read-only
-database access where possible. Skip this step on an untrusted site.
+copy key as it is. Use `--skip-plugins --skip-themes` on both commands
+so regular plugins and themes do not run during the export. This also
+avoids errors or extra output from them that can spoil the JSON.
+WP-CLI still loads WordPress and can run site code, including must-use
+plugins. Use a read-only copy and read-only database access where possible.
+Skip this step on an untrusted site.
 For multisite, choose the site with `--url` on both commands.
 
 <!-- docs-check: skip (your SSH login, WP-CLI and local copy) -->
@@ -55,8 +58,8 @@ set -e
 umask 077
 cd "$HOME/fleetrune"
 mkdir -p lists
-ssh example.com 'wp --path=/var/www/example.com plugin list --format=json' > lists/plugins.json
-ssh example.com 'wp --path=/var/www/example.com theme list --format=json' > lists/themes.json
+ssh example.com 'wp plugin list --format=json --skip-plugins --skip-themes --path=/var/www/example.com' > lists/plugins.json
+ssh example.com 'wp theme list --format=json --skip-plugins --skip-themes --path=/var/www/example.com' > lists/themes.json
 jq -s '{plugins: .[0], themes: .[1]}' lists/plugins.json lists/themes.json > lists/shop.json
 fleetrune scan snapshots/example.com --wp-cli=lists/shop.json --advisories=data/wordfence.json
 ```

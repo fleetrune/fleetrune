@@ -25,11 +25,12 @@
 # --identity=KEY goes only to the copy. KEY is an absolute path, FROM is
 # USER@HOST:./ for the site that the server lets this key read. See
 # setup-collector.sh --help. With --identity you can give --port=N and
-# --ssh-config=FILE for a trusted SSH config. All options need rsync. Paths
+# --ssh-config=FILE for a trusted SSH config. Layout and login options need rsync. Paths
 # take only the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
-# To group sites, use LABEL<TAB>DIR<TAB>--client=NAME in sites.txt.
+# To group sites, use LABEL<TAB>DIR<TAB>--client=NAME in sites.txt or
+# LABEL rsync --client=NAME FROM in hosting.txt (also with sftp).
 # For either list add --wp-cli=FILE for a saved list outside every site.
 # In hosting.txt give it before FROM, with an absolute local path. It goes
 # only to the scan, never to the copy. Neither script runs WP-CLI.
@@ -200,6 +201,7 @@ if [ -f "$base/hosting.txt" ]; then
     # The options of the copy: words before FROM. No line of earlier versions
     # had one there, as no copy can start with '-'.
     given=""
+    client=""
     wp_cli=""
     login=""
     identity=""
@@ -225,6 +227,13 @@ if [ -f "$base/hosting.txt" ]; then
           fi
           login="${login:+$login }$word"
           continue ;;
+        --client=*)
+          if [ -n "$client" ]; then die "$label: --client is there twice"; fi
+          client="${word#*=}"
+          if [ -z "$client" ] || [ "${#client}" -gt 100 ] || bad_label "$client"; then
+            die "$label: --client needs 1 to 100 letters, digits, dots, underscores or hyphens, no dot or hyphen first"
+          fi
+          continue ;;
         --wp-cli=*)
           if [ -n "$wp_cli" ]; then die "$label: --wp-cli is there twice"; fi
           case "${word#*=}" in
@@ -234,7 +243,7 @@ if [ -f "$base/hosting.txt" ]; then
           esac
           continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --client=NAME and --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then
@@ -255,7 +264,9 @@ if [ -f "$base/hosting.txt" ]; then
     case "$src" in *:*) need ssh ssh "add its directory to PATH" ;; esac
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
-    printf '%s\t%s\t+%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "$wp_cli" "${src%/}" || cannot_write
+    scan_only="${client:+--client=$client}"
+    if [ -n "$wp_cli" ]; then scan_only="${scan_only:+$scan_only }$wp_cli"; fi
+    printf '%s\t%s\t+%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "$scan_only" "${src%/}" || cannot_write
   done < "$base/hosting.txt" > "$scan_list.new" || cannot_write
 fi
 
@@ -296,16 +307,16 @@ copy_notes() {
       else print line
     }'
 }
-while IFS=$'\t' read -r label how login given wp_cli src; do
+while IFS=$'\t' read -r label how login given scan_only src; do
   login="${login#+}"
   given="${given#+}"
-  wp_cli="${wp_cli#+}"
+  scan_only="${scan_only#+}"
   extra=()
   if [ -n "$given$login" ]; then IFS=' ' read -r -a extra <<< "$given $login"; fi
   copy="$base/snapshots/$label"
   echo "check-sites.sh: copying $label" >&2 # nightly.sh looks for this line
   if "$here/snapshot-$how.sh" ${composer[@]+"${composer[@]}"} ${extra[@]+"${extra[@]}"} "$src/" "$copy" < /dev/null 2>&1 | copy_notes "$label" >&2; then
-    if [ -n "$wp_cli" ]; then given="${given:+$given }$wp_cli"; fi
+    if [ -n "$scan_only" ]; then given="${given:+$given }$scan_only"; fi
     if [ -n "$given" ]; then copy="$copy"$'\t'"$given"; fi
     printf '%s\t%s\n' "$label" "$copy" >> "$scan_list" || cannot_write
   else

@@ -29,12 +29,12 @@ This is the index for readers on GitHub. Start with
 | --- | --- |
 | [Vulnerability data](guides/vulnerability-data.md) | Get a key, fetch the data, keep it current |
 | [Premium and custom plugins](guides/premium-and-custom-plugins.md) | Check missing slugs and keep local advisories |
-| [Scan many sites](guides/scan-many-sites.md) | A list of sites in one run, also on other servers, and what is new since the last one |
+| [Scan many sites](guides/scan-many-sites.md) | Scan local and copied sites together and [group them by client](guides/scan-many-sites.md#group-sites-by-client) |
 | [Find updates](guides/find-updates.md) | Compare installed versions with public releases offline |
 | [Compare core files](guides/core-checksums.md) | Check listed core files with a local file or a directory of responses |
 | [Find affected sites](guides/find-affected-sites.md) | Which sites run a vulnerable plugin |
 | [Shared hosting](guides/shared-hosting.md) | Client sites on ordinary web hosting, over SSH, SFTP or from a backup |
-| [Schedule](guides/schedule.md) | Every night, with a mail or a webhook only when something is new |
+| [Schedule](guides/schedule.md) | Nightly mail, [webhooks](guides/schedule.md#without-mail) and [what happens after a failed copy](guides/schedule.md#when-a-copy-fails) |
 | [Composer packages](guides/check-composer-packages.md) | Check `composer.lock`, with a second dataset that needs no key |
 | [Known exploited](guides/known-exploited.md) | Which findings attackers are known to use |
 | [Accept findings](guides/accept-findings.md) | Record findings you cannot fix, with a reason and an end date |
@@ -43,7 +43,7 @@ This is the index for readers on GitHub. Start with
 | [Export data](guides/export-data.md) | CSV and `jq` |
 | [CI](guides/ci.md) | Stop a deploy on known vulnerabilities |
 | [Collect with a restricted key](guides/collect.md) | Give a machine read access to one site per login and check the restriction |
-| [Scan a snapshot](guides/scan-a-snapshot.md) | What is copied from a live site, and what is not |
+| [Scan a snapshot](guides/scan-a-snapshot.md) | What to copy and how to add [plugin and theme activation](guides/scan-a-snapshot.md#plugin-and-theme-activation) |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
 | [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Build the unreleased uploader from `next` (service not publicly available yet) |

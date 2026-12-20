@@ -16,7 +16,8 @@
 # --notify=SERVICE also calls notify.sh in this folder for each report.
 # Use slack, teams, chat, discord, webhook or ntfy. Set FLEETRUNE_NOTIFY_URL_FILE
 # or FLEETRUNE_NOTIFY_URL. See notify.sh --help for the optional report link.
-# A failed post gives 2 and keeps the previous comparison.
+# Settings are checked before copying. Bad settings or a failed post
+# give 2 and keep the previous comparison.
 #
 # It prints nothing and ends with 0 only when nothing needs attention, so cron sends no
 # mail. Otherwise it prints what to look at.
@@ -40,7 +41,7 @@
 #      with ALERT_ON=updates
 #   2  the check could not run or could not be compared, or DIR cannot be written;
 #      also a failed coverage check, an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
-#      ALERT_COPY_WARNINGS, BY_CLIENT, REMATCH_FAILED or WAIT_MINUTES
+#      ALERT_COPY_WARNINGS, BY_CLIENT, REMATCH_FAILED, REMATCH_KEEP_DAYS or WAIT_MINUTES
 # When several are true, the order is 5, 4, 6, 3, 2.
 # 1 is not used.
 #
@@ -87,6 +88,8 @@
 #              New findings at your level give 5. The copy still failed.
 #              Results go to DIR/rematch.XXXXXXXX, never to reported.
 #              Set to 0 to skip this. ALERT_ON=updates needs a fresh scan.
+#   REMATCH_KEEP_DAYS  remove rematch folders older than this many days
+#              on each run (default: 7). Set to 0 to keep all of them.
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
 #   FLEETRUNE_WORDFENCE  path to the WordPress dataset for check-sites.sh
 #              (default: DIR/data/wordfence.json)
@@ -120,6 +123,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
 export PATH
 
+if [ -n "$notify" ]; then
+  if [ ! -x "$here/notify.sh" ]; then echo "nightly.sh: install notify.sh beside nightly.sh" >&2; exit 2; fi
+  FLEETRUNE_NOTIFY_URL="${FLEETRUNE_NOTIFY_URL:-}" "$here/notify.sh" "$notify" --check || exit 2
+fi
+
 case "$alert_on" in
   *[!a-z,]*) echo "nightly.sh: ALERT_ON must be a level such as high,exploited" >&2; exit 2 ;;
 esac
@@ -139,6 +147,10 @@ esac
 case "${REMATCH_FAILED:-1}" in
   0 | 1) ;;
   *) echo "nightly.sh: REMATCH_FAILED must be 0 or 1" >&2; exit 2 ;;
+esac
+keep_days="${REMATCH_KEEP_DAYS:-7}"
+case "$keep_days" in
+  *[!0-9]* | ??????*) echo "nightly.sh: REMATCH_KEEP_DAYS must be 0 to 99999" >&2; exit 2 ;;
 esac
 wait_minutes="${WAIT_MINUTES:-180}"
 case "$wait_minutes" in
@@ -236,6 +248,30 @@ until ln -s "$me" "$lock" 2> /dev/null; do
   fi
 done
 while other="$(check_sites)"; [ -n "$other" ]; do waiting check-sites.sh "$other"; done
+
+# Under the job lock, remove only empty folders and single rematch
+# reports. Never descend into a link or remove a tree recursively.
+clean_rematches() (
+  local dir files
+  export LC_ALL=C
+  CDPATH='' cd -- "$base" || return 1
+  shopt -s nullglob dotglob
+  find . -maxdepth 1 -type d -name 'rematch.????????' -mmin "+$((10#$keep_days * 1440))" -print0 |
+    while IFS= read -r -d '' dir; do
+      [[ "$dir" =~ ^\./rematch\.[A-Za-z0-9]{8}$ ]] && [ ! -L "$dir" ] || continue
+      files=("$dir"/*)
+      if [ "${#files[@]}" -ne 0 ]; then
+        [ "${#files[@]}" -eq 1 ] && [[ "${files[0]}" = *.json ]] || continue
+        [ ! -L "${files[0]}" ] && [ -f "${files[0]}" ] || continue
+        grep -q '^  "rematched": true' "${files[0]}" || continue
+        rm -f "${files[0]}" || return 1
+      fi
+      rmdir "$dir" || return 1
+    done
+)
+if [ "$keep_days" -gt 0 ] && ! clean_rematches; then
+  echo "nightly.sh: could not clean old rematch folders" >&2
+fi
 
 # Asked once: at midnight check-sites.sh would get another answer, and results of
 # an earlier run would pass for those of this one.
@@ -345,15 +381,67 @@ show_unchecked() {
     fi
   fi
 }
+# Fleet views wrap each attribution with two spaces on continuation
+# lines. Keep every distinct notice in full, including those from an
+# older dataset in a diff. The fullest legend covers the optional columns.
+client_mail() {
+  LC_ALL=C awk '
+    function finish() {
+      if (kind == "legend") {
+        if (length(block) > length(legend)) legend = block
+      } else if (block != "" && !seen[block]++) credit[++n] = block
+      block = ""
+    }
+    block != "" && /^  / { block = block "\n" $0; next }
+    block != "" { finish() }
+    /^  - means not available:/ { kind = "legend"; block = $0; next }
+    /^Attribution required by the advisory data source:/ { kind = "credit"; block = $0; next }
+    /^$/ { space = 1; next }
+    { if (space) print ""; space = 0; print }
+    END {
+      finish()
+      if (legend != "") print "\n" legend
+      for (i = 1; i <= n; i++) print "\n" credit[i]
+    }'
+}
+
+mail_details() {
+  if [ "${BY_CLIENT:-0}" = 1 ]; then
+    details "$@" | client_mail
+  else
+    details "$@"
+  fi
+}
+details() {
+  if [ "${1:-}" = no_site ]; then
+    if [ -n "$rematches" ]; then printf '%s\n' "$rematches"; fi
+    echo
+    logged
+    return
+  fi
+  printf '%s\n' "$news$rematches"
+  if [ "${BY_CLIENT:-0}" = 1 ]; then
+    echo
+    echo "Current scans by client (all levels):"
+    "$scanner" fleet summary "$new" --by=client 2>&1 || echo "Could not summarise every inventory."
+  fi
+  case "$compare" in
+    0 | 1 | 3 | 5) ;;
+    *) echo
+       echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
+  esac
+  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ] || [ -n "$coverage_error" ] || [ -n "$warnings" ]; then
+    echo
+    logged
+  fi
+}
 no_site() {
   echo "FleetRune: $(date '+%F %H:%M') local, no site could be checked."
   show_unchecked
   echo
   not_checked
   show_warnings
-  if [ -n "$rematches" ]; then printf '%s\n' "$rematches"; fi
-  echo
-  logged
+  mail_details no_site
 }
 could_not_run() {
   local why
@@ -733,21 +821,7 @@ report() {
   fi
   show_warnings
   echo
-  printf '%s\n' "$news$rematches"
-  if [ "${BY_CLIENT:-0}" = 1 ]; then
-    echo
-    echo "Current scans by client (all levels):"
-    "$scanner" fleet summary "$new" --by=client 2>&1 || echo "Could not summarise every inventory."
-  fi
-  case "$compare" in
-    0 | 1 | 3 | 5) ;;
-    *) echo
-       echo "Nothing was compared. If the saved results cannot be read, delete $base/reported to start again." ;;
-  esac
-  if [ "$scan" -eq 4 ] || [ "$status" -eq 2 ] || [ -n "$coverage_error" ] || [ -n "$warnings" ]; then
-    echo
-    logged
-  fi
+  mail_details
 }
 if [ "$status" -ne 0 ]; then
   tell "$(report)" "$status" || exit 2 # not told, so the next run tells it

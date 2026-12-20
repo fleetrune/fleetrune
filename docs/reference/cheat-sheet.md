@@ -28,6 +28,8 @@ the page with the details. For `jq` over saved results, see the
 | What is installed | `fleetrune scan DIR` |
 | Which paths a scan would read, without reading them | `fleetrune scan DIR --dry-run` |
 | [Known vulnerabilities](../start/tutorial.md) | `fleetrune scan DIR --advisories="$D/wordfence.json"` |
+| [Plugin slugs missing from the data](../guides/premium-and-custom-plugins.md) | `fleetrune scan DIR --advisories="$D/wordfence.json" --plugin-coverage` |
+| [Use a saved activation list](../guides/scan-a-snapshot.md#plugin-and-theme-activation) | `fleetrune scan DIR --wp-cli=lists/shop.json --advisories="$D/wordfence.json"` |
 | [Find updates](../guides/find-updates.md) | `fleetrune scan DIR --releases="$D/releases.json"` |
 | List packages if there is a lockfile | `fleetrune scan DIR --include-composer=if-present` |
 | [Leave out development packages](../guides/check-composer-packages.md) | `fleetrune scan DIR --include-composer --no-composer-dev` |
@@ -55,6 +57,8 @@ the page with the details. For `jq` over saved results, see the
 | Which sites on the list have no result in a folder | `fleetrune scan-all --missing --sites-file=sites.txt --out=INV` |
 | [Copy and scan](../guides/scan-many-sites.md#sites-on-many-servers) every site in `~/fleetrune` | `~/fleetrune/scripts/check-sites.sh` |
 | The same, and say only [what is new](../guides/schedule.md) | `~/fleetrune/scripts/nightly.sh` |
+| [Client sections in the mail](../guides/schedule.md#client-sections) | `BY_CLIENT=1 ~/fleetrune/scripts/nightly.sh` |
+| [Send a short alert](../guides/schedule.md#without-mail) | `FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook" ~/fleetrune/scripts/nightly.sh --notify=webhook` |
 | [Check a restricted login](../guides/collect.md) | `examples/setup-collector.sh verify --port=2222 /keys/read reader@example.com` |
 | [Copy one site](../guides/scan-a-snapshot.md) | `snapshot-rsync.sh HOST:PATH/ DEST` or `snapshot-sftp.sh HOST:PATH DEST` |
 
@@ -65,6 +69,7 @@ the page with the details. For `jq` over saved results, see the
 | [Every site at a glance](cli/fleet.md) | `fleetrune fleet summary INV` |
 | Totals by client | `fleetrune fleet summary INV --by=client` |
 | Findings for one client | `fleetrune fleet findings INV --client=north` |
+| [Filter by activation](cli/fleet.md#activation) | `fleetrune fleet findings INV --active` or `fleetrune fleet findings INV --inactive` |
 | Updates by client | `fleetrune fleet updates INV --by=client` |
 | [One report per client](../guides/client-report.md#one-directory-for-all-clients) | `fleetrune report INV --audience=client --out-dir=reports` |
 | [Which sites are behind](../guides/find-updates.md#which-sites-to-update-first) | `fleetrune fleet updates INV` |

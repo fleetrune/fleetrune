@@ -45,14 +45,17 @@ This creates a file with one entry for `agency-tools` on `acme`. It
 covers both plugin files through today in UTC. The reason ends with "Reviewed by Web team."
 Leave out `--by` to omit that sentence. The whole line goes into reports.
 
-Use the same file for the next scan. To withdraw this decision, name the
-site and component yourself. You can also give these flags when adding
-an entry without an inventory.
+Use the same file for the next scan. To withdraw this decision, give
+`--remove` with the same inventory and advisory ID.
 
 ```sh
 fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$file"
-fleetrune accept --file="$file" --remove --advisory="$id" --site=acme --type=plugin --slug=agency-tools
+fleetrune accept --file="$file" --remove --from-report="$HOME/fleetrune-acme.json" --advisory="$id"
 ```
+
+For either action you can replace `--from-report` with
+`--site=acme --type=plugin --slug=agency-tools`. If the advisory matches
+several components in the report, add `--type` and `--slug` to choose one.
 
 Use `--all-sites` only if the decision applies everywhere you use this file.
 With `--remove` it selects an entry without labels. Removing one label

@@ -419,8 +419,13 @@ Try one copy of each kind. The `./` means the root in the forced command. With
 
 ## List all the sites
 
+To [group sites by client](scan-many-sites.md#group-sites-by-client),
+put `--client=NAME` before the source in `hosting.txt`. It works with
+rsync and SFTP. A successful copy passes the name to the scan, also
+when `--copy-only` writes the list for a separate scan service.
+
 For a [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation),
-use a line like `shop rsync --wp-cli=/srv/lists/shop.json example.com:public_html`.
+use a line like `shop rsync --client=north --wp-cli=/srv/lists/shop.json example.com:public_html`.
 Give an absolute path **on the scanning machine**, outside every site.
 Use letters, digits, dots, underscores, hyphens and slashes. The option
 also works with SFTP. Only a successful copy passes the option to the
@@ -442,8 +447,8 @@ SITES
 
 Use a different label for every site. Add the other servers and logins the same way.
 For custom layouts add `--core-dir=wp --content-dir=content` between `rsync` and the
-source. Only layout options pass to the scan. Bedrock is detected automatically for
-the copy and scan.
+source. Layout options go to both steps. Login options stay with the copy.
+Bedrock is detected automatically for the copy and scan.
 
 Both schedules run the same [nightly comparison](schedule.md) at 03:30.
 The cron example runs `fetch-data.sh` at 02:00. With systemd, schedule the

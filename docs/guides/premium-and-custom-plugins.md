@@ -104,9 +104,9 @@ printf '%s\n' '{
     }
   ]
 }' > "$work/local.json"
-fleetrune schema advisories > "$work/schema.json"
 fleetrune-advisories inspect "$work/local.json" --max-age=3650d --fail-if-stale
 fleetrune scan testdata/sites/standard --advisories="$work/local.json" --max-advisory-age=3650d --format=json > "$work/local-scan.json"
+fleetrune validate "$work/local-scan.json"
 fleetrune report "$work/local-scan.json"
 ```
 

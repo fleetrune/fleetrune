@@ -18,10 +18,10 @@ FleetRune Cloud is not publicly available yet.
 
 | Command | What it does | Touches |
 | --- | --- | --- |
-| [`fleetrune scan DIR`](scan.md) | Inventory one site; optionally match a dataset | `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file |
+| [`fleetrune scan DIR`](scan.md) | Inventory one site and optionally match a dataset | `DIR` (read-only), the dataset files, release file, exploited list, accepted file and saved WP-CLI list |
 | [`fleetrune scan DIR --dry-run`](scan.md#look-before-you-scan) | Show the paths a scan of `DIR` would read | nothing (not even `DIR`) |
 | [`fleetrune scan --explain`](scan.md#look-before-you-scan), `--list-checks`, `--list-data-fields` | Describe the tool | nothing |
-| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file, the sites file; writes only into `OUT` |
+| [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, release file, exploited list, accepted file, sites file and saved WP-CLI lists. Writes only into `OUT` |
 | [`fleetrune rematch DIR --advisories=FILE`](rematch.md) | Compare saved versions with new data | inventories and local data files, writes only into an optional `--out-dir` |
 | [`fleetrune accept --file=FILE`](accept.md) | Add, list or remove a decision | the accepted file and optional inventory, writes only the accepted file |
 | [`fleetrune report FILE`](report.md) | Show a saved inventory as a report | that file |
@@ -124,10 +124,12 @@ The scanner ignores these variables. Set them in the job that runs the
 | --- | --- | --- | --- |
 | `ALERT_ON` | `high,exploited` | `nightly.sh`, `upload-nightly.sh` | Which changes to report. Use `updates` alone for new releases. Each value has its own folder under `reported/`. |
 | `FAIL_ON_INCOMPLETE` | `0` | `nightly.sh` | `1` reports gaps that appear or go away. |
+| `BY_CLIENT` | `0` | `nightly.sh` | `1` adds [client sections](../../guides/schedule.md#client-sections) to the mail. |
 | `ALERT_COPY_WARNINGS` | `0` | `nightly.sh` | `1` reports [copy warnings](../../guides/schedule.md#copy-warnings) even on an otherwise quiet night. |
 | `REMATCH_FAILED` | `1` | `nightly.sh`, `upload-nightly.sh` | Check the last scan up to seven days old [after a failed copy](../../guides/schedule.md#when-a-copy-fails). Set to `0` to skip it. |
-| `FLEETRUNE_NOTIFY_URL_FILE` | unset | `notify.sh` | Private file holding the [webhook URL](../../guides/schedule.md#without-mail). Use `nightly.sh --notify=SERVICE` to send. |
-| `FLEETRUNE_NOTIFY_URL` | unset | `notify.sh` | Secret URL from the job environment. Leave unset when using the file. |
+| `REMATCH_KEEP_DAYS` | `7` | `nightly.sh` | Remove older [rematch folders](../../guides/schedule.md#when-a-copy-fails) on each run. Give 0 to 99999 days. `0` keeps them all. |
+| `FLEETRUNE_NOTIFY_URL_FILE` | unset | `notify.sh` | Private file holding the [webhook URL](../../guides/schedule.md#without-mail). Owner must be the job user or root, with no permissions for group or others. |
+| `FLEETRUNE_NOTIFY_URL` | unset | `nightly.sh`, `notify.sh` | Secret URL from the job environment. Leave unset when using the file. |
 | `FLEETRUNE_NOTIFY_BASE_URL` | unset | `notify.sh` | Optional HTTPS link to your report page. The channel can see it. |
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
@@ -136,6 +138,10 @@ The scanner ignores these variables. Set them in the job that runs the
 | `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
 | `RSYNC_LINKS` | unset, copy links as links | `snapshot-rsync.sh` | `drop` leaves links out of the copy. The scanner then cannot report them. |
 | `RUN_DATE` | today's local date | `check-sites.sh` | Inventory folder date (`YYYY-MM-DD`). `nightly.sh` sets it so a run across midnight uses one date. |
+
+`upload-nightly.sh` passes the environment to `nightly.sh`. Only
+`nightly.sh --notify=SERVICE` enables notifications. The upload script
+does not take that option.
 
 When a site asks for core checksums, `nightly.sh` adds `checksums` to its
 default. Set `ALERT_ON=high,exploited,checksums` explicitly for

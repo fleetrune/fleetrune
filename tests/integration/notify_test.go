@@ -162,6 +162,58 @@ func TestNotifyRefusals(t *testing.T) {
 	}
 }
 
+func TestNightlyNotifySettings(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	writeFile(t, filepath.Join(n.base, "hosting.txt"), "shop rsync "+site("standard")+"\n")
+	file := filepath.Join(n.base, "hook")
+	writeFile(t, file, "https://example.com/"+canary+"\n")
+	if err := os.Chmod(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// No request, even if a bad setting slips through.
+	dir := t.TempDir()
+	curl := filepath.Join(dir, "curl")
+	writeFile(t, curl, "#!/bin/bash\necho post >> \"$POST\"\necho 200\n")
+	if err := os.Chmod(curl, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "FLEETRUNE=" + scanBin, "POST=" + filepath.Join(dir, "post")}
+	for _, tc := range []struct {
+		settings []string
+		want     string
+	}{
+		{nil, "set FLEETRUNE_NOTIFY_URL_FILE or FLEETRUNE_NOTIFY_URL"},
+		{[]string{"FLEETRUNE_NOTIFY_URL_FILE=" + file, "FLEETRUNE_NOTIFY_URL=https://example.com/" + canary}, "set only one"},
+		{[]string{"FLEETRUNE_NOTIFY_URL=http://example.com/" + canary}, "HTTP only for 127.0.0.1"},
+		{[]string{"FLEETRUNE_NOTIFY_URL_FILE=" + file}, "chmod 600"},
+	} {
+		out, code := n.run(append(env, tc.settings...), "--notify=webhook", n.base)
+		if code != 2 || !strings.Contains(out, tc.want) || strings.Contains(out, canary) {
+			t.Errorf("want exit 2 and %q, got %d: %s", tc.want, code, out)
+		}
+		if _, err := os.Stat(filepath.Join(n.base, "last-run.log")); !os.IsNotExist(err) {
+			t.Error("ran check-sites.sh with bad settings")
+		}
+	}
+	notify(t, "webhook", notifyReport, 2, append(env, "FLEETRUNE_NOTIFY_URL_FILE="+file)...)
+	if _, err := os.Stat(filepath.Join(dir, "post")); !os.IsNotExist(err) {
+		t.Error("posted with bad settings")
+	}
+	if err := os.Chmod(file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := append(env, "FLEETRUNE_NOTIFY_URL_FILE="+file)
+	for _, want := range []int{5, 0} {
+		if out, code := n.run(settings, "--notify=webhook", n.base); code != want || strings.Contains(out, canary) {
+			t.Fatalf("private file: want %d, got %d: %s", want, code, out)
+		}
+	}
+	if posts, err := os.ReadFile(filepath.Join(dir, "post")); err != nil || string(posts) != "post\n" {
+		t.Errorf("want one post across both runs: %v, %q", err, posts)
+	}
+}
+
 func TestNightlyNotify(t *testing.T) {
 	n := newNightly(t)
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)

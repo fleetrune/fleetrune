@@ -51,9 +51,10 @@ or writing.
 ## Group sites by client
 
 On `next`, put `--client=NAME` on each line that belongs to a client.
-Use a tab after the site label and another after the directory. This is
+In `sites.txt`, use a tab after the site label and another after the directory. This is
 a [per-site option](#sites-with-an-unusual-layout). Move a line and
 the client goes with it. A line without the option still works.
+In [hosting.txt](#sites-on-many-servers), put it before the source.
 
 Try two sites for one client and one for another. `printf` writes each
 `\t` as a tab. Use the long age limits only with the sample files.
@@ -278,11 +279,17 @@ give just `--content-dir=app` for a folder called `app`. For [a restricted key](
 You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
 These login options go to the copy only. All five options work only with `rsync`.
 
+With either `rsync` or `sftp`, put `--client=NAME` before `FROM` to
+[group the sites](#group-sites-by-client). You can add `--wp-cli=FILE`
+with an absolute path on the scanning machine. Both options go only to
+the scan after a successful copy.
+
 <!-- docs-check: skip (hosting.txt entries with layout and login options) -->
 ```text
 agency.example     rsync   --core-dir=wp --content-dir=content deploy@web1.example.com:/var/www/agency
-shop               rsync   --identity=/keys/read --port=2222 reader@example.com:./
+shop               rsync   --identity=/keys/read --port=2222 --client=north reader@example.com:./
 news               rsync   --identity=/keys/read --ssh-config=/keys/collector.conf reader@news:./
+gallery            sftp    --client=north --wp-cli=/srv/lists/gallery.json gallery:public_html
 ```
  `florist` is a name from `~/.ssh/config`, where a port or a key of its own can be set
 ([how](shared-hosting.md#set-up-the-login-once)). Sites on this machine can be in

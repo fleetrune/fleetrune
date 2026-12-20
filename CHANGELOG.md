@@ -19,7 +19,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   and Markdown. Inventory formats and scan exit codes stay the same.
 
 - [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
-  Use `--client=NAME` in `scan` or on a line of `sites.txt`. Only tagged
+  Use `--client=NAME` in `scan`, `sites.txt` or `hosting.txt`. Only tagged
   inventories have `client` in format 1.3. Filter fleet summaries,
   findings and updates or use `--by=client` for totals. Save one
   [Markdown report per client](docs/guides/client-report.md) with
@@ -38,6 +38,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   The mail gives the copy date. A new finding at your level gives 5.
   The failed copy alone gives 4. Rematches stay out of uploads and the
   next comparison. Set `REMATCH_FAILED=0` to skip them.
+  The script removes rematch folders older than seven days on each run.
+  Set `REMATCH_KEEP_DAYS` to change this. Use `0` to keep them all.
 - [`fleetrune accept`](docs/guides/accept-findings.md) adds, lists and removes
   decisions in an accepted file. Take the component and label from a saved
   inventory or give them yourself. Edits need Linux or macOS.
@@ -88,6 +90,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Fixed
 
+- `nightly.sh --notify` checks settings before copying or scanning.
+  Bad settings give 2. Like the uploader's token file, the URL file
+  must belong to the job user or root with no group or other permissions.
+- With `BY_CLIENT=1`, nightly mail gives the table key and each full
+  attribution once at the end.
 - Scan status lines name stale data. Text scans warn on stderr too.
   Refresh hints give the source and output directory. Path errors name
   the input, with only the last name of an absolute path.

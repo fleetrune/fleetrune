@@ -9,21 +9,25 @@ weight: 90
 ## One directory for all clients
 
 On `next`, [give sites a client name](scan-many-sites.md#group-sites-by-client)
-in `sites.txt` or use `--client` on a single scan. Keep the inventories
-together. Try it with two clients and three site labels.
+in `sites.txt` or `hosting.txt`. For a single scan use `--client`.
+Keep the inventories together. Try it with two clients and three site labels.
+Use the long age limit only for these fixed sample dates.
 
 ```sh
 work=$(mktemp -d)
 mkdir -m 700 "$work/scans"
-fleetrune scan testdata/sites/bedrock --label=shop --client=north --format=json > "$work/scans/shop.json"
-fleetrune scan testdata/sites/standard --label=news --client=north --format=json > "$work/scans/news.json"
-fleetrune scan testdata/sites/standard --label=gallery --client=south --format=json > "$work/scans/gallery.json"
+fleetrune scan testdata/sites/bedrock --label=shop --client=north --format=json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d > "$work/scans/shop.json"
+fleetrune scan testdata/sites/standard --label=news --client=north --format=json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d > "$work/scans/news.json"
+fleetrune scan testdata/sites/standard --label=gallery --client=south --format=json \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d > "$work/scans/gallery.json"
 fleetrune report "$work/scans" --audience=client --client=north --client-name="North team"
 ```
 
-Only `shop` and `news` appear. `--client` matches the stored name exactly.
-`--client-name` changes the heading only. Without advisory or release
-data these scans have no findings or updates to report.
+Only `shop` and `news` appear. Look for `acme-premium` under `news`.
+The two scans of `standard` exit 1 because one plugin has no version.
+`--client` matches the stored name exactly. `--client-name` changes the heading only.
 
 To save one file for each named client on Linux or macOS, use `--out-dir`
 in place of `--client` and `--client-name`.

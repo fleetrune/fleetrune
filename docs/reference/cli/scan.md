@@ -253,8 +253,9 @@ file outside every site. A final symlink is refused. The limit is 2 MiB
 and 5,000 rows. One bad row refuses the file (exit 2). The scanner
 never runs WP-CLI. See [how to save the lists](../../guides/scan-a-snapshot.md#plugin-and-theme-activation).
 
-- Give the JSON array from `wp plugin list --format=json` or
-  `wp theme list --format=json`. A bare array has no type. A name
+- Give the JSON array from `wp plugin list --format=json --skip-plugins --skip-themes`
+  or `wp theme list --format=json --skip-plugins --skip-themes`.
+  A bare array has no type. A name
   shared by a plugin and a theme stays unknown. To distinguish them,
   give an object with a `plugins` array, a `themes` array or both.
 - Each row needs `name` and `status`. Use the exact slug, including case,

@@ -82,8 +82,10 @@ nothing. See [Find updates](guides/find-updates.md).
 ### Does it need WordPress, PHP, WP-CLI or database access?
 
 No. It reads a handful of files as bytes. It never runs PHP, never loads
-WordPress, never connects to the database. The site does not even have to
-work: a snapshot copy on your laptop scans the same.
+WordPress and never connects to the database. A snapshot on your laptop
+is enough. On `next`, you can pass a [saved WP-CLI list](guides/scan-a-snapshot.md#plugin-and-theme-activation)
+with `--wp-cli=FILE` for plugin and theme activation. Run WP-CLI separately
+on a trusted site.
 
 ### Can it break my site?
 
@@ -375,8 +377,11 @@ invents nothing. Do not give an assistant inventories or reports: they have name
 
 ### Can I send the report to my client?
 
-Yes; that is what `--format=markdown` is for. Keep the attribution
-paragraph at the end and the links: the licence of the data allows copies
+Yes. On `next`, use `fleetrune report NAME.json --audience=client`
+for a [maintenance report](guides/client-report.md) in Markdown.
+For several clients, check the sites in each file before sending it.
+Use `--format=markdown` for the full technical report. Keep the attribution
+paragraph at the end and the links. The licence of the data allows copies
 only with its notice. `fleet` output carries it too (in CSV, the last column
 of `findings` and `diff`). Review the component list for anything internal
 ([what to check first](security/data-collection.md#reviewing-a-report-before-sharing-it)).
